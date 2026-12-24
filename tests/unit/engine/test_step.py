@@ -328,6 +328,18 @@ class _FailsOnAll(_FailsOnOne):
     broken = frozenset(TICKERS)
 
 
+@pytest.mark.parametrize("method", ["single_winner", "equal_weight_top_n"])
+def test_a_held_ticker_that_could_not_be_scored_is_not_sold(lake, method):
+    """A failed score is not a reason to sell: the position is held."""
+    book = StepBook(id="a", construction=ConstructionSettings(method=method))
+    held = {"a": Portfolio(cash=1_000.0, positions={"AAA.US": 5.0})}
+    step, decisions, _ = make_step(
+        lake, [book], portfolios=held, strategy=_FailsOnOne({"lookback": 5})
+    )
+    step.on_bar_close(close_event(30))
+    assert [(o.ticker, o.side) for o in decisions[0].orders] == [("BBB.US", "buy")]
+
+
 def test_a_ticker_that_raises_is_skipped_and_the_bar_goes_on(lake):
     """REQ-STRAT-XC-1, and a strategy that cannot score anything still fails."""
     book = StepBook(id="a")

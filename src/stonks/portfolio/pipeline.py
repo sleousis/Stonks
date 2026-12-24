@@ -32,6 +32,13 @@ full exit, the largest share recorded before, ``prior_attribution``); an
 order no strategy owns is the portfolio's own (``strategy_id=None``,
 client-id segment :data:`PORTFOLIO_STRATEGY`).
 
+A failed score is not a signal to sell. ``BookInput.unscored`` names what the
+book's strategies could not score today, and a position they own is held
+until they can (:mod:`stonks.portfolio.unscored`): the orders made from the
+signals never reduce it, while the risk rules after them still may. A
+strategy that failed as a whole keeps its part of the capital, so nothing
+moves to the others because of a failure.
+
 The pipeline is pure: no database, no lake. Callers bring the market view
 (prices, fresh tickers, volumes, volatilities) and the strategies.
 
@@ -95,8 +102,15 @@ from stonks.portfolio.lots import LotResult, LotRule
 from stonks.portfolio.orders import orders_from_targets
 from stonks.portfolio.settings import ConstructionSettings
 from stonks.portfolio.signals import SignalContext, normalize
+from stonks.portfolio.unscored import (
+    hold_targets,
+    still_held,
+    unscored_holdings,
+    without_closes,
+)
 from stonks.production.prices import drop_stale_opens
 from stonks.production.risk import RiskAdjustment, RiskContext, RiskResult, apply_risk
+from stonks.strategies.soft_fail import ScoreFailure
 
 _log = get_logger("stonks.portfolio.pipeline")
 
@@ -106,7 +120,7 @@ PORTFOLIO_STRATEGY = "portfolio"
 #: The rule tag of an opening order dropped for a missing or old FX rate.
 FX_RATE_RULE = "fx_rate"
 
-NoTradeReason = Literal["no_candidates", "no_active_owner", "no_signals"]
+NoTradeReason = Literal["no_candidates", "no_active_owner", "no_signals", "not_scored"]
 
 
 class ConstructorFailed(RuntimeError):
@@ -182,6 +196,9 @@ class BookInput:
     #: Money a plan added for the book's strategies to invest. It is not held
     #: back by the no-trade band or the smallest change (REQ-LEAD-BUY-2).
     plan_cash: float = 0.0
+    #: What the book's strategies could not score today: the positions they
+    #: own are held. A strategy that failed as a whole sends no signals.
+    unscored: Mapping[str, ScoreFailure] = field(default_factory=dict)
 
     def strategies(self, signals: Mapping[str, Any]) -> list[str]:
         """The book's strategies that sent signals, in signal order."""
@@ -227,6 +244,8 @@ class PipelineResult:
     #: Tickers whose opening orders were dropped for want of an FX rate
     #: into the book's currency, with that currency (REQ-PORT-CON-19).
     fx_missing: dict[str, str] = field(default_factory=dict)
+    #: Positions held because a strategy that owns them could not score them.
+    held_unscored: list[str] = field(default_factory=list)
 
 
 def build_orders(
@@ -241,6 +260,9 @@ def build_orders(
     """See the module doc. ``strategies(sid)`` returns the strategy that
     decides in the ``single_winner`` route; ``exit_owner()`` names the owner
     of the holdings when nothing was picked (``None``: nobody active)."""
+    if book.unscored:
+        mine = book.strategies(book.unscored)
+        book = replace(book, unscored={sid: book.unscored[sid] for sid in mine})
     ids = book.strategies(signals)
     book_signals = {sid: dict(signals[sid]) for sid in ids}
     make_id = client_id or _default_client_id(market.as_of)
@@ -368,12 +390,17 @@ def _single_winner(
     winner: str | None = target.meta.get("winner_strategy_id")
     picks: list[tuple[float, str]] = list(target.meta.get("picks", []))
     exit_only = False
+    failed = {sid for sid, failure in book.unscored.items() if failure.whole}
     if winner is None:
         if not _held(book.portfolio):
-            return PipelineResult(orders=[], target_book=target, reason="no_candidates")
+            reason: NoTradeReason = "not_scored" if failed else "no_candidates"
+            return PipelineResult(orders=[], target_book=target, reason=reason)
         winner = exit_owner() if exit_owner is not None else None
         if winner is None:
             return PipelineResult(orders=[], target_book=target, reason="no_active_owner")
+        if winner in failed:
+            # it has no opinion today, so it has nothing to say about an exit
+            return _hold_all(target, book, market, book.risk_overrides.get(winner))
         exit_only, picks = True, []
     if strategies is None:
         raise ValueError("the single_winner route needs the strategies that decide")
@@ -381,6 +408,10 @@ def _single_winner(
     proposed = decider.decide(picks, book.portfolio, dict(market.prices), market.as_of)
     if book.allow_short:
         proposed = _split_at_zero(proposed, book.portfolio, _supports_short(decider))
+    keep = unscored_holdings(
+        book.portfolio, book.unscored, book.prior_attribution, signals, decider=winner
+    )
+    proposed = without_closes(proposed, book.portfolio.positions, keep)
     kept, stale = _drop_stale(proposed, market, book.portfolio)
     kept, unrated, fx_cuts = _drop_unrated(kept, fx, book.portfolio)
     risk, lots = _risk_and_lots(kept, book, market, book.risk_overrides.get(winner))
@@ -406,6 +437,7 @@ def _single_winner(
         attribution={o.ticker: {winner: 1.0} for o in orders if _opens(o, book.portfolio)},
         lots=lots,
         fx_missing=unrated,
+        held_unscored=still_held(keep, risk.orders, book.portfolio.positions),
     )
 
 
@@ -422,6 +454,8 @@ def _from_targets(
         # Not one of the book's strategies was scored (failed to load, not
         # subscribed): hold rather than read it as "exit everything".
         _log.warning("pipeline.no_signals", held=sorted(_held(book.portfolio)))
+        if book.unscored:
+            return _hold_all(TargetBook(), book, market)
         return PipelineResult(orders=[], target_book=TargetBook(), reason="no_signals")
     shorting = book.allow_short and _any_shorts(signals, strategies)
     if shorting:
@@ -442,12 +476,15 @@ def _from_targets(
             else {t: max(v, 0.0) for t, v in scores.items()}
             for sid, scores in normalised.items()
         }
+    # a strategy that failed as a whole keeps its part of the capital
+    normalised = {**normalised, **{sid: {} for sid in book.unscored if sid not in normalised}}
     target = _checked_targets(
         constructor, _construction_input(normalised, book, market), book.construction.method
     )
     decision_date = market.as_of.date() if isinstance(market.as_of, datetime) else market.as_of
+    keep = unscored_holdings(book.portfolio, book.unscored, book.prior_attribution, signals)
     raw = orders_from_targets(
-        target.weights,
+        hold_targets(target.weights, book.portfolio, market.prices, keep, allow_short=shorting),
         book.portfolio,
         market.prices,
         buffer_fraction=book.construction.buffer_fraction,
@@ -457,7 +494,7 @@ def _from_targets(
         plan_cash=0.0 if shorting else book.plan_cash,
     )
     owned = []
-    for order in raw:
+    for order in without_closes(raw, book.portfolio.positions, keep):
         owner = _dominant(target.attribution.get(order.ticker)) or _dominant(
             book.prior_attribution.get(order.ticker)
         )
@@ -474,14 +511,38 @@ def _from_targets(
         target_book=target,
         adjustments=[*fx_cuts, *risk.adjustments],
         stale_buys=stale,
-        attribution={t: dict(s) for t, s in target.attribution.items() if t in target.weights},
+        # a held position keeps the shares it had: what was not scored today
+        # would drop out of them
+        attribution={
+            t: dict(s)
+            for t, s in target.attribution.items()
+            if t in target.weights and not (t in keep and book.prior_attribution.get(t))
+        },
         lots=lots,
         proposed=owned,
         fx_missing=unrated,
+        held_unscored=still_held(keep, risk.orders, book.portfolio.positions),
     )
 
 
 # ---- helpers ---------------------------------------------------------------------
+
+
+def _hold_all(
+    target: TargetBook, book: BookInput, market: MarketView, policy: RiskPolicy | None = None
+) -> PipelineResult:
+    """Nobody could judge the book today, so nothing is decided and every
+    position is held. The risk rules still run: a sell one of them forces (a
+    margin call, a holding limit) never waits for a score."""
+    risk, lots = _risk_and_lots([], book, market, policy)
+    return PipelineResult(
+        orders=list(risk.orders),
+        target_book=target,
+        adjustments=list(risk.adjustments),
+        reason=None if risk.orders else "not_scored",
+        lots=lots,
+        held_unscored=still_held(_held(book.portfolio), risk.orders, book.portfolio.positions),
+    )
 
 
 def _checked_targets(

@@ -8,7 +8,7 @@ from datetime import date, datetime
 
 import pytest
 
-from stonks.lab.backtesting import run_backtest
+from stonks.lab.backtesting import run_backtest, run_backtest_with_fills
 from stonks.lab.dataset import LabDataset
 from stonks.lab.objectives import SharpeObjective
 from stonks.lab.runner import LabRunner
@@ -21,7 +21,7 @@ from stonks.registry.store import StrategyRegistry
 from stonks.sandbox import SandboxCallError, SandboxTimeout
 from stonks.strategies.examples.momentum import Momentum
 from stonks.strategies.soft_fail import TickerScorer
-from tests.fixtures.flaky import RaisesOnAll, RaisesOnDown
+from tests.fixtures.flaky import RaisesOnAll, RaisesOnDown, RaisesOnUpFromFebruary
 from tests.fixtures.governance import seed_status
 
 UNIVERSE = ["DOWN.US", "UP.US"]
@@ -50,6 +50,20 @@ def test_a_backtest_skips_the_ticker(lake_trending, construction):
     expected = run_backtest(Momentum(PARAMS), clean, clean.full_window)
     assert report.final_return > 0
     assert report.final_return == pytest.approx(expected.final_return)
+
+
+@pytest.mark.parametrize("method", [None, "single_winner", "equal_weight_top_n"])
+@pytest.mark.parametrize("universe", [["UP.US"], ["UP.US", "FLAT.US"]])
+def test_a_backtest_keeps_a_held_ticker_it_could_not_score(lake_trending, method, universe):
+    """As the daily run does. A failed score is not a reason to sell."""
+    from stonks.portfolio.settings import ConstructionSettings
+
+    ds = _dataset(lake_trending, universe)
+    if method is not None:
+        ds.construction = ConstructionSettings(method=method)
+    _, fills = run_backtest_with_fills(RaisesOnUpFromFebruary(PARAMS), ds, ds.full_window)
+    assert {f.ticker for f in fills} == {"UP.US"}
+    assert {f.side for f in fills} == {"buy"}
 
 
 def test_a_backtest_of_a_broken_strategy_still_fails(lake_trending):

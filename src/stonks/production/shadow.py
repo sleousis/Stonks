@@ -29,7 +29,10 @@ with (``strategies``), so per-day state from ``estimate_return`` reaches
 
 Like the real tick, a strategy with no ranked picks but open virtual
 positions still decides (with no picks) so its exits happen; one with no
-picks and a flat portfolio holds, and is only marked to market. Buys need
+picks and a flat portfolio holds, and is only marked to market. A strategy
+that could not be scored (``unscored``) is neither: its book is ``failed`` for
+the day and nothing is written, and a held name whose own score failed is not
+sold (:mod:`stonks.portfolio.unscored`). Buys need
 a fresh close (``buyable``); holdings are marked and sold at their last
 known close.
 """
@@ -47,11 +50,13 @@ from stonks.core.protocols import Strategy
 from stonks.core.types import Fill, Order, Portfolio
 from stonks.execution.orders import make_client_id
 from stonks.logging import get_logger
+from stonks.portfolio.unscored import unscored_holdings, without_closes
 from stonks.production.corporate_actions import apply_corporate_actions
 from stonks.production.prices import drop_stale_opens, held_tickers
 from stonks.production.risk import RiskContext, apply_risk, model_book_risk_context
 from stonks.registry.store import StrategyRegistry
 from stonks.store.state import SqliteState
+from stonks.strategies.soft_fail import ScoreFailure
 
 if TYPE_CHECKING:
     from stonks.production.paper_fills import OpenFill, WorkingOrder
@@ -99,6 +104,7 @@ def evaluate_shadow_strategies(
     statuses: Sequence[str] = ("shadow",),
     risk_context: RiskContext | None = None,
     lake: DuckDBLake | None = None,
+    unscored: Mapping[str, ScoreFailure] | None = None,
 ) -> list[ShadowOutcome]:
     """``buyable`` restricts buys to tickers with a fresh close (default:
     any ticker in ``prices``). ``volumes`` (of each priced bar) feed the
@@ -109,7 +115,8 @@ def evaluate_shadow_strategies(
     decides (default: loaded from the registry); ``statuses`` are the
     registry statuses that keep a model book. ``risk_context`` (history and
     sectors, from ``build_risk_context``) lets the rules that need history
-    run; each model book gets its own equity curve and entry dates."""
+    run; each model book gets its own equity curve and entry dates.
+    ``unscored`` is what each strategy could not score today."""
     books = [shadow_book(h.id) for status in statuses for h in registry.list_all(status=status)]
     return evaluate_books(
         state,
@@ -126,6 +133,7 @@ def evaluate_shadow_strategies(
         strategies=strategies or registry.load,
         risk_context=risk_context,
         lake=lake,
+        unscored=unscored,
     )
 
 
@@ -145,9 +153,10 @@ def evaluate_books(
     corporate_actions: CorporateActions | None = None,
     risk_context: RiskContext | None = None,
     lake: DuckDBLake | None = None,
+    unscored: Mapping[str, ScoreFailure] | None = None,
 ) -> list[ShadowOutcome]:
     """Advance each model book in ``books`` (see the module doc).
-    ``ranked`` and ``strategies`` are keyed by book id, and an outcome's
+    ``ranked``, ``strategies`` and ``unscored`` are keyed by book id, and an outcome's
     ``strategy_id`` is the book id too."""
     fresh = set(prices) if buyable is None else set(buyable)
     picks_by_book: dict[str, list[tuple[float, str]]] = {}
@@ -173,6 +182,7 @@ def evaluate_books(
                 strategies,
                 risk_context,
                 lake,
+                (unscored or {}).get(book.book_id),
             )
         except Exception as exc:
             log.warning("shadow.failed", error=str(exc), error_type=type(exc).__name__)
@@ -200,6 +210,7 @@ def _evaluate_one(
     strategies: Callable[[str], Strategy],
     risk_context: RiskContext | None = None,
     lake: DuckDBLake | None = None,
+    failure: ScoreFailure | None = None,
 ) -> ShadowOutcome:
     strategy_id = book.book_id
     latest = book.latest_from(state, as_of)
@@ -208,6 +219,8 @@ def _evaluate_one(
             "already_evaluated" if latest == as_of.isoformat() else "out_of_order"
         )
         return ShadowOutcome(strategy_id=strategy_id, status=status)
+    if failure is not None and failure.whole:
+        return ShadowOutcome(strategy_id=strategy_id, status="failed", error=failure.error)
 
     portfolio, since = book.load(state, settings.initial_cash)
     apply_corporate_actions(
@@ -240,9 +253,11 @@ def _evaluate_one(
 
     orders: list[Order] = []
     if picks or held_tickers(portfolio.positions):
-        proposed, _ = drop_stale_opens(
-            strategy.decide(picks, portfolio, prices, as_of), fresh, portfolio.positions
-        )
+        decided = strategy.decide(picks, portfolio, prices, as_of)
+        if failure is not None:
+            keep = unscored_holdings(portfolio, {strategy_id: failure}, {}, [strategy_id])
+            decided = without_closes(decided, portfolio.positions, keep)
+        proposed, _ = drop_stale_opens(decided, fresh, portfolio.positions)
         risk_result = apply_risk(
             proposed,
             portfolio,

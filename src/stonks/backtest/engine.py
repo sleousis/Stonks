@@ -223,11 +223,12 @@ from stonks.core.types import AssetClass, Order, Portfolio
 from stonks.execution.orders import SideToken, classify, classify_all
 from stonks.logging import get_logger
 from stonks.portfolio.lots import LotResult, LotSettings, LotStats
+from stonks.portfolio.unscored import unscored_holdings, without_closes
 from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PitSession
-from stonks.strategies.soft_fail import TickerScorer
+from stonks.strategies.soft_fail import ScoreFailure, TickerScorer
 
 if TYPE_CHECKING:
     # The pipeline imports ``stonks.config``, which imports the lab and so
@@ -1038,15 +1039,18 @@ class Backtester:
         is prefixed with ``"<index>:"`` so the broker's idempotency check
         can't drop one instance's order as a duplicate of the other's."""
         picks_by_strategy: list[list[tuple[float, str]]] = [[] for _ in self._strategies]
+        failures: list[ScoreFailure | None] = []
         threshold = self._config.threshold
         for index, strategy in enumerate(self._strategies):
             scorer = self._scorers[index]
+            scorer.start_pass()
             shorts = self._config.allow_short and getattr(strategy, "supports_short", False)
             for ticker in tradable:
                 r = scorer.estimate(ticker, as_of, self._view)
                 if r is not None and (r > threshold or (shorts and r < -threshold)):
                     picks_by_strategy[index].append((r, ticker))
             scorer.raise_if_never_scored()
+            failures.append(scorer.pass_failure(tradable))
         self._count_signals(sum(len(picks) for picks in picks_by_strategy))
 
         portfolio = self._broker.fetch_portfolio()
@@ -1059,6 +1063,11 @@ class Backtester:
             picks = picks_by_strategy[index]
             picks.sort(key=lambda p: p[0], reverse=True)
             decided = strategy.decide(picks, portfolio, prices, as_of)
+            failure = failures[index]
+            if failure is not None:  # what it could not score it does not sell
+                key = str(index)
+                keep = unscored_holdings(portfolio, {key: failure}, {}, [key])
+                decided = without_closes(decided, portfolio.positions, keep)
             if self._config.allow_short and not getattr(strategy, "supports_short", False):
                 decided = [
                     o
@@ -1096,8 +1105,10 @@ class Backtester:
         assert construction is not None
         keys = [str(i) for i in range(len(self._strategies))]
         signals: dict[str, dict[str, float]] = {}
+        unscored: dict[str, ScoreFailure] = {}
         for key, strategy, scorer in zip(keys, self._strategies, self._scorers, strict=True):
             scores: dict[str, float] = {}
+            scorer.start_pass()
             shorts = self._config.allow_short and getattr(strategy, "supports_short", False)
             for ticker in tradable:
                 r = scorer.estimate(ticker, as_of, self._view)
@@ -1106,6 +1117,9 @@ class Backtester:
                 ):
                     scores[ticker] = r
             scorer.raise_if_never_scored()
+            failure = scorer.pass_failure(tradable)
+            if failure is not None:
+                unscored[key] = failure
             signals[key] = scores
         self._count_signals(sum(len(scores) for scores in signals.values()))
         portfolio = self._broker.fetch_portfolio()
@@ -1161,6 +1175,7 @@ class Backtester:
             risk_context=context,
             allow_short=self._config.allow_short,
             lots=self._lot_rule,
+            unscored=unscored,
         )
 
         def client_id(strategy_id: str | None, ticker: str, side: SideToken) -> str:

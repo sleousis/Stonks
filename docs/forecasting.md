@@ -72,6 +72,10 @@ A lab run with a model that is not installed stops before any work with the
 preflight error `forecast_unavailable` and the install command. This check
 also runs with `--no-preflight`.
 
+In the daily run a model that is not installed, or a forecast past its time
+budget, is never read as "no signal". What the strategy holds is held and
+the portfolio's owner is told.
+
 All models run on the CPU by default.
 
 ## Pick a model

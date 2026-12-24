@@ -6,7 +6,9 @@ trade, on each of the last ``sessions`` sessions the lake has bars for, read
 point in time (P12). The replay only asks whether the strategy works:
 
 - it **blocks** when a strategy made no decision at all (every answer was
-  "no view"), when every call raised, or when it did not load;
+  "no view"), when every call raised, when it did not load, or when it could
+  not go on at all (its sandbox worker stopped, its model is not installed):
+  the trading run could not score it either;
 - a few errors, or views that would have lost money, never block. The
   replay never reads prices after a session and never looks at profit or
   loss, so it cannot turn into "only start after a good week".
@@ -36,6 +38,7 @@ from stonks.logging import get_logger
 from stonks.production.live.settings import ReplaySettings
 from stonks.store.bars import prices_relation
 from stonks.store.pit import PitSession
+from stonks.strategies.soft_fail import is_ticker_failure
 
 _log = get_logger("stonks.production.live.replay")
 
@@ -57,11 +60,16 @@ class StrategyReplay:
     load_error: str | None = None
     #: The first error seen, for the person reading the report.
     first_error: str | None = None
+    #: The error that ended the strategy's replay: not about one ticker, so
+    #: no later call was made.
+    stopped: str | None = None
 
     @property
     def blocker(self) -> str | None:
         if self.load_error is not None:
             return f"{self.strategy_id} did not load: {self.load_error}"
+        if self.stopped is not None:
+            return f"{self.strategy_id}: it could not go on ({self.stopped})"
         if self.calls and self.errors == self.calls:
             return (
                 f"{self.strategy_id}: every call failed in the last {self.sessions} sessions"
@@ -163,6 +171,7 @@ def replay_strategies(
         mine = [t for t in tickers if classes.get(t) in allowed]
         calls = decisions = errors = 0
         first_error: str | None = None
+        stopped: str | None = None
         for day in days:
             for ticker in mine:
                 if too_long():
@@ -173,11 +182,24 @@ def replay_strategies(
                 except Exception as exc:
                     errors += 1
                     first_error = first_error or f"{ticker} on {day}: {exc}"
+                    if not is_ticker_failure(exc):
+                        stopped = f"{ticker} on {day}: {exc}"
+                        break  # every later call would fail, and wait, the same way
                     continue
                 if view is not None:
                     decisions += 1
+            if stopped is not None:
+                break
         results.append(
-            StrategyReplay(sid, len(days), calls, decisions, errors, first_error=first_error)
+            StrategyReplay(
+                sid,
+                len(days),
+                calls,
+                decisions,
+                errors,
+                first_error=first_error,
+                stopped=stopped,
+            )
         )
     report = ReplayReport(
         sessions=tuple(days),

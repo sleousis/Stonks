@@ -7,6 +7,7 @@ import copy
 import sys
 import time
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
@@ -30,6 +31,7 @@ from stonks.app.studio import (
 )
 from stonks.lab.isolated import run_isolated
 from stonks.lab.parallel import ParallelSettings
+from stonks.sandbox import SandboxTimeout
 from stonks.strategies._wrapping import import_strategy_class
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH
 from stonks.strategies.rules import TEMPLATES
@@ -222,6 +224,24 @@ def test_validate_runs_smoke_on_the_lake_for_given_tickers(studio):
     assert result.smoke.data == "lake"
     assert result.smoke.evaluations == 20
     assert result.smoke.signals == 10  # UP.US passes entry on every bar
+
+
+def test_the_smoke_check_ends_when_the_worker_stops(studio):
+    """Every ticker after it would wait for the same time limit."""
+
+    class Stops:
+        spec = SimpleNamespace(interval="1d")
+        calls = 0
+
+        def estimate_return(self, ticker, as_of, lake):
+            self.calls += 1
+            raise SandboxTimeout("the call passed its time limit")
+
+    strategy = Stops()
+    request = ValidateRequest(tickers=["UP.US", "FLAT.US"], as_of=date(2026, 3, 2), bars=2)
+    check, _ = studio._smoke_lake(lambda: strategy, request)
+    assert not check.ok and len(check.errors) == 1
+    assert strategy.calls == 1
 
 
 # ---- backtest + lab run -----------------------------------------------------

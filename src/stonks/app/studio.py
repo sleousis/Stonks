@@ -105,6 +105,7 @@ from stonks.strategies.rules import TEMPLATES, RuleSpecError, rule_spec_json_sch
 from stonks.strategies.rules.meaning import meaning_hash
 from stonks.strategies.rules.sample import SampleLake, synthetic_bars
 from stonks.strategies.rules.templates import FIRST_TEMPLATE, Said
+from stonks.strategies.soft_fail import is_ticker_failure
 
 STUDIO_BACKTEST_JOB = "studio_backtest"
 STUDIO_LAB_RUN_JOB = "studio_lab_run"
@@ -1172,7 +1173,10 @@ class StudioService:
         with self._ctx.lake() as lake:
             # the same point-in-time view the backtest and the tick use (P12)
             session = PitSession(lake)
+            stopped = False
             for ticker in request.tickers:
+                if stopped:
+                    break  # the strategy, not the ticker, failed: the rest would too
                 bars = lake.get_bars(ticker, interval, start=datetime(1900, 1, 1), end=end)
                 if bars is None or bars.empty:
                     errors.append(f"{ticker}: no {interval.code} bars in the lake")
@@ -1186,6 +1190,7 @@ class StudioService:
                         failure = strategy_failure(exc, doing=f"scoring {ticker}")
                         errors.append(failure.text)
                         details.append(failure.detail)
+                        stopped = not is_ticker_failure(exc)
                         break
                     evaluations += 1
                     signals += r is not None

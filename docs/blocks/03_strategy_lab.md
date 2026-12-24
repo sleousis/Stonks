@@ -49,6 +49,7 @@ class Strategy(Protocol):
 ```
 
 - `BaseStrategy` gives defaults: no features, no-op `fit`, and `save` / `load` of `params.json` and `meta.json`.
+- `estimate_return` returns `None` for "no opinion", and a name you hold may then be sold. When it cannot answer (no data it needs, a model that is not there), it must raise. An error holds the position, on that ticker in a backtest and in the daily run alike (REQ-STRAT-XC-1).
 - `ParameterSpec(tunable=False)` marks params the tuner must leave alone.
 - Feature knobs (lookbacks, smoothing) are normal parameters, so tuning covers them.
 - Strategies also declare `applicable_asset_classes` and metadata (hypothesis, family, label horizon, required history).

@@ -135,6 +135,7 @@ Run `uv run stonks db init` after every upgrade, before the first tick. It appli
 - Inside the app a real tick holds the `lake_write` lane while it runs, so no ingest commits between its reads. It waits for the lane at most `[production] lake_wait_seconds` (600 by default), then ends with a plain refusal. The in-app backfill gives way between chunks.
 - Each phase of a tick has a time limit under `[production]`. A read past it is interrupted. Scoring past `signal_timeout_seconds` (3600) ends the tick with an error before anything trades. A portfolio past `book_timeout_seconds` (900) ends as `error`, sends no further order, and the next portfolio runs. Orders already sent stay in the ledger and the next tick syncs them. Every broker request has its own limit: `[brokers.ibkr] request_timeout_seconds`, `[connections.etoro] timeout_seconds` and `[brokers.alpaca] timeout_seconds` (20).
 - Each book's tick summary lists the session of the bar every price came from (`bar_sessions`). When the scheduler's `ingest_prices` run for the tick's session did not succeed, the tick summary says so in one sentence (`prices_job`).
+- A strategy that could not be scored is never read as "sell": what it owns is held (REQ-STRAT-XC-1). That covers a strategy that did not load, a sandbox worker that stopped, a model that is not installed, and an error on one ticker, which then holds only that ticker. The run sells none of it, buys nothing for that strategy, and the other strategies trade as usual. Risk rules, protective stops and your own orders still act. The portfolio's summary lists it under `not_scored`, the owner gets the alert "Positions held" with the tickers, and the admins get one warning that names the strategies. A test book of that strategy keeps its positions too.
 - A book with nothing to trade, such as a first-time user's portfolio with no follows, ends with the decision "nothing to trade", never an error.
 - A portfolio can be archived only with no working orders, no waiting tickets and no live stage above `sim_paper`.
 ### What each tick records
@@ -875,6 +876,7 @@ The scheduler runs the delivery worker, and `stonks serve` runs it while no sche
 | `fill` | An order filled on a real-money portfolio: "LIVE Main: order filled", side and ticker, never an amount. Once per order. Paper fills never notify; they show in the daily summary. | normal |
 | `order` | Orders rejected or not reconciled (high on real money), orders waiting for approval (normal). | see left |
 | `risk` | Halts, limits, broker drift and failures. | high on real money |
+| `risk` | "Positions held": a strategy could not be scored, so the run sold nothing it owns. Once per day. | high on real money |
 | `risk` | A live stage moved: the owner, and the admins when real money is involved. | high when real money is left, else normal |
 | `risk` | Live orders cost more than the cost model expects over the newest 20 fills of the portfolio, of one strategy or of one order type (`[production.live.tca_alert]`): the owner and the admins. One alert names all that stand out, and each is named again only after 20 new fills. | normal |
 | `briefing` | The assistant's morning note, with its own switches apart from `system`. A teaser that opens the briefing's own conversation. | normal |
@@ -1303,7 +1305,8 @@ Every real trading run records, per portfolio and ticker, the step that
 kept a ticker out or trimmed it (roadmap 23.7): `universe`, `rank` (another
 pick won), `constructor` (no weight), `buffer` (inside the no-trade band),
 `stale_price`, `risk_rule` (with the rule and the quantities), `scope`,
-`external`, `halt`, `held` or `traded`. Read it on a strategy page and on
+`external`, `halt`, `unscored` (its strategy could not score it, so it was
+held), `held` or `traded`. Read it on a strategy page and on
 **Insights, Risk** under "Why not X", with `GET /api/decisions`, the MCP
 tool `list_trade_decisions`, or by asking the assistant. Rows older than
 `[production.decisions] keep_days` (120) are pruned after each run.

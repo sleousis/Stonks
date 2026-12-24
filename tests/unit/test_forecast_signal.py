@@ -9,9 +9,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from stonks.features.forecasters._pretrained import ModelUnavailableError
 from stonks.features.forecasters.base import Forecaster
+from stonks.features.forecasters.runtime import BatchBudget
 from stonks.lab.catalog import strategy_catalog
 from stonks.strategies.examples.forecast_signal import ForecastSignal
+from stonks.strategies.soft_fail import is_ticker_failure
 from tests.fixtures.forecasting import ArForecaster, ar_lake
 
 TICKERS = ["F00", "F01", "F02"]
@@ -94,11 +97,27 @@ def test_short_history_gives_no_signal(lake):
     assert r is None or math.isfinite(r)
 
 
-def test_a_missing_optional_model_gives_no_signal_not_a_crash(lake):
+def test_a_missing_optional_model_is_a_failure_of_the_whole_strategy(lake, monkeypatch):
+    """Not "no signal": that would sell what the strategy holds. And not one
+    ticker's failure: every other ticker needs the same model."""
     s = ForecastSignal({"model": "chronos_bolt"})
-    if type(s.forecaster()).is_available():
-        pytest.skip("chronos is installed")
-    assert s.estimate_return("F00", _last_day(lake), lake) is None
+    monkeypatch.setattr(
+        type(s.forecaster()), "unavailable_reason", classmethod(lambda cls: "not installed")
+    )
+    for ticker in TICKERS:  # the second ticker says so too
+        with pytest.raises(ModelUnavailableError, match="not installed") as caught:
+            s.estimate_return(ticker, _last_day(lake), lake)
+        assert not is_ticker_failure(caught.value)
+
+
+def test_a_forecast_past_its_time_budget_fails_its_ticker(lake, monkeypatch):
+    s = ForecastSignal({"horizon": 1, "context_bars": 32})
+    monkeypatch.setattr(s, "_model", ArForecaster(phi=0.5))
+    monkeypatch.setattr(s, "_budget", BatchBudget(5.0))
+    monkeypatch.setattr(s._budget, "run", lambda key, fn: None)
+    with pytest.raises(TimeoutError, match="F00") as caught:
+        s.estimate_return("F00", _last_day(lake), lake)
+    assert is_ticker_failure(caught.value)
 
 
 def test_runs_end_to_end_with_the_baseline(lake):

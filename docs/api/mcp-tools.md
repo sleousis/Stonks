@@ -2586,7 +2586,8 @@ newest first. Each row names the step that kept it out or trimmed
 it: universe, rank (another pick won), constructor (no weight),
 buffer (inside the no-trade band), stale_price, risk_rule (with the
 rule and the quantities), lots (rounded to tradable lots or
-skipped below one lot), scope, external, halt, held or traded.
+skipped below one lot), scope, external, halt, unscored (its
+strategy could not score it, so it was held), held or traded.
 Ask with a ticker to answer "why didn't we buy X".
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
