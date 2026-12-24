@@ -378,6 +378,19 @@ def test_today_paths_are_real_routes():
         assert "get" in spec["paths"].get(path.split("?")[0], {}), path
 
 
+def test_the_books_section_times_a_tick_beside_a_journal_read():
+    """REQ-BOOKS-PERF-4: the report compares the same tick alone and beside
+    reads of a book with the fills asked for."""
+    from tools.bench_books import bench_books_tick
+
+    report = bench_books_tick(40, ticks=1, n_strategies=1, n_portfolios=1, n_tickers=3)
+    assert report["fills"] == 40
+    assert report["tick_alone_seconds"] > 0 and report["tick_beside_read_seconds"] > 0
+    assert report["journal_reads"] >= 1
+    assert report["bar"] == 0.10
+    assert report["over_bar"] is (report["slowdown"] > 0.10)
+
+
 def test_the_startup_section_times_fresh_imports_and_their_memory():
     """Performance plan rows 4 and 15: fresh-interpreter imports, timed."""
     assert benchmark.build_parser().parse_args(["startup"]).section == "startup"

@@ -11,6 +11,7 @@ import pytest
 
 import tests.integration.test_tick_modes as modes
 from stonks.accounts import PortfolioRepository, Scope
+from stonks.accounts.retirement import ask_retirement_choices
 from stonks.core.clock import FakeClock
 from stonks.production.halts import trip_halt
 from stonks.production.strategy_stops import stop_strategy
@@ -77,6 +78,22 @@ def test_the_exit_of_a_paused_follow_goes_out(world):
     world.state.execute("UPDATE subscriptions SET paused_reason = 'owner paused' WHERE id = ?",
                         [world.bob_auto])  # fmt: skip
     assert _submit(world, IN_WINDOW_2).sent == 1
+
+
+@pytest.mark.parametrize(("choice", "sent"), [(None, 1), ("exit", 1), ("keep", 0)])
+def test_xa2_the_owners_keep_holds_an_approved_exit(world, choice, sent):
+    """The sale was approved before the strategy stopped, so it goes out
+    while the question is open. The owner's "keep" is the later word."""
+    _sell_ticket(world)
+    world.state.execute(
+        "UPDATE subscriptions SET paused_reason = 'strategy_not_active: retired' WHERE id = ?",
+        [world.bob_auto],
+    )
+    assert world.live in {c.portfolio_id for c in ask_retirement_choices(world.state, "bh_up")}
+    if choice:
+        modes._answer(world, world.bob, choice)
+    [pf] = _submit(world, IN_WINDOW_2).portfolios
+    assert (pf.sent, pf.held) == (sent, 1 - sent)
 
 
 def test_a_halt_of_new_orders_still_holds_the_exit(world):
