@@ -265,14 +265,14 @@ def test_the_spread_after_costs_charges_both_legs_turnover(lake):
     sheet = factor_tearsheet(Oracle(5), lake, _request(), opts, costs=_costs(8.0, 2.0))
     net = sheet.spread_after_costs
     assert net is not None
-    assert net.one_way_cost_bps == pytest.approx(10.0)
+    assert net.one_way_bps == pytest.approx(10.0)
     assert net.asset_class == "equity"  # the universe's most common class
     assert net.period_bars == 5
     assert 0 < net.long_turnover <= 1 and 0 < net.short_turnover <= 1
     # each leg sells and buys the share it replaces: two one-way trades
     expected = 2 * (net.long_turnover + net.short_turnover) * 10.0 / 10_000
-    assert net.cost_mean == pytest.approx(expected)
-    assert net.net_mean == pytest.approx(net.gross_mean - net.cost_mean)
+    assert net.costs_mean == pytest.approx(expected)
+    assert net.net_mean == pytest.approx(net.gross_mean - net.costs_mean)
     assert net.gross_mean > net.net_mean > 0
     assert net.net_annual == pytest.approx(net.net_mean * net.periods_per_year)
     assert "Best minus worst bucket after costs" in render_factor_page(sheet)

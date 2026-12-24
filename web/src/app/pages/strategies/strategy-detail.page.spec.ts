@@ -29,6 +29,7 @@ import {
 import { QUIT_RULE, STRATEGY_METADATA, figures, paper } from '../../../testing/strategy-fixtures';
 import { LIFECYCLE } from '../../shared/governance-labels';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
+import { LiveRecordCard } from '../going-live/live-record-card';
 import { FollowPanel } from './follow-panel';
 import { actorName } from './strategy-format';
 import {
@@ -51,6 +52,13 @@ class FollowPanelStub {
   readonly author = input<string | null>(null);
   readonly status = input<string | null>(null);
   readonly trialDaysNeeded = input<number | null>(null);
+}
+
+/** The record card has its own spec; here only which records show. */
+@Component({ selector: 'app-live-record-card', template: 'Record' })
+class LiveRecordCardStub {
+  readonly portfolioId = input.required<string>();
+  readonly bookName = input<string | null>(null);
 }
 
 /** The why-not panel has its own spec. */
@@ -233,8 +241,8 @@ describe('StrategyDetailPage', () => {
       ],
     });
     TestBed.overrideComponent(StrategyDetailPage, {
-      remove: { imports: [FollowPanel, WhyNotPanel] },
-      add: { imports: [FollowPanelStub, WhyNotPanelStub] },
+      remove: { imports: [FollowPanel, WhyNotPanel, LiveRecordCard] },
+      add: { imports: [FollowPanelStub, WhyNotPanelStub, LiveRecordCardStub] },
     });
     const session = TestBed.inject(SessionService);
     vi.spyOn(session, 'can').mockImplementation(() => allowed());
@@ -307,6 +315,13 @@ describe('StrategyDetailPage', () => {
       (await nextRequest(controller, '/api/brokers')).flush(SIMULATED);
       await settle();
     }
+  }
+
+  /** The reads behind the real-money records: your follows and portfolios. */
+  async function recordReads(follows: unknown[], books: unknown[]): Promise<void> {
+    (await nextRequest(controller, '/api/subscriptions')).flush(page(follows));
+    (await nextRequest(controller, '/api/portfolios')).flush(page(books));
+    await settle();
   }
 
   /** The reads behind the approval ticket: check, broker and followers. */
@@ -671,6 +686,7 @@ describe('StrategyDetailPage', () => {
   it('stamps LIVE when a follower portfolio is at a real-money stage (STRAT-UI-4)', async () => {
     const golive = { ...goLiveReport(DETAIL.id, true), real_money_books: 1 };
     await load({ ...DETAIL, status: 'active' }, HISTORY, { golive });
+    await recordReads([], []);
     const stamp = el.querySelector('app-page-header .title-meta app-mode-stamp .stamp')!;
     expect(stamp.getAttribute('data-mode')).toBe('live');
     expect(el.querySelector('app-page-header .title-meta')!.textContent).toContain(
@@ -678,9 +694,34 @@ describe('StrategyDetailPage', () => {
     );
   });
 
+  it('draws the record of each of your real-money portfolios that trade it (REQ-LEAD-GAP-2)', async () => {
+    const golive = { ...goLiveReport(DETAIL.id, true), real_money_books: 2 };
+    await load({ ...DETAIL, status: 'active' }, HISTORY, { golive });
+    await recordReads(
+      [
+        { strategy_id: DETAIL.id, portfolio_id: 'pf_real', mode: 'auto' },
+        { strategy_id: DETAIL.id, portfolio_id: 'pf_paper', mode: 'paper' },
+      ],
+      [
+        { id: 'pf_real', name: 'Real', trading: 'live', live_stage: 'live_small' },
+        { id: 'pf_paper', name: 'Main', trading: 'paper', live_stage: 'sim_paper' },
+      ],
+    );
+    await openTab('Results');
+    const cards = [...el.querySelectorAll('app-live-record-card')];
+    expect(cards.length).toBe(1);
+  });
+
+  it('reads no record while no follower trades real money (REQ-LEAD-GAP-2)', async () => {
+    await load({ ...DETAIL, status: 'active' });
+    await openTab('Results');
+    expect(el.querySelector('app-live-record-card')).toBeNull();
+  });
+
   it('never stamps LIVE on a strategy still on trial, whatever its followers (STRAT-UI-4)', async () => {
     const golive = { ...goLiveReport(DETAIL.id, true), real_money_books: 1 };
     await load({ ...DETAIL, status: 'shadow' }, HISTORY, { golive });
+    await recordReads([], []);
     const stamp = el.querySelector('app-page-header .title-meta app-mode-stamp .stamp')!;
     expect(stamp.getAttribute('data-mode')).toBe('paper');
   });

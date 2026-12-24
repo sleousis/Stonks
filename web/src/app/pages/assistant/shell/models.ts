@@ -38,6 +38,13 @@ export interface AssistantStatus {
   loading?: boolean;
   /** When that load started (ISO time). */
   loadingSince?: string | null;
+  /**
+   * The model's loaded context is under the 32k floor (CHAT-MEM-1): the fix
+   * for admins, null for everyone else. Absent when the context is fine.
+   */
+  contextFloor?: { fix: string | null } | null;
+  /** The model's usual load time in seconds, null until known (CHAT-STREAM-6). */
+  loadEstimateSeconds?: number | null;
 }
 
 export interface AttachmentLimits {
@@ -82,7 +89,11 @@ export interface ChatSummary {
   askBeforeChange: boolean;
   toolCategories: readonly string[] | null;
   contextPct: number | null;
+  /** This chat leaves your saved memories out (CHAT-MEM-12). */
+  memoryOff?: boolean;
   deletedAt: string | null;
+  /** A temporary chat (CHAT-PRIV-9): never in the list, erased soon after its last answer. */
+  temporary?: boolean;
 }
 
 export interface ChatPage {
@@ -200,4 +211,17 @@ export interface AssistantMetrics {
     thumbsDownRate: number | null;
     unverifiedShare: number | null;
   }[];
+  /** Use by person over 30 days, counts only (CHAT-PRIV-10). */
+  people?: readonly PersonUsage[];
+}
+
+export interface PersonUsage {
+  userId: string;
+  name: string;
+  toolCalls: number;
+  writes: number;
+  refused: number;
+  injectionFlags: number;
+  freezes: number;
+  sharedCases: number;
 }

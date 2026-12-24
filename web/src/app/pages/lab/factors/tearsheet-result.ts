@@ -232,7 +232,7 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
                     bars: bars(net.period_bars),
                     long: pct(net.long_turnover),
                     short: pct(net.short_turnover),
-                    cost: bps(net.one_way_cost_bps),
+                    cost: bps(net.one_way_bps),
                   }
           }}
         </p>
@@ -243,7 +243,7 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
           </div>
           <div>
             <dt>{{ 'Costs' | t }}</dt>
-            <dd class="num"><app-value [text]="pct(negate(net.cost_mean), true)" /></dd>
+            <dd class="num"><app-value [text]="pct(negate(net.costs_mean), true)" /></dd>
           </div>
           <div>
             <dt>{{ 'After costs' | t }}</dt>

@@ -190,7 +190,7 @@
                 <p class="freshness">{{ f.text }}</p>
               }
             }
-            @if (holdsNothing() && tab() !== 'filings') {
+            @if (firstUse()) {
               <!-- First use: nothing held yet, so say why and where to go (REQ-UNIV-CAL-20). -->
               <app-empty-state
                 [title]="'Your portfolios hold nothing yet' | t"
@@ -207,7 +207,7 @@
                 </div>
               </app-empty-state>
             }
-            @if (eventCount() === 0 && holdsNothing() && tab() !== 'filings') {
+            @if (eventCount() === 0 && firstUse()) {
               <!-- The first-use note above says it all. -->
             } @else if (eventCount() === 0) {
               @switch (tab()) {

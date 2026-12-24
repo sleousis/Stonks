@@ -33,7 +33,7 @@ a daily decision). Then:
   report of its day, an intraday one only those out by its close. The
   calendar itself (dates and estimates of reports still to come) reads as
   known at the decision's close (``get_earnings_calendar_as_known``,
-  DuckDB 034);
+  DuckDB 036);
 
 - **universe membership** shows spans that started by then, and an exit
   dated later reads as still open (nobody knew it yet);

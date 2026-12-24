@@ -314,6 +314,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
       'Calls to the data vendor left today. At zero, data updates wait for midnight UTC.',
     ),
   },
+  deputy: {
+    title: msg('Someone else can stop trading'),
+    meaning: msg(
+      'While a portfolio trades real money, a deputy is named on the People page and has signed in lately, so trading can be stopped when you are away.',
+    ),
+  },
   key_locations: {
     title: msg('Where the keys are kept'),
     meaning: msg(

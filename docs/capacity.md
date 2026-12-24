@@ -22,9 +22,11 @@ uv run python -m tools.benchmark risk --positions 100 # risk step, every rule on
 uv run python -m tools.benchmark tickets --batch 50   # ticket approval
 uv run python -m tools.benchmark registry --count 10000 --versions 100
 uv run python -m tools.benchmark preview --positions 100 # manual order preview, paper and at a fake broker
+uv run python -m tools.benchmark books-tick --ticks 4      # the tick beside a journal read of 50,000 fills (warns over 10%)
 uv run python -m tools.benchmark rules                # one backtest of two Studio templates
 uv run python -m tools.benchmark permutations         # one MCPT permutation sample, 10 tickers by 500 bars
 uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfolios, 500 tickers
+uv run python -m tools.benchmark tick-reads           # signal phase of 20 strategies on 100 tickers, with a read counter
 uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in people
 uv run python -m tools.benchmark books                # every books page's read with 5,000 fills, against 2 s (warns only)
 uv run python -m tools.benchmark actions              # kill switch, ticket approval, order preview
@@ -65,6 +67,17 @@ The state DB grows by 2 to 4 KB per strategy per tick, plus about 2 KB per extra
 | 5 | 20 | 1.33 |
 
 About 0.1 s per strategy on 30 tickers, and about 0.04 s per extra portfolio. Strategy time grows with the universe, so a 500-ticker universe costs roughly 1.5 to 2 s per strategy (estimate, linear). The tick runs once a day, so it is never the limit.
+
+### Signal phase reads
+
+Every strategy of a tick reads bars through the tick's one point-in-time session, so a ticker's history and its corporate actions are read once per tick, however many strategies score it (performance plan row 1). The tick scores in its own process by default (`[production] scoring_workers = 1`, row 10).
+
+| Case | Before | After | Budget |
+|------|--------|-------|--------|
+| `tick-reads`: 20 Momentum strategies, 100 tickers, median of 3 signal phases | 13.5 s, 20 bar and 20 corporate-action reads per ticker | 0.76 s, 1 and 1 | At most 1 bar read and 1 corporate-action read per ticker per tick, a hard count (`tests/unit/test_ranker_pit.py`) |
+| Same signal phase through a 4-process pool | 6.8 s | Off by default | Serial 0.68 s |
+
+Measured on the home PC on 2026-12-21 with seeded random-walk bars (320 days).
 
 ### Lab
 
@@ -114,6 +127,8 @@ The last two rows are six runs. When ten people never click at the same moment t
 
 The jobs and the requests share one Python process, where one thread runs at a time. Python lets a busy thread keep its turn for 5 ms, so each step of a read waited behind the lab runs: with that setting the ten people waited 3.5 times as long as one person. `[api] switch_interval_ms` (0.2) makes turns shorter. Two threads of pandas work took no longer with it. Shorter still (0.1 and 0.05) was no better. Use a lab worker when many people read while labs run. A GitHub runner has too few cores for this test: its ratio was 6.2, so CI prints the ratio and does not judge it.
 
+**The trading run goes first.** A journal read of a 50,000-fill book is about two seconds of plain Python. Read again and again beside the tick (5 strategies, 5 portfolios, 30 tickers), it took the median tick from 1.37 s to 6.60 s on 2026-12-14 (four pairs, `benchmark books-tick`, with Python's own 5 ms turns). Long books reads now work in 2 ms slices and rest 50 ms between them while a tick runs (`src/stonks/core/give_way.py`), at most 10 s of rest per read and run. With that and the API's 0.2 ms turns the same ticks take 1.31 s alone and 1.30 s beside the read. The read itself then takes about 2.8 s.
+
 ### Load target
 
 Sign-up is open, so the home PC has a written load it must carry (REQ-OPS-PERF-11): **20 people signed in at once, sending 40 requests a second together**. That is each of them opening Today, with its 12 reads, about every 6 seconds.
@@ -145,11 +160,12 @@ Measured on the same PC, best of several runs.
 | Registry reads | 500 strategies, 20 versions each | slowest read 3 ms | under 1 s at 10,000 by 100 (REQ-STRAT-LIM-10) |
 | Manual preview, paper | 101 tickers in the lake, 20 previews | p95 0.06 s | p95 under 2 s (REQ-EXEC-MAN-19) |
 | Manual preview at a broker | 100 positions, a fake broker that takes 0.2 s for each answer | p95 0.88 s | p95 under 5 s (REQ-EXEC-MAN-19) |
-| Rule backtest, trend template | 10 names, 252 daily bars | 1.3 to 1.6 s, was 4.3 to 4.8 s | at least 15% faster than before (REQ-FLOW-SPEED-1) |
-| Rule backtest, RSI template | 10 names, 252 daily bars | 2.0 s, was 4.8 to 5.9 s | the same |
+| Rule backtest, trend template | 10 names, 252 daily bars | 0.21 s, was 0.98 s before the indicator memo | at least 15% faster than before (REQ-FLOW-SPEED-1) |
+| Rule backtest, RSI template | 10 names, 252 daily bars | 0.41 to 0.42 s, was 2.0 s before the indicator memo | under 0.5 s (performance plan row 5) |
 | Lab permutation sample (MCPT, vs_random, stress) | 10 names, 500 daily bars, momentum, one process | 0.17 to 0.18 s, was 0.98 to 1.09 s | under 0.5 s a sample (performance plan row 3) |
 
 - **Rule backtests.** Each decision has its own view of the lake, and a rule strategy asked the lake for every ticker's asset class again in each view. It now asks once per run. Old and new code were timed in turns on the same PC on 2026-12-14, each the best of three, while other work ran. The orders are the same.
+- **Rule indicators.** A rule strategy used to work out every indicator again over the whole window on every bar. It now works out 256 windows at once, one window per column of a pandas frame, and keeps them for the run (`strategies/rules/memo.py`). Each entry is keyed by ticker, interval, the window's last bar and its price and volume adjustment factors, so the values are bit for bit the old ones, also across splits and dividends. Measured on 2026-12-21 with the `rules` case's lake, the old and new path in turns in one process, four runs each: trend template 0.98 to 1.07 s down to 0.21 to 0.22 s, RSI template 1.99 to 2.06 s down to 0.41 to 0.45 s. The reports were identical.
 - **Permutation samples.** Each MCPT, vs_random and stress sample used to build a new migrated lake, about 1 s of each 1.1 s sample. A worker now builds one scratch lake and swaps only the bars for each sample (`lab/scratch_lake.py`). Old and new code were timed in turns on the same PC on 2026-12-21, 20 samples each, twice. The first sample of a worker still builds the lake (0.5 s). The scores are the same on fixed seeds (`tests/integration/test_lab_scratch_lake.py`).
 - **Ingest.** The full 5,000-ticker run took 6.6 minutes (median of 3 days, slowest 7.2 minutes) on the owner PC, under the 10-minute limit. That is 79 ms a ticker, not the 45 ms the 200-ticker run gave, so the cost grows a little with the lake. The PC had other work and about 6 GB free memory during the run. Most of the time is one DuckDB upsert per ticker. Skipping the instrument insert for tickers the lake already knows made the run 40% faster.
 - **Risk step.** The portfolio volatility rule took 1.5 s of a 1.55 s step before this change: pandas worked out the covariance of every pair at every bar. It now computes only the last one, with the same numbers. The slowest rule is now style exposure, about 0.1 s.

@@ -16,6 +16,10 @@ benchmark, the mean number of names, the yearly one-way turnover and the
 yearly cost. The halves split the bars at the middle one, so a result that
 only holds in one half shows it.
 
+The result also states the money at which the top bucket's yearly cost
+doubles, from the same cost model (:mod:`stonks.lab.capacity`,
+REQ-LEAD-RANK-15).
+
 A decision bar with fewer than ``max(n_buckets, min_names)`` scored names
 makes no decision: every book keeps what it holds. Scores outside a stored
 universe's membership are NaN (the factor engine's panel), so a name that
@@ -35,6 +39,7 @@ import pandas as pd
 
 from stonks.backtest.costs import CostModel
 from stonks.backtest.metrics import cagr, years_spanned
+from stonks.lab.capacity import Capacity, cost_doubling_cash
 from stonks.lab.vectorized import MarketPanel, PortfolioRun, simulate_portfolio
 
 __all__ = [
@@ -63,6 +68,8 @@ class RankTestOptions:
     gross: float = 1.0
     #: Starting cash of each book. Flat fees and impact depend on it.
     cash: float = 1_000_000.0
+    #: Search the money at which the top bucket's costs double.
+    capacity: bool = True
 
     def __post_init__(self) -> None:
         if self.n_buckets not in BUCKET_CHOICES:
@@ -118,6 +125,8 @@ class RankTestResult:
     benchmark_return: dict[str, float] = field(default_factory=dict)
     #: Top bucket less bottom bucket yearly return, turned by the direction.
     spread: dict[str, float] = field(default_factory=dict)
+    #: The money at which the top bucket's yearly cost doubles.
+    capacity: Capacity | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return _clean(asdict(self))
@@ -255,6 +264,11 @@ def rank_test(
         p: top.periods[i].yearly_return - bottom.periods[i].yearly_return
         for i, p in enumerate(_PERIODS)
     }
+    capacity = (
+        cost_doubling_cash(panel, buckets[top.bucket - 1], cost_model=cost_model, cash=opts.cash)
+        if opts.capacity
+        else None
+    )
     return RankTestResult(
         status="ok",
         n_decisions=len(universe.index),
@@ -264,5 +278,6 @@ def rank_test(
         universe=[_stats(whole, p, *bounds[p], uni_return[p], bench_return[p]) for p in _PERIODS],
         benchmark_return=bench_return,
         spread=spread,
+        capacity=capacity,
         **base,
     )

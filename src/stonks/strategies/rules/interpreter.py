@@ -93,9 +93,7 @@ def snapshot(
         if len(bars) < required_bars(ind):
             return None
         if isinstance(ind, FundamentalIndicator):
-            lookup = fundamentals or (lambda _kind, _position: math.nan)
-            previous = lookup(ind.kind, -2) if len(bars) >= 2 else math.nan
-            values[ind.id] = (previous, lookup(ind.kind, -1))
+            values[ind.id] = _figure(ind, len(bars), fundamentals)
             continue
         series = compute_indicator(ind, bars)
         current = float(series.iloc[-1])
@@ -104,6 +102,27 @@ def snapshot(
         previous = float(series.iloc[-2]) if len(series) >= 2 else math.nan
         values[ind.id] = (previous, current)
     return values
+
+
+def figure_values(
+    spec: RuleSpec, n_bars: int, fundamentals: FundamentalLookup | None
+) -> dict[str, tuple[float, float]]:
+    """The company figures of :func:`snapshot` on a window of ``n_bars``
+    bars (at least one), for a caller that has the price indicators."""
+    used = used_indicators(spec)
+    return {
+        ind.id: _figure(ind, n_bars, fundamentals)
+        for ind in spec.indicators
+        if ind.id in used and isinstance(ind, FundamentalIndicator)
+    }
+
+
+def _figure(
+    ind: FundamentalIndicator, n_bars: int, fundamentals: FundamentalLookup | None
+) -> tuple[float, float]:
+    lookup = fundamentals or (lambda _kind, _position: math.nan)
+    previous = lookup(ind.kind, -2) if n_bars >= 2 else math.nan
+    return previous, lookup(ind.kind, -1)
 
 
 def evaluate(cond: object, values: Values) -> bool:

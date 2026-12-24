@@ -160,6 +160,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  drafts_pending: {
+    status: 409,
+    meaning: 'This answer drafted an order that is still waiting.',
+    action: 'Withdraw the drafted order to answer again, or keep it.',
+    refusal: false,
+    generic: false,
+  },
   email_unavailable: {
     status: 409,
     meaning: 'The server cannot send email now.',
@@ -678,6 +685,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  temporary: {
+    status: 409,
+    meaning: 'A temporary chat is not kept.',
+    action: 'Start a normal chat to share an answer or save a memory.',
+    refusal: false,
+    generic: false,
+  },
   tick_running: {
     status: 409,
     meaning: "Today's trading run is writing the books now.",
@@ -774,6 +788,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     meaning: "The live book's submit window is closed.",
     action: 'Approve the draft again after the window opens at opens_at.',
     refusal: false,
+    generic: false,
+  },
+  would_short: {
+    status: 409,
+    meaning: 'The suggested sell is larger than the free position, so it would open a short.',
+    action: 'Lower the quantity to at most what the portfolio holds.',
+    refusal: true,
     generic: false,
   },
   wrong_password: {

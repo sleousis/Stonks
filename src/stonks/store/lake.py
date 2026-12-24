@@ -20,6 +20,7 @@ from typing import Any, cast
 import duckdb
 import pandas as pd
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.core.timeutil import as_datetime, day_end, day_start
 from stonks.frames import columns
@@ -1218,6 +1219,13 @@ class DuckDBLake:
             return pd.DataFrame(columns=["ticker", "interval", "source", "run_id"])
         return _writes.last_writes(self.con, list(tickers))
 
+    def newest_bars_by_market(self, sources: Sequence[str]) -> dict[str, date]:
+        """Per market (the ticker's exchange code), the day of the newest
+        daily bar any of ``sources`` wrote (REQ-DATA-LOSS-2)."""
+        if not self._has_table(_writes.TABLE):
+            return {}
+        return _writes.newest_by_market(self.con, list(sources))
+
     # ---- restores (migration 031) ---------------------------------------------
 
     def record_restore(
@@ -2167,7 +2175,7 @@ class DuckDBLake:
         the person is an admin and writes the audit row. Raises ``KeyError``
         when the audit holds no such flag."""
         key = [ticker, period_end, frequency, check_id]
-        stamp = at if at is not None else datetime.now(UTC).replace(tzinfo=None)
+        stamp = at if at is not None else SYSTEM_CLOCK.now().replace(tzinfo=None)
         done = self.con.execute(
             "INSERT OR REPLACE INTO statement_flag_reviews"
             " SELECT ticker, period_end, frequency, check_id, coalesce(detail, ''), ?, ?, ?"
@@ -2707,7 +2715,7 @@ class DuckDBLake:
     ) -> pd.DataFrame:
         """The earnings calendar as Stonks knew it at ``known_by`` (naive
         UTC): per ``(ticker, period_end)`` the newest version seen by then
-        (``earnings_calendar_versions``, migration 034), so the report date
+        (``earnings_calendar_versions``, migration 036), so the report date
         and the estimate are those of that moment (P12, REQ-UNIV-CAL-4).
         ``None`` reads every ticker, an empty list none. Oldest report
         first, with ``date_status`` and ``known_at``."""

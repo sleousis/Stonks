@@ -13,7 +13,8 @@ new orders at global, user or portfolio scope.
   ``operational`` halt (opened on stale data or a stuck run, cleared by the
   next healthy report);
 - :func:`halt_health_check` is the health check for open halts;
-- :func:`run_health` is ``check_health`` plus both of the above, what the
+- :func:`run_health` is ``check_health`` plus both of the above and the
+  halts of a lost price source (``production.price_loss``), what the
   trusted health entry points (scheduled job, CLI, admin route) run;
 - :func:`read_health` is the read-only report (``GET /api/health/report``);
 - :func:`notify_trip` sends the ``risk`` notification of a trip.
@@ -444,7 +445,9 @@ def run_health(
     report (as ``actor``), with :func:`halt_health_check` appended. Only
     trusted entry points run it: the scheduled health job, ``stonks
     health`` and the admin route. Reads use :func:`read_health`. Without
-    the halt table this is ``check_health`` alone.
+    the halt table this is ``check_health`` alone. It also alerts each
+    person away from their own real money (REQ-OPS-ABS-5), and that opens
+    no halt.
 
     It first closes data updates a dead process left ``running`` (a no-op
     on a read-only lake), so they never read as stuck."""
@@ -453,11 +456,31 @@ def run_health(
     report = check_health(
         state, lake, universe, config, now=now, settings=settings, lake_problem=lake_problem
     )
+    # REQ-OPS-ABS-5: a message to each person away from their own real
+    # money. It opens no halt and the report says nothing of it.
+    from stonks.production.absence import alert_away_traders
+
+    alert_away_traders(state, config, report.checked_at)
     if not halts_enabled(state):
         return report
     sync_operational_halt(state, report, actor=actor)
+    if lake is not None and settings is not None:
+        _sync_vendor_halts(state, lake, settings, universe, report.checked_at)
     halt_check = halt_health_check(state, report.checked_at.date())
     return HealthReport(checks=[*report.checks, halt_check], checked_at=report.checked_at)
+
+
+def _sync_vendor_halts(
+    state: SqliteState, lake: DuckDBLake, settings: Any, universe: Sequence[str], now: datetime
+) -> None:
+    """REQ-DATA-LOSS-2: real-money portfolios open nothing new while their
+    price source is gone."""
+    from stonks.production.price_loss import sync_real_money_halts
+
+    try:
+        sync_real_money_halts(state, lake, settings, universe, now)
+    except Exception as exc:  # the report still goes out, and the tick asks again
+        _log.error("health.vendor_halts_failed", error=str(exc))
 
 
 def _sweep_interrupted_ingest(lake: DuckDBLake, now: datetime | None) -> None:

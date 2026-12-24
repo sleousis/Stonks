@@ -181,13 +181,13 @@ class SpreadAfterCosts:
     #: The asset class whose costs apply (the universe's most common one).
     asset_class: str
     #: Half spread plus fees of one small trade, in bps of its notional.
-    one_way_cost_bps: float
+    one_way_bps: float
     #: Mean share of the long and of the short leg replaced each period.
     long_turnover: float
     short_turnover: float
     n_periods: int
     gross_mean: float
-    cost_mean: float
+    costs_mean: float
     net_mean: float
     net_t: float
     periods_per_year: float
@@ -610,12 +610,12 @@ def _spread_after_costs(
     return SpreadAfterCosts(
         period_bars=opts.every_bars,
         asset_class=asset_class,
-        one_way_cost_bps=one_way,
+        one_way_bps=one_way,
         long_turnover=long_leg,
         short_turnover=short_leg,
         n_periods=int(book.size),
         gross_mean=gross_mean,
-        cost_mean=cost,
+        costs_mean=cost,
         net_mean=net_mean,
         net_t=_ratio(net_mean, se),
         periods_per_year=per_year,

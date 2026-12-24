@@ -419,12 +419,11 @@ def test_quarterly_rebalance_from_the_middle_of_a_quarter():
         date(2024, 2, 15),
         date(2024, 4, 1),
         date(2024, 7, 1),
-        date(2024, 8, 10),
     ]
-    # the window ends before the first quarter boundary
+    # the window ends before the first quarter boundary: the end date is
+    # no rebalance date, so only the start is evaluated
     assert rebalance_dates(date(2024, 2, 15), date(2024, 3, 20), "quarterly") == [
         date(2024, 2, 15),
-        date(2024, 3, 20),
     ]
     assert rebalance_dates(date(2024, 2, 15), date(2024, 2, 15), "quarterly") == [date(2024, 2, 15)]
     # a start on a boundary is not listed twice; the year rolls over

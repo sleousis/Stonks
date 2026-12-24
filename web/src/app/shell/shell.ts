@@ -9,6 +9,7 @@ import {
   Injector,
   afterNextRender,
   afterRenderEffect,
+  computed,
   effect,
   inject,
   signal,
@@ -131,8 +132,15 @@ export class Shell {
   private readonly chrome = viewChild<ElementRef<HTMLElement>>('chrome');
   private readonly chromeBar = viewChild<ElementRef<HTMLElement>>('bar');
 
-  /** Pages with `data: { bare: true }` (sign-in) render without the app frame. */
-  protected readonly bare = signal(false);
+  /** The route says `data: { bare: true }` (sign-in). */
+  private readonly bareRoute = signal(false);
+  /**
+   * Without the app frame: bare pages, and everything for a deputy. The frame
+   * reads portfolios, jobs and the rest, which a deputy may not (REQ-OPS-ABS-2).
+   */
+  protected readonly bare = computed(
+    () => this.bareRoute() || this.session.me()?.role === 'deputy',
+  );
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly app = inject(ApplicationRef);
   /**
@@ -192,7 +200,7 @@ export class Shell {
         // framed page up, a new outlet would build that page again before the
         // route changes, and it would read data after sign-out.
         if (this.router.routerState.snapshot.root.firstChild) return;
-        this.bare.set(true);
+        this.bareRoute.set(true);
         // Swap the outlet now: the component may load in the same task.
         this.cdr.detectChanges();
       });
@@ -203,7 +211,7 @@ export class Shell {
       )
       .subscribe((e) => {
         const snapshot = (e as ActivationEnd).snapshot;
-        this.bare.set(isBare(snapshot));
+        this.bareRoute.set(isBare(snapshot));
         this.staleFigures.set(false);
         this.worksOffline.set(snapshot.pathFromRoot.some((r) => r.data['worksOffline'] === true));
         this.disclaimer.set(!snapshot.pathFromRoot.some((r) => r.data['disclaimer'] === false));

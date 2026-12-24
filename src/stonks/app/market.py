@@ -22,6 +22,7 @@ from stonks.app.market_breadth import (
 )
 from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime, finite
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.core.timeutil import day_end, day_start
 from stonks.fx.units import quote_units
@@ -330,7 +331,7 @@ class MarketDataService:
             inner.append("interval = ?")
             params.append(_parse_interval(interval).code)
         clause = f" WHERE {' AND '.join(inner)}" if inner else ""
-        rule = SessionFreshness(_utc(now or datetime.now(UTC)))
+        rule = SessionFreshness(_utc(now or SYSTEM_CLOCK.now()))
         outer: list[str] = []
         matched: list[Any] = []
         if q and q.strip():
@@ -363,7 +364,7 @@ class MarketDataService:
     def price_freshness(self, *, now: datetime | None = None) -> PriceFreshness:
         """How many tickers have current daily prices, counted over the whole
         store in one small answer (REQ-DATA-PERF-1)."""
-        rule = SessionFreshness(_utc(now or datetime.now(UTC)))
+        rule = SessionFreshness(_utc(now or SYSTEM_CLOCK.now()))
         with self._ctx.lake() as lake:
             base = _series_sql(lake, " WHERE interval = '1d'")
             days, values = _freshness_days(lake, base, [], rule)

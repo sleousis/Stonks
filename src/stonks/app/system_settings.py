@@ -20,7 +20,6 @@ Two guards keep real money safe (owner decision ACCT8, REQ-ACCT-SET-6):
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, StringConstraints
@@ -45,6 +44,7 @@ from stonks.config_overrides import (
     find_setting,
     read_value,
 )
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.app.system_settings")
@@ -167,7 +167,7 @@ class SystemSettingsService:
 
         try:
             with self._ctx.state() as state:
-                reachable = reachable_from_internet(state, datetime.now(UTC))
+                reachable = reachable_from_internet(state, SYSTEM_CLOCK.now())
         except Exception as exc:
             _log.warning("system_settings.reach_unknown", error=str(exc))
             return []

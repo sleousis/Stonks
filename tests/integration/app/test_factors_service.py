@@ -156,8 +156,8 @@ def test_tearsheet_through_the_panel_cache(service):
     net = view.spread_after_costs
     costs = service._ctx.settings.backtest.costs
     assert net is not None and net.period_bars == 5 and net.asset_class == "equity"
-    assert net.one_way_cost_bps == pytest.approx(costs.one_way_cost_bps("equity"))
-    assert net.net_mean == pytest.approx(net.gross_mean - net.cost_mean)
+    assert net.one_way_bps == pytest.approx(costs.one_way_cost_bps("equity"))
+    assert net.net_mean == pytest.approx(net.gross_mean - net.costs_mean)
     misses = service.cache.misses
     again = service.run_tearsheet(request)
     assert service.cache.hits >= 1 and service.cache.misses == misses

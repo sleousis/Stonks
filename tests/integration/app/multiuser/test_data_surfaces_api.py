@@ -14,6 +14,7 @@ from stonks.accounts.scope import Scope
 from stonks.production.halts import trip_halt
 from stonks.production.live.stages import change_stage
 from stonks.production.price_check import PriceCheckItem, PriceCheckReport, record_check
+from stonks.production.price_loss import VENDOR_ACTOR
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
@@ -267,6 +268,28 @@ def _held(view: dict) -> dict[str, tuple[str, list[tuple[str, bool]]]]:
         o["ticker"]: (o["reason"], [(b["portfolio_name"], b["live"]) for b in o["books"]])
         for o in view["held_orders"]
     }
+
+
+def test_a_lost_price_source_names_only_the_real_money_books_it_stops(
+    client, people, books, settings
+):
+    """REQ-DATA-LOSS-2: a halt on one portfolio never reads as one on all."""
+    with SqliteState(settings.state.path) as state:
+        for name in ("live", "bob"):
+            trip_halt(
+                state, "operational", reason="EODHD gave no prices", actor=VENDOR_ACTOR,
+                portfolio_id=books[name],
+            )  # fmt: skip
+        state.execute(
+            "UPDATE tick_runs SET summary_json = json_set(summary_json,"
+            " '$.portfolios.' || json_quote(?) || '.fallback_buys_dropped', json('[\"OLD.US\"]'))"
+            " WHERE summary_json LIKE '%OLD.US%'",
+            [books["live"]],
+        )
+    view = client.get("/api/data/holds", headers=people["alice"]["headers"]).json()
+    assert view["halt"]["reason"] == "source_gone"
+    assert [(b["portfolio_name"], b["live"]) for b in view["halt"]["books"]] == [("live", True)]
+    assert _held(view)["OLD.US"][0] == "backup_source"
 
 
 def test_held_orders_name_the_ticker_the_reason_and_paper_or_live(client, people, books):

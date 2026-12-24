@@ -32,6 +32,20 @@ class DollarVolume20d(ScreenMetric):
         return data.dollar_volume
 
 
+class TradedValueMedian20d(ScreenMetric):
+    """The median day of the last 20 sessions, so one large block trade
+    cannot make a thin name look liquid (REQ-LEAD-RANK-13)."""
+
+    id = "traded_value_median_20d"
+    label = "Median traded value (20 days)"
+    group = "price"
+    unit = "money"
+    description = "Median close times volume over the last 20 sessions."
+
+    def compute(self, data: ScreenData) -> dict[str, float]:
+        return data.traded_value_median
+
+
 class _TrailingReturn(ScreenMetric):
     sessions: ClassVar[int]
 

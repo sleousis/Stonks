@@ -278,6 +278,9 @@ def _reference(data: ScreenData, lake, names: list[str]) -> dict[str, dict[str, 
         "dollar_volume_20d": traded.apply(lambda s: s.tail(20).mean()).to_dict()
         if not bars.empty
         else {},
+        "traded_value_median_20d": traded.apply(lambda s: s.tail(20).median()).to_dict()
+        if not bars.empty
+        else {},
         "return_1m": ret(21),
         "return_3m": ret(63),
         "return_6m": ret(126),

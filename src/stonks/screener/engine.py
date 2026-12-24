@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.ingest.data_dependencies import DataUpdate
 from stonks.lab.universe import resolve
@@ -323,7 +324,7 @@ def _last_closed_session(
     ``None`` when none has a known calendar."""
     from stonks.scheduling.calendar import last_closed_session
 
-    clock = now or datetime.now(UTC)
+    clock = now or SYSTEM_CLOCK.now()
     at = min(clock, datetime.combine(as_of, time(23, 59, 59), tzinfo=UTC))
     classes = (
         dict(

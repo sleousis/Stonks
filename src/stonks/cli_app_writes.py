@@ -338,11 +338,31 @@ def universe_import_index(app: RunningApp, *, index_id: str, path: Path, fmt: st
     app.done(f"{index_id}: {view['constituents']} constituents, {view['changes']} changes")
 
 
+def universe_delete_index_day(app: RunningApp, *, index_id: str, day: str, reason: str) -> None:
+    path = f"/api/universes/index-history/{_seg(index_id)}/{_seg(day)}?reason={_seg(reason)}"
+    view = app.delete(path, what="index day delete")
+    latest = view.get("as_of") if isinstance(view, dict) else None
+    app.done(f"{index_id}: removed {day}; latest snapshot now {latest or 'none'}")
+
+
 def screener_save(app: RunningApp, *, name: str, spec: str) -> None:
     from stonks.cli_screener import _spec
 
     saved = app.post("/api/screener/screens", {"name": name, "spec": _spec(spec)}, what="screen")
     app.done(f"saved {saved['id']} ({saved['name']})")
+
+
+def ranking_save(app: RunningApp, *, name: str, spec: str | None, file: Path | None) -> None:
+    from stonks.cli_rankings import read_spec
+
+    body = {"name": name, "spec": read_spec(spec, file)}
+    saved = app.post("/api/factors/rankings", body, what="ranking system")
+    app.done(f"saved {saved['id']} ({saved['name']}, {saved['factor_count']} factors)")
+
+
+def ranking_delete(app: RunningApp, *, ranking_id: str) -> None:
+    app.delete(f"/api/factors/rankings/{_seg(ranking_id)}", what="ranking system delete")
+    app.done(f"deleted {ranking_id}")
 
 
 def screener_delete(app: RunningApp, *, screen_id: str) -> None:

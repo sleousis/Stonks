@@ -9,7 +9,7 @@ console then (``/api/universes``).
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Any, cast
 
@@ -20,6 +20,7 @@ from rich.table import Table
 from stonks import cli_app_writes as app_writes
 from stonks.cli_common import audit_shell, check_tickers, json_object
 from stonks.cli_forward import through_app
+from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.core.interval import Interval
 from stonks.ingest.sources.registry import (
     DEFAULT_SOURCE_ID,
@@ -212,7 +213,19 @@ def create(
         if store.exists(universe_id):
             _fail(f"universe {universe_id!r} already exists")
         store.save(definition)
+    _claim_for_shell(settings, universe_id)
     console.print(f"[green]created {universe_id}[/green] ({kind}); refresh it to add members")
+
+
+def _claim_for_shell(settings: Any, universe_id: str) -> None:
+    """The shell's admin owns a universe the shell makes, shared with
+    everyone as shell-made universes always were."""
+    from stonks.app.universe_access import UniverseAccess
+    from stonks.cli_common import shell_context, shell_principal
+
+    UniverseAccess(shell_context(settings=settings)).claim(
+        shell_principal(), universe_id, shared=True
+    )
 
 
 @app.command("update")
@@ -383,7 +396,7 @@ def members(
     stderr; without --as-of the date is today's in UTC, and it says so
     (REQ-UNIV-SET-14)."""
     asked = _date(as_of, "--as-of")
-    day = asked or datetime.now(UTC).date()
+    day = asked or today(SYSTEM_CLOCK)
     settings = _settings()
     with _lake(settings) as lake:
         if universe_id not in lake.universe_ids():
@@ -406,7 +419,7 @@ def coverage(universe_id: str = typer.Argument(..., help="universe id")) -> None
         store = UniverseStore(lake)
         if not store.exists(universe_id):
             _fail(f"no universe {universe_id!r}")
-        days = coverage_days(store.first_dated_change(universe_id), datetime.now(UTC).date())
+        days = coverage_days(store.first_dated_change(universe_id), today(SYSTEM_CLOCK))
         report = coverage_of(universe_id, store.members_on_days(universe_id, days))
     table = Table(title=f"{universe_id}: members per year against {report.expected or 0} today")
     for col in ("year", "on", "members", "share"):
@@ -454,6 +467,45 @@ def ensure(
     _print_ensure(report)
 
 
+@app.command("delete-index-day")
+@through_app(app_writes.universe_delete_index_day)
+def delete_index_day(
+    index_id: str = typer.Argument(..., help="index id, e.g. sp500"),
+    day: str = typer.Argument(..., help="the day to remove, YYYY-MM-DD"),
+    reason: str = typer.Option(..., "--reason", help="why; kept in the audit log"),
+) -> None:
+    """Remove the snapshot and the changes an index history holds for one
+    day, such as a wrong import."""
+    from stonks.universes import UniverseStore
+    from stonks.universes.membership_audit import MemberDiff, membership_details
+
+    when = _date(day, "DAY")
+    if when is None or len(reason.strip()) < 3:
+        raise typer.BadParameter("give the day and a reason of at least 3 characters")
+    settings = _settings()
+    with _lake(settings) as lake:
+        store = UniverseStore(lake)
+        before = store.index_history(index_id)
+        gone = store.delete_index_day(index_id, when)
+        after = store.index_history(index_id)
+    if not gone:
+        _fail(f"no history of the index {index_id!r} on {when.isoformat()}")
+    diff = MemberDiff.between(
+        before.constituents if before else (), after.constituents if after else ()
+    )
+    audit_shell(
+        settings.state.path,
+        "universe.index_day_deleted",
+        "universe",
+        index_id,
+        membership_details(
+            diff, reason=reason.strip(), extra={"day": when.isoformat(), "rows": gone}
+        ),
+    )
+    latest = after.as_of.isoformat() if after and after.as_of else "none"
+    console.print(f"{index_id}: removed {when.isoformat()}; latest snapshot now {latest}")
+
+
 @app.command("import-index")
 @through_app(app_writes.universe_import_index)
 def import_index(
@@ -472,7 +524,7 @@ def import_index(
         raise typer.BadParameter("--format must be csv or json")
     try:
         content = read_import_file(path, limit=MAX_INDEX_HISTORY_CHARS)
-        history = parse_index_history(content, kind, index_id=index_id)
+        history = parse_index_history(content, kind, index_id=index_id, today=today(SYSTEM_CLOCK))
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from None
     settings = _settings()

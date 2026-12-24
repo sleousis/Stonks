@@ -171,6 +171,35 @@ def test_a_trader_stops_one_strategy_in_every_portfolio_that_follows_it(halts, p
     assert [s.strategy_id for s in halts.strategy_stops(people["other"])] == []
 
 
+def test_stopping_a_strategy_stops_its_sliced_parents_at_once(services, people, settings):
+    """REQ-PORT-HALT-23: the stop reaches a parent the algo worker is
+    sending in parts: its planned slices are skipped there and then."""
+    from datetime import UTC, datetime
+
+    from stonks.core.types import Order
+    from stonks.production.algo_slices import get_parent, start_parent
+
+    now = datetime(2026, 3, 18, 13, 0, tzinfo=UTC)
+    window = {"start": "2026-03-18T13:30:00+00:00", "end": "2026-03-18T14:30:00+00:00"}
+    algo = {"name": "twap", "params": {"slices": 2}, "window": window}
+    with SqliteState(settings.state.path) as state:
+        for cid, strategy in (("p_stop", "bah_active"), ("p_keep", "other_one")):
+            order = Order(client_id=cid, ticker="AAPL.US", side="buy", quantity=10.0,
+                          strategy_id=strategy, algo=algo)  # fmt: skip
+            start_parent(state, order, portfolio_id=people["live"], ticket_id=None, now=now)
+    halts = HaltService(services.context, brokers=lambda _pid: None)
+    halts.stop_strategy(
+        people["trader"],
+        StrategyStopRequest(strategy_id="bah_active", portfolio_id=people["live"], reason="x"),
+    )
+    with SqliteState(settings.state.path) as state:
+        stopped, kept = get_parent(state, "p_stop"), get_parent(state, "p_keep")
+    assert stopped.state == "cancelled"
+    assert (stopped.state_reason or "").startswith("stopped by strategy stop")
+    assert [s["status"] for s in stopped.slices] == ["skipped", "skipped"]
+    assert kept.state == "accepted" and kept.state_reason is None
+
+
 def test_a_strategy_nobody_of_mine_follows_cannot_be_stopped(halts, people):
     with pytest.raises(ValidationError, match="follows"):
         halts.stop_strategy(

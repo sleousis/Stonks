@@ -436,6 +436,12 @@ export class CalendarPage implements OnInit {
     );
   });
 
+  /** The note shows on the tabs that follow holdings. Economic releases do
+   * not depend on them, so an empty Economic tab says there are none. */
+  protected readonly firstUse = computed(
+    () => this.holdsNothing() && ['all', 'earnings', 'dividends'].includes(this.tab()),
+  );
+
   /** When the calendars last updated, and whether that is too long ago (REQ-UNIV-CAL-21). */
   protected readonly freshness = computed(() => {
     const read = this.shown();

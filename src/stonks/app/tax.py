@@ -25,10 +25,16 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.connections.activity_match import matched_import_ids
-from stonks.connections.outside_trades import ACTIVITY_ID_BASE
+from stonks.connections.outside_trades import (
+    ACTIVITY_ID_BASE,
+    OutsideTrade,
+    opening_holdings,
+    outside_trades,
+)
 from stonks.core.jurisdictions import Jurisdiction
-from stonks.core.options import is_option_id, parse_contract_id
 from stonks.fx import FxRates, RatesUsed, load_fx_rates
+from stonks.fx.units import money_units
+from stonks.insights.realised import Realised, tax_realised
 from stonks.options.live.events import settled_fills
 from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
@@ -216,6 +222,11 @@ class TaxYearView(BaseModel):
     estimated_tax: float
     disposals: int
     unconverted: int = Field(description="Disposals left out for want of an FX rate.")
+    cost_unknown: int = Field(
+        default=0,
+        description="Disposals left out because their cost is unknown: the shares came from a "
+        "holdings export and no purchase trade of them is imported.",
+    )
     rates: TaxRatesView = Field(description="The rates of this year (rates carry their year).")
     exempt: bool = Field(
         default=False, description="The jurisdiction exempts these gains: the estimate is 0."
@@ -489,6 +500,11 @@ class TaxService:
             past_picks=inputs.picks,
             splits=inputs.splits,
         )
+        if any(not lot.cost_known for lot in got.lots):
+            raise ValidationError(
+                f"the cost of these {ticker} shares is unknown: they came from a holdings export"
+                " and no purchase trade of them is imported, so no gain can be worked out"
+            )
         return TaxPreviewView(
             portfolio_id=portfolio_id,
             ticker=ticker,
@@ -560,6 +576,7 @@ class TaxService:
             estimated_tax=got.estimated_tax,
             disposals=got.disposals,
             unconverted=got.unconverted,
+            cost_unknown=got.cost_unknown,
             rates=TaxRatesView(short_term=got.rates.short_term, long_term=got.rates.long_term),
             exempt=got.exempt,
             exemption=rules.exemption if got.exempt else None,
@@ -577,6 +594,7 @@ class TaxService:
         inputs = self._lot_inputs(portfolio_id)
         rows = self._gains_rows(inputs, year)
         notes = file_notes("gains", inputs.settings, inputs.base, rows, period=f"tax year {year}")
+        notes += [f"# {n}" for n in _history_note(inputs)]
         return to_csv(GAINS_COLUMNS, rows, notes)
 
     def _gains_rows(self, inputs: _LotInputs, year: int) -> list[dict[str, Any]]:
@@ -596,6 +614,7 @@ class TaxService:
         notes = file_notes(
             "open_lots", inputs.settings, inputs.base, rows, period=f"lots open on {day}"
         )
+        notes += [f"# {n}" for n in _history_note(inputs)]
         return to_csv(OPEN_LOT_COLUMNS, rows, notes)
 
     def _open_lot_rows(self, inputs: _LotInputs, day: date) -> list[dict[str, Any]]:
@@ -633,6 +652,7 @@ class TaxService:
             base,
         )
         notes = [view.matching_rule] if view.matching_rule else []
+        notes += _history_note(inputs)
         if lots_day.month != 12 or lots_day.day != 31:
             notes.append(f"The year still runs: these files go up to {lots_day.isoformat()}.")
         return build_pack(
@@ -658,31 +678,22 @@ class TaxService:
         inputs = self._lot_inputs(portfolio_id)
         return open_lots(inputs.fills, as_of, inputs.settings, inputs.picks, inputs.splits)
 
-    def realised_before_wash(self, portfolio_id: str, start: date, end: date) -> dict[str, float]:
+    def realised_before_wash(self, portfolio_id: str, start: date, end: date) -> list[Realised]:
         """Realised gains closed in ``[start, end]`` before any wash sale
-        adjustment, per trade currency, for the agreement check with the
-        journal (REQ-BOOKS-PNL-16). Only Stonks' own fills count, options
-        included: the check leaves imported and synced trades out of the
-        journal too."""
-        from dataclasses import replace
-
-        from stonks.insights.realised import tax_realised
-
+        adjustment, for the agreement check with the journal
+        (REQ-BOOKS-PNL-16). The same fills, splits and fees as the tax files,
+        closed oldest lot first: UK share matching and a chosen lot method
+        find another cost by law or by choice, which is no error. A sale of
+        shares whose cost is unknown has no gain, so it is left out."""
         inputs = self._lot_inputs(portfolio_id)
-        fills = [f for f in inputs.fills if f.id < _IMPORTED_ID_BASE]
-        settings = replace(inputs.settings, wash_sales=False)
-        disposals = realized_disposals(fills, settings, inputs.picks, inputs.splits)
-        return tax_realised(disposals, start, end, default_currency=inputs.base)
-
-    def closes_lots(self, portfolio_id: str) -> bool:
-        """Whether sales close lots. False where the jurisdiction matches
-        shares by rule (UK), whose costs differ from lots by design."""
-        with self._ctx.state() as state:
-            view = _settings_view(state, portfolio_id)
-        return regime(view.jurisdiction).lot_matching == "lots"
+        plain = TaxSettings(jurisdiction="us", lot_method="fifo", wash_sales=False)
+        disposals = realized_disposals(inputs.fills, plain, None, inputs.splits)
+        known = [d for d in disposals if d.cost_known]
+        return tax_realised(known, start, end, default_currency=inputs.base)
 
     def trade_currencies(self, tickers: list[str]) -> dict[str, str]:
-        """Each ticker's trade currency from the lake (unknown ones left out)."""
+        """Each ticker's trade currency in its major unit, as fills are
+        priced (unknown ones left out)."""
         return self._currencies(tickers)
 
     def _lot_inputs(self, portfolio_id: str) -> _LotInputs:
@@ -707,8 +718,9 @@ class TaxService:
                 " WHERE portfolio_id = ? AND kind = 'split' ORDER BY ex_date, ticker",
                 [portfolio_id],
             )
-            imported = _imported(state, portfolio_id, "trade")
+            outside = outside_trades(state, portfolio_id)
             settled = settled_fills(state, portfolio_id)
+            opening = opening_holdings(state, portfolio_id, outside)
         splits = [
             TaxSplit(
                 ticker=r["ticker"],
@@ -758,7 +770,23 @@ class TaxService:
             )
             for r in raw
         ]
-        fills.extend(_imported_fills(imported))
+        fills.extend(_outside_fill(t) for t in outside)
+        # shares a holdings export lists that no trade explains: held, at an
+        # unknown cost (never the export's price, which is not what they cost)
+        fills.extend(
+            TaxFill(
+                id=h.ledger_id,
+                ticker=h.symbol,
+                side="buy",
+                quantity=h.quantity,
+                price=0.0,
+                fee=0.0,
+                filled_at=h.opened_at,
+                currency=h.currency,
+                cost_known=False,
+            )
+            for h in opening
+        )
         picks: dict[int, list[tuple[int, float]]] = {}
         for r in pick_rows:
             picks.setdefault(int(r["sell_fill_id"]), []).append(
@@ -891,24 +919,17 @@ class TaxService:
     # ---- lake reads -----------------------------------------------------------------
 
     def _currencies(self, tickers: list[str]) -> dict[str, str]:
-        """Each ticker's currency. An option trades in its underlying's, else
-        in its contract's own."""
+        """Each ticker's money currency in the major unit (``GBP`` for a
+        London quote in pence), the unit Stonks' fills are in. An option
+        trades in its underlying's, else in its contract's own."""
         if not tickers:
             return {}
-        options = {t: parse_contract_id(t) for t in tickers if is_option_id(t)}
-        wanted = sorted({*tickers, *(c.underlying for c in options.values())} - set(options))
         with self._ctx.lake() as lake:
-            df = lake.sql(
-                "SELECT id, currency FROM instruments WHERE id = ANY(?) AND currency IS NOT NULL",
-                [wanted],
-            )
-        known = {str(i): str(c) for i, c in zip(df["id"], df["currency"], strict=True)}
-        for cid, contract in options.items():
-            known[cid] = known.get(contract.underlying, contract.currency)
-        return known
+            return dict(money_units(lake, tickers).currencies)
 
     def _marks(self, tickers: list[str], day: date) -> dict[str, tuple[date, float]]:
-        """The latest daily close on or before ``day`` per ticker, with its day."""
+        """The latest daily close on or before ``day`` per ticker, with its
+        day, in the major unit like the lots it values."""
         if not tickers:
             return {}
         with self._ctx.lake() as lake:
@@ -918,8 +939,12 @@ class TaxService:
                 " WHERE ticker = ANY(?) AND date <= ? AND close IS NOT NULL GROUP BY ticker",
                 [tickers, day],
             )
+            units = money_units(lake, tickers)
         return {
-            str(r["ticker"]): (pd.to_datetime(str(r["day"])).date(), float(r["close"]))
+            str(r["ticker"]): (
+                pd.to_datetime(str(r["day"])).date(),
+                units.price(str(r["ticker"]), float(r["close"])),
+            )
             for r in df.to_dict("records")
         }
 
@@ -939,15 +964,8 @@ class _LotInputs:
     splits: list[TaxSplit]
 
 
-#: Imported trades count as fills with ids above any ledger fill id, in
-#: import order, so they never meet a real fill's id or its lot picks. The
-#: journal uses the same id space (REQ-BOOKS-JRN-23).
-_IMPORTED_ID_BASE = ACTIVITY_ID_BASE
-
-
 def _imported(state: SqliteState, portfolio_id: str, kind: str) -> list[Any]:
-    """Activities a CSV statement import added to this portfolio. Only
-    imports: a broker sync's trades may also be Stonks' own fills."""
+    """Activities a CSV statement import added to this portfolio."""
     return state.sql(
         "SELECT a.id, a.ticker, a.raw_symbol, a.quantity, a.price, a.amount, a.fee,"
         " a.currency, a.trade_date, a.description FROM broker_activities a"
@@ -958,30 +976,46 @@ def _imported(state: SqliteState, portfolio_id: str, kind: str) -> list[Any]:
     )
 
 
-def _imported_fills(rows: list[Any]) -> list[TaxFill]:
-    """Imported trades as lot fills. Price and fee are in the activity's
-    currency (a DEGIRO trade's account currency), the instrument is its
-    ticker, or its ISIN when no ticker maps."""
-    out: list[TaxFill] = []
-    for r in rows:
-        qty = float(r["quantity"] or 0.0)
-        symbol = r["ticker"] or r["raw_symbol"]
-        if abs(qty) <= _EPS or r["price"] is None or not symbol:
-            continue
-        day = date.fromisoformat(str(r["trade_date"])[:10])
-        out.append(
-            TaxFill(
-                id=_IMPORTED_ID_BASE + int(r["id"]),
-                ticker=str(symbol),
-                side="buy" if qty > 0 else "sell",
-                quantity=abs(qty),
-                price=float(r["price"]),
-                fee=abs(float(r["fee"] or 0.0)),
-                filled_at=datetime(day.year, day.month, day.day, tzinfo=UTC),
-                currency=r["currency"],
-            )
-        )
-    return out
+def _outside_fill(trade: OutsideTrade) -> TaxFill:
+    """A synced or imported trade as a lot fill. Price and fee are in the
+    currency its source named (a DEGIRO trade's account currency) in its
+    major unit, so a row in pence meets closes in pounds. The instrument
+    is its ticker, or its ISIN when no ticker maps."""
+    return TaxFill(
+        id=trade.ledger_id,
+        ticker=trade.symbol,
+        side=trade.side,
+        quantity=trade.quantity,
+        price=trade.price * _multiplier(trade.symbol),
+        fee=trade.fee,
+        filled_at=trade.traded_at,
+        currency=trade.currency,
+    )
+
+
+def _history_note(inputs: _LotInputs) -> list[str]:
+    """A warning naming the tickers where a broker's or an import's sale sold
+    more than the trades on record held. A broker sync often starts after
+    the purchase, and the replay then reads that sale as a short sale."""
+    due: dict[str, list[TaxSplit]] = {}
+    for split in sorted(inputs.splits, key=lambda s: s.ex_date):
+        due.setdefault(split.ticker, []).append(split)
+    held: dict[str, float] = {}
+    short: set[str] = set()
+    for f in sorted(inputs.fills, key=lambda f: (f.filled_at, f.id)):
+        waiting = due.get(f.ticker, [])
+        while waiting and waiting[0].ex_date <= f.day:
+            held[f.ticker] = held.get(f.ticker, 0.0) * waiting.pop(0).ratio
+        signed = f.quantity if f.side == "buy" else -f.quantity
+        held[f.ticker] = held.get(f.ticker, 0.0) + signed
+        if f.id >= ACTIVITY_ID_BASE and f.side == "sell" and held[f.ticker] < -_EPS:
+            short.add(f.ticker)
+    if not short:
+        return []
+    return [
+        f"{', '.join(sorted(short))}: your broker or an import reports more sold than bought here, "
+        "so the sale counts as a short sale. If you bought earlier, import the older statements."
+    ]
 
 
 def _imported_dividends(state: SqliteState, portfolio_id: str) -> list[DividendEvent]:

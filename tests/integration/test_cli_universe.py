@@ -239,3 +239,38 @@ def test_delete_is_refused_while_a_rule_universe_starts_from_it(runner, env):
     assert refused.exit_code == 1 and "rule universe derived" in " ".join(refused.output.split())
     assert _run(runner, "universe", "delete", "derived", "--yes").exit_code == 0
     assert _run(runner, "universe", "delete", "base", "--yes").exit_code == 0
+
+
+def test_a_universe_made_in_the_shell_is_owned_by_its_admin(runner, env):
+    from stonks.accounts import DEFAULT_OWNER_ID
+    from stonks.store.state import SqliteState
+
+    r = _run(runner, "universe", "create", "shell_made", "--tickers", "UP.US")
+    assert r.exit_code == 0, r.output
+    with SqliteState(env / "data" / "state.sqlite") as state:
+        rows = state.sql(
+            "SELECT owner_id, shared FROM universe_access WHERE universe_id = 'shell_made'"
+        )
+    assert [(r["owner_id"], r["shared"]) for r in rows] == [(DEFAULT_OWNER_ID, 1)]
+
+
+def test_an_index_import_dated_in_the_future_is_refused(runner, env):
+    csv = env / "future.csv"
+    csv.write_text("date,ticker,action\n2999-01-02,UP.US,member\n")
+    r = _run(runner, "universe", "import-index", "myindex", str(csv))
+    assert r.exit_code == 2, r.output
+    assert "future" in r.output
+
+
+def test_an_index_day_is_deleted_from_the_shell(runner, env):
+    for day, ticker in (("2026-01-02", "UP.US"), ("2026-02-02", "DOWN.US")):
+        csv = env / f"{day}.csv"
+        csv.write_text(f"date,ticker,action\n{day},{ticker},member\n")
+        assert _run(runner, "universe", "import-index", "myindex", str(csv)).exit_code == 0
+    r = _run(
+        runner, "universe", "delete-index-day", "myindex", "2026-02-02", "--reason", "wrong file"
+    )
+    assert r.exit_code == 0, r.output
+    assert "2026-01-02" in r.output
+    again = _run(runner, "universe", "delete-index-day", "myindex", "2026-02-02", "--reason", "x y")
+    assert again.exit_code == 1, again.output

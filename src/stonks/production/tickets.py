@@ -104,12 +104,31 @@ class SubmitWindow:
     expires_at: datetime
 
 
-def submit_window(as_of: date, settings: SubmitSettings) -> SubmitWindow:
+#: Calendars with no opening auction to lead up to: their tickets use the
+#: default calendar's window.
+_NO_OPEN = frozenset({"24/7", "24/5"})
+
+
+def submit_calendar(settings: SubmitSettings, ticker: str | None = None) -> str:
+    """The calendar whose open a ticket of ``ticker`` leads up to: its own
+    exchange's (REQ-LEAD-START-5), else ``settings.calendar`` (no ticker,
+    ``per_exchange`` off, an option, a suffix no calendar knows, or a market
+    that never closes)."""
+    from stonks.core.options import is_option_id
+    from stonks.scheduling.calendar import EXCHANGE_CALENDARS
+
+    if not settings.per_exchange or not ticker or "." not in ticker or is_option_id(ticker):
+        return settings.calendar
+    name = EXCHANGE_CALENDARS.get(ticker.rsplit(".", 1)[1].upper())
+    return settings.calendar if name is None or name in _NO_OPEN else name
+
+
+def submit_window(as_of: date, settings: SubmitSettings, ticker: str | None = None) -> SubmitWindow:
     """The window before the first session open after ``as_of`` (the
-    decision day) on ``settings.calendar``."""
+    decision day) on the calendar of :func:`submit_calendar`."""
     from stonks.scheduling.calendar import get_calendar
 
-    session = get_calendar(settings.calendar).next_session(as_of)
+    session = get_calendar(submit_calendar(settings, ticker)).next_session(as_of)
     return SubmitWindow(
         submit_after=session.open - timedelta(minutes=settings.window_minutes),
         expires_at=session.open - timedelta(minutes=settings.deadline_minutes),
@@ -287,13 +306,14 @@ def write_tickets(
     portfolio_id: str,
     tick_id: str | None,
     as_of: date,
-    window: SubmitWindow,
+    window: SubmitWindow | Callable[[Order], SubmitWindow],
     hold: Callable[[Order], Hold | None],
     now: datetime,
     rules: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     previews: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[Ticket]:
-    """One ticket per order. ``hold(order)`` names why it waits for a
+    """One ticket per order. ``window``: one for every order, or the window
+    of each order (its own exchange's, REQ-LEAD-START-5). ``hold(order)`` names why it waits for a
     person, or ``None`` (approved by the system). ``rules``: the risk
     adjustments that touched each order, by client id. ``previews``: extra
     preview fields (a what-if answer) by client id. An order whose client
@@ -307,6 +327,7 @@ def write_tickets(
     with state.transaction():
         for order in orders:
             reason_for = hold(order)
+            due = window(order) if callable(window) else window
             status: TicketStatus = "awaiting_approval" if reason_for else "approved"
             reason = _reason(order)
             touched = list((rules or {}).get(order.client_id, ()))
@@ -337,8 +358,8 @@ def write_tickets(
                     json.dumps(reason, sort_keys=True, default=str),
                     reason_for,
                     status,
-                    _iso(window.submit_after),
-                    _iso(window.expires_at),
+                    _iso(due.submit_after),
+                    _iso(due.expires_at),
                     None if reason_for else SYSTEM_ACTOR,
                     None if reason_for else stamp,
                     stamp,

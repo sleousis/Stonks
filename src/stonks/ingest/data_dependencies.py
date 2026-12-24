@@ -30,6 +30,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.app.serialize import UtcDatetime
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.ingest.data_dependencies")
@@ -181,7 +182,7 @@ def describe(
     wanted = tuple(kinds)
     if not wanted:
         return []
-    return updates_for(wanted, last_updates(lake), now or datetime.now(UTC), settings)
+    return updates_for(wanted, last_updates(lake), now or SYSTEM_CLOCK.now(), settings)
 
 
 def kinds_for_tables(tables: Iterable[str]) -> tuple[DataKind, ...]:

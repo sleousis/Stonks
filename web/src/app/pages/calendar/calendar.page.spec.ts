@@ -490,6 +490,19 @@ describe('CalendarPage', () => {
     expect(el.querySelectorAll('.event[data-kind="economic"]').length).toBe(3);
   });
 
+  it('keeps the first-use note off the Economic tab, which no holding fills', async () => {
+    const fixture = await render();
+    (await nextRequest(http, '/api/calendars')).flush(
+      view({ tickers: [], earnings: [], dividends: [], economic: [] }),
+    );
+    await settle(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    radio(el, 'Economic').click();
+    await settle(fixture);
+    expect(el.textContent).toContain('No economic releases in these days');
+    expect(el.textContent).not.toContain('Your portfolios hold nothing yet');
+  });
+
   it('says when the calendars last updated and warns when stale (REQ-UNIV-CAL-21)', async () => {
     const fixture = await render();
     const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
