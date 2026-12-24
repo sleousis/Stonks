@@ -4636,7 +4636,6 @@
           "month": {
             "description": "like 2026-03",
             "pattern": "^(19|20|21)\\d{2}-(0[1-9]|1[0-2])$",
-            "title": "Month",
             "type": "string"
           },
           "portfolio_id": {
@@ -4648,14 +4647,12 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Portfolio Id"
+            "default": null
           }
         },
         "required": [
           "month"
         ],
-        "title": "get_execution_qualityArguments",
         "type": "object"
       },
       "name": "get_execution_quality",
@@ -14793,7 +14790,6 @@
           "include_reviewed": {
             "default": false,
             "description": "also the ones an admin marked as reviewed",
-            "title": "Include Reviewed",
             "type": "boolean"
           },
           "limit": {
