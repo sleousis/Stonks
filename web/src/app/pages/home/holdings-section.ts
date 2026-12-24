@@ -266,7 +266,7 @@ export class HoldingsSection {
       gone: !!p.not_trading,
       lastPrice: p.price == null ? '' : formatPrice(p.price, p.currency ?? currency),
       lastDay: formatDate(p.price_date),
-      quantity: t('{n} shares', { n: formatNumber(p.quantity) }),
+      quantity: p.quantity === 1 ? t('1 share') : t('{n} shares', { n: formatNumber(p.quantity) }),
       price: p.price == null ? '' : formatPrice(p.price, p.currency ?? currency),
       value:
         p.market_value == null

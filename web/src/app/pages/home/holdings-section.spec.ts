@@ -118,6 +118,11 @@ describe('HoldingsSection', () => {
     expect(el.querySelector('.qty')?.textContent).toBe('139.92 shares');
   });
 
+  it('says one share, not one shares', async () => {
+    const el = await render(portfolio([position({ quantity: 1 })]));
+    expect(el.querySelector('.qty')?.textContent).toBe('1 share');
+  });
+
   it('counts the shares in Greek in a Greek console', async () => {
     const before = activeLanguage();
     await loadGreek();
