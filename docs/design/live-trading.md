@@ -631,6 +631,8 @@ sequenceDiagram
 
 "No longer trades" (REQ-LEAD-BRK-14, `production/not_trading.py`) reads the instrument's delisting flag, or a session its whole market traded and it did not. The check runs after each trading run and after the nightly price top-up, for portfolios with real money and linked accounts. A market whose prices are late alerts nobody. New buys stop, closes still go out, and Stonks books no cash and no new shares until the broker reports them.
 
+Such a holding also has no fresh price. Once its last one is older than `max_price_staleness_days` (7 by default), its portfolio opens nothing new in any name (REQ-DATA-LOSS-4, the `price_loss` gate) until the broker books the holding away or it trades again. Closes still go out.
+
 High urgency skips quiet hours, as the notification design says.
 
 ### Runbooks
