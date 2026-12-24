@@ -406,12 +406,19 @@ max_impact_bps = 500.0
 fee_flat = 0.0
 half_spread_bps = 2.0
 fee_bps = 0.5
+# The least fee of one order, in the price's currency, and the largest share
+# of the trade it may take. A round figure near what brokers publish (IBKR Pro
+# Fixed: at least USD 1.00, at most 1% of the trade). 0.0 turns it off.
+fee_min = 1.0
+fee_min_share = 0.01
 
 [backtest.costs.asset_classes.equity]
 half_spread_bps = 2.0
 fee_bps = 0.5
+fee_min = 1.0
 # Broker commission (roadmap 23.2): "none", "ibkr_fixed" or "ibkr_tiered".
-# With an IBKR schedule set fee_bps = 0.0, the commission replaces it.
+# With an IBKR schedule set fee_bps = 0.0 and fee_min = 0.0, the commission
+# replaces them.
 # commission = "ibkr_tiered"
 # US regulatory fees: SEC fee and FINRA TAF on sales, CAT fee on both sides.
 # us_sell_fees = true
@@ -427,6 +434,7 @@ fee_flat = 1.0
 [backtest.costs.asset_classes.bond]
 half_spread_bps = 5.0
 fee_bps = 1.0
+fee_min = 1.0
 
 # Rates of the commission schedules and regulatory fees. The values below are
 # the defaults. Check them against the sources before trusting a figure.

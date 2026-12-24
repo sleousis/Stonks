@@ -238,6 +238,10 @@
                               {{ 'Flat fee' | t }}
                               <span class="th-sub">{{ "in the price's currency" | t }}</span>
                             </th>
+                            <th scope="col" class="end">
+                              {{ 'Least fee' | t }}
+                              <span class="th-sub">{{ 'per order' | t }}</span>
+                            </th>
                           </tr>
                         </thead>
                         <tbody>
@@ -247,6 +251,7 @@
                               <td class="num">{{ row.fee }}</td>
                               <td class="num">{{ row.spread }}</td>
                               <td class="num">{{ row.flat }}</td>
+                              <td class="num">{{ row.least }}</td>
                             </tr>
                           }
                         </tbody>

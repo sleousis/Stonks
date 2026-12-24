@@ -46,6 +46,7 @@ from stonks.core.interval import Interval
 from stonks.core.types import AssetClass, Order
 
 if TYPE_CHECKING:
+    from stonks.backtest.costs_paid import CostsPaid
     from stonks.backtest.no_trades import NoTradeReason
     from stonks.backtest.simulated_broker import FinancingEvent
     from stonks.portfolio.lots import LotReport
@@ -189,6 +190,9 @@ class BacktestReport:
     #: Why a run that filled no order traded nothing
     #: (``stonks.backtest.no_trades``). ``None`` once anything filled.
     no_trades: NoTradeReason | None = None
+    #: What the trades cost and which fee rules priced them
+    #: (``stonks.backtest.costs_paid``); ``None`` until a caller attaches it.
+    costs: CostsPaid | None = None
 
     @property
     def profit_factor(self) -> float:

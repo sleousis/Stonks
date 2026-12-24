@@ -172,6 +172,38 @@ def test_backtest_result_has_trades_drawdown_and_metrics(services):
     assert result.sortino is not None and result.fitness is not None
 
 
+def _backtest(services, **extra):
+    return services.lab.run_backtest(
+        BacktestRequest(
+            strategy=StrategyRef(class_path=MOMENTUM, params={"lookback_days": 5}),
+            universe=["UP.US", "DOWN.US"],
+            start=date(2025, 10, 1),
+            end=date(2026, 4, 1),
+            **extra,
+        )
+    )
+
+
+@pytest.mark.parametrize("schedule", ["ibkr_tiered", "ibkr_fixed"])
+def test_an_ibkr_choice_changes_the_fees_and_the_result_names_it(services, schedule):
+    default, picked = _backtest(services), _backtest(services, cost_model=schedule)
+    assert default.costs is not None and picked.costs is not None
+    assert (default.costs.source, default.costs.schedules) == ("configured", [])
+    assert (picked.costs.source, picked.costs.preset) == ("preset", schedule)
+    assert picked.costs.schedules == [schedule]
+    assert picked.costs.fees != pytest.approx(default.costs.fees)
+    assert picked.trade_stats is not None
+    assert picked.costs.total == pytest.approx(picked.trade_stats.costs_paid)
+    assert picked.costs.share_of_start == pytest.approx(picked.costs.total / 10_000.0)
+
+
+def test_a_result_says_when_it_ran_on_flat_costs_or_none(services):
+    flat = _backtest(services, slippage_bps=10.0, fee_per_trade=1.0).costs
+    assert flat is not None and flat.source == "flat" and flat.fees > 0
+    free = _backtest(services, cost_model="zero").costs
+    assert free is not None and (free.preset, free.total) == ("zero", 0.0)
+
+
 def test_a_standard_lab_job_with_walk_forward_runs_on_a_pool(services, settings, monkeypatch):
     """R01: the job objective carries a cancel checkpoint that cannot be
     pickled. Walk-forward must ship only the inner objective to its pool."""

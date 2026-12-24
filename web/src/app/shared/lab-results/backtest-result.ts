@@ -19,6 +19,7 @@ import {
   riskFigures,
   tradeFigures,
 } from './result-figures';
+import { BacktestCosts } from './backtest-costs';
 import { FlowResult } from './flow-result';
 import { noTradesText } from './no-trades';
 import { TestCheckNote } from './test-check-note';
@@ -50,6 +51,7 @@ export function chartTime(timestamp: string, interval: string): string {
   selector: 'app-backtest-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BacktestCosts,
     FlowResult,
     ResearchOnly,
     TestCheckNote,
@@ -77,6 +79,9 @@ export function chartTime(timestamp: string, interval: string): string {
         <div more class="stack">
           @if (r.trade_stats) {
             <app-figure-grid [label]="'Trade figures' | t" [figures]="tradeStats()" />
+          }
+          @if (costs(); as c) {
+            <app-backtest-costs [costs]="c" [currency]="r.currency" />
           }
           @if (r.benchmark && s.judged) {
             <p class="muted bench-name">
@@ -161,6 +166,10 @@ export function chartTime(timestamp: string, interval: string): string {
         }
       </section>
 
+      @if (costs(); as c) {
+        <app-backtest-costs [costs]="c" [currency]="r.currency" />
+      }
+
       <section aria-labelledby="bt-bench-title">
         <h3 id="bt-bench-title">{{ 'Against the benchmark' | t }}</h3>
         @if (r.benchmark; as b) {
@@ -243,6 +252,12 @@ export class BacktestResultView {
   protected readonly noTrades = computed(() => {
     const why = this.result().no_trades;
     return why ? noTradesText(why) : null;
+  });
+
+  /** What the trades cost. A run that traded nothing paid nothing to explain. */
+  protected readonly costs = computed(() => {
+    const r = this.result();
+    return r.no_trades ? null : (r.costs ?? null);
   });
 
   private readonly values = computed(() => this.result().equity.map((p) => p.value));

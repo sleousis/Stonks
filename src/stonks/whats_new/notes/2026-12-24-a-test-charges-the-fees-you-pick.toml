@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/lab"
+
+[title]
+en = "A test charges the fees you pick"
+el = "Η δοκιμή χρεώνει τις προμήθειες που επιλέγετε"
+
+[body]
+en = "Choosing IBKR fees for a test on past prices used to change nothing, and now they are charged. Each result names the fees it used and shows what the trades cost you. The typical costs now also include the least fee a broker takes for a small order, so results with many small orders can look worse."
+el = "Η επιλογή χρεώσεων IBKR σε μια δοκιμή με παλιές τιμές δεν άλλαζε τίποτα, ενώ τώρα εφαρμόζεται. Κάθε αποτέλεσμα λέει ποιες χρεώσεις χρησιμοποίησε και πόσο κόστισαν οι συναλλαγές. Τα τυπικά κόστη έχουν πλέον και ελάχιστη προμήθεια ανά εντολή, οπότε οι δοκιμές με πολλές μικρές εντολές μπορεί να δείχνουν χειρότερες."

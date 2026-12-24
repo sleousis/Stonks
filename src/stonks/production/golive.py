@@ -91,7 +91,7 @@ PaperSource = Literal["shadow", "portfolio", "none"]
 _DAYS_PER_YEAR = 365.25  # matches BacktestReport's CAGR annualization
 #: Cost-model inputs of which at least one must be non-zero
 #: (``max_impact_bps`` is only a cap, so it doesn't count).
-_COST_INPUTS = frozenset({"fee_flat", "fee_bps", "half_spread_bps", "impact_bps"})
+_COST_INPUTS = frozenset({"fee_flat", "fee_bps", "fee_min", "half_spread_bps", "impact_bps"})
 #: Lowest annual equity borrow fee that counts as a realistic validation of
 #: a short strategy (general collateral runs about 0.25 % to 0.5 % a year).
 MIN_BORROW_FEE_ANNUAL = 0.0025
@@ -726,6 +726,7 @@ _TEST_WORDS = {"oos": "out-of-sample test", "mc_trades": "Monte Carlo test"}
 _COST_WORDS = {
     "fee_flat": "a flat fee",
     "fee_bps": "a fee",
+    "fee_min": "a least fee per order",
     "half_spread_bps": "the spread",
     "impact_bps": "market impact",
     "commission": "a broker commission",

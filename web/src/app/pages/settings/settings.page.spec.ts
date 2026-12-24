@@ -28,7 +28,7 @@ const COSTS: CostModelPreset[] = [
     name: 'realistic',
     description: 'Fees and spreads per asset class.',
     settings: {
-      default: { fee_bps: 1, half_spread_bps: 2, fee_flat: 0 },
+      default: { fee_bps: 1, half_spread_bps: 2, fee_flat: 0, fee_min: 1 },
       asset_classes: { crypto: { fee_bps: 10, half_spread_bps: 5, fee_flat: 0 } },
       impact_bps: 5,
       max_impact_bps: 100,
@@ -223,6 +223,7 @@ describe('SettingsPage', () => {
       'Fee bps',
       'Half spread bps',
       "Flat fee in the price's currency",
+      'Least fee per order',
     ]);
     const crypto = [...table.querySelectorAll('tbody tr')].find((tr) =>
       tr.textContent?.includes('Crypto'),
@@ -231,6 +232,30 @@ describe('SettingsPage', () => {
       '10',
       '5',
       '0.00',
+      '0.00',
+    ]);
+    const first = table.querySelector('tbody tr')!;
+    expect([...first.querySelectorAll('td')].at(-1)?.textContent?.trim()).toBe('1.00');
+  });
+
+  it('shows the minimum of a broker schedule as the least fee', async () => {
+    await setup();
+    await open('System');
+    const page = fixture.componentInstance as unknown as {
+      costRows(p: CostModelPreset): { scope: string; least: string }[];
+    };
+    const ibkr: CostModelPreset = {
+      name: 'ibkr_tiered',
+      description: 'IBKR Pro Tiered commissions.',
+      settings: {
+        default: { fee_bps: 0.5, half_spread_bps: 2, fee_min: 1 },
+        asset_classes: { equity: { half_spread_bps: 2, commission: 'ibkr_tiered' } },
+        commissions: { ibkr_tiered: { minimum: 0.35 }, ibkr_fixed: { minimum: 1 } },
+      },
+    };
+    expect(page.costRows(ibkr).map((r) => [r.scope, r.least])).toEqual([
+      ['Default', '1.00'],
+      ['Equity', '0.35'],
     ]);
   });
 

@@ -27,7 +27,7 @@ export type { SurvivalTestInfo, SurvivalTestName } from '../../shared/lab-result
 export { SURVIVAL_TESTS } from '../../shared/lab-results/survival-tests';
 export type SuitePreset = NonNullable<LabRunRequest['preset']>;
 export type SuiteChoice = SuitePreset | 'custom';
-export type CostChoice = 'configured' | 'zero' | 'realistic' | 'flat';
+export type CostChoice = 'configured' | 'flat' | CostModelPreset['name'];
 /** `default` sends nothing: the server's default benchmark. */
 export type BenchmarkChoice = 'default' | 'auto' | 'EW' | 'ticker' | 'none';
 export type RetuneChoice = 'default' | 'auto' | 'yes' | 'no';
@@ -395,11 +395,18 @@ export function costFields(
   return {};
 }
 
+/** The cost part of a lab run's body. */
+export function labCostFields(f: CostForm): Pick<LabRunRequest, 'cost_model'> {
+  return f.cost === 'zero' || f.cost === 'realistic' ? { cost_model: f.cost } : {};
+}
+
 /** One line under the cost field saying what the choice charges. */
 export function costHint(cost: CostChoice, presets: readonly CostModelPreset[]): string {
   if (cost === 'configured') return t('The fees and slippage your admin set up for backtests.');
   if (cost === 'flat') return t('A flat slippage on every fill and a fixed fee per trade.');
-  return presets.find((m) => m.name === cost)?.description ?? '';
+  // The server's own words, in Greek too: the catalogue holds each of them.
+  const hint = presets.find((m) => m.name === cost)?.description;
+  return hint ? t(hint) : '';
 }
 
 /**

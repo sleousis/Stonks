@@ -159,6 +159,15 @@ export const BACKTEST_RESULT_FULL: BacktestResult = {
     costs_paid: 42,
     cost_drag_annual: 0.0031,
   },
+  costs: {
+    source: 'preset',
+    preset: 'ibkr_tiered',
+    schedules: ['ibkr_tiered'],
+    total: 42,
+    fees: 30.5,
+    spread_and_impact: 11.5,
+    share_of_start: 0.0042,
+  },
   benchmark: {
     name: 'SPY.US',
     spec: 'SPY.US',

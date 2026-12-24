@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from stonks.app.serialize import FiniteFloat, UtcDatetime
 from stonks.backtest.benchmark import BenchmarkResult
+from stonks.backtest.costs_paid import CostSource, CostsPaid
 
 
 class EquityPoint(BaseModel):
@@ -55,4 +56,41 @@ class BenchmarkStatsView(BaseModel):
             members=list(result.curve.members),
             excluded=list(result.curve.excluded),
             **stats,
+        )
+
+
+class BacktestCostsView(BaseModel):
+    """What a backtest's trades cost and which fee rules priced them."""
+
+    source: CostSource = Field(
+        description="Where the rules came from: configured (the admin's default costs), preset "
+        "(a named cost model), flat (a flat slippage and fee) or custom (settings in the request)."
+    )
+    preset: str | None = Field(
+        default=None, description="The preset's name, such as ibkr_tiered, when one was picked."
+    )
+    schedules: list[str] = Field(
+        default=[],
+        description="Broker fee schedules that priced at least one trade, such as ibkr_tiered. "
+        "Empty when the trades paid a percentage or a flat fee.",
+    )
+    total: FiniteFloat = Field(description="Everything the trades cost, in the result's currency.")
+    fees: FiniteFloat = Field(description="Commissions, percentage fees and regulatory fees.")
+    spread_and_impact: FiniteFloat = Field(
+        description="What the spread and the price impact of the orders took."
+    )
+    share_of_start: FiniteFloat = Field(
+        description="The total as a share of the starting cash (0.01 is 1%)."
+    )
+
+    @classmethod
+    def of(cls, paid: CostsPaid) -> BacktestCostsView:
+        return cls(
+            source=paid.source,
+            preset=paid.preset,
+            schedules=list(paid.schedules),
+            total=paid.total,
+            fees=paid.fees,
+            spread_and_impact=paid.spread_and_impact,
+            share_of_start=paid.share_of_start,
         )

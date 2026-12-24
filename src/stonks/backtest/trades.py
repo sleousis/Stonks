@@ -250,7 +250,7 @@ def build_round_trips(
         last_price[fill.ticker] = fill.price
         key = key_fn(fill)
         ref = ref_fn(fill)
-        slip = _slippage(fill, reference_price)
+        slip = fill_slippage(fill, reference_price)
         queue = lots.setdefault(fill.ticker, [])
         direction = 1 if fill.side == "buy" else -1
         to_close = fill.quantity
@@ -384,7 +384,8 @@ def _strategy_key(client_id: str) -> str:
     return prefix if sep else ""
 
 
-def _slippage(fill: Fill, reference_price: ReferencePrice | None) -> float:
+def fill_slippage(fill: Fill, reference_price: ReferencePrice | None) -> float:
+    """What the spread and the impact took from one fill, in cash."""
     ref = reference_price(fill.order_client_id) if reference_price is not None else None
     return 0.0 if ref is None else abs(fill.price - ref) * fill.quantity
 
@@ -514,7 +515,7 @@ def compute_trade_stats(
 
     fills = list(fills)
     notional = sum(abs(f.quantity * f.price) for f in fills)
-    costs = sum(f.fee + _slippage(f, reference_price) for f in fills)
+    costs = sum(f.fee + fill_slippage(f, reference_price) for f in fills)
     mean_equity = sum(equity_curve) / len(equity_curve) if equity_curve else 0.0
     per_year = mean_equity * metrics.years_spanned(list(equity_dates)) if fills else 0.0
 

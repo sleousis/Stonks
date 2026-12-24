@@ -2,6 +2,8 @@
 
 - a finished run says its figures are hypothetical, shows its window, its
   counts beside the score, and its heatmap as a table that fits a phone;
+- a backtest charges the fee schedule a person picks, names it, and shows
+  what the trades cost in money and per cent;
 - a run stopped while it works shows what it finished and "Stopped before
   the verdict", in the page's one live region, and never a verdict;
 - every lab page keeps its controls at 44 px or more on a phone.
@@ -77,6 +79,32 @@ def test_a_result_reads_whole_on_a_phone_with_its_heatmap_as_a_table(browse, sta
     expect(page.locator("app-research-only")).to_contain_text("hypothetical")
     v.check_touch_targets("lab-history-run")
     v.check_page("lab-history-run-trials")
+    v.guard.assert_clean()
+
+
+def test_a_backtest_charges_the_fees_a_person_picks_and_names_them(browse, stack, viewport):
+    """REQ-LAB-DATA-18, REQ-LAB-DATA-19."""
+    v = browse(stack.trader)
+    page = v.go("/lab?tickers=AAA.US,BBB.US")
+    page.locator("#lab-view-advanced").click()
+    fees = page.locator("#bt-cost")
+    expect(fees).to_be_visible(timeout=30_000)
+    page.locator("#bt-strategy-list").get_by_role("radio", name=re.compile("Buy and hold")).check()
+    fees.select_option("ibkr_tiered")
+    expect(page.locator("#bt-cost-hint")).to_contain_text("IBKR Pro Tiered commissions")
+    with page.expect_request(
+        lambda r: r.method == "POST" and r.url.endswith("/api/lab/backtests")
+    ) as sent:
+        page.locator("app-backtest-form").get_by_role("button", name="Run backtest").click()
+    assert sent.value.post_data_json["cost_model"] == "ibkr_tiered"
+
+    costs = page.locator("app-backtest-costs")
+    expect(costs).to_be_visible(timeout=LAB_TIMEOUT)
+    expect(costs).to_contain_text("Charged with IBKR tiered fees.")
+    expect(costs).to_contain_text("Total cost")
+    expect(costs).to_contain_text(re.compile(r"\d+\.\d\d% of the starting cash"))
+    v.check_touch_targets("lab-backtest-costs")
+    v.check_page("lab-backtest-costs")
     v.guard.assert_clean()
 
 
