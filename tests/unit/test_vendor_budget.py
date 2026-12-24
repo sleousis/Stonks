@@ -69,5 +69,5 @@ def test_nothing_to_fetch_costs_nothing():
 
 def test_estimate_counts_each_gap_at_its_interval_cost():
     gaps = {"A.US": [1, 2], "B.US": [1]}
-    assert estimate_calls(gaps, Interval.DAY_1) == 3
+    assert estimate_calls(gaps, Interval.DAY_1) == 6
     assert estimate_calls(gaps, Interval.MIN_5) == 15

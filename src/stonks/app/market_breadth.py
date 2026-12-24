@@ -41,6 +41,7 @@ from stonks.breadth import Breadth, BreadthSettings
 from stonks.breadth.settings import US_EXCHANGES
 from stonks.logging import get_logger
 from stonks.store.bars import prices_relation
+from stonks.store.corporate_actions import volume_in_todays_shares
 
 _log = get_logger(__name__)
 
@@ -333,6 +334,14 @@ def read_closes(lake: Any, tickers: list[str], start: date, end: date) -> pd.Dat
         except duckdb.IOException as exc:  # the index names a file the disk lost
             _log.warning("breadth.window_read_failed", error=str(exc))
     return lake.sql(sql.format(rel=prices_relation(lake, tickers)), params)
+
+
+def index_closes(lake: Any, ticker: str, start: date, end: date) -> pd.DataFrame:
+    """:func:`read_closes` of the index, with its volume in today's shares: a
+    distribution day compares a day's volume with the day before, and a split
+    between them is no buying or selling."""
+    frame = read_closes(lake, [ticker], start, end)
+    return volume_in_todays_shares(lake, ticker, frame, frame["date"])
 
 
 def _bar_index_ready(lake: Any) -> bool:

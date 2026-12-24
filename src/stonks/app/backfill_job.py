@@ -390,9 +390,9 @@ class BackfillJobService:
     ) -> Page[BackfillFailedUnitView]:
         """The units given up on with their last error, newest first in
         each phase."""
-        from stonks.ingest.backfill.registry import select_phases
+        from stonks.ingest.backfill.registry import all_phases
 
-        titles = {p.phase_id: p.title for p in select_phases(None)}
+        titles = {p.phase_id: p.title for p in all_phases()}
         ids = _phase_ids(phases)
         with self._ctx.state() as sqlite:
             units, total = self._backfill_state(sqlite).failed_units(

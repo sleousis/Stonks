@@ -1,0 +1,69 @@
+{
+  "_about": "Recorded on 2026-12-24 with EODHD's public demo key: bars around a split, the split list and hourly bars. Daily close is as traded and daily volume is restated for later splits. Hourly bars are as traded.",
+  "AAPL.US": {
+    "eod": [
+      {"date": "2020-08-25", "open": 498.79, "high": 500.7172, "low": 492.21, "close": 499.3, "adjusted_close": 120.8808, "volume": 211495788},
+      {"date": "2020-08-26", "open": 504.7164, "high": 507.97, "low": 500.33, "close": 506.09, "adjusted_close": 122.5246, "volume": 163022268},
+      {"date": "2020-08-27", "open": 508.57, "high": 509.94, "low": 495.33, "close": 500.04, "adjusted_close": 121.0599, "volume": 155552384},
+      {"date": "2020-08-28", "open": 504.05, "high": 505.77, "low": 498.31, "close": 499.23, "adjusted_close": 120.8638, "volume": 187629916},
+      {"date": "2020-08-31", "open": 127.58, "high": 131, "low": 126, "close": 129.04, "adjusted_close": 124.9626, "volume": 225702688},
+      {"date": "2020-09-01", "open": 132.76, "high": 134.8, "low": 130.53, "close": 134.18, "adjusted_close": 129.9402, "volume": 152470142},
+      {"date": "2020-09-02", "open": 137.59, "high": 137.98, "low": 127, "close": 131.4, "adjusted_close": 127.248, "volume": 200118991},
+      {"date": "2020-09-03", "open": 126.91, "high": 128.84, "low": 120.5, "close": 120.88, "adjusted_close": 117.0604, "volume": 257599640}
+    ],
+    "splits": [
+      {"date": "2014-06-09", "split": "7.000000/1.000000"},
+      {"date": "2020-08-31", "split": "4.000000/1.000000"}
+    ]
+  },
+  "AMZN.US": {
+    "eod": [
+      {"date": "2022-06-01", "open": 2445.12, "high": 2503.58, "low": 2412.446, "close": 2433.68, "adjusted_close": 121.684, "volume": 127528980},
+      {"date": "2022-06-02", "open": 2433.68, "high": 2512.2, "low": 2400.9, "close": 2510.22, "adjusted_close": 125.511, "volume": 100560680},
+      {"date": "2022-06-03", "open": 2484, "high": 2488, "low": 2420.93, "close": 2447, "adjusted_close": 122.35, "volume": 97603320},
+      {"date": "2022-06-06", "open": 125.245, "high": 128.99, "low": 123.81, "close": 124.79, "adjusted_close": 124.79, "volume": 135269024},
+      {"date": "2022-06-07", "open": 122.005, "high": 124.1, "low": 120.63, "close": 123, "adjusted_close": 123, "volume": 85156712},
+      {"date": "2022-06-08", "open": 122.61, "high": 123.75, "low": 120.75, "close": 121.18, "adjusted_close": 121.18, "volume": 64926594},
+      {"date": "2022-06-09", "open": 119.99, "high": 121.3, "low": 116.1, "close": 116.15, "adjusted_close": 116.15, "volume": 67029842}
+    ],
+    "splits": [
+      {"date": "2022-06-06", "split": "20.000000/1.000000"}
+    ]
+  },
+  "TSLA.US": {
+    "eod": [
+      {"date": "2022-08-22", "open": 875.7391, "high": 877.1992, "low": 858.8892, "close": 869.7391, "adjusted_close": 289.913, "volume": 55843405},
+      {"date": "2022-08-23", "open": 874.3591, "high": 896.4791, "low": 863.7691, "close": 889.3591, "adjusted_close": 296.453, "volume": 63985117},
+      {"date": "2022-08-24", "open": 892.6892, "high": 910.9392, "low": 889.4991, "close": 891.2891, "adjusted_close": 297.0964, "volume": 57259770},
+      {"date": "2022-08-25", "open": 302.36, "high": 302.96, "low": 291.6, "close": 296.07, "adjusted_close": 296.07, "volume": 53230008},
+      {"date": "2022-08-26", "open": 297.43, "high": 302, "low": 287.47, "close": 288.09, "adjusted_close": 288.09, "volume": 57163953},
+      {"date": "2022-08-29", "open": 282.83, "high": 287.74, "low": 280.7, "close": 284.82, "adjusted_close": 284.82, "volume": 41864738}
+    ],
+    "splits": [
+      {"date": "2020-08-31", "split": "5.000000/1.000000"},
+      {"date": "2022-08-25", "split": "3.000000/1.000000"}
+    ],
+    "eod_before_two_splits": [
+      {"date": "2020-08-27", "open": 2180.4579, "high": 2295.5976, "low": 2142.4977, "close": 2238.7476, "adjusted_close": 149.2498, "volume": 355395950},
+      {"date": "2020-08-28", "open": 2295.1176, "high": 2318.4876, "low": 2186.5179, "close": 2213.3976, "adjusted_close": 147.5598, "volume": 301217979},
+      {"date": "2020-08-31", "open": 444.6095, "high": 500.1396, "low": 440.1095, "close": 498.3195, "adjusted_close": 166.1065, "volume": 355123588},
+      {"date": "2020-09-01", "open": 502.1395, "high": 502.4896, "low": 470.5095, "close": 475.0495, "adjusted_close": 158.3498, "volume": 270358548}
+    ],
+    "intraday_1h": [
+      {"timestamp": 1661347800, "gmtoffset": 0, "datetime": "2022-08-24 13:30:00", "open": 892.690002, "high": 910.940002, "low": 891.049987, "close": 907.104614, "volume": 7021349},
+      {"timestamp": 1661351400, "gmtoffset": 0, "datetime": "2022-08-24 14:30:00", "open": 907.572998, "high": 908.400024, "low": 901.059997, "close": 904.039978, "volume": 2737542},
+      {"timestamp": 1661355000, "gmtoffset": 0, "datetime": "2022-08-24 15:30:00", "open": 904.260009, "high": 907.559997, "low": 902.119995, "close": 905.380004, "volume": 1554554},
+      {"timestamp": 1661358600, "gmtoffset": 0, "datetime": "2022-08-24 16:30:00", "open": 905.340026, "high": 906.400024, "low": 895.47998, "close": 896.107727, "volume": 1997977},
+      {"timestamp": 1661362200, "gmtoffset": 0, "datetime": "2022-08-24 17:30:00", "open": 895.940002, "high": 900.309997, "low": 895.340026, "close": 897.099975, "volume": 1378497},
+      {"timestamp": 1661365800, "gmtoffset": 0, "datetime": "2022-08-24 18:30:00", "open": 897.049987, "high": 897.340026, "low": 889.5, "close": 892.789978, "volume": 2078101},
+      {"timestamp": 1661369400, "gmtoffset": 0, "datetime": "2022-08-24 19:30:00", "open": 892.775024, "high": 894.97998, "low": 890, "close": 891.450012, "volume": 1366247},
+      {"timestamp": 1661434200, "gmtoffset": 0, "datetime": "2022-08-25 13:30:00", "open": 302.359985, "high": 302.959991, "low": 293.140106, "close": 297.492095, "volume": 20100512},
+      {"timestamp": 1661437800, "gmtoffset": 0, "datetime": "2022-08-25 14:30:00", "open": 297.549987, "high": 298.219299, "low": 291.600006, "close": 293.070007, "volume": 9438680},
+      {"timestamp": 1661441400, "gmtoffset": 0, "datetime": "2022-08-25 15:30:00", "open": 293.149993, "high": 294.98001, "low": 291.920104, "close": 293.850097, "volume": 5161989},
+      {"timestamp": 1661445000, "gmtoffset": 0, "datetime": "2022-08-25 16:30:00", "open": 293.950012, "high": 295.692993, "low": 292.799987, "close": 294.836608, "volume": 4205521},
+      {"timestamp": 1661448600, "gmtoffset": 0, "datetime": "2022-08-25 17:30:00", "open": 294.837799, "high": 295.640686, "low": 293.114288, "close": 293.309997, "volume": 3702607},
+      {"timestamp": 1661452200, "gmtoffset": 0, "datetime": "2022-08-25 18:30:00", "open": 293.380004, "high": 293.679992, "low": 291.799987, "close": 293.440002, "volume": 4667132},
+      {"timestamp": 1661455800, "gmtoffset": 0, "datetime": "2022-08-25 19:30:00", "open": 293.427612, "high": 296.149993, "low": 293, "close": 296.109985, "volume": 4241497}
+    ]
+  }
+}

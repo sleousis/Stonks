@@ -13,7 +13,7 @@ from typing import Any
 
 from stonks.ingest.backfill.base import BackfillContext, BackfillPhase
 from stonks.ingest.backfill.budget import CallBudget
-from stonks.ingest.backfill.registry import select_phases
+from stonks.ingest.backfill.registry import all_phases, select_phases
 from stonks.ingest.backfill.runner import BackfillRunner, RunPulse, RunReport
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.backfill.state import BackfillState, DayCalls
@@ -267,7 +267,13 @@ def backfill_status(
     summary = state.summary()
     now = today or datetime.now(UTC)
     rows: list[PhaseStatus] = []
-    for phase in select_phases(phases):
+    # a phase that runs on request only shows once someone asked for it
+    shown = (
+        select_phases(phases)
+        if phases
+        else [p for p in all_phases() if not p.on_request or p.phase_id in summary]
+    )
+    for phase in shown:
         s = summary.get(phase.phase_id)
         if s is None or s.listed_at is None:
             rows.append(PhaseStatus(phase.phase_id, phase.title, False, 0, 0, 0, 0, 0, 0, None))

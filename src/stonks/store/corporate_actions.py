@@ -9,12 +9,14 @@ from typing import Any, cast
 
 import pandas as pd
 
+from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.core.corporate_actions import (
     CorporateAction,
     CorporateActions,
     Dividend,
     Split,
 )
+from stonks.features.price_adjustment import later_split_ratio
 
 
 class LakeCorporateActions:
@@ -48,6 +50,18 @@ def actions_from_frame(df: pd.DataFrame | None) -> CorporateActions:
             declared_on = _optional_date(getattr(row, "declaration_date", None))
             events.append(Dividend(row.ticker, ex_date, value, declared_on=declared_on))
     return CorporateActions.from_events(events)
+
+
+def volume_in_todays_shares(
+    lake: Any, ticker: str, bars: pd.DataFrame, days: pd.Series
+) -> pd.DataFrame:
+    """``ticker``'s ``bars`` (on ``days``) with their as-traded volume
+    restated for the stored splits since, to show next to adjusted prices."""
+    actions = LakeCorporateActions(lake).load([ticker]).for_ticker(ticker)
+    ratio = later_split_ratio(pd.DatetimeIndex(days).date, actions, until=today(SYSTEM_CLOCK))
+    if (ratio == 1.0).all():
+        return bars
+    return bars.assign(volume=pd.to_numeric(bars["volume"], errors="coerce") * ratio)
 
 
 def _optional_date(value: Any) -> date | None:

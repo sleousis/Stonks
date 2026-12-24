@@ -21,6 +21,7 @@ import pandas as pd
 
 from stonks.core.timeutil import day_start
 from stonks.core.types import Order
+from stonks.features.price_adjustment import volume_against_price
 from stonks.frames import columns
 from stonks.fx.units import price_scales, quote_scale
 from stonks.logging import get_logger
@@ -146,7 +147,7 @@ def load_history(
     # split the close is a quarter and the volume four times, so close x
     # volume stays the dollar volume that traded (the liquidity rule's
     # input). The pence-to-pounds scale is a price unit, never a share count.
-    df["volume"] = df["volume"] / adjust
+    df["volume"] = volume_against_price(df["volume"], adjust)
     df["date"] = pd.to_datetime(df["date"])
     return {
         str(ticker): columns(group.set_index("date"), _HISTORY_COLUMNS).rename_axis("date")

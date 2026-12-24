@@ -18,6 +18,7 @@ from stonks.app.market_breadth import (
     BreadthResult,
     BreadthView,
     breadth_members,
+    index_closes,
     read_closes,
 )
 from stonks.app.pagination import Page
@@ -28,6 +29,7 @@ from stonks.fx.units import quote_units
 from stonks.logging import get_logger
 from stonks.scheduling.calendar import exchange_zone
 from stonks.store.bars import bars_relation
+from stonks.store.corporate_actions import volume_in_todays_shares
 from stonks.store.listings import listed_on
 
 _log = get_logger(__name__)
@@ -112,8 +114,8 @@ class BarSeries(BaseModel):
     adjusted: bool = Field(
         default=False,
         description="True: open, high, low and close are split- and dividend-adjusted "
-        "(scaled by adj_close / close, P13). False: prices as traded. adj_close is "
-        "always adjusted and volume always as traded.",
+        "(scaled by adj_close / close, P13), and the volume of daily and longer bars is in "
+        "today's shares. False: prices and volume as traded. adj_close is always adjusted.",
     )
 
     @computed_field(description="The day of the last bar; null with no bars (REQ-API-CORE-18).")
@@ -253,7 +255,8 @@ class MarketDataService:
     ) -> BarSeries:
         """Bars of one series. ``adjusted`` scales open, high, low and
         close by ``adj_close / close``, so splits and dividends do not show as
-        jumps (P13); the series says which it holds."""
+        jumps (P13), and the volume of daily and longer bars by the later
+        splits. The series says which it holds."""
         iv = _parse_interval(interval)
         if not 1 <= limit <= MAX_BAR_LIMIT:
             raise ValidationError(f"limit must be between 1 and {MAX_BAR_LIMIT}")
@@ -271,8 +274,11 @@ class MarketDataService:
                 [ticker, iv.code, lo, hi, limit + 1],
             )
             currency, asset_class = _instrument_facts(lake, ticker)
-        truncated = len(df) > limit
-        bars = _bar_views(df.head(limit).iloc[::-1], adjusted=adjusted)
+            truncated = len(df) > limit
+            df = df.head(limit).iloc[::-1]
+            if adjusted and not iv.is_intraday:  # intraday bars carry no adjusted close
+                df = volume_in_todays_shares(lake, ticker, df, df["timestamp"])
+        bars = _bar_views(df, adjusted=adjusted)
         return BarSeries(
             ticker=ticker,
             interval=iv.code,
@@ -399,7 +405,7 @@ class MarketDataService:
             start = end - timedelta(days=settings.lookback_days)
             members, universe = breadth_members(lake, settings, end)
             bars = read_closes(lake, members, start, end)
-            index = read_closes(lake, [settings.index], start, end) if settings.index else None
+            index = index_closes(lake, settings.index, start, end) if settings.index else None
         return BreadthResult(
             universe=universe,
             breadth=market_breadth(bars, index, settings=settings, as_of=end),

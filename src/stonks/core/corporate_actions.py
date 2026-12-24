@@ -35,6 +35,13 @@ from typing import Literal, Protocol
 #: market actually quoted (for fills and marks).
 PriceBasis = Literal["adjusted", "raw"]
 
+#: In whose shares a bar's volume is counted. ``as_traded``: the shares of the
+#: bar's own day, the one basis the lake stores. It goes with the as-traded
+#: close, so close times volume is the money that traded, and no later split
+#: ever restates a stored bar (P12). ``split_adjusted``: today's shares, as
+#: some vendors send it. A source converts it before the rows leave it.
+VolumeBasis = Literal["as_traded", "split_adjusted"]
+
 CorporateActionKind = Literal["split", "dividend"]
 
 

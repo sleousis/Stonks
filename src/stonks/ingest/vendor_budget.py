@@ -37,9 +37,11 @@ def estimate_calls(
     gaps: Mapping[str, Sized], interval: Interval, costs: EodhdCallCosts | None = None
 ) -> int:
     """Vendor units an ensure of ``gaps`` (missing ranges per ticker) costs:
-    one request per range. An upper bound when bulk days answer some."""
+    one request per range, and for daily bars one more for the ticker's
+    splits (``ingest/share_volume.py``). An upper bound: bulk days answer
+    some, and most answers need no split list."""
     table = costs or _DEFAULT_COSTS
-    per = table.intraday if interval.is_intraday else table.other
+    per = table.intraday if interval.is_intraday else 2 * table.other
     return sum(len(ranges) for ranges in gaps.values()) * per
 
 

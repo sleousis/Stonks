@@ -321,6 +321,18 @@ class BackfillState:
             params.extend(phases)
         return self._state.execute(sql, params).rowcount
 
+    def reopen(self, phase: str, keys: Collection[str]) -> int:
+        """Put done units of ``phase`` back in the queue. Returns how many."""
+        done = 0
+        with self._state.transaction():
+            for key in keys:
+                done += self._state.execute(
+                    "UPDATE backfill_units SET status = 'pending', attempts = 0, crashes = 0"
+                    " WHERE phase = ? AND unit_key = ? AND status = 'done'",
+                    [phase, key],
+                ).rowcount
+        return done
+
     def failed_units(
         self, phases: Collection[str] | None = None, *, limit: int, offset: int = 0
     ) -> tuple[list[FailedUnit], int]:

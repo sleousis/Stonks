@@ -20,6 +20,15 @@ F[hi - 1]``. Each event's factor depends only on the close of the bar
 before its ex-date, so this is causal; building ``F`` is O(n) once per
 series and each as-of slice is O(window).
 
+Share volume
+------------
+The lake stores volume in the shares of the bar's own day (``as_traded``,
+:data:`~stonks.core.corporate_actions.VolumeBasis`), next to the as-traded
+close. This module is the only one that restates it: the volume factor of a
+:class:`SeriesAdjustment` from the splits, :func:`later_split_ratio` for a
+fixed later day, and :func:`volume_against_price` next to prices scaled by a
+known factor.
+
 Factor sources, never mixed (mixing would double-adjust, since a vendor's
 ``adj_close`` already includes splits *and* dividends):
 
@@ -38,8 +47,9 @@ An event takes effect on the first bar dated on or after its ex-date
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -62,6 +72,32 @@ ADJUSTMENT_POLICY: dict[str, str | int] = {
 #: The columns a price factor scales (volume has its own factor).
 PRICE_COLUMNS = ("open", "high", "low", "close")
 _PRICE_COLS = PRICE_COLUMNS
+
+
+def later_split_ratio(
+    days: Iterable[date], actions: Iterable[CorporateAction], *, until: date | None = None
+) -> np.ndarray:
+    """New shares per share of each of ``days`` over every split among
+    ``actions`` after it (and up to ``until``): 10 for a day before a ten for
+    one split, 1 from the split day on. An as-traded volume times this is in
+    today's shares, and a volume in today's shares divided by it is as traded."""
+    stamps = np.array([np.datetime64(d, "D") for d in days], dtype="datetime64[D]")
+    events = sorted(
+        (a for a in actions if isinstance(a, Split) and (until is None or a.ex_date <= until)),
+        key=lambda s: s.ex_date,
+    )
+    if not events:
+        return np.ones(len(stamps))
+    ex_dates = np.array([np.datetime64(s.ex_date, "D") for s in events], dtype="datetime64[D]")
+    # after[i]: the product of the splits from the i-th on, 1 past the last
+    after = np.append(np.cumprod([s.ratio for s in reversed(events)])[::-1], 1.0)
+    return after[np.searchsorted(ex_dates, stamps, side="right")]
+
+
+def volume_against_price(volume: pd.Series, price_factor: pd.Series) -> pd.Series:
+    """As-traded ``volume`` next to prices multiplied by ``price_factor``: it
+    moves the other way, so price times volume stays the money that traded."""
+    return volume / price_factor
 
 
 @dataclass(frozen=True)

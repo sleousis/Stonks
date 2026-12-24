@@ -23,6 +23,12 @@ Vendor-specific vocabulary is normalized at parse time — see the
 ``_BEFORE_AFTER_MARKET_MAP``, ``_PERIOD_RELATIVE_MAP``, and
 ``_SECURITY_TYPE_MAP`` translations.
 
+Share volume: the vendor restates the daily volume for later splits and
+leaves the close as traded, so the client asks for the splits when an answer
+shows that something moved since, and returns the volume as traded
+(``ingest/share_volume.py``). The pure parsers label their rows
+``split_adjusted``, and the pipeline refuses such rows.
+
 Things to keep in mind
 ----------------------
 - **Full API catalog**: ``https://eodhd.com/financial-apis/`` is the vendor's
@@ -61,7 +67,7 @@ import threading
 import time
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from types import MappingProxyType
 from typing import Any, ClassVar, Literal
 
@@ -70,6 +76,7 @@ from pydantic import ValidationError
 
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.clock import today as utc_today
+from stonks.core.corporate_actions import Split
 from stonks.core.interval import Interval
 from stonks.core.types import AssetClass
 from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
@@ -126,6 +133,12 @@ from stonks.ingest.schemas import (
     SymbolListing,
     TickerProfile,
     TickerSnapshotRow,
+)
+from stonks.ingest.share_volume import (
+    may_hold_split,
+    split_events,
+    unexplained_move,
+    volume_as_traded,
 )
 from stonks.ingest.sources.base import (
     ApiUsage,
@@ -522,6 +535,8 @@ _PRICE_EXPECTED_FIELDS = ("date", "close")
 
 
 def parse_prices_response(ticker: str, payload: Any) -> Iterator[RawPriceBar]:
+    """Parse ``/api/eod/{TICKER}``. The volume is still the vendor's, in the
+    shares of after every split (``split_adjusted``)."""
     _check_free_tier(payload)
     if not isinstance(payload, list):
         return iter(())
@@ -549,6 +564,7 @@ def parse_prices_response(ticker: str, payload: Any) -> Iterator[RawPriceBar]:
             close=row.get("close"),
             adj_close=_adjusted(row),
             volume=row.get("volume"),
+            volume_basis="split_adjusted",
         )
 
 
@@ -593,8 +609,9 @@ def _adjusted(row: dict) -> Any:
 
 def parse_bulk_eod_response(exchange: str, payload: Any) -> list[RawPriceBar]:
     """Parse ``/api/eod-bulk-last-day/{exchange}`` (one row per symbol for
-    one day) into :class:`RawPriceBar` rows keyed ``CODE.EXCHANGE``.
-    Malformed rows are dropped and counted."""
+    one day) into :class:`RawPriceBar` rows keyed ``CODE.EXCHANGE``, with
+    the vendor's ``split_adjusted`` volume. Malformed rows are dropped and
+    counted."""
     _check_free_tier(payload)
     if not isinstance(payload, list):
         return []
@@ -615,6 +632,7 @@ def parse_bulk_eod_response(exchange: str, payload: Any) -> list[RawPriceBar]:
                     close=row.get("close"),
                     adj_close=_adjusted(row),
                     volume=row.get("volume"),
+                    volume_basis="split_adjusted",
                 )
             )
         except (KeyError, TypeError, ValidationError):
@@ -2165,10 +2183,11 @@ class EodhdDataSource(DataSource):
 
     def fetch_bulk_eod(self, exchange: str, day: date) -> list[RawPriceBar]:
         """One call for every symbol's bar on ``day`` (paid plans; the free
-        tier answers with an error, raised as :class:`EodhdFreeTierError`)."""
+        tier answers with an error, raised as :class:`EodhdFreeTierError`).
+        One more call reads the splits since when a bar moved since."""
         url = f"{self._base_url}/eod-bulk-last-day/{exchange}"
         data = self._get(url, params={"fmt": "json", "date": day.isoformat()})
-        return parse_bulk_eod_response(exchange, data)
+        return self._bulk_volume_as_traded(parse_bulk_eod_response(exchange, data), day)
 
     def fetch_prices(
         self, ticker: str, since: date | None = None, until: date | None = None
@@ -2180,7 +2199,58 @@ class EodhdDataSource(DataSource):
         if until is not None:
             params["to"] = until.isoformat()
         data = self._get(url, params=params)
-        return list(parse_prices_response(ticker, data))
+        rows = list(parse_prices_response(ticker, data))
+        return volume_as_traded(rows, self._splits_since(ticker, rows))
+
+    # ---- share volume (ingest/share_volume.py) ----
+
+    def _splits_since(self, ticker: str, rows: Sequence[RawPriceBar]) -> list[Split]:
+        """The ticker's splits, asked for only when ``rows`` may hold one. A failed request fails the fetch, so a volume of an
+        unknown basis is never stored. HTTP 404: the ticker has none."""
+        if classify_asset_class(ticker) != "equity" or not may_hold_split(rows):
+            return []
+        try:
+            payload = self._get_json(f"/splits/{ticker}")
+        except requests.HTTPError as exc:
+            if exc.response is not None and exc.response.status_code == 404:
+                return []
+            raise
+        pairs = ((s.date, s.ratio) for s in parse_splits_response(ticker, payload))
+        return split_events(ticker, pairs, today=utc_today(SYSTEM_CLOCK))
+
+    def _bulk_volume_as_traded(self, rows: list[RawPriceBar], day: date) -> list[RawPriceBar]:
+        """A bulk day's rows with their volume as traded. The split calendar
+        names every split since in one call. A bar that moved more than its
+        calendar entries and a dividend explain is looked up on its own, and
+        so is every such bar on a plan without the calendar."""
+        moved = [r for r in rows if may_hold_split([r])]
+        listed: dict[str, list[Split]] = {}
+        if any(classify_asset_class(r.ticker) == "equity" for r in moved):
+            listed = self._calendar_splits(day + timedelta(days=1))
+        for row in moved:
+            if unexplained_move(row, listed.get(row.ticker, [])):
+                listed[row.ticker] = self._splits_since(row.ticker, [row])
+        return [bar for row in rows for bar in volume_as_traded([row], listed.get(row.ticker, []))]
+
+    def _calendar_splits(self, since: date) -> dict[str, list[Split]]:
+        """Every split from ``since`` to today by ticker, empty when the plan
+        has no split calendar."""
+        today = utc_today(SYSTEM_CLOCK)
+        if since > today:
+            return {}
+        try:
+            events = self.fetch_split_calendar(since, today)
+        except EodhdFreeTierError:
+            self._log.info("eodhd.split_calendar.not_in_plan")
+            return {}
+        out: dict[str, list[Split]] = {}
+        for event in events:
+            if event.old_shares and event.new_shares:
+                pairs = [(event.split_date, event.new_shares / event.old_shares)]
+                out.setdefault(event.ticker, []).extend(
+                    split_events(event.ticker, pairs, today=today)
+                )
+        return out
 
     def fetch_option_quotes(
         self, underlying: str, since: date | None = None, until: date | None = None

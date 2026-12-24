@@ -52,8 +52,10 @@ from typing import Any, cast
 import numpy as np
 import pandas as pd
 
+from stonks.core.corporate_actions import Split
 from stonks.core.interval import Interval
 from stonks.core.types import AssetClass
+from stonks.features.price_adjustment import later_split_ratio
 from stonks.ingest.metadata_bundle import MetadataBundle
 from stonks.ingest.schemas import (
     ExchangeInfo,
@@ -302,12 +304,12 @@ def _unsplit(frame: pd.DataFrame, splits: pd.Series | None) -> pd.DataFrame:
     ratios = cast(pd.Series, pd.to_numeric(pd.Series(splits.to_numpy()), errors="coerce")).to_numpy(
         dtype=float
     )
-    bar_days = _local_dates(pd.DatetimeIndex(frame.index))
-    factor = np.ones(len(frame))
-    for day, ratio in zip(split_days, ratios, strict=True):
-        if not math.isfinite(ratio) or ratio <= 0:
-            continue
-        factor = np.where(bar_days < day, factor * ratio, factor)
+    events = [
+        Split("", day.date(), float(ratio))
+        for day, ratio in zip(split_days, ratios, strict=True)
+        if math.isfinite(ratio) and ratio > 0
+    ]
+    factor = later_split_ratio(_to_local_dates(pd.DatetimeIndex(frame.index)), events)
     if np.all(factor == 1.0):
         return frame
     out = frame.copy()

@@ -52,12 +52,14 @@ from stonks.ingest.schemas import (
     RawPriceBar,
 )
 from stonks.ingest.sessions import SessionCloses, default_sessions, drop_open_sessions
+from stonks.ingest.share_volume import refuse_other_basis
 from stonks.ingest.sources.base import (
     DataSource,
     DataSourceError,
     KeyRefusedError,
     SchemaDriftError,
 )
+from stonks.ingest.volume_repair import Correction, correct_volume
 from stonks.logging import get_logger
 from stonks.notify.base import Notification, Notifier
 from stonks.store.bars import BarPartitionUnreadable, TickerCaseClashError
@@ -216,7 +218,7 @@ class IngestPipeline:
                 fetch, ranges or {t: [(s, until)] for t, s in starts.items()}, since, until
             ),
             to_df=_prices_to_df,
-            upsert=self._lake.upsert_prices,
+            upsert=lambda df: self._lake.upsert_prices(df, volume_basis="as_traded"),
             as_of=until,
         )
 
@@ -255,7 +257,9 @@ class IngestPipeline:
             fetch=lambda src, t: fetch(src, t, since, until),
             fallback_fetch=_ranged(fetch, ranges, since, until),
             to_df=_intraday_to_df,
-            upsert=lambda df: self._lake.upsert_bars(df, interval=interval),
+            upsert=lambda df: self._lake.upsert_bars(
+                df, interval=interval, volume_basis="as_traded"
+            ),
             as_of=until,
         )
 
@@ -726,6 +730,23 @@ class IngestPipeline:
                 self._lake.upsert_commodity_contract(_rows_to_df([bundle.commodity_contract]))
             self._lake.upsert_bond_yields(_rows_to_df(bundle.bond_yields))
 
+    def run_volume_correction(
+        self, tickers: Sequence[str]
+    ) -> tuple[IngestRunResult, dict[str, Correction]]:
+        """Replace the stored daily volume from before each ticker's last
+        split with the source's as-traded figure (``ingest/volume_repair.py``)."""
+        done: dict[str, Correction] = {}
+
+        def correct(ticker: str) -> dict[str, Any]:
+            done[ticker] = correct_volume(self._lake, ticker, self._source.fetch_prices(ticker))
+            return {"rows": done[ticker].changed, "unmatched": done[ticker].unmatched}
+
+        result = self._run_units(
+            kind="daily_volume",
+            units=[({"ticker": t}, partial(correct, t)) for t in tickers],
+        )
+        return result, done
+
     def _run_bars(
         self,
         *,
@@ -848,11 +869,12 @@ class IngestPipeline:
         ticker: str,
         fallback_fetch: Callable[[DataSource, str], Iterable[Any]] | None = None,
     ) -> tuple[list[Any], str]:
-        """Rows for ``ticker`` and the id of the source that supplied them.
+        """Rows for ``ticker`` and the id of the source that supplied them,
+        refused unless their volume is as traded (``ingest/share_volume.py``).
         A soft-fail on the primary is retried once on the fallback; if both
         fail, one :class:`DataSourceError` carries both errors."""
         try:
-            return list(fetch(self._source, ticker)), self._source.source_id
+            return refuse_other_basis(fetch(self._source, ticker)), self._source.source_id
         except KeyRefusedError:
             raise  # the run ends on a refused key (REQ-DATA-SRC-13)
         except _SOFT_FAIL_EXCEPTIONS as exc:
@@ -864,7 +886,8 @@ class IngestPipeline:
             "ticker.fallback", ticker=ticker, fallback=fallback_id, error=primary_error
         )
         try:
-            return list((fallback_fetch or fetch)(self._fallback, ticker)), fallback_id
+            rows = (fallback_fetch or fetch)(self._fallback, ticker)
+            return refuse_other_basis(rows), fallback_id
         except _SOFT_FAIL_EXCEPTIONS as exc:
             raise DataSourceError(
                 f"{self._source.source_id}: {primary_error}; "

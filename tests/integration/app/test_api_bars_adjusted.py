@@ -26,7 +26,7 @@ def test_adjusting_scales_open_high_low_close_by_the_adjusted_close():
     adjust_prices(bar)
     assert (bar["open"], bar["high"], bar["low"], bar["close"]) == (50.0, 55.0, 45.0, 50.0)
     assert bar["adj_close"] == 50.0
-    assert bar["volume"] == 1000.0  # as traded
+    assert bar["volume"] == 1000.0  # restated elsewhere, for splits only
 
 
 @pytest.mark.parametrize("missing", [{"adj_close": None}, {"close": None}, {"close": 0.0}])
