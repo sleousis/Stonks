@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   signal,
   viewChild,
@@ -313,6 +314,8 @@ export class WaitingBlock {
 
   constructor() {
     this.store.need('waiting');
+    // The rail says PAPER or LIVE from the portfolio list, so a stale one is read again.
+    effect(() => this.portfolios.checkStamps(this.waiting()));
   }
 
   /** New tickets arrive after a trading run. */

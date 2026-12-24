@@ -1,0 +1,9 @@
+kind = "fixed"
+
+[title]
+en = "Open Stonks while it restarts, and it catches up"
+el = "Ανοίξτε το Stonks ενώ ξεκινά, και συνεχίζει μόνο του"
+
+[body]
+en = "If you open Stonks while it is still starting, it now recognises you by itself once it is ready. You no longer need to reload the page to see your menu, live updates and whether trading is stopped."
+el = "Αν ανοίξετε το Stonks ενώ ακόμη ξεκινά, σας αναγνωρίζει πλέον μόνο του μόλις είναι έτοιμο. Δεν χρειάζεται πια να ανανεώσετε τη σελίδα για να δείτε το μενού σας, τις ζωντανές ενημερώσεις και αν οι συναλλαγές έχουν διακοπεί."
