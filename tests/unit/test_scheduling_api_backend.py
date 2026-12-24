@@ -345,6 +345,9 @@ def test_a_scheduled_data_change_says_why(monkeypatch, job, path):
         gateways = {"paper": {"host": "127.0.0.1", "port": 4002, "mode": "paper"}}
         settings = Settings(brokers={"ibkr": {"gateways": gateways}})
         ctx = RunContext(**{**ctx.__dict__, "settings": settings})
+    if job == "estimates_refresh":  # the free plan serves no estimates
+        settings = Settings(ensure={"plans": {"eodhd": "all_in_one"}})
+        ctx = RunContext(**{**ctx.__dict__, "settings": settings})
     sent: dict[str, dict] = {}
 
     class Sent(Exception):
