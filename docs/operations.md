@@ -1812,7 +1812,7 @@ Each tick scores every active strategy once for everyone, and shadow strategies 
 
 A strategy with a model book signals what its book did. A book that fills at the next open counts the orders it placed that day, so a signal goes out the evening the strategy decides, not a run later when the order fills. One without a model book signals new and dropped tickers. With `[production] model_books = "all"` every active strategy gets a model book. A same-day rerun writes nothing twice.
 
-Strategies that set `parallel_scoring = True` are scored in worker processes over a read-only copy of the lake. `[production] scoring_workers` sets the processes (0 means every core) and `parallel_min_estimates` (default 2000) is the smallest job worth a pool. Other strategies are scored in the tick's own process.
+Strategies that set `parallel_scoring = True` are scored in worker processes over a read-only copy of the lake. `[production] scoring_workers` sets the processes (default 1, the tick's own process, and 0 means every core) and `parallel_min_estimates` (default 2000) is the smallest job worth a pool. The pool copies the lake for every tick, so it only pays off for strategies with an expensive `estimate_return`. Raise `scoring_workers` for those alone. Other strategies are scored in the tick's own process.
 
 The tick trades one book per portfolio from its subscriptions (`[production] books_from_subscriptions = true`, the default):
 
