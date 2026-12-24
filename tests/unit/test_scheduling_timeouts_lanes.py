@@ -220,10 +220,55 @@ def test_trading_actions_get_the_trading_lane_by_default():
     assert lanes["tick"] == lanes["ingest_prices"] == lanes["live_submit"] == "trading"
     assert lanes["backup"] == lanes["backfill_topup"] == lanes["lab_verify"] == "general"
     assert {a for a, lane in lanes.items() if lane == "trading"} == {
-        "tick",
+        "ingest_metadata",
         "ingest_prices",
+        "price_alerts",
+        "price_check",
+        "tick",
         "live_submit",
     }
+
+
+def test_the_price_check_waits_for_a_slow_price_ingest(store):
+    """The default lanes put the split ingest, the price ingest, the price
+    alerts, the price check and the tick on one lane, in that order: a slow
+    price ingest holds them back instead of letting them read yesterday's lake."""
+    config = SchedulerConfig()
+    for job in config.jobs:
+        job.enabled = True
+    lanes = {s.action: s.lane for s in build_job_specs(config, env={})}
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    specs = [
+        _job("ingest_metadata", "test_quick", 25, lane=lanes["ingest_metadata"]),
+        _job("ingest_prices", "test_hang", 30, lane=lanes["ingest_prices"]),
+        _job("price_alerts", "test_quick", 40, lane=lanes["price_alerts"]),
+        _job("price_check", "test_quick", 42, lane=lanes["price_check"]),
+        _job("tick", "test_quick", 45, lane=lanes["tick"]),
+    ]
+    s = _sched(store, specs, clock, executor=LanesExecutor(), poll_seconds=0.05)
+    s.start()
+    clock.advance(minutes=31)
+    loop = threading.Thread(target=s.run_forever, daemon=True)
+    loop.start()
+    try:
+        _wait_started("ingest_prices")
+        clock.advance(minutes=20)  # the check and the tick are due now
+        time.sleep(0.5)
+        assert started == ["ingest_metadata", "ingest_prices"]
+    finally:
+        release.set()
+    deadline = time.monotonic() + 5
+    while "tick" not in started and time.monotonic() < deadline:
+        time.sleep(0.01)
+    s.request_stop()
+    loop.join(timeout=5)
+    assert started == [
+        "ingest_metadata",
+        "ingest_prices",
+        "price_alerts",
+        "price_check",
+        "tick",
+    ]
 
 
 def test_a_job_can_name_its_lane():
