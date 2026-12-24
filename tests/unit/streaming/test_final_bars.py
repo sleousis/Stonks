@@ -143,11 +143,19 @@ def _ctx(settings, **params):
     )
 
 
-def test_the_job_asks_the_backfills_source_and_skips_while_live_prices_are_off():
+def test_the_job_asks_the_backfills_source_and_skips_while_live_prices_are_off(monkeypatch):
+    monkeypatch.setenv("EODHD_API_KEY", "k")
     on = Settings(streaming={"enabled": True, "backfill_source": "eodhd"})
     assert stream_final_body(_ctx(on)) == {"kind": "stream_final", "source": "eodhd"}
     assert stream_final_body(_ctx(on, source="yahoo"))["source"] == "yahoo"
     assert stream_final_body(_ctx(Settings(streaming={"enabled": False}))) is None
+
+
+def test_an_install_without_a_data_key_skips_the_job_instead_of_failing_every_night():
+    """REQ-LEAD-LIVE-1: live prices ship on, and an install without a key
+    starts and runs normally."""
+    assert Settings().streaming.enabled
+    assert stream_final_body(_ctx(Settings())) is None
 
 
 @pytest.mark.parametrize("backend", ["in_process", "api", "local"])

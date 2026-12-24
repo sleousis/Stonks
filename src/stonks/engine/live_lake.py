@@ -10,6 +10,11 @@ real lake on its own.
 :func:`seed_bars` fills the session so far: the lake may lack the last
 minutes (they wait for the lane), so the bars the stream closed since it
 started come on top.
+
+A streamed bar keeps what its volume covers here too, as in the real lake,
+so a strategy reads the usual full-market volume for it
+(REQ-LEAD-LIVE-11) and the replay after the close decides on the same
+numbers.
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ from stonks.core.interval import Interval
 from stonks.core.stream import StreamBar
 from stonks.lab.lake_copy import copy_universe_lake
 from stonks.logging import get_logger
+from stonks.store import stream_bars
 from stonks.store.bar_writes import STREAM_SOURCE, write_tag
 from stonks.store.lake import DuckDBLake
 from stonks.store.scratch_bars import ScratchBarStore
@@ -46,12 +52,23 @@ _SKIP = (
 )
 
 
+class EngineBarStore(ScratchBarStore):
+    """The engine's bars: no revisions and no write records, but a streamed
+    bar is noted as one."""
+
+    def upsert(self, frame: pd.DataFrame) -> int:
+        count = super().upsert(frame)
+        if self.write_tag[0] == STREAM_SOURCE and not frame.empty:
+            stream_bars.record(self._lake.con, frame, self.write_tag, own_transaction=False)
+        return count
+
+
 def engine_lake(source: DuckDBLake, tickers: Sequence[str], session: date) -> DuckDBLake:
     """The copy for ``tickers`` as it stands now. The caller closes it."""
     names = list(dict.fromkeys(tickers))
     lake = copy_universe_lake(source, names, skip_tables=_SKIP)
     try:
-        lake.use_bar_store(ScratchBarStore(lake))
+        lake.use_bar_store(EngineBarStore(lake))
         start = datetime.combine(session, time())
         until = start + timedelta(days=1)
         for code in _intervals(source, names):

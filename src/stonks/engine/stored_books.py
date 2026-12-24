@@ -92,15 +92,19 @@ class StoredBooks:
 
     def running(self) -> list[StoredBook]:
         """The books to trade: turned on, on an active simulated portfolio
-        of an active person."""
+        of an active person who may use the live prices they trade on."""
+        from stonks.streaming.access import may_use_live
+
         rows = self._state.sql(
-            "SELECT b.* FROM intraday_books b JOIN portfolios p ON p.id = b.portfolio_id"
+            "SELECT b.*, p.owner_id FROM intraday_books b JOIN portfolios p ON p.id = b.portfolio_id"
             " JOIN users u ON u.id = p.owner_id"
             " WHERE b.enabled = 1 AND p.status = 'active' AND p.kind = 'simulated'"
             " AND u.status = 'active' ORDER BY b.created_at, b.portfolio_id"
         )
         out: list[StoredBook] = []
         for r in rows:
+            if not may_use_live(self._state, r["owner_id"]):
+                continue
             try:
                 out.append(_row(r))
             except (ValueError, TypeError) as exc:  # one broken row stops no other book

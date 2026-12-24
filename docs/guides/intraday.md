@@ -86,7 +86,7 @@ only decisions are compared.
 A real-money portfolio trades during the day only after it showed this on
 paper:
 
-- 20 finished sessions on real-time prices,
+- 20 finished sessions on real-time prices, each replayed after the close,
 - 30 filled orders,
 - no unexplained difference in its last 20 sessions,
 - a mean fill cost of at most 1.5 times what the backtest expects.

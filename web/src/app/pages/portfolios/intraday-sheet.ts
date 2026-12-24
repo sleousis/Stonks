@@ -66,7 +66,7 @@ export function dayResult(d: IntradayDayView): string {
     case 'differs':
       return t('The replay decided something else');
     case 'not_checked':
-      return t('Not replayed');
+      return t('Not replayed, so it does not count');
     default:
       return t('The replay runs after the close');
   }

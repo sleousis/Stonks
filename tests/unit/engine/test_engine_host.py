@@ -16,7 +16,7 @@ from stonks.app.engine_host import EngineHostService
 from stonks.config import Settings
 from stonks.core.clock import FakeClock
 from stonks.core.interval import Interval
-from stonks.core.stream import Heartbeat, TradeTick
+from stonks.core.stream import Heartbeat, StreamBar, TradeTick
 from stonks.engine.control import EngineControl, SubprocessLauncher, current_launcher
 from stonks.engine.sessions import SessionRules
 from stonks.engine.settings import control_dir_for
@@ -36,6 +36,13 @@ def until(check: Callable[[], object], seconds: float = 30.0) -> None:
     while not check():
         assert time.monotonic() < end, "it never happened"
         time.sleep(0.005)
+
+
+def minute_bar(n: int) -> StreamBar:
+    at = OPEN + timedelta(minutes=n)
+    return StreamBar(
+        "AAA.US", at, Interval.MIN_1, PRICE, PRICE, PRICE, PRICE, 9, "fake", False, "venue"
+    )
 
 
 @pytest.fixture
@@ -156,6 +163,27 @@ def test_the_engine_trades_the_portfolio_on_the_app_s_stream(day, ctx, portfolio
     [run] = rows(ctx, "SELECT * FROM engine_runs")
     assert run["status"] == "stopped" and run["session_date"] == "2026-09-25"
     assert day.host.error is None
+
+
+def test_a_streamed_minute_keeps_what_its_volume_covers(day, ctx, portfolio):
+    """REQ-LEAD-LIVE-11: a strategy reads the usual full-market volume for
+    the minutes of today, so the engine's lake says they are one venue's,
+    wherever they came from."""
+    day.runner.closed(minute_bar(0))  # closed before the engine started
+    day.launch()
+    process = day.started()
+    day.minute(20, PRICE)
+    day.runner.filled([minute_bar(10)])  # a gap filled during the day
+    day.minute(21, PRICE)
+    today = datetime(2026, 9, 25), datetime(2026, 9, 26)
+    seen = process.lake.stream_coverage("AAA.US", Interval.MIN_1, *today)
+    first = OPEN.replace(tzinfo=None)
+    assert {first + timedelta(minutes=n) for n in (0, 10, 20, 21)} <= set(seen)
+    assert set(seen.values()) == {"venue"}
+    # yesterday's bars are the vendor's own
+    assert (
+        process.lake.stream_coverage("AAA.US", Interval.MIN_1, datetime(2026, 9, 24), first) == {}
+    )
 
 
 def test_after_the_close_the_day_is_replayed(day, ctx, portfolio):

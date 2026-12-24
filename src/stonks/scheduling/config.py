@@ -171,7 +171,8 @@ def default_jobs() -> list[JobConfig]:
     every fund held in any portfolio, so look-through never rests on an old
     list. It skips on the free EODHD plan, which has no lists.
     ``stream_final`` (04:15 UTC) fetches the vendor's final minutes for the
-    days the live stream wrote and skips while live prices are off.
+    days the live stream wrote and skips while live prices are off or have
+    no data key.
     ``slo_report`` (08:30 UTC) warns the admins of a spent error budget and
     sends the service level results once a week.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the

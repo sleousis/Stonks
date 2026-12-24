@@ -84,6 +84,14 @@ def test_a_book_that_is_off_or_whose_owner_left_does_not_trade(state, stored, se
     assert with_stored_books(settings).engine.books == []
 
 
+def test_a_book_trades_only_on_live_prices_its_owner_may_see(state, stored, settings):
+    """REQ-LEAD-INTRA-1, LEAD7: the live prices belong to the holder of the
+    data key. A book whose owner is somebody else by now stops."""
+    state.execute("UPDATE users SET role = 'trader' WHERE display_name = 'Ada'")
+    UserRepository(state).create(display_name="Bo", role=Role.ADMIN, actor="t", email="bo@x.io")
+    assert with_stored_books(settings).engine.books == []
+
+
 def test_a_book_in_the_file_wins_on_the_same_portfolio(state, stored, settings):
     settings.engine.books = [
         EngineBookSettings(id="mine", portfolio_id=stored.portfolio_id, strategies=["momentum"])

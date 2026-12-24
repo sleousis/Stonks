@@ -249,9 +249,6 @@ export function profileNotes(p: {
     notes.push(
       t('US rules: wash sales are flagged, and short sales follow the US short sale rules.'),
     );
-    if (p.account_type === 'margin' && (p.day_trading_rule ?? OLD_RULE) === OLD_RULE) {
-      notes.push(t('Under 25,000 USD, only a few day trades a week are allowed.'));
-    }
   } else {
     notes.push(t('EU and UK rules: shorts stay under the disclosure level of 0.1% of shares.'));
     notes.push(
@@ -259,6 +256,9 @@ export function profileNotes(p: {
         ? t('Retail client: funds without a local key information document cannot be bought.')
         : t('Professional client: the fund document rule does not apply.'),
     );
+  }
+  if (p.account_type === 'margin' && (p.day_trading_rule ?? OLD_RULE) === OLD_RULE) {
+    notes.push(t('Under 25,000 USD, only a few day trades a week are allowed.'));
   }
   return notes;
 }

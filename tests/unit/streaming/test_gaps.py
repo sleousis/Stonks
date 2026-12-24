@@ -390,6 +390,30 @@ def test_a_source_that_cannot_change_symbols_connects_again_at_once(lake):
     assert src.opened == 2 and health.disconnects == 0 and health.tickers == ["C.US"]
 
 
+def test_a_ticker_added_over_a_new_connection_misses_the_session_so_far(lake):
+    """The new connection is one short gap. The ticker it adds has no minute
+    of the session yet, so all of them are missing."""
+    sessions = [[trade(601), *beats(602)], [trade(605), *beats(606)]]
+    r, src = switching(sessions, False, lake)
+    r.clock.set(at(600))
+    r._last_stored = lambda tickers, since: {"A.US": M0 + 9 * ONE}
+    r.set_tickers(["A.US", "C.US"])
+    r.run()
+    assert src.opened == 2
+    added, kept = r.gaps.get("C.US"), r.gaps.get("A.US")
+    assert added is not None and (added.first, added.last) == (M0, M0 + 10 * ONE)
+    assert kept is not None and kept.first == M0 + 9 * ONE
+
+
+def test_a_ticker_that_left_holds_no_gap_open(lake):
+    r, _src = switching([[trade(601), *beats(602, 603)]], True, lake)
+    r.clock.set(at(600))
+    r.set_tickers(["C.US"])
+    health = r.run()
+    assert r.marked_tickers() == {"C.US"}
+    assert [g.backfilled for g in health.gaps] == [True, None]  # A.US is gone, C.US waits
+
+
 def test_the_same_symbols_change_nothing(lake):
     r, src = switching([[trade(1), *beats(2)]], True, lake)
     r.set_tickers(["A.US"])

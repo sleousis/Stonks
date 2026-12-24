@@ -10,7 +10,7 @@ use the ticker's usual full-market volume instead
 :func:`record` runs on every bar write, next to ``bar_writes.record``: a
 write tagged ``stream`` adds the rows, any other writer of the same bar
 removes them. A bar with no row is final. The after-close job
-(``stream_finalize``) asks :func:`pending` which days still wait for the
+(``stream_final``) asks :func:`pending` which days still wait for the
 vendor's final bars.
 """
 

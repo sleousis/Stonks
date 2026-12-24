@@ -259,11 +259,14 @@ def no_fund_lists() -> JobOutcome:
 def stream_final_body(ctx: RunContext) -> dict[str, Any] | None:
     """The ``stream_final`` job's ingest request (REQ-LEAD-LIVE-11): the
     vendor's final minutes for every day the stream wrote. ``None`` while
-    live prices are off."""
+    live prices are off or their source has no key, so nothing streamed."""
+    from stonks.ingest.sources.registry import source_ready
+
     cfg = ctx.settings.streaming
-    if not cfg.enabled:
+    source = str(ctx.params.get("source") or cfg.backfill_source)
+    if not cfg.enabled or not source_ready(source, ctx.settings.sources):
         return None
-    return {"kind": "stream_final", "source": str(ctx.params.get("source") or cfg.backfill_source)}
+    return {"kind": "stream_final", "source": source}
 
 
 def stream_off() -> JobOutcome:

@@ -64,12 +64,16 @@ def test_twenty_clean_sessions_pass_every_check(state):
     assert all(verdicts(state).values())
 
 
-def test_real_money_and_unfinished_days_do_not_count(state):
+def test_only_finished_paper_days_that_were_replayed_count(state):
     for n in range(19):
         session(state, n)
     session(state, 19, finished=0)
     session(state, 20, paper=0)
+    session(state, 21, check="not_checked")
+    session(state, 22, check="waiting")
     assert not verdicts(state)["sessions"]
+    session(state, 23)
+    assert verdicts(state)["sessions"]
 
 
 def test_a_difference_blocks_until_twenty_more_sessions(state):

@@ -104,5 +104,7 @@ describe('live rule words', () => {
       client_class: 'professional',
     });
     expect(euPro.join(' ')).toContain('does not apply');
+    // The old count holds outside the US too, until the broker says otherwise.
+    expect(euPro.join(' ')).toContain('day trades');
   });
 });

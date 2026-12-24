@@ -435,10 +435,12 @@ class StreamRunner:
     def _reopen(self) -> None:
         """Connect again at once with the new symbols. The seconds between
         the two connections are a short gap like any other."""
-        now = self.clock.now()
         if self._gap is None:
-            self._gap = Gap(self.health.last_event_at or now, None, "disconnect")
+            start = self.health.last_event_at or self.clock.now()
+            self._gap = Gap(start, None, "disconnect")
             self.health.add_gap(self._gap)
+        else:  # an earlier gap still waits for its fill: it gets longer
+            self._gap.end = None
 
     def _apply_wanted(self, now: datetime) -> None:
         with self._wanted_lock:
@@ -453,16 +455,18 @@ class StreamRunner:
         if not added and not removed:
             return
         self.gaps.clear(removed)
+        for ticker in removed:  # no gap waits for it any more
+            self._finish_fill(ticker, filled=True)
+        # A ticker added during the session misses its first minutes, also
+        # when the change below needs a new connection.
+        gap = self._session_gap(now) if added else None
+        if gap is not None:
+            gap.end = now
+            self.health.add_gap(gap)
+            self._mark(added, gap, now)
         _log.info("stream.symbols_changed", added=len(added), removed=len(removed))
         if not self.source.resubscribe(self.tickers):
             raise _NewSymbolsError("the symbols changed")
-        if added:
-            # a ticker added during the session misses its first minutes
-            gap = self._session_gap(now)
-            if gap is not None:
-                gap.end = now
-                self.health.add_gap(gap)
-                self._mark(added, gap, now)
 
     def _on_disconnect(self, exc: BaseException) -> None:
         h = self.health

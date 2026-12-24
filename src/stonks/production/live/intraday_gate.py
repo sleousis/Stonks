@@ -2,7 +2,8 @@
 
 Four checks over its own paper sessions on real-time prices:
 
-- 20 finished sessions (traded from the first half hour to the close),
+- 20 finished sessions (traded from the first half hour to the close, and
+  replayed after it: a day nobody could check proves nothing),
 - 30 filled orders in them,
 - no unexplained drift over the last 20: no broker report with an
   unexplained item, and no day whose replay decided something else
@@ -37,7 +38,7 @@ def intraday_checks(
     """The checklist, always all four."""
     rows = state.sql(
         "SELECT * FROM intraday_sessions WHERE portfolio_id = ? AND paper = 1 AND finished = 1"
-        " ORDER BY day DESC",
+        " AND check_status IN ('same', 'differs') ORDER BY day DESC",
         [portfolio_id],
     )
     done, filled = len(rows), sum(int(r["filled_orders"]) for r in rows)
@@ -67,7 +68,7 @@ def _drift(
 ) -> GateCheck:
     name = "intraday_no_drift"
     if not rows:
-        return GateCheck(name, False, "no finished paper session yet")
+        return GateCheck(name, False, "no session was replayed after the close yet")
     bad = [
         str(r["day"])
         for r in rows
@@ -83,12 +84,7 @@ def _drift(
             value=len(bad),
             required=0,
         )
-    unchecked = sum(1 for r in rows if r["check_status"] != "same")
-    if unchecked == len(rows):
-        return GateCheck(name, False, "no session was replayed after the close yet")
-    return GateCheck(
-        name, True, f"no unexplained difference in {len(rows) - unchecked} replayed sessions", 0, 0
-    )
+    return GateCheck(name, True, f"no unexplained difference in {len(rows)} sessions", 0, 0)
 
 
 def fill_costs(
