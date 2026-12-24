@@ -93,6 +93,13 @@ class Harness:
         """How many orders the broker holds for ``client_id``."""
         raise NotImplementedError
 
+    def held(self) -> int:
+        """How many orders the broker holds in all, under any id. A broker
+        that drops a repeated id (Alpaca, eToro) never shows two orders under
+        one, so an adapter that made up a new id for a retry shows only
+        here."""
+        raise NotImplementedError
+
 
 # ---- Interactive Brokers -----------------------------------------------------------
 
@@ -154,6 +161,9 @@ class IbkrHarness(Harness):
 
     def sent(self, client_id: str) -> int:
         return self.gw.sent_count(self._ref(client_id))
+
+    def held(self) -> int:
+        return len(self.gw.sent)
 
 
 # ---- eToro -------------------------------------------------------------------------
@@ -240,6 +250,9 @@ class EtoroHarness(Harness):
         ref = request_id(client_id)
         return sum(1 for o in self.fake.orders.values() if o["referenceId"] == ref)
 
+    def held(self) -> int:
+        return len(self.fake.orders)
+
 
 # ---- Alpaca ------------------------------------------------------------------------
 
@@ -323,6 +336,9 @@ class AlpacaHarness(Harness):
     def sent(self, client_id: str) -> int:
         return 1 if client_id in self.client.orders else 0
 
+    def held(self) -> int:
+        return len(self.client.orders)
+
 
 # ---- the simulated broker ----------------------------------------------------------
 
@@ -361,6 +377,9 @@ class SimulatedHarness(Harness):
 
     def sent(self, client_id: str) -> int:
         return sum(1 for f in self.broker.reconcile() if f.order_client_id == client_id)
+
+    def held(self) -> int:
+        return len(self.broker.reconcile())
 
 
 def harnesses() -> dict[str, Callable[[], Harness]]:

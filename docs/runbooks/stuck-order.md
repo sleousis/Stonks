@@ -20,7 +20,7 @@ flowchart LR
 - Working at the close: a limit that never crossed, or an auction that did not fill.
 - `PendingCancel`: IBKR accepted the cancel but the exchange has not confirmed it.
 
-While any order of a portfolio is `unknown`, that portfolio neither decides nor sends.
+While any order of a portfolio is `unknown`, that portfolio neither decides nor sends. In the run that lost the answer, no other order goes out for the same share, or for options on the same underlying. Its other shares still trade.
 
 ## Steps
 

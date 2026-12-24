@@ -205,6 +205,56 @@ def test_a_broker_without_lookup_leaves_the_stop_submitted(state):
     assert current_state(state, "e1:stop") == "submitted"
 
 
+def unknown_order(state, cid="x1", ticker="A.US") -> None:
+    """An exit whose send got no answer."""
+    state.execute(
+        "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status, state,"
+        " created_at, updated_at, portfolio_id) VALUES (?, ?, 'sell', 10, 'market', 'pending',"
+        " 'unknown', 'x', 'x', ?)",
+        [cid, ticker, PF],
+    )
+
+
+def test_a_new_stop_waits_while_an_order_for_its_share_has_no_answer(state):
+    """REQ-LEAD-BRK-4: the lost exit may have sold the shares already, so a
+    second sell for them waits. Another share gets its stop."""
+    unknown_order(state)
+    broker = LookupBroker()
+    plan = StopPlan(place=(stop_order(), stop_order("e2:stop", "B.US")))
+    sync = send_stop_plan(state, broker, plan, portfolio_id=PF)
+    assert broker.placed == ["e2:stop"] and sync.placed == ("e2:stop",)
+    assert current_state(state, "e1:stop") is None
+    assert sync.unprotected == (("A.US", stops.NO_ANSWER_YET),)
+
+
+def test_a_stop_whose_replacement_has_to_wait_keeps_working(state):
+    """Taking the old stop away with no new one would leave the shares
+    unprotected. A stop with no position left is still cancelled."""
+    paper_stop(state)
+    unknown_order(state)
+    broker = LookupBroker()
+    resize = StopPlan(place=(stop_order("e1:stop:2", qty=5.0),),
+                      cancel=(StopCancel(working(), "resized"),))  # fmt: skip
+    sync = send_stop_plan(state, broker, resize, portfolio_id=PF)
+    assert broker.cancelled == [] and broker.placed == []
+    assert current_state(state, "e1:stop") == "accepted"
+    assert (sync.kept, sync.failed, sync.unprotected) == (1, (), ())
+
+    send_stop_plan(state, broker, cancel_plan(reason="position closed"), portfolio_id=PF)
+    assert broker.cancelled == ["e1:stop"]
+
+
+def test_a_cancel_with_no_answer_holds_the_new_stop_too(state):
+    """The old stop may still work, and two would sell the shares twice."""
+    paper_stop(state)
+    broker = LookupBroker(cancel_error=TimeoutError("gateway"))
+    resize = StopPlan(place=(stop_order("e1:stop:2", qty=5.0),),
+                      cancel=(StopCancel(working(), "resized"),))  # fmt: skip
+    sync = send_stop_plan(state, broker, resize, portfolio_id=PF)
+    assert current_state(state, "e1:stop") == "unknown"
+    assert broker.placed == [] and sync.failed == ("e1:stop",)
+
+
 def test_a_failed_sync_after_the_send_still_counts_as_placed(state):
     broker = LookupBroker(lookup_error=ConnectionError("dropped"))
     sync = send_stop_plan(state, broker, StopPlan(place=(stop_order(),)), portfolio_id=PF)

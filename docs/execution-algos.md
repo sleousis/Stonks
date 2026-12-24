@@ -28,6 +28,7 @@ flowchart LR
 - The algo rides on each ticket (`Order.algo`), so the person approving it sees how it will be worked.
 - The `live_submit` job resolves the window for the next session. At IBKR the order goes out with `algoStrategy` and `algoParams`, as a day order. Its fills arrive under the parent's reference, so the ledger sees one order.
 - At another broker a TWAP or VWAP ticket becomes a parent that never reaches the broker. The `algo_slices` job (every 5 minutes) sends each child when it is due. Each child is a normal order (`<parent>.sNN`, `orders.parent_client_id`), so the order state machine, reconciliation and the submit gate cover it.
+- A slice with no answer from the broker holds the slices after it. The next pass finds it at the broker or proves it never arrived, then goes on.
 - A halt of new orders holds every slice. A halt of buys holds the slices that open or grow a position. Slices not sent by the window end are skipped.
 - A halt that holds a parent also stops it: its planned slices are skipped, a child still working is cancelled, and the parent ends `cancelled` with the reason "stopped by halt" and its filled and unfilled quantity. The kill switch does this the moment it is engaged. A paused portfolio only holds the slices.
 - A strategy stopped in the portfolio stops its parents that open or grow a position the same way, at once. So does a follow that no longer trades there (paused, turned off, or its strategy retired), on the next pass of the job. Exits go on in both cases.

@@ -428,6 +428,29 @@ def test_submit_error_leaves_the_row_pending_for_the_next_reconcile(env):
     assert row["status"] == "pending"
 
 
+def test_a_second_leg_waits_while_the_first_has_no_answer(env, monkeypatch):
+    """REQ-LEAD-BRK-4: a flip from long to short is two orders for one
+    share. When the first gets no answer the second never goes out."""
+    from dataclasses import replace
+
+    _, state, _, _, client, _, _ = env
+    real = tick_mod._drop_open_order_conflicts
+
+    def two_legs(st, orders, log, portfolio_id=None):
+        kept, conflicts = real(st, orders, log, portfolio_id=portfolio_id)
+        return [*kept, *(replace(o, client_id=f"{o.client_id}#2") for o in kept)], conflicts
+
+    monkeypatch.setattr(tick_mod, "_drop_open_order_conflicts", two_legs)
+    client.submit_errors.append(requests.Timeout("read timeout"))
+    result = _tick(env)
+    [row] = _orders(state)  # the second leg has no row: the next run decides again
+    assert row["state"] == "unknown"
+    assert len(client.submitted) == 1
+    assert result.status == "partial"
+    raw = state.sql("SELECT summary_json FROM tick_runs WHERE id = ?", [result.tick_id])[0][0]
+    assert json.loads(raw)["unknown_held"] == ["UP.US"]
+
+
 def test_pre_trade_rejection_records_its_reason(env):
     _, state, _, _, client, _, _ = env
     client.account = {"cash": "10000", "currency": "USD", "status": "ACCOUNT_CLOSED"}

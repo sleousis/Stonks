@@ -49,7 +49,14 @@ export function humanize(value: string): string {
   return text ? text[0].toUpperCase() + text.slice(1) : text;
 }
 
-/** Stale buys dropped / open-order conflicts, when the summary reports them. */
+/** The tickers of a summary's list: plain names, or rows that name one. */
+function tickersOf(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const names = value.map((v) => (typeof v === 'string' ? v : String(v?.ticker ?? '')));
+  return [...new Set(names.filter(Boolean))];
+}
+
+/** What a run left out and why, when the summary reports it. */
 export function tickNotes(summary: TickSummary | null | undefined): string[] {
   if (!summary) return [];
   const notes: string[] = [];
@@ -57,12 +64,21 @@ export function tickNotes(summary: TickSummary | null | undefined): string[] {
   if (stale.length) {
     notes.push(t('Dropped buys on stale prices: {tickers}.', { tickers: stale.join(', ') }));
   }
-  const conflicts = summary['open_order_conflicts'];
-  if (Array.isArray(conflicts) && conflicts.length) {
+  const conflicts = tickersOf(summary['open_order_conflicts']);
+  if (conflicts.length) {
     notes.push(
       t('Skipped tickers with open orders at the broker: {tickers}.', {
         tickers: conflicts.join(', '),
       }),
+    );
+  }
+  const unanswered = tickersOf(summary['unknown_held']);
+  if (unanswered.length) {
+    notes.push(
+      t(
+        'Held the other orders for {tickers}: the broker has not answered an earlier one yet. The next run decides again.',
+        { tickers: unanswered.join(', ') },
+      ),
     );
   }
   return notes;

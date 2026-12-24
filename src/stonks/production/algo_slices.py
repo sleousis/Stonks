@@ -23,7 +23,9 @@ working parent:
    open or grow, and its exits go on, as at submit (REQ-EXEC-TKT-6).
    :func:`stop_strategy_parents` does it the moment the stop is made;
 3. sends each planned slice whose time has come, unless the book stopped
-   (a paused portfolio or a disabled owner holds the slice);
+   (a paused portfolio or a disabled owner holds the slice) or an order for
+   the same share has no answer from the broker yet (REQ-LEAD-BRK-4: the
+   slice waits for the pass that settles it);
 4. skips the planned slices still unsent at the window end;
 5. moves the parent to the state its children add up to
    (:func:`parent_state_of`), through the same :data:`TRANSITIONS`.
@@ -59,7 +61,13 @@ from stonks.execution.brokers.base import (
     OrderStateSource,
     close_broker,
 )
-from stonks.execution.order_state import TERMINAL, can_transition, mark_unknown, write_state
+from stonks.execution.order_state import (
+    TERMINAL,
+    can_transition,
+    mark_unknown,
+    unknown_tickers,
+    write_state,
+)
 from stonks.execution.reconcile import reconcile_order, reconcile_orders
 from stonks.logging import get_logger
 from stonks.production.halts import active_halts
@@ -474,7 +482,8 @@ def _work_with(
                 continue
             if now < due:
                 continue
-            if not running:
+            # read before each send: a slice of this pass may have gone unknown
+            if not running or parent.ticker in unknown_tickers(state, portfolio_id):
                 held += 1
                 continue
             child = child_order(parent, ChildSlice(int(piece["seq"]), int(piece["quantity"]), due))
@@ -648,7 +657,7 @@ def _reconcile_children(
         return
     marks = ",".join("?" for _ in parents)
     rows = state.sql(
-        "SELECT s.child_client_id FROM algo_slices s JOIN orders o"
+        "SELECT s.child_client_id, o.state FROM algo_slices s JOIN orders o"
         " ON o.client_id = s.child_client_id"
         f" WHERE s.parent_client_id IN ({marks}) AND s.status = 'sent'"
         " AND o.status IN ('pending', 'partially_filled')",
@@ -656,7 +665,15 @@ def _reconcile_children(
     )
     for row in rows:
         try:
-            reconcile_order(broker, state, row["child_client_id"], now=now, reject_unknown=False)
+            # one sent in an earlier pass with no answer holds the slices
+            # after it, so it is settled here: found, or proven absent
+            reconcile_order(
+                broker,
+                state,
+                row["child_client_id"],
+                now=now,
+                reject_unknown=row["state"] == "unknown",
+            )
         except Exception as exc:
             _log.warning(
                 "algo_slices.child_reconcile_failed",

@@ -5,6 +5,7 @@ send, and an order that was sent before a crash."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -14,9 +15,10 @@ from stonks.accounts import PortfolioRepository, Scope
 from stonks.core.clock import FakeClock
 from stonks.execution.order_state import current_state, write_state
 from stonks.production.halts import trip_halt
+from stonks.production.live.settings import LiveSettings
 from stonks.production.submit import submit_tickets
 from stonks.production.tick import _record_order
-from stonks.production.tickets import list_tickets
+from stonks.production.tickets import list_tickets, submit_window, write_tickets
 from tests.integration.test_submit_gate import BAND, NO_BAND, WINDOWED, _decision, _Quoting
 from tests.integration.test_tick_tickets import DAY1, IN_WINDOW, _tick
 
@@ -151,6 +153,56 @@ def test_a_submit_with_no_answer_is_unknown_and_never_sent_twice(world):
     t = ticket(world)
     assert t.status == "submitted" and t.status_reason == "outcome unknown"
     assert current_state(world.state, t.client_id) == "unknown"
+
+
+class LosesOneAnswer(_Quoting):
+    """The first send reaches the broker but its answer never comes back."""
+
+    def __init__(self, inner, lost: list[str]) -> None:
+        super().__init__(inner, {})
+        self.lost = lost
+
+    def place_order(self, order):
+        out = super().place_order(order)
+        if not self.lost:
+            self.lost.append(order.client_id)
+            raise TimeoutError("read timeout")
+        return out
+
+
+def _another_ticket(world, first, client_id: str, ticker: str):
+    order = replace(first.order, client_id=client_id, ticker=ticker)
+    [written] = write_tickets(
+        world.state,
+        [order],
+        portfolio_id=world.live,
+        tick_id=None,
+        as_of=DAY1,
+        window=submit_window(DAY1, LiveSettings().submit),
+        hold=lambda o: None,
+        now=IN_WINDOW,
+    )
+    return written
+
+
+def test_another_order_for_the_share_waits_while_the_first_has_no_answer(world):
+    """REQ-LEAD-BRK-4: a share waits like an option's underlying does. The
+    other instruments of the same run still go out."""
+    first = ticket(world)
+    second = _another_ticket(world, first, f"{first.client_id}-2", "UP.US")
+    other = _another_ticket(world, first, f"{first.client_id}-3", "FLAT.US")
+    lost: list[str] = []
+    [pf] = submit(world, lambda t: LosesOneAnswer(t, lost)).portfolios
+    assert lost == [first.client_id]
+    assert current_state(world.state, first.client_id) == "unknown"
+    assert current_state(world.state, second.client_id) is None  # never written, never sent
+    assert set(world.book.orders) == {first.client_id, other.client_id}
+    assert pf.unknown_held == (second.id,) and (pf.sent, pf.failed, pf.held) == (1, 1, 1)
+
+    # the next pass finds the first order by its client id, so the second goes out
+    [pf] = submit(world, lambda t: LosesOneAnswer(t, lost)).portfolios
+    assert current_state(world.state, first.client_id) == "filled"
+    assert pf.unknown_held == () and second.client_id in world.book.orders
 
 
 def test_a_sync_that_fails_after_the_send_still_counts_the_send(world):

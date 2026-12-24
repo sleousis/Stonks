@@ -238,6 +238,21 @@ def unknown_orders(db: SqliteState, portfolio_id: str | None = None) -> tuple[st
     return tuple(r["client_id"] for r in db.sql(sql + " ORDER BY created_at, client_id", params))
 
 
+def unknown_tickers(db: SqliteState, portfolio_id: str | None = None) -> frozenset[str]:
+    """The instruments with an order in the ``unknown`` state (of
+    ``portfolio_id`` when given). No new order goes out for one of them until
+    reconciliation finds the lost order or proves it absent
+    (REQ-LEAD-BRK-4): every sender asks here before each send."""
+    if not _has_state(db):
+        return frozenset()
+    sql = "SELECT DISTINCT ticker FROM orders WHERE state = 'unknown'"
+    params: list[Any] = []
+    if portfolio_id is not None:
+        sql += " AND portfolio_id = ?"
+        params.append(portfolio_id)
+    return frozenset(str(r["ticker"]) for r in db.sql(sql, params))
+
+
 def require_reconciled(db: SqliteState, portfolio_id: str | None = None) -> None:
     """Raise :class:`ReconciliationPendingError` while any order is
     ``unknown``: the submit window stays shut until reconciliation passes."""

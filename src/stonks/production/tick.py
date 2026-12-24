@@ -1907,6 +1907,10 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         fills_count += len(stop_fills) + paper.fills
     #: ``status_reason`` per client id (simulated partial fills).
     reasons: dict[str, str] = {}
+    #: Tickers whose send got no answer in this run, and those of them with
+    #: another order that waits for the next run (REQ-LEAD-BRK-4).
+    unanswered: set[str] = set()
+    unknown_held: set[str] = set()
 
     def place_external(order: Order) -> None:
         """The order row is committed as 'pending' *before* the broker sees
@@ -1928,9 +1932,10 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             return
         except Exception as exc:
             # It may or may not have reached the broker: the row turns
-            # ``unknown`` and nothing is sent for it again until the next
-            # reconciliation settles it by client id (19.8).
+            # ``unknown`` and nothing is sent for its ticker again until the
+            # next reconciliation settles it by client id (19.8).
             any_failure = True
+            unanswered.add(order.ticker)
             log.warning("tick.order.failed", ticker=order.ticker, error=str(exc))
             mark_unknown(state, order.client_id, f"submit outcome unknown: {exc}"[:500])
             return
@@ -1962,6 +1967,11 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             # orders already sent stay in the ledger and are synced next run
             run.check_time()
             if external:
+                if order.ticker in unanswered:
+                    # no row: the next run decides again once it is settled
+                    log.warning("tick.order.held_by_unknown", client_id=order.client_id)
+                    unknown_held.add(order.ticker)
+                    continue
                 place_external(order)
                 continue
             if deferred:
@@ -2197,6 +2207,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             **({"retired_exits": sorted(o.ticker for o in exits)} if exits else {}),
             **({"retired_subscriptions_ended": ended} if ended else {}),
             **({"open_order_conflicts": open_conflicts} if open_conflicts else {}),
+            **({"unknown_held": sorted(unknown_held)} if unknown_held else {}),
             **({"tickets": ticket_summary} if ticket_summary is not None else {}),
             **({"hard_to_borrow": sorted(hard_to_borrow)} if hard_to_borrow else {}),
             **halted(halt),

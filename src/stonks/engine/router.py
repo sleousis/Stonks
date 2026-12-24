@@ -83,7 +83,7 @@ from stonks.execution.order_state import (
     current_state,
     mark_unknown,
     require_reconciled,
-    unknown_orders,
+    unknown_tickers,
     write_state,
 )
 from stonks.execution.reconcile import (
@@ -216,7 +216,7 @@ class IntradayRouter:
         if not self.ready:
             reason = "the router is not started: run start() to reconcile first"
             return tuple(RouteAck(o.client_id, o.ticker, "held", None, reason) for o in orders)
-        held = self._unknown_tickers()
+        held = set(unknown_tickers(self.state, self.portfolio_id))
         working = self._working_tickers() if self.hold_working else set()
         acks: list[RouteAck] = []
         for order in orders:
@@ -364,15 +364,6 @@ class IntradayRouter:
             self._log.warning("router.sync_failed", client_id=cid, error=str(exc))
         self._explain_ended([cid])
         return RouteAck(cid, order.ticker, "sent", current_state(self.state, cid))
-
-    def _unknown_tickers(self) -> set[str]:
-        ids = unknown_orders(self.state, self.portfolio_id)
-        if not ids:
-            return set()
-        marks = ",".join("?" for _ in ids)
-        rows = self.state.sql(f"SELECT DISTINCT ticker FROM orders WHERE client_id IN ({marks})",
-                              list(ids))  # fmt: skip
-        return {r["ticker"] for r in rows}
 
     def _working_tickers(self) -> set[str]:
         """Tickers with a non-terminal order of the book, taken before the

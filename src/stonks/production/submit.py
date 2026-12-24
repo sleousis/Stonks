@@ -129,8 +129,9 @@ class PortfolioSubmit:
     reason: str | None = None
     #: The tickets the pre-open gap check held.
     gap_held: tuple[str, ...] = ()
-    #: Option tickets held because an option order of their underlying has
-    #: no answer from the broker yet (also in ``held``).
+    #: Tickets held because another order for the same share, or another
+    #: option order of the same underlying, has no answer from the broker
+    #: yet (also in ``held``).
     unknown_held: tuple[str, ...] = ()
     #: The ``submit`` reconcile report the gate stored.
     report_id: str | None = None
@@ -380,12 +381,12 @@ def _submit_with(
             log.warning("submit.held_by_halt", tickets=[t.id for t in order])
             return True
         # read before each send: an order of this run may have gone unknown
-        underlying = held_by_unknown(state, portfolio_id, order)
-        if underlying is None:
+        instrument = held_by_unknown(state, portfolio_id, order)
+        if instrument is None:
             renew(state, portfolio_id)
             return False
         unknown_held.extend(t.id for t in order)
-        log.warning("submit.held_by_unknown", underlying=underlying, tickets=[t.id for t in order])
+        log.warning("submit.held_by_unknown", instrument=instrument, tickets=[t.id for t in order])
         return True
 
     sent = failed = 0
