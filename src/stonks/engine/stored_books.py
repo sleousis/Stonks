@@ -153,9 +153,16 @@ def load_stored_books(state_path: Path | str) -> list[EngineBookSettings]:
         return []
     with SqliteState(path) as state:
         try:
-            return [b.as_settings() for b in StoredBooks(state).running()]
+            stored = StoredBooks(state).running()
         except sqlite3.OperationalError:  # before migration 137
             return []
+    out: list[EngineBookSettings] = []
+    for book in stored:
+        try:
+            out.append(book.as_settings())
+        except ValidationError as exc:  # one broken row stops no other book
+            _log.warning("stored_books.invalid", portfolio_id=book.portfolio_id, error=str(exc))
+    return out
 
 
 def merge_books(settings: Any, stored: Iterable[EngineBookSettings]) -> Any:

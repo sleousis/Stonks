@@ -105,6 +105,18 @@ def test_a_change_keeps_the_day_it_was_set_up(state, stored):
     assert row.created_at == stored.created_at
 
 
+def test_a_broken_row_stops_no_other_book(state, stored, settings, owner):
+    other = PortfolioRepository(state).create(owner, name="Broken")
+    StoredBooks(state).save(replace(stored, portfolio_id=other.id))
+    # readable, and no engine book: it names no ticker
+    state.execute(
+        "UPDATE intraday_books SET tickers_json = '[]' WHERE portfolio_id = ?", [other.id]
+    )
+    assert [b.portfolio_id for b in with_stored_books(settings).engine.books] == [
+        stored.portfolio_id
+    ]
+
+
 def test_no_state_file_means_no_books(tmp_path):
     settings = Settings()
     settings.state.path = tmp_path / "missing.sqlite"
