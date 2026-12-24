@@ -157,7 +157,9 @@ class StreamingSettings(BaseModel):
     #: app's ``lake_write`` lane, so it works beside the app on the DuckDB
     #: bar table. Off: ``python -m stonks.streaming run`` owns the lake.
     run_in_app: bool = False
-    #: The exchange calendar that says when a silent stream is stale.
+    #: The exchange calendar of the startup gap, and of a ticker whose own
+    #: exchange has no known calendar. A feed is judged silent on the
+    #: calendars of its tickers.
     calendar: str = "XNYS"
     #: ``trades`` builds bars from trades only, ``quotes`` from the last
     #: price or the mid, ``auto`` from trades, and from quotes for tickers
@@ -183,7 +185,8 @@ class StreamingSettings(BaseModel):
     write_retry: StreamBackoffSettings = Field(default_factory=_write_retry)
     #: A source yields a heartbeat after this long without data.
     heartbeat_seconds: float = Field(default=5.0, gt=0)
-    #: No data for this long while the market is open counts as a disconnect.
+    #: No data from a feed for this long while its market is open counts as a
+    #: disconnect.
     stale_after_seconds: float = Field(default=60.0, gt=0)
     #: Fill a gap from the REST intraday ingest once data flows again.
     backfill: bool = True

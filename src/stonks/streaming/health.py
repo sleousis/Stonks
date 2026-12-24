@@ -82,6 +82,8 @@ class StreamHealth:
     events: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_KINDS, 0))
     #: The last trade, quote or bar (heartbeats do not count).
     last_event_at: datetime | None = None
+    #: Feeds that send nothing while their market is open. The others may go on.
+    silent_feeds: list[str] = field(default_factory=list)
     last_heartbeat_at: datetime | None = None
     bars_written: int = 0
     #: Bars the quality checks kept out of the store (REQ-DATA-INT-5).
@@ -155,6 +157,7 @@ class StreamHealth:
             "disconnects": self.disconnects,
             "events": dict(self.events),
             "last_event_at": iso(self.last_event_at),
+            "silent_feeds": list(self.silent_feeds),
             "last_heartbeat_at": iso(self.last_heartbeat_at),
             "bars_written": self.bars_written,
             "bars_quarantined": self.bars_quarantined,
@@ -205,6 +208,7 @@ class StreamHealth:
             connects=int(data.get("connects") or 0),
             disconnects=int(data.get("disconnects") or 0),
             last_event_at=when("last_event_at"),
+            silent_feeds=[str(f) for f in data.get("silent_feeds") or []],
             last_heartbeat_at=when("last_heartbeat_at"),
             bars_written=int(data.get("bars_written") or 0),
             bars_quarantined=int(data.get("bars_quarantined") or 0),
@@ -283,6 +287,12 @@ def stream_metric_families(health: StreamHealth) -> list[MetricFamily]:
             "When the last trade, quote or bar arrived (0 for never).",
             "gauge",
             _ts(health.last_event_at),
+        ),
+        one(
+            "stonks_stream_silent_feeds",
+            "Feeds that send nothing while their market is open.",
+            "gauge",
+            len(health.silent_feeds),
         ),
         one(
             "stonks_stream_delayed_only",

@@ -14,8 +14,12 @@ flowing into the bar store:
    (:class:`~stonks.streaming.backoff.Backoff`, reset once a connection
    delivers). A refused login
    (:class:`~stonks.streaming.base.StreamAuthError`) is never retried.
-3. A stream that stays silent for ``stale_after_seconds`` while the market
-   is open counts as lost, since a half-open socket can look alive.
+3. A feed that stays silent for ``stale_after_seconds`` while its market is
+   open counts as lost, since a half-open socket can look alive. Each feed
+   of the source is judged on its own
+   (:class:`~stonks.streaming.silence.FeedWatch`): one that goes quiet
+   beside a live one gets a reconnect, a gap for its own tickers up to the
+   moment it speaks again, and its name in the status.
 4. Gaps: the time between the last event and the reconnect, and at startup
    the time since today's open. Once data flows again (and
    ``backfill_delay_seconds`` later, so the vendor has finished the minute),
@@ -68,7 +72,7 @@ import random
 import threading
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future, wait
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
@@ -89,6 +93,7 @@ from stonks.streaming.health import Gap, GapReason, StreamHealth
 from stonks.streaming.quality import StreamQualityGate
 from stonks.streaming.recorder import StreamRecorder
 from stonks.streaming.settings import StreamingSettings
+from stonks.streaming.silence import FeedWatch, MarketHours, ticker_hours
 from stonks.streaming.writer import BarSink, BarWriter
 
 if TYPE_CHECKING:
@@ -112,22 +117,6 @@ def cap_symbols(tickers: Sequence[str], limit: int) -> tuple[list[str], list[str
     return unique[:limit], unique[limit:]
 
 
-class _SessionLike(Protocol):
-    @property
-    def open(self) -> datetime: ...
-
-    @property
-    def close(self) -> datetime: ...
-
-
-class MarketHours(Protocol):
-    """What the runner asks a market calendar (``scheduling.calendar``)."""
-
-    def is_open_at(self, when: datetime) -> bool: ...
-
-    def session(self, day: date) -> _SessionLike | None: ...
-
-
 class Backfiller(Protocol):
     def backfill(self, tickers: Sequence[str], start: datetime, end: datetime) -> int:
         """Fetch ``tickers``' bars over ``[start, end]`` into the store.
@@ -137,7 +126,15 @@ class Backfiller(Protocol):
 
 
 class _StaleError(StreamDisconnectedError):
-    """No data for too long while the market is open."""
+    """No data from ``feeds`` for too long while their market is open."""
+
+    def __init__(self, message: str, feeds: Sequence[str]) -> None:
+        super().__init__(message)
+        self.feeds = list(feeds)
+
+
+#: The key of a gap that covers the whole connection. Others are feed names.
+_WHOLE = None
 
 
 class PipelineBackfiller:
@@ -172,6 +169,7 @@ class StreamRunner:
         recorder: StreamRecorder | None = None,
         backfiller: Backfiller | None = None,
         hours: MarketHours | None = None,
+        hours_of: Callable[[str], MarketHours | None] | None = None,
         clock: Clock = SYSTEM_CLOCK,
         sleep: Callable[[float], object] | None = None,
         rng: random.Random | None = None,
@@ -208,6 +206,8 @@ class StreamRunner:
         self._beside = bool(lake_work) and all(getattr(x, "waits", False) for x in lake_work)
         self._work: tuple[Future[object], Callable[[BaseException | None], None]] | None = None
         self.hours = hours
+        #: A ticker's own calendar, for judging its feed (``hours`` when unset).
+        self.hours_of = hours_of or (lambda _ticker: hours)
         self.clock = clock
         self.backoff = Backoff(settings.backoff, rng=rng)
         self.subscribers = list(subscribers)
@@ -228,7 +228,12 @@ class StreamRunner:
         self._stale_after = timedelta(seconds=settings.stale_after_seconds)
         self._min_gap = timedelta(seconds=settings.min_gap_seconds)
         self._backfill_delay = timedelta(seconds=settings.backfill_delay_seconds)
-        self._gap: Gap | None = None
+        #: Gaps still open or waiting for their refill: the whole connection
+        #: (:data:`_WHOLE`) and each feed that went silent on its own.
+        self._gaps: dict[str | None, Gap] = {}
+        #: When a silent feed made the runner drop the others with it.
+        self._cut_at: datetime | None = None
+        self._watch = FeedWatch({}, after=self._stale_after, hours_of=self.hours_of)
         self._delayed_gap: Gap | None = None
         self._delayed_every = timedelta(seconds=settings.delayed_backfill_seconds)
         #: Ended gaps a refill left open, and when to ask for them again.
@@ -254,6 +259,9 @@ class StreamRunner:
         login (raised) or too many reconnects (raised)."""
         self._stop.clear()
         self._apply_symbol_cap()
+        self._watch = FeedWatch(
+            self.source.by_feed(self.tickers), after=self._stale_after, hours_of=self.hours_of
+        )
         self.health.started_at = self.clock.now()
         self._startup_gap(self.health.started_at)
         finite_end = False
@@ -352,11 +360,13 @@ class StreamRunner:
 
     def _consume(self) -> None:
         connected = False
+        asked = self.clock.now()
         for event in self.source.stream(self.tickers):
             self._caught_up = False
             if self._stop.is_set():
                 return
             now = self.clock.now()
+            self._watch.waited((now - asked).total_seconds())
             if not connected:
                 connected = True
                 self._on_connect(now)
@@ -368,14 +378,20 @@ class StreamRunner:
             self._check_stale(now)
             # a stop from here on finds the source empty or waiting
             self._caught_up = not self._stop.is_set()
+            asked = self.clock.now()
 
     def _on_connect(self, now: datetime) -> None:
         self.health.connects += 1
         self.health.connected_at = now
         self.health.state = "streaming"
         self.backoff.reset()
-        if self._gap is not None and self._gap.end is None:
-            self._gap.end = now
+        self._watch.restart()
+        if self._cut_at is not None and now - self._cut_at >= self._min_gap:
+            self._open_gap(_WHOLE, self._cut_at, "stale")  # reconnecting took long
+        self._cut_at = None
+        whole = self._gaps.get(_WHOLE)
+        if whole is not None and whole.end is None:
+            whole.end = now
         _log.info("stream.connected", source=self.health.source, tickers=len(self.tickers))
 
     def _on_disconnect(self, exc: BaseException) -> None:
@@ -384,13 +400,13 @@ class StreamRunner:
         h.disconnects += 1
         reason: GapReason = "stale" if isinstance(exc, _StaleError) else "disconnect"
         h.note_error(reason, str(exc) or type(exc).__name__)
-        start = h.last_event_at or h.connected_at or now
-        if self._gap is None:
-            self._gap = Gap(start, None, reason)
-            h.add_gap(self._gap)
-        else:  # still down since an earlier gap: it just gets longer
-            self._gap.start = min(self._gap.start, start)
-            self._gap.end = None
+        if isinstance(exc, _StaleError) and self._watch.several:
+            self._cut_at = now
+            for feed in exc.feeds:
+                since = self._watch.heard_at(feed) or h.connected_at or now
+                self._open_gap(feed, since, reason, self._watch.tickers(feed))
+        else:
+            self._open_gap(_WHOLE, h.last_event_at or h.connected_at or now, reason)
         _log.warning(
             "stream.disconnected",
             source=h.source,
@@ -411,6 +427,8 @@ class StreamRunner:
             return
         self._reached = stream_time(event, now)
         self.health.count(event, now)
+        if not isinstance(event, Heartbeat):
+            self._heard(self.source.feed_of(event), now)
         if self.health.delayed_only and not self._warned_delayed:
             self._warned_delayed = True
             _log.warning(
@@ -446,12 +464,20 @@ class StreamRunner:
             self.health.subscriber_errors += 1
             _log.warning("stream.subscriber_failed", error=str(exc), kind=type(item).__name__)
 
+    def _heard(self, feed: str, now: datetime) -> None:
+        self._watch.heard(feed, now)
+        gap = self._gaps.get(feed)
+        if gap is not None and gap.end is None:
+            gap.end = now  # it speaks again: the gap can be refilled
+
     def _check_stale(self, now: datetime) -> None:
-        if self.hours is None or not self.hours.is_open_at(now):
-            return
-        marks = [t for t in (self.health.last_event_at, self.health.connected_at) if t]
-        if marks and now - max(marks) > self._stale_after:
-            raise _StaleError(f"no data for {self.settings.stale_after_seconds:g} s")
+        silent = self._watch.judge(now)
+        self.health.silent_feeds = self._watch.silent
+        if silent:
+            raise _StaleError(
+                f"no data for {self.settings.stale_after_seconds:g} s ({', '.join(silent)})",
+                silent,
+            )
 
     # ---- lake work ------------------------------------------------------------------
 
@@ -509,19 +535,33 @@ class StreamRunner:
             return
         session = self.hours.session(now.date())
         if session is not None and session.open < now < session.close:
-            self._gap = Gap(session.open, None, "startup")
-            self.health.add_gap(self._gap)
+            self._open_gap(_WHOLE, session.open, "startup")
+
+    def _open_gap(
+        self,
+        key: str | None,
+        start: datetime,
+        reason: GapReason,
+        tickers: tuple[str, ...] | None = None,
+    ) -> None:
+        gap = self._gaps.get(key)
+        if gap is None:
+            self._gaps[key] = gap = Gap(start, None, reason, tickers=tickers)
+            self.health.add_gap(gap)
+        else:  # still down since an earlier gap: it just gets longer
+            gap.start = min(gap.start, start)
+            gap.end = None
 
     def _maybe_backfill(self, reached: datetime, *, force: bool = False) -> None:
-        gap = self._gap
-        if gap is None or gap.end is None or self._work is not None:
-            return
-        if not force and reached < gap.end + self._backfill_delay:
-            return
-        self._gap = None
-        if self.backfiller is None or gap.end - gap.start < self._min_gap:
-            return
-        self._backfill([gap])
+        for key, gap in list(self._gaps.items()):
+            if gap.end is None or self._work is not None:
+                continue
+            if not force and reached < gap.end + self._backfill_delay:
+                continue
+            del self._gaps[key]
+            if self.backfiller is not None and gap.end - gap.start >= self._min_gap:
+                self._backfill([gap])
+                self._take_in(finish=force)
 
     def _keep_out(self, bar: StreamBar) -> None:
         """Note the minutes of a delayed bar, which never reaches the lake,
@@ -636,8 +676,10 @@ class StreamRunner:
         now = self.clock.now()
         reached = now if self._caught_up or self._reached is None else self._reached
         self._emit(self.builder.drain() if drain else self.builder.flush(reached))
+        for key, gap in self._gaps.items():
+            if key != _WHOLE and gap.end is None:
+                gap.end = now  # a feed that stayed silent to the end
         self._maybe_backfill(now, force=True)
-        self._take_in(finish=True)
         self._maybe_backfill_delayed(now, force=True)
         self._take_in(finish=True)
         if self.writer is not None:
@@ -733,7 +775,8 @@ def build_runner(
     store of ``lake`` (or ``store``), the quality checks on its bars, the
     recorder when ``[streaming.record]`` is on, the REST backfill when
     ``backfill`` is on and its source builds (or ``backfiller``), operator
-    alerts, and the market hours of ``calendar``."""
+    alerts, and the market hours of each ticker's exchange (``calendar`` for
+    the startup gap and a ticker without one)."""
     from stonks.ingest.sources.registry import SourceConfigError, build_source
     from stonks.ingest.wiring import build_ingest_pipeline
     from stonks.scheduling.calendar import get_calendar
@@ -761,13 +804,15 @@ def build_runner(
             _log.warning("stream.backfill_off", error=str(exc))
     if quality is None and lake is not None and bar_store is not None:
         quality = build_quality_gate(settings, lake, source=source.source_id or "stream")
+    hours = get_calendar(cfg.calendar)
     return StreamRunner(
         source,
         cfg,
         store=bar_store,
         recorder=recorder,
         backfiller=backfiller,
-        hours=get_calendar(cfg.calendar),
+        hours=hours,
+        hours_of=ticker_hours(hours),
         clock=clock,
         quality=quality,
         alert=operator_alert(settings),
