@@ -192,3 +192,17 @@ fieldset.group {
   color: var(--ink-2);
   font-size: var(--text-xs);
 }
+
+// In a phone's sheet the limit of the condition in use stays in view, with its
+// chart, its buttons and its count, while the rows scroll or take typing
+// (REQ-FLOW-PHONE-4). The pin sits on the line's own element, so it travels
+// the whole list of conditions.
+:host-context(app-sheet) app-limit-line.pinned {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-raised);
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-2) var(--space-1);
+  background: var(--raise);
+  box-shadow: 0 1px 0 var(--rule);
+}

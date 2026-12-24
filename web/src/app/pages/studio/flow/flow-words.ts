@@ -90,6 +90,8 @@ export function flowSentences(
                   [attr.data-block]="s.id"
                   [class.selected]="selected() === s.id"
                   [class.unused]="s.unused"
+                  [class.off-path]="!!live?.path() && !live?.path()?.has(s.id)"
+                  [class.said-no]="live?.firstNo() === s.id"
                   [attr.aria-current]="selected() === s.id ? 'true' : null"
                   (click)="opened.emit(s.id)"
                 >
@@ -131,7 +133,7 @@ export function flowSentences(
     .story {
       display: grid;
       gap: var(--space-5);
-      max-width: 68ch;
+      max-width: 52rem;
     }
     .part {
       display: grid;
@@ -175,7 +177,8 @@ export function flowSentences(
       background: none;
       color: var(--ink);
       font: inherit;
-      font-size: var(--text-md);
+      /* For reading, so it is set larger than the controls around it. */
+      font-size: var(--text-lead);
       line-height: var(--leading-body);
       text-align: left;
       cursor: pointer;
@@ -192,8 +195,14 @@ export function flowSentences(
         background: var(--accent-soft);
         box-shadow: inset 0 0 0 1px var(--accent-line);
       }
-      &.unused {
+      &.unused,
+      &.off-path {
         color: var(--muted);
+      }
+      /* "Why did it buy this?": the first block that said no, as on the map. */
+      &.said-no {
+        background: var(--warn-soft);
+        box-shadow: inset 0 0 0 1px var(--warn);
       }
     }
     .said-name {

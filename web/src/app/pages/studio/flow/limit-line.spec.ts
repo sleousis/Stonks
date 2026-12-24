@@ -60,7 +60,7 @@ describe('LimitLine (REQ-FLOW-LIVE-12)', () => {
     ]);
   });
 
-  it('does not move while the values are older than the flow', () => {
+  it('does not move once the condition is another one than its chart was drawn for', () => {
     const { el, moves } = make(30, true);
     const handle = el.querySelector<HTMLElement>('[role="slider"]')!;
     expect(handle.getAttribute('aria-disabled')).toBe('true');
@@ -83,6 +83,18 @@ describe('LimitLine (REQ-FLOW-LIVE-12)', () => {
     ]);
     expect(el.querySelector('.count')?.textContent).toContain('Yes for 7 of 20 stocks');
     expect(el.querySelector('.nudge-figure')?.textContent?.trim()).toBe('30');
+  });
+
+  it('steps the count back while a newer one is on its way, the buttons still in use', () => {
+    const { fixture, el, moves } = make();
+    fixture.componentRef.setInput('count', 'Yes for 7 of 20 stocks');
+    fixture.componentRef.setInput('stale', true);
+    fixture.detectChanges();
+    expect(el.querySelector('.count')?.classList.contains('stale')).toBe(true);
+    const plus = el.querySelectorAll<HTMLButtonElement>('.nudge-btn')[1];
+    expect(plus.disabled).toBe(false);
+    plus.click();
+    expect(moves).toEqual([{ limit: 30.5, final: false }]);
   });
 
   it('leaves a gap on days without a number, as before a first report', () => {
@@ -114,7 +126,7 @@ describe('LimitLine (REQ-FLOW-LIVE-12)', () => {
     for (const m of moves) expect(String(m.limit).length).toBeLessThanOrEqual(6);
   });
 
-  it('keeps the minus and the plus still while the values are older than the flow', () => {
+  it('keeps the minus and the plus still while the condition is another one', () => {
     const { el, moves } = make(30, true);
     for (const b of el.querySelectorAll<HTMLButtonElement>('.nudge-btn')) {
       expect(b.disabled).toBe(true);

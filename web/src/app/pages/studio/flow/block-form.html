@@ -59,7 +59,7 @@
   }
 
   @if (isRule()) {
-    <fieldset class="group">
+    <fieldset class="group" (focusin)="useCondition($event)">
       <legend class="group-title">{{ 'Conditions' | t }}</legend>
       <div class="field">
         <label for="rule-form">{{ 'It says yes when' | t }}</label>
@@ -82,11 +82,14 @@
       }
       @for (l of limits(); track l.row.path + (l.row.flipped ? '<' : '>')) {
         <app-limit-line
+          [class.pinned]="pinned() === l.row.path"
+          [attr.data-limit]="l.row.path"
           [row]="l.row"
           [chart]="l.chart"
           [reads]="l.reads"
           [limit]="l.limit"
-          [locked]="live?.stale() ?? true"
+          [locked]="l.locked"
+          [stale]="live?.stale() ?? false"
           [count]="yesCount()"
           (moved)="moveLimit(l.row.path, !!l.row.flipped, $event.limit, $event.final)"
         />

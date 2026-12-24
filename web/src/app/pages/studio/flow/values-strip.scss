@@ -1,7 +1,8 @@
 @use 'breakpoints' as bp;
 
-// A tape line, not a card: hairlines above and below, mono figures, and the
-// one action (Fetch data) in cobalt. Grey only says "a newer answer is coming".
+// A tape line, not a card: hairlines above and below, mono figures, and its
+// actions (See why, Fetch data) in cobalt. Grey only says "a newer answer is
+// coming", in the place of the old answer, so nothing below ever moves.
 :host {
   display: block;
   min-width: 0;
@@ -9,8 +10,8 @@
 
 .values {
   display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) 0;
+  gap: var(--space-1);
+  padding: var(--space-3) 0 var(--space-2);
   border-block: 1px solid var(--rule);
 }
 
@@ -39,12 +40,108 @@
     min-height: var(--touch-min);
     font-variant-numeric: tabular-nums;
   }
+
+  // On a phone the stock and the day each fill their row.
+  &.stock {
+    @include bp.phone {
+      flex: 1;
+
+      .input {
+        width: 100%;
+      }
+    }
+  }
 }
 
 .day-pick {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+
+  @include bp.phone {
+    flex: 1 1 100%;
+
+    .pick,
+    .day {
+      flex: 1;
+    }
+  }
+}
+
+.up-to {
+  margin-right: var(--space-1);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.add-own {
+  gap: var(--space-1);
+  min-height: var(--touch-min);
+
+  svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+
+  @include bp.from-tablet {
+    margin-left: auto;
+  }
+}
+
+// The counts, then what happened to the stock or why the values are grey.
+// One row on a wide screen, two on a phone, of the same height in every state.
+.now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-4);
+  min-height: var(--touch-min);
+
+  @include bp.phone {
+    min-height: calc(2 * var(--touch-min));
+    align-content: center;
+
+    > .tape,
+    > .status,
+    > .verdict {
+      flex: 1 1 100%;
+      min-height: var(--touch-min);
+    }
+  }
+}
+
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.verdict-words {
+  font-weight: var(--weight-semibold);
+}
+
+.see-why {
+  min-height: var(--touch-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
 }
 
 // 44 px each, so a thumb steps through the days without opening a calendar.
@@ -115,19 +212,9 @@
 .status {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  margin-left: auto;
+  gap: var(--space-2);
   color: var(--muted);
-  font-size: var(--text-xs);
-
-  &:empty {
-    display: none;
-  }
-
-  @include bp.phone {
-    margin-left: 0;
-    flex-basis: 100%;
-  }
+  font-size: var(--text-sm);
 }
 
 .pulse {

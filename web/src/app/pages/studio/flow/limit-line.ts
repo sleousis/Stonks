@@ -110,7 +110,7 @@ export function limitFigure(n: number, step: number): string {
       </div>
       <p class="say">{{ sentence() }}</p>
       @if (count()) {
-        <p class="count">{{ count() }}</p>
+        <p class="count" [class.stale]="stale()">{{ count() }}</p>
       }
     </figure>
   `,
@@ -197,6 +197,14 @@ export function limitFigure(n: number, step: number): string {
       color: var(--ink);
       font-size: var(--text-xs);
       font-weight: var(--weight-medium);
+      transition: color var(--dur-fast) var(--ease-out);
+      /* Steps back by colour, so the words keep their contrast. */
+      &.stale {
+        color: var(--muted);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
     }
     /* A minus and a plus of 44 px, so a phone never needs its keyboard (REQ-FLOW-PHONE-4). */
     .nudge {
@@ -242,15 +250,9 @@ export function limitFigure(n: number, step: number): string {
       font-size: var(--text-md);
       font-variant-numeric: tabular-nums;
     }
-    /* In a phone's sheet the chart, its line, the buttons and the count stay
-       in view above anything typed below them (REQ-FLOW-PHONE-4). */
-    :host-context(app-sheet) .limit {
-      position: sticky;
-      top: 0;
-      z-index: var(--z-raised);
-      padding-bottom: var(--space-2);
-      background: var(--raise);
-      box-shadow: 0 1px 0 var(--rule);
+    /* The keyboard is open: the chart gives up height, so the rows keep some. */
+    :host-context([data-keyboard]) .plot {
+      height: 64px;
     }
   `,
 })
@@ -262,8 +264,10 @@ export class LimitLine {
   readonly reads = input.required<string>();
   /** The limit as the flow holds it now, which may be newer than the values. */
   readonly limit = input<number | null>(null);
-  /** The values are older than the flow, so the line cannot move yet. */
+  /** The condition is no longer the one this chart was drawn for, so the line cannot move yet. */
   readonly locked = input(false);
+  /** A newer count is on its way: this one steps back, and the line still moves. */
+  readonly stale = input(false);
   /** How many of the names shown say yes on the day: "Yes for 7 of 20 stocks". */
   readonly count = input('');
   /** A new limit; `final` is false while keys are still being pressed. */

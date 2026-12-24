@@ -65,6 +65,15 @@ describe('KeyboardViewport', () => {
     expect(document.documentElement.hasAttribute(TYPING_ATTR)).toBe(false);
   });
 
+  it('a slider, a tick or a date picker opens no keyboard, so the bottom nav stays', () => {
+    for (const type of ['range', 'checkbox', 'date']) {
+      const input = Object.assign(document.createElement('input'), { type });
+      host.append(input);
+      input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      expect(document.documentElement.hasAttribute(TYPING_ATTR), type).toBe(false);
+    }
+  });
+
   it('leaving the page clears the typing mark', () => {
     host.querySelector('textarea')!.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     kv.detach();

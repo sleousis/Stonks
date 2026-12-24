@@ -90,8 +90,72 @@ def test_every_block_shows_its_value_and_a_limit_moves_on_its_chart(browse, stac
     # The minus and the plus move the limit too, and stay in view (REQ-FLOW-PHONE-4).
     raise_it = page.get_by_role("button", name=re.compile(r"^Raise the limit of"))
     expect(raise_it.first).to_be_visible()
+    # Three quick presses move it three steps, and the button keeps the focus
+    # while the values update (REQ-FLOW-A11Y-4).
+    start = float(line.get_attribute("aria-valuenow") or "nan")
+    raise_it.first.press("Enter")
+    one_step = float(line.get_attribute("aria-valuenow") or "nan") - start
+    assert one_step > 0
+    raise_it.first.press("Enter")
+    page.wait_for_timeout(300)
+    page.keyboard.press("Enter")
+    expect(raise_it.first).to_be_focused()
+    page.wait_for_timeout(1200)
+    expect(raise_it.first).to_be_focused()
+    moved = float(line.get_attribute("aria-valuenow") or "nan") - start
+    assert moved == pytest.approx(3 * one_step, rel=1e-6)
     if v.phone:
         page.locator("app-sheet").get_by_role("button", name="Close").click()
+
+
+@pytest.mark.parametrize("viewport", ["phone"], indirect=True)
+def test_the_limit_stays_above_the_keyboard_while_a_number_is_typed(browse, stack, viewport):
+    """REQ-FLOW-PHONE-4: the chart, its line, the minus and the plus and the
+    count stay in view while the conditions scroll and the keyboard is open."""
+    v: Visit = browse(stack.trader)
+    page = v.page
+    _draft(v, "Above the keyboard")
+    _values_ready(page)
+    step(page, "Buy when").click()
+    limit = page.locator("app-limit-line").first
+    expect(limit.locator(".count")).to_be_visible()
+    number = page.get_by_label(re.compile(r"^Number on the right of condition 1")).first
+    sheet = page.locator("app-sheet dialog[open]")
+    pinned = {
+        "chart": limit.locator(".plot"),
+        "minus": limit.get_by_role("button").nth(0),
+        "plus": limit.get_by_role("button").nth(1),
+        "count": limit.locator(".count"),
+    }
+
+    def in_view(height: float) -> None:
+        """Bring the number typed into right under the pinned limit, then look."""
+        sheet.evaluate(
+            "(el, [n, l]) => el.scrollBy(0, n.getBoundingClientRect().top - l - 8)",
+            [number.element_handle(), limit.bounding_box()["height"]],
+        )
+        for name, part in {**pinned, "number": number}.items():
+            box = part.bounding_box()
+            assert box is not None, name
+            assert box["y"] >= 0, (name, height, box)
+            assert box["y"] + box["height"] <= height, (name, height, box)
+
+    # A short phone, so the conditions scroll under the limit.
+    page.set_viewport_size({"width": 375, "height": 520})
+    in_view(520)
+
+    # A browser without a screen keyboard: say the visible part got shorter.
+    page.set_viewport_size({"width": 375, "height": 667})
+    number.focus()
+    page.evaluate(
+        """(h) => {
+          Object.defineProperty(window.visualViewport, 'height', { value: h, configurable: true });
+          window.visualViewport.dispatchEvent(new Event('resize'));
+        }""",
+        400,
+    )
+    expect(sheet).to_have_js_property("clientHeight", 400)
+    in_view(400)
 
 
 def test_a_company_figure_has_a_value_a_chart_and_a_limit_line(browse, stack, viewport):

@@ -26,7 +26,7 @@ import { say } from './flow-model';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TranslatePipe],
   template: `
-    <div class="field">
+    <div class="candle">
       <label for="flow-interval">{{ 'Each candle is' | t }}</label>
       <select
         id="flow-interval"
@@ -76,35 +76,49 @@ import { say } from './flow-model';
   `,
   styles: `
     @use 'breakpoints' as bp;
+    /* One control row beside the views: the candle, when it trades, and a place
+       to say it in your own words, which takes a row of its own once used. */
     :host {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-3);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2) var(--space-5);
       min-width: 0;
-      @include bp.from-tablet {
-        grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
-        align-items: end;
+    }
+    .candle {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-width: 0;
+      label {
+        color: var(--ink-2);
+        font-size: var(--text-sm);
+        white-space: nowrap;
+      }
+      select {
+        width: auto;
+        min-width: 8rem;
+      }
+      @include bp.phone {
+        flex: 1 1 100%;
+        select {
+          flex: 1;
+        }
       }
     }
-    .describe {
-      justify-self: start;
-    }
-    .describe,
     .field:has(textarea) {
-      @include bp.from-tablet {
-        grid-column: 1 / -1;
-      }
+      flex: 1 1 100%;
     }
     .clock {
       display: flex;
       align-items: center;
       gap: var(--space-2);
-      min-height: var(--input-h);
       color: var(--ink-2);
       font-size: var(--text-sm);
-      @include bp.from-tablet {
-        grid-row: 1;
-        grid-column: 2;
+    }
+    .describe {
+      @include bp.phone {
+        margin-left: calc(-1 * 10px);
       }
     }
     .clock-mark {

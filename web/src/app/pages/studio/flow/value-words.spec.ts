@@ -1,5 +1,13 @@
 import type { BlockValue } from '../../../api/models';
-import { figure, limitAt, passing, setLimitAt, valueText } from './value-words';
+import {
+  figure,
+  limitAt,
+  passing,
+  rowOfLimit,
+  sameRow,
+  setLimitAt,
+  valueText,
+} from './value-words';
 
 describe('value words', () => {
   it('writes a figure the way a trader reads it', () => {
@@ -81,5 +89,37 @@ describe('value words', () => {
     expect(limitAt(set, 'all[1][1]', true)).toBe(10);
     expect(limitAt(set, 'all[2]', false)).toBe(70);
     expect(limitAt(set, 'all[9]', false)).toBeNull();
+  });
+
+  it('knows whether a condition is still the one its chart was drawn for', () => {
+    const block = {
+      in: { left: 'rsi14', close: 'price' },
+      set: { all: [['left', '<', 30], { not: [70, '<=', 'left'] }, ['close', '>', 'sma50']] },
+    };
+    const row = { path: 'all[0]', reads: 'rsi14', op: '<', limit: 30 };
+    expect(sameRow(block, row)).toBe(true);
+    // Another limit is still the same condition.
+    expect(sameRow({ ...block, set: { all: [['left', '<', 12]] } }, row)).toBe(true);
+    // A number on the left reads the other way round.
+    const flipped = { path: 'all[1]', reads: 'rsi14', op: '>=', limit: 70, flipped: true };
+    expect(sameRow(block, flipped)).toBe(true);
+    // Another measure, another comparison, a gone row or two measures are not.
+    expect(sameRow({ ...block, in: { left: 'sma50' } }, row)).toBe(false);
+    expect(sameRow({ ...block, set: { all: [['left', '>', 30]] } }, row)).toBe(false);
+    expect(sameRow({ ...block, set: { all: [] } }, row)).toBe(false);
+    expect(sameRow(block, { path: 'all[2]', reads: 'price', op: '>', limit: 1 })).toBe(false);
+  });
+
+  it('finds the row a limit belongs to in the editor', () => {
+    const rsi = ['rsi14', '<', 30];
+    const set = { all: [rsi, { any: [rsi, rsi] }, { not: rsi }, { not: { any: [rsi, rsi] } }] };
+    expect(rowOfLimit(set, 'all[0]')).toBe('rows.0');
+    expect(rowOfLimit(set, 'all[1][1]')).toBe('rows.1.1');
+    // "Is not" holds its condition one place deeper.
+    expect(rowOfLimit(set, 'all[2]')).toBe('rows.2.0');
+    expect(rowOfLimit(set, 'all[3][1]')).toBe('rows.3.0.1');
+    // A rule of one condition, or of one "not", shows it as its first row.
+    expect(rowOfLimit({ is: rsi }, 'is')).toBe('rows.0');
+    expect(rowOfLimit({ not: { any: [rsi, rsi] } }, 'not[1]')).toBe('rows.0.1');
   });
 });

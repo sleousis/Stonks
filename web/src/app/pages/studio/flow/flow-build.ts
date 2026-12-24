@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   Injector,
   afterNextRender,
   computed,
@@ -14,7 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 
-import type { CatalogueBlock } from '../../../api/models';
+import type { CatalogueBlock, FlowValues } from '../../../api/models';
 import { SessionService } from '../../../core/auth/session.service';
 import { enumCodec, readStored, writeStored } from '../../../core/storage/stored';
 import { msg, t } from '../../../core/i18n/translate';
@@ -22,9 +23,11 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ErrorState, LoadingState } from '../../../shared/ui/states';
 import { type SegmentOption, Segmented } from '../../../shared/ui/segmented';
 import { Sheet } from '../../../shared/ui/sheet';
+import { KeyboardViewport } from '../../assistant/shell/keyboard-viewport';
 import { AddBlock } from './add-block';
 import { BlockForm } from './block-form';
 import { ADD_WORDS, type AddChoice, addChoices, addingEdits } from './flow-add';
+import { reducedMotion } from './flash';
 import { FlowEditor } from './flow-editor';
 import { FlowHead } from './flow-head';
 import { FlowDay } from './flow-day';
@@ -104,8 +107,9 @@ function typing(target: EventTarget | null): boolean {
     ErrorState,
     LoadingState,
   ],
-  // Block values live as long as the build view (REQ-FLOW-LIVE-1).
-  providers: [FlowLive],
+  // Block values live as long as the build view (REQ-FLOW-LIVE-1). The keyboard's
+  // height reaches the settings sheet as --kb-inset (REQ-FLOW-PHONE-4).
+  providers: [FlowLive, KeyboardViewport],
   templateUrl: './flow-build.html',
   styleUrl: './flow-build.scss',
   host: {
@@ -126,6 +130,8 @@ export class FlowBuild {
   private readonly steps = viewChild(FlowSteps);
   private readonly words = viewChild(FlowWords);
   private readonly form = viewChild(BlockForm);
+  private readonly day = viewChild(FlowDay);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** The map, once its code has loaded. */
   private readonly mapView = viewChild<{
     focusBlock(id: string | null): void;
@@ -147,6 +153,9 @@ export class FlowBuild {
     readStored(viewKey(false, this.person), enumCodec(NARROW_VIEWS), 'steps'),
   );
   readonly view = computed<FlowView>(() => (this.wide() ? this.chosen() : this.narrowView()));
+  /** A trade is being explained: the day view takes focus once its answer is in. */
+  private explaining = false;
+  private askedOver: FlowValues | null = null;
   /** The lane of the block whose settings are open, for focus after a delete. */
   private openLane: Lane | null = null;
 
@@ -184,14 +193,25 @@ export class FlowBuild {
   });
 
   constructor() {
+    inject(KeyboardViewport).attach(this.host.nativeElement);
     // "Why did it buy this?" on a trade of a test, asked on the Test tab.
     effect(() => {
       const trade = this.why?.asked();
       if (!trade) return;
       untracked(() => {
+        this.askedOver = this.live.answer();
+        this.explaining = true;
         this.live.explain(trade);
         this.why?.asked.set(null);
       });
+    });
+    // Its answer is in: go to the reason, with the path lit on the strategy above.
+    effect(() => {
+      const answer = this.live.answer();
+      if (this.live.state() === 'failed') this.explaining = false;
+      if (!this.explaining || answer === this.askedOver || !answer?.trace) return;
+      this.explaining = false;
+      afterNextRender(() => this.seeWhy(), { injector: this.injector });
     });
     const media = globalThis.matchMedia?.(WIDE_QUERY);
     if (media) {
@@ -262,6 +282,18 @@ export class FlowBuild {
     writeStored(viewKey(true, this.person), view, enumCodec(VIEWS), 'local', {
       removeWhen: (v) => v === 'map',
     });
+  }
+
+  /** The reason for what the values say: the day view under the strategy. */
+  protected seeWhy(): void {
+    this.day()?.focus();
+  }
+
+  /** The path was lit from the day view: bring the strategy it is lit on into view. */
+  protected showPath(): void {
+    this.host.nativeElement
+      .querySelector('.build')
+      ?.scrollIntoView?.({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
   }
 
   /** The sheet on a narrow screen was dismissed: close what it held. */

@@ -9,6 +9,7 @@ import {
   inject,
   input,
   output,
+  signal,
 } from '@angular/core';
 
 import type { CatalogueSetting, FlowProblem } from '../../../api/models';
@@ -39,7 +40,7 @@ import {
 import { FlowLive } from './flow-live';
 import { FlowRows, type SideOption } from './flow-rows';
 import { LimitLine } from './limit-line';
-import { countText, limitAt, setLimitAt } from './value-words';
+import { countText, limitAt, rowOfLimit, sameRow, setLimitAt } from './value-words';
 
 /**
  * The settings of one block: what it reads, its settings and, for a rule,
@@ -150,10 +151,32 @@ export class BlockForm {
           chart,
           reads: shortName(this.doc(), this.catalogue(), row.reads),
           limit: limitAt(block.set, row.path, !!row.flipped),
+          // A condition changed since the values were worked out: its line waits for them.
+          locked: !sameRow(block, row),
         },
       ];
     });
   });
+
+  /** The path of the condition a person used last, or null before any. */
+  private readonly inUse = signal<string | null>(null);
+  /** The limit that stays in view in a phone's sheet: the one in use, else the first. */
+  protected readonly pinned = computed(() => {
+    const paths = this.limits().map((l) => l.row.path);
+    const used = this.inUse();
+    return paths.find((p) => p === used) ?? paths[0] ?? null;
+  });
+
+  /** Focus moved to a limit or to a condition's row: that limit is the one in use. */
+  protected useCondition(event: Event): void {
+    const at = event.target as HTMLElement | null;
+    const limit = at?.closest<HTMLElement>('[data-limit]')?.dataset['limit'];
+    const row = at?.closest<HTMLElement>('[data-focus]')?.dataset['focus'];
+    const set = this.block()?.set;
+    const paths = this.limits().map((l) => l.row.path);
+    const path = limit ?? paths.find((p) => rowOfLimit(set, p) === row);
+    if (path) this.inUse.set(path);
+  }
 
   protected moveLimit(path: string, flipped: boolean, limit: number, final: boolean): void {
     const block = this.block();

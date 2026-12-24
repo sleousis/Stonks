@@ -139,8 +139,28 @@ export function setLimitAt(
 ): Record<string, unknown> {
   const top = /^\w+/.exec(path)?.[0];
   if (!top || !(top in set)) return set;
-  const at = [...path.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));
-  return { ...set, [top]: replaced(set[top], at, limit, flipped) };
+  return { ...set, [top]: replaced(set[top], placesOf(path), limit, flipped) };
+}
+
+/** `all[1][0]` as the places in it: 1, then 0. */
+function placesOf(path: string): number[] {
+  return [...path.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));
+}
+
+/**
+ * Where the editor shows the row at the server's `path`: `all[1][0]` is
+ * `rows.1.0`. A "not" and a rule of one condition hold it one place deeper.
+ */
+export function rowOfLimit(set: Record<string, unknown> | undefined, path: string): string {
+  const top = /^\w+/.exec(path)?.[0] ?? '';
+  const walk = (node: unknown, at: number[], out: number[]): number[] => {
+    if (Array.isArray(node) && at.length) return walk(node[at[0]], at.slice(1), [...out, at[0]]);
+    if (!node || typeof node !== 'object' || Array.isArray(node)) return out;
+    const [[form, inner]] = Object.entries(node);
+    return walk(inner, at, form === 'not' ? [...out, 0] : out);
+  };
+  const start = top === 'is' || top === 'not' ? [0] : [];
+  return ['rows', ...walk(set?.[top], placesOf(path), start)].join('.');
 }
 
 function rowAt(node: unknown, at: number[]): unknown {
@@ -148,6 +168,29 @@ function rowAt(node: unknown, at: number[]): unknown {
   if (Array.isArray(node)) return rowAt(node[at[0]], at.slice(1));
   if (node && typeof node === 'object') return rowAt(Object.values(node)[0], at);
   return null;
+}
+
+/** A comparison read from its other side: 30 over RSI is RSI under 30. */
+const MIRRORED: Record<string, string> = { '<': '>', '<=': '>=', '>': '<', '>=': '<=' };
+
+/**
+ * Is the condition at the row's path still the one the values were worked
+ * out for? The same measure, compared the same way with a fixed number. Only
+ * its limit may differ, so the line can go on moving while the values follow.
+ */
+export function sameRow(
+  block: { set?: Record<string, unknown>; in?: Record<string, unknown> | null },
+  row: LimitRow,
+): boolean {
+  if (limitAt(block.set, row.path, !!row.flipped) === null) return false;
+  const top = /^\w+/.exec(row.path)![0];
+  const [left, op, right] = rowAt(block.set![top], placesOf(row.path)) as [
+    unknown,
+    string,
+    unknown,
+  ];
+  const side = String(row.flipped ? right : left);
+  return (block.in?.[side] ?? side) === row.reads && (row.flipped ? MIRRORED[op] : op) === row.op;
 }
 
 /** The limit of the row at `path` as the settings hold it now, or null. */
@@ -158,10 +201,7 @@ export function limitAt(
 ): number | null {
   const top = /^\w+/.exec(path)?.[0];
   if (!set || !top) return null;
-  const row = rowAt(
-    set[top],
-    [...path.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])),
-  );
+  const row = rowAt(set[top], placesOf(path));
   if (!isRow(row)) return null;
   const n = flipped ? row[0] : row[2];
   return typeof n === 'number' ? n : null;

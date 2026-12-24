@@ -2,6 +2,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef, Component, inject } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 
+import type { FlowValues } from '../../../api/models';
 import { provideApi } from '../../../api/provide-api';
 import { CATALOGUE, dipFlow, saved } from '../../../../testing/block-fixtures';
 import { MEANING_OPS, type MeaningOp } from '../../../../testing/edit-walk';
@@ -10,6 +11,7 @@ import { FlowBuild, VIEW_KEY } from './flow-build';
 import { FlowEditor } from './flow-editor';
 import { SETTLE_MS } from './flow-live';
 import type { FlowEdit } from './flow-model';
+import { FlowWhy } from './flow-why';
 
 const DRAFT = 'draft_abc123';
 const EDIT_URL = `/api/studio/drafts/${DRAFT}/flow/edits`;
@@ -43,7 +45,7 @@ describe('FlowBuild, the step list', () => {
     localStorage.setItem(VIEW_KEY, 'steps');
     TestBed.configureTestingModule({
       imports: [Host],
-      providers: [...provideApi(), provideHttpClientTesting()],
+      providers: [...provideApi(), provideHttpClientTesting(), FlowWhy],
     });
     controller = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(Host);
@@ -132,6 +134,164 @@ describe('FlowBuild, the step list', () => {
     expect(day.textContent).toMatch(/^\s*On\s+2026-03-31\s*$/);
     expect(day.querySelector('time.value-date')?.getAttribute('datetime')).toBe('2026-03-31');
     expect(form.querySelector('app-block-value .said')?.textContent).toBe('No');
+  });
+
+  it('keeps the minus and plus of a limit in use while its values update (REQ-FLOW-A11Y-4, REQ-FLOW-PHONE-4)', async () => {
+    await setup();
+    const flow = fixture.componentInstance.editor.flow()!;
+    await tick(SETTLE_MS + 5);
+    const row = { path: 'all[0]', reads: 'rsi14', op: '<', limit: 30 };
+    (await nextRequest(controller, `/api/studio/drafts/${DRAFT}/flow/values`, 'POST')).flush({
+      status: 'ready',
+      revision: flow.revision,
+      ticker: 'AAA.US',
+      day: '2026-03-31',
+      days: ['2026-03-30', '2026-03-31'],
+      names: [{ ticker: 'AAA.US', chosen_by: 'stonks', has_bars: true }],
+      shown: 1,
+      total: 1,
+      missing: [],
+      blocks: [
+        { id: 'rsi14', kind: 'number', current: 35, chart: [28, 35, 41, 60] },
+        { id: 'close', kind: 'number', current: 12, chart: [10, 11, 12, 12] },
+        {
+          id: 'buy',
+          kind: 'yes_no',
+          current: false,
+          chart: [true, false, false, false],
+          count: { yes: 0, of: 1 },
+          // The second condition compared a price with 11 when these were worked out.
+          rows: [row, { path: 'all[1]', reads: 'close', op: '>', limit: 11 }],
+        },
+      ],
+    });
+    await settle();
+    const form = await open('Buy when');
+    const plus = () => form.querySelectorAll<HTMLButtonElement>('app-limit-line .nudge-btn')[1];
+    const shown = () => form.querySelector('.nudge-figure')?.textContent?.trim();
+    expect(shown()).toBe('30');
+    const lines = [...form.querySelectorAll('app-limit-line')];
+    const pinned = () => lines.map((l) => l.classList.contains('pinned'));
+    expect(pinned()).toEqual([true, false]);
+    // Its condition compares two measures now, so its line waits for new values.
+    expect(lines[1].querySelector<HTMLButtonElement>('.nudge-btn')!.disabled).toBe(true);
+    // The limit of the condition in use is the one a phone's sheet keeps in view.
+    form.querySelector<HTMLElement>('[data-focus="rows.1"] select')!.focus();
+    await settle();
+    expect(pinned()).toEqual([false, true]);
+    plus().focus();
+    await settle();
+    expect(pinned()).toEqual([true, false]);
+    plus().click();
+    await settle();
+    await sent();
+    // The values are older than the strategy now, and the next tap still counts.
+    expect(form.querySelector('app-limit-line .count')?.classList.contains('stale')).toBe(true);
+    expect(plus().disabled).toBe(false);
+    const one = shown();
+    plus().click();
+    await settle();
+    expect(shown()).not.toBe(one);
+    await sent();
+  });
+
+  /** A ready answer for one stock that was not bought, with the reason. */
+  function notBought(revision: string, over: Partial<FlowValues> = {}): FlowValues {
+    return {
+      status: 'ready',
+      revision,
+      ticker: 'AAA.US',
+      day: '2026-03-31',
+      days: ['2026-03-30', '2026-03-31'],
+      names: [{ ticker: 'AAA.US', chosen_by: 'stonks', has_bars: true }],
+      shown: 1,
+      total: 1,
+      missing: [],
+      blocks: [{ id: 'buy', kind: 'yes_no', current: false, chart: [true, false] }],
+      prices: [10, 11],
+      trace: {
+        decision: 'not_bought',
+        path: ['names', 'buy'],
+        first_no: 'buy',
+        steps: [{ id: 'buy', said: 'no', text: { en: 'It said no.', el: '' } }],
+        sentence: { en: 'Not bought because RSI was 41.', el: '' },
+      },
+      ...over,
+    };
+  }
+
+  const VALUES_URL = `/api/studio/drafts/${DRAFT}/flow/values`;
+
+  it('puts the strategy right under the values, and the day view after it, one tap away', async () => {
+    await setup();
+    const parts = [...el.querySelector('app-flow-build')!.children].map((c) =>
+      c.classList.contains('build') ? 'build' : c.tagName.toLowerCase(),
+    );
+    const at = (name: string) => parts.indexOf(name);
+    expect(at('app-values-strip')).toBeLessThan(at('build'));
+    expect(at('build')).toBeLessThan(at('app-flow-day'));
+
+    await tick(SETTLE_MS + 5);
+    const revision = fixture.componentInstance.editor.flow()!.revision;
+    (await nextRequest(controller, VALUES_URL, 'POST')).flush(notBought(revision));
+    await settle();
+    // The answer in a few words above the strategy, the whole reason under it.
+    const strip = el.querySelector<HTMLElement>('app-values-strip')!;
+    expect(strip.querySelector('.verdict')?.textContent).toContain('AAA.US was not bought');
+    button('See why', strip).click();
+    await settle();
+    expect(document.activeElement?.id).toBe('day-title');
+  });
+
+  it('"Why did it buy this?" goes to the day view once its answer is in (REQ-FLOW-TRACE-2)', async () => {
+    await setup();
+    await tick(SETTLE_MS + 5);
+    const revision = fixture.componentInstance.editor.flow()!.revision;
+    (await nextRequest(controller, VALUES_URL, 'POST')).flush(notBought(revision));
+    await settle();
+    TestBed.inject(FlowWhy).ask({ test: 'job1', ticker: 'BBB.US', bought: '2026-03-31' });
+    await settle();
+    expect(document.activeElement?.id).not.toBe('day-title');
+    await tick(SETTLE_MS + 5);
+    (await nextRequest(controller, VALUES_URL, 'POST')).flush(
+      notBought(revision, { ticker: 'BBB.US' }),
+    );
+    await settle();
+    expect(document.activeElement?.id).toBe('day-title');
+    expect(el.querySelector('app-flow-steps .said-no')?.textContent).toContain('Buy when');
+  });
+
+  it('keeps the place of the answer while the values update, so nothing jumps (REQ-FLOW-MAP-7)', async () => {
+    await setup();
+    await tick(SETTLE_MS + 5);
+    const revision = fixture.componentInstance.editor.flow()!.revision;
+    (await nextRequest(controller, VALUES_URL, 'POST')).flush(notBought(revision));
+    await settle();
+    const strip = el.querySelector<HTMLElement>('app-values-strip')!;
+    const rows = () => strip.querySelectorAll('.line, .now').length;
+    const settled = rows();
+    const form = await open('How hard it fell or rose');
+    change(form.querySelector<HTMLInputElement>('#set-period')!, '10');
+    await sent();
+    // "Updating" takes the place of the old answer, which is never shown as current.
+    expect(strip.querySelector('.now')?.textContent).toContain('Updating the values');
+    expect(strip.querySelector('.verdict')).toBeNull();
+    expect(rows()).toBe(settled);
+    // Only the one summary after an edit is said aloud (REQ-FLOW-A11Y-4).
+    expect(strip.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
+  });
+
+  it('asks for a stock of your own only when you want one (REQ-FLOW-LIVE-9)', async () => {
+    await setup();
+    await tick(SETTLE_MS + 5);
+    const revision = fixture.componentInstance.editor.flow()!.revision;
+    (await nextRequest(controller, VALUES_URL, 'POST')).flush(notBought(revision));
+    await settle();
+    const strip = el.querySelector<HTMLElement>('app-values-strip')!;
+    expect(strip.querySelector('#values-own')).toBeNull();
+    button('Add a stock', strip).click();
+    await settle();
+    expect(document.activeElement?.id).toBe('values-own');
   });
 
   it('lists the blocks as ordered steps with name, sentence and state (REQ-FLOW-STEP-2, REQ-FLOW-A11Y-3)', async () => {

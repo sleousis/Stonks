@@ -128,6 +128,23 @@ describe('FlowDay', () => {
     expect(opened).toEqual(['rsi14']);
   });
 
+  it('says the reason aloud for another day, not after an edit, which has its own summary (REQ-FLOW-A11Y-4)', async () => {
+    await answer();
+    const { fixture, el } = render();
+    const live$ = () => el.querySelector('.sentence')?.getAttribute('aria-live');
+    live.goToDay('2026-03-27');
+    TestBed.tick();
+    await answer({ day: '2026-03-27' });
+    fixture.detectChanges();
+    expect(live$()).toBe('polite');
+    TestBed.inject(FlowEditor).announcement.set('Saved. Ready to test.');
+    TestBed.tick();
+    live.refresh();
+    await answer();
+    fixture.detectChanges();
+    expect(live$()).toBe('off');
+  });
+
   it('lights the path on the map only while asked to', async () => {
     await answer();
     expect(live.path()).toBeNull();

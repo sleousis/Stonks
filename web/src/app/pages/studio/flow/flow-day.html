@@ -1,7 +1,7 @@
 @if (answer(); as a) {
   <section class="day" aria-labelledby="day-title">
     <div class="head">
-      <h3 class="title" id="day-title">{{ 'The day view' | t }}</h3>
+      <h2 class="title" id="day-title" tabindex="-1">{{ 'The day view' | t }}</h2>
       <div class="moves" role="group" [attr.aria-label]="'Move to a buy signal' | t">
         <button
           type="button"
@@ -84,7 +84,9 @@
 
     @if (trace(); as tr) {
       <div class="why" [attr.data-decision]="tr.decision">
-        <p class="sentence" aria-live="polite">{{ say(tr.sentence) }}</p>
+        <p class="sentence" [attr.aria-live]="live.afterEdit() ? 'off' : 'polite'">
+          {{ say(tr.sentence) }}
+        </p>
         <button
           type="button"
           class="btn btn-compact"

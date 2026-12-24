@@ -109,6 +109,9 @@ export class FlowLive {
    */
   readonly spoken = signal('');
 
+  /** The newest answer followed an edit, whose summary `spoken` already says. */
+  readonly afterEdit = signal(false);
+
   private seq = 0;
   private settle: ReturnType<typeof setTimeout> | null = null;
   private again: ReturnType<typeof setTimeout> | null = null;
@@ -392,6 +395,7 @@ export class FlowLive {
       return;
     }
     const before = this.answer();
+    this.afterEdit.set(this.waitingToSay);
     this.mark(before, answer);
     this.answer.set(answer);
     if (answer.revision === this.editor.flow()?.revision) {

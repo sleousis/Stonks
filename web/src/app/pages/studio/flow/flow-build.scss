@@ -1,3 +1,5 @@
+@use 'breakpoints' as bp;
+
 :host {
   display: grid;
   gap: var(--space-4);
@@ -8,6 +10,9 @@
   display: grid;
   gap: var(--space-6);
   min-width: 0;
+
+  // Reached from the day view: clear of the pinned bar.
+  scroll-margin-top: var(--space-4);
 
   &.wide {
     grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
@@ -80,11 +85,17 @@
 
 .build-head {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3) var(--space-6);
   min-width: 0;
 
   .views {
     justify-self: start;
+  }
+
+  // One row on a wide screen, so the strategy starts as high as it can.
+  @include bp.from-desktop {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
   }
 }
 

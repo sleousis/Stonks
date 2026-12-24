@@ -1,10 +1,18 @@
-import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  output,
+} from '@angular/core';
 
 import type { TraceStep } from '../../../api/models';
 import { formatDate, formatNumber } from '../../../core/format/format';
 import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { FlowEditor } from './flow-editor';
+import { reducedMotion } from './flash';
 import { FlowLive } from './flow-live';
 import { blocksOf, kinds, nameOf, roleOf, say, shortName } from './flow-model';
 
@@ -41,8 +49,18 @@ const SAID: Record<TraceStep['said'], string> = {
 export class FlowDay {
   protected readonly live = inject(FlowLive);
   private readonly editor = inject(FlowEditor);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** A block of the path was tapped: open it. */
   readonly opened = output<string>();
+  /** The path was lit: the parent shows the map or the steps it is lit on. */
+  readonly lit = output<void>();
+
+  /** Come here for the reason: the title takes focus and the view scrolls to it. */
+  focus(): void {
+    const title = this.host.nativeElement.querySelector<HTMLElement>('#day-title');
+    title?.focus({ preventScroll: true });
+    title?.scrollIntoView?.({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  }
 
   protected readonly say = say;
   protected readonly w = W;
@@ -170,5 +188,6 @@ export class FlowDay {
 
   protected toggleWhy(): void {
     this.live.why.update((on) => !on);
+    if (this.live.why()) this.lit.emit();
   }
 }

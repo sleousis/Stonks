@@ -447,6 +447,13 @@
   }
 }
 
+// The bottom nav steps aside while a person types, so the bar takes its place.
+:host-context(html[data-assistant-typing]) .test-bar {
+  @include bp.phone {
+    bottom: 0;
+  }
+}
+
 .test-bar-words {
   margin: 0;
   color: var(--ink-2);

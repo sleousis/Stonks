@@ -65,8 +65,7 @@
     <app-flow-head [readonly]="readonly()" />
   </div>
 
-  <app-values-strip />
-  <app-flow-day (opened)="openBlock($event)" />
+  <app-values-strip (why)="seeWhy()" />
 
   @if (view() === 'map' && !wide()) {
     <!-- The phone map is for reading: changes are made in Steps (REQ-FLOW-PHONE-2). -->
@@ -149,6 +148,9 @@
       </app-sheet>
     }
   </div>
+
+  <!-- The reason stands under the strategy it is about: See why above goes to it. -->
+  <app-flow-day (opened)="openBlock($event)" (lit)="showPath()" />
 }
 
 <ng-template #toFix>

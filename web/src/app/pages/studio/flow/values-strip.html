@@ -6,50 +6,66 @@
 >
   <div class="line">
     <h2 class="title" id="values-title">{{ 'Values' | t }}</h2>
-    @if (names().length) {
+    <label class="pick stock">
+      <span class="visually-hidden">{{ 'Stock' | t }}</span>
+      <select
+        class="input"
+        [disabled]="!names().length"
+        (change)="pickTicker($any($event.target).value)"
+      >
+        @for (n of names(); track n.ticker) {
+          <option [value]="n.ticker" [selected]="n.ticker === chosen()">{{ n.ticker }}</option>
+        }
+      </select>
+    </label>
+    <!-- The day: large steps one trading day back or forward, for one thumb (REQ-FLOW-PHONE-3).
+         It stands from the start, so nothing below moves when the first answer comes. -->
+    <div class="day-pick" role="group" [attr.aria-label]="'The day the values are for' | t">
+      <span class="up-to" aria-hidden="true">{{ 'up to' | t }}</span>
+      <button
+        type="button"
+        class="step-day"
+        [disabled]="!live.canStepBack()"
+        [attr.aria-label]="'One trading day back' | t"
+        [title]="'One trading day back' | t"
+        (click)="live.stepDay(-1)"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
+      </button>
       <label class="pick">
-        <span class="visually-hidden">{{ 'Stock' | t }}</span>
-        <select class="input" (change)="pickTicker($any($event.target).value)">
-          @for (n of names(); track n.ticker) {
-            <option [value]="n.ticker" [selected]="n.ticker === chosen()">{{ n.ticker }}</option>
-          }
-        </select>
+        <span class="visually-hidden">{{ 'up to' | t }}</span>
+        <input
+          class="input day"
+          type="date"
+          [disabled]="!answer()"
+          [value]="answer()?.day ?? ''"
+          [max]="answer()?.practice_end ?? ''"
+          (change)="pickDay($any($event.target).value)"
+        />
       </label>
+      <button
+        type="button"
+        class="step-day"
+        [disabled]="!live.canStepForward()"
+        [attr.aria-label]="'One trading day forward' | t"
+        [title]="'One trading day forward' | t"
+        (click)="live.stepDay(1)"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
+      </button>
+    </div>
+    @if (!ownShown()) {
+      <button type="button" class="btn btn-ghost btn-compact add-own" (click)="startOwn()">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+        {{ 'Add a stock' | t }}
+      </button>
     }
+  </div>
+
+  <!-- What the values say, in one row that keeps its height: the counts and what happened to
+       the stock, or why they are grey. A change never moves the strategy below. -->
+  <div class="now">
     @if (answer(); as a) {
-      <!-- The day: large steps one trading day back or forward, for one thumb (REQ-FLOW-PHONE-3). -->
-      <div class="day-pick" role="group" [attr.aria-label]="'The day the values are for' | t">
-        <button
-          type="button"
-          class="step-day"
-          [disabled]="!live.canStepBack()"
-          [attr.aria-label]="'One trading day back' | t"
-          [title]="'One trading day back' | t"
-          (click)="live.stepDay(-1)"
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
-        </button>
-        <label class="pick">
-          <span>{{ 'up to' | t }}</span>
-          <input
-            class="input day"
-            type="date"
-            [value]="a.day ?? ''"
-            [max]="a.practice_end ?? ''"
-            (change)="pickDay($any($event.target).value)"
-          />
-        </label>
-        <button
-          type="button"
-          class="step-day"
-          [disabled]="!live.canStepForward()"
-          [attr.aria-label]="'One trading day forward' | t"
-          [title]="'One trading day forward' | t"
-          (click)="live.stepDay(1)"
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
-        </button>
-      </div>
       <p class="tape">
         <span>{{
           'Showing {shown} of {total} stocks' | t: { shown: a.shown, total: a.total }
@@ -62,55 +78,66 @@
     } @else if (live.state() === 'idle' || live.state() === 'updating') {
       <p class="tape muted">{{ 'Working out the values' | t }}</p>
     }
-    <p class="status" role="status" aria-live="polite">
-      @if (live.staleWords(); as words) {
+    @if (live.staleWords(); as words) {
+      <p class="status">
         <svg class="pulse" viewBox="0 0 12 12" aria-hidden="true">
           <circle cx="6" cy="6" r="4" />
         </svg>
         {{ words }}
-      }
+      </p>
+    } @else if (verdict(); as said) {
+      <p class="verdict">
+        <span class="verdict-words">{{ said }}</span>
+        <button type="button" class="see-why" (click)="why.emit()">{{ 'See why' | t }}</button>
+      </p>
+    }
+    <!-- Only waiting is said aloud: a change has its own one summary (REQ-FLOW-A11Y-4). -->
+    <p class="visually-hidden" role="status">
+      {{ live.state() === 'waiting' ? live.message() : '' }}
     </p>
   </div>
 
-  <div class="own">
-    <form class="own-add" (submit)="addOwn($event, field)">
-      <label class="visually-hidden" for="values-own">{{ 'Add a stock of your own' | t }}</label>
-      <input
-        #field
-        id="values-own"
-        class="input"
-        autocomplete="off"
-        spellcheck="false"
-        [placeholder]="'Add a stock, such as AAPL.US' | t"
-        [disabled]="live.own().length >= ownMax"
-      />
-      <button type="submit" class="btn btn-compact" [disabled]="live.own().length >= ownMax">
-        {{ 'Add' | t }}
-      </button>
-    </form>
-    @if (live.own().length) {
-      <p class="own-say">{{ say(answer()?.you_chose) || ('You chose these' | t) }}</p>
-      <ul class="own-list">
-        @for (name of live.own(); track name) {
-          <li class="own-name">
-            <span>{{ name }}</span>
-            <button
-              type="button"
-              class="remove"
-              [attr.aria-label]="'Remove {name}' | t: { name }"
-              (click)="live.removeOwn(name)"
-            >
-              <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 3 6 6m0-6-6 6" /></svg>
-            </button>
-          </li>
-        }
-      </ul>
-    } @else {
-      <p class="own-say muted">
-        {{ 'Up to {n} stocks of your own join the counts.' | t: { n: ownMax } }}
-      </p>
-    }
-  </div>
+  @if (ownShown()) {
+    <div class="own">
+      <form class="own-add" (submit)="addOwn($event, field)">
+        <label class="visually-hidden" for="values-own">{{ 'Add a stock of your own' | t }}</label>
+        <input
+          #field
+          id="values-own"
+          class="input"
+          autocomplete="off"
+          spellcheck="false"
+          [placeholder]="'Add a stock, such as AAPL.US' | t"
+          [disabled]="live.own().length >= ownMax"
+        />
+        <button type="submit" class="btn btn-compact" [disabled]="live.own().length >= ownMax">
+          {{ 'Add' | t }}
+        </button>
+      </form>
+      @if (live.own().length) {
+        <p class="own-say">{{ say(answer()?.you_chose) || ('You chose these' | t) }}</p>
+        <ul class="own-list">
+          @for (name of live.own(); track name) {
+            <li class="own-name">
+              <span>{{ name }}</span>
+              <button
+                type="button"
+                class="remove"
+                [attr.aria-label]="'Remove {name}' | t: { name }"
+                (click)="live.removeOwn(name)"
+              >
+                <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 3 6 6m0-6-6 6" /></svg>
+              </button>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="own-say muted">
+          {{ 'Up to {n} stocks of your own join the counts.' | t: { n: ownMax } }}
+        </p>
+      }
+    </div>
+  }
 
   @if (missing().length) {
     <div class="missing" role="note">
