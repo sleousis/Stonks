@@ -1,4 +1,4 @@
-"""Slash commands, completed with what the app offers (REQ-API-CLI-20)."""
+"""Slash commands, completed with what the app offers (REQ-API-CLI-23)."""
 
 from __future__ import annotations
 

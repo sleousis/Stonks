@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from stonks.terminal import cards
@@ -85,20 +87,35 @@ def test_a_step_never_wraps(width: int) -> None:
         assert cells(plain(line)) <= width
 
 
-def test_an_order_says_it_is_not_placed_and_where_to_decide() -> None:
-    rows = texts(cards.order_lines(ORDER, 80, BASE))
-    assert rows[0] == "PAPER  Suggested order, not placed"
-    assert "  Order      Buy 10 AAPL.US, Apple Inc" in rows
-    assert rows[-1] == f"  Decide in the console: {BASE}/orders/approvals"
+def test_an_order_is_a_ticket_that_says_it_is_not_placed() -> None:
+    rows = texts(cards.order_lines(replace(ORDER, expires_at=None), 80, BASE))
+    assert rows == [
+        "┌──────────────────────────────────────────────────────┐",
+        "│ Buy 10 AAPL.US                                 PAPER │",
+        "├──────────────────────────────────────────────────────┤",
+        "│ Name       Apple Inc                                 │",
+        "│ Limit      190.50 USD                                │",
+        "│ Value      about 1,905.00 USD                        │",
+        "│ Portfolio  Paper book                                │",
+        "└──────────────────────────────────────────────────────┘",
+        f"  Not placed. Decide in the console: {BASE}/orders/approvals",
+    ]
+
+
+@pytest.mark.parametrize("width", [20, 43, 80])
+def test_a_ticket_keeps_its_edges_whatever_is_in_it(width: int) -> None:
+    odd = replace(ORDER, ticker="Χ" * 60, portfolio="Κύριο χαρτοφυλάκιο " * 4, name="株式" * 20)
+    rows = texts(cards.order_lines(odd, width, BASE, blocks=False))
+    ticket = [r for r in rows if r[0] in "+|"]
+    assert {cells(r) for r in ticket} == {min(56, width)}
+    assert all(r[-1] in "+|" for r in ticket) and "│" not in "".join(rows)
 
 
 def test_only_real_money_has_the_money_color() -> None:
-    from dataclasses import replace
-
     paper = cards.order_lines(ORDER, 80, BASE)
     live = cards.order_lines(replace(ORDER, stamp="LIVE"), 80, BASE)
     assert "live" not in {role for line in paper for role, _ in line}
-    assert live[0][0] == ("live", "LIVE")
+    assert ("live", "LIVE") in live[1]
 
 
 def test_a_change_is_confirmed_in_the_console_only() -> None:
@@ -120,7 +137,8 @@ def test_a_question_lists_its_choices() -> None:
 
 
 def test_a_link_is_never_broken() -> None:
-    assert plain(cards.card_lines(CONFIRM, 30, PAGE, chat=False)[-1]).endswith(PAGE)
+    rows = texts(cards.card_lines(CONFIRM, 30, PAGE, chat=False))
+    assert rows[-2:] == ["  Say yes in the console:", PAGE]
 
 
 def test_a_table_is_cut_and_says_so() -> None:

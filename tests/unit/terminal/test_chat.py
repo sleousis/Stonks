@@ -114,7 +114,7 @@ def test_the_live_lines_show_the_growing_row_and_what_waits() -> None:
         await d.chat.enter("and the risk?")
         await d.until(lambda: "waits" in plain(d.chat.rows()[-1]))
         rows = [plain(r) for r in d.chat.rows()]
-        assert rows[0] == "Tw"
+        assert rows[:2] == ["Tw", ""]
         assert rows[-1] == "1 message waits: and the risk?"
 
     assert len(d.app.sent("POST", "/messages")) == 2

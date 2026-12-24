@@ -2142,7 +2142,7 @@ domain = "assistant"
 title = "Find things to name with @ in a chat message"
 routes = ["GET /api/assistant/mentions"]
 console = { limited = "the composer's @ picker calls it (CHAT-CONV-11)" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat has no @ picker, name the thing in words" }
 mcp = { limited = "the MCP tools search each kind themselves" }
 
 [[capability]]
@@ -2885,7 +2885,7 @@ console = [
   "saveAssistantAnswerToJournal",
   "setAssistantPresence",
 ]
-cli = { limited = "the assistant is an in-app chat, the CLI is already a direct tool" }
+cli = ["stonks chat", "stonks ask"]
 mcp = { limited = "the assistant runs the MCP tools itself, an MCP client is already an assistant" }
 
 [[capability]]
@@ -2894,7 +2894,7 @@ domain = "assistant"
 title = "The chat event stream (AG-UI over SSE)"
 routes = ["GET /api/assistant/conversations/{conversation_id}/events"]
 console = { limited = "the console opens it with EventSource-style fetch, not the generated client" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = ["stonks chat", "stonks ask"]
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -2903,7 +2903,7 @@ domain = "assistant"
 title = "Read a chat's queue"
 routes = ["GET /api/assistant/conversations/{conversation_id}/queue"]
 console = { limited = "the console reads the queue from the conversation and the stream" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat has no @ picker, name the thing in words" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -2912,7 +2912,7 @@ domain = "assistant"
 title = "Earlier versions of a skill"
 routes = ["GET /api/assistant/skills/{skill_id}/versions"]
 console = { limited = "read when a skill edit conflicts" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat has no @ picker, name the thing in words" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -2931,7 +2931,7 @@ console = [
   "updateAssistantMemory",
   "deleteAssistantMemory",
 ]
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat has no @ picker, name the thing in words" }
 mcp = { limited = "an MCP client keeps its own memory" }
 
 [[capability]]
@@ -2940,7 +2940,7 @@ domain = "assistant"
 title = "An attachment's bytes or thumbnail"
 routes = ["GET /api/assistant/attachments/{attachment_id}/content"]
 console = { limited = "the console loads it as an image URL, not through the client" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat has no @ picker, name the thing in words" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -2949,7 +2949,7 @@ domain = "assistant"
 title = "Delete an uploaded attachment"
 routes = ["DELETE /api/assistant/attachments/{attachment_id}"]
 console = { limited = "removing a chip before send" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat has no @ picker, name the thing in words" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -2958,7 +2958,7 @@ domain = "assistant"
 title = "Shared bad answers for the eval set (admin)"
 routes = ["GET /api/assistant/admin/cases"]
 console = { limited = "admin review of shared cases" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat has no @ picker, name the thing in words" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -2967,7 +2967,7 @@ domain = "assistant"
 title = "Read one shared case and the eval candidates waiting for review (admin)"
 routes = ["GET /api/assistant/admin/cases/{case_id}", "GET /api/assistant/admin/eval-candidates"]
 console = ["getAssistantCase", "listAssistantEvalCandidates"]
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat has no @ picker, name the thing in words" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -2976,7 +2976,7 @@ domain = "assistant"
 title = "Promote a shared case into the eval set (admin)"
 routes = ["POST /api/assistant/admin/cases/{case_id}/promote"]
 console = { limited = "admin review of shared cases" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat has no @ picker, name the thing in words" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -2985,7 +2985,7 @@ domain = "assistant"
 title = "Set the default model (admin)"
 routes = ["POST /api/assistant/admin/default-model"]
 console = { limited = "admin setting" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat has no @ picker, name the thing in words" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -2994,7 +2994,7 @@ domain = "assistant"
 title = "The deprecated one-request chat stream"
 routes = ["POST /api/assistant/conversations/{conversation_id}/legacy-messages"]
 console = { limited = "kept one release for scripts; the console uses the agentic chat" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat has no @ picker, name the thing in words" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -3003,7 +3003,7 @@ domain = "assistant"
 title = "Approve or reject a legacy chat action (deprecated)"
 routes = ["POST /api/assistant/conversations/{conversation_id}/actions/{action_id}"]
 console = { limited = "kept one release for the legacy stream" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat has no @ picker, name the thing in words" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]

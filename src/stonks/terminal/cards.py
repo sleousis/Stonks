@@ -12,7 +12,7 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime
 
 from stonks.terminal.events import Card, Ended, Figures, Found, Order, Queue, Step, count
-from stonks.terminal.layout import Line, Role, cells, cut, pad, wrap
+from stonks.terminal.layout import Line, Role, cells, cut, pad, plain, wrap
 from stonks.terminal.markdown import render
 
 APPROVALS = "/orders/approvals"
@@ -20,6 +20,10 @@ APPROVALS = "/orders/approvals"
 _MAX_ROWS = 12
 _HINT = "  "
 _BLOCKS = "▁▂▃▄▅▆▇█"
+#: A ticket is as wide as its terms need, not as the window.
+_TICKET = 56
+_EDGES = ("┌─┐", "├─┤", "└─┘", "│")
+_PLAIN_EDGES = ("+-+", "+-+", "+-+", "|")
 _STATUS = {"timed_out": "timed out", "not_run": "not run"}
 
 
@@ -31,9 +35,12 @@ def text(words: str, width: int, role: Role = "", *, indent: str = "") -> list[L
     return wrap([(role, words)], width, first=[("", indent)] if indent else None, indent=indent)
 
 
-def link(words: str, url: str) -> Line:
-    """An address on one line. It is never broken, so it can be opened."""
-    return [("", f"{_HINT}{words} "), ("accent", url)]
+def link(words: str, url: str, width: int) -> list[Line]:
+    """An address after ``words``, or under them in a narrow window. It is
+    never broken, so it can be opened."""
+    if cells(f"{_HINT}{words} {url}") <= width:
+        return [[("", f"{_HINT}{words} "), ("accent", url)]]
+    return [*text(words, width, indent=_HINT), [("accent", url)]]
 
 
 def fields(pairs: Iterable[tuple[str, str]], width: int) -> list[Line]:
@@ -65,8 +72,9 @@ def step_line(step: Step, width: int) -> Line:
     body = ": ".join(filter(None, [step.label, ", ".join(filter(None, facts))]))
     if not status:
         return [("dim", cut(f"- {body}", width))]
-    line = cut(f"- {body}", max(8, width - cells(status) - 2))
-    return [("dim", f"{line}, "), ("bad", cut(status, max(1, width - cells(line) - 2)))]
+    # the reason gives way first, so the step keeps its name in a narrow window
+    status = cut(status, max(width // 2, width - cells(body) - 4))
+    return [("dim", f"{cut(f'- {body}', width - cells(status) - 2)}, "), ("bad", status)]
 
 
 def found_lines(found: Found, width: int, base: str, *, blocks: bool = True) -> list[Line]:
@@ -84,7 +92,7 @@ def found_lines(found: Found, width: int, base: str, *, blocks: bool = True) -> 
     if found.total is not None and found.shown is not None and found.total > found.shown:
         out.append([("dim", f"{found.shown:,} of {found.total:,} rows")])
     if found.link:
-        out.append(link("Open:", base + found.link))
+        out += link("Open:", base + found.link, width)
     return out
 
 
@@ -102,21 +110,39 @@ def _chart(found: Found, width: int, *, blocks: bool) -> Line:
     return [("", f"{found.title}  {line}  {figures}")]
 
 
-def order_lines(order: Order, width: int, base: str) -> list[Line]:
-    """A suggested order. It says that nothing was placed, and where to decide."""
-    head: Line = [("strong", "Suggested order, not placed")]
-    if order.stamp:
-        head = [("live" if order.stamp == "LIVE" else "strong", order.stamp), ("", "  "), *head]
-    what = f"{order.side.capitalize()} {order.quantity} {order.ticker}".replace("  ", " ")
+def order_lines(order: Order, width: int, base: str, *, blocks: bool = True) -> list[Line]:
+    """A suggested order as the console's ticket: what and the mode stamp
+    over a rule, then its terms. The edge has the money color for real money
+    only. Under it stands that nothing was placed, and where to decide."""
     pairs = [
-        ("Order", ", ".join(filter(None, [what, order.name]))),
+        ("Name", order.name),
         ("Limit", order.limit),
         ("Value", f"about {order.value}" if order.value else ""),
         ("Portfolio", order.portfolio),
         ("Expires", _when(order.expires_at)),
         ("Trading", "stopped for this portfolio" if order.halted else ""),
     ]
-    return [head, *fields(pairs, width), link("Decide in the console:", base + APPROVALS)]
+    inner = max(16, min(_TICKET, width) - 4)
+    ink: Role = "live" if order.stamp == "LIVE" else "dim"
+    what = " ".join(filter(None, [order.side.capitalize(), order.quantity, order.ticker]))
+    head = pad(cut(what, inner - cells(order.stamp) - 2), inner - cells(order.stamp))
+    stamp: Role = "live" if order.stamp == "LIVE" else "strong"
+    rows: list[Line] = [[("strong", head), (stamp, order.stamp)]]
+    rows += [_unindent(line) for line in fields(pairs, inner + len(_HINT))]
+    top, rule, end, side = _EDGES if blocks else _PLAIN_EDGES
+    out: list[Line] = [[(ink, top[0] + top[1] * (inner + 2) + top[2])]]
+    for n, row in enumerate(rows):
+        room = " " * (inner - cells(plain(row)))
+        out.append([(ink, f"{side} "), *row, (ink, f"{room} {side}")])
+        if n == 0:
+            out.append([(ink, rule[0] + rule[1] * (inner + 2) + rule[2])])
+    out.append([(ink, end[0] + end[1] * (inner + 2) + end[2])])
+    return [*out, *link("Not placed. Decide in the console:", base + APPROVALS, width)]
+
+
+def _unindent(line: Line) -> Line:
+    (role, first), *rest = line
+    return [(role, first.removeprefix(_HINT)), *rest]
 
 
 def _when(ms: int | None) -> str:
@@ -134,7 +160,7 @@ def card_lines(card: Card, width: int, page: str, *, chat: bool) -> list[Line]:
     an answer to a question. A yes to a change is given in the console only."""
     if card.kind == "confirm":
         out = text(f"Waits for your yes: {card.title}", width, "strong")
-        out += [*fields(card.lines, width), link("Say yes in the console:", page)]
+        out += [*fields(card.lines, width), *link("Say yes in the console:", page, width)]
         return [*out, *text("Type /stop to say no.", width, "dim", indent=_HINT)] if chat else out
     out = text(card.title, width, "strong")
     for n, choice in enumerate(card.choices, 1):
@@ -143,7 +169,7 @@ def card_lines(card: Card, width: int, page: str, *, chat: bool) -> list[Line]:
     if chat and card.choices:
         hint = "Type a number, or /stop to leave the question."
         return [*out, *text(hint, width, "dim", indent=_HINT)]
-    return [*out, link("Answer in the console:", page)]
+    return [*out, *link("Answer in the console:", page, width)]
 
 
 def figure_words(figures: Figures) -> list[str]:

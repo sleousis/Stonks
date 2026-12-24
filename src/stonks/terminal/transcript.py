@@ -1,7 +1,7 @@
 """A chat as it scrolls by: items in, finished lines out.
 
 One block follows another with one empty line between them. Steps stay
-together. The row of the answer that is still growing is :meth:`Transcript.tail`.
+together.
 """
 
 from __future__ import annotations
@@ -44,10 +44,10 @@ class Transcript:
 
     def block(self, kind: str, lines: list[Line]) -> None:
         """Write ``lines``, apart from what came before unless it is more of
-        the same ``kind``."""
+        the same ``kind``, or the reply to a command."""
         if not lines:
             return
-        gap: list[Line] = [[]] if self._last and self._last != kind else []
+        gap: list[Line] = [] if self._last in ("", "command", kind) else [[]]
         self._last = kind
         self._write([*gap, *lines])
 
@@ -56,7 +56,15 @@ class Transcript:
         self.block("note", cards.text(words, self._width(), "bad" if bad else ""))
 
     def tail(self) -> Line:
+        """The row of the answer that is still growing."""
         return self._answer.tail()
+
+    def live(self) -> list[Line]:
+        """:meth:`tail` where it will stand: apart from the block before."""
+        tail = self.tail()
+        if not tail:
+            return []
+        return [[], tail] if self._last and self._last != "answer" else [tail]
 
     def end_text(self) -> None:
         self.block("answer", self._answer.finish())
@@ -79,7 +87,8 @@ class Transcript:
                 self._last = "found done"
             case Order():
                 self._orders[item.draft_id] = item.ticker
-                self.block("order", cards.order_lines(item, width, self._base))
+                lines = cards.order_lines(item, width, self._base, blocks=self._blocks)
+                self.block("order", lines)
                 self._last = "order done"
             case OrderChanged(draft_id, status):
                 ticker = self._orders.get(draft_id)

@@ -115,6 +115,18 @@ def test_a_slash_offers_the_commands_and_the_skills() -> None:
     sit(FakeApp(), work)
 
 
+def test_an_error_nobody_expected_ends_the_chat(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def broken(_: Chat, text: str) -> None:
+        raise RuntimeError(text)
+
+    async def work(seat: Seat) -> None:
+        seat.keys.send_text("boom\r")
+
+    monkeypatch.setattr(Chat, "enter", broken)
+    with pytest.raises(RuntimeError, match="boom"):
+        sit(FakeApp(), work)
+
+
 def _pane(depth: ColorDepth | None = None, columns: int = 40) -> tuple[TtyPane, io.StringIO]:
     out = io.StringIO()
     return TtyPane(_output(out, columns, depth)), out

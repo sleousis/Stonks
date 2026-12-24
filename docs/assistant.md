@@ -1,7 +1,7 @@
 # The assistant chat
 
-The assistant is a chat in the console that answers from your own Stonks
-data. It runs on a model server you host (Ollama by default, or
+The assistant is a chat in the console, and in your
+[terminal](#in-the-terminal), that answers from your own Stonks data. It runs on a model server you host (Ollama by default, or
 [Strata](operations.md#strata) for mixture of experts models), reads
 through the same tools as the MCP server, and acts as you. It never places
 an order: at most it suggests one, and you approve it in Approvals.
@@ -53,6 +53,42 @@ flowchart LR
   Escape hands queued messages back to the message box. A queued message
   open for editing waits until you save or cancel, or for 5 minutes at most.
 - One person runs one turn at a time across all chats.
+
+## In the terminal
+
+The same chats work from a terminal, next to the console. Both commands talk to the running app with your personal API token, so set `STONKS_CLI_TOKEN` first (make one on your Profile page).
+
+```bash
+uv run stonks chat                       # a new chat
+uv run stonks chat --continue            # the chat you used last
+uv run stonks ask "How is my portfolio?" # one question, one answer
+```
+
+`--chat ID` goes on with one chat, `--model` picks the model and `--server URL` names another app.
+
+**`stonks chat`** writes the answer as it comes, with one short line for each thing it looked up. A chat you start here is in the console a moment later, and the other way round.
+
+| You want to | Do this |
+|---|---|
+| Send, or start a new line | Enter, or Alt+Enter |
+| Ask while it still answers | Type and press Enter. The message waits in the chat's queue. |
+| Stop the answer | Ctrl+C. The chat stays, and messages that waited come back to the line you type in. |
+| See the commands | `/help`, or type `/` and pick one with Tab |
+| Find or open a chat | `/chats`, `/chats risk`, `/chats 2`, `/search dividends` |
+| Pick a model or a skill | `/model NAME`, `/skills NAME`, or the skill's own name: `/portfolio-review` |
+| Keep a copy | `/export`, or `/export notes.json` |
+| Leave | `/quit` or Ctrl+D. A running answer goes on in the console. |
+
+**`stonks ask`** answers one question and ends, so it fits a script.
+
+- In a pipe or a file, stdout holds the answer alone, as Markdown. The steps go to stderr. `--json` prints one JSON object with the answer, the steps, the checked numbers and what waits for you.
+- Without a question it reads one from the pipe. A `-` adds the pipe to your words: `cat notes.txt | uv run stonks ask "What does this say about risk?" -`.
+- `--read-only` offers the assistant nothing that changes anything.
+- It ends with 0 when it answered, 1 when it did not, 2 for a wrong call and 4 when the answer waits for you ([exit codes](operations.md#exit-codes)).
+
+No yes is ever given in a terminal. A change that needs one, and every suggested order, is shown with the console page that takes it. You can say no with `/stop`, and answer a question with its number. The order ticket carries the PAPER or LIVE stamp.
+
+It works in Windows Terminal, the old Windows console and Linux, in English and Greek, and keeps to `NO_COLOR`. Control codes in an answer, a news text or a file name are removed, so nothing the model reads can move your cursor or change your window.
 
 ## What it never does
 

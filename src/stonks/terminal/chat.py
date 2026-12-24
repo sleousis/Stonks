@@ -116,10 +116,11 @@ class Chat:
         return self._reader.running
 
     def rows(self) -> list[Line]:
-        """The live lines: the row that grows, what runs, what waits."""
+        """The live lines: the row that grows, then apart from it what runs
+        and what waits."""
         width = self._screen.width()
-        rows = [self._page.tail(), self._progress.line(width), cards.queue_line(self._queue, width)]
-        return [row for row in rows if row]
+        below = [self._progress.line(width), cards.queue_line(self._queue, width)]
+        return [*self._page.live(), [], *(line for line in below if line)]
 
     def about(self) -> str:
         """The line under the prompt: this chat, its model and its skill."""
@@ -181,13 +182,12 @@ class Chat:
             if str(m.get("content") or "").strip()
         ]
         if detail.get("hasMore") or len(messages) > _SHOWN:
-            self._page.block("note", [cards.link("Earlier messages:", self.page)])
+            self._link("Earlier messages:", self.page)
         for message in messages[-_SHOWN:]:
             self._message(message)
         if waiting := int(detail.get("pendingOrders") or 0):
             orders = count(waiting, "suggested order waits", "suggested orders wait")
-            words = f"{orders} for you:"
-            self._page.block("note", [cards.link(words, self._api.base_url + cards.APPROVALS)])
+            self._link(f"{orders} for you:", self._api.base_url + cards.APPROVALS)
         self._queue = queue_of(detail["queue"])
         if card := detail.get("pendingInterrupt"):
             self._show_card(card_of(card))
@@ -228,7 +228,7 @@ class Chat:
         page = self.page
         await self._let_go()
         if goes_on:
-            self._page.block("note", [cards.link("The answer goes on in the console:", page)])
+            self._link("The answer goes on in the console:", page)
 
     # ---- following ----------------------------------------------------------------------
 
@@ -297,6 +297,9 @@ class Chat:
                 self._page.show(item)
         self._progress.set(self._reader.status)
 
+    def _link(self, words: str, url: str) -> None:
+        self._page.block("note", cards.link(words, url, self._width))
+
     def _show_card(self, card: Card) -> None:
         self._card = card
         self._page.block("card", cards.card_lines(card, self._width, self.page, chat=True))
@@ -322,6 +325,9 @@ class Chat:
                 await self._guard(lambda: self._api.send_waiting(self.id or ""))
             return
         parts = typed(words)
+        if parts is not None:
+            echo = cut(f"> /{' '.join(filter(None, parts))}".split("\n")[0], self._width)
+            self._page.block("command", [[("dim", echo)]])
         if parts is not None and (known := command(parts[0])) is not None:
             await self._guard(lambda: _RUN[known.name](self, parts[1]))
             return
@@ -425,7 +431,7 @@ class Chat:
         def rows(pairs: list[tuple[str, str]]) -> list[Line]:
             return cards.fields(pairs, self._width)
 
-        named = [(f"/{c.name} {c.takes}".strip(), c.about) for c in COMMANDS]
+        named = [(f"/{c.name}" + (f" [{c.takes}]" if c.takes else ""), c.about) for c in COMMANDS]
         self._page.block("help", [[("strong", "Commands")], *rows(named)])
         self._page.block("keys", [[("strong", "Keys")], *rows(list(KEYS))])
         if self.offers.skills:

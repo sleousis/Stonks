@@ -72,8 +72,8 @@ async def until(there: Callable[[], object], seen: Callable[[], str] = str) -> N
     """Return when ``there`` holds. After 5 s it fails with what was ``seen``."""
     try:
         async with asyncio.timeout(5):
-            while not there():
-                await asyncio.sleep(0.005)  # noqa: ASYNC110  what is awaited is another task
+            while not there():  # noqa: ASYNC110
+                await asyncio.sleep(0.005)
     except TimeoutError:
         raise AssertionError(f"it never came, instead:\n{seen()}") from None
 

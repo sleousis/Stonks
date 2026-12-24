@@ -59,6 +59,7 @@ Every `stonks` command ends with one of these codes, so a script or a scheduled 
 | `1` | A check failed or the work did not finish, for example a failed health check, drift over tolerance or a refused job. | Read the line the command printed. |
 | `2` | The command line was wrong, or Stonks refused the input. | Fix the option or value it names. `--help` lists the options. |
 | `3` | Busy: the running app holds the lake, or `stonks serve` could not start. | Use the console or the API, see [below](#commands-while-the-app-runs), or free the port. |
+| `4` | `stonks ask` only: the answer waits for your yes or your choice. | Open the console page it prints. The command never says yes for you. |
 | `75` | `stonks serve` drained for a restart, and its launcher starts it again. | Nothing. Only `stonks serve` uses it. |
 | `130` | Stopped with Ctrl+C, also at a prompt. | Run it again. Long commands such as the backfill resume where they stopped. |
 <!-- exit-codes:end -->

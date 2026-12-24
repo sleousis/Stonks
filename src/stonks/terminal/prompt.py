@@ -262,7 +262,16 @@ class ChatPrompt:
     def _go(self, work: Coroutine[Any, Any, None]) -> None:
         task = asyncio.ensure_future(work)
         self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        task.add_done_callback(self._over)
+
+    def _over(self, task: asyncio.Task[None]) -> None:
+        """An error nobody expected ends the chat. A prompt that no longer
+        does anything would be worse."""
+        self._tasks.discard(task)
+        if task.cancelled() or (error := task.exception()) is None:
+            return
+        if self._session is not None and self._session.app.is_running:
+            self._session.app.exit(exception=error)
 
     async def _work(self, chat: Chat) -> None:
         """One typed line after the other, in the order they were typed."""

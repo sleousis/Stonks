@@ -111,7 +111,8 @@ def test_an_order_is_shown_and_never_confirmed() -> None:
     app = FakeApp(Turn([DRAFT, *said("I drafted it."), finished()]))
     pipes = Pipes(app)
     assert run(pipes.go) == ExitCode.OK
-    assert "PAPER  Suggested order, not placed" in pipes.err.getvalue()
+    assert "PAPER" in pipes.err.getvalue()
+    assert "Not placed. Decide in the console:" in pipes.err.getvalue()
     assert f"{BASE}/orders/approvals" in pipes.err.getvalue()
     assert {m for m, p, _ in app.calls if m != "GET"} == {"POST", "PUT"}
     assert [p for m, p, _ in app.calls if m == "POST"] == [
