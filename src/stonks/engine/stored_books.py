@@ -154,7 +154,7 @@ def load_stored_books(state_path: Path | str) -> list[EngineBookSettings]:
     with SqliteState(path) as state:
         try:
             return [b.as_settings() for b in StoredBooks(state).running()]
-        except sqlite3.OperationalError:  # before migration 135
+        except sqlite3.OperationalError:  # before migration 137
             return []
 
 

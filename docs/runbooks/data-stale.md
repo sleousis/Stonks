@@ -39,7 +39,7 @@ An admin can cancel a running data update from the Data page, `POST /api/ingest/
 
 ## Fallback source
 
-With `[ingest.fallback] sources = { eodhd = "yahoo" }`, a ticker whose fetch fails on EODHD is retried on Yahoo. The bars look the same (the schema is vendor-agnostic); the run's `quality_json.supplied_by` records which ticker came from where. Fallback is off by default.
+With `[ingest.fallback] sources = { eodhd = "yahoo" }`, a ticker whose fetch fails on EODHD is retried on Yahoo. The bars look the same (the schema is vendor-agnostic); the run's `quality_json.supplied_by` records which ticker came from where. Fallback is off by default. Its bars serve everything except new real-money positions: those wait for EODHD. `stonks health` warns (`price_fallback`) while it is in use. When EODHD is gone for days or for good, follow [When EODHD is gone](../vendor-loss.md).
 
 ## Triage
 

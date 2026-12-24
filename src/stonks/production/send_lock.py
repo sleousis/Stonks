@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
@@ -40,7 +41,7 @@ _held: ContextVar[dict[str, str] | None] = ContextVar("send_locks_held", default
 
 
 def _now() -> datetime:
-    return datetime.now(UTC)
+    return SYSTEM_CLOCK.now()
 
 
 def _iso(at: datetime) -> str:

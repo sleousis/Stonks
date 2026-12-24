@@ -36,12 +36,18 @@ class ApiScope(StrEnum):
     #: token holding only this scope reaches the deploy agent routes and
     #: nothing else (see :data:`CONFINED_SCOPES`).
     DEPLOY_AGENT = "deploy_agent"
+    #: Stop all trading, and nothing else that writes (the deputy's browser
+    #: session, REQ-OPS-ABS-2). No token can hold it.
+    STOP = "stop"
 
 
 ROLE_SCOPES: dict[Role, frozenset[ApiScope]] = {
     Role.VIEWER: frozenset({ApiScope.READ, ApiScope.PAPER}),
     Role.TRADER: frozenset({ApiScope.READ, ApiScope.PAPER, ApiScope.TRADE, ApiScope.LAB}),
-    Role.ADMIN: frozenset(ApiScope),
+    Role.ADMIN: frozenset(ApiScope) - {ApiScope.STOP},
+    # What a deputy may reach over HTTP is a short list of routes on top of
+    # this (``api.deps.DEPUTY_ROUTES``).
+    Role.DEPUTY: frozenset({ApiScope.READ, ApiScope.STOP}),
 }
 
 #: Scopes that allow any unsafe HTTP method (the method-keyed floor).
@@ -53,6 +59,7 @@ WRITE_SCOPES = frozenset(
         ApiScope.ADMIN,
         ApiScope.LAB_WORKER,
         ApiScope.DEPLOY_AGENT,
+        ApiScope.STOP,
     }
 )
 

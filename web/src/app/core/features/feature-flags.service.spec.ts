@@ -52,6 +52,15 @@ describe('FeatureFlagsService', () => {
     expect(flags.assistantOff()).toBe(true);
   });
 
+  it('asks nothing for a deputy, who may not read it (REQ-OPS-ABS-2)', async () => {
+    create();
+    me.set({ ...TRADER, role: 'deputy' });
+    TestBed.tick();
+    await tick();
+    expect(status).not.toHaveBeenCalled();
+    expect(underlyings).not.toHaveBeenCalled();
+  });
+
   it('keeps the feature when the status cannot be read', async () => {
     status.mockRejectedValue(new Error('offline'));
     const flags = create();

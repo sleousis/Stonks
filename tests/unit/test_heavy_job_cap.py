@@ -86,10 +86,17 @@ def test_a_pool_without_its_own_checkpoint_stops_with_the_job():
 
 @pytest.mark.parametrize(
     ("principal_kind", "ingest_kind", "first"),
-    [("service", "prices", True), ("service", "metadata", False), ("human", "prices", False)],
+    [
+        ("service", "prices", True),
+        ("service", "metadata", True),
+        ("service", "fundamentals", False),
+        ("human", "prices", False),
+        ("human", "metadata", False),
+    ],
 )
-def test_only_the_schedulers_price_ingest_goes_first(principal_kind, ingest_kind, first):
-    """The scheduler's own process submits over the API (REQ-OPS-SCHED-20)."""
+def test_only_the_schedulers_split_and_price_ingests_go_first(principal_kind, ingest_kind, first):
+    """The scheduler's own process submits over the API, and the tick waits
+    for its splits and prices (REQ-OPS-SCHED-20)."""
     seen: dict = {}
     service = IngestService.__new__(IngestService)
     service.submit = lambda request, **kw: seen.update(kw)  # type: ignore[method-assign]
