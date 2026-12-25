@@ -240,6 +240,206 @@ def test_the_run_says_why_it_was_held():
     assert by_ticker["Y"].step == "traded"
 
 
+def test_a_failed_strategys_later_buy_does_not_keep_the_others_from_selling():
+    """Nothing is picked, and the strategy behind the latest fill failed. The
+    other one still decides on what it owns."""
+    result, _ = decide(
+        {"good": {}},
+        {"H": 10.0, "Y": 5.0},
+        owner="bad",
+        unscored={"bad": BROKEN},
+        prior_attribution=OWNED,
+    )
+    assert result.exit_only and result.decided_by == "good"
+    assert moves(result) == [("Y", "sell")]
+    assert result.held_unscored == ["H"]
+
+
+# ---- the room the others have ---------------------------------------------------------
+
+LONGS = {s: [f"{s}L{i}" for i in range(5)] for s in "ab"}
+SHORTS = {s: [f"{s}S{i}" for i in range(5)] for s in "ab"}
+FLAT_PRICES = {t: 10.0 for s in "ab" for t in (*LONGS[s], *SHORTS[s])}
+OWNERS = {t: {t[0]: 1.0} for t in FLAT_PRICES}
+
+
+class LongShort:
+    supports_short = True
+
+    def decide(self, my_picks, portfolio, prices, as_of):
+        """A tenth of the book in every pick, and nothing else."""
+        equity = portfolio.total_value(prices)
+        held = portfolio.positions
+        picked = {t: r for r, t in my_picks}
+        orders = [
+            Order(f"x:{t}", t, "sell" if q > 0 else "buy", abs(q))
+            for t, q in held.items()
+            if t not in picked
+        ]
+        return orders + [
+            Order(f"n:{t}", t, "buy" if r > 0 else "sell", 0.1 * equity / prices[t])
+            for t, r in picked.items()
+            if t not in held
+        ]
+
+
+def scores(longs, shorts=()):
+    return {
+        **{t: 0.1 + i / 100 for i, t in enumerate(longs)},
+        **{t: -0.1 - i / 100 for i, t in enumerate(shorts)},
+    }
+
+
+def rebalance(signals, positions, *, cash, method="equal_weight_top_n", params=None, **book):
+    book.setdefault("allow_short", True)
+    book.setdefault("strategy_weights", {"a": 0.5, "b": 0.5})
+    portfolio = Portfolio(cash=cash, positions=dict(positions))
+    result = build_orders(
+        signals,
+        BookInput(
+            portfolio=portfolio,
+            construction=ConstructionSettings(method=method, params=params or {}),
+            prior_attribution=OWNERS,
+            **book,
+        ),
+        MarketView(as_of=AS_OF, prices=FLAT_PRICES, vols_annual=dict.fromkeys(FLAT_PRICES, 0.2)),
+        strategies=lambda sid: LongShort(),
+        exit_owner=lambda: "a",
+    )
+    after = dict(positions)
+    for order in result.orders:
+        signed = order.quantity if order.side == "buy" else -order.quantity
+        after[order.ticker] = after.get(order.ticker, 0.0) + signed
+    return result, {t: q * 10.0 / portfolio.total_value(FLAT_PRICES) for t, q in after.items()}
+
+
+def gross(weights, strategy=None) -> float:
+    return sum(abs(w) for t, w in weights.items() if strategy in (None, t[0]))
+
+
+def even(per_name, *names) -> dict[str, float]:
+    """``per_name`` of a book of 10,000 long in each "L" name and short in each "S" one."""
+    return {t: (1 if t[1] == "L" else -1) * per_name * 1_000.0 for t in names}
+
+
+HEDGED = even(0.045, *FLAT_PRICES)  # both strategies hold five longs and five shorts
+
+
+def test_a_failed_strategys_part_is_not_added_to_the_others():
+    result, after = rebalance(
+        {"a": scores(LONGS["a"], SHORTS["a"])}, HEDGED, cash=10_000.0, unscored={"b": BROKEN}
+    )
+    assert gross(after) <= 1.0 + 1e-9
+    assert gross(after, "b") == pytest.approx(0.45)
+    assert gross(after, "a") <= 0.5 + 1e-9  # its own half
+    assert all(o.ticker[0] == "a" for o in result.orders)
+
+
+def test_names_that_failed_do_not_make_room_for_the_rest():
+    """One strategy that raises on half of its names."""
+    _, after = rebalance(
+        {"a": scores(LONGS["a"], SHORTS["a"])},
+        HEDGED,
+        cash=10_000.0,
+        strategy_weights=None,
+        unscored={"a": on(*LONGS["b"], *SHORTS["b"])},
+    )
+    assert gross(after) <= 1.0 + 1e-9
+
+
+def test_the_strategy_that_decides_alone_counts_what_is_held_for_another():
+    """The other strategy fills the book. The winner sells short, which needs
+    no cash, so only this rule keeps it out."""
+    result, after = rebalance(
+        {"a": scores(LONGS["a"], SHORTS["a"])},
+        even(0.1, *LONGS["b"], *SHORTS["b"]),
+        cash=10_000.0,
+        method="single_winner",
+        unscored={"b": BROKEN},
+    )
+    assert result.decided_by == "a"
+    assert gross(after) == pytest.approx(1.0)
+    # with half of the book free it uses that half
+    _, after = rebalance(
+        {"a": scores(LONGS["a"], SHORTS["a"])},
+        even(0.05, *LONGS["b"], *SHORTS["b"]),
+        cash=10_000.0,
+        method="single_winner",
+        unscored={"b": BROKEN},
+    )
+    assert (gross(after, "a"), gross(after, "b")) == pytest.approx((0.5, 0.5))
+
+
+def test_a_book_kept_partly_in_cash_stays_so():
+    """At most half invested, long only: the cash is there, the room is not."""
+    _, after = rebalance(
+        {"a": scores(LONGS["a"])},
+        even(0.05, *LONGS["a"], *LONGS["b"]),
+        cash=5_000.0,
+        params={"max_gross": 0.5},
+        allow_short=False,
+        unscored={"b": BROKEN},
+    )
+    assert gross(after) <= 0.5 + 1e-9
+
+
+def test_a_failure_sells_nothing_of_the_others():
+    """The failed strategy holds little. The other one has more than its half
+    and keeps it, and what it sells it may put into its next pick."""
+    held = {**even(0.18, *LONGS["a"]), **even(0.05, "bL0")}
+    _, after = rebalance(
+        {"a": scores([*LONGS["a"][1:], "aS0"])},
+        held,
+        cash=500.0,
+        allow_short=False,
+        unscored={"b": BROKEN},
+    )
+    assert after["aL0"] == 0.0 and after["bL0"] == pytest.approx(0.05)
+    assert all(after[t] >= 0.18 - 1e-9 for t in LONGS["a"][1:])
+    assert gross(after, "a") == pytest.approx(0.9, abs=0.02)
+
+
+def test_the_part_of_a_failed_strategy_waits_in_cash():
+    _, after = rebalance(
+        {"a": scores(LONGS["a"])}, {}, cash=10_000.0, allow_short=False, unscored={"b": BROKEN}
+    )
+    assert gross(after) == pytest.approx(0.5)
+
+
+def test_what_is_held_counts_toward_the_net_limits():
+    """The failed strategy is net long up to the limit, so the other one may
+    add a long only with a short of the same size."""
+    _, after = rebalance(
+        {"a": scores(LONGS["a"], ["aS0"])},
+        even(0.04, *LONGS["b"]),
+        cash=8_000.0,
+        params={"max_net": 0.2},
+        unscored={"b": BROKEN},
+    )
+    assert after["aS0"] < 0 < after["aL0"]
+    assert sum(after.values()) <= 0.2 + 1e-9
+
+
+def test_an_order_cut_for_what_is_held_says_so():
+    result, _ = rebalance(
+        {"a": scores(LONGS["a"], SHORTS["a"])},
+        even(0.1, *LONGS["b"], *SHORTS["b"]),
+        cash=10_000.0,
+        method="single_winner",
+        unscored={"b": BROKEN},
+    )
+    cuts = [a for a in result.adjustments if a.rule == "unscored"]
+    assert {a.ticker for a in cuts} == {*LONGS["a"], *SHORTS["a"]}
+    assert all(a.adjusted_quantity == 0.0 and "could not be scored" in a.reason for a in cuts)
+
+
+def test_nothing_is_cut_when_every_strategy_was_scored():
+    signals = {s: scores(LONGS[s], SHORTS[s]) for s in "ab"}
+    result, after = rebalance(signals, {}, cash=10_000.0)
+    assert gross(after) == pytest.approx(0.9)  # to the edge of the no-trade band
+    assert result.adjustments == []
+
+
 # ---- the shared rule ----------------------------------------------------------------
 
 

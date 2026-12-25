@@ -104,6 +104,10 @@ class PortfolioHookContext:
     #: Every rule adjustment of this tick, the second pass over the buys
     #: included (``pipeline.adjustments`` holds the first pass only).
     adjustments: Sequence[RiskAdjustment] = ()
+    #: Each holding's strategies and their shares as the tick decided with
+    #: them (``hooks.attribution.holding_shares``). ``None``: the last
+    #: recorded attribution.
+    owners: Mapping[str, Mapping[str, float]] | None = None
 
 
 @dataclass(frozen=True)

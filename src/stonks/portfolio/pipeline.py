@@ -35,9 +35,10 @@ client-id segment :data:`PORTFOLIO_STRATEGY`).
 A failed score is not a signal to sell. ``BookInput.unscored`` names what the
 book's strategies could not score today, and a position they own is held
 until they can (:mod:`stonks.portfolio.unscored`): the orders made from the
-signals never reduce it, while the risk rules after them still may. A
-strategy that failed as a whole keeps its part of the capital, so nothing
-moves to the others because of a failure.
+signals never reduce it, while the risk rules after them still may. What is
+held counts toward the book's limits, and a strategy that failed as a whole
+keeps its part of the capital: the others open less, and each order that was
+cut for it has an adjustment under :data:`UNSCORED_RULE`.
 
 The pipeline is pure: no database, no lake. Callers bring the market view
 (prices, fresh tickers, volumes, volatilities) and the strategies.
@@ -103,6 +104,8 @@ from stonks.portfolio.orders import orders_from_targets
 from stonks.portfolio.settings import ConstructionSettings
 from stonks.portfolio.signals import SignalContext, normalize
 from stonks.portfolio.unscored import (
+    fit_openings,
+    hold_decided,
     hold_targets,
     still_held,
     unscored_holdings,
@@ -119,6 +122,9 @@ PORTFOLIO_STRATEGY = "portfolio"
 
 #: The rule tag of an opening order dropped for a missing or old FX rate.
 FX_RATE_RULE = "fx_rate"
+#: The rule tag of an opening order cut to leave room for what is held
+#: because it could not be scored.
+UNSCORED_RULE = "unscored"
 
 NoTradeReason = Literal["no_candidates", "no_active_owner", "no_signals", "not_scored"]
 
@@ -399,35 +405,41 @@ def _single_winner(
         if winner is None:
             return PipelineResult(orders=[], target_book=target, reason="no_active_owner")
         if winner in failed:
-            # it has no opinion today, so it has nothing to say about an exit
-            return _hold_all(target, book, market, book.risk_overrides.get(winner))
+            # it has no opinion today, so another owner decides on the exits
+            other = _scored_owner(book, market, signals, failed)
+            if other is None:
+                return _hold_all(target, book, market, book.risk_overrides.get(winner))
+            winner = other
         exit_only, picks = True, []
     if strategies is None:
         raise ValueError("the single_winner route needs the strategies that decide")
     decider = strategies(winner)
-    proposed = decider.decide(picks, book.portfolio, dict(market.prices), market.as_of)
+    decided = decider.decide(picks, book.portfolio, dict(market.prices), market.as_of)
     if book.allow_short:
-        proposed = _split_at_zero(proposed, book.portfolio, _supports_short(decider))
+        decided = _split_at_zero(decided, book.portfolio, _supports_short(decider))
     keep = unscored_holdings(
         book.portfolio, book.unscored, book.prior_attribution, signals, decider=winner
     )
-    proposed = without_closes(proposed, book.portfolio.positions, keep)
+    proposed = hold_decided(
+        decided, book.portfolio, market.prices, keep, limit=constructor.settings.max_gross
+    )
+    room_cuts = _room_cuts(decided, proposed, book.portfolio)
     kept, stale = _drop_stale(proposed, market, book.portfolio)
     kept, unrated, fx_cuts = _drop_unrated(kept, fx, book.portfolio)
     risk, lots = _risk_and_lots(kept, book, market, book.risk_overrides.get(winner))
     # Orders a risk rule created (e.g. a max_holding forced sell) keep the
     # rule's client id and no strategy; the winner's own orders take its ids.
-    decided = {o.client_id for o in kept}
+    own = {o.client_id for o in kept}
     orders = [
         replace(o, strategy_id=winner, client_id=make_id(winner, o.ticker, side_token(o)))
-        if o.client_id in decided
+        if o.client_id in own
         else o
         for o in risk.orders
     ]
     return PipelineResult(
         orders=orders,
         target_book=target,
-        adjustments=[*fx_cuts, *risk.adjustments],
+        adjustments=[*room_cuts, *fx_cuts, *risk.adjustments],
         stale_buys=stale,
         decided_by=winner,
         winner_return=None if exit_only else picks[0][0],
@@ -478,9 +490,8 @@ def _from_targets(
         }
     # a strategy that failed as a whole keeps its part of the capital
     normalised = {**normalised, **{sid: {} for sid in book.unscored if sid not in normalised}}
-    target = _checked_targets(
-        constructor, _construction_input(normalised, book, market), book.construction.method
-    )
+    inputs = _construction_input(normalised, book, market)
+    target = _checked_targets(constructor, inputs, book.construction.method)
     decision_date = market.as_of.date() if isinstance(market.as_of, datetime) else market.as_of
     keep = unscored_holdings(book.portfolio, book.unscored, book.prior_attribution, signals)
     raw = orders_from_targets(
@@ -494,7 +505,20 @@ def _from_targets(
         plan_cash=0.0 if shorting else book.plan_cash,
     )
     owned = []
-    for order in without_closes(raw, book.portfolio.positions, keep):
+    wanted = without_closes(raw, book.portfolio.positions, keep)
+    limits = constructor.settings
+    shares = inputs.normalized_strategy_weights() if book.unscored else {}
+    fitted = fit_openings(
+        wanted,
+        book.portfolio,
+        market.prices,
+        keep,
+        limit=limits.max_gross,
+        waiting=sum(shares[sid] for sid, failure in book.unscored.items() if failure.whole),
+        net=(limits.min_net, limits.max_net) if shorting else (-math.inf, math.inf),
+    )
+    room_cuts = _room_cuts(wanted, fitted, book.portfolio)
+    for order in fitted:
         owner = _dominant(target.attribution.get(order.ticker)) or _dominant(
             book.prior_attribution.get(order.ticker)
         )
@@ -509,7 +533,7 @@ def _from_targets(
     return PipelineResult(
         orders=list(risk.orders),
         target_book=target,
-        adjustments=[*fx_cuts, *risk.adjustments],
+        adjustments=[*room_cuts, *fx_cuts, *risk.adjustments],
         stale_buys=stale,
         # a held position keeps the shares it had: what was not scored today
         # would drop out of them
@@ -543,6 +567,42 @@ def _hold_all(
         lots=lots,
         held_unscored=still_held(_held(book.portfolio), risk.orders, book.portfolio.positions),
     )
+
+
+def _scored_owner(
+    book: BookInput,
+    market: MarketView,
+    signals: Mapping[str, Mapping[str, float]],
+    failed: Collection[str],
+) -> str | None:
+    """The strategy that was scored today and owns the most of the book."""
+    values: dict[str, float] = {}
+    for ticker, quantity in book.portfolio.positions.items():
+        for sid, share in book.prior_attribution.get(ticker, {}).items():
+            if share and sid in signals and sid not in failed:
+                worth = abs(share * quantity * market.prices.get(ticker, 0.0))
+                values[sid] = values.get(sid, 0.0) + worth
+    return min(values, key=lambda sid: (-values[sid], sid)) if values else None
+
+
+def _room_cuts(
+    before: Sequence[Order], after: Sequence[Order], portfolio: Portfolio
+) -> list[RiskAdjustment]:
+    """One adjustment per opening order of ``before`` that is smaller, or
+    gone, in ``after``. A close that was held is in ``held_unscored``."""
+    left = {o.client_id: o.quantity for o in after}
+    return [
+        RiskAdjustment(
+            ticker=o.ticker,
+            side=o.side,
+            rule=UNSCORED_RULE,
+            original_quantity=o.quantity,
+            adjusted_quantity=left.get(o.client_id, 0.0),
+            reason="the room is kept for what could not be scored today",
+        )
+        for o in before
+        if _opens(o, portfolio) and left.get(o.client_id, 0.0) < o.quantity
+    ]
 
 
 def _checked_targets(

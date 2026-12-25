@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from datetime import date
 
+import pandas as pd
 import pytest
 
 from stonks.accounts import (
@@ -20,15 +21,21 @@ from stonks.accounts import (
     SubscriptionRepository,
     UserRepository,
 )
-from stonks.config import RiskPolicy
+from stonks.accounts.default_book import ensure_default_subscription
+from stonks.config import RiskPolicy, Settings
 from stonks.core.protocols import SurvivalReport
 from stonks.notify import Notification
 from stonks.production import scoring
+from stonks.production.settings_builder import build_tick_settings
 from stonks.production.tick import NOTHING_TO_TRADE, TickSettings, load_tick_plan, run_tick
 from stonks.registry.store import StrategyRegistry
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.momentum import Momentum
 from tests.fixtures.flaky import (
+    BuysUpThenBreaks,
+    DropsUpTheNextDay,
+    MovesToFlat,
+    QuitsUp,
     RaisesOnAll,
     RaisesOnDown,
     RaisesOnDownInAWorker,
@@ -185,18 +192,7 @@ def test_one_strategy_failing_does_not_sell_its_part_of_the_portfolio(env, metho
     lake, state, registry = env
     good = _register(registry, Momentum(PARAMS), sid="good")
     bad = _register(registry, RaisesOnAll(PARAMS), sid="bad")
-    owner = Scope.for_user(
-        UserRepository(state).create(display_name="Alice", role=Role.TRADER, actor="t")
-    )
-    pid = (
-        PortfolioRepository(state)
-        .create(owner, name="Alice", construction={"method": method}, initial_cash=5_000.0)
-        .id
-    )
-    for sid in (good, bad):
-        SubscriptionRepository(state).subscribe(
-            owner, strategy_id=sid, mode=Mode.PAPER, portfolio_id=pid, weight=0.5
-        )
+    pid = _portfolio(state, method, good, bad)
     _seed_book(state, pid, {"DOWN.US": (10.0, bad), "FLAT.US": (5.0, good)}, cash=1_000.0)
 
     run_tick(
@@ -216,6 +212,98 @@ def test_one_strategy_failing_does_not_sell_its_part_of_the_portfolio(env, metho
         [AS_OF.isoformat()],
     )
     assert [r["strategy_id"] for r in shares] == [bad]
+
+
+def _portfolio(state, method, *strategy_ids) -> str:
+    """Alice's paper portfolio, which follows the strategies in equal parts."""
+    owner = Scope.for_user(
+        UserRepository(state).create(display_name="Alice", role=Role.TRADER, actor="t")
+    )
+    pid = (
+        PortfolioRepository(state)
+        .create(owner, name="Alice", construction={"method": method}, initial_cash=5_000.0)
+        .id
+    )
+    for sid in strategy_ids:
+        SubscriptionRepository(state).subscribe(
+            owner,
+            strategy_id=sid,
+            mode=Mode.PAPER,
+            portfolio_id=pid,
+            weight=1 / len(strategy_ids),
+        )
+    return pid
+
+
+def _run_days(env, settings, first, last) -> list[dict]:
+    """One run per session from ``first`` to ``last``, and their summaries."""
+    lake, state, registry = env
+    out = []
+    for day in pd.bdate_range(first, last):
+        plan = load_tick_plan(state, settings)
+        result = run_tick(state, lake, registry, settings, as_of=day.date(), plan=plan)
+        out.append(_summary(state, result.tick_id))
+    return out
+
+
+def _owners(state, ticker, as_of) -> dict[str, float]:
+    rows = state.sql(
+        "SELECT strategy_id, weight_share FROM position_attribution WHERE ticker = ? AND as_of = ?",
+        [ticker, as_of],
+    )
+    return {r["strategy_id"]: r["weight_share"] for r in rows}
+
+
+@pytest.mark.parametrize("followed", [True, False])
+def test_a_broken_strategy_does_not_keep_the_others_from_selling(env, followed):
+    """The shipped settings: one strategy decides alone, and a paper order
+    fills at the next open, after the run that decided it."""
+    _, state, registry = env
+    for strategy in (QuitsUp, RaisesOnAll):
+        sid = _register(registry, strategy(PARAMS), sid=strategy.id)
+        if followed:
+            ensure_default_subscription(state, sid)
+
+    summaries = _run_days(env, build_tick_settings(Settings(), UNIVERSE), "2026-03-17", AS_OF)
+
+    assert _sells(state) == ["UP.US"]
+    assert _positions(state) == {}
+    # what the broken strategy never owned is not said to be held for it
+    assert "Positions held" not in str(
+        [tuple(r) for r in state.sql("SELECT * FROM notification_outbox")]
+    )
+    assert all(not s.get("not_scored", {}).get("held") for s in summaries)
+
+
+@pytest.mark.parametrize("method", ["single_winner", "equal_weight_top_n"])
+def test_a_position_belongs_to_the_strategy_that_bought_it_last(env, method):
+    """Another strategy held the name last week. The one that bought it
+    yesterday broke, so the name is held for that one."""
+    _, state, registry = env
+    sids = [_register(registry, s(PARAMS), sid=s.id) for s in (MovesToFlat, BuysUpThenBreaks)]
+    pid = _portfolio(state, method, *sids)
+    settings = _settings(paper_fills="next_open")
+
+    _run_days(env, settings, "2026-03-12", "2026-03-17")
+    assert _owners(state, "UP.US", "2026-03-13") == {"moves_to_flat": 1.0}
+    before = len(_sells(state))
+    _run_days(env, settings, "2026-03-18", AS_OF)
+
+    assert _positions(state, pid)["UP.US"] > 0
+    assert "UP.US" not in _sells(state)[before:]
+    # the run wrote down the new owner, so it is still protected tomorrow
+    assert _owners(state, "UP.US", "2026-03-20") == {"buys_up_then_breaks": 1.0}
+
+
+def test_a_position_two_strategies_bought_is_held_while_one_is_broken(env):
+    _, state, registry = env
+    sids = [_register(registry, s(PARAMS), sid=s.id) for s in (DropsUpTheNextDay, BuysUpThenBreaks)]
+    pid = _portfolio(state, "equal_weight_top_n", *sids)
+
+    _run_days(env, _settings(paper_fills="next_open"), "2026-03-17", AS_OF)
+
+    assert _sells(state) == [] and _positions(state, pid)["UP.US"] > 0
+    assert set(_owners(state, "UP.US", AS_OF.isoformat())) == set(sids)
 
 
 def _seed_book(state, portfolio_id, held, cash):

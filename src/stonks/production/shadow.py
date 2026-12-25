@@ -50,7 +50,7 @@ from stonks.core.protocols import Strategy
 from stonks.core.types import Fill, Order, Portfolio
 from stonks.execution.orders import make_client_id
 from stonks.logging import get_logger
-from stonks.portfolio.unscored import unscored_holdings, without_closes
+from stonks.portfolio.unscored import hold_decided, unscored_holdings
 from stonks.production.corporate_actions import apply_corporate_actions
 from stonks.production.prices import drop_stale_opens, held_tickers
 from stonks.production.risk import RiskContext, apply_risk, model_book_risk_context
@@ -256,7 +256,7 @@ def _evaluate_one(
         decided = strategy.decide(picks, portfolio, prices, as_of)
         if failure is not None:
             keep = unscored_holdings(portfolio, {strategy_id: failure}, {}, [strategy_id])
-            decided = without_closes(decided, portfolio.positions, keep)
+            decided = hold_decided(decided, portfolio, prices, keep)
         proposed, _ = drop_stale_opens(decided, fresh, portfolio.positions)
         risk_result = apply_risk(
             proposed,

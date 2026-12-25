@@ -223,7 +223,7 @@ from stonks.core.types import AssetClass, Order, Portfolio
 from stonks.execution.orders import SideToken, classify, classify_all
 from stonks.logging import get_logger
 from stonks.portfolio.lots import LotResult, LotSettings, LotStats
-from stonks.portfolio.unscored import unscored_holdings, without_closes
+from stonks.portfolio.unscored import hold_decided, unscored_holdings
 from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.lake import DuckDBLake
@@ -1067,7 +1067,7 @@ class Backtester:
             if failure is not None:  # what it could not score it does not sell
                 key = str(index)
                 keep = unscored_holdings(portfolio, {key: failure}, {}, [key])
-                decided = without_closes(decided, portfolio.positions, keep)
+                decided = hold_decided(decided, portfolio, prices, keep)
             if self._config.allow_short and not getattr(strategy, "supports_short", False):
                 decided = [
                     o

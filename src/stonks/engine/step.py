@@ -309,7 +309,7 @@ class DecisionStep:
             risk=book.risk,
             strategy_weights=book.strategy_weights,
             risk_overrides=book.risk_overrides,
-            prior_attribution=self._attribution[book.id],
+            prior_attribution=self._owners(book.id),
             costs=book.costs or FillCosts(),
             risk_context=self.risk_context(book, portfolio, market.prices, at),
             allow_short=book.allow_short,
@@ -490,6 +490,12 @@ class DecisionStep:
             bars.index = pd.DatetimeIndex(pd.to_datetime(bars["timestamp"]).dt.normalize())
             out[ticker] = bars[_HISTORY_COLUMNS].rename_axis("date")
         return out
+
+    def _owners(self, book_id: str) -> dict[str, dict[str, float]]:
+        """Each ticker's strategy shares: the last decision on it, else, for
+        a book the engine resumed, the strategy behind its last fill."""
+        fills = {t: {sid: 1.0} for t, (_, sid) in self._fill_owner[book_id].items()}
+        return {**fills, **self._attribution[book_id]}
 
     def _exit_owner(self, book_id: str, positions: Mapping[str, float]) -> str | None:
         owners = self._fill_owner[book_id]

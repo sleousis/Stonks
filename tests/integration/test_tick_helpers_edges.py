@@ -6,32 +6,13 @@ from __future__ import annotations
 from stonks.core.types import Order
 from stonks.execution.brokers.base import MarginPreview
 from stonks.logging import get_logger
-from stonks.production.tick import _holding_owners, _what_if
-
-PF = "pf_default"
+from stonks.production.tick import _main_owners, _what_if
 
 
-def _filled(state, cid, ticker, sid, updated, status="filled"):
-    state.execute(
-        "INSERT INTO strategies (id, class_path, params_json, artifact_path, status, created_at,"
-        " updated_at) VALUES (?, 'x.Y', '{}', 'a', 'active', 'x', 'x') ON CONFLICT DO NOTHING",
-        [sid],
-    )
-    state.execute(
-        "INSERT INTO orders (client_id, strategy_id, ticker, side, quantity, order_type, status,"
-        " created_at, updated_at, portfolio_id) VALUES (?, ?, ?, 'buy', 1, 'market', ?, ?, ?, ?)",
-        [cid, sid, ticker, status, updated, updated, PF],
-    )
-
-
-def test_a_holding_belongs_to_its_largest_attribution_else_its_latest_fill(state):
-    _filled(state, "o1", "B.US", "s_old", "2026-03-01T20:00:00+00:00")
-    _filled(state, "o2", "B.US", "s_new", "2026-03-05T20:00:00+00:00")
-    _filled(state, "o3", "B.US", "s_rejected", "2026-03-06T20:00:00+00:00", status="rejected")
-    prior = {"A.US": {"s_small": 0.2, "s_big": -0.8}, "C.US": {}}
-    owners = _holding_owners(state, PF, ["A.US", "B.US", "C.US"], prior)
-    # C.US has neither an attribution nor a fill of a strategy: nobody owns it
-    assert owners == {"A.US": "s_big", "B.US": "s_new"}
+def test_a_holding_belongs_to_its_largest_share():
+    shares = {"A.US": {"s_small": 0.2, "s_big": -0.8}, "C.US": {}}
+    # nobody is known to own C.US and D.US
+    assert _main_owners(shares, ["A.US", "C.US", "D.US"]) == {"A.US": "s_big"}
 
 
 class _Previewer:

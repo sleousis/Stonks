@@ -181,7 +181,7 @@ from stonks.production.hooks import (
     run_portfolio_hooks,
     run_tick_hooks,
 )
-from stonks.production.hooks.attribution import load_attribution
+from stonks.production.hooks.attribution import holding_shares
 from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.production.live.context import LiveContext
 from stonks.production.live.paper_controls import paper_controls
@@ -1827,13 +1827,19 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         # the equity curve is the whole account's: the drawdown rules add the
         # holdings the book does not own back to today's value
         risk_context = replace(risk_context, outside_positions=dict(external_holdings))
+    owners: dict[str, dict[str, float]] = {}
+    if run.scoped:
+        just_filled = [o.order.client_id for o in paper.outcomes if o.fill is not None]
+        owners = holding_shares(
+            state, portfolio_id, portfolio.positions, as_of, just_filled=just_filled
+        )
     book_input = BookInput(
         portfolio=portfolio,
         construction=construction,
         risk=book.spec.risk,
         strategy_weights=None if book.legacy else book.spec.strategy_weights,
         risk_overrides=book.spec.risk_overrides,
-        prior_attribution=(load_attribution(state, portfolio_id, as_of) if run.scoped else {}),
+        prior_attribution=owners,
         costs=settings.fill_costs,
         risk_context=risk_context,
         allow_short=book.spec.allow_short,
@@ -1872,8 +1878,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     retired_owned: dict[str, str] = {}
     exits: list[Order] = []
     if wound and run.scoped and held:
-        owners = _holding_owners(state, portfolio_id, held, book_input.prior_attribution)
-        retired_owned = {t: sid for t, sid in owners.items() if sid in wound}
+        retired_owned = {t: sid for t, sid in _main_owners(owners, held).items() if sid in wound}
         exits = _retired_exit_orders(
             state, book, retired_owned, portfolio.positions, make_id=make_id, log=log
         )
@@ -2002,6 +2007,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         target_weights=pipeline.target_book.weights,
         volumes=book_prices.volumes,
         asset_classes=asset_classes,
+        attribution=pipeline.attribution,
     )
     # REQ-DATA-GOV-5: each order links the data it used (bar session,
     # source and run, the day's price check).
@@ -2199,6 +2205,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 subscription_ids=book.subscription_ids,
                 scoped=run.scoped,
                 adjustments=tuple(risk_adjustments),
+                owners=owners,
             ),
             log,
         )
@@ -2950,31 +2957,13 @@ def _pause_on_broker_error(
     return replace(outcome, summary={**outcome.summary, "auto_paused": paused})
 
 
-def _holding_owners(
-    state: SqliteState,
-    portfolio_id: str,
-    held: Sequence[str],
-    prior: Mapping[str, Mapping[str, float]],
-) -> dict[str, str]:
-    """The strategy that owns each held ticker: the largest share of its
-    last attribution, else the strategy behind its latest fill here."""
-    owners: dict[str, str] = {}
-    for ticker in held:
-        shares: Mapping[str, float] = prior.get(ticker) or {}
-        if shares:
-            owners[ticker] = min(shares, key=lambda sid, s=shares: (-abs(s[sid]), sid))
-    rest = [t for t in held if t not in owners]
-    if rest:
-        marks = ",".join("?" for _ in rest)
-        rows = state.sql(
-            "SELECT ticker, strategy_id FROM orders WHERE portfolio_id = ? AND strategy_id IS NOT"
-            f" NULL AND status IN ('filled', 'partially_filled') AND ticker IN ({marks})"
-            " ORDER BY updated_at DESC, created_at DESC, rowid DESC",
-            [portfolio_id, *rest],
-        )
-        for r in rows:
-            owners.setdefault(r["ticker"], r["strategy_id"])
-    return owners
+def _main_owners(shares: Mapping[str, Mapping[str, float]], held: Sequence[str]) -> dict[str, str]:
+    """The strategy with the largest share in each held ticker."""
+    return {
+        t: min(shares[t], key=lambda sid, s=shares[t]: (-abs(s[sid]), sid))
+        for t in held
+        if shares.get(t)
+    }
 
 
 def _retired_exit_orders(
