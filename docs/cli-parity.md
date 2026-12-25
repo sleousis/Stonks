@@ -68,6 +68,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks price-alerts create` | `POST /api/price-alerts` |
 | `stonks price-alerts delete` | `DELETE /api/price-alerts/{alert_id}` |
 | `stonks price-alerts run` | `POST /api/price-alerts/evaluate` |
+| `stonks raw-trades fetch` | `POST /api/raw-trades/fetch` |
 | `stonks reconcile run` | `POST /api/schedule/{job}/run-now` |
 | `stonks registry promote` | `POST /api/strategies/{strategy_id}/promote` |
 | `stonks registry reject` | `POST /api/strategies/{strategy_id}/versions/{version}/reject` |
@@ -394,6 +395,8 @@ A dash means no command: the console, MCP or another program calls the route.
 | `DELETE /api/push/subscriptions` | - |
 | `POST /api/push/subscriptions` | - |
 | `DELETE /api/push/subscriptions/{device_id}` | - |
+| `POST /api/raw-trades/fetch` | `stonks raw-trades fetch` |
+| `POST /api/raw-trades/plan` | - |
 | `POST /api/retirement-choices/{choice_id}/answer` | - |
 | `PUT /api/risk/limits` | - |
 | `POST /api/schedule/{job}/run-now` | `stonks schedule`, `stonks backup offsite push`, `stonks backup offsite drill`, `stonks reconcile run` |

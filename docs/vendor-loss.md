@@ -65,6 +65,7 @@ Where to see it: `stonks health` (`vendor_prices` and `price_fallback`), the hal
 | Macro indicators | `macro` | `fetch_macro_indicator`, `list_macro_indicators` | Macro filters, macro pages | Yahoo, a few market rates only | Macro filters run on old figures |
 | US Treasury rates | `treasury` | `fetch_treasury_rates` | Yield curve, bond research | None in Stonks | The curve stays as stored |
 | News and sentiment | `news` | `fetch_company_data` | News feed, sentiment signals | None | No new stories or scores |
+| Past trades of US listings | none | `fetch_trades` | Fills of intraday backtests, charts in bars of seconds | None in Stonks. The price stream's own trades are kept when it is set | No new past days. The stored ones stay, and fills use the bars |
 | Option quotes | none | `fetch_option_quotes` | Options research | Interactive Brokers chains for live options | Options backtests stop at the last stored day |
 | Call usage | none | `fetch_usage` | The backfill's daily budget | Not needed | Nothing to count |
 

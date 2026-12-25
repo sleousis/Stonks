@@ -17,6 +17,7 @@ import { formatDateTime, formatNumber } from '../../core/format/format';
 import { STOPPED_TITLE } from '../../shared/lab-results/lab-partial-result';
 import { TrialsTable } from '../../shared/lab-results/trials-table';
 import { TRIED_WORDS } from '../../shared/lab-results/trial-settings';
+import { timeSplitText } from '../../shared/lab-results/time-split-line';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ExportButton } from '../../shared/ui/export-button';
@@ -183,6 +184,12 @@ export function searchName(tuner: string): string {
               <dt>{{ 'Search' | t }}</dt>
               <dd>{{ searchText() }}</dd>
             </div>
+            @if (timeText(); as time) {
+              <div>
+                <dt>{{ 'Where the time went' | t }}</dt>
+                <dd>{{ time }}</dd>
+              </div>
+            }
           </dl>
         </div>
       </section>
@@ -297,6 +304,11 @@ export class LedgerRunPage {
     ];
     return parts.filter(Boolean).join(', ') || t('Not recorded');
   });
+
+  /** The slowest part of the run first (REQ-LEAD-SPEED-6). */
+  protected readonly timeText = computed(() =>
+    this.run.hasValue() ? timeSplitText(this.run.value().timing) : null,
+  );
 
   /** "Trial" is kept for On trial: here each row is a setting tried. */
   protected readonly triedWords = TRIED_WORDS;

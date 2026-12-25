@@ -38,7 +38,7 @@ export class RawTradesService {
     return unwrap(getRawTradesResult({ path: { job_id: jobId } }));
   }
 
-  /** Stops after the day in flight is stored. */
+  /** Stops after the request in flight. The days already stored stay. */
   cancel(jobId: string) {
     return this.jobs.cancel(jobId);
   }

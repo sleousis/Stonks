@@ -32,11 +32,25 @@ export function timeParts(timing: TimingView): { word: string; seconds: number }
 }
 
 /**
- * Where a backtest or a lab run spent its time, the slowest part named first
- * (REQ-LEAD-SPEED-6). Work on several processes adds up, so it says "of
- * work", never how long the run took. Older results carry no times and show
- * nothing.
+ * Where a run's time went in one or two sentences, the slowest part named
+ * first (REQ-LEAD-SPEED-6). Work on several processes adds up, so it says "of
+ * work", never how long the run took. Null for an older run without times.
  */
+export function timeSplitText(timing: TimingView | null | undefined): string | null {
+  const parts = timing ? timeParts(timing) : [];
+  if (!timing || !parts.length) return null;
+  const [slowest, ...rest] = parts;
+  const head = t('Most time went to {part}: {seconds} of {total} of work.', {
+    part: slowest.word,
+    seconds: partSeconds(slowest.seconds),
+    total: partSeconds(timing.total),
+  });
+  if (!rest.length) return head;
+  const others = rest.map((p) => `${p.word} ${partSeconds(p.seconds)}`).join(', ');
+  return `${head} ${t('Then {parts}.', { parts: others })}`;
+}
+
+/** {@link timeSplitText} under a backtest's or a lab run's result. */
 @Component({
   selector: 'app-time-split-line',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -61,18 +75,5 @@ export function timeParts(timing: TimingView): { word: string; seconds: number }
 export class TimeSplitLine {
   readonly timing = input.required<TimingView | null | undefined>();
 
-  protected readonly text = computed(() => {
-    const timing = this.timing();
-    const parts = timing ? timeParts(timing) : [];
-    if (!timing || !parts.length) return null;
-    const [slowest, ...rest] = parts;
-    const head = t('Most time went to {part}: {seconds} of {total} of work.', {
-      part: slowest.word,
-      seconds: partSeconds(slowest.seconds),
-      total: partSeconds(timing.total),
-    });
-    if (!rest.length) return head;
-    const others = rest.map((p) => `${p.word} ${partSeconds(p.seconds)}`).join(', ');
-    return `${head} ${t('Then {parts}.', { parts: others })}`;
-  });
+  protected readonly text = computed(() => timeSplitText(this.timing()));
 }

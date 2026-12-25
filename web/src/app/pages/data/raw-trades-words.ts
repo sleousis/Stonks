@@ -65,7 +65,7 @@ export function planFacts(p: RawTradesPlanView): PlanFact[] {
     { label: t('Calls to the vendor'), value: count(p.calls) },
     { label: t('Trades'), value: t('about {n}', { n: count(p.trades) }) },
     { label: t('Disk space'), value: t('about {size}', { size: sizeText(p.bytes) }) },
-    { label: t('Time'), value: t('about {time}', { time: formatMs(p.seconds * 1000) }) },
+    { label: t('Time needed'), value: t('about {time}', { time: formatMs(p.seconds * 1000) }) },
   ];
 }
 

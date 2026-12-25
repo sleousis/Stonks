@@ -33,6 +33,7 @@ from stonks.raw_trades.history import (
 )
 from stonks.raw_trades.settings import MAX_TICKERS, RawTradeSettings
 from stonks.raw_trades.store import RawTradeStore, StoredDay
+from stonks.store.lake import LakeLocked
 
 _log = get_logger("stonks.app.raw_trades")
 
@@ -330,24 +331,32 @@ class RawTradeService:
             sessions = calendar_for_ticker(ticker).sessions(asked.start, asked.end)
         except (UnknownCalendarError, CalendarRangeError) as exc:
             raise ValidationError(f"No trading calendar covers {ticker} in this range.") from exc
-        with self._ctx.lake() as lake:
-            prices = lake.get_prices(ticker, asked.start, asked.end)
-        volumes = {
-            row.date: float(row.volume)
-            for row in prices.itertuples(index=False)
-            if row.volume is not None and row.volume == row.volume
-        }
         try:
             return plan_fetch(
                 ticker,
                 sessions,
-                volumes,
+                self._volumes(ticker, asked),
                 self._store(),
                 self._settings,
                 today=self._clock.now().date(),
             )
         except HistoryRangeError as exc:
             raise ValidationError(str(exc)) from exc
+
+    def _volumes(self, ticker: str, asked: RawTradesRange) -> dict[date, float]:
+        """The stored daily volumes. None from a shell beside the running app,
+        which holds the lake: the size is then a rough guess, and says so."""
+        try:
+            with self._ctx.lake() as lake:
+                prices = lake.get_prices(ticker, asked.start, asked.end)
+        except LakeLocked:
+            _log.info("raw_trades.plan_without_volumes", ticker=ticker)
+            return {}
+        return {
+            row.date: float(row.volume)
+            for row in prices.itertuples(index=False)
+            if row.volume is not None and row.volume == row.volume
+        }
 
     def _audit(
         self, principal: Principal, job_id: str, params: dict[str, Any], plan: FetchPlan

@@ -11008,5 +11008,6 @@
   "Days of raw trades to keep": "Ημέρες συναλλαγών που κρατιούνται",
   "A new day pushes out the oldest one, also a day fetched by hand.": "Μια νέα ημέρα διώχνει την παλαιότερη, ακόμη και μια ημέρα που λήφθηκε με το χέρι.",
   "Disk space for raw trades (GB)": "Χώρος στον δίσκο για τις συναλλαγές (GB)",
-  "The oldest days go first. When today alone passes it, only this store stops.": "Οι παλαιότερες ημέρες φεύγουν πρώτες. Όταν η σημερινή ημέρα μόνη της το ξεπεράσει, σταματά μόνο αυτή η αποθήκευση."
+  "The oldest days go first. When today alone passes it, only this store stops.": "Οι παλαιότερες ημέρες φεύγουν πρώτες. Όταν η σημερινή ημέρα μόνη της το ξεπεράσει, σταματά μόνο αυτή η αποθήκευση.",
+  "Time needed": "Χρόνος που χρειάζεται"
 }

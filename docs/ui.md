@@ -362,7 +362,7 @@ robustness test shows its deciding figures first (`KEY_METRICS`: DSR, PBO,
 the Monte Carlo drawdown band, cost stress, walk-forward efficiency…) and
 folds the rest into "All figures".
 
-Two parts stand under a result when it has them. `<app-fill-sources>` shows an intraday test that filled from stored trades: the share of fills from trades, quotes and bars, and the result beside the same test on bars alone ([raw trades](raw-trades.md)). `<app-time-split-line>` names the part of the run that took longest, then the others. It says "of work", never how long you waited, because worker processes add up.
+Two parts stand under a result when it has them. `<app-fill-sources>` shows an intraday test that filled from stored trades: the share of fills from trades, quotes and bars, and the result beside the same test on bars alone ([raw trades](raw-trades.md)). `<app-time-split-line>` names the part of the run that took longest, then the others. It says "of work", never how long you waited, because worker processes add up. The page of a stored lab run says it too, under Summary.
 
 ### Lab form
 

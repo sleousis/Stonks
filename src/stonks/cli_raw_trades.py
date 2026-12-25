@@ -2,7 +2,8 @@
 (docs/raw-trades.md, REQ-LEAD-TICK-1, -2). Mounted by :mod:`stonks.cli`.
 
 The store is a folder of files, so these commands also work while ``stonks
-serve`` runs. What the price stream keeps is set with ``stonks settings set
+serve`` runs. A plan then guesses the size, because the app holds the stored
+volumes. What the price stream keeps is set with ``stonks settings set
 raw_trades.keep true`` and ``raw_trades.tickers``.
 """
 

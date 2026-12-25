@@ -401,7 +401,7 @@ export class RawTradesPanel {
     return status === 'running' && j.cancellable?.() === true && !j.cancelRequested?.();
   }
 
-  /** Stops after the day in flight, and the days it has stay, so it does not ask. */
+  /** Stops after the request in flight, and the days it has stay, so it does not ask. */
   protected async cancel(j: JobHandle): Promise<void> {
     this.cancelling.set(true);
     try {

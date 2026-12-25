@@ -105,7 +105,8 @@ class Trade:
     #: Per-ticker half-spread estimate in bps (lagged); ``None`` = unknown.
     half_spread_bps: float | None = None
     #: Half the spread of a recorded quote in bps, known for this fill. It
-    #: replaces every guess (REQ-LEAD-TICK-4). ``None`` = no quote.
+    #: replaces the guess per asset class, and a flat slippage when it is
+    #: more (REQ-LEAD-TICK-4). ``None`` = no quote.
     quoted_half_spread_bps: float | None = None
     #: Bars per year of the backtest interval on this asset class's calendar
     #: (``backtest.calendar``), to annualise ``sigma_daily``; ``None`` falls
