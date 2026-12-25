@@ -34708,7 +34708,8 @@ export type TradeBookView = {
  *
  * One ticker in one book on one tick: the step that kept it out or
  * trimmed it. ``step`` is one of universe, rank, constructor, buffer,
- * stale_price, risk_rule, lots, scope, external, halt, held or traded.
+ * stale_price, risk_rule, lots, scope, external, halt, picked, unscored,
+ * held or traded.
  */
 export type TradeDecisionView = {
     /**

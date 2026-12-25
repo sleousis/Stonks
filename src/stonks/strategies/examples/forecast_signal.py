@@ -19,7 +19,9 @@ after its pretraining cutoff (``forecast_models`` tells the lab which
 model runs, and the preflight refuses earlier windows), and the lab adds
 the ``forecast_skill`` survival test, so the model must beat the random
 walk, ETS and Theta before the backtest counts. When the model's optional
-group is not installed the strategy gives no signal and logs why.
+group is not installed the strategy cannot be scored and says why, which is
+not "no signal": what it holds is held. A forecast past its time budget is a
+failure of that ticker alone (ADV6).
 """
 
 from __future__ import annotations
@@ -64,7 +66,6 @@ class ForecastSignal(BaseStrategy):
         super().__init__(params)
         self._bar_caches = LakeBarCaches()
         self._model: Forecaster | None = None
-        self._unavailable = False
         self._budget: BatchBudget | None = None
 
     @classmethod
@@ -161,7 +162,7 @@ class ForecastSignal(BaseStrategy):
     # ---- evaluation --------------------------------------------------------------
 
     def _forecast(self, ticker: str, as_of: Any, lake: Any) -> Forecast | None:
-        if lake is None or self._unavailable:
+        if lake is None:
             return None
         _, cutoff = session_cutoff(as_of)
         cache = self._bar_caches.for_lake(lake)
@@ -179,14 +180,17 @@ class ForecastSignal(BaseStrategy):
             if isinstance(model, PretrainedForecaster):
                 model.model()  # weights load once, outside the batch budget
             context = bars.reset_index(drop=True)
-            # past its time budget the ticker fails softly: no signal, counted
-            return self.budget().run(ticker, lambda: model.predict(context, self.forecast_horizon))
+            forecast = self.budget().run(
+                ticker, lambda: model.predict(context, self.forecast_horizon)
+            )
         except ModelUnavailableError as exc:
-            self._unavailable = True
             _log.warning(
                 "forecast_signal.model_unavailable", model=self.params["model"], error=str(exc)
             )
-            return None
+            raise
+        if forecast is None:  # counted by the budget, and no answer is not "no signal"
+            raise TimeoutError(f"the forecast of {ticker} passed its time budget")
+        return forecast
 
     def extract_features(self, ticker: str, as_of: Any, lake: Any) -> Features:
         f = self._forecast(ticker, as_of, lake)

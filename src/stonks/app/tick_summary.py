@@ -50,7 +50,8 @@ class ShadowOutcomeView(StrategyNamed):
 class TickSummary(BaseModel):
     model_config = ConfigDict(extra="allow")
 
-    #: ``no_candidates`` when nothing was ranked (a no-op tick).
+    #: ``no_candidates`` when nothing was ranked (a no-op tick),
+    #: ``not_scored`` when a strategy that had to decide could not be scored.
     reason: str | None = None
     #: Set when the tick crashed.
     error: str | None = None

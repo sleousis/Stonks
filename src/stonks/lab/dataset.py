@@ -75,6 +75,7 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.backtest.benchmark import AUTO_BENCHMARK_TICKER, normalize_spec
@@ -365,6 +366,20 @@ def data_tickers(context: Any, extra: Iterable[str] = ()) -> list[str]:
     elif bench not in (None, "ew"):
         tickers.append(bench)
     return list(dict.fromkeys(str(t) for t in tickers if t))
+
+
+def listed_tickers(
+    universe: Iterable[str], benchmark: str | None, strategy: Any = None
+) -> tuple[str, ...]:
+    """The names a run over ``universe`` lists to a strategy that ranks
+    (``PitSession(listed=...)``): :func:`data_tickers` for a run that has no
+    dataset, which are the API and Studio backtests, the daily run, the
+    intraday engine and the replay before a stage change. Without
+    ``strategy`` the tickers it declares are left out: a run of many
+    strategies adds them to each one's own view
+    (``strategies._common.strategy_view``)."""
+    context = SimpleNamespace(universe=list(universe), benchmark=benchmark)
+    return tuple(data_tickers(context, strategy_data_tickers(strategy)))
 
 
 def scoring_window(context: Any, strategy: Any, window: ScoringWindow = "val") -> tuple[date, date]:

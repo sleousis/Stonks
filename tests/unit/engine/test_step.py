@@ -328,6 +328,18 @@ class _FailsOnAll(_FailsOnOne):
     broken = frozenset(TICKERS)
 
 
+@pytest.mark.parametrize("method", ["single_winner", "equal_weight_top_n"])
+def test_a_held_ticker_that_could_not_be_scored_is_not_sold(lake, method):
+    """A failed score is not a reason to sell: the position is held."""
+    book = StepBook(id="a", construction=ConstructionSettings(method=method))
+    held = {"a": Portfolio(cash=1_000.0, positions={"AAA.US": 5.0})}
+    step, decisions, _ = make_step(
+        lake, [book], portfolios=held, strategy=_FailsOnOne({"lookback": 5})
+    )
+    step.on_bar_close(close_event(30))
+    assert [(o.ticker, o.side) for o in decisions[0].orders] == [("BBB.US", "buy")]
+
+
 def test_a_ticker_that_raises_is_skipped_and_the_bar_goes_on(lake):
     """REQ-STRAT-XC-1, and a strategy that cannot score anything still fails."""
     book = StepBook(id="a")
@@ -337,6 +349,35 @@ def test_a_ticker_that_raises_is_skipped_and_the_bar_goes_on(lake):
     step, _, _ = make_step(lake, [book], strategy=_FailsOnAll({"lookback": 5}))
     with pytest.raises(RuntimeError, match="no volume"):
         step.on_bar_close(close_event(30))
+
+
+def test_a_resumed_book_sells_what_a_scored_strategy_bought(lake):
+    """The engine restarted, so only the fills say whose each holding is. One
+    strategy raises on both names, and only the one it bought is held."""
+
+    class Quiet(MinuteMomentum):
+        def estimate_return(self, ticker, as_of, lake):
+            return None
+
+    class Fails(Quiet):
+        def estimate_return(self, ticker, as_of, lake):
+            if ticker in TICKERS:
+                raise RuntimeError("no volume")
+            return
+
+    decisions: list[StepDecision] = []
+    step = DecisionStep(
+        {"quiet": Quiet({}), "fails": Fails({})},
+        [StepBook(id="a", construction=ConstructionSettings(method="equal_weight_top_n"))],
+        lake,
+        universe=[*TICKERS, "CCC.US"],
+        portfolio=lambda _: Portfolio(cash=1_000.0, positions=dict.fromkeys(TICKERS, 1.0)),
+        on_decision=decisions.append,
+    )
+    step.record_fill("a", TICKERS[0], "quiet")
+    step.record_fill("a", TICKERS[1], "fails")
+    step.on_bar_close(close_event(30))
+    assert [(o.ticker, o.side) for o in decisions[0].orders] == [(TICKERS[0], "sell")]
 
 
 def test_engine_orders_name_the_bar_and_source_they_used(lake) -> None:

@@ -54,7 +54,7 @@ def signs_showing(
     gate: RegimeGate, lake: Any, bars: Iterable[np.datetime64], interval: Interval
 ) -> dict[np.datetime64, tuple[int, ...]]:
     """:func:`showing` for a decision on each of ``bars``."""
-    from stonks.store.pit import PitSession
+    from stonks.store.pit import WHOLE_LAKE, PitSession
     from stonks.strategies._common import decision_interval, session_bar_cache
 
     stamps = list(bars)
@@ -62,7 +62,7 @@ def signs_showing(
         return {}
     signs = [build_condition(c) for c in gate.conditions]
     first = min(stamps).astype("datetime64[us]").item().date()
-    session = PitSession(_since(lake, signs, first))
+    session = PitSession(_since(lake, signs, first), listed=WHOLE_LAKE)
     cache = session_bar_cache(session)
     out: dict[np.datetime64, tuple[int, ...]] = {}
     with decision_interval(interval):

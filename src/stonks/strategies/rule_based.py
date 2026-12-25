@@ -115,6 +115,7 @@ from stonks.strategies.rules.memo import MISSING, IndicatorMemo
 from stonks.strategies.rules.series import NameBars, RuleSeries, has_whole_series, rule_series
 from stonks.strategies.rules.spec import RuleSpec, apply_tunables, read_path, validate_spec
 from stonks.strategies.rules.templates.sma_trend_following import TEMPLATE as RIDE_THE_TREND
+from stonks.strategies.soft_fail import PRICE_EXIT
 
 _log = get_logger("stonks.strategies.rule_based")
 
@@ -438,8 +439,11 @@ class RuleStrategy(BaseStrategy):
             entry = entries.get(ticker) if entries is not None else None
             if price and entry is not None:
                 price = float(price) / entry.unit
-            if self._should_exit(ticker, price, evals.get(ticker), picked):
-                orders.append(self._order("sell", ticker, qty, as_of))
+            ev = evals.get(ticker)
+            stopped = self._price_exit(ticker, price, ev)
+            if stopped or self._signal_exit(ticker, ev, picked):
+                order = self._order("sell", ticker, qty, as_of)
+                orders.append(replace(order, decision_context=PRICE_EXIT) if stopped else order)
                 self._forget(ticker)
 
         sizing = self.spec.sizing
@@ -561,17 +565,14 @@ class RuleStrategy(BaseStrategy):
         else:
             self._evals[ticker] = ev
 
-    def _should_exit(
-        self,
-        ticker: str,
-        price: float | None,
-        ev: _Evaluation | None,
-        picked: set[str],
-    ) -> bool:
+    def _signal_exit(self, ticker: str, ev: _Evaluation | None, picked: set[str]) -> bool:
         if ev is not None and ev.exit:
             return True
-        if self.spec.exit_when_entry_false and ticker not in picked:
-            return True
+        return self.spec.exit_when_entry_false and ticker not in picked
+
+    def _price_exit(self, ticker: str, price: float | None, ev: _Evaluation | None) -> bool:
+        """Whether the stop-loss, the trailing stop or the take-profit sells
+        it: from the price and what was paid, with no score."""
         ref = self._entry_refs.get(ticker)
         if ref is None or not price or price <= 0:
             return False
