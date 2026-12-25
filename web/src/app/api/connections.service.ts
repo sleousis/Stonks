@@ -2,7 +2,9 @@ import { Injectable } from '@angular/core';
 
 import { allItems, unwrap } from './api-call';
 import {
+  checkConnectionKey,
   completeConnectionPortal,
+  confirmWithdrawalOff,
   connectWithKeys,
   deleteConnection,
   getConnection,
@@ -15,6 +17,7 @@ import {
 } from './generated/sdk.gen';
 import type {
   CompleteConnectionPortalData,
+  ConfirmWithdrawalOffRequest,
   ConnectWithKeysRequestWritable,
   LinkAccountRequest,
   StartPortalRequest,
@@ -64,6 +67,16 @@ export class ConnectionsService {
 
   sync(connectionId: string) {
     return unwrap(syncConnection({ path: { connection_id: connectionId } }));
+  }
+
+  /** Asks a crypto exchange again what the key may do. */
+  checkKey(connectionId: string) {
+    return unwrap(checkConnectionKey({ path: { connection_id: connectionId } }));
+  }
+
+  /** The trader's word that withdrawal is off, for an exchange that cannot be asked. */
+  confirmWithdrawalOff(connectionId: string, body: ConfirmWithdrawalOffRequest) {
+    return unwrap(confirmWithdrawalOff({ path: { connection_id: connectionId }, body }));
   }
 
   remove(connectionId: string) {

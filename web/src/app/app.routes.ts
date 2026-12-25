@@ -226,7 +226,7 @@ export const routes: Routes = withConsent([
   // 20.7 and 20.8: event calendars and news, the screener
   { path: 'calendar', loadChildren: () => import('./pages/calendar/calendar.routes') },
   { path: 'screener', loadChildren: () => import('./pages/screener/screener.routes') },
-  // 17.6: options research (nothing trades options)
+  // 17.6: options research and strategies on paper (no real money)
   { path: 'options', loadChildren: () => import('./pages/options/options.routes') },
   {
     path: 'no-access',

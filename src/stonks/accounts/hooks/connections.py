@@ -12,7 +12,10 @@ class ConnectionsHook(AccountDataHook):
     area = "connections"
     #: After the imports, which point at a connection.
     order = 70
-    personal: ClassVar[tuple[tuple[str, str], ...]] = (("broker_connections", "user_id"),)
+    personal: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("withdrawal_confirmations", "user_id"),
+        ("broker_connections", "user_id"),
+    )
     handles: ClassVar[tuple[str, ...]] = ("broker_credentials",)
 
     def erase(self, ctx: EraseContext) -> None:

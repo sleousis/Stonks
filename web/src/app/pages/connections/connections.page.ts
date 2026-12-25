@@ -38,6 +38,7 @@ import {
   providerReach,
   withTestLabels,
 } from './connection-labels';
+import { exchangeCompany } from './exchange-view';
 import { syncLate } from './sync-age';
 
 /** A connection with how many accounts it found (null when that read failed). */
@@ -127,6 +128,7 @@ export class ConnectionsPage {
   protected readonly gives = providerGives;
   protected readonly flow = providerFlow;
   protected readonly reach = providerReach;
+  protected readonly company = exchangeCompany;
   protected readonly fieldLabel = fieldLabel;
   protected readonly offersPaper = offersPaper;
 

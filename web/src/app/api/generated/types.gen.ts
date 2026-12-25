@@ -4237,6 +4237,18 @@ export type ConfirmKeyLocationsRequest = {
 };
 
 /**
+ * ConfirmWithdrawalOffRequest
+ *
+ * The trader's written word that withdrawal is off for the key.
+ */
+export type ConfirmWithdrawalOffRequest = {
+    /**
+     * Statement
+     */
+    statement: string;
+};
+
+/**
  * Connect
  *
  * Connect a block (``from``) to an input of another, in place of what
@@ -4313,6 +4325,7 @@ export type ConnectionView = {
      * Created At
      */
     created_at: string;
+    exchange?: ExchangeStateView | null;
     /**
      * Id
      */
@@ -8216,6 +8229,44 @@ export type EventAlertSwitchView = {
 };
 
 /**
+ * EvidenceStepView
+ *
+ * One thing a strategy must have shown before real money.
+ */
+export type EvidenceStepView = {
+    /**
+     * Code
+     *
+     * What is there or missing, for a caller to word itself
+     */
+    code: 'done' | 'missing' | 'made_up' | 'failed' | 'waiting';
+    /**
+     * Done
+     */
+    done: boolean;
+    /**
+     * Have
+     */
+    have?: number | null;
+    /**
+     * Id
+     */
+    id: 'backtest' | 'paper_days' | 'expiry';
+    /**
+     * Need
+     */
+    need?: number | null;
+    /**
+     * On
+     */
+    on?: string | null;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
  * EvidenceView
  *
  * How point in time the data behind a result is, per year
@@ -8249,6 +8300,100 @@ export type EvidenceView = {
      * Statements
      */
     statements?: Array<YearGradesView>;
+};
+
+/**
+ * ExchangeEntityView
+ *
+ * The company behind a crypto exchange, as checked against the EU
+ * register of crypto firms (REQ-LEAD-COIN-7).
+ */
+export type ExchangeEntityView = {
+    /**
+     * Authority
+     */
+    authority: string;
+    /**
+     * Checked On
+     */
+    checked_on: string;
+    /**
+     * Confirm Withdrawal
+     */
+    confirm_withdrawal: boolean;
+    /**
+     * Home State
+     */
+    home_state: string;
+    /**
+     * Keys Url
+     */
+    keys_url: string;
+    /**
+     * Legal Entity
+     */
+    legal_entity: string;
+};
+
+/**
+ * ExchangeStateView
+ *
+ * What the checks of a crypto exchange connection last found
+ * (REQ-LEAD-COIN-7 to -9).
+ */
+export type ExchangeStateView = {
+    /**
+     * Confirmed At
+     */
+    confirmed_at: string | null;
+    /**
+     * Home State
+     */
+    home_state: string;
+    /**
+     * Key Checked At
+     */
+    key_checked_at: string | null;
+    /**
+     * Key Outcome
+     */
+    key_outcome: 'ok' | 'withdraw' | 'unanswered' | 'undocumented' | null;
+    /**
+     * Keys Url
+     */
+    keys_url: string;
+    /**
+     * Legal Entity
+     */
+    legal_entity: string;
+    /**
+     * Needs Confirmation
+     */
+    needs_confirmation: boolean;
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+    /**
+     * Register Checked At
+     */
+    register_checked_at: string | null;
+    /**
+     * Register Date
+     */
+    register_date: string | null;
+    /**
+     * Register Outcome
+     */
+    register_outcome: 'listed' | 'left' | 'unread' | null;
+    /**
+     * Remove
+     */
+    remove: Array<string>;
+    /**
+     * Stopped
+     */
+    stopped: 'none' | 'buys' | 'all';
 };
 
 /**
@@ -16840,6 +16985,50 @@ export type OptionChainView = {
 };
 
 /**
+ * OptionDocumentView
+ *
+ * What is known about the key information document of the options on
+ * one underlying. ``refused``: the broker turned an order down for want
+ * of one.
+ */
+export type OptionDocumentView = {
+    /**
+     * At
+     */
+    at?: string | null;
+    /**
+     * By Broker
+     */
+    by_broker?: boolean;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Status
+     */
+    status: 'known' | 'missing' | 'refused' | 'unknown';
+    /**
+     * Underlying
+     */
+    underlying: string;
+};
+
+/**
+ * OptionDocumentsView
+ */
+export type OptionDocumentsView = {
+    /**
+     * Documents
+     */
+    documents: Array<OptionDocumentView>;
+    /**
+     * Needed
+     */
+    needed: boolean | null;
+};
+
+/**
  * OptionGreekLimitsSettings
  */
 export type OptionGreekLimitsSettings = {
@@ -17046,6 +17235,217 @@ export type OptionQuoteView = {
      * Volume
      */
     volume?: number | null;
+};
+
+/**
+ * OptionRunDayView
+ */
+export type OptionRunDayView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Dropped
+     */
+    dropped?: Array<string>;
+    /**
+     * Equity
+     */
+    equity: number | null;
+    /**
+     * Filled
+     */
+    filled: number;
+    /**
+     * Orders
+     */
+    orders: number;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Status
+     *
+     * Only an ok day counts as evidence
+     */
+    status: 'ok' | 'no_quotes' | 'synthetic' | 'error';
+};
+
+/**
+ * OptionRunOrderView
+ *
+ * An order the strategy asked for. The worst loss is what the ticket
+ * showed before entry.
+ */
+export type OptionRunOrderView = {
+    /**
+     * Combo Id
+     */
+    combo_id: string;
+    /**
+     * Covered By
+     */
+    covered_by: 'cash' | 'shares' | null;
+    /**
+     * Decided On
+     */
+    decided_on: string;
+    /**
+     * Effect
+     */
+    effect: 'open' | 'close';
+    /**
+     * First Expiry
+     */
+    first_expiry: string | null;
+    /**
+     * Max Loss
+     */
+    max_loss: number | null;
+    /**
+     * Max Loss Currency
+     */
+    max_loss_currency: string | null;
+    /**
+     * Max Loss Eur
+     */
+    max_loss_eur: number | null;
+    /**
+     * Status
+     *
+     * The state of its tickets
+     */
+    status: string | null;
+    /**
+     * Structure
+     */
+    structure: string;
+    /**
+     * Underlying
+     */
+    underlying: string;
+};
+
+/**
+ * OptionRunView
+ */
+export type OptionRunView = {
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Days
+     */
+    days?: Array<OptionRunDayView>;
+    /**
+     * Evidence
+     */
+    evidence?: Array<EvidenceStepView>;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Orders
+     */
+    orders?: Array<OptionRunOrderView>;
+    /**
+     * Paper
+     */
+    paper: boolean;
+    /**
+     * Params
+     */
+    params: {
+        [key: string]: unknown;
+    };
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name: string;
+    /**
+     * Ready For Real Money
+     */
+    ready_for_real_money?: boolean;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Starting Cash
+     */
+    starting_cash?: number | null;
+    /**
+     * Status
+     */
+    status: 'running' | 'stopped';
+    /**
+     * Stop Reason
+     */
+    stop_reason?: string | null;
+    /**
+     * Stopped At
+     */
+    stopped_at?: string | null;
+    /**
+     * Strategy
+     */
+    strategy: string;
+    /**
+     * Underlyings
+     */
+    underlyings: Array<string>;
+};
+
+/**
+ * OptionStrategiesDayRequest
+ */
+export type OptionStrategiesDayRequest = {
+    /**
+     * As Of
+     */
+    as_of?: string | null;
+};
+
+/**
+ * OptionStrategiesDayView
+ *
+ * One pass of the ``options_strategies`` job.
+ */
+export type OptionStrategiesDayView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Detail
+     */
+    detail?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Failed
+     */
+    failed?: number;
+    /**
+     * Runs
+     */
+    runs: number;
+    /**
+     * Skipped
+     */
+    skipped?: boolean;
 };
 
 /**
@@ -17282,8 +17682,8 @@ export type OptionsLevelView = {
  * OptionsLiveView
  *
  * A portfolio's live options state. ``allowed`` is true only when the
- * switch is on, the stage is ``live_small`` or higher and the level is
- * above ``none``.
+ * level is above ``none``, the stage is ``live_small`` or higher and no
+ * admin turned live options off.
  */
 export type OptionsLiveView = {
     /**
@@ -17301,7 +17701,7 @@ export type OptionsLiveView = {
     /**
      * Enabled
      *
-     * [production.options] live, set by the admin
+     * False when an admin turned live options off for the whole install
      */
     enabled: boolean;
     /**
@@ -18632,6 +19032,28 @@ export type PageModelVersionView = {
      * Items
      */
     items: Array<ModelVersionView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[OptionRunView]
+ */
+export type PageOptionRunView = {
+    /**
+     * Items
+     */
+    items: Array<OptionRunView>;
     /**
      * Limit
      */
@@ -23673,6 +24095,7 @@ export type ProviderView = {
      * Enabled
      */
     enabled: boolean;
+    exchange?: ExchangeEntityView | null;
     /**
      * Gateways
      */
@@ -24525,6 +24948,28 @@ export type RecordEventView = {
      * Title
      */
     title: string;
+};
+
+/**
+ * RecordOptionDocument
+ */
+export type RecordOptionDocument = {
+    /**
+     * Known
+     *
+     * True when you found the document at your broker
+     */
+    known: boolean;
+    /**
+     * Note
+     *
+     * Where it is, or why there is none
+     */
+    note: string;
+    /**
+     * Underlying
+     */
+    underlying: string;
 };
 
 /**
@@ -26564,7 +27009,7 @@ export type ScheduledJobView = {
     /**
      * Off Reason
      */
-    off_reason?: 'engine_off' | 'options_off' | 'no_gateway' | 'no_live_portfolio' | 'no_connections' | 'no_learning_strategies' | 'offsite_off' | null;
+    off_reason?: 'engine_off' | 'options_off' | 'no_gateway' | 'no_live_portfolio' | 'no_connections' | 'no_learning_strategies' | 'no_option_strategies' | 'offsite_off' | null;
     /**
      * Trigger
      */
@@ -28544,6 +28989,46 @@ export type StagePromoteBody = {
 };
 
 /**
+ * StartPaperRun
+ */
+export type StartPaperRun = {
+    /**
+     * Cash
+     *
+     * US dollars in the new portfolio
+     */
+    cash?: number;
+    /**
+     * Name
+     *
+     * Name of the new portfolio
+     */
+    name?: string | null;
+    /**
+     * Params
+     *
+     * Strategy settings, the defaults otherwise
+     */
+    params?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Portfolio Id
+     *
+     * A simulated portfolio, a new one without it
+     */
+    portfolio_id?: string | null;
+    /**
+     * Strategy
+     */
+    strategy: string;
+    /**
+     * Underlyings
+     */
+    underlyings: Array<string>;
+};
+
+/**
  * StartPortalRequest
  */
 export type StartPortalRequest = {
@@ -28563,6 +29048,20 @@ export type StartPortalRequest = {
      * Redirect Uri
      */
     redirect_uri: string;
+};
+
+/**
+ * StartRealRun
+ */
+export type StartRealRun = {
+    /**
+     * Paper Run Id
+     */
+    paper_run_id: string;
+    /**
+     * Reason
+     */
+    reason: string;
 };
 
 /**
@@ -29220,6 +29719,16 @@ export type StopGuardSettings = {
      * Window Days
      */
     window_days?: number;
+};
+
+/**
+ * StopRun
+ */
+export type StopRun = {
+    /**
+     * Reason
+     */
+    reason: string;
 };
 
 /**
@@ -32547,6 +33056,12 @@ export type TicketView = {
      */
     notional: number | null;
     /**
+     * Option Strategy
+     *
+     * The options strategy that asked for it (REQ-LEAD-OPT-1).
+     */
+    option_strategy?: string | null;
+    /**
      * Order Type
      */
     order_type: string;
@@ -32646,6 +33161,10 @@ export type TicketView = {
     what_if: {
         [key: string]: unknown;
     } | null;
+    /**
+     * Set on an order an options strategy opens.
+     */
+    worst_loss?: WorstLoss | null;
 };
 
 /**
@@ -35190,6 +35709,34 @@ export type WorkerStopped = {
      * Worker Id
      */
     worker_id: string;
+};
+
+/**
+ * WorstLoss
+ *
+ * The most the position an options strategy opens can lose, known
+ * before entry (REQ-LEAD-OPT-3). One figure for the whole order: every
+ * leg's ticket carries the same one.
+ */
+export type WorstLoss = {
+    /**
+     * Amount
+     */
+    amount: number;
+    /**
+     * Covered By
+     *
+     * What pays for it: free cash, or the shares the account holds.
+     */
+    covered_by: 'cash' | 'shares';
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Eur
+     */
+    eur: number;
 };
 
 /**
@@ -46377,6 +46924,52 @@ export type ListConnectionAccountsResponses = {
 
 export type ListConnectionAccountsResponse = ListConnectionAccountsResponses[keyof ListConnectionAccountsResponses];
 
+export type CheckConnectionKeyData = {
+    body?: never;
+    path: {
+        /**
+         * Connection Id
+         */
+        connection_id: string;
+    };
+    query?: never;
+    url: '/api/connections/{connection_id}/key-check';
+};
+
+export type CheckConnectionKeyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CheckConnectionKeyError = CheckConnectionKeyErrors[keyof CheckConnectionKeyErrors];
+
+export type CheckConnectionKeyResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectionView;
+};
+
+export type CheckConnectionKeyResponse = CheckConnectionKeyResponses[keyof CheckConnectionKeyResponses];
+
 export type LinkConnectionAccountData = {
     body: LinkAccountRequest;
     path: {
@@ -46468,6 +47061,52 @@ export type SyncConnectionResponses = {
 };
 
 export type SyncConnectionResponse = SyncConnectionResponses[keyof SyncConnectionResponses];
+
+export type ConfirmWithdrawalOffData = {
+    body: ConfirmWithdrawalOffRequest;
+    path: {
+        /**
+         * Connection Id
+         */
+        connection_id: string;
+    };
+    query?: never;
+    url: '/api/connections/{connection_id}/withdrawal-off';
+};
+
+export type ConfirmWithdrawalOffErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ConfirmWithdrawalOffError = ConfirmWithdrawalOffErrors[keyof ConfirmWithdrawalOffErrors];
+
+export type ConfirmWithdrawalOffResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectionView;
+};
+
+export type ConfirmWithdrawalOffResponse = ConfirmWithdrawalOffResponses[keyof ConfirmWithdrawalOffResponses];
 
 export type StreamConsoleEventsData = {
     body?: never;
@@ -55868,6 +56507,239 @@ export type GetOptionPayoffResponses = {
 
 export type GetOptionPayoffResponse = GetOptionPayoffResponses[keyof GetOptionPayoffResponses];
 
+export type ListOptionRunsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id?: string | null;
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/options/runs';
+};
+
+export type ListOptionRunsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListOptionRunsError = ListOptionRunsErrors[keyof ListOptionRunsErrors];
+
+export type ListOptionRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageOptionRunView;
+};
+
+export type ListOptionRunsResponse = ListOptionRunsResponses[keyof ListOptionRunsResponses];
+
+export type StartOptionPaperRunData = {
+    body: StartPaperRun;
+    path?: never;
+    query?: never;
+    url: '/api/options/runs';
+};
+
+export type StartOptionPaperRunErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartOptionPaperRunError = StartOptionPaperRunErrors[keyof StartOptionPaperRunErrors];
+
+export type StartOptionPaperRunResponses = {
+    /**
+     * Successful Response
+     */
+    201: OptionRunView;
+};
+
+export type StartOptionPaperRunResponse = StartOptionPaperRunResponses[keyof StartOptionPaperRunResponses];
+
+export type EvaluateOptionRunsData = {
+    /**
+     * Body
+     */
+    body?: OptionStrategiesDayRequest | null;
+    path?: never;
+    query?: never;
+    url: '/api/options/runs/evaluate';
+};
+
+export type EvaluateOptionRunsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type EvaluateOptionRunsError = EvaluateOptionRunsErrors[keyof EvaluateOptionRunsErrors];
+
+export type EvaluateOptionRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionStrategiesDayView;
+};
+
+export type EvaluateOptionRunsResponse = EvaluateOptionRunsResponses[keyof EvaluateOptionRunsResponses];
+
+export type GetOptionRunData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/options/runs/{run_id}';
+};
+
+export type GetOptionRunErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetOptionRunError = GetOptionRunErrors[keyof GetOptionRunErrors];
+
+export type GetOptionRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionRunView;
+};
+
+export type GetOptionRunResponse = GetOptionRunResponses[keyof GetOptionRunResponses];
+
+export type StopOptionRunData = {
+    body: StopRun;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/options/runs/{run_id}/stop';
+};
+
+export type StopOptionRunErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StopOptionRunError = StopOptionRunErrors[keyof StopOptionRunErrors];
+
+export type StopOptionRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionRunView;
+};
+
+export type StopOptionRunResponse = StopOptionRunResponses[keyof StopOptionRunResponses];
+
 export type ListOptionStrategiesData = {
     body?: never;
     path?: never;
@@ -58468,6 +59340,144 @@ export type SetOptionsApprovalResponses = {
 };
 
 export type SetOptionsApprovalResponse = SetOptionsApprovalResponses[keyof SetOptionsApprovalResponses];
+
+export type GetOptionDocumentsData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/options/documents';
+};
+
+export type GetOptionDocumentsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetOptionDocumentsError = GetOptionDocumentsErrors[keyof GetOptionDocumentsErrors];
+
+export type GetOptionDocumentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionDocumentsView;
+};
+
+export type GetOptionDocumentsResponse = GetOptionDocumentsResponses[keyof GetOptionDocumentsResponses];
+
+export type RecordOptionDocumentData = {
+    body: RecordOptionDocument;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/options/documents';
+};
+
+export type RecordOptionDocumentErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RecordOptionDocumentError = RecordOptionDocumentErrors[keyof RecordOptionDocumentErrors];
+
+export type RecordOptionDocumentResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionDocumentsView;
+};
+
+export type RecordOptionDocumentResponse = RecordOptionDocumentResponses[keyof RecordOptionDocumentResponses];
+
+export type StartOptionRealRunData = {
+    body: StartRealRun;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/options/strategy';
+};
+
+export type StartOptionRealRunErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartOptionRealRunError = StartOptionRealRunErrors[keyof StartOptionRealRunErrors];
+
+export type StartOptionRealRunResponses = {
+    /**
+     * Successful Response
+     */
+    201: OptionRunView;
+};
+
+export type StartOptionRealRunResponse = StartOptionRealRunResponses[keyof StartOptionRealRunResponses];
 
 export type GetLivePathData = {
     body?: never;

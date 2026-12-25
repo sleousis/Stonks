@@ -67,6 +67,7 @@ def test_default_jobs_build():
         "stop_watch",
         "options_live",
         "options_expiry_watch",
+        "options_strategies",
         "live_gate_days",
         "ingest_borrow",
         "ingest_fx",
@@ -94,7 +95,10 @@ def test_default_jobs_build():
         "offsite_backup",
         "restore_drill",
         "sample_check",
+        "exchange_checks",
     }
+    # REQ-LEAD-COIN-9: well inside the day a key reading counts for
+    assert by_name["exchange_checks"].trigger == IntervalTrigger(timedelta(hours=6))
     # REQ-LEAD-HIST-13: checked each Sunday, run when a month has passed
     assert by_name["sample_check"].trigger == DailyTrigger(time(7, 30), weekdays=frozenset({6}))
     tick = by_name["tick"]
@@ -123,6 +127,9 @@ def test_default_jobs_build():
     assert tick.trigger == SessionTrigger("XNYS", "close", timedelta(minutes=45))
     # 17.8: live options plan after the tick, and watch expiry before the close
     assert by_name["options_live"].trigger.offset > tick.trigger.offset
+    # REQ-LEAD-OPT-1: after the evening's option chains are stored
+    strategies = by_name["options_strategies"].trigger
+    assert strategies.anchor == "close" and strategies.offset > timedelta(minutes=70)
     watch = by_name["options_expiry_watch"].trigger
     assert watch.anchor == "close" and watch.offset == timedelta(minutes=-60)
     # 19.9: gate metrics read the snapshots the tick wrote

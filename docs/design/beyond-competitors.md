@@ -33,7 +33,7 @@ The owner's six gaps come first, in the owner's order: a real-money record, regu
 | 3 Easy building | The form Studio, templates, the assistant. Stages 0 and 1 of the [visual Studio](visual-studio.md) are being built | A switch between two sets of names, a fixed mix, a library by evidence, stored results for the built-in ideas |
 | 4 More brokers | Interactive Brokers and eToro trade. DEGIRO is file import | One shared test suite for all adapters. eToro sizes round down to whole shares although its adapter can send fractions |
 | 5 Live prices, intraday | A stream, an engine with crash recovery, one driver for test, paper and live | Both are off. No page shows a live price. No European feed. Gaps in a session and one-venue volume are probably handled wrongly |
-| 6 Live crypto and options | Crypto data, tests and paper. A live options path that closes and rolls | No exchange adapter, a live submit window that follows New York only, no strategy that opens options, crypto test costs that are too low |
+| 6 Live crypto and options | Crypto data, tests and paper. A live options path. An adapter for Kraken that reads and checks its key, and options strategies that run each day on paper | No practice stage for an exchange, so no real coin buy yet, a live submit window that follows New York only, crypto test costs that are too low |
 
 Beyond the gaps: statements loaded from the vendor are treated as first filed although nothing proves it, estimates are overwritten at each refresh, and ranking uses one factor at a time.
 

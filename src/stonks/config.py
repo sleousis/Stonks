@@ -575,7 +575,7 @@ class ProductionConfig(BaseModel):
     # history against a second source (REQ-LEAD-HIST-13). Off by default.
     sample_check: SampleCheckSettings = SampleCheckSettings()
     # ``[production.options]``: live options at a real broker (roadmap
-    # 17.8). Off by default.
+    # 17.8). Off in each portfolio until its trader sets a level.
     options: OptionsLiveSettings = OptionsLiveSettings()
     # ``[production.intraday_pnl]``: live marks and intraday P&L snapshots
     # of the engine's books (roadmap 21.3.3). Off by default.

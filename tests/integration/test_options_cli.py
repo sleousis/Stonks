@@ -3,15 +3,18 @@ with the synthetic source standing in for the vendor (hermetic)."""
 
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 
 import pandas as pd
 import pytest
 from typer.testing import CliRunner
 
+from stonks.accounts.users import UserRepository
 from stonks.cli import app
 from stonks.options.synthetic import SyntheticChainSpec, SyntheticOptionSource
 from stonks.store.lake import DuckDBLake
+from stonks.store.state import SqliteState
 
 DAYS = [date(2025, 1, 2) + timedelta(days=i) for i in range(40)]
 DAYS = [d for d in DAYS if d.weekday() < 5]
@@ -91,3 +94,43 @@ def test_ingest_chain_strategies_and_backtest(data_dir):
 def test_ingest_reports_failures(data_dir):
     result = run("ingest", "--underlyings", "NOPE.US", "--source", "synthetic")
     assert result.exit_code == 0 and "failed 1" in result.output and "NOPE.US" in result.output
+
+
+def test_a_strategy_runs_on_paper_from_the_shell(data_dir):
+    """REQ-LEAD-OPT-1: start, one day, the list and the stop."""
+    with SqliteState(data_dir / "state.sqlite") as state:
+        state.migrate()
+        UserRepository(state).create(
+            display_name="Tess", role="trader", actor="test", email="tess@example.com"
+        )
+    assert run("ingest", "--underlyings", "X.US", "--source", "synthetic").exit_code == 0
+    who = ("--user", "tess@example.com")
+
+    started = run("paper-start", "vertical_spread", *who, "--underlyings", "X.US", "--cash", "5000")
+    assert started.exit_code == 0, started.output
+    assert "not yet: it ran on paper for 0 of 20 trading days" in started.output
+
+    listed = run("runs", *who, "--json")
+    found = json.loads(listed.stdout)[0]
+    assert found["paper"] and found["underlyings"] == ["X.US"] and found["starting_cash"] == 5000
+
+    day = run("paper-day", "--as-of", DAYS[-1].isoformat())
+    assert day.exit_code == 0, day.output
+    after = json.loads(run("runs", *who, "--json").stdout)[0]
+    assert [d["status"] for d in after["days"]] == ["synthetic"]  # made-up quotes never count
+    assert next(s for s in after["evidence"] if s["id"] == "paper_days")["have"] == 0
+
+    stopped = run("paper-stop", found["id"], *who, "--reason", "seen enough")
+    assert stopped.exit_code == 0, stopped.output
+    assert json.loads(run("runs", *who, "--json").stdout)[0]["status"] == "stopped"
+
+
+def test_a_bad_start_from_the_shell_says_why(data_dir):
+    with SqliteState(data_dir / "state.sqlite") as state:
+        state.migrate()
+        UserRepository(state).create(
+            display_name="Tess", role="trader", actor="test", email="tess@example.com"
+        )
+    got = run("paper-start", "nope", "--user", "tess@example.com", "--underlyings", "X.US")
+    assert got.exit_code != 0
+    assert "unknown options strategy" in got.output

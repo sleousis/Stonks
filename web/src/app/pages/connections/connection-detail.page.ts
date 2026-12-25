@@ -26,6 +26,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { AccountList, type LinkChoice } from './account-list';
+import { ExchangePanel } from './exchange-panel';
 import {
   CONNECTION_STATUS_LABEL,
   SYNC_STATUS_LABEL,
@@ -55,6 +56,7 @@ const READS = msg(
     LoadingState,
     StatusPill,
     AccountList,
+    ExchangePanel,
     AgoPipe,
     DateTimePipe,
     TranslatePipe,

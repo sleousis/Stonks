@@ -37,7 +37,7 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
@@ -56,11 +56,19 @@ from stonks.connections.base import (
     Credentials,
     ExternalAccount,
     ExternalPosition,
+    KeyReading,
+    KeyRefused,
     PortalFlow,
     ProviderAuthError,
     ProviderContext,
     ProviderError,
     RateLimited,
+)
+from stonks.connections.key_checks import (
+    confirm_withdrawal_off,
+    last_check,
+    record_reading,
+    refuse_unsafe,
 )
 from stonks.connections.models import (
     BrokerAccountRow,
@@ -75,9 +83,13 @@ from stonks.connections.models import (
 from stonks.connections.ratelimit import limiter_for
 from stonks.connections.registry import enabled_provider, provider_classes
 from stonks.connections.settings import ConnectionsConfig
+from stonks.core.clock import FixedClock
 from stonks.logging import get_logger
 from stonks.security import SecretBox, SecretBoxError
 from stonks.store.state import SqliteState
+
+if TYPE_CHECKING:
+    from stonks.connections.exchange_state import ExchangeState
 
 _log = get_logger("stonks.connections")
 
@@ -278,12 +290,21 @@ class ConnectionService:
             raise ConnectionsError(f"{provider} connects through its hosted portal, not API keys")
         credentials = _key_credentials(cls, fields)
         connection_id = _new_id()
-        accounts = self._with_provider(cls, credentials, connection_id, lambda c: c.accounts())
+
+        def probe(conn: BrokerConnection) -> tuple[KeyReading | None, list[ExternalAccount]]:
+            reading = conn.read_key()
+            if reading is not None:  # a key that can move money out goes no further
+                refuse_unsafe(reading, cls.display_name, cls.keys_url)
+            return reading, conn.accounts()
+
+        reading, accounts = self._with_provider(cls, credentials, connection_id, probe)
         box = self._secret_box()
         now = self._clock()
         with self._state.transaction():
             self._insert_connection(scope, connection_id, provider, label, "active", None, now)
             self._store_credentials(box, connection_id, credentials, now)
+            if reading is not None:
+                record_reading(self._state, connection_id, reading, now)
             self._upsert_accounts(connection_id, accounts, now)
             self._audit.record(
                 scope.actor,
@@ -297,6 +318,57 @@ class ConnectionService:
         _log.info("connections.connected", connection_id=connection_id, provider=provider,
                   user_id=scope.user_id, accounts=len(accounts))  # fmt: skip
         return self.get(scope, connection_id)
+
+    # ---- key checks (REQ-LEAD-COIN-8, -9) ---------------------------------------------
+
+    def check_key(self, scope: Scope, connection_id: str) -> KeyReading | None:
+        """Ask the provider what the connection's key may do, and keep the
+        answer. ``None`` for a provider whose keys are not checked. No
+        answer is kept as such, and never clears a stop."""
+        record = owned_connection(self._state, scope, connection_id)
+        cls = enabled_provider(self.config, record.provider)
+        if cls.keys_url is None:
+            return None
+        credentials = self._open_credentials(self._secret_box(), connection_id)
+        reading: KeyReading | None
+        try:
+            reading = self._with_provider(cls, credentials, connection_id, lambda c: c.read_key())
+        except ConnectionsError as exc:
+            _log.warning("connections.key_check_failed", connection_id=connection_id,
+                         provider=record.provider, error=str(exc))  # fmt: skip
+            reading = KeyReading("unanswered")
+        if reading is not None:
+            record_reading(self._state, connection_id, reading, self._clock())
+        return reading
+
+    def check_exchange(self, scope: Scope, connection_id: str) -> None:
+        """Ask again now what the key may do, and read the EU register again
+        when the last reading is more than a day old."""
+        from stonks.connections.exchange_state import refresh_register
+
+        record = owned_connection(self._state, scope, connection_id)
+        if self.check_key(scope, connection_id) is None:
+            raise ConnectionsError("this connection has no key check")
+        transport = self._transports.get(record.provider)
+        refresh_register(
+            self._state, self.config, record.provider, self._clock(), transport=transport
+        )
+
+    def exchange_state(self, record: ConnectionRecord) -> ExchangeState | None:
+        """What the checks found for a crypto exchange connection, ``None``
+        for any other provider."""
+        from stonks.connections.exchange_state import exchange_state
+
+        return exchange_state(self._state, self.config, record.id, record.provider, self._clock())
+
+    def confirm_withdrawal_off(self, scope: Scope, connection_id: str, statement: str) -> None:
+        """The trader's written word that withdrawal is off, for an exchange
+        that documents no way to ask what a key may do."""
+        record = owned_connection(self._state, scope, connection_id)
+        check = last_check(self._state, record.id, answered=True)
+        if check is None or check.outcome != "undocumented":
+            raise ConnectionsError("this connection's key is checked at the exchange itself")
+        confirm_withdrawal_off(self._state, scope, record.id, statement, self._clock())
 
     # ---- connect: hosted portal (OAuth / aggregator) -----------------------------------
 
@@ -878,7 +950,13 @@ class ConnectionService:
             # the trader runs in the caller's thread, so it may use the state
             # DB (the IBKR contract cache and orderRef lookup, roadmap 19.3)
             context = self._context(
-                cls, record.id, extra={"state": self._state, "session": session}
+                cls,
+                record.id,
+                extra={
+                    "state": self._state,
+                    "session": session,
+                    "clock": FixedClock(self._clock()),
+                },
             )
             conn = cls.open(credentials, context)
             trader = conn.trader(portfolio.external_account_id)
@@ -1043,6 +1121,8 @@ class ConnectionService:
                 return fn(conn)
             finally:
                 conn.close()
+        except KeyRefused:
+            raise  # our own words: they name a permission, never the key
         except ProviderError as exc:
             raise _redacted(exc, credentials) from None
         except ConnectionsError as exc:

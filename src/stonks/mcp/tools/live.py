@@ -91,10 +91,11 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_options_live(portfolio_id: LivePortfolio) -> dict[str, Any]:
-        """Whether an option order may open in a live portfolio (off by
-        default), with every reason it may not: the admin's switch, the
-        live stage and the options approval level (none, covered, spreads,
-        naked). Setting the level needs a fresh second factor in the web app."""
+        """Whether an option order may open in a live portfolio (off until
+        its trader sets a level), with every reason it may not: the admin's
+        off switch, the live stage and the options approval level (none,
+        covered, spreads, naked). Setting the level needs a fresh second
+        factor in the web app."""
         return await t.get(f"/api/portfolios/{seg(portfolio_id)}/live/options")
 
     @server.tool(annotations=READ)

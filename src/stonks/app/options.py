@@ -5,8 +5,9 @@ Reads stored chains with our implied vol and Greeks (the
 strategies and structures, draws a structure's expiry payoff, and runs an
 options backtest with its validation as a background job.
 
-Research only: nothing here places an order or writes to the lake. The
-job writes nothing but its own row.
+Nothing here places an order or writes to the lake. A validated backtest
+leaves its result as evidence (``option_backtests``), which a strategy needs
+before it may trade real money (REQ-LEAD-OPT-2).
 """
 
 from __future__ import annotations
@@ -38,11 +39,10 @@ from stonks.options.risk import OptionRiskView, stress_grid
 from stonks.options.store import OptionStore, UnderlyingSummary
 from stonks.options.strategies import option_strategy_catalog
 from stonks.options.strategy import OptionStrategy
+from stonks.options.synthetic import SYNTHETIC_SOURCE
 
 OPTIONS_BACKTEST_JOB = "options_backtest"
 
-#: The source id of generated chains, which are never evidence.
-SYNTHETIC_SOURCE = "synthetic"
 #: The expiry a chain shows when none is asked for: nearest this many days.
 DEFAULT_CHAIN_DTE = 30
 MAX_UNDERLYINGS = 10
@@ -691,7 +691,36 @@ class OptionsService:
         )
 
     def _handle_backtest(self, params: dict[str, Any], ctx: JobContext) -> OptionsBacktestView:
-        return self.run_backtest(OptionsBacktestRequest.model_validate(params), progress=ctx)
+        request = OptionsBacktestRequest.model_validate(params)
+        view = self.run_backtest(request, progress=ctx)
+        self._keep_evidence(request, view, ctx.job_id)
+        return view
+
+    def _keep_evidence(
+        self, request: OptionsBacktestRequest, view: OptionsBacktestView, job_id: str
+    ) -> None:
+        """A validated backtest is one of the things a strategy needs before
+        real money (REQ-LEAD-OPT-2), so it outlives its job."""
+        from stonks.options.live.evidence import record_backtest
+
+        if view.verdict == "not_run":
+            return
+        with self._ctx.state() as state:
+            rows = state.sql("SELECT owner_id FROM jobs WHERE id = ?", [job_id])
+            record_backtest(
+                state,
+                strategy=request.strategy,
+                params=request.params or None,
+                underlyings=request.underlyings,
+                start=request.start,
+                end=request.end,
+                verdict=view.verdict,
+                sources=view.sources,
+                sharpe=view.sharpe,
+                final_return=view.final_return,
+                owner_id=rows[0]["owner_id"] if rows else None,
+                job_id=job_id,
+            )
 
 
 def _underlying_currency(lake: Any, underlying: str) -> str | None:

@@ -43,6 +43,7 @@ import { StatusPill } from '../../shared/ui/status-pill';
 import { LiveCapabilitiesCard } from './live-capabilities-card';
 import { LiveStopsCard } from './live-stops-card';
 import { LiveMarginPanel } from './live-margin-panel';
+import { LiveOptionStrategy } from './live-option-strategy';
 import { LiveOptionsCard } from './live-options-card';
 import { LivePreviewPanel } from './live-preview-panel';
 import { LiveStageCard } from './live-stage-card';
@@ -159,6 +160,7 @@ export function profileText(p: {
     LiveCapabilitiesCard,
     LiveStopsCard,
     LivePreviewPanel,
+    LiveOptionStrategy,
     LiveOptionsCard,
     TranslatePipe,
   ],

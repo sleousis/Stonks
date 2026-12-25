@@ -248,6 +248,11 @@ describe('LiveSettings', () => {
       await tick();
       fixture.detectChanges();
       (await nextRequest(http, '/api/portfolios/pf_live/live/options')).flush(OPTIONS_OFF);
+      (await nextRequest(http, '/api/options/runs')).flush(page([]));
+      (await nextRequest(http, '/api/portfolios/pf_live/live/options/documents')).flush({
+        needed: null,
+        documents: [],
+      });
       await tick();
       fixture.detectChanges();
     }

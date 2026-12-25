@@ -142,7 +142,7 @@ Validation reuses the lab: survival tests run on the equity curve; options add a
 | 2 Backtests | 17.3 | Multipliers in valuation, combo fills, expiry, assignment, position groups | Simulated only |
 | 3 Risk and paper | 17.4 | Greek and max-loss rules, option margin; paper subscriptions | Paper |
 | 4 Strategies | 17.5 | The examples above through the lab and go-live | Paper, then auto |
-| 5 Live | 17.8 | Built, off by default (section 11). Opens only with `[production.options] live`, a `live_small` stage and a per-portfolio approval level (none, covered, spreads, naked) that caps the structures. Every option order is a held ticket. | Approve by default |
+| 5 Live | 17.8 | Built, off in every portfolio until its trader sets a level (section 11). Opens only at a `live_small` stage with a per-portfolio approval level (none, covered, spreads, naked) that caps the structures, and while no admin has set `[production.options] live` to false. Every option order is a held ticket. | Approve by default |
 
 Owns, by stage: `core/options.py`, `ingest/sources/<vendor>_options.py`, lake migrations for `option_contracts`, `option_quotes` and analytics; `options/{pricing,surface,structures,selector}/*`; `backtest/{options_fills,expiry}.py` and multiplier support in `core/types.py` and `backtest/engine.py`; `production/rules/{greek_limits,max_loss,option_liquidity,expiry_rules,option_margin}.py`; `strategies/examples/options/*`.
 
@@ -226,13 +226,13 @@ flowchart LR
 
 ## 11. Live options at IBKR (17.8)
 
-Built and off by default. The owner turns it on only after live stock trading is stable and the IBKR options data add-on (OPRA) is bought. Setup and the daily steps are in `docs/operations.md` (Live options).
+Built, and off in every portfolio until its own trader turns it on. Do that only after live stock trading is stable and the IBKR options data add-on (OPRA) is bought. Setup and the daily steps are in `docs/operations.md` (Live options).
 
 ### The gate
 
 Every live option path asks one gate (`options/live/gate.py`). An option order may **open** only when:
 
-1. `[production.options] live = true`.
+1. `[production.options] live` is true, the default. An admin can set it to false, which only stops opens (REQ-LEAD-OPT-5).
 2. the portfolio's live stage is `live_small` or higher.
 3. its options approval level is above `none`.
 
@@ -294,3 +294,34 @@ The adapter's option code is `execution/brokers/ibkr/options.py` (mapping) and `
 ### Tests
 
 Hermetic, on `FakeIbGateway` with option contracts, chain parameters, option quotes with Greeks, `BAG` orders filled leg by leg and scripted assignments: `tests/unit/test_ibkr_options.py`, `tests/unit/test_options_live.py`, `tests/integration/test_options_live_flow.py`, `tests/integration/test_options_live_gate.py`. A live contract test for options waits for the data add-on.
+
+## 12. Strategies that run each day (REQ-LEAD-OPT-1 to -5)
+
+```mermaid
+flowchart LR
+  R[Paper run] --> D[One day after the chains are stored]
+  D --> S[Submit yesterday's tickets] --> F[Fill on today's quotes]
+  F --> P[Expiries, closes, the strategy's orders] --> T[Tickets]
+  T --> E{Backtest, 20 days, one expiry}
+  E -- all done --> L[The trader starts it with real money]
+  L --> W[Each order waits as a ticket]
+```
+
+One day is one pass of `options/live/strategies.py`. It uses the live path for everything that decides whether an order may exist: `run.py` prices it, asks the gate, runs the risk rules and writes the tickets, and `production/submit.py` sends them. Only the broker differs.
+
+| Module | What it does |
+|---|---|
+| `strategy_runs.py` | The runs, their days and their orders. A fingerprint names a strategy with its settings and underlyings |
+| `book.py` | Rebuilds the strategy's book from the ledger |
+| `decide.py` | Asks the strategy with the backtest's own code, on chains and prices known by that day (P12) |
+| `paper.py` | The paper broker: fills a combo whole, at its limit, when the next stored quotes reach it |
+| `known_loss.py` | The worst loss before entry, in euro, and what covers it |
+| `documents.py` | What is known about key information documents |
+| `evidence.py` | The three things a strategy must have shown |
+| `submit_checks.py` | The last look before an order is sent |
+
+- **Why the evidence is per fingerprint.** Another delta or another stock is another strategy. Changing a setting starts the count again.
+- **Why chains must be real.** Generated chains come from our own pricer, so a strategy that sells what the pricer likes always looks good on them.
+- **What it does not do.** It never opens index options settled in cash, never sells a naked option and never buys shares in a real account.
+- **State.** Migration 144: `option_strategy_runs`, `option_strategy_days`, `option_strategy_combos`, `option_backtests`, `option_documents`. Days, orders, backtests and documents are append-only.
+- **Tests.** `tests/integration/test_options_strategies_paper.py`, `tests/integration/test_options_strategies_real.py`, `tests/integration/app/multiuser/test_option_strategies_api.py`.

@@ -35,6 +35,12 @@ from stonks.app.live import (
     StopChoiceBody,
 )
 from stonks.app.live_record import LiveRecordView
+from stonks.app.option_strategies import (
+    OptionDocumentsView,
+    OptionRunView,
+    RecordOptionDocument,
+    StartRealRun,
+)
 from stonks.app.options_live import OptionsApprovalUpdate, OptionsLiveService, OptionsLiveView
 from stonks.auth import Permission
 
@@ -379,3 +385,54 @@ def set_options_approval(
     with a reason. Needs a fresh second factor. It never turns options on
     by itself: the switch and the stage still apply."""
     return OptionsLiveService(services.context).set_level(principal, portfolio_id, body)
+
+
+@router.post(
+    "/{portfolio_id}/live/options/strategy",
+    response_model=OptionRunView,
+    status_code=201,
+    operation_id="startOptionRealRun",
+    dependencies=needs(Permission.LIVE_MANAGE),
+)
+def start_option_real_run(
+    portfolio_id: PortfolioId, body: StartRealRun, services: ServicesDep, principal: PrincipalDep
+) -> OptionRunView:
+    """Run the strategy of a paper run with real money in your own broker
+    portfolio. Needs a fresh second factor, an options level, and the
+    evidence: a passed backtest on real quotes, 20 trading days on paper and
+    one full expiry (409 names what is missing). Every order still waits
+    for your approval as a ticket."""
+    return services.option_strategies.start_real(principal, portfolio_id, body)
+
+
+@router.get(
+    "/{portfolio_id}/live/options/documents",
+    response_model=OptionDocumentsView,
+    operation_id="getOptionDocuments",
+    dependencies=needs(Permission.READ),
+)
+def get_option_documents(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+) -> OptionDocumentsView:
+    """What is known about the key information documents for buying options
+    in this portfolio, and whether its account needs them."""
+    return services.option_strategies.documents(principal, portfolio_id)
+
+
+@router.post(
+    "/{portfolio_id}/live/options/documents",
+    response_model=OptionDocumentsView,
+    operation_id="recordOptionDocument",
+    dependencies=needs(Permission.LIVE_MANAGE),
+)
+def record_option_document(
+    portfolio_id: PortfolioId,
+    body: RecordOptionDocument,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> OptionDocumentsView:
+    """Record that the options on one underlying have a key information
+    document at your broker, or that they have none. The newest answer
+    counts, and a later refusal by the broker replaces it. Needs a fresh
+    second factor."""
+    return services.option_strategies.record_document(principal, portfolio_id, body)

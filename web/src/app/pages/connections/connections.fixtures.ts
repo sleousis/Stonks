@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import type {
   ConnectedAccountView,
   ConnectionView,
+  ExchangeStateView,
   ProviderView,
   StatementPresetView,
 } from '../../api/models';
@@ -43,6 +44,46 @@ export const ETORO: ProviderView = {
   has_paper: true,
   needs_gateway: false,
 };
+
+export const KRAKEN: ProviderView = {
+  name: 'kraken',
+  display_name: 'Kraken',
+  auth_flow: 'api_key',
+  capabilities: ['read_activity', 'read_balances', 'read_positions', 'trade'],
+  credential_fields: ['api_key', 'private_key'],
+  can_trade: true,
+  enabled: true,
+  has_paper: false,
+  needs_gateway: false,
+  exchange: {
+    legal_entity: 'Payward Europe Solutions Limited',
+    home_state: 'IE',
+    authority: 'Central Bank of Ireland (CBI)',
+    checked_on: '2026-12-25',
+    keys_url: 'https://www.kraken.com/u/security/api',
+    confirm_withdrawal: false,
+  },
+};
+
+/** The checks of a Kraken connection, all fine. */
+export function exchangeState(over: Partial<ExchangeStateView> = {}): ExchangeStateView {
+  return {
+    legal_entity: 'Payward Europe Solutions Limited',
+    home_state: 'IE',
+    keys_url: 'https://www.kraken.com/u/security/api',
+    key_outcome: 'ok',
+    key_checked_at: '2026-12-25T09:00:00Z',
+    remove: [],
+    needs_confirmation: false,
+    confirmed_at: null,
+    register_outcome: 'listed',
+    register_checked_at: '2026-12-25T09:00:00Z',
+    register_date: '2026-12-22',
+    stopped: 'none',
+    reasons: [],
+    ...over,
+  };
+}
 
 export function connection(over: Partial<ConnectionView> = {}): ConnectionView {
   return {

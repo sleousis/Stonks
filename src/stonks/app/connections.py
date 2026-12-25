@@ -12,8 +12,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
-from datetime import datetime
-from typing import Any
+from dataclasses import asdict
+from datetime import date, datetime
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
@@ -25,10 +26,12 @@ from stonks.app.upstream import call_upstream
 from stonks.connections.base import (
     ConnectionInUse,
     ConnectionsError,
+    KeyOutcome,
     ProviderAuthError,
     ProviderError,
     ProviderNotConfigured,
 )
+from stonks.connections.exchange_state import ExchangeState
 from stonks.connections.models import (
     BrokerAccountRow,
     ConnectionRecord,
@@ -93,6 +96,39 @@ class LinkAccountRequest(BaseModel):
 # ---- views ---------------------------------------------------------------------------
 
 
+class ExchangeEntityView(BaseModel):
+    """The company behind a crypto exchange, as checked against the EU
+    register of crypto firms (REQ-LEAD-COIN-7)."""
+
+    legal_entity: str
+    #: The country whose authority licensed it (ISO code), and the authority.
+    home_state: str
+    authority: str
+    #: The day this entry was compared with the register.
+    checked_on: date
+    #: The exchange's own page where keys are made and changed.
+    keys_url: str
+    #: The exchange documents no way to ask what a key may do, so the
+    #: trader confirms in writing that withdrawal is off.
+    confirm_withdrawal: bool
+
+    @classmethod
+    def of(cls, provider: str) -> ExchangeEntityView | None:
+        from stonks.execution.brokers.crypto.profiles.registry import exchange_profiles
+
+        profile = exchange_profiles().get(provider)
+        if profile is None:
+            return None
+        return cls(
+            legal_entity=profile.entity.legal_name,
+            home_state=profile.entity.home_state,
+            authority=profile.entity.authority,
+            checked_on=profile.entity.checked_on,
+            keys_url=profile.keys_url,
+            confirm_withdrawal=not profile.reports_permissions,
+        )
+
+
 class ProviderView(BaseModel):
     name: str
     display_name: str
@@ -110,6 +146,8 @@ class ProviderView(BaseModel):
     needs_gateway: bool
     #: For a gateway provider, the gateways an admin set up, to pick from.
     gateways: list[str] = Field(default_factory=list)
+    #: For a crypto exchange, the company behind it. Null for a broker.
+    exchange: ExchangeEntityView | None = None
 
 
 def visible_providers(
@@ -130,6 +168,39 @@ def visible_providers(
     return shown
 
 
+class ConfirmWithdrawalOffRequest(BaseModel):
+    """The trader's written word that withdrawal is off for the key."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Exactly ``WITHDRAWAL IS OFF``.
+    statement: str = Field(min_length=1, max_length=64)
+
+
+class ExchangeStateView(BaseModel):
+    """What the checks of a crypto exchange connection last found
+    (REQ-LEAD-COIN-7 to -9)."""
+
+    legal_entity: str
+    home_state: str
+    keys_url: str
+    #: ``ok``, ``withdraw`` (it can move money out), ``unanswered`` or
+    #: ``undocumented`` (the exchange cannot be asked).
+    key_outcome: KeyOutcome | None
+    key_checked_at: UtcDatetime | None
+    #: Permissions to take off the key, in the exchange's own words.
+    remove: list[str]
+    needs_confirmation: bool
+    confirmed_at: UtcDatetime | None
+    #: ``listed``, ``left`` or ``unread``. Null before the first reading.
+    register_outcome: Literal["listed", "left", "unread"] | None
+    register_checked_at: UtcDatetime | None
+    register_date: date | None
+    #: ``buys``: no new buys, sells still go out. ``all``: no new order.
+    stopped: Literal["none", "buys", "all"]
+    reasons: list[str]
+
+
 class ConnectionView(BaseModel):
     id: str
     provider: str
@@ -144,11 +215,19 @@ class ConnectionView(BaseModel):
     updated_at: UtcDatetime
     #: Broker accounts this connection has seen.
     accounts_count: int = 0
+    #: For a crypto exchange, what its key and register checks found.
+    exchange: ExchangeStateView | None = None
 
     @classmethod
-    def of(cls, r: ConnectionRecord, accounts_count: int = 0) -> ConnectionView:
+    def of(
+        cls,
+        r: ConnectionRecord,
+        accounts_count: int = 0,
+        exchange: ExchangeState | None = None,
+    ) -> ConnectionView:
         return cls(
             accounts_count=accounts_count,
+            exchange=ExchangeStateView(**asdict(exchange)) if exchange is not None else None,
             id=r.id,
             provider=r.provider,
             label=r.label,
@@ -305,6 +384,7 @@ class ConnectionsAppService:
                     enabled=p.enabled,
                     has_paper=p.has_paper,
                     needs_gateway=p.needs_gateway,
+                    exchange=ExchangeEntityView.of(p.name),
                 )
                 for p in svc.providers(scope)
             ]
@@ -315,7 +395,7 @@ class ConnectionsAppService:
         with self._service() as svc:
             records = svc.list(scope)
             counts = svc.account_counts([r.id for r in records])
-            return [ConnectionView.of(r, counts[r.id]) for r in records]
+            return [ConnectionView.of(r, counts[r.id], svc.exchange_state(r)) for r in records]
 
     def get(self, scope: Scope, connection_id: str) -> ConnectionView:
         with self._service() as svc:
@@ -428,6 +508,25 @@ class ConnectionsAppService:
             accounts_seen=r.accounts_seen,
         )
 
+    def check_key(self, scope: Scope, connection_id: str) -> ConnectionView:
+        """Ask the exchange again what the key may do (REQ-LEAD-COIN-9)."""
+        provider = self.get(scope, connection_id).provider  # 404 before any call
+
+        def run() -> ConnectionView:
+            with self._service() as svc:
+                svc.check_exchange(scope, connection_id)
+                return _view(svc, svc.get(scope, connection_id))
+
+        return self._upstream(provider, run)
+
+    def confirm_withdrawal_off(
+        self, scope: Scope, connection_id: str, request: ConfirmWithdrawalOffRequest
+    ) -> ConnectionView:
+        """The trader's written word for an exchange that cannot be asked."""
+        with self._service() as svc:
+            svc.confirm_withdrawal_off(scope, connection_id, request.statement)
+            return _view(svc, svc.get(scope, connection_id))
+
     def disconnect(self, scope: Scope, connection_id: str) -> DisconnectView:
         with self._service() as svc:
             r = svc.disconnect(scope, connection_id)
@@ -440,4 +539,5 @@ class ConnectionsAppService:
 
 
 def _view(svc: Any, record: ConnectionRecord) -> ConnectionView:
-    return ConnectionView.of(record, svc.account_counts([record.id])[record.id])
+    counts = svc.account_counts([record.id])
+    return ConnectionView.of(record, counts[record.id], svc.exchange_state(record))

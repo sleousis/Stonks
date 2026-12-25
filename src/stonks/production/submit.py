@@ -37,6 +37,10 @@ For each portfolio with tickets due:
    a TWAP or VWAP ticket becomes a parent whose child slices the
    ``algo_slices`` job sends (``production.algo_slices``), and an
    Adaptive ticket goes out as a plain order.
+   An option order that opens a position gets a last look
+   (``options/live/submit_checks.py``): its strategy still runs and still
+   has its evidence, and an EU or UK retail buy has its key information
+   document. One that fails it is never sent (REQ-LEAD-OPT-2, -4).
 7. Live option combos (roadmap 17.8): the tickets of a multi-leg combo
    are sent together as one order (the broker's ``place_combo``), and
    only when every leg's ticket is sendable. Option tickets skip the gap
@@ -340,6 +344,8 @@ def _submit_with(
         " FROM portfolios p LEFT JOIN users u ON u.id = p.owner_id WHERE p.id = ?",
         [portfolio_id],
     )
+    from stonks.options.live.submit_checks import option_refusals
+
     owner = rows[0] if rows else None
     stops = _stops_now(state, portfolio_id, owner, clock)
     sendable = [t for t in tickets if not stops.holds(t)]
@@ -347,7 +353,12 @@ def _submit_with(
     if held:
         log.warning("submit.held_by_halt", held=held)
 
-    sendable, combos, combo_held = split_combos(sendable)
+    refused = option_refusals(state, portfolio_id, sendable)
+    for ticket in [t for t in sendable if t.id in refused]:
+        log.warning("submit.option_refused", ticket_id=ticket.id, reason=refused[ticket.id])
+        set_ticket_status(state, ticket.id, "failed", now=clock.now(), reason=refused[ticket.id])
+    held += len(refused)
+    sendable, combos, combo_held = split_combos([t for t in sendable if t.id not in refused])
     held += combo_held
     stock_like = [t for t in sendable if not is_option_id(t.ticker)]
     limit = gap_limit(_price_band(run.risk, owner))

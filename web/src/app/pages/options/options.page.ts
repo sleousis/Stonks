@@ -19,6 +19,7 @@ import { HelpTip } from '../../shared/ui/help-tip';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { OptionRuns } from './option-runs';
 import { OptionsBacktest } from './options-backtest';
 import {
   type ChainCell,
@@ -88,6 +89,7 @@ const DEFAULTS: Record<string, number> = {
     StressTable,
     CoveredCallsCard,
     GuideLink,
+    OptionRuns,
     OptionsBacktest,
   ],
   templateUrl: './options.page.html',
@@ -220,7 +222,7 @@ export class OptionsPage {
   protected readonly standfirst = computed(() => {
     if (!this.chain.hasValue()) {
       return t(
-        'Look at option prices and test option strategies on past prices. Nothing here trades.',
+        'Look at option prices, test option strategies on past prices and run them on paper.',
       );
     }
     const c = this.chain.value();
@@ -235,7 +237,7 @@ export class OptionsPage {
     const strikes = c.rows.length === 1 ? t('1 strike') : t('{n} strikes', { n: c.rows.length });
     const expiry =
       days === 1 ? t('expiry in 1 day') : t('expiry in {days} days', { days: days ?? '' });
-    return `${head}. ${strikes}, ${expiry}. ${t('Nothing here trades.')}`;
+    return `${head}. ${strikes}, ${expiry}.`;
   });
 
   protected readonly payoffForm = signal<PayoffForm>({ structure: '', values: {} });

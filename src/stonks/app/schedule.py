@@ -69,7 +69,9 @@ RUN_LIVE_PHRASE = "RUN LIVE JOB"
 #: Jobs whose run can send, change or cancel orders of a book that trades
 #: real money: the trading run, ticket submission, protective stops, algo
 #: slices and live options.
-LIVE_ORDER_ACTIONS = frozenset({"tick", "live_submit", "live_stops", "algo_slices", "options_live"})
+LIVE_ORDER_ACTIONS = frozenset(
+    {"tick", "live_submit", "live_stops", "algo_slices", "options_live", "options_strategies"}
+)
 
 
 class LivePortfolioRef(BaseModel):
@@ -98,8 +100,8 @@ class RunNowView(BaseModel):
 
 #: Why a job has nothing to do on this install: the intraday engine is off,
 #: live options are off, no IB Gateway is set up, no portfolio trades at a
-#: broker, no broker connection exists, no strategy learns from data, or
-#: off-machine backup is not set up. The job still fires and skips. The console groups it apart and offers no
+#: broker, no broker connection exists, no strategy learns from data, no
+#: options strategy runs, or off-machine backup is not set up. The job still fires and skips. The console groups it apart and offers no
 #: Run now.
 JobOffReason = Literal[
     "engine_off",
@@ -108,13 +110,22 @@ JobOffReason = Literal[
     "no_live_portfolio",
     "no_connections",
     "no_learning_strategies",
+    "no_option_strategies",
     "offsite_off",
 ]
 
 #: Jobs that trade: a restart never falls inside one or just before one
 #: (docs/design/auto-deploy.md section 12.5).
 TRADING_ACTIONS = frozenset(
-    {"tick", "live_submit", "live_stops", "algo_slices", "options_live", "engine_start"}
+    {
+        "tick",
+        "live_submit",
+        "live_stops",
+        "algo_slices",
+        "options_live",
+        "options_strategies",
+        "engine_start",
+    }
 )
 
 #: Jobs that need ``[backup.offsite]`` on. The restore drill is not one:
@@ -132,6 +143,7 @@ _LIVE_ACTIONS = frozenset(
         "live_margin",
         "algo_slices",
         "halt_cancels",
+        "options_live",
     }
 )
 
@@ -714,6 +726,10 @@ class ScheduleService:
                     )
                 if "model_retrain" in actions:
                     facts["learning"] = self._has_learning_strategy(state)
+                if "options_strategies" in actions:
+                    from stonks.options.live.strategy_runs import list_runs
+
+                    facts["option_strategies"] = bool(list_runs(state, running_only=True))
         except Exception as exc:
             _log.warning("schedule.install_facts_failed", error_type=type(exc).__name__)
         return facts
@@ -738,8 +754,8 @@ class ScheduleService:
         settings = self._ctx.settings
         if action in ("engine_start", "engine_stop") and not settings.engine.enabled:
             return "engine_off"
-        if action == "options_live" and not settings.production.options.live:
-            return "options_off"
+        if action == "options_live" and not facts.get("live_portfolio", True):
+            return "no_live_portfolio" if settings.production.options.live else "options_off"
         if (
             action in ("broker_health", "ibkr_reauth_reminder", "ingest_borrow")
             and not settings.brokers.ibkr.gateways
@@ -751,6 +767,8 @@ class ScheduleService:
             return "no_connections"
         if action == "model_retrain" and not facts.get("learning", True):
             return "no_learning_strategies"
+        if action == "options_strategies" and not facts.get("option_strategies", True):
+            return "no_option_strategies"
         if action in _OFFSITE_ACTIONS and not settings.backup.offsite.enabled:
             return "offsite_off"
         return None

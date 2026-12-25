@@ -109,7 +109,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `notify`, `telegram`, `price_alerts` | Operator alerts and per-user notifications (Web Push, email, webhook, Telegram), the Telegram bot, price alerts. |
 | `assistant` | The in-app AI assistant on a local model: the agentic chat (turns on the server, event log, queue, skills, attachments, widgets, suggested orders; [design](design/assistant-chat.md)), its safety gate and the AI research loop. |
 | `fx`, `tax` | FX conversion over the lake's rates, and yearly tax exports. See [tax](tax.md). |
-| `options` | Options research: pricing, chains, structures, strategies and risk. Off by default, never in the tick. See [options](design/options.md). |
+| `options` | Options: pricing, chains, structures, strategies and risk, live orders at IBKR and the strategies that run each day on paper or with real money. Never in the tick. See [options](design/options.md). |
 | `scheduling`, `ops` | Built-in scheduler, metrics, dead-man checks; backup and restore. |
 | `reporting` | Static HTML reports, tear sheets, factor tear sheets and factor attribution. |
 | `app`, `api`, `mcp`, `web/` | Service layer, FastAPI server, MCP server, Angular console. |
@@ -134,8 +134,8 @@ Every registry finds its plugins through `core/discovery.py`. It imports the pub
 | `PortfolioConstructor` | `portfolio/base.py` (registry) | single_winner, equal_weight_top_n, inverse_vol, vol_target, atr_parity, hrp, erc, mean_variance_costs |
 | `RiskRule` | `production/rules/` (registry) | caps, position risk, portfolio vol, style exposure, drawdown scaling, liquidity, sector cap, max holding, circuit breaker, short rules, account rules, live safeguards, protective stops, option limits, intraday rules |
 | `PostTickHook`, `TradeGate` | `production/hooks/` (registry) | position attribution, notification enqueue, quit rule, TCA, risk monitor, halts gate, runaway guard |
-| `Broker` | `core/protocols.py`, `execution/brokers/` | simulated, alpaca, ibkr |
-| `BrokerConnection` | `connections/base.py` | alpaca, snaptrade, ibkr, fake |
+| `Broker` | `core/protocols.py`, `execution/brokers/` | simulated, alpaca, ibkr, etoro, crypto (one profile module per exchange, Kraken first) |
+| `BrokerConnection` | `connections/base.py` | alpaca, snaptrade, ibkr, etoro, kraken, fake |
 | `StreamingSource` | `streaming/base.py`, `streaming/sources/` (registry) | eodhd_ws, ibkr, replay, lake_bars |
 | `ScreenMetric` | `screener/metrics/` (registry) | price, returns, volatility, valuation, quality |
 | Event alert kind | `calendars/alert_kinds/` (registry) | earnings, ex-dividend, economic release |
@@ -283,5 +283,5 @@ Switch: set `[lake.bars] backend = "parquet"`, stop `stonks serve`, run `uv run 
 - [Platform requirements](requirements/README.md): every numbered requirement per area, with priority, status and evidence, and the [open questions](requirements/open-questions.md)
 - [Operations](operations.md), [deploy](deploy.md), [capacity](capacity.md), [runbooks](runbooks/)
 - [Principles](principles.md), [strategies](strategies/README.md), [web console](ui.md), [universes and on-demand data](universes.md), [calendars and news](calendars.md), [factors](factors.md), [model lifecycle](model-lifecycle.md), [ML toolkit](ml-toolkit.md), [tax](tax.md), [security](security.md), [sign-up and accounts](signup.md), [people portal](people.md)
-- Designs: [accounts and modes](design/accounts-and-modes.md), [live trading](design/live-trading.md), [intraday](design/intraday.md), [short selling](design/shorting.md), [options](design/options.md), [whole shares and fees](design/whole-shares-and-fees.md), [DEGIRO](design/degiro.md), [visual strategy building](design/visual-studio.md) (planned), [better than the competitors](design/beyond-competitors.md) (planned), [a study of Vibe-Trading](design/vibe-trading-study.md)
+- Designs: [accounts and modes](design/accounts-and-modes.md), [live trading](design/live-trading.md), [intraday](design/intraday.md), [short selling](design/shorting.md), [options](design/options.md), [whole shares and fees](design/whole-shares-and-fees.md), [DEGIRO](design/degiro.md), [crypto exchanges](design/crypto-exchanges.md), [visual strategy building](design/visual-studio.md) (planned), [better than the competitors](design/beyond-competitors.md) (planned), [a study of Vibe-Trading](design/vibe-trading-study.md)
 - Block notes (history and details): [ingestion](blocks/01_ingestion.md), [storage](blocks/02_storage.md), [lab](blocks/03_strategy_lab.md), [registry](blocks/04_strategy_store.md), [tick](blocks/05_production_tick.md)

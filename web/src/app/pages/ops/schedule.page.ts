@@ -98,6 +98,7 @@ export const OFF_REASONS: Readonly<Record<string, string>> = {
   no_live_portfolio: msg('No portfolio trades at a broker.'),
   no_connections: msg('No broker is connected.'),
   no_learning_strategies: msg('No strategy learns from data.'),
+  no_option_strategies: msg('No options strategy runs.'),
   offsite_off: msg('Backup off the machine is not set up.'),
 };
 

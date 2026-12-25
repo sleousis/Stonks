@@ -343,6 +343,7 @@ def test_jobs_for_features_that_are_off_say_why(settings, seeded, fake_source, t
     for name, action in [
         ("engine_start", "engine_start"),
         ("options_live", "options_live"),
+        ("options_strategies", "options_strategies"),
         ("broker_health", "broker_health"),
     ]:
         config.jobs.append(
@@ -354,7 +355,8 @@ def test_jobs_for_features_that_are_off_say_why(settings, seeded, fake_source, t
     assert jobs == {
         "health": None,
         "engine_start": "engine_off",
-        "options_live": "options_off",
+        "options_live": "no_live_portfolio",
+        "options_strategies": "no_option_strategies",
         "broker_health": "no_gateway",
     }
 

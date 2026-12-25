@@ -44,6 +44,8 @@ import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { worstLossText } from '../options/option-runs-view';
+import { optionsStrategyName } from '../options/options-view';
 import { RejectSheet } from './reject-sheet';
 import { SharedTickets } from './shared-tickets';
 import { SuggestedOrders } from './suggested-orders';
@@ -245,6 +247,11 @@ type Group = TicketRun;
                                 <span>{{
                                   'Suggested by {source}' | t: { source: strategyName(t) }
                                 }}</span>
+                              } @else if (t.option_strategy) {
+                                <span>{{
+                                  'Suggested by {source}'
+                                    | t: { source: optionsStrategyName(t.option_strategy) }
+                                }}</span>
                               }
                               <span
                                 >{{ 'Decided at' | t }}
@@ -263,6 +270,12 @@ type Group = TicketRun;
                                 >
                               }
                             </p>
+                            @if (worstLoss(t); as text) {
+                              <p class="worst" data-testid="worst-loss">
+                                {{ 'The whole position can lose up to' | t }}
+                                <span class="num-text">{{ text }}</span>
+                              </p>
+                            }
                             @if (hold(t); as why) {
                               @if (t.hold === 'runaway') {
                                 <p class="hold alarm callout" data-tone="warn">{{ why }}</p>
@@ -586,6 +599,12 @@ type Group = TicketRun;
     .cell-label {
       display: none;
     }
+    /* What the whole option order can lose, known before entry. */
+    .worst {
+      margin: 0;
+      font-size: var(--text-sm);
+      font-weight: var(--weight-medium);
+    }
     .hold {
       max-width: 68ch;
       color: var(--ink-2);
@@ -897,6 +916,13 @@ export class TicketsPage {
   protected readonly qty = formatQuantity;
   protected readonly date = formatDate;
   protected readonly sendBy = marketDateTime;
+
+  protected readonly optionsStrategyName = optionsStrategyName;
+  /** The most an options strategy's order can lose, in euro (REQ-LEAD-OPT-3). */
+  protected worstLoss(t: TicketView): string | null {
+    const w = t.worst_loss;
+    return w ? worstLossText({ max_loss_eur: w.eur, covered_by: w.covered_by }) : null;
+  }
 
   /** The broker's commission estimate from its what-if preview, when it gave one. */
   protected commission(t: TicketView): number | null {

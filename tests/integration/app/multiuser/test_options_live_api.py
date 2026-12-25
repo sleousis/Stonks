@@ -1,6 +1,6 @@
 """A portfolio's live options state and approval level over the API (roadmap
-17.8): off by default, the level needs a fresh second factor and a
-reason, and it is audited."""
+17.8): off until its own trader sets a level, which needs a fresh second
+factor and a reason and is audited (REQ-LEAD-OPT-5)."""
 
 from __future__ import annotations
 
@@ -22,12 +22,13 @@ def test_options_live_is_off_with_every_reason(client, settings, people):
     assert got.status_code == 200, got.text
     view = got.json()
     assert (view["enabled"], view["allowed"], view["level"], view["stage"]) == (
-        False,
+        True,
         False,
         "none",
         "sim_paper",
     )
-    assert len(view["reasons"]) == 3
+    assert len(view["reasons"]) == 2  # the stage and the level, both the trader's own
+    assert not any("admin" in r for r in view["reasons"])
     assert [lv["level"] for lv in view["levels"]] == ["none", "covered", "spreads", "naked"]
 
 
@@ -43,7 +44,7 @@ def test_the_level_needs_a_step_up_and_is_audited(app, client, settings, people)
     assert ok.status_code == 200, ok.text
     view = ok.json()
     assert view["level"] == "covered" and view["reason"] == "IBKR granted level 2"
-    assert view["allowed"] is False  # the switch and the stage still say no
+    assert view["allowed"] is False  # the stage still says no
     assert (
         client.put(url, json={"level": "level9", "reason": "x"}, headers=alice).status_code == 422
     )

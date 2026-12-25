@@ -81,6 +81,12 @@ class ConnectionInUse(ConnectionsError):
     the steps to take first."""
 
 
+class KeyRefused(ConnectionsError):
+    """The key can do more than Stonks accepts, or what it can do could not
+    be read (REQ-LEAD-COIN-8). The message names what to change and where.
+    Nothing is stored for a refused key."""
+
+
 class ProviderError(ConnectionsError):
     """A provider call failed. ``retryable`` failures move the next sync
     (network, 5xx); non-retryable ones need attention."""
@@ -245,6 +251,23 @@ class Activity:
             raise ValueError("activities need the provider's id (for idempotent upserts)")
 
 
+#: What asking for a key's permissions gave: ``ok`` (it cannot move money
+#: out), ``withdraw`` (it can), ``unanswered`` (no answer), ``undocumented``
+#: (the provider documents no way to ask).
+KeyOutcome = Literal["ok", "withdraw", "unanswered", "undocumented"]
+
+
+@dataclass(frozen=True)
+class KeyReading:
+    """What a key may do at the provider, as the provider reports it."""
+
+    outcome: KeyOutcome
+    #: Every permission the key holds, in the provider's own short names.
+    permissions: tuple[str, ...] = ()
+    #: The permissions to remove, as the provider's page calls them.
+    remove: tuple[str, ...] = ()
+
+
 @dataclass
 class ProviderContext:
     """What an adapter gets besides credentials: app-level config, the
@@ -274,6 +297,9 @@ class BrokerConnection(ABC):
     has_paper: ClassVar[bool] = False
     #: Trading needs a gateway on the server (IBKR's IB Gateway).
     needs_gateway: ClassVar[bool] = False
+    #: The provider's page where keys are made and changed, when its keys
+    #: are checked for the right to withdraw (crypto exchanges).
+    keys_url: ClassVar[str | None] = None
 
     @classmethod
     @abstractmethod
@@ -300,6 +326,12 @@ class BrokerConnection(ABC):
     def require(cls, capability: Capability) -> None:
         if capability not in cls.capabilities:
             raise CapabilityMissing(f"{cls.provider} does not offer {capability.value}")
+
+    def read_key(self) -> KeyReading | None:
+        """What this connection's key may do. ``None``: the provider's keys
+        are not checked (a broker whose API cannot move money out). Never
+        raises for a missing answer: that is the ``unanswered`` outcome."""
+        return None
 
     @abstractmethod
     def accounts(self) -> list[ExternalAccount]: ...

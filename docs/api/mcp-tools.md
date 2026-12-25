@@ -158,6 +158,7 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`list_model_candidates`](#list_model_candidates) | read | no |
 | [`list_model_versions`](#list_model_versions) | read | no |
 | [`list_notifications`](#list_notifications) | read | no |
+| [`list_option_runs`](#list_option_runs) | read | no |
 | [`list_option_strategies`](#list_option_strategies) | read | no |
 | [`list_option_structures`](#list_option_structures) | read | no |
 | [`list_option_underlyings`](#list_option_underlyings) | read | no |
@@ -1125,10 +1126,11 @@ Adds: `preview`, `truncated`.
 
 ### `get_options_live`
 
-Whether an option order may open in a live portfolio (off by
-default), with every reason it may not: the admin's switch, the
-live stage and the options approval level (none, covered, spreads,
-naked). Setting the level needs a fresh second factor in the web app.
+Whether an option order may open in a live portfolio (off until
+its trader sets a level), with every reason it may not: the admin's
+off switch, the live stage and the options approval level (none,
+covered, spreads, naked). Setting the level needs a fresh second
+factor in the web app.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -2045,6 +2047,21 @@ Adds: `preview`, `outside_text`, `truncated`.
 | `unread_only` | boolean | no | `false` |  |
 | `limit` | integer | no | `50` |  |
 | `before_id` | integer \| null | no | `null` | page: only items with a lower id |
+
+### `list_option_runs`
+
+Your options strategies that run each day, on paper or with real
+money: the last days, their orders with the worst loss of each, and
+what is still missing before real money. Read only: starting and
+stopping one is done in the web app.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+Adds: `preview`, `book`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `portfolio_id` | string \| null | no | `null` | only this portfolio's runs; all of yours otherwise |
 
 ### `list_option_strategies`
 
