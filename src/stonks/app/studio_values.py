@@ -724,7 +724,7 @@ def _decided(bars: NameBars | None, filled: datetime) -> datetime | None:
     before = int(np.searchsorted(bars.timestamps, np.datetime64(filled, "us"), side="left"))
     if before == 0:
         return None
-    return pd.Timestamp(bars.timestamps[before - 1]).to_pydatetime()
+    return bars.timestamps[before - 1].astype("datetime64[us]").item()
 
 
 def _reads_figures(document: Mapping[str, Any]) -> bool:
