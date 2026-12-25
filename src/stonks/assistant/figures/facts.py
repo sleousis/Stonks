@@ -128,6 +128,8 @@ class Fact:
     timed: bool = False
     #: Read from words: a title, a note, a warning.
     worded: bool = False
+    #: What those words call it: a gain (1), a loss (-1) or neither.
+    moved: int = 0
     #: Read from a file the person attached.
     from_file: bool = False
 
@@ -147,11 +149,22 @@ class Issue:
     link: str
 
 
+@dataclass(frozen=True)
+class Words:
+    """A text in the data with numbers in it."""
+
+    text: str
+    mentions: Sequence[NumberMention]
+    #: Where the facts of each mention stand in ``Walk.facts``.
+    places: Sequence[range]
+
+
 @dataclass
 class Walk:
     """What one walk over the tool data found."""
 
     facts: list[Fact] = field(default_factory=list[Fact])
+    texts: list[Words] = field(default_factory=list[Words])
     stamps: list[int] = field(default_factory=list[int])
     #: ``(tool index, ticker, day)`` of each price row.
     prices: list[tuple[int, str | None, date]] = field(
@@ -424,12 +437,17 @@ def _walk_words(text: str, at: _Place, out: Walk, *, partial: bool) -> None:
     if len(found) == 1 and _NUMERIC.fullmatch(text.strip()):
         out.facts.extend(_cell_facts(text, found[0], at))
         return
+    places: list[range] = []
     for mention in found:
-        for value, _ in mention.targets():
-            out.facts.append(
-                Fact(abs(value), at.tool, at.as_of, at.mode, at.ticker, at.currency,
-                     field=at.key, worded=True, from_file=at.from_file)
-            )  # fmt: skip
+        start = len(out.facts)
+        out.facts.extend(
+            Fact(abs(value), at.tool, at.as_of, at.mode, at.ticker, at.currency, field=at.key,
+                 entities=at.entities, worded=True, from_file=at.from_file)
+            for value, _ in mention.targets()
+        )  # fmt: skip
+        places.append(range(start, len(out.facts)))
+    if found:
+        out.texts.append(Words(text, found, places))
 
 
 def _cell_facts(text: str, mention: NumberMention, at: _Place) -> list[Fact]:
@@ -577,6 +595,7 @@ __all__ = [
     "Issue",
     "ToolData",
     "Walk",
+    "Words",
     "arg_ticker",
     "name_ticker",
     "parse_time",

@@ -19,16 +19,16 @@ _GREEK_SPAN = (
 )
 #: Forms in which a number only says how long or how many were asked for.
 _SPANS = re.compile(
-    rf"(?P<a>\d+)-{_SPAN_UNIT}"
+    rf"(?<!\d)(?P<a>\d{{1,6}})-{_SPAN_UNIT}"
     rf"|\b(?:last|past|next|previous|prior|trailing|rolling|over|within|every|first|τελευται\w+"
     rf"|επομεν\w+|προηγουμεν\w+)\s+(?:the\s+)?(?:(?:last|past|next)\s+)?(?P<b>\d+)[ -]"
     rf"(?:{_SPAN_UNIT}|{_GREEK_SPAN})"
-    rf"|(?P<c>\d+)[ -]{_SPAN_UNIT}(?= (?:moving|simple|exponential|average|high|low|return|window|volatility|range|change))"
+    rf"|(?<!\d)(?P<c>\d{{1,6}})[ -]{_SPAN_UNIT}(?= (?:moving|simple|exponential|average|high|low|return|window|volatility|range|change))"
     rf"|\b(?:returns?|change|performance|volatility|volume|average|growth|high|low),? \(?(?P<g>\d+)[ -]?"
     rf"(?:{_SPAN_UNIT}|{_GREEK_SPAN}|[dwmy]\b)"
-    r"|(?P<d>\d+) (?:ημερων|εβδομαδων|μηνων|ετων|χρονων)\b"
+    r"|(?<!\d)(?P<d>\d{1,6}) (?:ημερων|εβδομαδων|μηνων|ετων|χρονων)\b"
     r"|\b(?:top|bottom|κορυφαι\w+|πρωτ(?:οι|εσ|α|ουσ))\s+(?P<e>\d+)\b(?![.,]\d|%)"
-    r"|(?P<h>\d+)[-/]\d+ (?:months? )?(?:momentum|reversal|cross|crossover|split)\b|\b(?:1|one) in (?P<i>\d+)\b"
+    r"|(?<!\d)(?P<h>\d{1,6})[-/]\d+ (?:months? )?(?:momentum|reversal|cross|crossover|split)\b|\b(?:1|one) in (?P<i>\d+)\b"
     r"|\b(?:rsi|sma|ema|atr|macd|adx)\s?\(\s?(?P<f>\d+)"
     # the level of a "VaR 95%" and a "95% confidence interval"
     r"|\bvar \(?(?P<j>9\d(?:\.\d)?)\s?%|(?P<k>9\d(?:\.\d)?)\s?% (?:var|confidence|ci)\b"

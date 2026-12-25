@@ -3,10 +3,11 @@ true figures it marks as not checked, and planted errors it takes as true.
 Counted over the answers of ``figure_answers.py`` and ``figure_answers_more.py``
 and over every eval case of the assistant.
 
-The answers of ``figure_answers_more.py`` were written in six groups after
-the reader. Run unseen, the groups had 5.6%, 15.5%, 8.7%, 9.0%, 2.9% and 1.0%
-of their true figures marked, and what they showed was then fixed. New forms of
-an answer belong there.
+The answers of ``figure_answers_more.py`` were written in eight groups after
+the reader. Run unseen, the groups had 5.6%, 15.5%, 8.7%, 9.0%, 2.9%, 1.0%, 0%
+and 4.6% of their true figures marked, and what they showed was then fixed. The
+last two groups had 34 planted errors, three of which were missed and are in
+``KNOWN_GAPS``. New forms of an answer belong there.
 """
 
 from __future__ import annotations
@@ -79,7 +80,7 @@ def test_true_figures_are_rarely_marked_and_planted_errors_are_caught():
         *KNOWN_GAPS,
     ]
     true, marked, planted, missed = _count(everything)
-    assert true > 650 and planted > 95, "the corpus shrank"
+    assert true > 850 and planted > 140, "the corpus shrank"
     assert len(marked) <= 0.01 * true, marked
     assert len(missed) <= 0.05 * planted, missed
 

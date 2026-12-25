@@ -63,6 +63,7 @@ from stonks.assistant.figures.facts import (
 )
 from stonks.assistant.figures.files import FILE_LABEL, as_tools
 from stonks.assistant.figures.free import index_names, time_spans
+from stonks.assistant.figures.told import told_facts
 from stonks.assistant.grounding import GroundingSettings, NumberMention, extract_numbers
 from stonks.assistant.widgets import BACKTEST_TOOLS
 
@@ -320,9 +321,10 @@ def _figures(
     attached = as_tools(files)
     sources = [*tools, *attached]
     held = walk_tools(attached, first=len(tools))
-    index = FigureIndex([*walk.facts, *held.facts], walk_texts(user_texts))
-    pools = _Pools.of(walk.facts)
     names = Names(walk.names, held.names)
+    facts = [*told_facts(walk, names), *told_facts(held, names)]
+    index = FigureIndex(facts, walk_texts(user_texts))
+    pools = _Pools.of(walk.facts)
     taken = [*((d.start, d.end) for d in days), *index_names(visible), *names.numbered(visible)]
     mentions = extract_numbers(blank(visible, taken))
     spans = time_spans(visible)
@@ -509,8 +511,9 @@ def _source(data: ToolData, fact: Fact) -> dict[str, Any]:
         held["measure"] = {"id": label[0], "label": label[1]}
     if fact.day is not None:
         held["day"] = fact.day.isoformat()
-    if not fact.worded:
-        held.update(value=fact.value, currency=fact.currency)
+    if not fact.worded or fact.moved:
+        value = fact.moved * fact.value if fact.worded else fact.value
+        held.update(value=value, currency=fact.currency)
         held["unit"] = None if fact.unit == "any" else fact.unit
     named = {k: v for k, v in held.items() if v is not None}
     if data.file is not None:

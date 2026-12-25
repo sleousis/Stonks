@@ -408,6 +408,85 @@ QUOTE = tool(
     ticker="NVDA.US",
 )
 
+# Tools that say their figures in sentences.
+WIRE = tool(
+    "get_news",
+    {
+        "tickers": ["AAPL.US", "TSLA.US"],
+        "items": [
+            {
+                "title": "Apple beats estimates as iPhone revenue climbs 9% to $58.2 billion",
+                "ticker": "AAPL.US",
+                "published_at": "2026-12-11T13:00:00Z",
+                "summary": (
+                    "Quarterly revenue rose 7.4% to $119.6 billion. Earnings per share came in at"
+                    " $2.41, above the $2.29 analysts expected. Shares added 1.6% in late trading."
+                ),
+            },
+            {
+                "title": "Tesla deliveries drop 5.2%, shares slide 4%",
+                "ticker": "TSLA.US",
+                "published_at": "2026-12-10T09:00:00Z",
+                "summary": (
+                    "Tesla handed over 471,300 cars in the quarter, down from 497,100 a year"
+                    " earlier. Goldman cut its price target to $290 from $315."
+                ),
+            },
+            {
+                "title": "Fed holds rates at 3.75%, sees two cuts in 2027",
+                "ticker": None,
+                "summary": (
+                    "Inflation cooled to 2.4% in November. The S&P 500 closed 0.8% higher and the"
+                    " 10-year yield fell 6 basis points to 4.02%."
+                ),
+            },
+        ],
+    },
+    "n1",
+)
+BREADTH_LINES = tool(
+    "get_market_breadth",
+    {
+        "as_of": "2026-12-14",
+        "lines": [
+            {"key": "up", "text": "312 stocks rose and 178 fell."},
+            {"key": "above_50", "text": "58% of stocks trade above their 50 day average."},
+            {"key": "highs", "text": "41 stocks made a new 52 week high and 9 a new low."},
+        ],
+    },
+    "b1",
+)
+BRIEF = tool(
+    "get_briefing",
+    {
+        "text": (
+            "Your book gained 1.2% on Friday, helped by NVDA.US (+3.1%). KO.US was the"
+            " weakest, down 0.9%. Cash is 3,120.55 USD, 25% of the total. The largest"
+            " holding is AAPL.US at 52.2%."
+        ),
+        "notes": [
+            "Max drawdown this year: -8.3%.",
+            "2 orders wait for your approval, worth 1,940 USD in all.",
+        ],
+    },
+    "br",
+)
+VERDICT = tool(
+    "explain_run",
+    {
+        "verdict_text": (
+            "Kept. The Sharpe ratio is 0.94, down from 1.12 in training. It lost 18.7% at"
+            " the worst point and returned 14.2% a year after costs of 0.4% a year."
+        ),
+        "warnings": [
+            "Only 214 trades: the result may be luck (p = 0.08).",
+            "Costs would have to rise 3.5 times before the edge is gone.",
+        ],
+    },
+    "lx",
+)
+
+
 # ---- answers whose figures are all true ---
 
 MORE_TRUE_ANSWERS: tuple[FigureAnswer, ...] = (
@@ -1245,6 +1324,298 @@ MORE_TRUE_ANSWERS: tuple[FigureAnswer, ...] = (
         " +1,84% και για το έτος στο +9,32%.",
         (PNL,),
     ),
+    FigureAnswer(
+        "priciest",
+        (
+            "Of the five names, NVIDIA is the priciest on earnings (52.3), and Coca-Cola the"
+            " cheapest (24.7). SAP sits in between at 46.9."
+        ),
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "quick_take",
+        (
+            "Quick take: AAPL.US — P/E 28.4, P/B 44.2, yield 0.45%. MSFT.US — P/E 35.1, P/B"
+            " 11.6, yield 0.72%."
+        ),
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "worth_most_of_it",
+        (
+            "Your paper portfolio is worth $12,484.42. Most of it is Apple ($6,535.62, about"
+            " 52%), then Coca-Cola ($2,828.25, about 23%), and $3,120.55 is cash."
+        ),
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "ahead_overall",
+        (
+            "You're up $605.02 on Apple and down $159.75 on Coke, so the book is $445.27"
+            " ahead overall."
+        ),
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "from_to_week_low",
+        "AAPL went from 246.24 on Tuesday to 251.37 on Monday. The week's low was 242.20.",
+        (WEEK,),
+    ),
+    FigureAnswer(
+        "compounded",
+        (
+            "The strategy compounded at 14.2% a year with a Sharpe of 0.94. Its deepest fall"
+            " was 18.7%, and it won 56.1% of its 214 trades."
+        ),
+        (BACKTEST,),
+    ),
+    FigureAnswer(
+        "average_trade",
+        "The average winner made $182.40 while the average loser cost $121.70.",
+        (BACKTEST,),
+    ),
+    FigureAnswer(
+        "savings_and_main",
+        (
+            "Savings is down 2.1% since the start and holds $25,410.90. Main is up 9.3% and"
+            " holds $12,484.42."
+        ),
+        (BOOKS,),
+    ),
+    FigureAnswer(
+        "breadth_list",
+        (
+            "**Breadth today**\n"
+            "\n"
+            "- 312 stocks rose and 178 fell\n"
+            "- 41 set new highs, 9 set new lows\n"
+            "- 57.8% trade above their 50-day average, 65.6% above the 200-day one"
+        ),
+        (BREADTH,),
+    ),
+    FigureAnswer(
+        "slipped",
+        (
+            "The portfolio slipped 0.69% ($86.31) on Monday, but it is still up 1.84% this"
+            " month and 9.32% this year."
+        ),
+        (PNL,),
+    ),
+    FigureAnswer(
+        "columns_are_tickers",
+        (
+            "| | AAPL | MSFT | KO |\n"
+            "|---|---|---|---|\n"
+            "| P/E | 28.4 | 35.1 | 24.7 |\n"
+            "| P/B | 44.2 | 11.6 | 10.9 |\n"
+            "| Price | $251.37 | $418.62 | $62.85 |\n"
+            "| 12-month return | +12.1% | -4.3% | +6.6% |"
+        ),
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "el_highest_pe",
+        (
+            "Η NVIDIA έχει το υψηλότερο P/E (52,3) και η Coca-Cola το χαμηλότερο (24,7). Η"
+            " μετοχή της Microsoft έχασε 4,3% σε 12 μήνες."
+        ),
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "el_worth",
+        (
+            "Το χαρτοφυλάκιό σας αξίζει 12.484,42 $. Στην Apple κερδίζετε 605,02 $, ενώ στην"
+            " Coca-Cola χάνετε 159,75 $."
+        ),
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "el_table_signs",
+        (
+            "| Μετοχή | P/E | Απόδοση 12 μηνών |\n"
+            "|---|---|---|\n"
+            "| Apple | 28,4 | +12,1% |\n"
+            "| Microsoft | 35,1 | -4,3% |"
+        ),
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "above_your_cost",
+        (
+            "Apple's stock price is $251.37, which is 10.2% above what you paid on average"
+            " ($228.10)."
+        ),
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "if_you_sold",
+        "If you sold all 26 Apple shares at $251.37 you would get about $6,536.",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "against_and_only",
+        "Coca-Cola yields 2.98%, against 0.45% for Apple and only 0.03% for NVIDIA.",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "heaviest_day",
+        (
+            "Volume was heaviest on Friday, 46.3 million shares, and lightest on Thursday at"
+            " 39.7 million."
+        ),
+        (WEEK,),
+    ),
+    FigureAnswer(
+        "file_two_sales",
+        "Your KO sale lost 41.70 and the AAPL one made 184.20.",
+        (),
+        files=(("trades.csv", TRADES_CSV),),
+    ),
+    FigureAnswer(
+        "under_water",
+        (
+            "Apple is the biggest position at 52.2% of the book. It carries 10.2% of open"
+            " profit; Coca-Cola, at 22.6%, is 5.4% under water."
+        ),
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "euro_stock",
+        (
+            "SAP trades at €234.50 and has gained 20.8% over a year. Its market cap is about"
+            " €288 billion."
+        ),
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "more_than_doubled",
+        (
+            "The backtest runs from 4 January 2021 to 30 June 2026 and more than doubled the"
+            " money (+107.1%)."
+        ),
+        (BACKTEST,),
+    ),
+    FigureAnswer(
+        "wire_revenue",
+        (
+            "Apple's quarterly revenue grew 7.4% to $119.6 billion, and iPhone sales were up"
+            " 9% at $58.2 billion."
+        ),
+        (WIRE,),
+    ),
+    FigureAnswer(
+        "wire_eps",
+        (
+            "EPS was $2.41 versus the $2.29 analysts had expected, and the stock was up 1.6%"
+            " after hours."
+        ),
+        (WIRE,),
+    ),
+    FigureAnswer(
+        "wire_deliveries",
+        "Tesla's deliveries fell 5.2% to 471,300 from 497,100, and the stock lost 4%.",
+        (WIRE,),
+    ),
+    FigureAnswer("wire_target", "Goldman lowered its Tesla target from $315 to $290.", (WIRE,)),
+    FigureAnswer(
+        "wire_macro",
+        (
+            "Rates stay at 3.75%. Inflation was 2.4% in November, the S&P 500 gained 0.8%,"
+            " and the 10-year yield slipped 6 basis points to 4.02%."
+        ),
+        (WIRE,),
+    ),
+    FigureAnswer(
+        "lines_breadth",
+        (
+            "The market was broad today: 312 stocks advanced against 178 decliners, and 58%"
+            " are above their 50-day average."
+        ),
+        (BREADTH_LINES,),
+    ),
+    FigureAnswer("lines_highs", "41 stocks hit new highs, 9 hit new lows.", (BREADTH_LINES,)),
+    FigureAnswer(
+        "brief_day",
+        (
+            "Your portfolio was up 1.2% on Friday. NVDA.US did best with a 3.1% gain, while"
+            " KO.US lost 0.9%."
+        ),
+        (BRIEF,),
+    ),
+    FigureAnswer(
+        "brief_cash",
+        (
+            "You hold $3,120.55 in cash (25%), and AAPL.US makes up 52.2% of the book. The"
+            " deepest fall this year was 8.3%."
+        ),
+        (BRIEF,),
+    ),
+    FigureAnswer("brief_orders", "Two orders worth $1,940 are waiting for you.", (BRIEF,)),
+    FigureAnswer(
+        "verdict_result",
+        (
+            "The strategy made 14.2% a year after 0.4% of costs. Its Sharpe was 0.94 in the"
+            " test, compared with 1.12 in training, and the largest drawdown was 18.7%."
+        ),
+        (VERDICT,),
+    ),
+    FigureAnswer(
+        "verdict_warnings",
+        (
+            "With only 214 trades there is an 8% chance this is luck, and costs could rise"
+            " 3.5x before the edge disappears."
+        ),
+        (VERDICT,),
+    ),
+    FigureAnswer(
+        "wire_el_revenue",
+        (
+            "Τα έσοδα της Apple αυξήθηκαν 7,4% στα 119,6 δισ. δολάρια και τα κέρδη ανά"
+            " μετοχή ήταν 2,41 δολάρια."
+        ),
+        (WIRE,),
+    ),
+    FigureAnswer(
+        "wire_el_deliveries",
+        "Οι παραδόσεις της Tesla μειώθηκαν 5,2% και η μετοχή έχασε 4%.",
+        (WIRE,),
+    ),
+    FigureAnswer(
+        "brief_el_day",
+        "Το χαρτοφυλάκιό σας κέρδισε 1,2% την Παρασκευή, ενώ η KO.US έπεσε 0,9%.",
+        (BRIEF,),
+    ),
+    FigureAnswer("lines_el", "312 μετοχές ανέβηκαν και 178 έπεσαν.", (BREADTH_LINES,)),
+    FigureAnswer(
+        "wire_table",
+        (
+            "| Item | Figure |\n"
+            "|---|---|\n"
+            "| Revenue | $119.6 billion |\n"
+            "| Revenue growth | 7.4% |\n"
+            "| EPS | $2.41 |\n"
+            "| Expected EPS | $2.29 |"
+        ),
+        (WIRE,),
+    ),
+    FigureAnswer(
+        "wire_lists",
+        (
+            "**Apple**\n"
+            "- Revenue: $119.6 billion (+7.4%)\n"
+            "- iPhone: $58.2 billion (+9%)\n"
+            "- EPS: $2.41\n"
+            "\n"
+            "**Tesla**\n"
+            "- Deliveries: 471,300 (-5.2%)\n"
+            "- New target at Goldman: $290"
+        ),
+        (WIRE,),
+    ),
+    FigureAnswer(
+        "verdict_worst", "The worst loss was 18.7% and the yearly return 14.2%.", (VERDICT,)
+    ),
+    FigureAnswer("brief_led", "NVDA.US led with +3.1%, KO.US lagged at -0.9%.", (BRIEF,)),
 )
 
 # ---- answers with planted errors ---
@@ -1474,6 +1845,110 @@ MORE_WRONG_ANSWERS: tuple[FigureAnswer, ...] = (
     FigureAnswer(
         "wrong_el_books", "Το Savings έχει μετρητά 3.120,55 USD.", (BOOKS,), {"3.120,55": "ticker"}
     ),
+    FigureAnswer(
+        "wrong_priciest",
+        (
+            "Of the five names, NVIDIA is the priciest on earnings (46.9), and Coca-Cola the"
+            " cheapest (24.7)."
+        ),
+        (SCREEN,),
+        {"46.9": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_stock_costs", "Apple's stock costs $28.4 today.", (SCREEN,), {"$28.4": "unit"}
+    ),
+    FigureAnswer("wrong_up_on_coke", "You're up $159.75 on Coke.", (BOOK,), {"$159.75": "sign"}),
+    FigureAnswer(
+        "wrong_msft_gained", "Microsoft gained 4.3% over 12 months.", (SCREEN,), {"4.3%": "sign"}
+    ),
+    FigureAnswer(
+        "wrong_columns",
+        ("| | AAPL | MSFT |\n|---|---|---|\n| P/E | 35.1 | 28.4 |"),
+        (SCREEN,),
+        {"35.1": "ticker", "28.4": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_price_cell",
+        ("| Stock | Price |\n|---|---|\n| Apple | 28.4 |\n| Microsoft | 418.62 |"),
+        (SCREEN,),
+        {"28.4": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_el_gained", "Η Microsoft κέρδισε 4,3% σε 12 μήνες.", (SCREEN,), {"4,3%": "sign"}
+    ),
+    FigureAnswer(
+        "wrong_el_swapped",
+        "Η Apple έχει P/E 35,1 και η Microsoft 28,4.",
+        (SCREEN,),
+        {"35,1": "ticker", "28,4": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_file_made",
+        "Your KO sale made 41.70.",
+        (),
+        {"41.70": "sign"},
+        files=(("trades.csv", TRADES_CSV),),
+    ),
+    FigureAnswer(
+        "wrong_day_of_close", "On 8 December AAPL.US closed at 251.37.", (WEEK,), {"251.37": "date"}
+    ),
+    FigureAnswer("wrong_yield", "Apple yields 28.4%.", (SCREEN,), {"28.4%": "measure"}),
+    FigureAnswer(
+        "wrong_savings_up", "Savings is up 2.1% and Main is up 9.3%.", (BOOKS,), {"2.1%": "sign"}
+    ),
+    FigureAnswer(
+        "wrong_sharpe_sortino",
+        "The strategy has a Sharpe of 1.31 and a Sortino of 0.94.",
+        (BACKTEST,),
+        {"1.31": "measure", "0.94": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_breadth", "178 stocks rose and 312 fell.", (BREADTH,), {"178": "sign", "312": "sign"}
+    ),
+    FigureAnswer(
+        "wrong_portfolio_gained", "The portfolio gained 0.69% on Monday.", (PNL,), {"0.69%": "sign"}
+    ),
+    FigureAnswer(
+        "wrong_el_price", "Η τιμή της Apple είναι 28,4 δολάρια.", (SCREEN,), {"28,4": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_cap",
+        "Coca-Cola's market cap is $288 billion.",
+        (SCREEN,),
+        {"$288 billion": "ticker"},
+    ),
+    FigureAnswer("wrong_brief_rose", "KO.US rose 0.9% on Friday.", (BRIEF,), {"0.9%": "sign"}),
+    FigureAnswer(
+        "wrong_brief_swapped",
+        "KO.US gained 3.1%, NVDA.US was down 0.9%.",
+        (BRIEF,),
+        {"3.1%": "ticker", "0.9%": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_wire_fell", "Apple's revenue fell 7.4% last quarter.", (WIRE,), {"7.4%": "sign"}
+    ),
+    FigureAnswer("wrong_wire_grew", "Tesla deliveries grew 5.2%.", (WIRE,), {"5.2%": "sign"}),
+    FigureAnswer(
+        "wrong_verdict_sharpe",
+        "The strategy has a Sharpe of 14.2.",
+        (VERDICT,),
+        {"14.2": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_brief_lost", "Your portfolio lost 1.2% on Friday.", (BRIEF,), {"1.2%": "sign"}
+    ),
+    FigureAnswer(
+        "wrong_lines",
+        "312 stocks fell and 178 rose.",
+        (BREADTH_LINES,),
+        {"312": "sign", "178": "sign"},
+    ),
+    FigureAnswer(
+        "wrong_brief_largest",
+        "NVDA.US is your largest holding at 52.2%.",
+        (BRIEF,),
+        {"52.2%": "ticker"},
+    ),
 )
 
 #: Planted errors the check still takes as true: another strike, an estimate
@@ -1496,5 +1971,20 @@ KNOWN_GAPS: tuple[FigureAnswer, ...] = (
         "Microsoft reported EPS of 3.65, against 3.72 expected.",
         (EARNINGS,),
         {"3.65": "measure", "3.72": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_name_not_in_data",
+        "Your largest position, Coca-Cola, is 52.2% of the book.",
+        (BOOK,),
+        {"52.2%": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_measure_with_no_name", "Inflation is 3.75%.", (WIRE,), {"3.75%": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_earned_per_share",
+        "Apple earned $119.6 billion per share.",
+        (WIRE,),
+        {"$119.6 billion": "measure"},
     ),
 )

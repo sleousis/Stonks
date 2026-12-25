@@ -5,6 +5,7 @@ What the data holds:
 
 - :mod:`.facts` walks the tool results into figures that know what they are.
 - :mod:`.files` turns attached tables and notes into the same shape.
+- :mod:`.told` reads the titles, notes and summaries among them.
 
 What the answer says:
 

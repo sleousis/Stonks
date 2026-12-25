@@ -222,7 +222,8 @@ MEASURES: tuple[Measure, ...] = (
     Measure("exit_price", "Exit price", "money", r"exit price|sold\s+(?:\w+\s+){0,2}at|out at|τιμη πωλησησ",
             r"exit(?: price| px)?", parent="price", vague=True),
     Measure("price", "Price", "money",
-            r"(?:share |stock )?prices?\b|priced at|trad(?:es|ed|ing) (?:at|near|around|for)|quoted at"
+            r"(?:share |stock )?prices?\b|priced at|trad(?:es|ed|ing) (?:at|near|around|for)\b(?! (?:an? |its |about )*(?:\w+ )?(?:p\s?/|pe\b|multiple))"
+            r"|quoted at"
             r"|τιμ(?:η|ησ|εσ|ων)\b|διαπραγματευετ\w+",
             r"(?:reference |last |fill |arrival |decision |benchmark |market )?price|px|last|mark|quote|vwap", vague=True),
     # ---- gains

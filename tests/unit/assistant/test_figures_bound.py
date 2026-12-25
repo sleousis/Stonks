@@ -5,12 +5,15 @@ but says something else there is not checked."""
 from __future__ import annotations
 
 import random
+import time
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
+from stonks.assistant.attachments import MAX_TEXT_CHARS
 from stonks.assistant.chat_grounding import ToolData, build_grounding
+from stonks.assistant.chat_loop import GROUNDING_SECONDS
 from tests.unit.assistant.figure_answers import (
     BACKTEST,
     BOOK,
@@ -234,3 +237,107 @@ def test_a_file_never_dates_the_answer():
 def test_a_tool_figure_wins_over_the_same_number_in_a_file():
     [f] = say("AAPL.US has a P/E of 28.4.", SCREEN, files=[("n.txt", "P/E of AAPL 28.4")])
     assert f["source"]["toolCallId"] == "scr1"
+
+
+def test_the_largest_file_is_checked_well_inside_the_time_limit():
+    """A check that runs out of time marks every figure as not checked. Here
+    nothing in the file is a cost, a fee or a P/E, so nothing ends a search."""
+    rnd = random.Random(1)
+    lines = ["Date,Price,Quantity,Weight,Volume"]
+    size = len(lines[0])
+    while size < MAX_TEXT_CHARS - 40:
+        day = f"2026-{rnd.randrange(1, 13):02d}-{rnd.randrange(1, 29):02d}"
+        lines.append(
+            f"{day},{rnd.uniform(1, 400):.2f},{rnd.randrange(400)},{rnd.uniform(1, 99):.1f}"
+        )
+        lines[-1] += f",{rnd.randrange(400)}"
+        size += len(lines[-1]) + 1
+    answer = "\n".join(
+        f"The costs were {rnd.uniform(11, 390):.0f}, the fees {rnd.uniform(11, 300):.0f}"
+        f" and the P/E {rnd.uniform(11, 300):.0f}."
+        for _ in range(40)
+    )
+    started = time.process_time()
+    assert len(say(answer, files=[("t.csv", "\n".join(lines))])) == 120
+    assert time.process_time() - started < GROUNDING_SECONDS / 2
+
+
+@pytest.mark.parametrize("answer", ["1" * 20_000, "*" * 20_000 + "28.4" + "*" * 20_000])
+def test_a_long_run_of_one_sign_does_not_stall_the_check(answer: str):
+    started = time.process_time()
+    say(answer, SCREEN)
+    assert time.process_time() - started < 1.5
+
+
+# ---- figures a tool says in words ---------------------------------------------------------
+
+_PE_ROWS = [
+    {"ticker": "AAPL.US", "name": "Apple Inc", "pe": 28.4},
+    {"ticker": "MSFT.US", "name": "Microsoft Corporation", "pe": 35.1},
+]
+#: Tools that say their figures again in a sentence, a title or a note.
+SAID_AGAIN = tool(
+    "get_briefing",
+    {
+        "rows": _PE_ROWS,
+        "summary": "AAPL.US trades at a P/E of 28.4 and MSFT.US at 35.1.",
+        "lines": [
+            {"key": "a", "text": "Apple has a P/E of 28.4."},
+            {"key": "b", "text": "Your portfolio lost 86.31 USD on Monday."},
+        ],
+        "notes": [
+            {"ticker": "AAPL.US", "note": "the dividend yield is 0.45%"},
+            {"ticker": "MSFT.US", "note": "the dividend yield is 0.72%"},
+        ],
+    },
+    "brief1",
+)
+
+
+@pytest.mark.parametrize(
+    ("answer", "text", "on"),
+    [
+        ("AAPL.US has a P/E of 35.1.", "35.1", "ticker"),
+        ("AAPL.US trades at 28.4 dollars.", "28.4", "unit"),
+        ("Your portfolio gained 86.31 USD on Monday.", "86.31", "sign"),
+        ("AAPL.US trades at a P/E of 86.31.", "86.31", "measure"),
+        ("MSFT.US has a dividend yield of 0.45%.", "0.45%", "ticker"),
+        ("Η MSFT.US έχει P/E 28,4.", "28,4", "ticker"),
+    ],
+)
+def test_words_of_a_tool_do_not_let_a_mix_up_pass(answer: str, text: str, on: str):
+    """A sentence in a result is read like the answer is: a number in it is
+    not free to be anything."""
+    [f] = say(answer, SAID_AGAIN)
+    assert (f["text"], f["status"], f["mismatch"]["on"]) == (text, "unverified", on)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "AAPL.US has a P/E of 28.4 and MSFT.US 35.1.",
+        "Your portfolio lost 86.31 USD on Monday.",
+        "You were down 86.31 on Monday.",
+        "Microsoft yields 0.72%, Apple 0.45%.",
+    ],
+)
+def test_true_figures_of_a_tool_s_words_are_checked(answer: str):
+    figures = say(answer, SAID_AGAIN)
+    assert figures and {f["status"] for f in figures} == {"verified"}
+
+
+def test_a_figure_of_a_tool_s_words_names_what_the_words_say():
+    data = tool("get_news", {"items": [{"title": "AAPL.US jumps 3.4% after its event"}]}, "n1")
+    [f] = say("AAPL.US rose 3.4%.", data)
+    assert f["status"] == "verified"
+    assert f["source"]["ticker"] == "AAPL.US" and f["source"]["measure"]["id"] == "gain"
+    [g] = say("AAPL.US fell 3.4%.", data)
+    assert g["mismatch"] == {"on": "sign", "said": "loss"} and g["source"]["value"] == 0.034
+
+
+def test_words_that_say_nothing_of_a_number_hold_nothing_against_it():
+    data = tool(
+        "get_news", {"items": [{"ticker": "KO.US", "title": "Nvidia, Apple: 3.4% and 2.9%"}]}
+    )
+    figures = say("Nvidia rose 3.4% while AAPL.US fell 2.9%.", data)
+    assert [f["status"] for f in figures] == ["verified", "verified"]

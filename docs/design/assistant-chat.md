@@ -157,7 +157,7 @@ work: the check reads the finished text.
 
 ```mermaid
 flowchart LR
-  T[Tool results and attached files] -->|facts.py, files.py| F[Facts: value, ticker, measure, unit, sign, day]
+  T[Tool results and attached files] -->|facts.py, files.py, told.py| F[Facts: value, ticker, measure, unit, sign, day]
   A[The answer] -->|claims.py, tables.py| C[Claims: what the text says of each figure]
   F --> B{binding.py}
   C --> B
@@ -173,6 +173,9 @@ flowchart LR
   Greek, the result keys that hold them, their unit and which one is a kind of
   another. A word for many things ("cost", "value") counts against a figure only
   when the data also holds that measure.
+- A sentence, title or note in a tool result is read with the same reader as the
+  answer (`told.py`), so a figure a tool also says in words cannot be mixed up
+  either. A sentence that is not clear holds nothing against a figure.
 - A table is read by its header, its row labels and its first column.
 - A rounded figure that fits some row of a long list must say which row: a
   day, a ticker, or "the highest". The newest price needs none.
@@ -181,9 +184,11 @@ flowchart LR
   figures and its planted errors, before the reader changes.
 
 Known gaps are listed in that file as `KNOWN_GAPS`: another option of the same
-ticker, an estimate given as the reported figure, and two sector weights swapped
-in Greek. For the first and the last the source beside the figure still names the
-strike or the sector it belongs to.
+ticker, an estimate given as the reported figure, two sector weights swapped in
+Greek, a company called by a name the data does not hold ("Coca-Cola" when the
+portfolio only says `KO.US`), and a mix-up inside a news sentence about something
+`measures.py` has no word for, such as inflation. The source beside the figure
+still names the strike, the sector or the ticker when the data has one.
 
 A `not_from_stonks` figure carries `computable` (`return`, `pnl`,
 `position_value` or `position_size`). "Compute it" sends a message that asks

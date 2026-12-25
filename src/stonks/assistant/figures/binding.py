@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import bisect
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Literal
 
@@ -60,6 +60,24 @@ class _Rows:
     oldest: date | None = None
 
 
+@dataclass
+class _Held:
+    """What the data holds of one ticker or named row, or of everything. Many
+    facts share few measures, so a question costs the same for a long list."""
+
+    measures: set[frozenset[str]] = field(default_factory=set[frozenset[str]])
+    #: The same, by tool call.
+    by_tool: dict[int, set[frozenset[str]]] = field(default_factory=dict[int, set[frozenset[str]]])
+    #: The values under each key.
+    values: dict[str, set[float]] = field(default_factory=dict[str, set[float]])
+
+    def add(self, fact: Fact) -> None:
+        self.values.setdefault(fact.field, set()).add(fact.value)
+        if fact.measures and not fact.worded:
+            self.measures.add(fact.measures)
+            self.by_tool.setdefault(fact.tool, set()).add(fact.measures)
+
+
 #: One field of one list, and of one ticker when its rows are days.
 _Group = tuple[int, int | None, str, str | None]
 
@@ -72,11 +90,13 @@ class FigureIndex:
         self._sizes = [f.size for f in self._facts]
         self._user = sorted(f.size for f in user)
         self._groups: dict[_Group, _Rows] = {}
-        #: The facts of each ticker or named row.
-        self._of: dict[Entity, list[Fact]] = {}
+        #: Of each ticker or named row, and of everything.
+        self._of: dict[Entity, _Held] = {}
+        self._all = _Held()
         for fact in self._facts:
+            self._all.add(fact)
             for entity in fact.entities:
-                self._of.setdefault(entity, []).append(fact)
+                self._of.setdefault(entity, _Held()).add(fact)
             if fact.listed is not None and not fact.worded:
                 self._add_row(fact)
 
@@ -172,7 +192,7 @@ class FigureIndex:
     # ---- what can be wrong ---------------------------------------------------------------
 
     def _ticker(self, claim: Claim, fact: Fact) -> Mismatch | None:
-        if not claim.subjects or fact.worded:
+        if not claim.subjects:
             return None
         for kind in {k for k, _ in claim.subjects}:
             said = sorted(name for k, name in claim.subjects if k == kind)
@@ -180,19 +200,17 @@ class FigureIndex:
             if held:
                 if any(_same_name(a, b) for a in said for b in held):
                     return None
-                if claim.subject_sure or self._has_own(claim, fact):
+                if claim.subject_sure or (not fact.worded and self._has_own(claim, fact)):
                     return Mismatch("ticker", said[0])
-            elif kind == TICKER_KIND and claim.subject_sure and self._is_of_all(claim, fact):
+            elif fact.worded or not claim.subject_sure:
+                continue
+            elif kind == TICKER_KIND and self._is_of_all(claim, fact):
                 return Mismatch("ticker", said[0])
         return None
 
     def _has_own(self, claim: Claim, fact: Fact) -> bool:
         """Whether the data holds the same figure of what the text names."""
-        return any(
-            f.field == fact.field and f.value != fact.value
-            for entity in claim.subjects
-            for f in self._of.get(entity, ())
-        )
+        return any(held.values.get(fact.field, set()) - {fact.value} for held in self._own(claim))
 
     def _is_of_all(self, claim: Claim, fact: Fact) -> bool:
         """Whether a figure of no ticker (a total, the cash) sits next to the
@@ -200,22 +218,26 @@ class FigureIndex:
         if fact.ticker is not None or not fact.measures:
             return False
         return any(
-            f.tool == fact.tool and f.measures and measures.agree(f.measures, fact.measures)
-            for entity in claim.subjects
-            for f in self._of.get(entity, ())
+            measures.agree(of_own, fact.measures)
+            for held in self._own(claim)
+            for of_own in held.by_tool.get(fact.tool, ())
         )
 
+    def _own(self, claim: Claim) -> list[_Held]:
+        """What the data holds of the tickers and rows the text names."""
+        return [self._of[entity] for entity in claim.subjects if entity in self._of]
+
     def _measure(self, claim: Claim, fact: Fact) -> Mismatch | None:
-        if fact.worded:
-            return None
         said = claim.measures
-        if not measures.agree(said, fact.measures) or _other_kind(claim, fact):
+        if not measures.agree(said, _measures_of(fact)) or _other_kind(claim, fact):
             # a word for many things ("cost") is wrong only when the data
             # holds that too: a "cost" of 1,250 may be what the data calls a value
             if not all(self._holds(m, claim) for m in said if measures.BY_ID[m].vague):
                 return None
             # "gain" is how it moved: the word that names the measure says more
             return Mismatch("measure", min(said, key=lambda m: (m == "gain", m)))
+        if fact.worded:
+            return None
         if claim.own and "benchmark_return" in fact.measures:
             return Mismatch("measure", "return")
         if claim.average and self._rows(fact).count > 1 and not _is_average(fact.field):
@@ -225,10 +247,10 @@ class FigureIndex:
     def _holds(self, said: str, claim: Claim) -> bool:
         """Whether the data has a figure of that measure, for the ticker the
         text names when it has any of it."""
-        own = [f for e in claim.subjects for f in self._of.get(e, ())]
         return any(
-            f.measures and not f.worded and measures.agree((said,), f.measures)
-            for f in own or self._facts
+            measures.agree((said,), of_own)
+            for held in self._own(claim) or [self._all]
+            for of_own in held.measures
         )
 
     def _rows(self, fact: Fact) -> _Rows:
@@ -273,11 +295,17 @@ def _one_mix_up(against: list[Mismatch]) -> bool:
     return len(against) == 1 or {m.on for m in against} <= {"measure", "unit"}
 
 
+def _measures_of(fact: Fact) -> frozenset[str]:
+    """What a fact measures. A text that only says "lost 18.7%" says how it
+    moved and not what it is."""
+    return frozenset() if fact.worded and fact.measures == {"gain"} else fact.measures
+
+
 def _other_kind(claim: Claim, fact: Fact) -> bool:
     """A key no measure knows still has a unit: "a P/E of 5" is not the
     ``"matched": 5`` beside it."""
     said = {measures.BY_ID[m].unit for m in claim.measures}
-    if fact.measures or claim.unit or not said or "any" in said | {fact.unit}:
+    if _measures_of(fact) or claim.unit or not said or "any" in said | {fact.unit}:
         return False
     return fact.unit not in said
 
@@ -288,7 +316,7 @@ def _is_average(key: str) -> bool:
 
 
 def _unit(claim: Claim, fact: Fact) -> Mismatch | None:
-    if not claim.unit or fact.unit == "any" or fact.worded:
+    if not claim.unit or fact.unit == "any":
         return None
     held = "multiple" if fact.unit == "ratio" else fact.unit
     if claim.unit == held:
@@ -302,10 +330,12 @@ def _unit_said(claim: Claim) -> str:
 
 def _sign(claim: Claim, fact: Fact) -> Mismatch | None:
     """A gain written as a loss, or a loss with no word or sign for it."""
-    if not fact.value or fact.worded:
+    if not fact.value:
         return None
     m = claim.mention
     said = -1 if m.negative else 1 if m.text.startswith("+") else claim.direction
+    if fact.worded:  # only words that say the opposite count
+        return Mismatch("sign", "gain" if said > 0 else "loss") if said * fact.moved < 0 else None
     leans = measures.leaning(fact.measures)
     if leans:  # "178 stocks advanced" when 178 declined
         return Mismatch("sign", "gain" if said > 0 else "loss") if said * leans < 0 else None

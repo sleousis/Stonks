@@ -145,8 +145,8 @@ function textNodes(root: HTMLElement): Text[] {
 /**
  * Wraps each figure's n-th occurrence in the rendered answer (CHAT-GRND-1 to
  * CHAT-GRND-4): verified figures get a small source marker button, others a
- * dotted underline with the reason. A tap on either says it in words. Built with DOM nodes, never HTML strings.
- * Returns how many figures were marked.
+ * dotted underline with the reason. A tap on either says it in words. Built
+ * with DOM nodes, never HTML strings. Returns how many figures were marked.
  */
 export interface FigureActions {
   /** "Compute it" on a figure not from Stonks data (CHAT-GRND-15). */

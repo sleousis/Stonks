@@ -83,7 +83,7 @@ _MONEY_AFTER = re.compile(
     rf"[*_]*\s?(?:[$€£]|(?:{_CODES})\b|dollars?\b|euros?\b|pounds?\b|ευρώ|δολάρι)", re.I
 )
 _MONEY_BEFORE = re.compile(rf"(?:[$€£]|\b(?:{_CODES}))[*_]*\s?$")
-_FOR_EACH = re.compile(r"[*_]*\s?\S+\s(?:for each|for every|per dollar|για κάθε)\b", re.I)
+_FOR_EACH = re.compile(r"[*_]*+\s?\S+\s(?:for each|for every|per dollar|για κάθε)\b", re.I)
 _MONEY = re.compile(rf"[$€£]|\b(?:{_CODES})\b")
 #: How much text after a figure may still say its direction.
 _AFTER_CHARS = 40

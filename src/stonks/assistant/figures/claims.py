@@ -84,7 +84,12 @@ def read_claims(
     text: str, mentions: Sequence[NumberMention], names: Names, days: Sequence[DaySpan]
 ) -> list[Claim]:
     """What ``text`` says about each of ``mentions``, in the same order."""
-    return _Reader(Page.read(text, mentions, names, days)).read()
+    return read_page(Page.read(text, mentions, names, days))
+
+
+def read_page(page: Page) -> list[Claim]:
+    """The same for a text whose names and measures are found already."""
+    return _Reader(page).read()
 
 
 @dataclass(frozen=True)
@@ -406,4 +411,4 @@ def _runs(spans: Sequence[Span], folded: str, join: re.Pattern[str]) -> list[lis
     return [run for run in out if len(run) > 1]
 
 
-__all__ = ["Claim", "Names", "read_claims"]
+__all__ = ["Claim", "Names", "read_claims", "read_page"]
