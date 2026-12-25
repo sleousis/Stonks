@@ -217,6 +217,29 @@ def job_universe(ctx: RunContext, members: MembersResolver | None = None) -> lis
         return []
 
 
+def ingest_universe(
+    ctx: RunContext, members: MembersResolver | None = None, *, watched: bool = False
+) -> list[str]:
+    """What a daily ingest covers: the job's universe, then every ticker
+    held in a portfolio and, with ``watched``, the ones people set a price
+    alert on or keep on a watchlist (at most ``params.max_watched``, see
+    :mod:`stonks.scheduling.followed`). A job with its own
+    ``params.tickers`` covers only those."""
+    from stonks.scheduling.followed import MAX_WATCHED, with_followed
+
+    universe = job_universe(ctx, members)
+    if job_is_scoped(ctx):
+        return universe
+    settings = ctx.settings
+    return with_followed(
+        universe,
+        settings.state.path,
+        ctx.fire.as_of,
+        limit=settings.ingest.requests.max_tickers,
+        max_watched=int(ctx.params.get("max_watched", MAX_WATCHED)) if watched else 0,
+    )
+
+
 def ensure_window(ctx: RunContext) -> tuple[date, date]:
     """The trailing window the ``universes_refresh`` job fills
     (``params.ensure_days``, default 10) up to the fire's date."""
@@ -252,8 +275,28 @@ def fund_lists_body(ctx: RunContext) -> dict[str, Any] | None:
     return {"kind": "funds", "source": source}
 
 
+def estimates_body(ctx: RunContext) -> dict[str, Any] | None:
+    """The ``estimates_refresh`` job's ingest request (REQ-LEAD-HIST-6). It
+    names no ticker: the index stocks due are picked where the ingest runs.
+    ``None`` on the free EODHD plan, which serves no estimates."""
+    source = str(ctx.params.get("source", "eodhd"))
+    if source == "eodhd" and ctx.settings.ensure.plans.get("eodhd", "free") == "free":
+        return None
+    return {"kind": "estimates", "source": source}
+
+
+def no_estimates() -> JobOutcome:
+    return JobOutcome("skipped", {"reason": "plan_has_no_estimates"})
+
+
 def no_fund_lists() -> JobOutcome:
     return JobOutcome("skipped", {"reason": "plan_has_no_fund_lists"})
+
+
+def fx_body(ctx: RunContext) -> dict[str, Any]:
+    """The ``ingest_fx`` job's ingest request (REQ-BOOKS-FX-6). It names no
+    pair: what the portfolios need is found where the ingest runs."""
+    return {"kind": "fx", "source": str(ctx.params.get("source", "eodhd"))}
 
 
 def options_snapshot_body(ctx: RunContext) -> dict[str, Any]:
@@ -300,8 +343,9 @@ def retrain_body(ctx: RunContext) -> dict[str, Any]:
 
 def verify_body(ctx: RunContext) -> dict[str, Any]:
     """The ``lab_verify`` request (``app.lab_verify.VerifyRequest``): alert
-    on a move, plus ``params.targets`` and ``tolerance``."""
-    body: dict[str, Any] = {"alert": True}
+    on a move and take the missing kept snapshots (REQ-LAB-REPRO-9), plus
+    ``params.targets`` and ``tolerance``."""
+    body: dict[str, Any] = {"alert": True, "take_missing_snapshots": True}
     if ctx.params.get("targets"):
         body["targets"] = [str(v) for v in ctx.params["targets"]]
     if ctx.params.get("tolerance") is not None:
@@ -352,10 +396,12 @@ def closed_day_outcome(
 
 
 def engine_launcher() -> Any:
-    """The launcher ``engine_start`` uses (tests swap it for a fake)."""
-    from stonks.engine.control import SubprocessLauncher
+    """The launcher ``engine_start`` uses (tests swap it for a fake): the
+    app's own with ``[engine] run_in_app`` inside ``stonks serve``, else a
+    detached process."""
+    from stonks.engine.control import SubprocessLauncher, hosted_launcher
 
-    return SubprocessLauncher()
+    return hosted_launcher() or SubprocessLauncher()
 
 
 def _engine_control(ctx: RunContext) -> Any:
@@ -424,7 +470,10 @@ def engine_start_job(ctx: RunContext) -> JobOutcome:
     Skips while ``[engine]`` is off or has no books, on a closed day, and
     when an engine already runs. The engine talks to no API, so every
     backend starts it the same way (a detached ``python -m stonks.engine
-    run``)."""
+    run``), unless ``[engine] run_in_app``: then only ``stonks serve`` runs
+    it, on a thread of its own (REQ-ADV-STREAM-13), and a scheduler outside
+    the app fails the start plainly rather than open the lake a second time."""
+    from stonks.engine.control import hosted_launcher
     from stonks.engine.process import session_window
 
     cfg = ctx.settings.engine
@@ -438,6 +487,15 @@ def engine_start_job(ctx: RunContext) -> JobOutcome:
     control = _engine_control(ctx)
     if control.running():
         return JobOutcome("skipped", {"reason": "already_running"})
+    if cfg.run_in_app and hosted_launcher() is None:
+        return JobOutcome(
+            "failed",
+            {
+                "reason": "not_in_app",
+                "problem": "[engine] run_in_app is on, so only stonks serve starts the engine."
+                " Run the scheduler inside the app, or turn run_in_app off",
+            },
+        )
     crashes = _recent_engine_crashes(ctx)
     if crashes >= cfg.crash_limit:
         # REQ-ADV-PROC-9: no automatic start after the crash limit

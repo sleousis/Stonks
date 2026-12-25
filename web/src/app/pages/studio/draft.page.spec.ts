@@ -56,6 +56,9 @@ describe('DraftPage', () => {
     controller
       .match((r) => r.url.endsWith('/jobs'))
       .forEach((r) => r.flush({ backtest: null, lab_run: null }));
+    controller
+      .match((r) => r.url.startsWith('/api/assistant/created-objects'))
+      .forEach((r) => r.flush([]));
     controller.match('/api/lab/cost-models').forEach((r) => r.flush([]));
     controller.match('/api/lab/survival-presets').forEach((r) => r.flush([]));
     controller.match('/api/lab/lockbox').forEach((r) => r.flush(lockboxView()));
@@ -104,6 +107,25 @@ describe('DraftPage', () => {
       b.textContent?.includes(text),
     )!;
   }
+
+  it('says a chat created the draft, with a link back to it (CHAT-TOOL-10)', async () => {
+    const req = await nextRequest(controller, '/api/assistant/created-objects');
+    expect(req.request.urlWithParams).toContain('kind=strategy_draft');
+    req.flush([
+      {
+        kind: 'strategy_draft',
+        objectId: 'draft_abc123',
+        conversationId: 'cnv_7',
+        conversationTitle: 'RSI idea',
+        toolCallId: 'd1',
+        createdAt: '2026-12-19T10:00:00Z',
+      },
+    ]);
+    await settle();
+    const origin = el.querySelector('app-page-header app-assistant-origin')!;
+    expect(origin.textContent).toContain('Created by assistant');
+    expect(origin.querySelector('a')!.getAttribute('href')).toBe('/assistant/cnv_7');
+  });
 
   it('shows a missing draft as gone, with a way back and no retry', async () => {
     fixture.componentRef.setInput('id', 'missing-draft');
@@ -571,6 +593,30 @@ describe('DraftPage', () => {
       expect(el.textContent?.includes('/srv/private')).toBe(admin);
     },
   );
+
+  it('shows the history the steps need and the short history warnings (REQ-STRAT-CAT-16)', async () => {
+    button('Check on sample data').click();
+    const warning =
+      'AAA.US has 20 1d bars, and these rules need 50 before they can act. Load more history or use shorter indicators.';
+    (await nextRequest(controller, '/api/studio/drafts/draft_abc123/validate', 'POST')).flush({
+      valid: true,
+      issues: [],
+      smoke: {
+        ok: true,
+        data: 'lake',
+        tickers: ['AAA.US'],
+        evaluations: 20,
+        signals: 0,
+        errors: [],
+        required_history_bars: 50,
+        warnings: [warning],
+      },
+    } satisfies DraftValidation);
+    await settle();
+    const text = (el.textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain('These steps need 50 periods of history before they act.');
+    expect(el.querySelector('.smoke .warning')?.textContent).toContain(warning);
+  });
 
   it('says plainly that code strategies are off, with no server settings', async () => {
     await openCode(null);

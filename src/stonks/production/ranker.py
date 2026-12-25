@@ -19,9 +19,21 @@ one portfolio into another.
 
 Point in time (BL-49): strategies score through a
 ``stonks.store.pit.PointInTimeLake`` of the tick date, never the lake
-itself, and :attr:`SignalSet.lake_view` keeps that view alive for the
-``decide`` calls that follow. With ``universe_id`` (the tick trades a stored
-universe) a ticker that is not a member on the tick date is not scored.
+itself, and :attr:`SignalSet.views` keeps each strategy's view alive for the
+``decide`` calls that follow. A view lists the names the run was asked for
+and the tickers its strategy declares, as in the lab, so a strategy that
+ranks never ranks the rest of the lake (REQ-PORT-TICK-25). With
+``universe_id`` (the tick trades a stored universe) a ticker that is not a
+member on the tick date is not scored.
+
+A failed score is never "no opinion", which would sell what the strategy
+holds. Every strategy is scored through the shared
+:class:`~stonks.strategies.soft_fail.TickerScorer`, in this process and in
+worker processes alike. A strategy that could not be scored at all (it did
+not load, its sandbox worker stopped, it raised on every ticker) is left out
+of ``scores`` and named in :attr:`SignalSet.unscored`, and one that raised on
+some tickers is in both, so whoever decides holds those positions
+(:mod:`stonks.portfolio.unscored`).
 
 Shorts (roadmap 16.3): with ``allow_short`` the ranker also keeps the
 negative scores (``score < -threshold``) of strategies that support shorts,
@@ -46,9 +58,10 @@ from stonks.core.protocols import Strategy
 from stonks.logging import get_logger
 from stonks.registry.store import StrategyRegistry
 from stonks.store.lake import DuckDBLake
-from stonks.store.pit import PitSession
+from stonks.store.pit import PitSession, PointInTimeLake
+from stonks.strategies._common import strategy_view
 from stonks.strategies.costs import bind_costs
-from stonks.strategies.soft_fail import is_ticker_failure
+from stonks.strategies.soft_fail import ScoreFailure, TickerScorer, score_tickers
 
 _log = get_logger("stonks.production.ranker")
 
@@ -67,8 +80,10 @@ class SignalSet:
     """What the signal phase produced for one ``as_of``.
 
     - ``scores``: ``strategy_id -> ticker -> raw expected return`` for every
-      strategy that loaded, in registry order; tickers in universe order.
+      strategy that was scored, in registry order; tickers in universe order.
       An empty map means the strategy was scored and has no opinion today.
+    - ``unscored``: ``strategy_id -> what could not be scored``. A strategy
+      that failed as a whole is here and not in ``scores``.
     - ``instances``: the strategy objects that computed ``scores``.
     - ``shorts``: ``strategy_id -> ticker -> negative score`` of strategies
       that support shorts, only when the ranker ran with ``allow_short``.
@@ -78,10 +93,21 @@ class SignalSet:
     scores: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
     instances: Mapping[str, Strategy] = field(default_factory=dict)
     shorts: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
+    unscored: Mapping[str, ScoreFailure] = field(default_factory=dict)
     #: The universe the scores are ordered by (merges keep this order).
     universe: tuple[str, ...] = ()
-    #: The point-in-time view the strategies scored through (BL-49).
+    #: The point-in-time view (BL-49) that lists the run's names and nothing
+    #: a single strategy declares.
     lake_view: Any = field(default=None, compare=False, repr=False)
+    #: ``strategy_id -> the view it scored through``: ``lake_view``, or one
+    #: that lists the tickers the strategy declares too.
+    views: Mapping[str, Any] = field(default_factory=dict, compare=False, repr=False)
+
+    @property
+    def strategy_ids(self) -> list[str]:
+        """Every strategy the ranker was asked to score, the ones it could
+        not score last."""
+        return list(dict.fromkeys((*self.scores, *self.unscored)))
 
     def for_book(self, allow_short: bool) -> dict[str, dict[str, float]]:
         """The scores a book reads: ``scores`` for a long-only book, plus
@@ -115,8 +141,10 @@ class SignalSet:
             scores={**self.scores, **other.scores},
             instances={**self.instances, **other.instances},
             shorts={**self.shorts, **other.shorts},
+            unscored={**self.unscored, **other.unscored},
             universe=tuple(dict.fromkeys((*self.universe, *other.universe))),
             lake_view=self.lake_view,
+            views={**self.views, **other.views},
         )
 
 
@@ -139,6 +167,7 @@ class Ranker:
         loaders: Mapping[str, Callable[[], Strategy]] | None = None,
         costs: CostModelSettings | None = None,
         check: Callable[[], None] | None = None,
+        session: PitSession | None = None,
     ) -> None:
         """``universe_id``: the stored universe the tick trades; names that
         are not members on the tick date are not scored. ``workers`` > 1 scores the strategies that opt in with
@@ -152,7 +181,13 @@ class Ranker:
         :mod:`stonks.strategies.costs`). ``check`` runs before every
         strategy and estimate and raises to stop the whole ranking (the
         tick's time limit): a failed estimate only drops its ticker, a
-        stopped ranking must never read as "no opinion"."""
+        stopped ranking must never read as "no opinion". ``session`` is the
+        tick's point-in-time session: rankers that share it share one bar
+        cache, so a ticker is read once per tick (performance plan row 1).
+        It lists the names a strategy that ranks sees, besides the tickers
+        that strategy declares (REQ-PORT-TICK-25). ``None`` opens one per
+        :meth:`rank`, which lists the universe."""
+        self._session = session
         self._check = check or _no_check
         self._loaders = None if loaders is None else dict(loaders)
         self._costs = costs
@@ -175,7 +210,12 @@ class Ranker:
         return self.signals
 
     def rank(self, as_of: date) -> list[RankedPick]:
-        view = PitSession(self._lake).at(as_of, decision_interval=Interval.DAY_1)
+        session = self._session
+        if session is None:
+            session = PitSession(self._lake, listed=self._universe)
+        view = session.at(as_of, decision_interval=Interval.DAY_1)
+        by_names: dict[tuple[str, ...] | None, PointInTimeLake] = {view.listed: view}
+        views: dict[str, PointInTimeLake] = {}
         universe = self._members(view, as_of)
         sources: list[tuple[str, Callable[[], Strategy], str]]
         if self._loaders is not None:
@@ -204,12 +244,14 @@ class Ranker:
         scores: dict[str, dict[str, float]] = {}
         shorts: dict[str, dict[str, float]] = {}
         instances: dict[str, Strategy] = {}
+        unscored: dict[str, ScoreFailure] = {}
         for sid, load, class_path in sources:
             self._check()
             # One broken strategy (renamed class path, corrupt artifact, …)
-            # must not take down the whole tick; skip it and keep ranking.
+            # must not take down the whole tick; name it and keep ranking.
             try:
                 strategy = load()
+                own = strategy_view(session, strategy, as_of, decision_interval=Interval.DAY_1)
             except Exception as exc:
                 _log.warning(
                     "ranker.strategy_load.failed",
@@ -217,26 +259,36 @@ class Ranker:
                     class_path=class_path,
                     error=str(exc),
                 )
+                unscored[sid] = ScoreFailure.of(exc)
                 continue
+            views[sid] = by_names.setdefault(own.listed, own)
             instances[sid] = bind_costs(strategy, self._costs)
-        parallel = self._score_parallel(instances, as_of, asset_classes, universe)
+        parallel = self._score_parallel(instances, as_of, asset_classes, universe, views)
         for sid, strategy in instances.items():
+            short: dict[str, float] = {}
             if sid in parallel:
-                scores[sid] = parallel[sid]
+                longs, failure = parallel[sid]
             else:
-                scores[sid], short = self._score_one(
-                    sid, strategy, as_of, asset_classes, universe, view
+                longs, short, failure = self._score_one(
+                    sid, strategy, as_of, asset_classes, universe, views[sid]
                 )
-                if short:
-                    shorts[sid] = short
+            if failure is not None:
+                unscored[sid] = failure
+                if failure.whole:
+                    continue
+            scores[sid] = longs
+            if short:
+                shorts[sid] = short
         self._check()  # the last estimates may have been cut short
         self.signals = SignalSet(
             as_of=as_of,
             scores=scores,
             instances=instances,
             shorts=shorts,
+            unscored=unscored,
             universe=tuple(universe),
             lake_view=view,
+            views=views,
         )
         return self.signals.ranked()
 
@@ -267,10 +319,11 @@ class Ranker:
         as_of: date,
         asset_classes: Mapping[str, str],
         universe: Sequence[str],
-    ) -> dict[str, dict[str, float]]:
-        """Scores of the opted-in strategies from worker processes, or
-        ``{}`` when the pool isn't worth it (or fails: then the serial path
-        scores them)."""
+        views: Mapping[str, PointInTimeLake],
+    ) -> dict[str, tuple[dict[str, float], ScoreFailure | None]]:
+        """Scores and failures of the opted-in strategies from worker
+        processes, or ``{}`` when the pool isn't worth it (or fails: then
+        the serial path scores them)."""
         from stonks.production.scoring import parallel_safe, score_in_workers
 
         if self._workers <= 1:
@@ -285,6 +338,7 @@ class Ranker:
             return score_in_workers(
                 self._lake, safe, tickers, as_of=as_of, threshold=self._threshold,
                 workers=self._workers, check=self._check,
+                listed={sid: views[sid].listed for sid in safe},
             )  # fmt: skip
         except Exception as exc:
             self._check()
@@ -300,37 +354,18 @@ class Ranker:
         asset_classes: Mapping[str, str],
         universe: Sequence[str],
         lake: Any,
-    ) -> tuple[dict[str, float], dict[str, float]]:
-        """``(scores above the threshold, short scores below -threshold)``;
-        the second is empty unless this strategy may short here."""
-        allowed = set(getattr(strategy, "applicable_asset_classes", ("equity",)))
-        shorting = self._shorts_for(strategy)
-        out: dict[str, float] = {}
+    ) -> tuple[dict[str, float], dict[str, float], ScoreFailure | None]:
+        """``(scores above the threshold, short scores below -threshold,
+        what could not be scored)``; the second is empty unless this
+        strategy may short here."""
+        tickers = self._tickers_for(strategy, asset_classes, universe)
+        scorer = TickerScorer(strategy, strategy_id=strategy_id)
+        estimates, failure = score_tickers(scorer, tickers, as_of, lake, check=self._check)
+        out = {t: r for t, r in estimates.items() if r > self._threshold}
         shorts: dict[str, float] = {}
-        for ticker in universe:
-            ticker_class = asset_classes.get(ticker)
-            if ticker_class is None or ticker_class not in allowed:
-                continue
-            self._check()
-            try:
-                r = strategy.estimate_return(ticker, as_of, lake)
-            except Exception as exc:
-                _log.warning(
-                    "ranker.estimate_return.failed",
-                    strategy_id=strategy_id,
-                    ticker=ticker,
-                    error=str(exc),
-                )
-                if not is_ticker_failure(exc):
-                    break  # the sandbox worker stopped: every other ticker would wait for it too
-                continue
-            if r is None:
-                continue
-            if r > self._threshold:
-                out[ticker] = r
-            elif shorting and r < -self._threshold:
-                shorts[ticker] = r
-        return out, shorts
+        if self._shorts_for(strategy):
+            shorts = {t: r for t, r in estimates.items() if r < -self._threshold and t not in out}
+        return out, shorts, None if failure is None else failure.over(tickers)
 
     def _shorts_for(self, strategy: Strategy) -> bool:
         return self._allow_short and bool(getattr(strategy, "supports_short", False))

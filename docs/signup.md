@@ -53,13 +53,21 @@ Confirmation and password reset links go by email. Set:
 - `STONKS_NOTIFY_PUBLIC_BASE_URL`, the console's public address. Links are built from it, never from a request's host.
 - `STONKS_SECRET_KEYS`: queued emails are sealed because they hold a link.
 
-Without email, sign-up still works, but every new account waits for an admin, whose approval stands in for the confirmed email, and "Forgot password" says to ask an admin. The health report warns about this (`signup_email`). Sign-up with no captcha is the default (owner decision S7) and is not a warning.
+Without email, sign-up still works, but every new account waits for an admin, whose approval stands in for the confirmed email, and "Forgot password" says to ask an admin. The health report warns about this (`signup_email`). When an admin set sign-up to Open on purpose, the same problem fails `stonks health` instead, since people expect the confirmation email (REQ-OPS-DEP-24). Sign-up with no captcha is the default (owner decision S7) and is not a warning.
 
 A reset link also confirms the email, but never skips approval mode. Changing a password or disabling an account revokes its open links.
 
 Links work once. A confirm link lasts `verify_link_hours` (24), a reset link `reset_link_minutes` (30). A new link replaces the old one. Resend sends at most `resend_per_hour` (5) confirm links an hour. Past that the answer is the same and no link goes out.
 
 A reset never skips the second factor. When the account has an authenticator, the reset page also asks for a code or a recovery code, and the link stays usable until both pass. Sign-in after a reset still asks for the code.
+
+### Invite a person
+
+An admin adds a person in People with a name, an email and a role. Stonks mails them a link that works once, for `invite_link_hours` (72). They choose their own password with it, then sign in and set up their authenticator app.
+
+Without email, the link shows once to the admin, who shares it privately. A person who lost it gets a new one from People, and the old one stops working. The invite ends when a password is set another way or the account is disabled.
+
+An admin can still set a first password instead. The person replaces it at their first sign-in, before anything else opens.
 
 ### Lost the authenticator and the recovery codes
 
@@ -89,7 +97,18 @@ The family install is reachable only over Tailscale, so the sign-up limits, the 
 - The sign-up answer is the same whether or not the email has an account. An existing address gets an email that says so instead.
 - Limits per IP (`per_ip_per_hour`, `per_ip_per_day`): off (empty) by default. When set, over the limit is 429 with `Retry-After`. An IPv6 client counts as its whole /64 network. Behind a reverse proxy, list the proxy in `api.trusted_proxies`, or every client shares the proxy's limit; health warns when sign-up traffic seems to come from an untrusted private address.
 - Limits per address (`emails_per_address_per_hour`, `..._per_day`): off by default. When set, past them the answer is the same but no email goes out, so nobody can block someone else's reset with a 429.
-- `alert_per_day` (default 50): past this many new self-service accounts in any 24 hours, admins get one high alert that day. It only warns: nobody waits. Empty turns it off. New sign-ups also shows where each account signed up from (Tailscale, Home network, Internet). There is no geo-IP database, so it never names a country.
+- `alert_per_day` (default 50): past this many new self-service accounts in any 24 hours, admins get one high alert that day. It only warns: nobody waits. Empty turns it off. New sign-ups also shows where each account signed up from (Tailscale, Home network, Internet), and the country of the sign-up address when the server has a country list (below).
+
+### The country of a sign-up
+
+Stonks ships no geo-IP data. To see countries, download a free IP to country range file and point `[accounts] geoip_country_file` at it, for example in `config/local.toml`:
+
+```toml
+[accounts]
+geoip_country_file = "data/geoip/dbip-country-lite.csv.gz"
+```
+
+The file is a CSV of ranges, one per line: `first_ip,last_ip,country_code`, plain or gzipped. DB-IP's "IP to Country Lite" (https://db-ip.com/db/download/ip-to-country-lite, CC BY 4.0, no account) has that shape. It is read once, and again when the file changes, into about 12 MB of memory. Private, Tailscale and unknown addresses show no country. Without the file, or when it cannot be read, the list shows the words alone (REQ-ACCT-REG-14).
 - `max_new_accounts_per_day`: off by default. When set, past it new accounts still get a confirmation link and also wait for an admin; admins get one alert that day. The answer is the same as below the cap.
 - A second sign-up on an address that was never confirmed takes over that account's name and password and sends a new link (nobody proved the mailbox yet, so the newest sign-up wins).
 - Disposable email domains: allowed by default (`disposable_email = "allow"`); `"block"` refuses them. `blocked_domains` and `allowed_domains` add your own rules.

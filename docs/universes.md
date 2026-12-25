@@ -78,6 +78,18 @@ date,ticker,action
 
 The members change in one transaction, at the very end. A refresh that fails, is cancelled while it waits, or is cut off by a crash leaves the members of the last good refresh as they were. The universe's page then shows when it failed and why in plain words, next to the time of the last good refresh, and the list marks it "Last refresh failed". The next good refresh clears it.
 
+### Out of date
+
+A universe is out of date (`stale` on the API) when two NYSE session closes have passed since its last refresh, or when its last refresh did not finish. The daily `universes_refresh` job runs after every close, so this means it missed a run. A universe that never refreshed is not out of date: it has no members yet. The list and the page say so, and the tick that trades it logs `tick.universe_stale`, adds `stale_universe` to its summary and tells the admins once a day. It still trades the members of the last good refresh.
+
+### Members per year
+
+`GET /api/universes/{id}/coverage` (MCP `get_universe_coverage`, CLI `stonks universe coverage`, the page's Members per year section) counts the members on 30 June of each past year since the first dated change, and today, against the count today. A year under 90 percent of today is thin, and a warning says so: a history that names fewer members going back favours the names that survived (P14). For example, EODHD named 476 S&P 500 members on 2020-06-01 and 304 on 2010-06-01.
+
+### Dates
+
+Members are read for a calendar day. Without `as_of`, the API and the CLI use today's date in UTC and say so (`as_of_default`, "(today in UTC)"). The page asks for the person's own date instead and names their time zone. Refresh times show in the person's time zone, named under the time.
+
 ### Member keys
 
 An index history names each member by the symbol it had then. The lake keeps bars under the vendor's key of today. So a list or index refresh maps every member to the stored key that holds its history over its member window (`universes/member_keys.py`):
@@ -119,7 +131,7 @@ The lab finds these spans once per run, the preflight lists them as `reused_tick
 
 ## Owners and sharing
 
-A universe you create is yours and private: only you and admins see it. One switch on its page, Shared with everyone, lets every signed-in person read it (members, history, use in a screen); only you and admins can still change, refresh, fill, share or delete it. The universe the daily trading run trades (`[production].universe`) is readable by everyone whatever its switch. So is one that an active strategy or a switched-on subscription uses, for as long as it does. A universe with no owner (stored before owners existed) is readable by everyone and belongs to the admins: only an admin can change, share or delete it, and the first admin to flip its switch becomes its owner. A universe made with `stonks universe create` in the shell is owned by the shell's admin and shared with everyone. While the app runs the same command goes through it, and the universe starts private like any other.
+A universe you create is yours and private: only you and admins see it. One switch on its page, Shared with everyone, lets every signed-in person read it (members, history, use in a screen); only you and admins can still change, refresh, fill, share or delete it. The universe the daily trading run trades (`[production].universe`) is readable by everyone whatever its switch. So is one that an active strategy or a switched-on subscription uses, for as long as it does. A universe with no owner (stored before owners existed) is readable by everyone and belongs to the admins: only an admin can change, share or delete it, and the first admin to flip its switch becomes its owner. A universe made with `stonks universe create` in the shell is owned by the shell's admin and shared with everyone. While the app runs the same command goes through it, and the universe starts private like any other. The page says who made the universe and who changed it last, and the audit log keeps every change.
 
 Every change to a definition (create, edit, index import, delete, refresh started, share) writes a row to the audit log with who, when, and the old and new definition. Only a change to the universe the daily trading run trades needs a reason, and only admins make it.
 
@@ -192,6 +204,7 @@ uv run stonks universe members mine --as-of 2026-01-02
 uv run stonks universe listed NYSE --as-of 2015-06-01   # what was listed that day
 uv run stonks universe update mine --tickers AAPL.US,MSFT.US,NVDA.US [--name ... --spec JSON]
 uv run stonks universe history mine [--ticker AAPL]
+uv run stonks universe coverage mine   # members per year against today
 uv run stonks universe ensure mine --start 2025-01-01 --end 2025-12-31 [--interval 1d --source eodhd]
 uv run stonks universe import-index sp500 history.csv
 uv run stonks universe delete-index-day sp500 2026-02-02 --reason "a wrong file"   # admins: remove one day of an index history
@@ -207,9 +220,9 @@ These commands open the lake. While `stonks serve` runs, use the API or the cons
 - **Tick**: with a universe id in `[production].universe`, the tick trades the members on its date. Explicit tickers (`--tickers`, the request's `tickers`) still win. A universe with no members stops the tick with a clear error.
 - **Sweeps**: `POST /api/lab/sweeps` takes `universe` or `universe_id`.
 - **Scheduler**: the default `universes_refresh` job runs 20 minutes after the NYSE close, before the ingest and the tick. It refreshes every stored universe, then fetches missing bars over the last `ensure_days` (default 10). It skips when no universe is stored. Params: `ensure_days`, `interval`, `source`, `ensure = false` to only refresh.
-- **API**: `/api/universes` lists, shows, creates, edits (`PUT /{id}`) and deletes. `/members?as_of=` gives members on a day. `/history` gives the membership spans, latest change first, and `?ticker=` narrows them. `/exchanges` lists the exchanges our instruments name, for an exchange universe. `POST /{id}/refresh` and `POST /{id}/ensure` run as background jobs, because DuckDB has one writer. `POST /index-history` imports a history. Creating, editing, refreshing and importing need `lab.run`, deleting needs `universe.admin` (admins). The universe the tick trades is an admin setting, so creating it while it is missing, editing it, or importing the index it follows needs `universe.admin` too. An index import never holds a date after today. An index other people rely on (one an index source offers, such as `sp500`, one someone else imported first, or one another person's universe follows) needs `universe.admin` to import; import your own list under a new index id. `DELETE /index-history/{index_id}/{day}?reason=` (admins) removes the snapshot and the changes of one day.
+- **API**: `/api/universes` lists, shows, creates, edits (`PUT /{id}`) and deletes. `/members?as_of=` gives members on a day. `/history` gives the membership spans, latest change first, and `?ticker=` narrows them. `/coverage` gives the members per year against today. `/exchanges` lists the exchanges our instruments name, for an exchange universe. `POST /{id}/refresh` and `POST /{id}/ensure` run as background jobs, because DuckDB has one writer. `POST /index-history` imports a history. Creating, editing, refreshing and importing need `lab.run`, deleting needs `universe.admin` (admins). The universe the tick trades is an admin setting, so creating it while it is missing, editing it, or importing the index it follows needs `universe.admin` too. An index import never holds a date after today. An index other people rely on (one an index source offers, such as `sp500`, one someone else imported first, or one another person's universe follows) needs `universe.admin` to import; import your own list under a new index id. `DELETE /index-history/{index_id}/{day}?reason=` (admins) removes the snapshot and the changes of one day.
 - **What was listed on a day**: `GET /api/market/listings?as_of=&exchange=` (MCP `list_listings`, CLI `stonks universe listed`) reads the instruments listed on a past day straight from the lake, with no stored universe. Names delisted since are included. It uses the dates of the `exchange` kind above. `listed_from` is null when no listing date and no daily bar is stored, and such a name counts as listed. `exchange` is a venue (`NYSE`) or the code at the end of the ticker (`US`).
-- **MCP**: `list_universes`, `get_universe`, `get_universe_members`, `get_universe_history`, `list_universe_exchanges`, and the guarded `create_universe`, `update_universe`, `refresh_universe`, `ensure_universe_data`, `import_index_history` and `delete_universe`, which need `confirm=true`.
+- **MCP**: `list_universes`, `get_universe`, `get_universe_members`, `get_universe_history`, `get_universe_coverage`, `list_universe_exchanges`, and the guarded `create_universe`, `update_universe`, `refresh_universe`, `ensure_universe_data`, `import_index_history` and `delete_universe`, which need `confirm=true`.
 - **Console**: the Universes page (`/universes`, in the System menu for admins, and linked from Data, the screener and the lab forms) lists, creates and edits each kind, shows members on a date and the membership history, runs Refresh and Fetch missing data as jobs, and deletes with the id typed. A rule is built with the screener's filter builder. See `docs/ui.md`. `wait_for_job` returns the typed refresh and ensure results.
 
 ## Screener
@@ -247,13 +260,16 @@ Funds and ETFs are equities, because the asset classes are a closed set (`equity
 | Group | Metrics |
 |---|---|
 | price | `price`, `dollar_volume_20d`, `traded_value_median_20d`, `return_1m`, `return_3m`, `return_6m`, `return_12m`, `volatility_3m`, `from_high_52w` |
+| technical | `rsi_14` (Wilder's RSI over 14 sessions), `from_sma_20`, `from_sma_50`, `from_sma_200` (last close against the simple average), `relative_volume` (last session's volume over the 20 before), `atr_pct` (mean true range of 14 sessions over the close), `beta` (against `beta_benchmark`, `SPY.US` by default, up to a year of daily returns) |
 | fundamental | `market_cap`, `pe_ratio`, `pb_ratio`, `ps_ratio`, `dividend_yield`, `net_margin`, `roe`, `debt_to_equity`, `revenue_growth` |
 
 `traded_value_median_20d` is the median day of close times volume over the last 20 sessions, so one block trade cannot make a thin name look liquid. With `base_currency` set, every money metric compares in that currency at the rate known on the date. A rule universe with `"base_currency": "EUR"` and filters on `price`, `market_cap` and `traded_value_median_20d` keeps only the names above those floors in euro on each rebalance date, before any ranking reads it.
 
-`GET /api/screener/metrics` lists them with units. A new metric is one `ScreenMetric` class in `screener/metrics/`.
+`GET /api/screener/metrics` lists them with units. A new metric is one `ScreenMetric` class in `screener/metrics/`. Any factor of the factor library is a metric too, as `factor:<id>` (`factor:ROC20`), valued as the factor is at the close of the screen date.
 
-Every value is point in time (P12). Returns use adjusted closes up to the date. A last bar more than 10 days old means no price. Flows (revenue, net income) sum the last four quarters filed before the date, else the last annual statement. A statement counts from the day after its filing date, and one with no filing date counts as known 90 days after its period end. Each period uses the version Stonks knew on the date, so a later restatement never leaks back. The balance sheet is the latest one filed. The market cap is the stored one near the date, else price times shares.
+The sector filter uses the sector Stonks knew on the screen date (`instrument_sector_versions`), not today's label. With a base currency, `min_price` and `min_adv` compare in it too, at the FX rate known on the date.
+
+Every value is point in time (P12). Returns use adjusted closes up to the date. A last bar more than 10 days old means no price. Flows (revenue, net income) sum the last four quarters filed before the date, else the last annual statement. A statement counts from the day after its filing date, and one with no filing date counts as known 90 days after its period end. Each period uses the version Stonks knew on the date, so a later restatement never leaks back. The balance sheet is the latest one filed. For a US company, the figures it filed with the SEC come first and the vendor's fill the rest, as for [factors](factors.md#where-a-value-comes-from). A balance only the SEC has gives no debt to equity, because the SEC data here has no short term debt. The market cap is the stored one near the date, else price times shares.
 
 A ticker with no value for a metric fails that metric's filter and sorts last. A loss has no P/E. Negative equity has no P/B or ROE. P/E, P/B and P/S compare like with like: the statement figures are converted from their reporting currency to the quote currency at the FX rate known on the screen date, so a London name quoted in pence that reports in dollars gets a true ratio. With no rate the ratio is left out and the ticker is named in `fx_missing`.
 
@@ -275,11 +291,13 @@ flowchart LR
 - **A candidate cap.** When the rule keeps more than `max_candidates` names, the screen stops before it reads any metric. The API answers 422 with the count, the cap and how to narrow it: a universe, asset classes, sectors, exchanges, `min_price` or `min_adv`.
 - **A background job.** `POST /api/screener/size` counts the candidates and says `use_job` above `job_threshold`. `POST /api/screener/jobs` queues the `screen_run` job. Follow it at `/api/jobs/{id}` or its event stream, with one progress step per metric, and cancel it there. Read the rows at `GET /api/screener/jobs/{id}/result`. The console does this by itself above the threshold.
 - **A time limit in a request.** A screen that is still running after `request_seconds` is stopped and answered with 409 `needs_job`. The console and the MCP tool then start the job. The job has no such limit, and cancelling it stops the query that is running.
-- **A short cache.** The same spec on the same date returns the stored result for `cache_seconds`, marked `cached: true`. A new ingest shows up once that time has passed.
+- **A short cache.** The same spec on the same date returns the stored result for `cache_seconds`, marked `cached: true`. A write of bars, statements, market caps, dividends, sectors or FX rates drops it at once.
+
+A result says how fresh its data is: `last_bar_date`, `last_statement_date`, and `stale` (`bars` before `last_session`, the last closed session, or `statements` more than 200 days before the screen date) with the same in plain `warnings`. `filter_drops` counts what each filter removes on its own, so an empty screen can say which one to loosen. A screen that fails on the lake answers `screen_failed` with a plain sentence, and the raw error for admins only. The console downloads the matches as CSV (formula cells escaped) and adds picked or all matches to a watchlist (`POST /api/watchlists/{id}/tickers`).
 
 Metrics come from a few set-based DuckDB queries over all candidates at once, never a loop per ticker. The point-in-time rules above do not change, and a test checks the batched values against the old per-ticker ones and against data that arrives after the date.
 
-On a synthetic lake of 5,000 tickers with 300 days of bars, every metric took 5.3 seconds before and 0.6 seconds after. Rerun it with `uv run python -m tools.screener_bench`.
+On a synthetic lake of 5,000 tickers with 300 days of bars, the price and fundamental metrics took 5.3 seconds before and 0.6 seconds after. The seven chart setup metrics (`setup_*`) are not batched: each one reads the bars into pandas and adjusts them ticker by ticker through the factor engine, so every metric together takes about 36 seconds on a CI runner. The `screener` case of `tools/benchmark_gate.py` times every metric and fails CI past 1.5 times that, and warns past 2 seconds. Rerun it with `uv run python -m tools.screener_bench`.
 
 ```toml
 [screener]
@@ -292,6 +310,20 @@ max_alerts = 20         # screen alerts per person
 alert_seconds = 30      # one alert's screen is cut off after this
 alert_run_seconds = 120 # the whole alert run
 ```
+
+### Preset screens
+
+The Screener offers a few named screens to start from: Value, Momentum, Quality, New 52-week highs and Dividend income (`src/stonks/screener/presets.py`). Each keeps to stocks (no funds or ETFs) that trade at least 1 million a day. Opening one fills the form as a new screen named after it. Run it as it is, change it, or save it as your own. Someone with no saved screen sees them first, with a line on what each looks for. Once screens are saved, the presets sit in a quieter row under them (REQ-UNIV-SCR-21).
+
+| Preset | Keeps | Sorted by |
+|---|---|---|
+| Value | P/E 0 to 15, P/B 0 to 3 | P/E, lowest first |
+| Momentum | 6-month return at least 10%, within 10% of the 52-week high, price at least 5 | 6-month return |
+| Quality | return on equity at least 15%, net margin at least 10%, debt to equity at most 1 | return on equity |
+| New 52-week highs | within 1% of the highest close of the past year | 3-month return |
+| Dividend income | dividend yield 3% to 12%, a positive P/E | dividend yield |
+
+A new preset is one more entry in `presets.py`, and a line of console words with its Greek in `web/src/app/pages/screener/screen-presets.ts`.
 
 ### Saved screens and universes
 
@@ -308,14 +340,15 @@ Both queue the universe refresh, so members appear when the job ends. The saved 
 
 ```bash
 uv run stonks screener metrics
+uv run stonks screener presets [--json]
 uv run stonks screener run --spec '{"sectors": ["Technology"], "sort_by": "return_12m", "limit": 20}' [--as-of YYYY-MM-DD]
 uv run stonks screener save NAME --spec JSON | list | delete ID
 uv run stonks screener run --screen ID
 uv run stonks screener universe ID (--spec JSON | --screen ID) [--mode rule|snapshot] [--start ... --end ...] [--rebalance monthly]
 ```
 
-- API: `GET /api/screener/metrics`, `POST /api/screener/run`, `POST /api/screener/size`, `POST /api/screener/jobs` with `GET /api/screener/jobs/{id}/result`, `/api/screener/screens` (list, create, get, update, delete) and `POST /api/screener/universes`.
-- MCP: `list_screen_metrics`, `run_screen`, `list_screens`, `get_screen`, `create_screen`, `update_screen`, and the guarded `save_screen_as_universe` and `delete_screen`, which need `confirm=true`.
+- API: `GET /api/screener/metrics`, `GET /api/screener/presets`, `POST /api/screener/run`, `POST /api/screener/size`, `POST /api/screener/jobs` with `GET /api/screener/jobs/{id}/result`, `/api/screener/screens` (list, create, get, update, delete) and `POST /api/screener/universes`.
+- MCP: `list_screen_metrics`, `list_screen_presets`, `run_screen`, `list_screens`, `get_screen`, `create_screen`, `update_screen`, and the guarded `save_screen_as_universe` and `delete_screen`, which need `confirm=true`.
 
 Running a screen, as a job too, needs `data.read`. Saving one needs `portfolio.manage`. Saving it as a universe needs `lab.run`.
 

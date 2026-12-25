@@ -21,6 +21,7 @@ from stonks.app.part_cursor import PartCursor, park_asked
 from stonks.app.reasons import PersonReason, person_reason
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.principal import Principal
+from stonks.config import SourceLicence
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
 from stonks.ingest.key_refusals import KEY_REFUSED_MESSAGE, is_refused
@@ -76,6 +77,7 @@ IngestKind = Literal[
     "aggregate",
     "all_intervals",
     "statement_audit",
+    "estimates",
 ]
 #: Mirrors ``stonks.ingest.sources.registry.SOURCE_IDS`` (a test pins it).
 SourceId = Literal["eodhd", "yahoo", "defillama"]
@@ -103,7 +105,8 @@ class IngestRequest(BaseModel):
     indicators: list[str] = []
     #: Chain names (``tvl`` only), e.g. ``ethereum``.
     chains: list[str] = []
-    #: Currency pairs, base then quote (``fx`` only), e.g. ``EURUSD``.
+    #: Currency pairs, base then quote (``fx`` only), e.g. ``EURUSD``. Empty:
+    #: every pair the portfolios need (the ``ingest_fx`` job).
     pairs: list[str] = []
     #: Managers' numeric CIKs (``holdings`` only).
     filers: list[str] = []
@@ -152,9 +155,9 @@ class IngestStart(IngestRequest):
 
 
 class IngestQualityView(BaseModel):
-    """A bar run's quality summary (``ingest_runs.quality_json``,
+    """A run's quality summary (``ingest_runs.quality_json``,
     REQ-DATA-ING-9): what was checked, set aside and warned about, and which
-    tickers a fallback supplier served."""
+    tickers a fallback supplier served. An option run fills the quote counts."""
 
     bars_checked: int = 0
     bars_quarantined: int = 0
@@ -165,6 +168,10 @@ class IngestQualityView(BaseModel):
     warned_tickers: list[str] = []
     #: Ticker to the fallback source that supplied it.
     supplied_by: dict[str, str] = {}
+    #: Option runs: chain quotes checked and flagged as crossed, one-sided
+    #: or below intrinsic (``reasons`` counts them by flag, REQ-ADV-OPTDATA-11).
+    quotes_checked: int = 0
+    quotes_flagged: int = 0
 
     @classmethod
     def parse(cls, raw: Any) -> IngestQualityView | None:
@@ -191,8 +198,11 @@ class IngestRunView(BaseModel):
     error: str | None
     #: The raw vendor error, for admins only (``None`` for everyone else).
     error_detail: str | None = None
-    #: Bar runs only: the run's quality summary (REQ-DATA-ING-9).
+    #: Bar and option runs: the run's quality summary (REQ-DATA-ING-9).
     quality: IngestQualityView | None = None
+    #: Rows the run stored, when its kind counts them (option quotes,
+    #: REQ-ADV-OPTDATA-17).
+    rows_written: int | None = None
 
     @field_validator("started_at", "finished_at")
     @classmethod
@@ -210,7 +220,7 @@ class IngestResultView(BaseModel):
     status: str
     tickers_ok: int
     tickers_failed: int
-    #: Bar runs only: the run's quality summary (REQ-DATA-ING-9).
+    #: Bar and option runs: the run's quality summary (REQ-DATA-ING-9).
     quality: IngestQualityView | None = None
 
 
@@ -228,6 +238,9 @@ class DataSourceInfo(BaseModel):
     detail: str | None = None
     #: The raw error of a source that failed to load. ``null`` for anyone but admins.
     error_detail: str | None = None
+    #: What the source's licence allows, as ``[sources.<id>] licence`` records
+    #: it (REQ-DATA-SRC-11). ``null`` for anyone but admins.
+    licence: SourceLicence | None = None
 
 
 class IngestService:
@@ -296,8 +309,8 @@ class IngestService:
     ) -> Job:
         """Queue an ingest on the ``lake_write`` lane and write its
         ``ingest.start`` audit row (P41). ``actor`` defaults to the owner,
-        or the scheduler without one. ``priority`` (the scheduled price
-        ingest a tick depends on) starts before older waiting lake writes
+        or the scheduler without one. ``priority`` (the scheduled split
+        and price ingests a tick depends on) starts before older waiting lake writes
         (REQ-OPS-SCHED-20)."""
         self._validate(request)
         if self._uses_source(request):
@@ -311,8 +324,8 @@ class IngestService:
 
     def submit_as(self, body: IngestStart, principal: Principal) -> Job:
         """Queue an ingest for ``principal``, who says why when they are a
-        person (REQ-QUAL-LIFT-2). The scheduler's price ingest (a service
-        account's) is trading work and goes first in the lane."""
+        person (REQ-QUAL-LIFT-2). The scheduler's split and price ingests
+        (a service account's) are trading work and go first in the lane."""
         reason = person_reason(principal, body.reason)
         request = body.request()
         return self.submit(
@@ -320,7 +333,7 @@ class IngestService:
             reason=reason,
             owner_id=principal.user_id,
             actor=principal.actor,
-            priority=principal.kind == "service" and request.kind == "prices",
+            priority=principal.kind == "service" and request.kind in ("metadata", "prices"),
         )
 
     def run(self, request: IngestRequest, progress: JobContext | None = None) -> IngestResultView:
@@ -404,6 +417,12 @@ class IngestService:
         """End-of-day option chains (forward only, ADV2) of the named
         underlyings, or of every held and watched one (ADV3). One
         ``ingest_runs`` row with the underlyings that loaded and failed."""
+        from stonks.options.data.budget import (
+            estimate_calls,
+            options_budget,
+            request_cost,
+            store_spent,
+        )
         from stonks.options.ingest import OptionIngestResult, ingest_option_quotes
         from stonks.options.snapshot import snapshot_underlyings
 
@@ -414,21 +433,38 @@ class IngestService:
             with self._ctx.state() as state:
                 tickers = list(snapshot_underlyings(state))
         source = self._ctx.build_source(request.source)
+        settings = self._ctx.settings
+        with self._ctx.state() as state:
+            # the backfill's daily allowance meters this run too (REQ-ADV-OPTDATA-15)
+            budget = options_budget(settings, source, state)
         with self._ctx.lake() as lake:
             if not tickers:
                 run_id = lake.open_ingest_run(source.source_id, "options")
-                lake.close_ingest_run(run_id, 0, 0, "ok")
+                lake.close_ingest_run(run_id, 0, 0, "ok", rows_written=0)
                 return [], OptionIngestResult(run_id=run_id, status="ok", rows=0)
-            return tickers, ingest_option_quotes(
-                source,
-                lake,
-                tickers,
-                since=request.since,
-                until=request.until,
-                max_expiry_days=365,
-                strike_band=0.3,
-                stop=stop,
-            )
+            try:
+                result = ingest_option_quotes(
+                    source,
+                    lake,
+                    tickers,
+                    since=request.since,
+                    until=request.until,
+                    max_expiry_days=365,
+                    strike_band=0.3,
+                    stop=stop,
+                    budget=budget,
+                    calls_needed=estimate_calls(
+                        len(tickers),
+                        request.since,
+                        request.until,
+                        cost_per_request=request_cost(settings, source.source_id),
+                    ),
+                )
+            finally:
+                if budget is not None:
+                    with self._ctx.state() as state:
+                        store_spent(budget, state)
+            return tickers, result
 
     def sources(self, principal: Principal | None = None) -> list[DataSourceInfo]:
         """Every data source the registry knows and whether it is usable.
@@ -459,6 +495,7 @@ class IngestService:
                     configured=configured,
                     detail=detail,
                     error_detail=raw if admin else None,
+                    licence=getattr(self._ctx.settings.sources, sid).licence if admin else None,
                 )
             )
         return out

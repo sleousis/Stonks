@@ -59,7 +59,8 @@ from stonks.core.timeutil import as_datetime, iso
 from stonks.core.types import Order, Portfolio
 from stonks.features.price_adjustment import PRICE_COLUMNS, SeriesAdjustment
 from stonks.store.corporate_actions import LakeCorporateActions
-from stonks.store.pit import PointInTimeLake
+from stonks.store.pit import PitSession, PointInTimeLake
+from stonks.strategies.base import strategy_data_tickers
 
 __all__ = [
     "BarCache",
@@ -75,6 +76,7 @@ __all__ = [
     "long_only_decide",
     "memo_scope",
     "sell_all_longs",
+    "session_bar_cache",
     "split_effects",
     "visible_cutoff",
 ]
@@ -546,12 +548,16 @@ class LakeBarCaches:
     perturbation tests hand the same strategy different lakes, which must
     never share bars. A lake that can't be weakly referenced gets a fresh
     (uncached, but correct) :class:`BarCache` on every call.
+
+    Behind a point-in-time view the full-history reads belong to the view's
+    session (:func:`session_bar_cache`), so every strategy of one tick or one
+    run reads a series once (performance plan row 1). The clamped cache each
+    strategy gets stays its own, so memos keyed by it stay per strategy.
     """
 
     def __init__(self) -> None:
         self._caches: weakref.WeakKeyDictionary[Any, BarCache] = weakref.WeakKeyDictionary()
         self._views: weakref.WeakKeyDictionary[Any, BarCache] = weakref.WeakKeyDictionary()
-        self._sessions: weakref.WeakKeyDictionary[Any, BarCache] = weakref.WeakKeyDictionary()
 
     def for_lake(self, lake: Any) -> BarCache:
         if isinstance(lake, PointInTimeLake):
@@ -562,15 +568,7 @@ class LakeBarCaches:
             # bar close) must see the bars written since.
             view = self._views.get(lake)
             if view is None:
-                session = lake.pit_session
-                base = self._sessions.get(session)
-                if base is None:
-                    try:
-                        base = BarCache(session.lake, weak=True)
-                    except TypeError:  # a lake that can't be weakly referenced
-                        base = BarCache(session.lake)
-                    self._sessions[session] = base
-                view = base.clamped(lake)
+                view = session_bar_cache(lake.pit_session).clamped(lake)
                 self._views[lake] = view
             return view
         try:
@@ -584,6 +582,41 @@ class LakeBarCaches:
 
     def __len__(self) -> int:
         return len(self._caches)
+
+
+#: The :meth:`PitSession.cached` key of a session's shared base cache.
+_SESSION_BAR_CACHE = ("stonks.strategies._common", "BarCache")
+
+
+def session_bar_cache(session: Any) -> BarCache:
+    """The one unclamped :class:`BarCache` of a point-in-time session,
+    shared by every strategy that reads through one of its views.
+
+    It holds only raw bars and their corporate-action factors, which no
+    strategy parameter changes, so sharing it is exact. It lives as long as
+    the session (one tick, one backtest), and a new session reads afresh."""
+
+    def build() -> BarCache:
+        try:
+            return BarCache(session.lake, weak=True)
+        except TypeError:  # a lake that can't be weakly referenced
+            return BarCache(session.lake)
+
+    return session.cached(_SESSION_BAR_CACHE, build)
+
+
+def strategy_view(
+    session: PitSession, strategy: Any, as_of: Any, *, decision_interval: Interval
+) -> PointInTimeLake:
+    """The view of ``session`` that ``strategy`` scores through. It lists the
+    session's names plus the tickers the strategy declares
+    (``data_tickers()``), as a lab run's dataset does, so a strategy that
+    ranks sees the same names wherever it runs. Views of one session share
+    its bar cache, whatever they list."""
+    listed = session.listed
+    if listed is not None:
+        listed = (*listed, *strategy_data_tickers(strategy))
+    return session.at(as_of, decision_interval=decision_interval, listed=listed)
 
 
 def memo_scope(lake: Any) -> Any:

@@ -16,7 +16,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { trigger } from '../../../testing/alert-trigger-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
-import { book } from '../../../testing/portfolio-fixtures';
+import { ETORO_STOP_NOTE, book } from '../../../testing/portfolio-fixtures';
 import { ManualTicketPage, SLOW_CHECK_MS, orderLines } from './manual-ticket.page';
 import { provideFakeCalendars } from '../../../testing/fake-calendars';
 import { provideFakeTax } from '../../../testing/fake-tax';
@@ -48,12 +48,16 @@ describe('ManualTicketPage', () => {
   let confirm: Mock<(o: ConfirmOptions) => Promise<boolean>>;
   let ensure: Mock<(reason?: string) => Promise<boolean>>;
   const live = signal(false);
+  const checkStamps = vi.fn();
 
-  function setup(isLive = false, kind: 'simulated' | 'broker' = 'simulated') {
+  function setup(
+    isLive = false,
+    kind: 'simulated' | 'broker' = 'simulated',
+    stop_note: string | null = null,
+  ) {
     live.set(isLive);
-    const current = signal(
-      book({ id: 'pf_1', name: 'Tess book', trading: isLive ? 'live' : 'paper', kind }),
-    );
+    const trading = isLive ? 'live' : 'paper';
+    const current = signal(book({ id: 'pf_1', name: 'Tess book', trading, kind, stop_note }));
     ensure = vi.fn(async () => true);
     TestBed.configureTestingModule({
       providers: [
@@ -69,7 +73,9 @@ describe('ManualTicketPage', () => {
             options: computed(() => [current()]),
             live: computed(() => live()),
             selectedId: computed(() => 'pf_1'),
+            state: () => 'ready',
             query: () => ({ portfolio_id: 'pf_1' }),
+            checkStamps,
           },
         },
         { provide: StepUpService, useValue: { ensure } },
@@ -817,6 +823,33 @@ describe('ManualTicketPage', () => {
     expect(lines.find((l) => l.label === 'Works')?.value).toBe('Until cancelled');
   });
 
+  it('promises no stop where the broker cannot hold one (REQ-EXEC-DOWN-10)', async () => {
+    setup(true, 'broker', ETORO_STOP_NOTE);
+    const el = await render();
+    const types = el.querySelectorAll(
+      '[role="radiogroup"][aria-label="Order type"] [role="radio"]',
+    );
+    expect([...types].map((r) => r.textContent?.trim())).toEqual(['Market', 'Limit']);
+    const hint = el.querySelector('#mo-stop-hint')?.textContent;
+    expect(hint).toContain('Stonks cannot place a protective stop at eToro');
+    expect(hint).toContain('Nothing sells at it.');
+    expect(hint).not.toContain('Your broker gets a stop order');
+
+    fill(el);
+    type(el, '#mo-stop', '24');
+    button(el, 'Review order').click();
+    const answer = result({ live: true, stop_price: 24, stop_note: ETORO_STOP_NOTE });
+    (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(answer);
+    (await nextRequest(http, '/api/orders/manual', 'POST')).flush(answer);
+    await settle();
+    const lines = confirm.mock.calls[0][0].ticket!.lines;
+    expect(lines.find((l) => l.label === 'Stop, plan only')?.value).toBe('$24.00');
+    expect(lines.find((l) => l.label === 'Stop')).toBeUndefined();
+    const said = el.querySelector('[data-testid="stop-not-held"]')?.textContent;
+    expect(said).toContain('Nothing sells at your stop.');
+    expect(el.textContent).not.toContain('The stop goes to your broker');
+  });
+
   it('names the size in shares when a large order asks again (REQ-EXEC-MAN-14)', async () => {
     setup();
     const el = await render();
@@ -898,6 +931,96 @@ describe('ManualTicketPage', () => {
     expect(again.request.body.override_id).toBe('ovr_1');
     again.flush(result());
     await settle();
+  });
+
+  describe('letting an order through once without a picked portfolio (REQ-PORT-PRE-11)', () => {
+    const refuse = async (el: HTMLElement) => {
+      fill(el);
+      button(el, 'Review order').click();
+      (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(
+        {
+          title: 'Conflict',
+          status: 409,
+          code: 'order_refused',
+          detail: 'the risk rules refuse this order',
+          risk_adjustments: [
+            {
+              rule: 'max_weight_per_ticker',
+              ticker: 'AAA.US',
+              side: 'buy',
+              original_quantity: 10,
+              adjusted_quantity: 0,
+              reason: 'caps the holding',
+            },
+          ],
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await settle();
+    };
+
+    it('names the default portfolio, which no pick sends', async () => {
+      setup();
+      TestBed.inject(PortfolioContextService).query = () => ({});
+      vi.spyOn(TestBed.inject(ConfirmService), 'confirmWithReason').mockResolvedValue('planned');
+      await refuse(await render());
+      button(fixture.nativeElement, 'Let it through once').click();
+      const granted = await nextRequest(http, '/api/orders/manual/overrides', 'POST');
+      expect(granted.request.body).toMatchObject({ portfolio_id: 'pf_1', reason: 'planned' });
+      granted.flush({ title: 'x', status: 500, detail: 'x' }, { status: 500, statusText: 'x' });
+      await settle();
+    });
+
+    it('says so before the code when it does not know the portfolio', async () => {
+      setup();
+      const load = vi.fn(async () => undefined);
+      Object.assign(TestBed.inject(PortfolioContextService), {
+        query: () => ({}),
+        current: signal(null),
+        load,
+      });
+      const el = await render();
+      await refuse(el);
+      button(el, 'Let it through once').click();
+      await settle();
+      // The list may only have failed to load: it is read again first.
+      expect(load).toHaveBeenCalledWith(true);
+      expect(el.querySelector('.failure')?.textContent).toContain('Pick a portfolio first.');
+      expect(ensure).not.toHaveBeenCalled();
+      http.expectNone('/api/orders/manual/overrides');
+    });
+
+    it('does not ask for a pick while the portfolios cannot be read', async () => {
+      setup();
+      Object.assign(TestBed.inject(PortfolioContextService), {
+        query: () => ({}),
+        current: signal(null),
+        state: signal('failed'),
+        load: vi.fn(async () => undefined),
+      });
+      const el = await render();
+      await refuse(el);
+      button(el, 'Let it through once').click();
+      await settle();
+      // There is no picker then, so the message says what is wrong instead.
+      const said = el.querySelector('.failure')?.textContent;
+      expect(said).toContain('Could not load your portfolios. Try again in a moment.');
+      expect(said).not.toContain('Pick a portfolio');
+    });
+  });
+
+  it('shows real money once the check says so, whatever the list said', async () => {
+    setup(false, 'broker');
+    const el = await render();
+    fill(el);
+    confirm.mockResolvedValueOnce(false);
+    button(el, 'Review order').click();
+    (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(result({ live: true }));
+    await settle();
+    expect(confirm.mock.calls[0][0].ticket!.live).toBe(true);
+    expect(el.querySelector('.ticket-sheet')?.classList).toContain('live');
+    // The rail above says what the list says, so the list is checked too.
+    expect(checkStamps).toHaveBeenCalledWith([expect.objectContaining({ live: true })]);
   });
 
   it('starts from the ticker and side in the address', async () => {

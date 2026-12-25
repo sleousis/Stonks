@@ -47,7 +47,9 @@ Order of application (``order``; lower first):
    just before ``max_orders_per_run``;
 4d. the live safeguards, which act only when ``ctx.live`` is set
    (roadmap 19.6): ``capital_ramp`` (4, the owner's allocation cap),
-   ``live_notional_caps`` (9) and ``price_band`` (9);
+   ``live_notional_caps`` (9), ``live_share_caps`` (9) and ``price_band``
+   (9). The last three also act on a paper book (``ctx.paper``,
+   REQ-PORT-PRE-9);
 4e. ``manual_discipline`` (4), which acts only on an order a person places
    by hand (``ctx.manual``, roadmap 23.4): stop required, cooldown, caps;
 5. one order-rule pass: ``sell_within_position`` (10), ``require_price``
@@ -87,6 +89,7 @@ if TYPE_CHECKING:
 
     from stonks.config import RiskPolicy
     from stonks.production.live.context import LiveContext
+    from stonks.production.live.paper_controls import PaperControls
     from stonks.production.rules._intraday import IntradayContext
     from stonks.production.rules._manual import ManualContext
 
@@ -209,6 +212,10 @@ class RiskContext:
     #: the account rules' inputs. ``None`` in backtests and paper books, so
     #: the live safeguards do nothing there.
     live: LiveContext | None = None
+    #: What the order controls of a paper book read (REQ-PORT-PRE-9): the
+    #: notional caps, the share cap and the price band then act as they do
+    #: live. ``None`` in backtests and model books.
+    paper: PaperControls | None = None
     #: Raw style exposures known at ``as_of``, rows tickers (``momentum``,
     #: ``size``, ``value``, ``volatility``, ``sector``; roadmap 22.4). The
     #: style exposure rule reads the bars instead when ``None``.
@@ -236,6 +243,12 @@ class RiskContext:
     #: live quote is converted with ``fx.rate(ticker)``. ``None``: one
     #: currency, nothing converted.
     fx: BookFx | None = None
+
+    @property
+    def controls(self) -> LiveContext | PaperControls | None:
+        """What the order controls read: a live book's context, else a paper
+        book's. ``None``: they do nothing."""
+        return self.live if self.live is not None else self.paper
 
     def __post_init__(self) -> None:
         if self.cost_model is not None and (self.slippage_bps or self.fee_per_trade):

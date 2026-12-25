@@ -6,10 +6,11 @@ import { SessionService } from '../auth/session.service';
 import type { FetchLike } from '../jobs/jobs.service';
 import { SseParser } from '../jobs/sse-parser';
 
-/** What an open console reads again when the server says it moved (REQ-UX-SHELL-15). */
-export type ConsoleTopic = 'halts' | 'tickets' | 'drafts';
+/** What an open console reads again when the server says it moved
+ * (REQ-UX-SHELL-15), and the "Stonks is updating" banner (REQ-OPS-CD-30). */
+export type ConsoleTopic = 'halts' | 'tickets' | 'drafts' | 'update';
 
-export const CONSOLE_TOPICS: readonly ConsoleTopic[] = ['halts', 'tickets', 'drafts'];
+export const CONSOLE_TOPICS: readonly ConsoleTopic[] = ['halts', 'tickets', 'drafts', 'update'];
 
 /** The server's console event stream (operation `streamConsoleEvents`). */
 export const CONSOLE_EVENTS_URL = '/api/console/events';
@@ -57,6 +58,16 @@ export const CONSOLE_RETRY_MS = new InjectionToken<number>('CONSOLE_RETRY_MS', {
   factory: () => 2_000,
 });
 
+/**
+ * The server sends at least a beat every 3 s. A stream silent for this long
+ * died without a word (a laptop that slept, a lost network): it counts as
+ * disconnected, so listeners poll, and it is opened again (REQ-PORT-HALT-26).
+ */
+export const CONSOLE_SILENCE_MS = new InjectionToken<number>('CONSOLE_SILENCE_MS', {
+  providedIn: 'root',
+  factory: () => 7_000,
+});
+
 const CHANNEL_NAME = 'stonks.console-events';
 const LOCK_NAME = 'stonks.console-events';
 const MAX_RETRY_MS = 30_000;
@@ -80,7 +91,7 @@ type TabMessage =
  *
  * An event names a topic only; listeners read it again through the normal
  * API. While no stream is connected (`connected()` false) listeners poll
- * every 30 s on their own.
+ * on their own (halts every 8 s, the rest every 30 s).
  */
 @Injectable({ providedIn: 'root' })
 export class ConsoleEventsService {
@@ -88,6 +99,7 @@ export class ConsoleEventsService {
   private readonly openChannel = inject(CONSOLE_CHANNEL);
   private readonly locks = inject(CONSOLE_LOCKS);
   private readonly retryMs = inject(CONSOLE_RETRY_MS);
+  private readonly silenceMs = inject(CONSOLE_SILENCE_MS);
   private readonly auth = inject(AuthTokenService);
   private readonly session = inject(SessionService);
   private readonly firstScreen = inject(FirstScreenService);
@@ -159,7 +171,8 @@ export class ConsoleEventsService {
     let wait = this.retryMs;
     while (!signal.aborted) {
       let healthy = false;
-      if (this.session.canRead()) {
+      // A deputy has no stream: the 30 s poll tells them (REQ-OPS-ABS-2).
+      if (this.session.canRead() && this.session.me?.()?.role !== 'deputy') {
         try {
           healthy = await this.read(signal);
         } catch {
@@ -180,16 +193,27 @@ export class ConsoleEventsService {
   }
 
   /** One stream; true when it delivered `ready` and ended normally. */
-  private async read(signal: AbortSignal): Promise<boolean> {
+  private async read(outer: AbortSignal): Promise<boolean> {
+    const watch = silenceWatch(outer, this.silenceMs);
+    try {
+      return await this.readUntilSilent(watch);
+    } finally {
+      watch.stop();
+    }
+  }
+
+  private async readUntilSilent(watch: SilenceWatch): Promise<boolean> {
     const headers: Record<string, string> = { Accept: 'text/event-stream' };
     const token = this.auth.token();
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    const res = await this.fetchFn(CONSOLE_EVENTS_URL, {
-      headers,
-      credentials: 'include',
-      signal,
-      cache: 'no-store',
-    });
+    const res = await watch.within(
+      this.fetchFn(CONSOLE_EVENTS_URL, {
+        headers,
+        credentials: 'include',
+        signal: watch.signal,
+        cache: 'no-store',
+      }),
+    );
     if (!res.ok || !res.body) return false;
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -197,7 +221,7 @@ export class ConsoleEventsService {
     let ready = false;
     try {
       for (;;) {
-        const { value, done } = await reader.read();
+        const { value, done } = await watch.within(reader.read());
         if (done) return ready;
         for (const msg of parser.push(decoder.decode(value, { stream: true }))) {
           const data = msg.data ? (JSON.parse(msg.data) as Record<string, unknown>) : {};
@@ -262,6 +286,44 @@ export class ConsoleEventsService {
       }
     }
   }
+}
+
+interface SilenceWatch {
+  /** Aborts when the caller stops or the stream fell silent. */
+  readonly signal: AbortSignal;
+  /** `work`, or a rejection once nothing has come for too long. */
+  within<T>(work: Promise<T>): Promise<T>;
+  stop(): void;
+}
+
+/** Ends a stream that sends nothing for `ms`; each answer starts the wait again. */
+function silenceWatch(outer: AbortSignal, ms: number): SilenceWatch {
+  const abort = new AbortController();
+  const stop = () => abort.abort();
+  outer.addEventListener('abort', stop, { once: true });
+  if (outer.aborted) stop();
+  return {
+    signal: abort.signal,
+    async within(work) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const silent = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          stop();
+          reject(new Error('the console event stream fell silent'));
+        }, ms);
+      });
+      try {
+        return await Promise.race([work, silent]);
+      } finally {
+        clearTimeout(timer);
+        // Aborting rejects the read that lost the race: nobody awaits it.
+        work.catch(() => undefined);
+      }
+    },
+    stop() {
+      outer.removeEventListener('abort', stop);
+    },
+  };
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {

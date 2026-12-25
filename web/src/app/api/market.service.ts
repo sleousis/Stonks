@@ -6,8 +6,10 @@ import { unwrap, withTimeout } from './api-call';
 import {
   getBars,
   getDataCoverage,
+  getHistoryCoverage,
   getIndexMembers,
   getMarketBreadth,
+  getPriceFreshness,
   listCoverage,
   listDataJobs,
   listIndices,
@@ -49,6 +51,11 @@ export class MarketService {
 
   coverage(query?: ListCoverageData['query']) {
     return unwrap(listCoverage({ query }));
+  }
+
+  /** How many tickers have current daily prices, counted on the server. */
+  priceFreshness() {
+    return unwrap(getPriceFreshness());
   }
 
   /** When each scheduled data job last worked. */
@@ -102,6 +109,11 @@ export class MarketService {
   /** Which paid data kinds (fundamentals, calendars, news, options) are stored at all. */
   dataCoverage() {
     return unwrap(getDataCoverage());
+  }
+
+  /** How far back prices, delisted names and statements go per market (REQ-LEAD-HIST-7). */
+  historyCoverage() {
+    return unwrap(getHistoryCoverage());
   }
 
   /** The instrument page's facts next to the chart (REQ-UNIV-MKT-9). */

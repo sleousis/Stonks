@@ -481,6 +481,7 @@ It never transmits. It needs `trade` permission but no step-up, because it canno
 ### Broker-side protective stops (optional)
 
 - Off by default, per portfolio (built as `[production.risk.rules.protective_stops]`, see section 14).
+- Only where the broker can hold one. The adapter answers through the `ProtectiveStopHolder` capability (`stop_support`), and the gates, the Going live page and the ticket read it. IBKR can. eToro and Alpaca cannot.
 - After an entry fills, the adapter places a GTC `STP` sell (or a buy stop for a short) at the fill price minus `atr_multiple` times ATR. The stop's client id is the entry's plus `:stop`, and the stop is in an OCA group per ticker.
 - The tick re-sizes the stop when the position changes and cancels it when the position closes. Reconciliation treats a stop fill as a normal closing fill attributed to the strategy that held the lots.
 - Stops only reduce risk. They protect a position while Stonks or the gateway is down. A stop fills at the market after a gap, so it limits time exposure, not the size of an overnight loss.
@@ -576,7 +577,7 @@ sequenceDiagram
 | `missing_order` | our `pending` row, IBKR never saw it | the existing "never received" rejection |
 | `cash` | beyond `max(1 unit, 0.01% of NLV)` | dividends, interest, fees, deposits from activities |
 | `commission_missing` | a fill with no commission after EOD | a late report (booked next check) |
-| `rules_mismatch` | our settled cash or day-trade count differs from IBKR's | none |
+| `rules_mismatch` | our settled cash (cash accounts) or day-trade count (small US margin accounts) differs from IBKR's. The stricter one applies | none, it only warns |
 
 **Policy.**
 
@@ -589,7 +590,7 @@ sequenceDiagram
 **Start of day** (`live_sod_check`, open minus 60 minutes):
 
 1. Gateway up, logged in, managed account matches the portfolio, mode matches the stage.
-2. Yesterday's day orders and opening-auction orders are terminal. Anything still working from yesterday is cancelled and reported.
+2. Day orders and opening-auction orders of an ended session are terminal. Anything still working from one is cancelled, and the owner is alerted. The exchange's calendar says which session an order was for (`session_over` in `production/trading_moments.py`): an order placed after the last close is for the coming open and stays, unless a halt blocks new buys and the order opens a position. An order sent again counts from its last send (`orders.sent_at`, migration 145).
 3. Positions and cash reconcile against the last end-of-day check plus overnight activities (dividends, corporate actions).
 4. Buying power, settled cash and day trades remaining are read and stored for the submit.
 5. Contract cache entries for today's tickets are fresh.
@@ -599,7 +600,7 @@ sequenceDiagram
 
 **End of day** (`live_eod_check`, close plus 15 minutes, before the tick decides):
 
-1. Every order sent today is terminal (filled, partly filled then expired, unfilled, cancelled). Anything else is a stuck order and alerts.
+1. Every order whose session is over is terminal (filled, partly filled then expired, unfilled, cancelled). Anything else is a stuck order and alerts. The same `session_over` rule as at the start of the day, so an order for the next open is not stuck.
 2. Every execution is booked with its commission.
 3. A snapshot with `source = broker` is written, so P&L, insights and risk read the broker's numbers.
 4. The day's gate metrics are written to `live_gate_days`.
@@ -625,7 +626,7 @@ sequenceDiagram
 | Stage demoted from real money | high | owner, admins |
 | Any other stage change | normal | owner, and admins when it reaches real money |
 
-"TCA gap outside the band" means the whole 95% interval of the mean gap of the newest 20 filled orders lies above `[production.live.tca_alert] band_bps`. The admins' copies name no portfolio.
+"TCA gap outside the band" means the whole 95% interval of the mean gap of the newest 20 filled orders lies above `[production.live.tca_alert] band_bps`. The whole portfolio, each strategy and each order type is checked on its own newest 20, and one alert names the strategies and order types. `tca_gap_alerts` keeps what was said, so each is named again only after 20 new fills. The admins' copies name no portfolio, strategy or order type.
 
 High urgency skips quiet hours, as the notification design says.
 
@@ -828,7 +829,7 @@ The `ibkr` connection, borrow checks, daily borrow rates and Flex statements. Wh
 
 - **The connection.** `connections/providers/ibkr.py` registers `ibkr` with `READ_BALANCES`, `READ_POSITIONS`, `READ_ACTIVITY`, `TRADE` and `SHORT`. `READ_ORDERS` is left out, since reconciliation reads orders through the broker. Its one field is `gateway`, the name of a `[brokers.ibkr.gateways]` entry. It holds no login. The connections config reads the same `[brokers.ibkr]` table as the broker, so the gateways are set in one place.
 - **Sync.** Cash, buying power and net liquidation come from the account values. Positions map back by `conId` and then by market and symbol (`ticker_for_contract`). A holding in a market we do not cover keeps its raw symbol. Activities are the session's executions, hand-placed ones too, since the sync mirrors the whole account. Ids are `exec:<execId>`, so a later Flex row for the same execution updates it.
-- **Shared sessions.** One API client id holds one session. The provider keeps one session per gateway and role for the process (sync 12, tick 11) and a connection never closes it. The broker also maps unknown contracts back by market now, so an owned position still reads as its ticker after a restart with a cold cache.
+- **Shared sessions.** One API client id holds one session. `shared_sessions.py` keeps one session per gateway and client id for the process, and every broker on that id borrows it: the default portfolio's and those of the linked accounts. It closes when its last borrower closes. A connection keeps its sync session (12) between syncs. The broker also maps unknown contracts back by market now, so an owned position still reads as its ticker after a restart with a cold cache.
 - **Trading.** `trader(account_id)` returns an `IbkrBroker` on the tick's client id, bound to the linked account. `open_trader` passes the state DB, so the contract cache and the `orderRef` lookup persist.
 - **Ownership.** The account is shared with the owner's own trading. The broker reports the whole account. The tick keeps only what the book opened (`production/ownership.py`) and never trades the rest. The broker books only executions with our `orderRef`. An integration test covers this with a hand-bought holding next to a book's buy.
 - **Cash or margin.** `[brokers.ibkr.gateways.<name>] account_type` is `cash` by default. A cash account refuses every short sale. A margin account shorts only with a locate: `IbkrBorrowSource` reads IBKR's shortable ticks (generic tick 236: easy above 2.5, hard above 1.5, else none, plus the shares it can lend) and takes the fee from the lake. A hard name without a known fee gets no quote. An easy one falls back to a general fee. An order larger than the shares on offer is refused. No quote means no short.
@@ -845,8 +846,11 @@ Reconciliation lives in `execution/drift.py` (pure diffs) and `production/live/c
 - **Order of work.** A check reconciles first (`startup_reconcile`: fills from executions, states by client id), then diffs. A material difference triggers one more reconcile and a second look, so a fill that lands between two reads is booked, not called drift.
 - **Positions.** Stonks owns its net filled quantity per ticker (`owned_positions`, manual orders excluded). The broker must hold at least that on the same side. The rest is external. With `allow_manual_trades = false` positions must match exactly. On a gateway shared by several portfolios, what the other portfolios' ledgers hold, and their working orders, are taken out first (the check's account list, or the portfolios the gateway serves), so one portfolio never shows another's holdings as drift.
 - **Orders.** A new optional broker capability, `OpenOrderSource.open_orders()`, lists every working order with its client id, or none when placed by hand. `IbkrBroker` implements it. A broker without it (the simulated one) is checked on positions and unresolved orders only.
-- **Kinds.** Material: `position_qty`, `unknown_position`, `unknown_order`, `missing_order`, `order_state` (the ledger closed an order the broker still works, or the state machine refused the broker's report), `unknown_execution`. Alert only: `unresolved_order` (still `unknown`, blocks a submit), `stuck_order`, `commission_missing`, `stale_order` (cancelled at the start of the day).
-- **Not yet.** `rules_mismatch` is not compared. Cash and the Flex statement came in 19.15 (section 16). The broker snapshot and `live_gate_days` at the end of the day wait for 19.9, and so does demoting a stage after drift that stays for 2 checks.
+- **Kinds.** Material: `position_qty`, `unknown_position`, `unknown_order`, `missing_order`, `order_state` (the ledger closed an order the broker still works, or the state machine refused the broker's report), `unknown_execution`. Alert only: `unresolved_order` (still `unknown`, blocks a submit), `stuck_order`, `commission_missing`, `stale_order` (an order taken back from the broker, because its session ended or because it opens a position under a halt: cancelled, or why not).
+- `rules_mismatch` is compared at `sod` and `eod` for a portfolio with an account profile (`[production.live.reconcile] compare_rules`). Every item also carries the difference, its value at the last price and a likely cause (`execution/drift_causes.py`). The submit gate and `stonks reconcile run` read splits from the lake first, so a split day is no drift.
+- **Orders waiting at the broker under a halt.** The check that opens the `broker_drift` halt cancels the waiting orders that open a position, and the start-of-day check does so under any halt in force (the rule of the kill switch, `working_order_ids(openings_only=True)`, and of a paper book's working orders). Exits and protective stops stay.
+- **A cancel is a request.** A check looks for up to 3 seconds whether the broker shows the order as cancelled. After that the item and the alert say that the cancel is not confirmed and that the order may still fill.
+- **Not yet.** Cash and the Flex statement came in 19.15 (section 16). The broker snapshot and `live_gate_days` at the end of the day wait for 19.9, and so does demoting a stage after drift that stays for 2 checks.
 - **Outage versus fault.** `auto_pause.broker_failure_kind` names a `BrokerUnavailableError`, a dropped socket or a timeout an outage, anything else a fault. The tick no longer pauses auto on an outage: the book skips the day (`broker_outage` in its summary). A check pauses after outages on `[production.live] outage_pause_after_sessions` sessions in a row (2), and at once on a fault or drift. Drift pauses with a `broker_drift: report <id>` reason.
 - **Jobs.** `live_sod_check` (open minus 60 minutes) and `live_eod_check` (close plus 15) run the `live_reconcile` action through each gateway with the new `reconcile` client id (14). Splits come from the lake when it can be opened read only.
 - **Submit gate.** `submit_gate` runs a `submit` check. The submit window of 19.8 sends only when `CheckResult.may_submit`.
@@ -950,11 +954,12 @@ flowchart LR
   A -->|tick running, stop-all kill:<br/>reqGlobalCancel| O
 ```
 
-- **A new role.** `api` has client id 16 (`[brokers.ibkr] client_ids`). The kill switch and manual orders build their broker with it (`make_broker(..., ibkr_role="api")`, and `open_trader(..., session="api")` for linked IBKR portfolios). The ids must all differ, or the settings are refused.
+- **A new role.** `api` has client id 16 (`[brokers.ibkr] client_ids`). The kill switch, manual orders and the live pages open the broker of a portfolio with it through one function, `open_api_broker` in `production/portfolio_broker.py`: the default portfolio's `[brokers]` broker (`make_broker(..., ibkr_role="api")`) or a linked account (`open_trader(..., session="api")`). The jobs use `open_portfolio_broker` there, on the tick's session. The ids must all differ, or the settings are refused.
 - **The master client.** `[brokers.ibkr] master_client_id` names the "Master API client ID" set in IB Gateway. Unset, it is the tick's id. The owner sets it once in the gateway (`deploy/ibkr/README.md`). The master keeps every order in sync. Any other client reads open orders with `reqAllOpenOrders` (`IbClient.all_open_trades`), so the API, sync and reconcile sessions see the tick's orders. The tick also asks every client for an order it did not send when its own view lacks it, so a missing master setting (a recreated gateway container loses it) never makes a manual order read as gone.
 - **Who may cancel.** IBKR lets only the client that placed an order cancel it. A broker that is the master also tries its own cancel (the fake allows it, and a refusal from the gateway comes back as an error). `IbTrade.client_id` carries the placing client. The API cancels its own manual orders at once. For an order of another Stonks client id, it opens a short session under that id (one try), cancels, and closes it. While that id is busy (a tick is running), the cancel fails with `OrderOwnedElsewhereError`. An error 10147 (not your order) is never read as "nothing to cancel".
 - **The kill switch while a tick runs.** Single cancels of the tick's orders fail then. A stop-all kill that covers every portfolio of the gateway (a global kill, or one naming all of them) falls back to one `reqGlobalCancel` and syncs the failed rows again. It also cancels orders placed by hand in TWS, as stop-all always meant. A buys-only kill never cancels everything: its failures are audited, and pressing again once the tick is done cancels them one by one.
-- **Closed after use.** The kill switch and each manual order request close the broker they built, so the next request can open client id 16 again.
+- **Closed after use.** Whoever opens a broker closes it: the kill switch and the resume checks after their last portfolio, a manual order request, each job and the daily run. The session of its client id ends with the last broker on it, so another process can take the id.
+- **A gateway that is down.** The kill switch connects before it cancels, with one try, and queues every working order of the portfolio when that fails. A broker that stops answering in between is given up after two orders in a row without an answer. The `halt_cancels` job does the same.
 - **Tests.** `FakeIbGateway` models ownership: `session(client_id)` opens another client of the same gateway, a busy id answers 326, `open_trades` holds a client's own orders (every order for the master), and `cancel_order` of another client's order answers 10147 unless the caller is the master. No migration.
 
 ## 23. What 19.13 built

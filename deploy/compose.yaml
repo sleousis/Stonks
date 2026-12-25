@@ -366,8 +366,9 @@ services:
   # env: Docker returns container env to anything that can inspect it.
   # socket-proxy: the Docker API, read only, on an internal network that no
   # host port reaches. No POST, no exec, no images, no volumes.
+  # The tag is the HAProxy series: the project no longer publishes v0.x tags.
   socket-proxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    image: tecnativa/docker-socket-proxy:3.4@sha256:c515059ceacd2c91caae8c89476d2bdd16d5380cd87fd408dabc11a1ba106c78
     profiles: ["monitoring"]
     restart: unless-stopped
     environment:
@@ -431,7 +432,7 @@ services:
   # output: the app redacts its own logs, nothing else does. Actions
   # (restart, shell) stay off: a restart here would skip the drain.
   dozzle:
-    image: amir20/dozzle:v11.6.3@sha256:c72706ef053551396484a067536a9784a1815e80f061c7e57aecdb366932a712
+    image: amir20/dozzle:v11.6.4@sha256:0e06cdeceaeae483ef5cbd373f1350a129fc4e69d32b6e4c3248017694ca7d52
     profiles: ["dozzle"]
     restart: unless-stopped
     environment:

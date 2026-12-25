@@ -248,3 +248,12 @@ def test_build_engine_takes_the_delayed_quote_settings(settings, tmp_path) -> No
             assert process.step.delayed_lag == timedelta(minutes=10)
     finally:
         lake.close()
+
+
+def test_run_refuses_when_the_engine_belongs_in_the_app(settings, capsys) -> None:
+    """``[engine] run_in_app``: the app runs the engine (REQ-ADV-STREAM-13),
+    so the command line never opens the lake as a second writer."""
+    settings.engine.enabled = True
+    settings.engine.run_in_app = True
+    assert cli.main(["run", "--session", DAYS[0].isoformat()], settings=settings) == 2
+    assert "stonks serve" in capsys.readouterr().err

@@ -13,7 +13,7 @@ import { RouterLink } from '@angular/router';
 
 import { LabChoices } from '../../api/lab-choices.service';
 import { LabService } from '../../api/lab.service';
-import { formatDateTime, formatNumber } from '../../core/format/format';
+import { formatDate, formatDateTime, formatNumber } from '../../core/format/format';
 import { STOPPED_TITLE } from '../../shared/lab-results/lab-partial-result';
 import { TrialsTable } from '../../shared/lab-results/trials-table';
 import { TRIED_WORDS } from '../../shared/lab-results/trial-settings';
@@ -41,6 +41,23 @@ const SEARCH_NAMES: Readonly<Record<string, string>> = {
   grid: msg('Grid'),
   optuna: msg('Bayesian'),
 };
+
+const STARTERS: Readonly<Record<string, string>> = {
+  user: msg('A person whose account is gone'),
+  cli: msg('A command run on the server'),
+  scheduler: msg('The scheduler'),
+  assistant: msg('The assistant'),
+  worker: msg('A lab worker'),
+};
+
+/**
+ * Who or what started a run, in words, from its `started_by` ("cli",
+ * "user:<id>", ...). A person shows by name when the API names them.
+ */
+export function starterText(startedBy: string): string {
+  const words = STARTERS[startedBy.split(':', 1)[0]];
+  return words ? t(words) : startedBy;
+}
 
 /** The tuner a run used, in words: "random" -> "Random". */
 export function searchName(tuner: string): string {
@@ -80,6 +97,15 @@ export function searchName(tuner: string): string {
         <a actions class="btn" routerLink="/lab/ledger/compare" [queryParams]="{ a: runId() }">{{
           'Compare with another run' | t
         }}</a>
+      }
+      @if (run.hasValue()) {
+        <a
+          actions
+          class="btn btn-ghost"
+          routerLink="/lab/verify"
+          [queryParams]="{ target: runId() }"
+          >{{ 'Check it again' | t }}</a
+        >
       }
       @if (run.hasValue()) {
         <app-export-button
@@ -136,6 +162,27 @@ export function searchName(tuner: string): string {
               {{ 'The settings it tried before that stay counted.' | t }}
             </p>
           }
+          @if (r.stale && r.last_verified_at) {
+            <p class="callout stale-note" data-tone="warn" role="note">
+              <strong>{{
+                'Stale since the check on {date}.' | t: { date: day(r.last_verified_at) }
+              }}</strong>
+              {{
+                'The data under this result changed after the run, so the figures below may no longer hold.'
+                  | t
+              }}
+              <a routerLink="/lab/verify" [queryParams]="{ target: runId() }">{{
+                'Check it again' | t
+              }}</a>
+            </p>
+          } @else if (r.last_verified_at) {
+            <p class="verified muted">
+              {{
+                'Checked again on {date}: the data today gives the same score.'
+                  | t: { date: day(r.last_verified_at) }
+              }}
+            </p>
+          }
           <app-research-only kind="hypothetical" />
           <div class="tiles summary-strip">
             <app-stat-tile
@@ -183,6 +230,13 @@ export function searchName(tuner: string): string {
               <dt>{{ 'Search' | t }}</dt>
               <dd>{{ searchText() }}</dd>
             </div>
+            <!-- REQ-LAB-ROLE-8: the API sends who started it to admins only. -->
+            @if (r.started_by; as by) {
+              <div class="started-by">
+                <dt>{{ 'Started by' | t }}</dt>
+                <dd>{{ r.started_by_name || starter(by) }}</dd>
+              </div>
+            }
           </dl>
         </div>
       </section>
@@ -219,6 +273,7 @@ export class LedgerRunPage {
   private readonly classes = resource({ loader: () => this.system.strategyClasses() });
 
   protected readonly robustness = robustnessWords;
+  protected readonly starter = starterText;
   protected readonly run = resource({
     params: () => ({ id: this.runId() }),
     loader: ({ params }) => this.lab.ledgerRun(params.id),
@@ -286,7 +341,11 @@ export class LedgerRunPage {
     const window =
       r.start && r.end ? `, ${t('{start} to {end}', { start: r.start, end: r.end })}` : '';
     const bars = r.interval ? `, ${t('{interval} bars', { interval: r.interval })}` : '';
-    return `${basket}${window}${bars}`;
+    // REQ-UX-RESIL-7: when the data was read, so a rerun on revised data reads as another result
+    const read = r.data_read_at
+      ? `, ${t('read on {date}', { date: formatDateTime(r.data_read_at) })}`
+      : '';
+    return `${basket}${window}${bars}${read}`;
   });
   protected readonly searchText = computed(() => {
     if (!this.run.hasValue()) return '';
@@ -301,5 +360,6 @@ export class LedgerRunPage {
   /** "Trial" is kept for On trial: here each row is a setting tried. */
   protected readonly triedWords = TRIED_WORDS;
   protected readonly when = (iso: string) => formatDateTime(iso);
+  protected readonly day = (iso: string) => formatDate(iso);
   protected readonly count = (n: number | null | undefined) => formatNumber(n ?? 0);
 }

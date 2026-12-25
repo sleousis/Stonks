@@ -798,6 +798,9 @@ class FakeIbSession:
 
     def connect(self) -> None:
         self._via("connect")
+        # IBKR's nextValidId goes on from the last order of this client id
+        used = (t.order_id for t in self.gateway._trades.values() if t.client_id == self.client_id)
+        self._next_order_id = max(self._next_order_id, max(used, default=0) + 1)
 
     def disconnect(self) -> None:
         self.connected = False

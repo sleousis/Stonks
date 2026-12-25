@@ -20,7 +20,8 @@ from stonks.production.decisions import StoredDecision, count_decisions, load_de
 class TradeDecisionView(BaseModel):
     """One ticker in one book on one tick: the step that kept it out or
     trimmed it. ``step`` is one of universe, rank, constructor, buffer,
-    stale_price, risk_rule, lots, scope, external, halt, held or traded."""
+    stale_price, risk_rule, lots, scope, external, halt, picked, unscored,
+    held or traded."""
 
     tick_id: str
     portfolio_id: str

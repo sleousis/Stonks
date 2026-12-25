@@ -25,8 +25,10 @@ class ManualContext:
     now: datetime
     #: The book trades real money at a broker.
     live: bool = False
-    #: The order carries a protective stop.
+    #: The order carries a protective stop its broker can hold.
     has_stop: bool = False
+    #: Why the broker cannot hold one (``None``: it can, REQ-EXEC-DOWN-10).
+    cannot_hold_stop: str | None = None
     #: Manual entries placed today (not rejected), before this one.
     entries_today: int = 0
     #: Realised P&L of today's manual exits (a loss is negative).

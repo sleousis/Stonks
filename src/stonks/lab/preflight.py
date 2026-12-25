@@ -31,6 +31,16 @@ Everything else is a warning, and an error with ``strict=True``:
 * ``no_delisted``: a window of five years or more with no delisted name;
 * ``zero_costs``: the dataset charges no costs (BL-13);
 * ``missing_benchmark``: the benchmark ticker has no bars in the window.
+* ``not_point_in_time``: a strategy that reads statements or estimates
+  would read, in some years, values loaded later or with an assumed date
+  (REQ-LEAD-HIST-2, :mod:`stonks.lab.evidence`). The details give each
+  year's share per evidence grade;
+* ``delisted_coverage``: in some years the since-delisted members with a
+  statement value trail the active ones by more than 10 points
+  (REQ-LEAD-HIST-3, P14);
+* ``non_us_not_point_in_time``: it ranks non-US names on statements, which
+  are point in time only from the day Stonks began storing them live, so a
+  pass is not clean on earlier years (REQ-LEAD-HIST-4).
 
 Three checks on what the basket trades are always errors (REQ-LAB-DATA-15
 and REQ-LAB-DATA-16). They read the instrument profiles, and a ticker with
@@ -110,6 +120,11 @@ class PreflightReport:
     issues: list[PreflightIssue] = field(default_factory=list)
     #: True when the preflight could not look at data (no lake).
     skipped: bool = False
+    #: How point in time the statements and estimates the strategy reads
+    #: are, per year (:meth:`stonks.lab.evidence.EvidenceReport.to_dict`),
+    #: shown with every result even when each year is clean
+    #: (REQ-LEAD-HIST-2). ``None`` when it reads neither.
+    evidence: dict[str, Any] | None = None
 
     @property
     def errors(self) -> list[PreflightIssue]:
@@ -132,6 +147,7 @@ class PreflightReport:
             "ok": self.ok,
             "skipped": self.skipped,
             "issues": [asdict(i) for i in self.issues],
+            "evidence": self.evidence,
         }
 
 
@@ -191,8 +207,9 @@ def run_preflight(
         _reused(dataset, lake, universe, start, end, universe_id, add)
     _costs_and_benchmark(lake, dataset, universe, add)
     _references(lake, dataset, strategy, universe, add)
+    evidence = _evidence(lake, strategy, params, universe, start, end, add)
 
-    report = PreflightReport(issues)
+    report = PreflightReport(issues, evidence=evidence)
     for issue in report.issues:
         _log.info("lab.preflight.issue", code=issue.code, severity=issue.severity)
     return report
@@ -337,9 +354,11 @@ def forecast_unavailable_issues(
     strategy: Any, params: Mapping[str, Any] | None = None
 ) -> list[PreflightIssue]:
     """``forecast_unavailable`` errors for each model ``strategy`` may run
-    that is not installed on this machine (REQ-ADV-FCAST-8). Without this
-    the run would go on and score a strategy that never gets a forecast. An
-    unknown name is the cutoff check's to report."""
+    that is not installed on this machine (REQ-ADV-FCAST-8), or whose
+    weights are not in the local cache while downloads are off
+    (REQ-ADV-FCAST-9). Without this the run would go on and score a
+    strategy that never gets a forecast. An unknown name is the cutoff
+    check's to report."""
     if strategy is None:
         return []
     classes = forecaster_classes()
@@ -347,6 +366,8 @@ def forecast_unavailable_issues(
     for model in strategy_forecast_models(strategy, params):
         cls = classes.get(model)
         reason = cls.unavailable_reason() if cls is not None else None
+        if reason is None and cls is not None:
+            reason = _weights_reason(cls)
         if reason is not None:
             issues.append(
                 PreflightIssue(
@@ -357,6 +378,23 @@ def forecast_unavailable_issues(
                 )
             )
     return issues
+
+
+def _weights_reason(cls: Any) -> str | None:
+    """Why a pretrained model's weights cannot load here with downloads
+    off; ``None`` for baselines, with downloads on, or when they are here."""
+    from stonks.features.forecasters._pretrained import PretrainedForecaster
+    from stonks.features.forecasters.runtime import runtime_settings
+
+    if not (isinstance(cls, type) and issubclass(cls, PretrainedForecaster)):
+        return None
+    if runtime_settings().download_weights:
+        return None
+    try:
+        return cls(local_files_only=True).weights_reason()
+    except Exception as exc:  # a model that cannot be described: let the run say
+        _log.warning("lab.preflight.weights_check_failed", model=cls.name, error=str(exc))
+        return None
 
 
 def forecast_cutoff_issues(
@@ -607,6 +645,28 @@ def _reused(
         + ". Add a symbol change if the member was renamed",
         tickers=tickers,
     )
+
+
+def _evidence(
+    lake: Any,
+    strategy: Any,
+    params: Mapping[str, Any] | None,
+    universe: list[str],
+    start: date,
+    end: date,
+    add: Any,
+) -> dict[str, Any] | None:
+    """REQ-LEAD-HIST-2 to -4 for a strategy that reads statements or
+    estimates (its declared ``data_tables``): the warnings, and the whole
+    per-year report for the result."""
+    from stonks.lab.evidence import issues_of, strategy_report
+
+    report = strategy_report(lake, strategy, params, universe, start, end)
+    if report is None:
+        return None
+    for code, message, details in issues_of(report):
+        add(code, message, **details)
+    return report.to_dict()
 
 
 def _costs_and_benchmark(lake: Any, dataset: Any, universe: list[str], add: Any) -> None:

@@ -44,12 +44,14 @@ import {
   defaultLabRunForm,
   defaultLabWindow,
   labRunErrors,
+  parseTickers,
   strategyTitle,
   suiteTests,
   suitesFromPresets,
   withUnresolved,
 } from './lab-requests';
 import { LockboxNote } from './lockbox-note';
+import { longRunHint } from './long-run';
 import { SharedHistoryNote } from './shared-history-note';
 import { LabLockboxState } from './lockbox-state.service';
 import { StrategyPicker } from './strategy-picker';
@@ -88,6 +90,13 @@ export function isAdvancedField(key: string): boolean {
  * request body. Strategy, data, suite, hypothesis and "Put it on trial if
  * it passes" stay in view; the quant settings sit in one Advanced fold.
  */
+/**
+ * Settings a run may tune before the form warns of overfitting: the default
+ * of `[lab] free_params_limit`. The result carries the server's own warning
+ * with the limit it really used.
+ */
+export const FREE_PARAMS_LIMIT = 5;
+
 @Component({
   selector: 'app-lab-run-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -193,6 +202,10 @@ export class LabRunFormView {
     })),
   );
   protected readonly tunableCount = computed(() => this.space().filter((p) => p.tunable).length);
+  /** The server's default `[lab] free_params_limit` (REQ-LAB-TUNE-9). */
+  protected readonly freeParamsLimit = FREE_PARAMS_LIMIT;
+  /** More settings to tune than the limit: the search can fit chance (P4). */
+  protected readonly manyFreeParams = computed(() => this.tunableCount() > FREE_PARAMS_LIMIT);
   /** Tunable parameters a heatmap can sweep (a free-text one has no axis). */
   protected readonly heatmapAxes = computed(() =>
     paramFields(this.selected()?.parameters ?? [])
@@ -257,6 +270,18 @@ export class LabRunFormView {
   });
   protected readonly errors = computed(() => (this.tried() ? this.allErrors() : {}));
   protected readonly errorCount = computed(() => Object.keys(this.errors()).length);
+  /** A long run (Full tests, many settings or tickers) says so with a rough length (UI-8). */
+  protected readonly longRun = computed(() => {
+    const f = this.form();
+    const universe = f.universeId
+      ? (this.universes().find((u) => u.id === f.universeId)?.member_count ?? null)
+      : null;
+    return longRunHint({
+      suite: f.suite,
+      budget: f.budget,
+      tickers: f.universeId ? universe : parseTickers(f.tickers).length,
+    });
+  });
   protected readonly advancedErrorCount = computed(
     () => Object.keys(this.errors()).filter(isAdvancedField).length,
   );

@@ -72,9 +72,12 @@ describe('money pages with no portfolio (UX-13)', () => {
   it('reads as pending while the list loads and ready when it has a book', () => {
     const ctx = {
       state: () => 'loading',
+      askedBefore: () => false,
       noBook: () => false,
     } as unknown as PortfolioContextService;
     expect(bookState(ctx)).toBe('pending');
+    const again = { state: () => 'loading', askedBefore: () => true, noBook: () => false };
+    expect(bookState(again as never)).toBe('ready');
     expect(bookState({ state: () => 'ready', noBook: () => false } as never)).toBe('ready');
     expect(bookState({ state: () => 'idle', noBook: () => false } as never)).toBe('ready');
     expect(bookState({ state: () => 'ready', noBook: () => true } as never)).toBe('none');

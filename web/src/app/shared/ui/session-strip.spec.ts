@@ -10,6 +10,7 @@ import type { PortfolioRef } from '../../api/portfolios.service';
 import { type Permission, allowed, denial } from '../../core/auth/permissions';
 import { SessionService } from '../../core/auth/session.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
+import { ServerClockService } from '../../core/http/server-clock';
 import { type HaltScope, haltScopeText, haltSummary } from '../../core/halts/halt-view';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, tick } from '../../../testing/http';
@@ -203,7 +204,10 @@ describe('SessionStrip', () => {
     csrfToken: () => null,
   };
 
-  async function render(deferBlockBehavior = DeferBlockBehavior.Playthrough) {
+  async function render(
+    deferBlockBehavior = DeferBlockBehavior.Playthrough,
+    before: () => void = () => undefined,
+  ) {
     TestBed.configureTestingModule({
       deferBlockBehavior,
       providers: [
@@ -218,6 +222,7 @@ describe('SessionStrip', () => {
         { provide: StopTradingVisibility, useValue: { show: stopShows } },
       ],
     });
+    before();
     const fixture = TestBed.createComponent(SessionStrip);
     fixture.detectChanges();
     await tick();
@@ -314,6 +319,15 @@ describe('SessionStrip', () => {
     expect(next.getAttribute('aria-label')).toBeNull();
     expect(spokenText(next)).toBe('Next: Trading run at Mon 20:45. Open Today.');
     expect(el.querySelector('.strip')!.getAttribute('data-tone')).toBe('calm');
+  });
+
+  it("counts down on the server's clock when the phone's clock is a day behind (REQ-UX-RESIL-10)", async () => {
+    const fixture = await render(DeferBlockBehavior.Playthrough, () => {
+      // The server's answer says it is a day later than this device thinks.
+      TestBed.inject(ServerClockService).observe(new Date(NOW + 86_400_000).toUTCString(), NOW);
+    });
+    const next = (fixture.nativeElement as HTMLElement).querySelector('a.next')!;
+    expect(next.querySelector('.clock')!.textContent).toBe('1d 2h');
   });
 
   it('shows a trader no countdown and no scheduler chip when no scheduler is alive (F5, ux-ease)', async () => {
@@ -539,12 +553,10 @@ describe('SessionStrip', () => {
   it('names what Stop trading did on the red rail (REQ-UX-SAFE-11)', async () => {
     me.set(ADMIN);
     active.set([{ id: 1, kind: 'kill', scope: 'global', halt: 'all', active: true } as HaltView]);
-    receipt.set(
-      'Trading stopped for every portfolio. 1 working order is cancelled at your broker.',
-    );
+    receipt.set('Trading stopped for every portfolio. 1 order at your broker is NOT cancelled.');
     const el = await renderEl();
     expect(el.querySelector('.halt')!.textContent).toContain(
-      'Trading stopped for every portfolio. 1 working order is cancelled at your broker.',
+      'Trading stopped for every portfolio. 1 order at your broker is NOT cancelled.',
     );
   });
 

@@ -35,11 +35,25 @@ export const LAB_SECTIONS: readonly LabSection[] = [
     what: msg('Does a signal say anything about the days after it?'),
   },
   {
+    path: '/lab/verify',
+    label: msg('Check again'),
+    exact: false,
+    more: true,
+    what: msg("Rerun a saved result on today's data and see whether it gives the same score."),
+  },
+  {
     path: '/lab/factors',
     label: msg('Factors'),
     exact: false,
     more: true,
     what: msg('Measures that rank stocks, and how well each ranked them.'),
+  },
+  {
+    path: '/lab/forecasters',
+    label: msg('Forecasting models'),
+    exact: false,
+    more: true,
+    what: msg('The models a forecasting strategy can use, and which run here.'),
   },
   {
     path: '/lab/research',

@@ -9,6 +9,7 @@ import {
   groundingNote,
   markFigures,
   marksOf,
+  notCheckedLine,
   openingLines,
   quietLines,
 } from './figure-marks';
@@ -194,6 +195,21 @@ describe('figure marks', () => {
     expect(sync[0]).toContain('13 Dec');
     expect(openingLines(g(), 'UTC', now)).toEqual([]);
     expect(openingLines(null, 'UTC', now)).toEqual([]);
+  });
+
+  it('CHAT-TOOL-17: an answer opens with one line naming what could not be checked', () => {
+    const one = g({ notChecked: [{ what: 'Read prices', reason: 'timed out' }] });
+    expect(openingLines(one, 'UTC', 0)).toEqual(['Not checked: Read prices, timed out.']);
+    const two = g({
+      notChecked: [
+        { what: 'Read prices', reason: 'timed out' },
+        { what: 'Stop trading', reason: 'declined' },
+      ],
+    });
+    const lines = openingLines(two, 'UTC', 0);
+    expect(lines[0]).toBe('Not checked: Read prices (timed out), Stop trading (declined).');
+    expect(lines.length).toBe(1);
+    expect(notCheckedLine(g())).toBeNull();
   });
 
   it('CHAT-GRND-9: a past-day answer opens with as known on', () => {

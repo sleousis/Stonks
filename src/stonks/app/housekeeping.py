@@ -1,7 +1,9 @@
 """The daily ``api_housekeeping`` job.
 
 - Deletes finished jobs older than ``[api] job_retention_days`` (30); their
-  ids then answer 404 ``job_expired`` (REQ-API-JOBS-13).
+  ids then answer 404 ``job_expired`` (REQ-API-JOBS-13). Lab jobs are left
+  to the ``lab_jobs`` retention rule, which keeps them 180 days
+  (REQ-LAB-PERF-6).
 - Deletes the fitted strategies that passing lab runs kept for a later
   registration, once their job is gone (REQ-LAB-XAREA-7).
 - Deletes kept Idempotency-Key answers past ``[api] idempotency_hours``
@@ -21,6 +23,7 @@ from typing import Any
 
 from stonks.app.idempotency import prune as prune_idempotency
 from stonks.app.jobs import JobStore
+from stonks.app.lab_jobs import LAB_RESULT_KINDS
 from stonks.app.lab_register import prune_fitted
 from stonks.auth.service import TOKEN_NOTICE_DAYS
 from stonks.logging import get_logger
@@ -46,7 +49,10 @@ def run_api_housekeeping(
     now = (clock or (lambda: datetime.now(UTC)))()
     path = Path(settings.state.path)
     api = settings.api
-    jobs = JobStore(path).prune(older_than=now - timedelta(days=api.job_retention_days))
+    # Lab jobs are kept longer, by the ``lab_jobs`` retention rule (REQ-LAB-PERF-6).
+    jobs = JobStore(path).prune(
+        older_than=now - timedelta(days=api.job_retention_days), skip_kinds=LAB_RESULT_KINDS
+    )
     with SqliteState(path) as state:
         keys = prune_idempotency(state, now=now, hours=api.idempotency_hours)
         tombstones = state.execute(

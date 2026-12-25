@@ -15,6 +15,13 @@ over the API instead:
 Rows are plain dicts keyed by column name. An import writes only the
 columns the target table has, so the two sides need the same migrations
 for every column to arrive, never for the import to work.
+
+The server decides what a worker's rows may say (:class:`WorkerUpload`):
+every class is one of the server's own catalog, the runs belong to the job
+and to the person who queued it, and a strategy comes along only when all
+its saved files are JSON. A model saved in another format is loaded only on
+the machine that fitted it, so such a strategy is left out and named in
+:attr:`AppliedRows.left_out`.
 """
 
 from __future__ import annotations
@@ -41,8 +48,10 @@ __all__ = [
     "AppliedRows",
     "ArtifactFile",
     "ResearchRows",
+    "WorkerUpload",
     "apply_rows",
     "build_seed",
+    "check_classes",
     "collect_delta",
 ]
 
@@ -73,6 +82,29 @@ class AppliedRows:
     lab_trials: int
     strategies: list[str]
     files: int
+    #: Strategy ids and run ids whose fitted strategy was not taken, because
+    #: a file of it is not JSON.
+    left_out: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class WorkerUpload:
+    """The job a remote worker's rows belong to, as the server knows it."""
+
+    job_id: str
+    #: Who queued the job (``lab_runs.started_by``).
+    started_by: str | None = None
+
+
+def check_classes(class_paths: Iterable[Any]) -> None:
+    """``ValidationError`` unless every path names a strategy of this
+    machine's catalog. Nothing is imported to find out."""
+    from stonks.lab.catalog import strategy_catalog
+
+    known = {f"{cls.__module__}:{cls.__name__}" for cls in strategy_catalog().values()}
+    for class_path in class_paths:
+        if class_path not in known:
+            raise ValidationError(f"{class_path!r} is not a strategy of this server")
 
 
 def _rows(state: SqliteState, sql: str, params: Iterable[Any] = ()) -> list[dict[str, Any]]:
@@ -207,24 +239,60 @@ def apply_rows(
     artifacts_dir: str | Path,
     rows: ResearchRows,
     *,
-    keep_status: bool = False,
+    upload: WorkerUpload | None,
 ) -> AppliedRows:
     """Write ``rows`` into ``state`` and their files under ``artifacts_dir``.
+    ``upload`` is set for rows a remote worker sent, which are checked (module
+    doc). ``None``: they are the seed a worker loads from its server.
 
     Idempotent, so a retried upload changes nothing: ledger rows already
     there are skipped, and so is a strategy whose id exists with the same
     class (a different class under that id is a :class:`ConflictError`).
-    Imported strategies are ``shadow`` unless ``keep_status`` (the seed a
-    worker loads); promotion stays with the governance path. A file is
-    written only under the bundle of a strategy imported here, or as the
-    trial matrix or the fitted strategy of a run in ``rows``.
+    Uploaded strategies are always ``shadow``; promotion stays with the
+    governance path. A file is written only under the bundle of a strategy
+    imported here, or as the trial matrix or the fitted strategy of a run in
+    ``rows``, and trials only join a run in ``rows``.
 
     The files are decoded and stored in a staging folder first, so the
     transaction holds the write lock for row writes and renames only, never
     for a large upload (REQ-QUAL-RES-5)."""
     artifacts = Path(artifacts_dir)
+    left_out: frozenset[str] = frozenset()
+    if upload is not None:
+        check_classes(s.get("class_path") for s in rows.strategies)
+        check_classes(r.get("strategy_class") for r in rows.lab_runs)
+        rows, left_out = _without_models(rows)
     with _staged(artifacts, rows.files) as staged:
-        return _apply(state, artifacts, rows, staged, keep_status=keep_status)
+        return _apply(state, artifacts, rows, staged, upload, left_out)
+
+
+def _bundle_of(path: str) -> str | None:
+    """The strategy id, or the run id of a kept strategy, whose bundle
+    ``path`` is in. ``None`` for a trial matrix."""
+    top, *inside = _safe_relative(path).parts
+    if top == TRIALS_SUBDIR:
+        return None
+    return inside[0] if top == FITTED_SUBDIR and inside else top
+
+
+def _without_models(rows: ResearchRows) -> tuple[ResearchRows, frozenset[str]]:
+    """``rows`` without the strategies that have a file other than JSON, and
+    their ids (the run id for one kept by its run)."""
+    owners = {f.path: _bundle_of(f.path) for f in rows.files}
+    left_out = frozenset(
+        owner
+        for path, owner in owners.items()
+        if owner is not None and not path.lower().endswith(".json")
+    )
+    if not left_out:
+        return rows, left_out
+    kept = rows.model_copy(
+        update={
+            "strategies": [s for s in rows.strategies if str(s["id"]) not in left_out],
+            "files": [f for f in rows.files if owners[f.path] not in left_out],
+        }
+    )
+    return kept, left_out
 
 
 @contextmanager
@@ -253,8 +321,8 @@ def _apply(
     artifacts: Path,
     rows: ResearchRows,
     staged: Sequence[tuple[Path, Path]],
-    *,
-    keep_status: bool,
+    upload: WorkerUpload | None,
+    left_out: frozenset[str],
 ) -> AppliedRows:
     allowed: set[tuple[str, ...]] = set()
     written: list[str] = []
@@ -262,6 +330,8 @@ def _apply(
     added: set[str] = set()
     with state.transaction():
         for run in rows.lab_runs:
+            if upload is not None:
+                run = {**run, "job_id": upload.job_id, "started_by": upload.started_by}
             if _insert(state, "lab_runs", run, or_ignore=True):
                 # only a run this upload adds may bring its trial matrix
                 # and its fitted strategy
@@ -270,13 +340,14 @@ def _apply(
                 allowed.add((TRIALS_SUBDIR, f"{run['id']}.npz"))
                 allowed.add((FITTED_SUBDIR, str(run["id"])))
         for trial in rows.lab_trials:
-            trials += _insert(state, "lab_trials", trial, or_ignore=True)
+            if str(trial.get("run_id")) in added:
+                trials += _insert(state, "lab_trials", trial, or_ignore=True)
         for outcome in rows.lab_run_results:
             if str(outcome.get("run_id")) in added:
                 _insert(state, "lab_run_results", outcome, or_ignore=True)
         for strategy in rows.strategies:
             sid = str(strategy["id"])
-            if not keep_status:  # sent by a worker: its id names a new folder here
+            if upload is not None:  # sent by a worker: its id names a new folder here
                 try:
                     check_name(sid)
                 except UnsafeStrategyId as exc:
@@ -287,8 +358,10 @@ def _apply(
                     raise ConflictError(f"strategy id {sid!r} is already registered")
                 continue
             row = dict(strategy)
-            if not keep_status:
+            if upload is not None:
                 row["status"] = "shadow"
+                # the server names the person from the job, never the worker
+                row["created_by"] = "lab"
             stored = row.get("artifact_path")
             if stored:
                 bundle = _safe_relative(str(stored)).parts
@@ -315,4 +388,6 @@ def _apply(
             target.parent.mkdir(parents=True, exist_ok=True)
             copy.replace(target)
             files += 1
-    return AppliedRows(lab_runs=runs, lab_trials=trials, strategies=written, files=files)
+    return AppliedRows(
+        lab_runs=runs, lab_trials=trials, strategies=written, files=files, left_out=left_out
+    )

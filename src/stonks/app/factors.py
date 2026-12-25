@@ -7,6 +7,7 @@ panel cache (``[factors]``).
 
 from __future__ import annotations
 
+import functools
 from contextlib import nullcontext
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
@@ -17,6 +18,10 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from stonks.app.context import AppContext
 from stonks.app.errors import NeedsJobError, NotFoundError, ValidationError
+from stonks.app.evidence_views import (
+    EvidenceView,
+    YearCoverageView,
+)
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.universe_access import UniverseAccess
 from stonks.core.interval import Interval
@@ -24,7 +29,7 @@ from stonks.core.progress import step
 from stonks.core.timebox import TimeLimitExceeded, time_limit
 from stonks.factors.base import Factor
 from stonks.factors.bench import BenchResult, factor_bench, record_bench
-from stonks.factors.dataset import factor_dataset
+from stonks.factors.dataset import Normalization, factor_dataset
 from stonks.factors.engine import PanelRequest
 from stonks.factors.expression import ExpressionError
 from stonks.factors.panels import FactorEngine
@@ -36,6 +41,7 @@ from stonks.factors.registry import (
     resolve_factors,
 )
 from stonks.factors.settings import make_panel_cache
+from stonks.factors.sources import statement_tables, value_sources
 from stonks.factors.tearsheet import FactorTearSheet, TearSheetOptions, factor_tearsheet
 from stonks.lab.rank_gap import RankGapComparison
 from stonks.lab.rank_test import RankTestOptions, RankTestResult, rank_test
@@ -92,6 +98,9 @@ class FactorView(BaseModel):
     asset_classes: list[str]
     #: The source paper of a published factor, else ``None``.
     provenance: ProvenanceView | None = None
+    #: The statement tables it reads (``income_statement``, ``balance_sheet``,
+    #: ``cash_flow_statement``), empty for a factor on prices.
+    statements: list[str] = Field(default_factory=list)
 
 
 class FactorSetView(BaseModel):
@@ -152,6 +161,45 @@ class FactorValuesView(BaseModel):
     missing: list[str]
 
 
+class FactorSourcesRequest(BaseModel):
+    #: A library factor id or a formula.
+    factor: str = Field(min_length=1, max_length=2000)
+    ticker: str = Field(min_length=1, max_length=64)
+    as_of: date
+    #: The newest periods of each frequency to list.
+    periods: int = Field(default=2, ge=1, le=12)
+
+
+class ValueSourceView(BaseModel):
+    """One statement value a decision reads and where it came from."""
+
+    statement: str
+    period_end: date
+    #: ``A`` annual or ``Q`` quarterly.
+    frequency: str
+    line_item: str
+    #: ``sec``: the figure as filed with the SEC. ``vendor``: the data
+    #: vendor's value, used where the SEC data has none.
+    source: Literal["sec", "vendor"]
+    #: The SEC filing's accession number, ``None`` for a vendor value.
+    accession_number: str | None = None
+    filing_date: date | None = None
+    #: ``as_filed``, ``seen_live``, ``loaded_later`` or ``date_assumed``.
+    grade: str | None = None
+
+
+class FactorSourcesView(BaseModel):
+    """Where the statement values behind one factor value came from
+    (REQ-LEAD-HIST-12)."""
+
+    factor_id: str
+    ticker: str
+    as_of: str
+    #: The statement tables the factor reads, empty for a factor on prices.
+    statements: list[str]
+    sources: list[ValueSourceView]
+
+
 class FactorTearSheetRequest(_UniverseMixin):
     factor: str = Field(min_length=1, max_length=2000)
     start: date
@@ -187,6 +235,9 @@ class FactorDatasetRequest(_UniverseMixin):
     interval: str = "1d"
     #: Bars of the next-open label; ``None`` leaves it out.
     label_horizon: int | None = Field(default=1, ge=1, le=MAX_HORIZON_BARS)
+    #: Rescale each factor across the names of each date: ``rank`` (percentile)
+    #: or ``zscore``, fitted on that date alone (REQ-UNIV-FAC-13).
+    normalize: Normalization = "none"
 
     @model_validator(mode="after")
     def _window(self) -> Self:
@@ -312,6 +363,24 @@ class AlphaBetaView(BaseModel):
     benchmark: str = "equal_weight"
 
 
+class SpreadAfterCostsView(BaseModel):
+    """The long-short book per holding period before and after the cost
+    model's estimate for its turnover (REQ-UNIV-FAC-9)."""
+
+    period_bars: int
+    asset_class: str
+    one_way_bps: float | None = None
+    long_turnover: float | None = None
+    short_turnover: float | None = None
+    n_periods: int = 0
+    gross_mean: float | None = None
+    costs_mean: float | None = None
+    net_mean: float | None = None
+    net_t: float | None = None
+    periods_per_year: float | None = None
+    net_annual: float | None = None
+
+
 class MonthlyICView(BaseModel):
     year: int
     months: list[float | None]
@@ -357,6 +426,15 @@ class FactorTearSheetView(BaseModel):
     #: The IC per period against the factor's paper (in sample, after the
     #: sample, after publication); empty for a factor without one.
     periods: list[PeriodICView] = Field(default_factory=list)
+    #: The long-short book after the configured ``[backtest.costs]`` for its
+    #: turnover; ``null`` when it could not be measured.
+    spread_after_costs: SpreadAfterCostsView | None = None
+    #: The evidence grades of the statements, estimates and sector labels
+    #: read, per year (REQ-LEAD-HIST-2 and -4).
+    evidence: EvidenceView = Field(default_factory=EvidenceView)
+    #: Per year, members with a factor value, active and delisted apart
+    #: (REQ-LEAD-HIST-3).
+    coverage_by_year: list[YearCoverageView] = Field(default_factory=list)
 
 
 # ---- helpers -------------------------------------------------------------------------
@@ -374,7 +452,9 @@ def _set_of() -> dict[str, str]:
 
 
 def factor_view(factor: Factor, set_name: str | None = None) -> FactorView:
-    return FactorView.model_validate(factor.to_dict() | {"set": set_name})
+    return FactorView.model_validate(
+        factor.to_dict() | {"set": set_name, "statements": statement_tables(factor)}
+    )
 
 
 def _rank_test_fingerprint(
@@ -420,6 +500,16 @@ def _resolve(text: str) -> Factor:
         return resolve_factor(text)
     except ExpressionError as exc:
         raise ValidationError(f"not a library factor or a valid formula: {exc}") from None
+
+
+@functools.lru_cache(maxsize=512)
+def _checked(expression: str) -> ExpressionCheckView:
+    try:
+        factor = resolve_factor(expression)
+    except ExpressionError as exc:
+        return ExpressionCheckView(ok=False, error=str(exc))
+    canonical = getattr(factor, "expression", None) or factor.id
+    return ExpressionCheckView(ok=True, canonical=canonical, lookback_bars=factor.lookback_bars)
 
 
 class FactorService:
@@ -472,13 +562,10 @@ class FactorService:
         return factor_view(factor, _set_of().get(factor.id))
 
     def check_expression(self, request: ExpressionCheckRequest) -> ExpressionCheckView:
-        """Whether a formula parses and is point in time, and its warm-up."""
-        try:
-            factor = resolve_factor(request.expression)
-        except ExpressionError as exc:
-            return ExpressionCheckView(ok=False, error=str(exc))
-        canonical = getattr(factor, "expression", None) or factor.id
-        return ExpressionCheckView(ok=True, canonical=canonical, lookback_bars=factor.lookback_bars)
+        """Whether a formula parses and is point in time, and its warm-up.
+        The answer depends on the text alone, so a repeated formula is not
+        parsed again (REQ-UNIV-FAC-18)."""
+        return _checked(request.expression).model_copy()
 
     # ---- values --------------------------------------------------------------------
 
@@ -538,6 +625,28 @@ class FactorService:
             missing=[t for t in tickers if t not in got],
         )
 
+    def value_sources(self, request: FactorSourcesRequest) -> FactorSourcesView:
+        """Where the statement values behind ``request.ticker``'s factor
+        value on ``as_of`` came from: per value its source, SEC filing and
+        evidence grade (REQ-LEAD-HIST-12)."""
+        factor = _resolve(request.factor)
+        ticker = request.ticker.strip()
+        with self._ctx.lake() as lake:
+            found = value_sources(lake, factor, ticker, request.as_of, periods=request.periods)
+        rows = [
+            ValueSourceView.model_validate(
+                {k: (None if not isinstance(v, str) and pd.isna(v) else v) for k, v in r.items()}
+            )
+            for r in found.to_dict("records")
+        ]
+        return FactorSourcesView(
+            factor_id=factor.id,
+            ticker=ticker,
+            as_of=request.as_of.isoformat(),
+            statements=statement_tables(factor),
+            sources=rows,
+        )
+
     def submit_values(self, request: FactorValuesRequest, *, owner_id: str | None = None) -> Job:
         """Queue :meth:`values` as a background job."""
         if self._runner is None:  # pragma: no cover - wiring error
@@ -579,7 +688,12 @@ class FactorService:
                 panel_request = self._panel_request(lake, request, interval)
             with step("tearsheet", "Building the tearsheet", weight=9, detail=request.factor):
                 return factor_tearsheet(
-                    factor, lake, panel_request, options, engine=FactorEngine(lake, self.cache)
+                    factor,
+                    lake,
+                    panel_request,
+                    options,
+                    engine=FactorEngine(lake, self.cache),
+                    costs=self._ctx.settings.backtest.costs,
                 )
 
     def run_tearsheet(
@@ -884,6 +998,7 @@ class FactorService:
                 panel_request,
                 label_horizon=request.label_horizon,
                 engine=FactorEngine(lake, self.cache),
+                normalize=request.normalize,
             )
 
     # ---- universes -----------------------------------------------------------------

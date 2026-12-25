@@ -16,17 +16,25 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
-from types import SimpleNamespace
 from typing import Annotated, Any, Literal, Self
 
 import numpy as np
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    WithJsonSchema,
+    computed_field,
+    model_validator,
+)
 
 from stonks.app.catalog import class_path_of
 from stonks.app.context import AppContext
 from stonks.app.deprecation import NotesDeprecatedFields
 from stonks.app.ensure_parts import ensure_in_parts
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
+from stonks.app.evidence_views import EvidenceView, evidence_view
 from stonks.app.fair_tests import ASKED_END, FairTests, Flow, Sender, TestCheck, Watch
 from stonks.app.flow_result import (
     FlowResultView,
@@ -39,8 +47,9 @@ from stonks.app.flow_result import (
 from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobParked, JobRunner
 from stonks.app.lab_fairness import fairness_for
+from stonks.app.lab_jobs import LabFinishNotices
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
-from stonks.app.lab_outcome import outcome_of, price_currency, save_outcome
+from stonks.app.lab_outcome import haircut_of, outcome_of, price_currency, save_outcome
 from stonks.app.lab_register import (
     LAB_ACTOR,
     keep_fitted,
@@ -58,6 +67,7 @@ from stonks.app.universe_access import UniverseAccess
 from stonks.backtest import metrics as bt_metrics
 from stonks.backtest.benchmark import (
     DEFAULT_BENCHMARK,
+    EQUAL_WEIGHT,
     BenchmarkResult,
     benchmark_curve,
     with_benchmark,
@@ -75,8 +85,9 @@ from stonks.core.types import Portfolio
 from stonks.ingest.ensure import DataEnsurer, EnsureReport
 from stonks.ingest.wiring import build_ingest_pipeline
 from stonks.lab.backtesting import run_backtest
-from stonks.lab.dataset import LabDataset, data_tickers, scoring_window
+from stonks.lab.dataset import LabDataset, listed_tickers, scoring_window
 from stonks.lab.ensure_shortfall import EnsureShortfall
+from stonks.lab.evidence import strategy_evidence
 from stonks.lab.governance import check_request_limits, check_sweep_limits, hypothesis_problem
 from stonks.lab.heatmap import HeatmapOptions
 from stonks.lab.manifest import backtest_fingerprint
@@ -113,7 +124,6 @@ from stonks.logging import get_logger
 from stonks.registry.store import StrategyRegistry
 from stonks.stats.sharpe import ReturnMoments, return_moments
 from stonks.strategies._wrapping import runs_user_code
-from stonks.strategies.base import strategy_data_tickers
 from stonks.strategies.costs import bind_costs
 from stonks.strategies.rules.meaning import rule_inside
 from stonks.universes.base import UNIVERSE_ID_PATTERN
@@ -490,6 +500,11 @@ class BacktestResult(BaseModel):
     #: The benchmark's buy-and-hold value on the strategy's equity
     #: timestamps, starting at the same capital.
     benchmark_equity: list[EquityPoint] = Field(default_factory=list)
+    #: The equal-weight universe, bought on the first day and held, when
+    #: ``benchmark`` is a single ticker (REQ-STRAT-STUDIO-24).
+    equal_weight: BenchmarkStatsView | None = None
+    #: Its value on the strategy's equity timestamps.
+    equal_weight_equity: list[EquityPoint] = Field(default_factory=list)
     #: Lot rounding and the minimum capital (roadmap 23.1).
     lots: LotView | None = None
     #: Why nothing filled, when nothing did (REQ-LAB-RUN-20). ``None`` once
@@ -503,6 +518,15 @@ class BacktestResult(BaseModel):
     #: with one next step (:mod:`stonks.app.flow_result`). ``None`` for a
     #: strategy that is not built from rules and in results made before it.
     summary: FlowResultView | None = None
+    #: How point in time the statements and estimates the strategy read
+    #: are, per year, with the members that had a value, active and
+    #: delisted apart (REQ-LEAD-HIST-2, -3). Null when it reads neither.
+    evidence: EvidenceView | None = None
+
+    @computed_field(description="The day of the last bar the test read (REQ-DATA-LOSS-3).")
+    @property
+    def data_as_of(self) -> date | None:
+        return self.equity[-1].timestamp.date() if self.equity else None
 
 
 class LabRunOptions(NotesDeprecatedFields):
@@ -793,12 +817,17 @@ class PreflightView(BaseModel):
     #: True when there was no lake to look at.
     skipped: bool
     issues: list[PreflightIssueView]
+    #: How point in time the statements and estimates the strategy reads
+    #: are, per year, even when every year is (REQ-LEAD-HIST-2, -3). Null
+    #: when it reads neither.
+    evidence: EvidenceView | None = None
 
     @classmethod
     def of(cls, report: PreflightReport) -> PreflightView:
         return cls(
             ok=report.ok,
             skipped=report.skipped,
+            evidence=evidence_view(getattr(report, "evidence", None)),
             issues=[
                 PreflightIssueView(
                     code=i.code,
@@ -850,6 +879,9 @@ class LabRunView(BaseModel):
     ensure_job_id: str | None = None
     #: The parameter heatmap around the tuned set (``heatmap`` option).
     heatmap: HeatmapView | None = None
+    data_as_of: date | None = Field(
+        default=None, description="The day of the last bar the run read (REQ-DATA-LOSS-3)."
+    )
     #: What the tuner did with a search larger than the budget, in plain
     #: words (a grid it sampled, REQ-LAB-TUNE-10), else ``None``.
     search_note: str | None = None
@@ -858,6 +890,18 @@ class LabRunView(BaseModel):
     #: A rule strategy's summary, as on a backtest's result, over the
     #: validation window.
     summary: FlowResultView | None = None
+    #: The best settings' Sharpe over the validation window, and the same
+    #: after a multiple-testing haircut for ``n_trials_class`` tries
+    #: (REQ-LAB-SURV-15). Null when there is no Sharpe to judge.
+    validation_sharpe: FiniteFloat = None
+    haircut_sharpe: FiniteFloat = None
+
+
+def _last_bar_day(manifest: Mapping[str, Any]) -> date | None:
+    """The newest bar day of the run's tickers, from its data fingerprint."""
+    tickers = (manifest.get("data_fingerprint") or {}).get("tickers") or {}
+    days = [str(bars["last"])[:10] for bars in tickers.values() if bars.get("last")]
+    return date.fromisoformat(max(days)) if days else None
 
 
 @dataclass(frozen=True)
@@ -882,6 +926,10 @@ class LabExecution:
     validation_moments: ReturnMoments | None = None
     #: A rule strategy's summary over the validation window.
     summary: FlowResultView | None = None
+    #: The validation Sharpe and its haircut for the trial count
+    #: (REQ-LAB-SURV-15); ``None`` when not judged.
+    validation_sharpe: float | None = None
+    haircut_sharpe: float | None = None
 
     def view(self) -> LabRunView:
         result = self.result
@@ -919,9 +967,12 @@ class LabExecution:
             benchmark=benchmark,
             preflight=PreflightView.of(result.preflight) if result.preflight else None,
             heatmap=HeatmapView.of(result.heatmap) if result.heatmap is not None else None,
+            data_as_of=_last_bar_day(result.manifest),
             search_note=result.search_note,
             checks=self.check,
             summary=self.summary,
+            validation_sharpe=finite(self.validation_sharpe),
+            haircut_sharpe=finite(self.haircut_sharpe),
         )
 
 
@@ -1170,10 +1221,9 @@ def _execute_lab_run(
         validation = _validation_report(result, dataset)
         benchmark = getattr(validation, "benchmark", None)
         moments = _validation_moments(validation)
+    judged = flow is None or report_judged(validation)
     if state is not None:
-        _keep_outcome(
-            state, result, validation, dataset, judged=flow is None or report_judged(validation)
-        )
+        _keep_outcome(state, result, validation, dataset, judged=judged)
     check = watch.show(
         report=validation,
         # the backtest's fingerprint: the two are one look at one set
@@ -1231,6 +1281,8 @@ def _execute_lab_run(
         validation=_window_or_none(scoring_window(dataset, result.strategy)),
         window=dataset.full_window,
         validation_moments=moments,
+        validation_sharpe=finite(validation.sharpe) if judged else None,
+        haircut_sharpe=haircut_of(validation, result.n_trials_class) if judged else None,
     )
 
 
@@ -1432,11 +1484,15 @@ def _keep_outcome(
     trades to judge keeps no yearly or ratio figure (REQ-FLOW-HONEST-10)."""
     try:
         currency = price_currency(dataset.lake, dataset.universe)
-        outcome = outcome_of(result.survival_reports, validation, currency)
+        outcome = outcome_of(
+            result.survival_reports, validation, currency, n_trials=result.n_trials_class
+        )
         if not judged:
             outcome = outcome.model_copy(
                 update={
                     "validation_sharpe": None,
+                    "haircut_sharpe": None,
+                    "haircut_trials": None,
                     "benchmark": unjudged_benchmark(outcome.benchmark),
                 }
             )
@@ -1477,13 +1533,6 @@ def _register_result(
             f"The run {outcome} and its record is kept, but saving the strategy to the "
             "registry failed, so nothing was registered. Try the run again."
         ) from exc
-
-
-def _listed_tickers(strategy: Strategy, universe: list[str], benchmark: str) -> tuple[str, ...]:
-    """Every name an API backtest of ``strategy`` reads, through the lab's
-    shared :func:`~stonks.lab.dataset.data_tickers`."""
-    context = SimpleNamespace(universe=universe, benchmark=benchmark)
-    return tuple(data_tickers(context, strategy_data_tickers(strategy)))
 
 
 def _requested_universe(request: Any, lake: Any) -> list[str]:
@@ -1541,7 +1590,7 @@ def backtest_report(
         # benchmark), as the lab does: a cross-sectional strategy with an
         # empty universe param never ranks the whole lake (P49). The
         # 2026-12-08 incident: one API backtest loaded every series.
-        listed_tickers=_listed_tickers(strategy, universe, benchmark) if universe else None,
+        listed_tickers=listed_tickers(universe, benchmark, strategy) if universe else None,
     )
     backtester = Backtester(strategies=[strategy], broker=broker, lake=lake, config=config)
     report = backtester.run()
@@ -1567,7 +1616,19 @@ def backtest_report(
         interval=interval,
         initial_value=report.equity_curve[0] if report.equity_curve else 1.0,
     )
-    return with_benchmark(report, curve), interval
+    # REQ-STRAT-STUDIO-24: next to a single-ticker benchmark, the
+    # equal-weight universe too, bought on the first day and held (P15).
+    equal_weight = None
+    if curve is not None and curve.name != EQUAL_WEIGHT:
+        equal_weight = benchmark_curve(
+            lake,
+            EQUAL_WEIGHT,
+            report.equity_dates,
+            universe=config.universe,
+            interval=interval,
+            initial_value=report.equity_curve[0] if report.equity_curve else 1.0,
+        )
+    return with_benchmark(report, curve, equal_weight), interval
 
 
 @dataclass(frozen=True)
@@ -1648,6 +1709,7 @@ def backtest_result(report: BacktestReport, interval: Interval, request: Any) ->
     stamps = [_as_datetime(ts) for ts in report.equity_dates]
     stats = report.trade_stats
     bench: BenchmarkResult | None = getattr(report, "benchmark", None)
+    ew: BenchmarkResult | None = getattr(report, "equal_weight", None)
     return BacktestResult(
         strategy_id=report.strategy_id,
         interval=interval.code,
@@ -1722,6 +1784,15 @@ def backtest_result(report: BacktestReport, interval: Interval, request: Any) ->
             if bench is not None
             else []
         ),
+        equal_weight=BenchmarkStatsView.of(ew) if ew is not None else None,
+        equal_weight_equity=(
+            [
+                EquityPoint(timestamp=ts, value=float(v))
+                for ts, v in zip(stamps, ew.curve.values, strict=True)
+            ]
+            if ew is not None
+            else []
+        ),
     )
 
 
@@ -1748,8 +1819,23 @@ class LabService:
         # The fairness cap (REQ-LAB-PAR-5): a person's third lab job waits.
         self._fairness = fairness_for(context)
         runner.set_start_gate(self._fairness.may_start)
+        # REQ-LAB-PROG-11: a long lab job tells its owner when it ends.
+        runner.add_finish_listener(
+            LabFinishNotices(
+                runner.store,
+                threshold_seconds=lambda: 60.0 * context.settings.lab.finish_notice_minutes,
+                publish=self._publish,
+            )
+        )
         self.lockbox = LabLockbox(context)
         self._universe_access = UniverseAccess(context)
+
+    def _publish(self, event: Any) -> None:
+        """Queue ``event`` on the person's feed and their channels."""
+        from stonks.notify.router import configured_router
+
+        with self._ctx.state() as state:
+            configured_router(state).publish(event)
 
     # ---- backtests ---------------------------------------------------------
 
@@ -1923,12 +2009,21 @@ class LabService:
                     ),
                     strategy_id=strategy_id,
                 )
-                currency = price_currency(lake, _requested_universe(ran.request, lake))
+                names = _requested_universe(ran.request, lake)
+                currency = price_currency(lake, names)
+                evidence = strategy_evidence(
+                    lake, strategy, None, names, ran.request.start, ran.request.end
+                )
         result = backtest_result(ran.report, ran.interval, ran.request)
         if ran.summary is not None and not ran.summary.judged:
             result = unjudged(result)
         return result.model_copy(
-            update={"checks": ran.check, "currency": currency, "summary": ran.summary}
+            update={
+                "checks": ran.check,
+                "currency": currency,
+                "summary": ran.summary,
+                "evidence": evidence_view(evidence),
+            }
         )
 
     def cost_models(self) -> list[CostModelPreset]:

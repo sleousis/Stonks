@@ -75,6 +75,7 @@ PAGES: dict[str, tuple[str, tuple[str, ...]]] = {
     "list_jobs": ("/ops/jobs", ()),
     "run_screen": ("/screener", ()),
     "list_screens": ("/screener", ()),
+    "list_screen_presets": ("/screener", ()),
     "get_bars": ("/data", ()),
     "get_portfolio": ("/insights", ()),
     "get_pnl": ("/insights", ()),

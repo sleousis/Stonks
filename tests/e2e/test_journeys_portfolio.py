@@ -129,6 +129,41 @@ def test_portfolios_opens_and_renames_a_paper_portfolio(browse, stack, viewport)
     assert any(p["name"] == f"Renamed book {viewport}" for p in rows), rows
 
 
+def test_a_trader_limits_pauses_and_resumes_a_portfolio_with_a_reason(browse, stack, viewport):
+    """REQ-ACCT-PF-5, PF-6: from the portfolio's own row, on desktop and phone."""
+    person, pid = _paper_trader(stack, viewport, "pausing")
+    name = f"Pausing book {viewport}"
+    v = sign_in(browse, person)
+    page = v.go("/portfolios")
+    panel = page.locator("app-portfolios-panel")
+    panel.get_by_role("button", name=f"Details for {name}").click()
+
+    panel.get_by_role("button", name=f"Limits of {name}").click()
+    sheet = page.get_by_role("dialog", name=f"Limits of {name}")
+    sheet.get_by_label("Largest holding").fill("10")
+    sheet.get_by_label("Reason").fill("small bets only")
+    v.check_page("portfolio limits")
+    sheet.get_by_role("button", name="Save").click()
+    expect(toast(page, f"Saved the limits of {name}")).to_be_visible()
+    expect(sheet).to_be_hidden()
+    limits = v.api("GET", f"/api/portfolios/{pid}/risk-limits").json()
+    assert limits["mine"] == {"max_weight_per_ticker": 0.1}
+
+    def move(verb: str, done: str) -> None:
+        panel.get_by_role("button", name=f"{verb} {name}").click()
+        sheet = page.get_by_role("dialog", name=f"{verb} {name}?")
+        expect(sheet.get_by_role("button", name=verb)).to_be_disabled()
+        sheet.get_by_label("Why").fill("away for a week")
+        sheet.get_by_role("button", name=verb).click()
+        expect(toast(page, done)).to_be_visible()
+
+    move("Pause", f"Paused {name}")
+    expect(panel.locator(".tag", has_text="Paused")).to_be_visible()
+    v.check_page("portfolios paused")
+    move("Resume", f"Resumed {name}")
+    expect(panel.locator(".tag", has_text="Paused")).to_have_count(0)
+
+
 # ---- Going live ---------------------------------------------------------------------
 
 

@@ -748,6 +748,29 @@ class ToolResultView(Camel):
     total_chars: int
 
 
+#: What an object the assistant created can be (CHAT-TOOL-10).
+CreatedKind = Literal["price_alert", "strategy_draft", "job", "watchlist"]
+
+
+class CreatedObjectView(Camel):
+    """An object a chat created, and the chat to link back to (CHAT-TOOL-10)."""
+
+    kind: CreatedKind
+    object_id: str
+    conversation_id: str
+    conversation_title: str
+    tool_call_id: str
+    created_at: UtcText
+
+
+class ToolUndoView(Camel):
+    """A change the assistant made, undone by its inverse (CHAT-TOOL-9)."""
+
+    tool_call_id: str
+    undone: bool
+    summary: str
+
+
 class TraceStepView(Camel):
     tool: str
     arguments_sha256: str
@@ -943,6 +966,52 @@ class PersonUsageView(Camel):
 class AssistantMetricsView(Camel):
     rows: list[MetricsRowView]
     people: list[PersonUsageView] = Field(default_factory=list[PersonUsageView])
+
+
+class ChatShareCreate(CamelIn):
+    """Make a read-only link to one chat (CHAT-LIST-9)."""
+
+    show_tool_data: bool = Field(
+        default=False,
+        description="Include tool arguments and results, masked. Tool names show either way.",
+    )
+
+
+class ChatShareView(Camel):
+    """The chat's share link, without its token: the token is shown once."""
+
+    created_at: UtcDatetime
+    show_tool_data: bool
+    messages: int = Field(description="Messages the link shows.")
+
+
+class ChatShareCreated(ChatShareView):
+    token: str
+    path: str = Field(description="The console path that opens the link.")
+
+
+class SharedToolCallView(Camel):
+    name: str
+    arguments: dict[str, Any] | None = Field(
+        default=None, description="Masked arguments, or null when tool data is hidden."
+    )
+
+
+class SharedMessageView(Camel):
+    role: Literal["user", "assistant", "tool"]
+    content: str
+    created_at: UtcDatetime
+    tool_calls: list[SharedToolCallView] = Field(default_factory=list[SharedToolCallView])
+    tool_name: str | None = None
+
+
+class SharedChatView(Camel):
+    """A shared chat as it was when the link was made, read only."""
+
+    title: str
+    shared_at: UtcDatetime
+    show_tool_data: bool
+    messages: list[SharedMessageView]
 
 
 class CaseView(Camel):

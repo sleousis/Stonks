@@ -17,14 +17,16 @@ import {
   ModelVersionsService,
   type SwapReportView,
 } from '../../api/model-versions.service';
+import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
-import { formatDateTime, formatPercent } from '../../core/format/format';
+import { MISSING, formatDateTime, formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import {
   SWAP_OVERRIDE_MIN_REASON,
   calibrationRow,
   compareBooks,
-  eventWords,
+  entryWords,
+  madeFrom,
   newestFirst,
   swapCheckRow,
   trainWindow,
@@ -47,6 +49,9 @@ export const MANAGERS_ONLY = msg('Only the person who made this strategy or an a
  * over the same days, the swap check, and Swap in or Reject. A swap
  * asks for a fresh code, then a reason. A failing check needs an override
  * with a reason of at least 20 characters. Its author and admins only.
+ * An admin can roll back to the model the last swap took out of use, through
+ * the same logged swap (REQ-STRAT-MODEL-19). Each fit shows the data and code
+ * it was made from (REQ-STRAT-MODEL-16).
  */
 @Component({
   selector: 'app-model-versions-panel',
@@ -278,6 +283,31 @@ export const MANAGERS_ONLY = msg('Only the person who made this strategy or an a
           </article>
         }
 
+        @if (rollbackTo(); as back) {
+          <div class="rollback" role="group" aria-labelledby="rollback-title">
+            <div class="rollback-text">
+              <h3 id="rollback-title">
+                {{ 'Roll back to v{version}' | t: { version: back.version } }}
+              </h3>
+              <p class="muted">
+                {{
+                  'Model v{version} was in use before the last swap. Put it back if the new model is not working. Your reason goes into the version log.'
+                    | t: { version: back.version }
+                }}
+              </p>
+            </div>
+            <button
+              type="button"
+              class="btn"
+              [disabled]="busy() !== null"
+              [attr.aria-busy]="busy() === 'rollback'"
+              (click)="rollback(back)"
+            >
+              {{ busy() === 'rollback' ? ('Working…' | t) : ('Roll back…' | t) }}
+            </button>
+          </div>
+        }
+
         @if (versions.value().length === 0) {
           <app-empty-state
             [title]="'No model versions' | t"
@@ -340,7 +370,7 @@ export const MANAGERS_ONLY = msg('Only the person who made this strategy or an a
             <li [class.override]="e.override">
               <p class="entry-head">
                 <strong>v{{ e.version }}</strong>
-                <span>{{ words(e.kind) }}</span>
+                <span>{{ words(e) }}</span>
                 <time class="num muted" [attr.datetime]="e.created_at">{{
                   dateTime(e.created_at)
                 }}</time>
@@ -523,6 +553,39 @@ export const MANAGERS_ONLY = msg('Only the person who made this strategy or an a
         justify-content: center;
       }
     }
+    .rollback {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      padding: var(--space-3) var(--space-4);
+      border-top: 1px solid var(--rule);
+
+      @include bp.phone {
+        padding: var(--space-3);
+      }
+    }
+    .rollback-text {
+      display: grid;
+      gap: var(--space-1);
+      flex: 1 1 20rem;
+      min-width: 0;
+    }
+    .rollback h3 {
+      font-size: var(--text-body);
+      font-weight: var(--weight-semibold);
+    }
+    .rollback p {
+      margin: 0;
+      max-width: 65ch;
+    }
+    .rollback .btn {
+      @include bp.phone {
+        flex: 1 1 100%;
+        justify-content: center;
+      }
+    }
     .retrain-box {
       display: grid;
       gap: var(--space-2);
@@ -573,6 +636,7 @@ export const MANAGERS_ONLY = msg('Only the person who made this strategy or an a
 export class ModelVersionsPanel {
   private readonly api = inject(ModelVersionsService);
   private readonly stepUp = inject(StepUpService);
+  private readonly session = inject(SessionService);
   private readonly toasts = inject(ToastService);
   private readonly dialog = viewChild.required(StatusChangeDialog);
 
@@ -631,11 +695,17 @@ export class ModelVersionsPanel {
     return views.some((c) => c.n_forecasts > 0) ? views.map(calibrationRow) : [];
   });
 
+  /** The model an admin may put back: the one the last swap took out of use. */
+  protected readonly rollbackTo = computed<ModelVersionView | null>(() => {
+    if (!this.session.isAdmin() || !this.versions.hasValue()) return null;
+    return this.versions.value().find((v) => v.can_roll_back) ?? null;
+  });
+
   /** The reader is the strategy's author or an admin (`can_manage`). */
   readonly canManage = input(false);
   protected readonly managersOnly = MANAGERS_ONLY;
   protected readonly versionsCaption = msg("Every fit of this strategy's model, oldest first");
-  protected readonly busy = signal<'swap' | 'reject' | null>(null);
+  protected readonly busy = signal<'swap' | 'reject' | 'rollback' | null>(null);
 
   protected readonly columns: readonly TableColumn<ModelVersionView>[] = [
     { key: 'version', label: msg('Version'), mobile: 'title', value: (v) => v.version },
@@ -643,11 +713,22 @@ export class ModelVersionsPanel {
     { key: 'train', label: msg('Trained on'), value: (v) => trainWindow(v), sortable: false },
     { key: 'created_at', label: msg('Fitted'), format: 'date' },
     { key: 'created_by', label: msg('By') },
+    {
+      key: 'made_from',
+      label: msg('Made from'),
+      value: (v) => {
+        const m = madeFrom(v);
+        return t('Data {data}, code {code}', { data: m.data, code: m.code });
+      },
+      sortable: false,
+      priority: 3,
+      hoist: 'never',
+    },
   ];
   protected readonly versionKey = (v: ModelVersionView) => `v${v.version}`;
   protected readonly look = versionLook;
   protected readonly window = trainWindow;
-  protected readonly words = eventWords;
+  protected readonly words = entryWords;
   protected readonly dateTime = formatDateTime;
   protected pct(v: number | null, signed = false): string {
     return formatPercent(v, { signed });
@@ -712,6 +793,60 @@ export class ModelVersionsPanel {
     } catch {
       // The error interceptor showed the API's message (a failing check, a retired strategy).
       this.check.reload();
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  protected async rollback(back: ModelVersionView): Promise<void> {
+    if (this.busy() || !this.session.isAdmin()) return;
+    const name = strategyDisplayName(back.strategy_id);
+    const live = this.versions.hasValue()
+      ? this.versions.value().find((v) => v.status === 'live')
+      : undefined;
+    const body = await this.dialog().open({
+      title: t('Roll back {name} to model v{version}?', { version: back.version, name }),
+      message: t(
+        'The next trading run trades model v{version} again. The model in use is taken out of use.',
+        { version: back.version },
+      ),
+      confirmLabel: t('Roll back'),
+      minReason: SWAP_OVERRIDE_MIN_REASON,
+      reasonHint: t('Kept in the version log so others can see why.'),
+      ticket: {
+        kind: t('Model rollback'),
+        live: null,
+        lines: [
+          { label: t('Strategy'), value: name },
+          {
+            label: t('From'),
+            value: live ? t('In use v{version}', { version: live.version }) : MISSING,
+          },
+          { label: t('To'), value: t('Earlier v{version}', { version: back.version }) },
+          { label: t('Trained on'), value: trainWindow(back) },
+        ],
+      },
+    });
+    if (!body) return;
+    if (
+      !(await this.stepUp.ensure(
+        t('Roll back {name} to model v{version}.', { version: back.version, name }),
+      ))
+    ) {
+      return;
+    }
+    this.busy.set('rollback');
+    try {
+      await this.api.rollback(back.strategy_id, back.version, body.reason ?? '');
+      this.toasts.success(
+        t('Model v{version} of {name} is in use again from the next trading run.', {
+          version: back.version,
+          name,
+        }),
+      );
+      this.reloadAll();
+    } catch {
+      // The error interceptor showed the API's message.
     } finally {
       this.busy.set(null);
     }

@@ -20,8 +20,14 @@ const BROKER: BrokerInfo = {
   credentials_configured: false,
 };
 const SOURCES: DataSourceInfo[] = [
-  { id: 'eodhd', configured: true, default: true, detail: null },
-  { id: 'yahoo', configured: false, default: false, detail: 'install the yahoo extra' },
+  { id: 'eodhd', configured: true, default: true, detail: null, licence: 'personal' },
+  {
+    id: 'yahoo',
+    configured: false,
+    default: false,
+    detail: 'install the yahoo extra',
+    licence: 'commercial',
+  },
 ];
 const COSTS: CostModelPreset[] = [
   {
@@ -260,6 +266,14 @@ describe('SettingsPage', () => {
     expect(text).toContain('Paper');
     expect(text).toContain('EODHD');
     expect(text).toContain('install the yahoo extra');
+    // REQ-DATA-SRC-11: what each source's licence allows, and whom a personal plan serves (S4).
+    const sources = el.querySelector('[aria-labelledby="sources-title"]')!;
+    const rows = [...sources.querySelectorAll('li')].map((li) => li.textContent);
+    expect(rows[0]).toContain('Personal plan');
+    expect(rows[1]).toContain('Commercial plan');
+    expect(sources.textContent).toContain(
+      'A personal plan serves only the family on this install.',
+    );
     expect(text).toContain('Realistic');
     expect(text).toContain('Crypto');
     // Alpaca status is only asked for when the broker is Alpaca.

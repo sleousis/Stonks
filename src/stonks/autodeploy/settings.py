@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 import tomllib
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -78,6 +79,11 @@ class DeploySettings(BaseModel):
     port: int = 8001
     rehearsal_port: int = 8011
     task_name: str = "Stonks app"
+    #: What starts the app (CD-41): ``task`` is the hidden scheduled task
+    #: above, ``service`` the WinSW Windows service of DEP-26.
+    runner: Literal["task", "service"] = "task"
+    #: The Windows service's id (``deploy/pc/winsw/StonksApp.xml``).
+    service_name: str = Field(default="StonksApp", pattern=r"^[A-Za-z0-9_.-]{1,80}$")
 
     #: What the new release needs once the old one exited. The old app's
     #: working set counts toward it, less ``memory_margin_gb``.

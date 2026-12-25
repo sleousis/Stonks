@@ -52,6 +52,7 @@ from stonks.backtest.options_ledger import LedgerEvent, OptionLedger
 from stonks.backtest.report import BacktestReport, compute_report
 from stonks.core.cancel import checkpoint
 from stonks.core.corporate_actions import CorporateActions, Dividend, Split
+from stonks.core.progress import current
 from stonks.logging import get_logger
 from stonks.options.analytics import analyze, model_mark, risk_view
 from stonks.options.assignment import AssignmentModel, ExtrinsicAssignmentModel
@@ -265,9 +266,14 @@ class OptionsBacktester:
         dates: list[date] = []
         curve: list[float] = []
         days = self._days()
+        # The day count moves the current job step (the service's backtest
+        # or validation step), so a long run never reads as stalled.
+        progress = current()
+        progress.update(done=0, total=len(days), unit="day")
 
         for i, day in enumerate(days):
             checkpoint()
+            progress.update(done=i + 1)
             for underlying in cfg.underlyings:
                 close = self._data.closes.get(underlying, {}).get(day)
                 if close is not None:

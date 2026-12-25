@@ -84,6 +84,7 @@ READ_TOOLS = {
     "get_universe",
     "get_universe_members",
     "get_universe_history",
+    "get_universe_coverage",
     "list_universe_exchanges",
     "get_api_health",
     "backfill_status",
@@ -165,6 +166,7 @@ READ_TOOLS = {
     "risk_snapshots",
     "list_intraday_snapshots",
     "get_tca_summary",
+    "get_execution_quality",
     "list_trade_journal",
     "get_order_tca",
     "list_round_trips",
@@ -183,6 +185,7 @@ READ_TOOLS = {
     "list_survival_presets",
     "list_lab_objectives",
     "list_lab_tuners",
+    "list_forecasters",
     "get_studio_capabilities",
     "get_chart",
     "compare_tickers",
@@ -206,17 +209,20 @@ READ_TOOLS = {
     "get_factor",
     "check_factor_expression",
     "get_factor_values",
+    "get_factor_value_sources",
     "list_option_underlyings",
     "get_option_chain",
     "list_option_strategies",
     "list_option_structures",
     "get_option_payoff",
+    "get_option_volatility",
     "get_covered_call_yields",
     "get_calendar",
     "get_news",
     "get_earnings_warnings",
     "list_event_alert_kinds",
     "list_screen_metrics",
+    "list_screen_presets",
     "run_screen",
     "list_screens",
     "list_ranking_systems",
@@ -910,11 +916,16 @@ async def test_wait_for_job_fetches_typed_result(kind, status, result_path, expe
 @pytest.mark.anyio
 async def test_portfolio_summary_resource(mcp):
     resources = (await mcp.list_resources()).resources
-    assert [str(r.uri) for r in resources] == ["stonks://portfolio/summary"]
+    assert {str(r.uri) for r in resources} == {"stonks://portfolio/summary", "stonks://portfolios"}
     read = await mcp.read_resource("stonks://portfolio/summary")
     summary = json.loads(read.contents[0].text)
     assert summary["positions"][0]["ticker"] == "UP.US"
     assert summary["total_value"] > 0
+    assert summary["trading"] == "PAPER"
+    books = json.loads((await mcp.read_resource("stonks://portfolios")).contents[0].text)["items"]
+    assert books[0]["trading"] == "PAPER"
+    by_id = json.loads((await mcp.read_resource(books[0]["uri"])).contents[0].text)
+    assert by_id["positions"] == summary["positions"]
 
 
 @pytest.mark.anyio

@@ -267,3 +267,30 @@ def test_release_puts_a_running_job_back_unless_a_cancel_was_asked(path, queue):
     assert queue.request_cancel(job.id)
     assert not queue.release(job.id, "w2")  # a user cancel is not undone
     assert store.get(job.id).status == "running"
+
+
+def test_a_model_run_waits_for_the_server_only_while_a_worker_there_is_up(path, clock, queue):
+    """Only the machine that fits a model file can load it, so a remote worker
+    leaves such a run to a worker on the server. With none up it takes the
+    run, so nothing waits for ever (P49)."""
+    ranker = "stonks.strategies.examples.learning_ranker:LearningRanker"
+    params = {
+        "strategy": {
+            "class_path": "m:Wrap",
+            "params": {"inner_class_path": ranker, "inner_params": {}},
+        }
+    }
+    store = JobStore(path)
+    model = store.create("lab_run", params, executor="worker")
+    sweep = store.create("lab_sweep", {"strategies": [ranker]}, executor="worker")
+    plain = store.create("lab_run", {"strategy": {"class_path": "m:C"}}, executor="worker")
+
+    def remote() -> str | None:
+        kinds = ["lab_run", "lab_sweep"]
+        return queue.claim_next("far", kinds, server_first=[ranker], lease_seconds=60)
+
+    queue.register_worker("far", host="remote:pc", pid=1, cpus=8)
+    queue.register_worker("near", host="server", pid=2, cpus=2)
+    assert [remote(), remote(), remote()] == [sweep.id, plain.id, None]
+    clock.advance(61)  # the worker on the server is gone
+    assert remote() == model.id

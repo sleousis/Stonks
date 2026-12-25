@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "Steadier on a weak signal"
+el = "Πιο σταθερό με αδύναμο σήμα"
+
+[body]
+en = "If your phone loses signal for a moment, Stonks quietly tries again instead of showing an error. A running task keeps showing its progress and how it ended. The time to the next trading run now follows Stonks's own clock, so it stays right even when your phone's clock is off."
+el = "Αν το κινητό σας χάσει σήμα για λίγο, το Stonks ξαναδοκιμάζει αθόρυβα αντί να δείξει σφάλμα. Μια εργασία που τρέχει συνεχίζει να δείχνει την πρόοδό της και πώς τελείωσε. Ο χρόνος ως τον επόμενο κύκλο συναλλαγών ακολουθεί πλέον το ρολόι του Stonks, οπότε μένει σωστός ακόμη κι αν το ρολόι του κινητού σας πάει λάθος."

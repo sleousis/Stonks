@@ -70,6 +70,7 @@ import pandas as pd
 from stonks.backtest import metrics
 from stonks.backtest.corporate_actions import CorporateActionRecord
 from stonks.backtest.delisting import DelistingRecord
+from stonks.core.give_way import give_way
 from stonks.core.types import Fill
 
 if TYPE_CHECKING:
@@ -224,6 +225,7 @@ def build_round_trips(
     last_price: dict[str, float] = {}
     trades: list[RoundTrip] = []
     for ts, _, event in events:
+        give_way()
         if isinstance(event, CorporateActionRecord):
             _apply_corporate_action(lots, event)
             continue
@@ -417,6 +419,8 @@ class Excursions:
 
     def __init__(self, bars: pd.DataFrame | None) -> None:
         self._by_ticker: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = {}
+        #: Each bar's UTC day as days since 1970-01-01, beside its timestamp.
+        self._days: dict[str, np.ndarray] = {}
         if bars is None or bars.empty:
             return
         frame = bars.assign(timestamp=pd.to_datetime(bars["timestamp"], utc=True)).sort_values(
@@ -426,12 +430,14 @@ class Excursions:
             close = group["close"].to_numpy(dtype=float)
             high = group["high"].to_numpy(dtype=float)
             low = group["low"].to_numpy(dtype=float)
+            stamps = pd.DatetimeIndex(group["timestamp"]).as_unit("ns").asi8
             self._by_ticker[str(ticker)] = (
-                pd.DatetimeIndex(group["timestamp"]).as_unit("ns").asi8,
+                stamps,
                 np.where(np.isnan(high), close, high),
                 np.where(np.isnan(low), close, low),
                 close,
             )
+            self._days[str(ticker)] = stamps // _NS_PER_DAY
 
     def last_close(self, ticker: str) -> float | None:
         data = self._by_ticker.get(ticker)
@@ -452,6 +458,25 @@ class Excursions:
         lo = np.searchsorted(ts, _ns(start), side="left")
         hi = np.searchsorted(ts, _ns(end), side="right")
         return [datetime.fromtimestamp(int(v) / 1e9, UTC).date() for v in ts[lo:hi]]
+
+    def day_span(
+        self, ticker: str, start: datetime, end: datetime
+    ) -> tuple[date, date, int] | None:
+        """The first and last UTC day of ``ticker``'s bars from ``start`` to
+        ``end`` (inclusive) and the widest gap between two of them in days,
+        or ``None`` without a bar. What :meth:`days` gives, without making
+        a date per bar: a journal checks it for every leg."""
+        days = self._days.get(ticker)
+        if days is None:
+            return None
+        ts = self._by_ticker[ticker][0]
+        lo = int(np.searchsorted(ts, _ns(start), side="left"))
+        hi = int(np.searchsorted(ts, _ns(end), side="right"))
+        if hi <= lo:
+            return None
+        window = days[lo:hi]
+        gap = int(np.diff(window).max()) if hi - lo > 1 else 0
+        return _epoch_day(int(window[0])), _epoch_day(int(window[-1])), gap
 
     def mae_mfe(
         self,
@@ -487,8 +512,23 @@ class Excursions:
         return min(0.0, lowest - 1.0), max(0.0, highest - 1.0)
 
 
+_NS_PER_DAY = 86_400 * 10**9
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_EPOCH_ORDINAL = _EPOCH.date().toordinal()
+
+
+def _epoch_day(days: int) -> date:
+    return date.fromordinal(_EPOCH_ORDINAL + days)
+
+
 def _ns(ts: datetime) -> int:
-    return pd.Timestamp(ts).as_unit("ns").value
+    """Nanoseconds since the epoch, a naive moment read as UTC (as pandas
+    does). Plain datetimes skip pandas: a journal asks for four per leg."""
+    if isinstance(ts, pd.Timestamp) or not isinstance(ts, datetime):
+        return pd.Timestamp(ts).as_unit("ns").value
+    moment = ts if ts.tzinfo is not None else ts.replace(tzinfo=UTC)
+    delta = moment - _EPOCH
+    return (delta.days * 86_400 + delta.seconds) * 10**9 + delta.microseconds * 1_000
 
 
 # ---- statistics -----------------------------------------------------------------

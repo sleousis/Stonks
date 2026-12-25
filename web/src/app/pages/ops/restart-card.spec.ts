@@ -91,6 +91,12 @@ describe('RestartCard (REQ-OPS-CD-55, CD-56)', () => {
     expect(button('Restart')).toBeUndefined();
   });
 
+  it('names when a running job should end (REQ-OPS-CD-59)', async () => {
+    const [busy, ...rest] = drain().items ?? [];
+    await show(drain({ items: [{ ...busy!, eta: '2026-12-13T10:25:00Z' }, ...rest] }));
+    expect(el().textContent).toContain('done about');
+  });
+
   it('sends nothing when the dialog is cancelled', async () => {
     confirm.mockResolvedValue(null);
     await show(null);

@@ -176,6 +176,7 @@ Owned by a new block, `src/stonks/signup/settings.py` (`[accounts.signup]`) and 
 | `accounts.signup.verify_link_hours` | `24` | |
 | `accounts.signup.resend_per_hour` | `5` | New confirm links one account may ask for an hour |
 | `accounts.signup.reset_link_minutes` | `30` | |
+| `accounts.signup.invite_link_hours` | `72` | Link that invites a person an admin added |
 | `accounts.signup.recovery_link_hours` | `24` | Link that confirms a lost second factor reset |
 | `accounts.signup.recovery_wait_hours` | `72` | Wait before that reset takes effect, cancellable when signed in |
 | `accounts.signup.unverified_days` | `7` | Then the account is purged. |
@@ -189,7 +190,7 @@ Owned by a new block, `src/stonks/signup/settings.py` (`[accounts.signup]`) and 
 | `accounts.quotas.vendor_credits_per_day` | unset (no limit, Owner S6) | EODHD cost units spent by on-demand fetches the user starts (`--ensure-data`, universe ensure). |
 | `accounts.quotas.price_alerts_active` | unset (no limit, Owner S6) | |
 | `accounts.quotas.screen_alerts_active` | unset (no limit, Owner S6) | |
-| `accounts.quotas.assistant_messages_per_day` | unset (no limit, Owner S6) | |
+| `accounts.quotas.assistant_messages_per_day` | unset (no limit, Owner S6) | Messages, new answer versions and side questions in the assistant chat. A queued message taken back before it starts is given back. |
 | `accounts.quotas.data_exports_per_day` | unset (no limit, Owner S6) | |
 | `accounts.quotas.portfolios_active` | unset (no limit, Owner S6) | Books not archived. |
 | `accounts.quotas.subscriptions_active` | unset (no limit, Owner S6) | Strategy follows that are on. |

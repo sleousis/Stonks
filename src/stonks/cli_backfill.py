@@ -15,21 +15,28 @@ only when one of the first three names it, else the state database."""
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
-from stonks.cli_common import ExitCode, app_client, ask_app, shell_actor_name, split_csv
+from stonks.cli_common import (
+    JSON_FLAG,
+    ExitCode,
+    app_client,
+    ask_app,
+    console,
+    err_console,
+    print_json,
+    shell_actor_name,
+    split_csv,
+)
 from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Resumable full backfill from EODHD", no_args_is_help=True)
-console = Console()
 
 _PHASES = typer.Option(
     None, "--phases", help="comma-separated phase ids (default: all, see `status`)"
@@ -93,7 +100,9 @@ def _state(settings: Any) -> Any:
     state = BackfillState(sqlite)
     if not state.ready():
         sqlite.close()
-        console.print("[red]the state database has no backfill tables:[/red] run `stonks db init`")
+        err_console.print(
+            "[red]the state database has no backfill tables:[/red] run `stonks db init`"
+        )
         raise typer.Exit(code=2)
     return sqlite, state
 
@@ -143,7 +152,7 @@ def run(
             settings.sources, metadata_workers=cfg.network_threads, news_limit=cfg.news_limit
         )
     except (BackfillSetupError, SourceConfigError) as exc:
-        console.print(f"[red]cannot start:[/red] {exc}")
+        err_console.print(f"[red]cannot start:[/red] {exc}")
         raise typer.Exit(code=2) from exc
     sqlite, state = _state(settings)
     pulse = PulseWriter(settings.state.path, clock=lambda: datetime.now(UTC))
@@ -151,7 +160,7 @@ def run(
         with DuckDBLake(settings.lake.path) as lake:
             # instruments (007) and the reference tables (026) the phases write
             if not {"instruments", "treasury_rates"} <= set(lake.tables()):
-                console.print("[red]the lake is not migrated:[/red] run `stonks db init`")
+                err_console.print("[red]the lake is not migrated:[/red] run `stonks db init`")
                 raise typer.Exit(code=2)
             limit_duckdb(lake, cfg)
             runner, _budget = build_runner(
@@ -177,7 +186,7 @@ def run(
             finally:
                 pulse.end()
     except ValueError as exc:
-        console.print(f"[red]{exc}[/red]")
+        err_console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=2) from exc
     finally:
         sqlite.close()
@@ -232,7 +241,7 @@ def resume(reason: str = _REASON, server: str | None = _SERVER) -> None:
 @app.command("status")
 def status(
     phases: str | None = _PHASES,
-    as_json: bool = typer.Option(False, "--json", help="print JSON"),
+    as_json: bool = JSON_FLAG,
     server: str | None = typer.Option(
         None,
         "--server",
@@ -253,7 +262,7 @@ def status(
         if wanted:
             view["phases"] = [p for p in view["phases"] if p["phase"] in wanted]
         if as_json:
-            console.print_json(json.dumps(view))
+            print_json(view)
             return
         _print_job(view)
         _print_status(view)
@@ -262,7 +271,7 @@ def status(
     try:
         report = backfill_status(state, settings.ingest.backfill, phases=split_csv(phases) or None)
     except ValueError as exc:
-        console.print(f"[red]{exc}[/red]")
+        err_console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=2) from exc
     finally:
         sqlite.close()
@@ -294,7 +303,7 @@ def status(
         "eta_days": round(report.eta_days, 1),
     }
     if as_json:
-        console.print_json(json.dumps(payload))
+        print_json(payload)
         return
     _print_status(payload)
 
@@ -341,6 +350,7 @@ def _print_status(view: dict[str, Any]) -> None:
 def failed(
     phases: str | None = _PHASES,
     limit: int = typer.Option(50, "--limit", min=1, help="how many to show"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """The units given up on, each with its last error."""
     settings = _settings()
@@ -349,6 +359,9 @@ def failed(
         units, total = state.failed_units(split_csv(phases) or None, limit=limit)
     finally:
         sqlite.close()
+    if as_json:
+        print_json({"total": total, "units": units})
+        return
     if not units:
         console.print("no failed units")
         return
@@ -369,7 +382,7 @@ def retry(phases: str | None = _PHASES, reason: str = _REASON) -> None:
     from stonks.accounts.audit import AuditLog
 
     if not reason.strip():
-        console.print("[red]--reason must say why[/red]")
+        err_console.print("[red]--reason must say why[/red]")
         raise typer.Exit(code=ExitCode.USAGE)
     settings = _settings()
     wanted = split_csv(phases) or None

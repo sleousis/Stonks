@@ -53,7 +53,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -62,6 +62,7 @@ import pandas as pd
 from stonks.backtest.corporate_actions import CorporateActionRecord
 from stonks.backtest.trades import Excursions, RoundTrip, TradeSide, build_round_trips
 from stonks.connections.outside_trades import HOLDING_ID_BASE, opening_holdings, outside_trades
+from stonks.core.give_way import give_way
 from stonks.core.instruments import InstrumentBook
 from stonks.core.types import Fill, OrderSide
 from stonks.journal.stops import FoundStop, StopSource, find_stop
@@ -215,6 +216,7 @@ def build_trades(
     rows: dict[int, LedgerFill] = {}
     core: list[Fill] = []
     for row in fills:
+        give_way()
         # an option leaves with the contracts the book held, never more
         quantity = premiums[row.fill_id][0] if row.fill_id in premiums else row.quantity
         if quantity <= 0:
@@ -255,6 +257,7 @@ def build_trades(
     legs: dict[int, int] = {}
     out: list[JournalTrade] = []
     for trip in trips:
+        give_way()
         entry = by_id[int(trip.entry_ref)]
         exit_row = by_id[int(trip.exit_ref)] if trip.exit_ref else None
         legs[entry.fill_id] = legs.get(entry.fill_id, 0) + 1
@@ -347,7 +350,7 @@ def _leg(
     until = exit_at or now
     start = datetime.combine(entry_at.date(), time.min, UTC)
     end = datetime.combine(until.date(), time.max, UTC)
-    missing = _coverage(excursions.days(trip.ticker, start, end), entry_at, exit_at, now)
+    missing = _coverage(excursions.day_span(trip.ticker, start, end), entry_at, exit_at, now)
     mae, mfe = (None, None)
     if missing is None:
         mae, mfe = excursions.mae_mfe(
@@ -404,20 +407,24 @@ def _leg(
 
 
 def _coverage(
-    days: Sequence[date], entry_at: datetime, exit_at: datetime | None, now: datetime
+    span: tuple[date, date, int] | None,
+    entry_at: datetime,
+    exit_at: datetime | None,
+    now: datetime,
 ) -> ExcursionsMissing | None:
     """Why the bars from entry to exit (or now) cannot give excursions, or
-    ``None`` when they cover the whole life of the leg."""
-    if not days:
+    ``None`` when they cover the whole life of the leg. ``span`` is the
+    first and last bar day and the widest gap between bars
+    (:meth:`Excursions.day_span`)."""
+    if span is None:
         return "no_bars"
+    first, last_bar, widest = span
     last = exit_at.date() if exit_at is not None else now.date()
-    if days[0] != entry_at.date():
+    if first != entry_at.date():
         return "partial_bars"
-    if exit_at is not None and days[-1] != last:
+    if exit_at is not None and last_bar != last:
         return "partial_bars"
-    limit = timedelta(days=MAX_BAR_GAP_DAYS)
-    points = [*days, last]
-    if any(b - a > limit for a, b in zip(points, points[1:], strict=False)):
+    if widest > MAX_BAR_GAP_DAYS or (last - last_bar).days > MAX_BAR_GAP_DAYS:
         return "partial_bars"
     return None
 

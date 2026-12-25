@@ -13,6 +13,7 @@ import { RouterLink } from '@angular/router';
 
 import type { MarketSessionsView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { ServerClockService } from '../../core/http/server-clock';
 import { exchangeTime, formatTime, formatWeekday } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -188,7 +189,7 @@ function runTime(iso: string, now: number): string {
             }
             @if (halt && narrow()) {
               <!-- Below 640px the halt folds into the rail: this status line and Resume. -->
-              <p class="halt-line">
+              <p class="halt-line" [class.told]="receipt()">
                 @if (receipt(); as r) {
                   <strong>{{ r }}</strong>
                 } @else {
@@ -524,6 +525,12 @@ function runTime(iso: string, now: number): string {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    /* What the person's own Stop did may name an order still at a broker: all of it shows. */
+    .halt-line.told {
+      padding-block: var(--space-2);
+      line-height: var(--leading-body);
+      white-space: normal;
+    }
     .halt-line strong {
       margin-right: 0.35em;
       font-weight: var(--weight-bold);
@@ -711,7 +718,9 @@ export class SessionStrip {
   private readonly day = inject(TradingDayService);
   private readonly jobs = this.day.jobs;
   private readonly market = this.day.market;
-  private readonly now = signal(Date.now());
+  /** Countdowns count on the server's clock, never a phone's wrong one (REQ-UX-RESIL-10). */
+  private readonly clock = inject(ServerClockService);
+  private readonly now = signal(this.clock.now());
 
   protected readonly halted = this.halts.summary;
   protected readonly killOn = this.halts.killOn;
@@ -822,11 +831,11 @@ export class SessionStrip {
     this.narrow.set(narrow?.matches ?? false);
     const onNarrow = (e: MediaQueryListEvent) => this.narrow.set(e.matches);
     narrow?.addEventListener?.('change', onNarrow);
-    const clock = setInterval(() => this.now.set(Date.now()), 1000);
+    const ticker = setInterval(() => this.now.set(this.clock.now()), 1000);
     const poll = this.pollMs > 0 ? setInterval(() => void this.load(), this.pollMs) : null;
     inject(DestroyRef).onDestroy(() => {
       narrow?.removeEventListener?.('change', onNarrow);
-      clearInterval(clock);
+      clearInterval(ticker);
       if (poll) clearInterval(poll);
     });
   }

@@ -227,7 +227,9 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
   lines.push({ label: t('Last close'), value: formatPrice(r.reference_price, currency) });
   lines.push(...brokerQuoteLine(r));
   if (r.stop_price !== null && r.stop_price !== undefined) {
-    lines.push({ label: t('Stop'), value: formatPrice(r.stop_price, currency) });
+    // At a broker that holds no stop the price is only a plan (REQ-EXEC-DOWN-10).
+    const label = r.stop_note ? t('Stop, plan only') : t('Stop');
+    lines.push({ label, value: formatPrice(r.stop_price, currency) });
   }
   if (r.target_price !== null && r.target_price !== undefined) {
     lines.push({ label: t('Target'), value: formatPrice(r.target_price, currency) });
@@ -503,7 +505,12 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               <span id="mo-stop-error" class="hint error">{{ e }}</span>
             } @else {
               <span id="mo-stop-hint" class="hint">
-                @if (live()) {
+                @if (stopNote(); as why) {
+                  {{
+                    '{why}. The stop sets the size and goes in your journal. Nothing sells at it.'
+                      | t: { why: why | t }
+                  }}
+                } @else if (live()) {
                   {{ 'Your broker gets a stop order once the entry fills.' | t }}
                 } @else {
                   {{
@@ -696,6 +703,10 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
                     'Your stop at {price} is working at the broker.'
                       | t: { price: price(r.stop_price ?? 0, r.currency) }
                   }}
+                </p>
+              } @else if (r.stop_note) {
+                <p data-testid="stop-not-held">
+                  {{ '{why}. Nothing sells at your stop.' | t: { why: r.stop_note | t } }}
                 </p>
               } @else if (r.stop_price && live()) {
                 <p>{{ 'The stop goes to your broker once the entry fills.' | t }}</p>
@@ -1037,7 +1048,8 @@ export class ManualTicketPage implements OnInit {
   protected readonly placed = signal<ManualOrderResult | null>(null);
   private key = newKey();
 
-  protected readonly live = computed(() => this.ctx.live());
+  /** Real money: the list says so, or the server's check of this order did. */
+  protected readonly live = computed(() => this.ctx.live() || !!this.preview()?.live);
   protected readonly portfolioName = computed(
     () => this.ctx.current()?.name ?? t('your portfolio'),
   );
@@ -1074,9 +1086,13 @@ export class ManualTicketPage implements OnInit {
     return haltBlockedText(halt, this.portfolioName());
   });
   protected readonly canOverride = computed(() => this.session.can('risk.override'));
-  /** Stop orders rest at a broker, so only a broker book offers them. */
+  /** Why this broker cannot hold a stop, as the server says it (eToro, REQ-EXEC-DOWN-10). */
+  protected readonly stopNote = computed(
+    () => this.preview()?.stop_note ?? this.ctx.current()?.stop_note ?? null,
+  );
+  /** Stop orders rest at a broker, so only a book whose broker holds them offers them. */
   protected readonly types = computed(() =>
-    this.ctx.current()?.kind === 'broker' ? BROKER_TYPES : TYPES,
+    this.ctx.current()?.kind === 'broker' && !this.stopNote() ? BROKER_TYPES : TYPES,
   );
   protected readonly limitType = computed(() => usesLimit(this.orderType()));
   protected readonly stopType = computed(() => isStop(this.orderType()));
@@ -1116,7 +1132,7 @@ export class ManualTicketPage implements OnInit {
   /** The tax preview's question: a real-money order once it has been checked. */
   protected readonly taxQuestion = computed<TaxQuestion | null>(() => {
     const p = this.preview();
-    if (!p || !(p.live || this.live())) return null;
+    if (!p || !this.live()) return null;
     return {
       ticker: p.ticker,
       side: p.side,
@@ -1311,6 +1327,7 @@ export class ManualTicketPage implements OnInit {
       });
       this.preview.set(result);
       this.refusal.set(null);
+      this.ctx.checkStamps([result]);
       return result;
     } catch (err) {
       this.showFailure(err);
@@ -1451,6 +1468,18 @@ export class ManualTicketPage implements OnInit {
     const refused = this.refusal();
     const body = this.request();
     if (!refused || !body || !refused.adjustments.length) return;
+    // The override names its portfolio, also when the order goes to the
+    // default one and nobody picked it. Known before the code is asked for.
+    if (!this.ctx.current()) await this.ctx.load(true);
+    const portfolio = this.ctx.current()?.id;
+    if (!portfolio) {
+      this.failure.set(
+        this.ctx.state() === 'failed'
+          ? t('Could not load your portfolios. Try again in a moment.')
+          : t('Pick a portfolio first.'),
+      );
+      return;
+    }
     const rule = [...refused.adjustments].sort(
       (a, b) => a.adjusted_quantity - b.adjusted_quantity,
     )[0].rule;
@@ -1466,8 +1495,6 @@ export class ManualTicketPage implements OnInit {
       reason: { label: msg('Why') },
     });
     if (why === null) return;
-    const portfolio = this.ctx.query().portfolio_id;
-    if (!portfolio) return;
     this.busy.set(true);
     try {
       const granted = await this.api.grantOverride({
