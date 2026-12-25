@@ -1506,6 +1506,15 @@ cli = { limited = "a quarterly admin review signed off in the console" }
 mcp = { limited = "a quarterly admin review signed off in the console" }
 
 [[capability]]
+id = "ops.away"
+domain = "risk"
+title = "List what needs the owner during a planned absence: broker login, waiting tickets, data plan end, reviews due"
+routes = []
+console = { limited = "an owner's planning list read in the shell before a trip (REQ-OPS-ABS-7)" }
+cli = "stonks ops away"
+mcp = { limited = "an owner's planning list read in the shell before a trip (REQ-OPS-ABS-7)" }
+
+[[capability]]
 id = "reconcile.reports"
 domain = "risk"
 title = "Reconciliation reports: each check of a live portfolio against its broker"
@@ -1641,6 +1650,15 @@ routes = ["GET /api/schedule"]
 console = "getSchedule"
 cli = ["stonks schedule next", "stonks schedule runs"]
 mcp = "get_schedule"
+
+[[capability]]
+id = "schedule.job_runs"
+domain = "ops"
+title = "Every recent run of one scheduled job, with its outcome and time taken"
+routes = ["GET /api/schedule/jobs/{job}/runs"]
+console = "getScheduledJobRuns"
+cli = "stonks schedule runs"
+mcp = { limited = "admin run history, get_schedule carries each job's last run" }
 
 [[capability]]
 id = "schedule.run_now"

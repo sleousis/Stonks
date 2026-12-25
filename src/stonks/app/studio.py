@@ -99,6 +99,7 @@ from stonks.lab.runner import ic_meta_of
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 from stonks.production.universe import EmptyUniverseError, production_tickers
+from stonks.sandbox.boundary import code_strategies_blocked, code_strategies_on
 from stonks.sandbox.limits import deadline_passed, run_deadline
 from stonks.sandbox.strategy import SandboxedStrategy
 from stonks.store.pit import PitSession
@@ -139,7 +140,7 @@ _log = get_logger("stonks.app.studio")
 
 
 class CodeStrategiesDisabledError(AppError):
-    """A code-draft operation while ``api.allow_code_strategies`` is off."""
+    """A code-draft operation while Python strategies are off."""
 
     title = "Code strategies disabled"
 
@@ -169,7 +170,8 @@ class RuleStrategySource:
 class StudioCapabilities(BaseModel):
     """What this server lets the Studio do."""
 
-    #: ``[api] allow_code_strategies``: code drafts can be created, tested
+    #: Python strategies are on (``[api] allow_code_strategies``, on Linux
+    #: only): code drafts can be created, tested
     #: and registered (otherwise those operations answer 403).
     code_strategies: bool
 
@@ -494,7 +496,7 @@ class StudioService:
     # ---- reads -------------------------------------------------------------
 
     def capabilities(self) -> StudioCapabilities:
-        return StudioCapabilities(code_strategies=self._ctx.settings.api.allow_code_strategies)
+        return StudioCapabilities(code_strategies=code_strategies_on(self._ctx.settings))
 
     def templates(self) -> list[RuleTemplateView]:
         return [
@@ -1246,6 +1248,8 @@ class StudioService:
             self._require_code_enabled()
 
     def _require_code_enabled(self) -> None:
+        if why := code_strategies_blocked():
+            raise CodeStrategiesDisabledError(why)
         if not self._ctx.settings.api.allow_code_strategies:
             raise CodeStrategiesDisabledError(
                 "code strategies are disabled; set [api] allow_code_strategies = true to "
@@ -1271,7 +1275,7 @@ class StudioService:
         if sid:
             found = state.sql("SELECT status FROM strategies WHERE id = ?", [sid])
             status = found[0]["status"] if found else None
-        show_source = row["kind"] == "code" and self._ctx.settings.api.allow_code_strategies
+        show_source = row["kind"] == "code" and code_strategies_on(self._ctx.settings)
         return Draft(
             id=row["id"],
             name=row["name"],
