@@ -9347,7 +9347,7 @@
   "{market} is not a market code. Use letters and numbers, like US.": "Το {market} δεν είναι κωδικός αγοράς. Χρησιμοποιήστε γράμματα και αριθμούς, όπως US.",
   "The letters after the dot of a ticker, like US in AAPL.US. Separate them with commas. Empty means every market.": "Τα γράμματα μετά την τελεία ενός συμβόλου, όπως US στο AAPL.US. Χωρίστε τα με κόμμα. Κενό σημαίνει κάθε αγορά.",
   "Saved what {name} may trade.": "Αποθηκεύτηκε τι μπορεί να αγοράζει το {name}.",
-  "Share approvals of {name}": "Κοινή χρήση των εγκρίσεων του {name}",
+  "Share approvals of {name}": "Κοινή χρήση εγκρίσεων του {name}",
   "Share approvals": "Κοινή χρήση εγκρίσεων",
   "These people see the orders that wait for you and what became of them. They cannot approve, reject or see anything else.": "Αυτά τα άτομα βλέπουν τις εντολές που σας περιμένουν και τι έγινε με αυτές. Δεν μπορούν να εγκρίνουν, να απορρίψουν ή να δουν κάτι άλλο.",
   "Could not load who you share with": "Δεν φορτώθηκε με ποιους το μοιράζεστε",
