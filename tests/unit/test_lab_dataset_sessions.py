@@ -7,10 +7,12 @@ from __future__ import annotations
 import dataclasses
 import pickle
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 import pytest
 
 from stonks.core.interval import Interval
+from stonks.lab.cv import purge_days
 from stonks.lab.dataset import LabDataset, bars_to_sessions, session_dates
 from stonks.lab.survival.walk_forward import WalkForwardConfig, session_walk_forward_folds
 from stonks.lab.universe_data import prepare_dataset
@@ -277,3 +279,11 @@ def test_matrix_cells_count_sessions_on_a_session_dataset():
         test = [s for s in sessions if fold.test_start <= s <= fold.test_end]
         train = [s for s in sessions if fold.train_start <= s <= fold.train_end]
         assert (len(train), len(test)) == (10, 5)
+
+
+@pytest.mark.parametrize("interval", [Interval.MIN_1, Interval.MIN_5, Interval.HOUR_1])
+@pytest.mark.parametrize("bars", [0, 1, 7, 390, 391])
+def test_a_purge_counts_sessions_like_an_embargo(bars, interval):
+    ds = _ds(interval=interval)
+    strategy = SimpleNamespace(label_horizon_bars=bars)
+    assert purge_days(ds, strategy) == bars_to_sessions(bars, interval)
