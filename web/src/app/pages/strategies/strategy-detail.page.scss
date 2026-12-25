@@ -523,3 +523,8 @@ blockquote {
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
 }
+
+// REQ-DATA-LOSS-7: when the data it reads last updated
+.data-updates {
+  margin-top: var(--space-4);
+}

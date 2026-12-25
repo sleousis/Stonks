@@ -5618,6 +5618,29 @@
             "title": "Filings",
             "type": "array"
           },
+          "held_in": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/HeldIn"
+              },
+              "type": "array"
+            },
+            "default": {},
+            "title": "Held In",
+            "type": "object"
+          },
+          "refreshed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refreshed At"
+          },
           "scope": {
             "enum": [
               "all",
@@ -5627,6 +5650,11 @@
             ],
             "title": "Scope",
             "type": "string"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
           },
           "start": {
             "format": "date",
@@ -9493,6 +9521,15 @@
             "title": "First Bar",
             "type": "string"
           },
+          "freshness": {
+            "enum": [
+              "fresh",
+              "stale",
+              "old"
+            ],
+            "title": "Freshness",
+            "type": "string"
+          },
           "interval": {
             "title": "Interval",
             "type": "string"
@@ -9501,6 +9538,17 @@
             "format": "date-time",
             "title": "Last Bar",
             "type": "string"
+          },
+          "missed_sessions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missed Sessions"
           },
           "rows": {
             "title": "Rows",
@@ -9538,7 +9586,8 @@
           "interval",
           "first_bar",
           "last_bar",
-          "rows"
+          "rows",
+          "freshness"
         ],
         "title": "CoverageRow",
         "type": "object"
@@ -10180,6 +10229,21 @@
             ],
             "title": "Id",
             "type": "string"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "enum": [
+                  "personal",
+                  "commercial"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence"
           }
         },
         "required": [
@@ -10188,6 +10252,47 @@
           "configured"
         ],
         "title": "DataSourceInfo",
+        "type": "object"
+      },
+      "DataUpdate": {
+        "description": "When one kind of data a strategy, screen or universe reads last\narrived, and whether it is past its set age.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "index_membership",
+              "fundamentals",
+              "calendars"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_update_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Update At"
+          },
+          "max_age_days": {
+            "title": "Max Age Days",
+            "type": "integer"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "max_age_days"
+        ],
+        "title": "DataUpdate",
         "type": "object"
       },
       "DayChangeView": {
@@ -13694,6 +13799,21 @@
             ],
             "title": "Currency"
           },
+          "date_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "estimated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Status"
+          },
           "eps_actual": {
             "anyOf": [
               {
@@ -16045,6 +16165,16 @@
             "title": "Size Basis",
             "type": "string"
           },
+          "spread_after_costs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpreadAfterCostsView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -16782,6 +16912,25 @@
           "filled_at"
         ],
         "title": "FillView",
+        "type": "object"
+      },
+      "FilterDrop": {
+        "description": "How many candidates one metric filter removes on its own.",
+        "properties": {
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "metric",
+          "removed"
+        ],
+        "title": "FilterDrop",
         "type": "object"
       },
       "FirstVisit": {
@@ -19181,6 +19330,12 @@
             "title": "Max Data Job Age Days",
             "type": "integer"
           },
+          "max_missed_sessions": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Max Missed Sessions",
+            "type": "integer"
+          },
           "min_free_disk_gb": {
             "default": 20.0,
             "minimum": 0.0,
@@ -19473,6 +19628,34 @@
           "fixed"
         ],
         "title": "HeatmapView",
+        "type": "object"
+      },
+      "HeldIn": {
+        "description": "A portfolio of the caller that holds a ticker (REQ-UNIV-CAL-9).",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "trading": {
+            "enum": [
+              "paper",
+              "live"
+            ],
+            "title": "Trading",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "name",
+          "trading"
+        ],
+        "title": "HeldIn",
         "type": "object"
       },
       "HeldOrderView": {
@@ -29246,6 +29429,47 @@
           "mfa_fresh"
         ],
         "title": "MeView",
+        "type": "object"
+      },
+      "MembersInYear": {
+        "description": "How many members the history names on one day of a year.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "members": {
+            "title": "Members",
+            "type": "integer"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
+          },
+          "thin": {
+            "default": false,
+            "title": "Thin",
+            "type": "boolean"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "as_of",
+          "members"
+        ],
+        "title": "MembersInYear",
         "type": "object"
       },
       "MembershipSpanView": {
@@ -42243,6 +42467,61 @@
         "title": "PriceCheckView",
         "type": "object"
       },
+      "PriceFreshness": {
+        "description": "How current the stored daily prices are, for the Data page's first\nsentence. Names that left their exchange are not counted: they trade no\nmore, so nothing is late.",
+        "properties": {
+          "behind": {
+            "title": "Behind",
+            "type": "integer"
+          },
+          "fresh": {
+            "title": "Fresh",
+            "type": "integer"
+          },
+          "fresh_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fresh To"
+          },
+          "oldest": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest"
+          },
+          "stored": {
+            "title": "Stored",
+            "type": "integer"
+          },
+          "tickers": {
+            "title": "Tickers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tickers",
+          "fresh",
+          "behind",
+          "fresh_to",
+          "oldest",
+          "stored"
+        ],
+        "title": "PriceFreshness",
+        "type": "object"
+      },
       "PrivacyUpdate": {
         "additionalProperties": false,
         "description": "Hide money amounts in what web push, Telegram, email and the webhook\nsend you (REQ-BOOKS-INT-5).",
@@ -43461,6 +43740,45 @@
           "endpoint"
         ],
         "title": "PushUnsubscribeRequest",
+        "type": "object"
+      },
+      "QualityDayView": {
+        "description": "What the price checks found on one day (UTC).",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Reasons",
+            "type": "object"
+          },
+          "set_aside": {
+            "default": 0,
+            "title": "Set Aside",
+            "type": "integer"
+          },
+          "warning_codes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Warning Codes",
+            "type": "object"
+          },
+          "warnings": {
+            "default": 0,
+            "title": "Warnings",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day"
+        ],
+        "title": "QualityDayView",
         "type": "object"
       },
       "QuantileCurvesView": {
@@ -49256,6 +49574,22 @@
             "title": "Candidates",
             "type": "integer"
           },
+          "data_updates": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DataUpdate"
+            },
+            "title": "Data Updates",
+            "type": "array"
+          },
+          "filter_drops": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FilterDrop"
+            },
+            "title": "Filter Drops",
+            "type": "array"
+          },
           "fx_missing": {
             "default": [],
             "items": {
@@ -49263,6 +49597,42 @@
             },
             "title": "Fx Missing",
             "type": "array"
+          },
+          "last_bar_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bar Date"
+          },
+          "last_session": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Session"
+          },
+          "last_statement_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Statement Date"
           },
           "matched": {
             "title": "Matched",
@@ -49282,9 +49652,29 @@
             "title": "Rows",
             "type": "array"
           },
+          "stale": {
+            "default": [],
+            "items": {
+              "enum": [
+                "bars",
+                "statements"
+              ],
+              "type": "string"
+            },
+            "title": "Stale",
+            "type": "array"
+          },
           "truncated": {
             "title": "Truncated",
             "type": "boolean"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -49493,6 +49883,14 @@
               }
             ],
             "title": "Base Currency"
+          },
+          "beta_benchmark": {
+            "default": "SPY.US",
+            "maxLength": 40,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9.\\-_^=]*$",
+            "title": "Beta Benchmark",
+            "type": "string"
           },
           "columns": {
             "items": {
@@ -52157,6 +52555,129 @@
         "title": "SpecValidateRequest",
         "type": "object"
       },
+      "SpreadAfterCostsView": {
+        "description": "The long-short book per holding period before and after the cost\nmodel's estimate for its turnover (REQ-UNIV-FAC-9).",
+        "properties": {
+          "asset_class": {
+            "title": "Asset Class",
+            "type": "string"
+          },
+          "costs_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costs Mean"
+          },
+          "gross_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Mean"
+          },
+          "long_turnover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Long Turnover"
+          },
+          "n_periods": {
+            "default": 0,
+            "title": "N Periods",
+            "type": "integer"
+          },
+          "net_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Annual"
+          },
+          "net_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Mean"
+          },
+          "net_t": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net T"
+          },
+          "one_way_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "One Way Bps"
+          },
+          "period_bars": {
+            "title": "Period Bars",
+            "type": "integer"
+          },
+          "periods_per_year": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periods Per Year"
+          },
+          "short_turnover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short Turnover"
+          }
+        },
+        "required": [
+          "period_bars",
+          "asset_class"
+        ],
+        "title": "SpreadAfterCostsView",
+        "type": "object"
+      },
       "SqueezeGuardSettings": {
         "additionalProperties": false,
         "properties": {
@@ -52569,6 +53090,50 @@
         "title": "StarterStrategyView",
         "type": "object"
       },
+      "StatementFlagReviewRequest": {
+        "description": "One flag by its key, and why it needs nothing more.",
+        "properties": {
+          "check_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Check Id",
+            "type": "string"
+          },
+          "frequency": {
+            "maxLength": 8,
+            "minLength": 1,
+            "title": "Frequency",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "pattern": "\\S",
+            "title": "Reason",
+            "type": "string"
+          },
+          "ticker": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "period_end",
+          "frequency",
+          "check_id",
+          "reason"
+        ],
+        "title": "StatementFlagReviewRequest",
+        "type": "object"
+      },
       "StatementFlagView": {
         "properties": {
           "check_id": {
@@ -52592,6 +53157,29 @@
             "format": "date",
             "title": "Period End",
             "type": "string"
+          },
+          "review_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Reason"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
           },
           "severity": {
             "enum": [
@@ -53807,6 +54395,13 @@
             ],
             "description": "Who made it (REQ-STRAT-REG-16): your own user id, member for another person (admins read the id), or lab, studio, starter or system when no person is on record. Null for a strategy registered before it was kept.",
             "title": "Created By"
+          },
+          "data_updates": {
+            "items": {
+              "$ref": "#/components/schemas/DataUpdate"
+            },
+            "title": "Data Updates",
+            "type": "array"
           },
           "draft_id": {
             "anyOf": [
@@ -57320,7 +57915,8 @@
               "accounts",
               "assistant",
               "intraday",
-              "studio"
+              "studio",
+              "data"
             ],
             "title": "Group",
             "type": "string"
@@ -57412,6 +58008,14 @@
               "$ref": "#/components/schemas/SystemSettingView"
             },
             "title": "Items",
+            "type": "array"
+          },
+          "licence_warning": {
+            "description": "REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Licence Warning",
             "type": "array"
           }
         },
@@ -62121,6 +62725,60 @@
         "title": "UndoEffect",
         "type": "object"
       },
+      "UniverseCoverage": {
+        "description": "Members per year against the expected count (REQ-UNIV-SET-20).\n\nA history that names fewer members going back (an index source that\nonly knows today's names, or a short changes list) biases a backtest\ntowards survivors (P14).",
+        "properties": {
+          "expected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "thin_until": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thin Until"
+          },
+          "universe_id": {
+            "title": "Universe Id",
+            "type": "string"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/MembersInYear"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "universe_id"
+        ],
+        "title": "UniverseCoverage",
+        "type": "object"
+      },
       "UniverseCreate": {
         "properties": {
           "csv": {
@@ -62228,6 +62886,11 @@
             "format": "date",
             "title": "As Of",
             "type": "string"
+          },
+          "as_of_default": {
+            "default": false,
+            "title": "As Of Default",
+            "type": "boolean"
           },
           "count": {
             "title": "Count",
@@ -62488,6 +63151,13 @@
             ],
             "title": "Created At"
           },
+          "data_updates": {
+            "items": {
+              "$ref": "#/components/schemas/DataUpdate"
+            },
+            "title": "Data Updates",
+            "type": "array"
+          },
           "description": {
             "anyOf": [
               {
@@ -62611,6 +63281,22 @@
             "additionalProperties": true,
             "title": "Spec",
             "type": "object"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "stale_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale Reason"
           },
           "trading": {
             "default": false,
@@ -64105,6 +64791,43 @@
           }
         },
         "title": "WalkForwardConfig",
+        "type": "object"
+      },
+      "WatchlistAdd": {
+        "additionalProperties": false,
+        "description": "Tickers to add to a list in one action, for example a screen's rows\n(REQ-UNIV-SCR-19). Ones already on it stay where they are.",
+        "properties": {
+          "tickers": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Tickers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tickers"
+        ],
+        "title": "WatchlistAdd",
+        "type": "object"
+      },
+      "WatchlistAdded": {
+        "properties": {
+          "added": {
+            "title": "Added",
+            "type": "integer"
+          },
+          "watchlist": {
+            "$ref": "#/components/schemas/WatchlistView"
+          }
+        },
+        "required": [
+          "watchlist",
+          "added"
+        ],
+        "title": "WatchlistAdded",
         "type": "object"
       },
       "WatchlistCreate": {
@@ -86962,6 +87685,104 @@
         "x-permission": "data.read"
       }
     },
+    "/api/data/quality/days": {
+      "get": {
+        "description": "What the price checks found per day: prices set aside by reason, and\nwarnings about a whole series by kind. Newest first, quiet days left out.",
+        "operationId": "listQualityDays",
+        "parameters": [
+          {
+            "description": "How many days back.",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "How many days back.",
+              "maximum": 366,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QualityDayView"
+                  },
+                  "title": "Response Listqualitydays",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Quality Days",
+        "tags": [
+          "data rules"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/data/quarantine": {
       "get": {
         "description": "Bars the ingest quality checks kept out of the bar store, newest\nfirst, one page at a time: by ticker, by the bar's own day and by\nreason. Released ones only with ``include_released``.",
@@ -101736,7 +102557,7 @@
             }
           },
           {
-            "description": "Keep series by the age of their last bar.",
+            "description": "Keep series by the sessions of their exchange they miss.",
             "in": "query",
             "name": "freshness",
             "required": false,
@@ -101754,7 +102575,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Keep series by the age of their last bar.",
+              "description": "Keep series by the sessions of their exchange they miss.",
               "title": "Freshness"
             }
           },
@@ -102763,6 +103584,83 @@
           }
         ],
         "summary": "List Listings",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/api/market/price-freshness": {
+      "get": {
+        "description": "How many tickers have current daily prices and how far back the\nothers are, counted in the sessions of each ticker's own exchange.",
+        "operationId": "getPriceFreshness",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceFreshness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Price Freshness",
         "tags": [
           "market"
         ]
@@ -119968,7 +120866,7 @@
     },
     "/api/statements/flags": {
       "get": {
-        "description": "Statement periods the audit flagged, by ticker, period and check.\nLab preflight warns about ``error`` flags in a run's universe.",
+        "description": "Statement periods the audit flagged, by ticker, period and check.\nLab preflight warns about ``error`` flags in a run's universe, reviewed\nor not.",
         "operationId": "listStatementFlags",
         "parameters": [
           {
@@ -120006,6 +120904,18 @@
                 }
               ],
               "title": "Severity"
+            }
+          },
+          {
+            "description": "Also the ones an admin marked as reviewed.",
+            "in": "query",
+            "name": "include_reviewed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also the ones an admin marked as reviewed.",
+              "title": "Include Reviewed",
+              "type": "boolean"
             }
           },
           {
@@ -120110,6 +121020,94 @@
         "tags": [
           "statements"
         ]
+      }
+    },
+    "/api/statements/flags/review": {
+      "post": {
+        "description": "Mark a flag as reviewed, with a reason (admins only, audited as\n``statement_flag.reviewed``). It leaves the list until its figures\nchange, also after the next audit.",
+        "operationId": "reviewStatementFlag",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatementFlagReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementFlagView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Review Statement Flag",
+        "tags": [
+          "statements"
+        ],
+        "x-permission": "operations.run"
       }
     },
     "/api/status/components": {
@@ -131987,6 +132985,94 @@
         "x-permission": "lab.run"
       }
     },
+    "/api/universes/{universe_id}/coverage": {
+      "get": {
+        "description": "Members per year (on 30 June, and today) against today's count, with a warning\nwhen the history thins out going back (REQ-UNIV-SET-20).",
+        "operationId": "getUniverseCoverage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "universe_id",
+            "required": true,
+            "schema": {
+              "title": "Universe Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UniverseCoverage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Coverage",
+        "tags": [
+          "universes"
+        ]
+      }
+    },
     "/api/universes/{universe_id}/ensure": {
       "post": {
         "description": "Queue a job that fetches the missing bars of every member over the\nwindow, delisted names included.",
@@ -132225,7 +133311,7 @@
     },
     "/api/universes/{universe_id}/members": {
       "get": {
-        "description": "Members on ``as_of`` (default today), point in time.",
+        "description": "Members on ``as_of``, point in time. Without it, today's date in UTC,\nand ``as_of_default`` says so (REQ-UNIV-SET-14).",
         "operationId": "getUniverseMembers",
         "parameters": [
           {
@@ -132971,6 +134057,106 @@
           }
         ],
         "summary": "Update Watchlist",
+        "tags": [
+          "watchlists"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/watchlists/{watchlist_id}/tickers": {
+      "post": {
+        "description": "Add tickers to a watchlist in one action (a screen's rows, for\nexample). Ones already on it stay where they are.",
+        "operationId": "addWatchlistTickers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "watchlist_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Watchlist Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchlistAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchlistAdded"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add Watchlist Tickers",
         "tags": [
           "watchlists"
         ],
@@ -133924,6 +135110,14 @@
       "meaning": "No text could be read from this file.",
       "refusal": false,
       "status": 422
+    },
+    {
+      "action": "Try again. If it fails again, an admin reads error_detail for the cause.",
+      "code": "screen_failed",
+      "generic": false,
+      "meaning": "A screen stopped on an error reading the market data.",
+      "refusal": false,
+      "status": 500
     },
     {
       "action": "Enter a code from your authenticator app or a recovery code.",

@@ -46,6 +46,12 @@ from stonks.app.strategy_trials import strategy_trials
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.protocols import Strategy
+from stonks.ingest.data_dependencies import (
+    DataUpdate,
+    describe,
+    index_universe_ids,
+    kinds_for_strategy,
+)
 from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
 from stonks.production.golive import evaluate_golive
@@ -341,6 +347,10 @@ class StrategyDetail(StrategySummary):
     can_manage: bool = False
     #: Set on the answer to a status change only (REQ-STRAT-STATE-9).
     notified: NotifiedView | None = None
+    #: REQ-DATA-LOSS-7: when the index membership, fundamentals or
+    #: calendars it reads last updated. A stale one holds it from opening
+    #: anything new in the tick.
+    data_updates: list[DataUpdate] = Field(default_factory=list)
 
 
 class StrategyStatusCounts(BaseModel):
@@ -439,7 +449,22 @@ class StrategyService:
             quit_rule=quit_view,
             provenance=load_provenance(handle.artifact_path),
             can_manage=can_manage,
+            data_updates=self._data_updates(handle.class_path, handle.params),
         )
+
+    def _data_updates(self, class_path: str, params: dict[str, Any]) -> list[DataUpdate]:
+        """REQ-DATA-LOSS-7: the kinds it reads, with their last update. A
+        busy lake leaves the dates empty, never the page."""
+        production = self._ctx.settings.production
+        universe = production.universe if isinstance(production.universe, str) else None
+        try:
+            with self._ctx.lake() as lake:
+                index = universe is not None and universe in index_universe_ids(lake)
+                kinds = kinds_for_strategy(class_path, params, index_universe=index)
+                return describe(lake, kinds, production.data_age)
+        except Exception as exc:
+            _log.warning("strategies.data_updates_unreadable", error=str(exc))
+            return []
 
     def history(self, strategy_id: str) -> list[StatusChangeView]:
         """The strategy's audited status changes, oldest first."""

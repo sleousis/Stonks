@@ -126,6 +126,7 @@ def build_tick_settings(
         decay=p.decay,
         feature_drift=p.feature_drift,
         stale_candidate_days=settings.lifecycle.stale_candidate_days,
+        data_age=p.data_age,
         decisions=p.decisions,
         scoped=scoped,
         bars_due=dict(bars_due) if bars_due else None,

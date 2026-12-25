@@ -156,6 +156,7 @@ Measured on the same PC, best of several runs.
 | Case | Size | Result | Target |
 |------|------|--------|--------|
 | Daily prices ingest | 200 tickers, a year of history each | 9.1 s, 45 ms a ticker | 5,000 tickers in under 10 min (REQ-DATA-STORE-16) |
+| Daily prices ingest | 5,000 tickers, 260 days of history each, 3 days | median 395 s, slowest 431 s, 79 ms a ticker (2026-12-19, about 6 GB free memory) | 5,000 tickers in under 10 min (REQ-DATA-STORE-16) |
 | Daily prices ingest, Parquet store | 100 tickers, a year of history each | 7.6 s, 76 ms a ticker (2026-12-21) | the same |
 | Whole-history ingest, Parquet store | 5 new tickers, 27 years each | 4.3 s, 0.86 s a ticker (2026-12-21) | none yet: performance plan row 28 aims under 0.1 s a ticker |
 | Bar read, `GET /api/market/bars` | 1 ticker, 20 years of daily bars, Parquet store | p95 67 ms alone, 132 ms during an ingest | p95 under 0.5 s in both cases (REQ-DATA-STORE-15, REQ-DATA-PERF-3) |
@@ -171,11 +172,11 @@ Measured on the same PC, best of several runs.
 - **Rule backtests.** Each decision has its own view of the lake, and a rule strategy asked the lake for every ticker's asset class again in each view. It now asks once per run. Old and new code were timed in turns on the same PC on 2026-12-14, each the best of three, while other work ran. The orders are the same.
 - **Rule indicators.** A rule strategy used to work out every indicator again over the whole window on every bar. It now works out 256 windows at once, one window per column of a pandas frame, and keeps them for the run (`strategies/rules/memo.py`). Each entry is keyed by ticker, interval, the window's last bar and its price and volume adjustment factors, so the values are bit for bit the old ones, also across splits and dividends. Measured on 2026-12-21 with the `rules` case's lake, the old and new path in turns in one process, four runs each: trend template 0.98 to 1.07 s down to 0.21 to 0.22 s, RSI template 1.99 to 2.06 s down to 0.41 to 0.45 s. The reports were identical.
 - **Permutation samples.** Each MCPT, vs_random and stress sample used to build a new migrated lake, about 1 s of each 1.1 s sample. A worker now builds one scratch lake and swaps only the bars for each sample (`lab/scratch_lake.py`). Old and new code were timed in turns on the same PC on 2026-12-21, 20 samples each, twice. The first sample of a worker still builds the lake (0.5 s). The scores are the same on fixed seeds (`tests/integration/test_lab_scratch_lake.py`).
-- **Ingest.** At 45 ms a ticker, 5,000 tickers take about 4 minutes (estimate, linear). Most of the time is one DuckDB upsert per ticker. Skipping the instrument insert for tickers the lake already knows made the run 40% faster.
+- **Ingest.** The full 5,000-ticker run took 6.6 minutes (median of 3 days, slowest 7.2 minutes) on the owner PC, under the 10-minute limit. That is 79 ms a ticker, not the 45 ms the 200-ticker run gave, so the cost grows a little with the lake. The PC had other work and about 6 GB free memory during the run. Most of the time is one DuckDB upsert per ticker. Skipping the instrument insert for tickers the lake already knows made the run 40% faster.
 - **Risk step.** The portfolio volatility rule took 1.5 s of a 1.55 s step before this change: pandas worked out the covariance of every pair at every bar. It now computes only the last one, with the same numbers. The slowest rule is now style exposure, about 0.1 s.
 - **Bar reads.** A read never waits for a writer: readers take no lock, and a writer moves whole files into place. During an ingest in the same process the p95 grows because both share the processor, and it stays under the same 0.5 s limit. `tests/integration/app/test_reads_during_writes.py` fails when either p95 passes it.
 - **Slow rules.** The risk step times every rule. A rule over 0.1 s for one book logs `risk.rule_slow` with its name and seconds, and a step over 1 s logs `risk.step_slow` with its slowest rule.
-- **Not yet measured.** The full 5,000-ticker ingest and the 10,000 by 100 registry on the owner PC. Run the commands above to fill them in.
+- **Not yet measured.** The 10,000 by 100 registry on the owner PC. Run the command above to fill it in.
 
 ### Start-up
 
@@ -234,6 +235,7 @@ Measured by the slowdown gate on a GitHub Linux runner (2026-12-14), one run. Th
 | tick_20_portfolios | 5 strategies, 20 portfolios, 30 tickers, best of 4 ticks | 1.25x baseline, warns over 5 s | CI fails (REQ-OPS-PERF-2) |
 | tick_full | 20 strategies, 50 portfolios, 500 tickers, best of 2 ticks | 1.5x baseline or over 5 min | warning (REQ-QUAL-PERF-5) |
 | ingest | daily prices for 300 tickers, best of 3 days | 1.5x baseline | CI fails (REQ-DATA-STORE-16) |
+| screener | every screen metric on 5,000 synthetic tickers with 300 days of bars, best of 3 | 1.5x baseline, warns over 2 s (about 36 s today, see docs/universes.md) | CI fails (REQ-UNIV-SCR-12) |
 | ingest_parquet | daily prices for 100 tickers on the Parquet store, best of 3 days | 1.5x baseline | CI fails (REQ-DATA-STORE-16) |
 | ingest_history | 27 years of 5 new tickers on the Parquet store, best of 2 runs | 1.5x baseline | CI fails (REQ-DATA-STORE-16) |
 | risk | one book, 100 positions, every rule on | 1.5x baseline or over 1 s | warning |
