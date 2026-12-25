@@ -23,12 +23,19 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal, Protocol, runtime_checkable
 
+from stonks.core.finite import finite_number
+
 #: IBKR's order actions.
 IbAction = Literal["BUY", "SELL"]
 #: The order types the adapter sends.
 IbOrderType = Literal["MKT", "LMT", "STP", "STP LMT"]
 #: IBKR's time in force codes the adapter sends.
 IbTif = Literal["DAY", "GTC", "OPG", "IOC"]
+#: The security type of a currency pair, which no book holds.
+CASH = "CASH"
+#: The security types of options, and what one contract counts unless it says.
+OPTION_TYPES = frozenset({"OPT", "FOP"})
+_OPTION_UNITS = 100.0
 #: Who cancelled an order, as IBKR reports it: ``trader`` a person (in TWS,
 #: the portal or through the API), ``system`` IBKR or the exchange (an
 #: unfilled auction order, a day order at the close).
@@ -99,6 +106,20 @@ class IbContract:
     multiplier: str | None = None
     #: The legs of a combo (``BAG``) contract, in the order they were sent.
     combo_legs: tuple[IbComboLeg, ...] = ()
+
+    @property
+    def is_currency(self) -> bool:
+        """A currency pair. Its position is money and its trade a conversion,
+        so neither is a holding or a trade of a book."""
+        return self.sec_type == CASH
+
+    @property
+    def units(self) -> float:
+        """What the price of one contract counts times in money: 1 for a
+        share, the multiplier for an option (100 unless it names another)."""
+        if self.sec_type not in OPTION_TYPES:
+            return 1.0
+        return finite_number(self.multiplier) or _OPTION_UNITS
 
 
 @dataclass(frozen=True)

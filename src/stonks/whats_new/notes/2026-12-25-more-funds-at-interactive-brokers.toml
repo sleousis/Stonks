@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/journal"
+
+[title]
+en = "Stonks finds more funds at Interactive Brokers"
+el = "Το Stonks βρίσκει περισσότερα κεφάλαια στην Interactive Brokers"
+
+[body]
+en = "If your account is at Interactive Brokers, Stonks now recognises funds listed in London, Frankfurt and Milan. When you change money from one currency to another there, it no longer appears as a trade in your journal."
+el = "Αν ο λογαριασμός σας είναι στην Interactive Brokers, το Stonks αναγνωρίζει πλέον και κεφάλαια που διαπραγματεύονται στο Λονδίνο, τη Φρανκφούρτη και το Μιλάνο. Όταν αλλάζετε εκεί χρήματα από ένα νόμισμα σε άλλο, αυτό δεν εμφανίζεται πια ως συναλλαγή στο ημερολόγιό σας."

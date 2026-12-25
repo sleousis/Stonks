@@ -4,6 +4,7 @@ activities, error mapping, the shared sessions and ``trader()``. No network."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
 
 import pytest
@@ -24,13 +25,18 @@ from stonks.connections.settings import ConnectionsConfig
 from stonks.core.types import Order
 from stonks.execution.brokers.base import OrderRejectedError
 from stonks.execution.brokers.ibkr.broker import IbkrBroker
-from stonks.execution.brokers.ibkr.client import IbExecution
+from stonks.execution.brokers.ibkr.client import IbContract, IbContractDetails, IbExecution
 from stonks.execution.brokers.ibkr.flex import FlexClient
 from stonks.execution.brokers.ibkr.settings import IbkrFlexSettings
-from tests.fakes.ib_gateway import AAPL, BRKB, MSFT, T0, VOD, FakeIbGateway, stock
+from tests.fakes.ib_gateway import AAPL, BRKB, MSFT, T0, VOD, FakeIbGateway, option, stock
 
 ACCOUNT = "DU1234567"
 TOYOTA = stock(4321, "7203", currency="JPY", primary="TSEJ")
+EURUSD = IbContractDetails(
+    IbContract(12087792, "EUR", "CASH", "USD", "IDEALPRO", local_symbol="EUR.USD"), min_tick=0.00005
+)
+CALL = option(77, "AAPL", date(2026, 12, 18), "C", 200.0)
+CALL_ID = "AAPL.US:2026-12-18:C:200"
 
 CONFIG = ConnectionsConfig(
     enabled_providers=("ibkr",),
@@ -167,6 +173,41 @@ def test_london_activities_are_in_pounds(gw):
     assert sell.amount == pytest.approx(7.5)
 
 
+def _execution(exec_id, contract, side, shares, price, **fields) -> IbExecution:
+    return IbExecution(
+        exec_id=exec_id, order_ref="", perm_id=1, contract=contract, side=side, shares=shares,
+        price=price, time=T0, account=ACCOUNT, **fields,
+    )  # fmt: skip
+
+
+def test_a_currency_conversion_is_neither_a_holding_nor_a_trade(gw):
+    gw.set_position(AAPL, 10)
+    gw.set_position(EURUSD, 5000)
+    gw._executions += [
+        _execution("0001.01", EURUSD.contract, "BOT", 5000, 1.10),
+        _execution("0002.01", AAPL.contract, "BOT", 10, 200.0),
+    ]
+    conn = opened(gw)
+    assert [p.raw_symbol for p in conn.positions(ACCOUNT)] == ["AAPL"]
+    assert [a.ticker for a in conn.activities(ACCOUNT, T0.date())] == ["AAPL.US"]
+
+
+def test_an_option_trade_counts_its_multiplier(gw):
+    mini = option(78, "AAPL", date(2026, 12, 18), "P", 180.0, multiplier="10")
+    unnamed = replace(CALL.contract, multiplier=None)
+    gw._executions += [
+        _execution("0001.01", CALL.contract, "BOT", 2, 5.0, commission=1.3),
+        _execution("0002.01", mini.contract, "SLD", 1, 4.0),
+        _execution("0003.01", unnamed, "SLD", 2, 6.0),
+    ]
+    acts = {a.provider_activity_id: a for a in opened(gw).activities(ACCOUNT, T0.date())}
+    bought = acts["exec:0001.01"]
+    assert (bought.ticker, bought.quantity, bought.price) == (CALL_ID, 2.0, 5.0)
+    assert bought.amount == pytest.approx(-1001.3)
+    assert acts["exec:0002.01"].amount == pytest.approx(40.0)
+    assert acts["exec:0003.01"].amount == pytest.approx(1200.0)
+
+
 FLEX = """<FlexQueryResponse queryName="q" type="AF"><FlexStatements count="1">
 <FlexStatement accountId="DU1234567" fromDate="20260901" toDate="20260925">
 <Trades>
@@ -223,6 +264,49 @@ def test_flex_adds_older_trades_and_cash_transactions(gw):
     assert len(calls) == 2
     later = opened(gw, flex=flex_client(calls)).activities(ACCOUNT, date(2026, 9, 10))
     assert {a.provider_activity_id for a in later} == {"exec:0001f4e8.2", "cash:7001", "cash:7003"}
+
+
+def _flex_trades(*rows: str) -> FlexClient:
+    text = FLEX[: FLEX.index("<Trade ")] + "".join(rows) + FLEX[FLEX.index("</Trades>") :]
+    answers = [SEND, text]
+    return FlexClient("tok-123456789", IbkrFlexSettings(query_id="1"),
+                      transport=lambda url, params: answers.pop(0), sleep=lambda s: None)  # fmt: skip
+
+
+#: The option fields of a statement row.
+OPTION_FIELDS = (
+    'underlyingSymbol="AAPL" strike="200" expiry="20261218" putCall="C" multiplier="100"'
+)
+
+
+def _flex_trade(fields: str) -> str:
+    return f'<Trade accountId="{ACCOUNT}" tradeDate="20260924" levelOfDetail="EXECUTION" {fields}/>'
+
+
+def test_statement_trades_leave_conversions_out_and_name_options(gw):
+    flex = _flex_trades(
+        _flex_trade('currency="USD" assetCategory="CASH" symbol="EUR.USD" tradeID="1"'
+                    ' ibExecID="0001.01" quantity="5000" tradePrice="1.1" proceeds="-5500"'),
+        _flex_trade('currency="USD" assetCategory="OPT" symbol="AAPL  261218C00200000" tradeID="2"'
+                    ' ibExecID="0002.01" quantity="2" tradePrice="5" proceeds="-1000"'
+                    f' ibCommission="-1.3" {OPTION_FIELDS}'),
+        _flex_trade('currency="USD" assetCategory="OPT" symbol="BRKB  261218P00400000" tradeID="3"'
+                    ' ibExecID="0003.01" quantity="-1" tradePrice="7"'
+                    ' underlyingSymbol="BRK B" strike="400" expiry="2026-12-18" putCall="P"'),
+        _flex_trade('currency="USD" assetCategory="OPT" symbol="AAPL  261218C00200000" tradeID="4"'
+                    ' ibExecID="0004.01" quantity="2" tradePrice="5" proceeds="-1000"'),
+    )  # fmt: skip
+    acts = {a.provider_activity_id: a for a in opened(gw, flex=flex).activities(
+        ACCOUNT, date(2026, 9, 20)) if a.kind == "trade"}  # fmt: skip
+    assert set(acts) == {"exec:0002.01", "exec:0003.01", "exec:0004.01"}
+    named = acts["exec:0002.01"]
+    assert (named.ticker, named.quantity, named.price) == (CALL_ID, 2.0, 5.0)
+    assert named.amount == pytest.approx(-1001.3)
+    # no proceeds and no multiplier in the row: a standard contract is 100 shares
+    assert acts["exec:0003.01"].ticker == "BRK-B.US:2026-12-18:P:400"
+    assert acts["exec:0003.01"].amount == pytest.approx(700.0)
+    # a query without the option fields gives no name, never a guessed one
+    assert acts["exec:0004.01"].ticker is None
 
 
 def test_a_flex_failure_never_fails_the_sync(gw):

@@ -304,6 +304,8 @@ class IbkrConnection(BrokerConnection):
         for p in raw:
             if abs(p.position) < 1e-12 or (p.account and p.account != account_id):
                 continue
+            if p.contract.is_currency:
+                continue  # money, already in the cash balance
             out.append(
                 ExternalPosition(
                     raw_symbol=p.contract.local_symbol or p.contract.symbol,
@@ -320,6 +322,8 @@ class IbkrConnection(BrokerConnection):
         for e in self._call("executions", broker.client.executions):
             if e.account and e.account != account_id:
                 continue
+            if e.contract.is_currency:
+                continue  # a currency conversion, not a trade of a holding
             act = _execution_activity(
                 e,
                 account_id,
@@ -328,14 +332,14 @@ class IbkrConnection(BrokerConnection):
             )
             if act.trade_date is None or act.trade_date >= since:
                 found[act.provider_activity_id] = act
-        for act in self._flex_activities(account_id):
+        for act in self._flex_activities(broker, account_id):
             if act.trade_date is None or act.trade_date >= since:
                 found.setdefault(act.provider_activity_id, act)
         return sorted(
             found.values(), key=lambda a: (a.trade_date or date.min, a.provider_activity_id)
         )
 
-    def _flex_activities(self, account_id: str) -> list[Activity]:
+    def _flex_activities(self, broker: IbkrBroker, account_id: str) -> list[Activity]:
         if self._flex is None:
             return []
         try:
@@ -348,8 +352,9 @@ class IbkrConnection(BrokerConnection):
         out: list[Activity] = []
         for st in statements:
             for t in st.trades:
-                if (t.account_id or st.account_id) == account_id:
-                    out.append(_flex_trade_activity(t, account_id))
+                contract = t.contract
+                if (t.account_id or st.account_id) == account_id and not contract.is_currency:
+                    out.append(_flex_trade_activity(t, account_id, self._ticker(broker, contract)))
             for c in st.cash_transactions:
                 if (c.account_id or st.account_id) == account_id:
                     out.append(_flex_cash_activity(c, account_id))
@@ -412,31 +417,14 @@ def _execution_activity(
         ticker=ticker,
         quantity=qty,
         price=price,
-        amount=-qty * price - (fee or 0.0),
+        amount=-qty * price * e.contract.units - (fee or 0.0),
         fee=fee,
         currency=e.contract.currency,
     )
 
 
-def _flex_ticker(symbol: str, listing_exchange: str | None, currency: str | None) -> str | None:
-    contract = IbContract(
-        con_id=0,
-        symbol=symbol,
-        sec_type="STK",
-        currency=currency or "",
-        primary_exchange=listing_exchange,
-    )
-    return ticker_for_contract(contract)
-
-
-def _flex_trade_activity(t: FlexTrade, account_id: str) -> Activity:
-    ticker = (
-        _flex_ticker(t.symbol, t.listing_exchange, t.currency)
-        if (t.asset_class or "STK") == "STK"
-        else None
-    )
+def _flex_trade_activity(t: FlexTrade, account_id: str, ticker: str | None) -> Activity:
     fee = abs(t.commission) if t.commission is not None else None
-    amount = t.proceeds if t.proceeds is not None else -t.quantity * t.price
     return Activity(
         # a correction is the activity of the execution it corrects
         provider_activity_id=(
@@ -449,7 +437,7 @@ def _flex_trade_activity(t: FlexTrade, account_id: str) -> Activity:
         ticker=ticker,
         quantity=t.quantity,
         price=t.price,
-        amount=amount - (fee or 0.0),
+        amount=t.cash - (fee or 0.0),
         fee=fee,
         currency=t.currency,
         settle_date=t.settle_date,
@@ -462,14 +450,14 @@ def _flex_cash_activity(c: FlexCashTransaction, account_id: str) -> Activity:
     kind: ActivityKind = _CASH_KINDS.get(vendor, "other")
     if vendor == "deposits/withdrawals":
         kind = "deposit" if c.amount >= 0 else "withdrawal"
-    ticker = _flex_ticker(c.symbol, None, c.currency) if c.symbol else None
+    payer = IbContract(0, c.symbol or "", "STK", c.currency or "")
     return Activity(
         provider_activity_id=f"cash:{c.transaction_id}",
         account_id=account_id,
         kind=kind,
         trade_date=c.date,
         raw_symbol=c.symbol,
-        ticker=ticker,
+        ticker=ticker_for_contract(payer),
         amount=c.amount,
         currency=c.currency,
         settle_date=c.settle_date,

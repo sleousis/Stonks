@@ -391,7 +391,7 @@ class IbkrBroker:
         for p in self._guard("positions", lambda: self.client.positions(account)):
             if abs(p.position) < 1e-12 or (p.account and p.account != account):
                 continue
-            if p.contract.sec_type == fx_broker.CASH:
+            if p.contract.is_currency:
                 continue  # currency, not a holding (conversions, REQ-EXEC-SAFE-16)
             ticker = self._ticker_of(p.contract)
             positions[ticker] = positions.get(ticker, 0.0) + p.position
@@ -692,7 +692,7 @@ class IbkrBroker:
         for t in self._open_trades():
             if t.account and t.account != account:
                 continue
-            if t.contract.sec_type == fx_broker.CASH:
+            if t.contract.is_currency:
                 continue  # a currency conversion, not a ledger order
             state = self._state_of(t, t.filled)
             if state in TERMINAL:
@@ -1017,7 +1017,7 @@ class IbkrBroker:
                 continue  # placed by hand: not ours (ownership by attribution)
             if e.account and e.account != account:
                 continue
-            if e.contract.sec_type == fx_broker.CASH:
+            if e.contract.is_currency:
                 continue  # a currency conversion, not a fill of a ledger order
             out.append(self._to_execution(e))
         return out

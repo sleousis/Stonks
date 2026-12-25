@@ -91,6 +91,13 @@ _MAX_BACKOFF = timedelta(hours=6)
 _MAX_DOUBLINGS = (_MAX_BACKOFF // timedelta(minutes=1)).bit_length()
 _ACTIVITY_OVERLAP = timedelta(days=7)
 _MAX_ERROR = 300
+#: What a later read of the same activity may add or correct. A field the
+#: provider leaves out this time keeps the value already stored.
+_KEPT_ACTIVITY_COLUMNS = ", ".join(
+    f"{c} = COALESCE(excluded.{c}, broker_activities.{c})"
+    for c in ("raw_symbol", "ticker", "quantity", "price", "amount", "fee", "currency",
+              "trade_date", "settle_date", "description")
+)  # fmt: skip
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
@@ -825,11 +832,7 @@ class ConnectionService:
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                 " ON CONFLICT (connection_id, provider_activity_id) DO UPDATE SET"
                 " portfolio_id = excluded.portfolio_id, kind = excluded.kind,"
-                " raw_symbol = excluded.raw_symbol, ticker = excluded.ticker,"
-                " quantity = excluded.quantity, price = excluded.price,"
-                " amount = excluded.amount, fee = excluded.fee, currency = excluded.currency,"
-                " trade_date = excluded.trade_date, settle_date = excluded.settle_date,"
-                " description = excluded.description, synced_at = excluded.synced_at",
+                f" {_KEPT_ACTIVITY_COLUMNS}, synced_at = excluded.synced_at",
                 [connection_id, pid, pf.target.account_id, a.provider_activity_id, a.kind,
                  a.raw_symbol, a.ticker, a.quantity, a.price, a.amount, a.fee, a.currency,
                  a.trade_date.isoformat() if a.trade_date else None,

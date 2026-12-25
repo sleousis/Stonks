@@ -15,13 +15,13 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from stonks.core.options import format_number
-from stonks.execution.brokers.ibkr.client import IbContract, IbOptionEvent, execution_key
+from stonks.execution.brokers.ibkr.client import IbOptionEvent, execution_key
 from stonks.execution.brokers.ibkr.flex import (
     FlexCashTransaction,
     FlexClient,
     FlexStatement,
     FlexTrade,
+    option_contract,
 )
 from stonks.execution.drift import BrokerStatement, StatementCash, StatementExecution
 
@@ -54,7 +54,6 @@ def to_broker_statement(s: FlexStatement) -> BrokerStatement:
 def _execution(t: FlexTrade) -> StatementExecution | None:
     if not t.exec_id:
         return None
-    cash = t.proceeds if t.proceeds is not None else -t.quantity * t.price
     return StatementExecution(
         # a correction is named by the id of the execution it corrects
         exec_id=execution_key(t.exec_id),
@@ -63,7 +62,7 @@ def _execution(t: FlexTrade) -> StatementExecution | None:
         order_ref=t.order_ref,
         trade_date=t.trade_date,
         settle_date=t.settle_date,
-        cash=cash,
+        cash=t.cash,
         # IBKR reports a cost as a negative commission
         commission=-t.commission if t.commission is not None else None,
         commission_currency=t.commission_currency,
@@ -114,21 +113,11 @@ def option_event_source(client: FlexClient) -> Callable[[], list[IbOptionEvent]]
             for e in s.option_events:
                 if e.expiry is None or e.put_call not in ("C", "P") or e.date is None:
                     continue
-                contract = IbContract(
-                    con_id=e.con_id or 0,
-                    symbol=e.underlying_symbol,
-                    sec_type="OPT",
-                    currency=e.currency or "USD",
-                    last_trade_date=f"{e.expiry:%Y%m%d}",
-                    strike=e.strike,
-                    right=e.put_call,
-                    multiplier=format_number(e.multiplier),
-                )
                 out.append(
                     IbOptionEvent(
                         event_id=e.event_id,
                         account=e.account_id or s.account_id,
-                        contract=contract,
+                        contract=option_contract(e),
                         kind=e.kind,  # type: ignore[arg-type]
                         quantity=-e.quantity,
                         time=datetime.combine(e.date, datetime.min.time(), tzinfo=UTC),

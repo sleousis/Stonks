@@ -62,6 +62,15 @@ def test_a_trade_without_proceeds_uses_quantity_times_price():
     assert buy.cash == pytest.approx(-2005.0)
 
 
+def test_an_option_without_proceeds_counts_its_multiplier():
+    text = STATEMENT.replace('proceeds="-2005" ', "").replace(
+        'assetCategory="STK" symbol="AAPL"', 'assetCategory="OPT" symbol="AAPL  261218C00200000"'
+    )
+    (flex,) = parse_flex_statements(text)
+    buy = st.to_broker_statement(flex).executions[0]
+    assert buy.cash == pytest.approx(-200_500.0)
+
+
 def test_a_trade_with_no_execution_id_is_left_out():
     text = STATEMENT.replace('ibExecID="0001f4e8.2" ', "")
     (flex,) = parse_flex_statements(text)
