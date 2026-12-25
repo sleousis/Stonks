@@ -7,8 +7,9 @@ without an import cycle. ``stonks.ingest.ensure`` re-exports it.
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class EodhdCallCosts(BaseModel):
@@ -88,15 +89,28 @@ class EnsureSettings(BaseModel):
     #: Data plan per source id (see :func:`stonks.ingest.ensure.vendor_limits`).
     #: EODHD defaults to the free tier, the safe assumption.
     plans: dict[str, str] = Field(default_factory=lambda: {"eodhd": "free"})
-    #: The day each paid data plan runs out, by source id. Set it in local
-    #: config: the absence list shows it when it falls in the dates
-    #: (REQ-OPS-ABS-7). Empty: no end is known.
-    plan_ends: dict[str, date] = Field(default_factory=dict)
+    #: The day each source's paid plan ends, by source id, ``None`` when not
+    #: recorded. The ``data_plan_reminders`` job tells the admins 30, 7 and 1
+    #: days before (REQ-DATA-LOSS-5), and the absence list shows it when it
+    #: falls in the dates (REQ-OPS-ABS-7). Editable in the console (Settings,
+    #: Data plan).
+    plan_ends: dict[str, date | None] = Field(default_factory=lambda: {"eodhd": None})
     #: Days of daily history each data plan serves, by source id and plan
     #: (``0``: no limit). EODHD's free tier serves one year (REQ-DATA-PERF-4).
     history_days: dict[str, dict[str, int]] = Field(
         default_factory=lambda: {"eodhd": {"free": 365, "all_in_one": 0}}
     )
+
+    @field_validator("plan_ends", mode="before")
+    @classmethod
+    def _blank_is_no_end(cls, value: Any) -> Any:
+        """A blank end date from the console clears it."""
+        if isinstance(value, dict):
+            return {
+                k: (None if isinstance(v, str) and not v.strip() else v) for k, v in value.items()
+            }
+        return value
+
     #: Use one ``fetch_bulk_eod`` call per exchange and day when the plan allows.
     bulk: bool = False
     #: Bulk only when an exchange misses at most this many business days...
