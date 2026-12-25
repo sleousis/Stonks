@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import typer
 from rich.table import Table
@@ -395,17 +395,19 @@ def ranktest_verify(
         console.print(f"data changed for {', '.join(check.changed_tickers)}")
     else:
         console.print("data unchanged")
+    if not check.moved:
+        console.print("same numbers")
+    else:
+        _print_drifts(check.drifts)
     if check.moved:
-        _print_moved(check)
         raise typer.Exit(1)
-    console.print("same numbers")
 
 
-def _print_moved(check: Any) -> None:
-    table = Table(title=f"{len(check.drifts)} figures moved")
+def _print_drifts(drifts: Any) -> None:
+    table = Table(title=f"{len(drifts)} figures moved")
     for col in ("figure", "stored", "now", "change"):
         table.add_column(col)
-    for d in check.drifts:
+    for d in drifts:
         table.add_row(
             d.name,
             _fmt(d.stored, "{:+.6f}"),
@@ -547,10 +549,16 @@ def dataset(
     interval: str = typer.Option("1d", "--interval"),
     label_horizon: int = typer.Option(1, "--label-horizon", min=1, help="bars of the label"),
     no_label: bool = typer.Option(False, "--no-label", help="leave the label out"),
+    normalize: str = typer.Option(
+        "none",
+        "--normalize",
+        help="none, rank or zscore: rescale each factor across the names of each date",
+    ),
 ) -> None:
     """Export factor values and a next-open label per date and ticker, the
     table a model trains on."""
     from stonks.app.factors import FactorDatasetRequest
+    from stonks.factors.dataset import Normalization
 
     target = Path(out)
     if target.suffix.lower() not in (".parquet", ".csv"):
@@ -563,6 +571,7 @@ def dataset(
             end=require_day(end, "--end"),
             interval=interval,
             label_horizon=None if no_label else label_horizon,
+            normalize=cast(Normalization, normalize),
             **_universe(tickers, universe_id),
         )
         return _service().dataset(request)

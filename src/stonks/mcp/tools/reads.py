@@ -352,6 +352,9 @@ def register(t: ToolContext) -> None:
         severity: Annotated[
             Literal["error", "warning"] | None, Field(description="only this severity")
         ] = None,
+        include_reviewed: Annotated[
+            bool, Field(description="also the ones an admin marked as reviewed")
+        ] = False,
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
@@ -361,7 +364,13 @@ def register(t: ToolContext) -> None:
         preflight warn."""
         return await t.get(
             "/api/statements/flags",
-            {"ticker": ticker, "severity": severity, "limit": limit, "offset": offset},
+            {
+                "ticker": ticker,
+                "severity": severity,
+                "include_reviewed": include_reviewed,
+                "limit": limit,
+                "offset": offset,
+            },
         )
 
     @server.tool(annotations=READ)

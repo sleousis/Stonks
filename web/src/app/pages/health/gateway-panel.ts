@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, resource } from '
 import { RouterLink } from '@angular/router';
 
 import { LiveService } from '../../api/live.service';
-import type { GatewayView, OrderEfficiencyView } from '../../api/models';
+import type { GatewayView, OrderEfficiencyView, PortfolioBrokerView } from '../../api/models';
 import { formatAgo, formatDateTime, formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -38,6 +38,29 @@ export function faultWords(fault: string | null | undefined): string | null {
   return words ? t(words) : fault.replace(/_/g, ' ');
 }
 
+/** Yes, no or not known: what the last check found of the login. */
+export function factText(value: boolean | null | undefined): string {
+  return value == null ? t('Not known') : value ? t('Yes') : t('No');
+}
+
+/** "Broker connected" or "Broker unavailable since T", all a trader needs (REQ-EXEC-OPS-8). */
+export function bookText(b: PortfolioBrokerView): {
+  label: string;
+  status: string;
+  tone: PillTone;
+} {
+  if (b.status === 'connected') {
+    return { label: t('Broker connected'), status: 'ok', tone: 'positive' };
+  }
+  if (b.status === 'not_checked') {
+    return { label: t('Not checked yet'), status: 'queued', tone: 'neutral' };
+  }
+  const label = b.unavailable_since
+    ? t('Broker unavailable since {when}', { when: formatDateTime(b.unavailable_since) })
+    : t('Broker unavailable');
+  return { label, status: 'unhealthy', tone: 'negative' };
+}
+
 /** "3 hours ago, 27 Sep 14:00" or "Never". */
 export function whenText(at: string | null | undefined): string {
   return at ? `${formatAgo(at)}, ${formatDateTime(at)}` : t('Never');
@@ -68,8 +91,10 @@ export function efficiencyWarning(e: OrderEfficiencyView): string | null {
 }
 
 /**
- * Health: each IB Gateway the broker health check watches. Connected or
- * down, the last good check, how long it has been down, the fault, today's
+ * Health: your own portfolios that trade through a gateway, with the broker
+ * connected or unavailable since when. Admins also get each IB Gateway the
+ * broker health check watches (REQ-EXEC-OPS-8): connected or down, logged
+ * in, on the right account, the last good check, the next weekly login, how long it has been down, the fault, today's
  * order messages against the broker's limit (REQ-EXEC-BRK-16), and
  * the auto strategies it paused on your portfolios. Resuming auto needs a
  * fresh code, from the strategy's page.
@@ -81,7 +106,7 @@ export function efficiencyWarning(e: OrderEfficiencyView): string | null {
   template: `
     <section class="panel" aria-labelledby="gateways-title">
       <div class="panel-head">
-        <h2 id="gateways-title">{{ 'Broker gateways' | t }}</h2>
+        <h2 id="gateways-title">{{ title() }}</h2>
         @if (downCount(); as n) {
           <span class="down num-text">{{ '{n} down' | t: { n } }}</span>
         }
@@ -94,16 +119,46 @@ export function efficiencyWarning(e: OrderEfficiencyView): string | null {
         />
       } @else if (!gateways.hasValue()) {
         <app-loading-state [label]="'Loading broker gateways' | t" [rows]="2" />
-      } @else if (gateways.value().gateways.length === 0) {
+      } @else if (gateways.value().gateways.length === 0 && !gateways.value().portfolios?.length) {
         <app-empty-state
           compact
           [title]="'No broker gateway' | t"
           [message]="
-            'Trading at Interactive Brokers runs through a gateway. None is set up, so every portfolio trades on paper.'
-              | t
+            gateways.value().configured
+              ? ('None of your portfolios trades through a gateway.' | t)
+              : ('Trading at Interactive Brokers runs through a gateway. None is set up, so every portfolio trades on paper.'
+                | t)
           "
         />
       } @else {
+        @if (gateways.value().portfolios?.length) {
+          <ul class="books">
+            @for (b of gateways.value().portfolios; track b.portfolio_id) {
+              <li>
+                <app-mode-stamp size="sm" [live]="b.mode === 'live'" />
+                <strong>{{ b.portfolio_name }}</strong>
+                <app-status-pill
+                  [status]="book(b).status"
+                  [label]="book(b).label"
+                  [tone]="book(b).tone"
+                />
+                @if (b.status === 'unavailable') {
+                  <p class="hint">
+                    {{
+                      'No orders go out through it while it is down, and a missed day is never sent late.'
+                        | t
+                    }}
+                    @for (p of b.paused_books; track p.subscription_id) {
+                      <a class="text-link" [routerLink]="['/strategies', p.strategy_id]">{{
+                        'Auto paused: {name}' | t: { name: name(p.strategy_id) }
+                      }}</a>
+                    }
+                  </p>
+                }
+              </li>
+            }
+          </ul>
+        }
         <ul class="gateways">
           @for (g of gateways.value().gateways; track g.gateway) {
             <li class="gateway" [attr.data-state]="state(g).status">
@@ -117,6 +172,18 @@ export function efficiencyWarning(e: OrderEfficiencyView): string | null {
                 />
               </div>
               <dl class="facts">
+                <div>
+                  <dt>{{ 'Logged in' | t }}</dt>
+                  <dd data-testid="logged-in">{{ fact(g.logged_in) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ 'Right account' | t }}</dt>
+                  <dd data-testid="account-matches">{{ fact(g.account_matches) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ 'Next weekly login' | t }}</dt>
+                  <dd class="num" data-testid="next-login">{{ day(g.next_reauth_at) }}</dd>
+                </div>
                 <div>
                   <dt>{{ 'Last good check' | t }}</dt>
                   <dd class="num">{{ when(g.last_ok_at) }}</dd>
@@ -208,6 +275,24 @@ export function efficiencyWarning(e: OrderEfficiencyView): string | null {
       color: var(--down);
       font-weight: var(--weight-semibold);
     }
+    .books {
+      display: grid;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .books li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2) var(--space-3);
+      padding: var(--space-3) 0;
+      border-bottom: 1px solid var(--rule);
+    }
+    .books p {
+      flex-basis: 100%;
+      margin: 0;
+    }
     .gateways {
       display: grid;
       gap: var(--space-3);
@@ -291,15 +376,26 @@ export class GatewayPanel {
   /** The broker health check runs every few minutes: read along with it. */
   private readonly auto = autoRefresh(() => [this.gateways]);
 
-  protected readonly downCount = computed(() =>
-    this.gateways.hasValue()
-      ? this.gateways.value().gateways.filter((g) => g.checked && !g.connected).length
-      : 0,
+  /** Admins count gateways. Everyone else has one link per portfolio. */
+  protected readonly downCount = computed(() => {
+    if (!this.gateways.hasValue()) return 0;
+    const { gateways, portfolios } = this.gateways.value();
+    return gateways.length
+      ? gateways.filter((g) => g.checked && !g.connected).length
+      : (portfolios ?? []).filter((p) => p.status === 'unavailable').length;
+  });
+  protected readonly title = computed(() =>
+    this.gateways.hasValue() && !this.gateways.value().gateways.length
+      ? t('Your broker link')
+      : t('Broker gateways'),
   );
 
   protected readonly state = gatewayState;
   protected readonly fault = faultWords;
   protected readonly when = whenText;
+  protected readonly fact = factText;
+  protected readonly book = bookText;
+  protected readonly day = (at: string) => formatDateTime(at);
   protected readonly efficiency = efficiencyText;
   protected readonly efficiencyWarning = efficiencyWarning;
   protected readonly name = (id: string) => strategyDisplayName(id);

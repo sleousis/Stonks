@@ -23,6 +23,11 @@ ReportTiming = Literal["before", "during", "after"]
 #: gives no comparison (a level such as a rate decision).
 Comparison = Literal["mom", "qoq", "yoy", "none"]
 
+#: Whether the company confirmed a report date or the source estimated it
+#: (REQ-UNIV-CAL-5). Adapters map vendor flags into these; ``None`` when the
+#: source does not say.
+DateStatus = Literal["confirmed", "estimated"]
+
 
 class EarningsEventRow(FrozenRow):
     """One company's earnings report for one fiscal period. Upcoming reports
@@ -32,6 +37,7 @@ class EarningsEventRow(FrozenRow):
     period_end: date
     report_date: date
     before_after_market: ReportTiming | None = None
+    date_status: DateStatus | None = None
     currency: str | None = None
     eps_estimate: float | None = None
     eps_actual: float | None = None

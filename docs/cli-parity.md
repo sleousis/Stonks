@@ -262,6 +262,8 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/calendars/push/run` | - |
 | `POST /api/calendars/push/{provider}/connect` | - |
 | `POST /api/calendars/refresh` | `stonks calendars refresh` |
+| `POST /api/connections/gateways` | - |
+| `DELETE /api/connections/gateways/{name}` | - |
 | `POST /api/connections/keys` | - |
 | `POST /api/connections/portal` | - |
 | `DELETE /api/connections/{connection_id}` | - |
@@ -414,6 +416,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/statement-imports/preview` | - |
 | `POST /api/statement-imports/symbols` | `stonks imports map` |
 | `POST /api/statement-imports/{import_id}/undo` | `stonks imports undo` |
+| `POST /api/statements/flags/review` | - |
 | `POST /api/strategies/{strategy_id}/promote` | `stonks registry promote` |
 | `POST /api/strategies/{strategy_id}/retire` | `stonks registry retire` |
 | `POST /api/strategies/{strategy_id}/review` | - |
@@ -463,4 +466,5 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/watchlists` | - |
 | `DELETE /api/watchlists/{watchlist_id}` | - |
 | `PATCH /api/watchlists/{watchlist_id}` | - |
+| `POST /api/watchlists/{watchlist_id}/tickers` | - |
 | `POST /api/whats-new/seen` | - |

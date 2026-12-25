@@ -156,7 +156,7 @@ def scores(
     with _service() as (context, service):
         view = call(lambda: service.scores(cli_principal(context, user), ranking_id, request))
     if as_json:
-        print_json(view.model_copy(update={"names": view.names[:top]}))
+        print_json(view)
         return
     table = Table(title=f"{ranking_id} on {view.as_of}: {len(view.names)} names scored")
     for col in ("rank", "ticker", "score", "factors missing"):

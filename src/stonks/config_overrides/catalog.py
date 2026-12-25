@@ -19,7 +19,15 @@ from typing import Any, Literal
 from stonks.sandbox.boundary import code_strategies_blocked
 
 Group = Literal[
-    "risk", "trading", "notifications", "schedule", "accounts", "assistant", "intraday", "studio"
+    "risk",
+    "trading",
+    "notifications",
+    "schedule",
+    "accounts",
+    "assistant",
+    "intraday",
+    "studio",
+    "data",
 ]
 Applies = Literal["next_run", "restart"]
 
@@ -516,6 +524,26 @@ _STUDIO: tuple[EditableSetting, ...] = (
 )
 
 
+#: The data plan (REQ-DATA-LOSS-5, REQ-DATA-GOV-4): its end date, for the
+#: admins' reminders, and its licence class. Read on every run.
+_DATA: tuple[EditableSetting, ...] = (
+    EditableSetting(
+        "ensure.plan_ends.eodhd",
+        "data",
+        "EODHD plan ends on",
+        "The day your EODHD plan ends, as YYYY-MM-DD. Admins get a reminder 30, 7 and 1 days "
+        "before. Leave it blank when the plan does not end.",
+    ),
+    EditableSetting(
+        "sources.eodhd.licence",
+        "data",
+        "EODHD licence",
+        "A personal plan serves your family only. A commercial plan may serve other people. "
+        "Settings warn you when sign-up is open on a personal plan.",
+    ),
+)
+
+
 def editable_settings(settings: Any) -> list[EditableSetting]:
     """Every key an admin may override, the schedule's jobs included."""
     return [
@@ -524,6 +552,7 @@ def editable_settings(settings: Any) -> list[EditableSetting]:
         *_ASSISTANT_SETTINGS,
         *_INTRADAY,
         *_STUDIO,
+        *_DATA,
         *_job_settings(settings),
     ]
 

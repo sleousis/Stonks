@@ -18,6 +18,7 @@ from stonks.execution.brokers.base import (
 )
 from stonks.execution.brokers.ibkr.broker import IbkrBroker, account_state
 from stonks.execution.brokers.ibkr.client import IbAccountValue, IbSnapshot, IbWhatIf
+from stonks.execution.brokers.ibkr.session import TokenBucket
 from tests.fakes.ib_gateway import AAPL, BRKB, MSFT, T0, FakeIbGateway, stock
 
 TOYOTA = stock(4321, "7203", currency="JPY", primary="TSEJ")
@@ -450,6 +451,31 @@ def test_cancel_order():
     assert broker.get_order_state("t1-s1-AAPL.US-buy").state == "cancelled"
     assert broker.cancel_order("t1-s1-AAPL.US-buy") is False
     assert broker.cancel_order("never-sent") is False
+
+
+def test_submits_and_cancels_run_in_the_priority_lane():
+    """REQ-EXEC-BRK-14: the reads a submit or a cancel needs never wait
+    behind a burst of other reads."""
+
+    def never(_seconds: float) -> None:
+        raise AssertionError("waited for the bucket")
+
+    bucket = TokenBucket(1, 1, monotonic=lambda: 0.0, sleep=never)
+
+    class Paced(FakeIbGateway):
+        def all_open_trades(self):
+            bucket.acquire()
+            return super().all_open_trades()
+
+        def open_trades(self):
+            bucket.acquire()
+            return super().open_trades()
+
+    broker, _ = make(Paced())
+    bucket.charge(5)
+    broker.place_order(buy())
+    broker.cancel_order(buy().client_id)
+    broker.cancel_all()
 
 
 def test_pending_cancel_stays_working():

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/universes"
+
+[title]
+en = "Universes say when their list is out of date"
+el = "Τα σύμπαντα λένε πότε η λίστα τους είναι παλιά"
+
+[body]
+en = "A universe is marked out of date when it has not been updated for two market days. Its page also shows how many members each past year had, and warns when older years have fewer names, which can make past tests look better than they were. Dates and times now say what they mean."
+el = "Ένα σύμπαν σημειώνεται ως παλιό όταν δεν έχει ενημερωθεί για δύο ημέρες συναλλαγών. Η σελίδα του δείχνει επίσης πόσα μέλη είχε κάθε προηγούμενο έτος και προειδοποιεί όταν τα παλαιότερα έτη έχουν λιγότερα ονόματα, κάτι που μπορεί να κάνει τις δοκιμές στο παρελθόν να φαίνονται καλύτερες. Οι ημερομηνίες και οι ώρες λένε πλέον τι σημαίνουν."

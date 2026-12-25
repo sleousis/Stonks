@@ -412,3 +412,46 @@ def test_the_prices_job_note_for_each_state(tmp_path):
         assert prices_job_note(state, AS_OF) is None
     finally:
         state.close()
+
+
+# ---- REQ-DATA-LOSS-7: stale fundamentals hold the strategies that read them -----------
+
+
+def _fundamentals_run(world, finished: str) -> None:
+    world.lake.con.execute(
+        "INSERT INTO ingest_runs (source, kind, started_at, finished_at, status)"
+        " VALUES ('eodhd', 'fundamentals', ?, ?, 'ok')",
+        [finished, finished],
+    )
+
+
+def test_a_strategy_whose_fundamentals_stopped_updating_opens_nothing(world, monkeypatch):
+    monkeypatch.setattr(tick_mod, "kinds_for_strategy", lambda *_a, **_k: ("fundamentals",))
+    _fundamentals_run(world, "2020-01-02 08:00:00")
+    result = _tick(world, modes.DAY1)
+    assert world.orders(world.sim) == []
+    assert result.status != "error"
+    [held] = world.state.sql(
+        "SELECT detail_json FROM trade_decisions WHERE portfolio_id = ? AND ticker = ?",
+        [world.sim, "UP.US"],
+    )
+    assert "data_stale" in str(dict(held))
+
+
+def test_fresh_fundamentals_let_the_strategy_trade(world, monkeypatch):
+    monkeypatch.setattr(tick_mod, "kinds_for_strategy", lambda *_a, **_k: ("fundamentals",))
+    _fundamentals_run(world, modes.DAY1.isoformat() + " 06:00:00")
+    _tick(world, modes.DAY1)
+    assert _side(world, "buy")
+
+
+def test_switching_the_data_age_gate_off_lets_the_strategy_trade(world, monkeypatch):
+    from stonks.ingest.data_dependencies import DataAgeSettings
+
+    monkeypatch.setattr(tick_mod, "kinds_for_strategy", lambda *_a, **_k: ("fundamentals",))
+    monkeypatch.setattr(
+        modes, "SETTINGS", replace(modes.SETTINGS, data_age=DataAgeSettings(enabled=False))
+    )
+    _fundamentals_run(world, "2020-01-02 08:00:00")
+    _tick(world, modes.DAY1)
+    assert _side(world, "buy")

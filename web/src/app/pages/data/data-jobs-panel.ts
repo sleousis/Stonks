@@ -6,7 +6,8 @@ import { formatAgo, formatDateTime } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
-import { keepLatest } from '../../shared/ui/data-table/keep-latest';
+import { keepRows, loadedAt } from '../../shared/ui/data-table/keep-latest';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 
 /** "Worked", "Nothing to do" or "Failed" for a scheduled job's newest run. */
@@ -30,13 +31,16 @@ export function dataJobOutcome(status: string | null): string {
 @Component({
   selector: 'app-data-jobs-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, DataTable, ErrorState, LoadingState],
+  imports: [TranslatePipe, DataTable, ErrorState, RefreshNote, LoadingState],
   template: `
     <section class="panel section-flush" aria-labelledby="jobs-title">
       <header class="section-head">
         <h2 id="jobs-title">{{ 'Scheduled updates' | t }}</h2>
       </header>
-      @if (list.error(); as err) {
+      @if (rows() && list.error()) {
+        <app-refresh-note [at]="readAt()" (retry)="list.reload()" />
+      }
+      @if (rows() ? null : list.error(); as err) {
         <app-error-state
           [title]="'Could not load the scheduled updates' | t"
           [error]="err"
@@ -72,7 +76,8 @@ export class DataJobsPanel {
     params: () => this.refresh(),
     loader: () => this.market.dataJobs(),
   });
-  protected readonly rows = keepLatest(this.list);
+  protected readonly rows = keepRows(this.list);
+  protected readonly readAt = loadedAt(this.list);
 
   protected readonly columns: TableColumn<DataJobView>[] = [
     {

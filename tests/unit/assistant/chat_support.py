@@ -189,6 +189,15 @@ class Harness:
         return out
 
 
+class PatientRuntime(AssistantRuntime):
+    """The runtime, with a longer wait for a turn. On a CI runner one commit
+    can wait seconds for the disk, and a wait that gives up early looks like
+    a turn that never finished."""
+
+    async def wait(self, turn_id: str, wait_seconds: float = 60.0) -> None:
+        await super().wait(turn_id, wait_seconds)
+
+
 def harness(
     tmp_path: Path,
     model: ChatModel,
@@ -248,7 +257,7 @@ def harness(
         )
         return turn, the_bridge.aclose
 
-    runtime = AssistantRuntime(store, events, builder=build)
+    runtime = PatientRuntime(store, events, builder=build)
     return Harness(store, events, runtime, the_bridge, the_cfg, box, the_gate)
 
 

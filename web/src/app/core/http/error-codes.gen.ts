@@ -48,6 +48,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  bad_encoding: {
+    status: 422,
+    meaning: 'The file is not UTF-8 text.',
+    action: 'Save it again as UTF-8 and attach it.',
+    refusal: false,
+    generic: false,
+  },
   bad_request: {
     status: 400,
     meaning: 'The request is malformed.',
@@ -626,6 +633,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     status: 422,
     meaning: 'No text could be read from this file.',
     action: 'Attach a clearer scan or a text copy.',
+    refusal: false,
+    generic: false,
+  },
+  screen_failed: {
+    status: 500,
+    meaning: 'A screen stopped on an error reading the market data.',
+    action: 'Try again. If it fails again, an admin reads error_detail for the cause.',
     refusal: false,
     generic: false,
   },

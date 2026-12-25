@@ -98,6 +98,8 @@ class VendorLimits:
     bulk: bool = True
     #: Whether the plan serves intraday bars.
     intraday: bool = True
+    #: Whether the plan serves fundamentals (statements, insiders, macro).
+    fundamentals: bool = True
 
 
 #: Known plan limits by (source id, plan). EODHD's free tier serves daily
@@ -105,7 +107,9 @@ class VendorLimits:
 #: shipped default stays ``free``; a paid install sets ``[ensure.plans]`` in
 #: its own config or ``STONKS_EODHD_PLAN``.
 _KNOWN_LIMITS: dict[tuple[str, str], VendorLimits] = {
-    ("eodhd", "free"): VendorLimits(max_history_days=365, bulk=False, intraday=False),
+    ("eodhd", "free"): VendorLimits(
+        max_history_days=365, bulk=False, intraday=False, fundamentals=False
+    ),
     # All-in-one: full daily history, bulk and intraday (docs/backfill.md).
     ("eodhd", "all_in_one"): VendorLimits(max_history_days=None, bulk=True, intraday=True),
 }
