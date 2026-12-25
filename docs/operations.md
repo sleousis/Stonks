@@ -254,7 +254,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `engine_start`: start the intraday engine process (see [intraday](design/intraday.md)) | open - 15 min | none |
 | `engine_stop`: ask the intraday engine to stop, and wait for it. Its working orders end then | close + 10 min | none |
 
-Session jobs run on NYSE trading days. `price_check` skips while `[production.price_check] enabled = false`. The two engine jobs skip while `[engine] enabled = false`. The two options jobs skip while `[production.options] live = false`. The IB Gateway jobs skip while `[brokers.ibkr.gateways]` is empty (the two reconcile checks also while no gateway lists a portfolio, and `live_margin` while no portfolio has a margin profile). `ingest_metadata` reads Yahoo because the free EODHD plan has no metadata. On a paid plan set `params = { source = "eodhd" }`. `ingest_prices` reads EODHD once `EODHD_API_KEY` is set, and Yahoo while it is not, so an install with no key still gets its daily bars. A `source` param picks one for good.
+Session jobs run on NYSE trading days. `price_check` skips while `[production.price_check] enabled = false`. The two engine jobs skip while `[engine] enabled = false`. The two options jobs skip while `[production.options] live = false`. The IB Gateway jobs skip while `[brokers.ibkr.gateways]` is empty (the two reconcile checks also while no gateway lists a portfolio, and `live_margin` while no portfolio has a margin profile). `ingest_metadata` picks its source by itself: EODHD with a key and a paid plan in `[ensure.plans]`, else Yahoo, since the free EODHD plan has no metadata (see [Splits and dividends](#splits-and-dividends)). `ingest_prices` reads EODHD once `EODHD_API_KEY` is set, and Yahoo while it is not, so an install with no key still gets its daily bars. A `source` param picks one for good.
 
 The scheduler also runs the notification delivery worker (`[scheduler].deliver_notifications`, on by default). Don't add a cron `deliver` next to it.
 
@@ -1902,18 +1902,20 @@ The `ingest_metadata` job brings new splits and dividends into the lake every tr
 
 - A dividend is stored as the cash one share paid on its own ex-date. Yahoo restates dividends for later splits, so Stonks undoes that. Yahoo only fills gaps and never changes a stored event.
 - One event is stored once. If a second source dates it up to four days apart with the same value, the stored one stays.
-- When a source cannot say whether there was a split or dividend, the ticker counts as failed and the next run asks again. An endpoint your plan does not cover counts as failed too.
+- When a source cannot say whether there was a split or dividend, the ticker counts as failed. An endpoint your plan does not cover counts as failed too.
+- When Stonks counts the shares of such a ticker itself, the job fails, even if every other ticker worked. That is a ticker held in a simulated portfolio or a model book, one Stonks bought in a broker account, or one with an order waiting. The rest of a broker account or an imported statement arrives in new shares by itself. It tries those tickers again the same night (see [Retries](#runs-and-catch-up)). If the last try still misses one, an alert says how many held tickers it could not read. The trading run still goes on, on the old number of shares, so check those tickers by hand. The next good fetch puts the shares right.
 
 Before a book decides, the tick applies the splits and cash dividends of its holdings, once per book. The `corporate_action_ledger` table records each one.
 
 - An event applies once its ex-date is on or before the tick's date, even when its row reached the lake after the ex-date tick.
 - It acts on the shares held at the close before the ex-date. Shares bought later were bought at post-split prices and are not scaled. A position closed in between is skipped.
-- After a gap of several days, events and paper fills are taken in date order. Shares bought in the gap before the ex-date get the event too. A dividend that arrives together with an earlier split is paid on the new shares.
+- After a gap of several days, events and paper fills are taken in date order. Shares bought in the gap before the ex-date get the event too.
+- The events of a ticker may arrive on different nights and in any order. A dividend is paid on the shares an earlier split made. If the dividend came first, the rest of it is paid when the split arrives, on the same ledger row.
 - An event on or before a book's first snapshot is left out, so a ticker's full history can arrive in one night without touching a running book.
 - A dividend quoted in pence is paid in pounds.
 - A protective stop moves to the new shares and price before the run looks at the stops.
 - It waits, and alerts, until the lake has a bar for the ticker on or after the ex-date. Before that the price is still the old one.
-- Working orders decided before a split's ex-date are resized. A manual order and a protective stop go by the day they were placed. Fills already booked for them move to post-split shares too, as the broker reports them. An external broker's account already shows the event, so only the ledger row is written.
+- Working orders decided before a split's ex-date are resized. A manual order and a protective stop go by the day they were placed. Fills booked for them before the ex-date move to post-split shares too, as the broker reports them. `fills.split_factor` keeps the ratio, so costs, tax, the journal and what the book owns still start from the trade as it was made. An external broker's account already shows the event, so only the ledger row is written.
 - Events on or before a portfolio's last snapshot at the upgrade count as done.
 
 Model books follow the same rules and keep their rows in the same table under `model:<book>`. Their record starts with their first run on this version. An event they missed before that is not repaired.

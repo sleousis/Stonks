@@ -66,6 +66,7 @@ from stonks.core.give_way import give_way
 from stonks.core.instruments import InstrumentBook
 from stonks.core.types import Fill, OrderSide
 from stonks.journal.stops import FoundStop, StopSource, find_stop
+from stonks.store.fills import AS_TRADED
 
 if TYPE_CHECKING:
     from stonks.fx import FxRates
@@ -542,7 +543,7 @@ def openings_in_trade_currency(ledger: Ledger, fx: FxRates | None) -> Ledger:
 def load_ledger(state: SqliteState, portfolio_id: str) -> Ledger:
     """One portfolio's fills, orders and applied corporate actions."""
     fill_rows = state.sql(
-        "SELECT f.id, f.order_client_id, f.ticker, f.quantity, f.price, f.fee, f.filled_at,"
+        f"SELECT f.id, f.order_client_id, f.ticker, {AS_TRADED}, f.fee, f.filled_at,"
         " o.side, o.strategy_id, o.origin FROM fills f"
         " JOIN orders o ON o.client_id = f.order_client_id"
         " WHERE COALESCE(f.portfolio_id, o.portfolio_id) = ?"

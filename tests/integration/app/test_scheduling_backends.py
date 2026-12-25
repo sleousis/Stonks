@@ -4,6 +4,7 @@ FastAPI app (TestClient behind an httpx2 MockTransport) and the
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import httpx2
@@ -166,6 +167,41 @@ def test_the_metadata_job_stores_the_splits_the_next_tick_applies(
     assert seen == [{"profile", "dividends", "splits"}]
     with DuckDBLake(settings.lake.path) as lake:
         assert len(lake.sql("SELECT * FROM stock_splits WHERE ticker = 'UP.US'")) == 1
+
+
+@pytest.mark.parametrize("backend", ["api", "in_process"])
+def test_the_metadata_job_fails_while_the_splits_of_a_held_ticker_are_unread(
+    settings, seeded, fake_source, monkeypatch, request, backend
+):
+    """The other ticker worked, so the ingest itself is only partial."""
+    asked: list[str] = []
+
+    def fetch(ticker, parts):
+        asked.append(ticker)
+        return MetadataBundle(failed_parts=("splits",) if ticker == "UP.US" else ())
+
+    monkeypatch.setattr(fake_source, "fetch_metadata_parts", fetch, raising=False)
+    if backend == "api":
+        ex = request.getfixturevalue("api_executor")
+    else:
+        ex = InProcessExecutor(request.getfixturevalue("services"))
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
+            " created_at, updated_at) VALUES ('w', 'UP.US', 'buy', 1, 'market', 'pending',"
+            " 'x', 'x')"
+        )
+    day = date(2026, 4, 1)
+    ctx, _ = _ctx(settings, ex, "ingest_metadata", day, tickers=["UP.US", "FLAT.US"])
+    out = ex.execute(ctx)
+    assert (out.status, out.alerted) == ("failed", False)
+    assert out.detail["ingest_status"] == "partial"
+    assert "UP.US" not in str(out.detail)  # what somebody holds is private
+    assert out.retry_tickers == ("UP.US",)
+
+    asked.clear()
+    assert ex.execute(replace(ctx, retry_tickers=out.retry_tickers)).status == "failed"
+    assert asked == ["UP.US"]
 
 
 @pytest.mark.parametrize(("as_of", "buys"), [(date(2026, 4, 2), 0), (date(2026, 4, 1), 1)])

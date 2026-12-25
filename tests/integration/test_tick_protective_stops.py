@@ -229,6 +229,47 @@ def test_a_stop_moves_with_the_split_and_never_sits_at_the_old_price(world, book
     assert stop["stop_price"] < after_split
 
 
+def test_a_split_never_lends_the_book_the_owners_own_shares(world):
+    """The entry was half filled when the stock split 4:1 and still works.
+    The account also holds 100 shares of the owner's. The book's part is its
+    fill times four, not times sixteen, and its stop covers only that."""
+    tick(world, DAY1)
+    world.state.execute("UPDATE fills SET filled_at = ?", [f"{DAY1}T20:00:00+00:00"])
+    [entry] = world.state.sql(
+        "SELECT client_id, quantity FROM orders WHERE portfolio_id = ? AND ticker = 'UP.US'"
+        " AND protective = 0",
+        [world.live],
+    )
+    bought = entry["quantity"]
+    world.state.execute(
+        "UPDATE orders SET quantity = quantity * 2, status = 'partially_filled',"
+        " state = 'partially_filled' WHERE client_id = ?",
+        [entry["client_id"]],
+    )
+    world.book.orders[entry["client_id"]] = replace(
+        world.book.orders[entry["client_id"]],
+        status="partially_filled",
+        quantity=bought * 2,
+    )
+    [close] = world.lake.sql("SELECT close FROM prices WHERE ticker = 'UP.US' AND date = ?",
+                             [DAY1])["close"]  # fmt: skip
+    world.lake.upsert_prices(pd.DataFrame([{
+        "ticker": "UP.US", "date": DAY2, "open": close / 4, "high": close / 4,
+        "low": close / 4, "close": close / 4, "adj_close": close / 4,
+        "volume": 1_000_000}]))  # fmt: skip
+    world.lake.upsert_stock_splits(pd.DataFrame([{"ticker": "UP.US", "date": DAY2, "ratio": 4.0}]))
+    [account] = world.book.accounts
+    world.book.positions[account.id] = [
+        replace(p, quantity=(p.quantity + 100.0) * 4) for p in world.book.positions[account.id]
+    ]
+    world.book.quotes["UP.US"] /= 4
+
+    tick(world, DAY2)
+
+    [stop] = [s for s in stops(world, world.live) if s["status"] == "pending"]
+    assert stop["quantity"] == pytest.approx(bought * 4)
+
+
 def test_a_dry_run_places_no_stop(world):
     plan = load_tick_plan(world.state, SETTINGS_ON, traders=world.traders)
     run_tick(world.state, world.lake, world.registry, SETTINGS_ON, as_of=DAY1, plan=plan,

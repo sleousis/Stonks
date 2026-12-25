@@ -16,9 +16,11 @@ from stonks.notify import Notification, Notifier
 from stonks.production.tick import TickSettings, run_tick
 from stonks.registry.store import StrategyRegistry
 from stonks.scheduling import local as jobs_mod
-from stonks.scheduling.config import default_jobs
+from stonks.scheduling.config import SchedulerConfig, default_jobs
 from stonks.scheduling.jobs import JobOutcome, JobSpec, RunContext
-from stonks.scheduling.local import LOCAL_ACTIONS
+from stonks.scheduling.local import LOCAL_ACTIONS, LocalExecutor
+from stonks.scheduling.runs import RunStore
+from stonks.scheduling.scheduler import Scheduler
 from stonks.scheduling.triggers import Fire, SessionTrigger
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
@@ -184,3 +186,113 @@ def test_a_failed_split_fetch_fails_the_ticker_and_is_remembered(settings, monke
         assert list(lake.sql("SELECT ticker FROM corporate_action_failures")["ticker"]) == [
             "HELD.US"
         ]
+
+
+# ---- a night on which one ticker cannot be read ---------------------------------------
+
+
+class Unreadable(FakeTicker):
+    """Its splits cannot be read for the first ``nights`` tries."""
+
+    def __init__(self, tries: float, **kw):
+        super().__init__(**kw)
+        self.left = tries
+
+    def get_splits(self, period="max"):
+        self.left -= 1
+        return None if self.left >= 0 else super().get_splits(period)
+
+
+class _Alerts(Notifier):
+    def __init__(self) -> None:
+        self.sent: list[Notification] = []
+
+    def _send(self, n: Notification) -> None:
+        self.sent.append(n)
+
+
+def _run_scheduled(settings, monkeypatch, tickers: dict[str, FakeTicker]):
+    """The shipped job through the scheduler, retries and alert included.
+    Returns its run, the tickers each try asked for and what was alerted."""
+    asked: list[list[str]] = []
+
+    def source(sid, cfg):
+        asked.append([])
+
+        def ticker(symbol: str) -> FakeTicker:
+            if symbol not in asked[-1]:
+                asked[-1].append(symbol)
+            return tickers[symbol]
+
+        return YahooDataSource(
+            ticker_factory=ticker, min_request_interval_seconds=0.0, retry_backoff_seconds=0.0
+        )
+
+    monkeypatch.setattr(jobs_mod, "build_source", source)
+    [job] = [j for j in default_jobs() if j.name == "ingest_metadata"]
+    spec = JobSpec(job.name, job.action, SessionTrigger("XNYS"), retries=job.retries)
+    alerts, waits = _Alerts(), []
+    scheduler = Scheduler(
+        [spec],
+        RunStore(settings.state.path),
+        settings=settings,
+        notifier=alerts,
+        executor=LocalExecutor(),
+        config=SchedulerConfig(),
+        sleep=lambda seconds: bool(waits.append(seconds)),
+    )
+    at = datetime(PAID.year, PAID.month, PAID.day, 21, tzinfo=UTC)
+    run = scheduler.run_one(spec, Fire(at, PAID, PAID.isoformat()))
+    return run, asked, alerts.sent
+
+
+@pytest.fixture
+def held(settings) -> Settings:
+    """HELD.US is held, OTHER.US only in the universe."""
+    settings.production.universe = ["HELD.US", "OTHER.US"]
+    with SqliteState(settings.state.path) as state:
+        _snapshot(state, "2026-03-17", {"HELD.US": 10.0})
+    return settings
+
+
+def test_an_unread_split_of_a_held_ticker_is_asked_for_again_the_same_night(held, monkeypatch):
+    """The other ticker works, so the run is only partial. The job still
+    tries again, and only for the ticker it could not read."""
+    split = Unreadable(1, splits={EX: 4.0})
+    run, asked, alerts = _run_scheduled(held, monkeypatch, {"HELD": split, "OTHER": FakeTicker()})
+
+    assert run.status == "succeeded"
+    assert asked == [["HELD", "OTHER"], ["HELD"]]
+    assert alerts == []
+    with DuckDBLake(held.lake.path) as lake:
+        assert len(lake.sql("SELECT * FROM stock_splits WHERE ticker = 'HELD.US'")) == 1
+
+
+def test_a_held_ticker_that_stays_unread_fails_the_job_and_alerts(held, monkeypatch):
+    never = Unreadable(float("inf"), splits={EX: 4.0})
+    run, asked, alerts = _run_scheduled(held, monkeypatch, {"HELD": never, "OTHER": FakeTicker()})
+
+    assert run.status == "failed"
+    assert len(asked) == 4  # the first try and 3 retries
+    [alert] = alerts
+    assert "1 held ticker" in alert.message and "wrong" in alert.message
+    # admins read the alert and the run, and holdings are private
+    assert "HELD" not in str(alert) and "HELD" not in str(run.detail)
+
+
+def test_an_unread_ticker_nobody_holds_does_not_fail_the_job(held, monkeypatch):
+    never = Unreadable(float("inf"))
+    run, asked, alerts = _run_scheduled(held, monkeypatch, {"HELD": FakeTicker(), "OTHER": never})
+
+    assert run.status == "succeeded" and run.detail["tickers_failed"] == 1
+    assert run.detail["events_unread"] == 1
+    assert len(asked) == 1 and alerts == []
+
+
+def test_company_details_that_cannot_be_read_do_not_fail_the_job(held, monkeypatch):
+    """The splits arrived. The details page fails far more often."""
+    no_page = FakeTicker(splits={EX: 4.0}, info=ValueError("no page"))
+    run, asked, alerts = _run_scheduled(held, monkeypatch, {"HELD": no_page, "OTHER": FakeTicker()})
+
+    assert run.status == "succeeded" and run.detail["tickers_failed"] == 1
+    assert len(asked) == 1 and alerts == []

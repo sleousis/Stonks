@@ -328,7 +328,15 @@ def _evaluate_one(
     def record_events() -> None:
         if begun is not None:
             start_ledger(state, ledger, begun)
-            record_plan(state, plan, events.records, portfolio_id=ledger, tick_id=tick_id, now=now)
+            record_plan(
+                state,
+                plan,
+                events.records,
+                portfolio_id=ledger,
+                tick_id=tick_id,
+                as_of=as_of,
+                now=now,
+            )
 
     book.write(
         state,

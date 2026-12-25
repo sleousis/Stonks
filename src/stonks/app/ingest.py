@@ -221,7 +221,14 @@ class IngestResultView(BaseModel):
     tickers_failed: int
     #: Bar runs only: the run's quality summary (REQ-DATA-ING-9).
     quality: IngestQualityView | None = None
+    #: Metadata runs only: the failed tickers whose splits or dividends could
+    #: not be read.
+    events_unread: list[str] = []
 
+
+#: The part cursor's key for the tickers whose splits or dividends no part
+#: of the job could read.
+_UNREAD = "events_unread"
 
 #: Why a source cannot be used when it failed to load, in plain words.
 SOURCE_BROKEN = "this source could not be loaded, ask an admin"
@@ -352,6 +359,9 @@ class IngestService:
         else:
             asked, part = self._run_pipeline(request, cursor, stop)
         total = (cursor or PartCursor()).add(asked, part)
+        unread = [*total.state.get(_UNREAD, []), *getattr(part, "events_unread", ())]
+        if unread:
+            total.state = {**total.state, _UNREAD: unread}
         total.park_if_left()
         if request.kind == "prices" and total.tickers_ok and self._after_prices is not None:
             self._after_prices()
@@ -362,6 +372,7 @@ class IngestService:
             tickers_ok=total.tickers_ok,
             tickers_failed=total.tickers_failed,
             quality=IngestQualityView.parse(getattr(part, "quality", None)),
+            events_unread=unread,
         )
 
     def _run_pipeline(

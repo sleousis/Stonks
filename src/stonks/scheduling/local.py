@@ -77,6 +77,7 @@ from stonks.scheduling.jobs import (
     ingest_universe,
     job_is_scoped,
     job_universe,
+    metadata_outcome,
     metadata_request,
     no_estimates,
     no_fund_lists,
@@ -199,7 +200,8 @@ def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
         "tickers_ok": result.tickers_ok,
         "tickers_failed": result.tickers_failed,
     }
-    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+    outcome = JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+    return metadata_outcome(ctx, outcome, result.events_unread)
 
 
 @register_action("estimates_refresh")

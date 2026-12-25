@@ -578,14 +578,15 @@ class YahooDataSource(DataSource):
     def fetch_metadata(self, ticker: str) -> MetadataBundle:
         """Splits and dividends first, then the profile. The profile page
         fails far more often than the price history, so its failure keeps
-        the events and is named in ``failed_parts``."""
+        the events, or the answer that there are none, and is named in
+        ``failed_parts``. For a stock Yahoo does not know the price history
+        fails first."""
         symbol = to_yahoo_symbol(ticker)
         splits, dividends = self._splits_and_dividends(ticker, symbol)
         try:
             profile = self._profile(ticker, symbol)
-        except YahooDataSourceError:
-            if not splits and not dividends:
-                raise
+        except YahooDataSourceError as exc:
+            self._log.warning("yahoo.profile_unreadable", ticker=ticker, error=str(exc))
             return MetadataBundle(splits=splits, dividends=dividends, failed_parts=("profile",))
         return MetadataBundle(
             profile=profile,

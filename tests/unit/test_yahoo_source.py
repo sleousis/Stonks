@@ -625,10 +625,13 @@ def test_crypto_has_no_splits_or_dividends_to_ask_for():
     assert fake.split_calls == []
 
 
-def test_fetch_metadata_empty_info_raises_soft_fail():
+@pytest.mark.parametrize("ticker", ["AAPL.US", "BTC-USD.CC"])
+def test_an_empty_profile_page_is_the_only_part_missing(ticker):
+    """Without events too: "there are none" was read, so nothing about
+    splits is unknown. The pipeline counts the ticker as failed."""
     fake = FakeYF(info={"trailingPegRatio": None})
-    with pytest.raises(YahooDataSourceError):
-        make_source(fake).fetch_metadata("ZZZZ.US")
+    bundle = make_source(fake).fetch_metadata(ticker)
+    assert bundle.failed_parts == ("profile",) and bundle.profile is None
 
 
 def test_fetch_fundamentals_is_unsupported():

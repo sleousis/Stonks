@@ -93,6 +93,7 @@ from stonks.production.halts import halts_enabled, notify_trip, trip_halt
 from stonks.production.live.settings import LiveSettings, ReconcileSettings
 from stonks.production.ownership import owned_positions
 from stonks.production.rules._account_settings import AccountRulesSettings
+from stonks.store.fills import AS_TRADED
 from stonks.store.state import SqliteState
 
 if TYPE_CHECKING:
@@ -571,7 +572,7 @@ def _booked_fills(
     """Fills booked from broker executions, filled from ``start`` to ``end``."""
     marks = ",".join("?" for _ in portfolio_ids)
     sql = (
-        "SELECT f.broker_exec_id, f.ticker, f.quantity, f.fee, f.fee_currency, o.side"
+        f"SELECT f.broker_exec_id, f.ticker, {AS_TRADED}, f.fee, f.fee_currency, o.side"
         " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
         f" WHERE f.portfolio_id IN ({marks}) AND f.broker_exec_id IS NOT NULL"
     )

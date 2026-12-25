@@ -286,6 +286,85 @@ def test_two_splits_missed_in_the_same_gap_multiply(env):
     assert _latest(state)[0] == {"FLAT.US": 60.0}
 
 
+def _dividend_row(state):
+    [row] = state.sql("SELECT * FROM corporate_action_ledger WHERE kind = 'dividend'")
+    return row["quantity_before"], row["cash_delta"]
+
+
+def test_a_dividend_that_arrives_a_night_after_the_split_before_it_counts_the_new_shares(env):
+    """The snapshots between the ex-dates still show the old count. The
+    ledger says the split was booked after them."""
+    lake, state, _, _ = env
+    for day in ("2026-03-17", "2026-03-18", "2026-03-19"):
+        _snapshot(state, day, {"FLAT.US": 10.0})
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+    _tick(env, date(2026, 3, 20))
+    assert _latest(state) == ({"FLAT.US": 20.0}, 0.0)
+
+    _dividend(lake, "FLAT.US", DIVIDEND_EX, 0.5)
+    for _ in range(2):  # a rerun changes nothing
+        _tick(env, date(2026, 3, 23))
+        assert _latest(state) == ({"FLAT.US": 20.0}, pytest.approx(20 * 0.5))
+
+
+def test_a_split_that_arrives_a_night_after_a_later_dividend_pays_the_rest_of_it(env):
+    """The dividend was paid on the 10 shares known that night. The split
+    before it made them 20, so the other 10 get theirs."""
+    lake, state, _, _ = env
+    for day in ("2026-03-17", "2026-03-18", "2026-03-19"):
+        _snapshot(state, day, {"FLAT.US": 10.0})
+    _dividend(lake, "FLAT.US", DIVIDEND_EX, 0.5)
+    _tick(env, date(2026, 3, 20))
+    assert _latest(state) == ({"FLAT.US": 10.0}, pytest.approx(10 * 0.5))
+
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+    for as_of in (date(2026, 3, 23), date(2026, 3, 23), date(2026, 3, 24)):
+        _tick(env, as_of)
+        assert _latest(state) == ({"FLAT.US": 20.0}, pytest.approx(20 * 0.5))
+    assert _dividend_row(state) == (20.0, pytest.approx(20 * 0.5))
+
+
+def test_a_late_reverse_split_takes_back_what_a_later_dividend_paid_too_much(env):
+    lake, state, registry, _ = env
+    for day in ("2026-03-17", "2026-03-18", "2026-03-19"):
+        _snapshot(state, day, {"FLAT.US": 10.0}, cash=100.0)
+    taxed = replace(SETTINGS, dividend_withholding_rate=0.2)
+    _dividend(lake, "FLAT.US", DIVIDEND_EX, 0.5)
+    run_tick(state, lake, registry, taxed, as_of=date(2026, 3, 20))
+    assert _latest(state)[1] == pytest.approx(100 + 10 * 0.5 * 0.8)
+
+    _split(lake, "FLAT.US", SPLIT_EX, 0.1)
+    run_tick(state, lake, registry, taxed, as_of=date(2026, 3, 23))
+
+    assert _latest(state) == ({"FLAT.US": 1.0}, pytest.approx(100 + 1 * 0.5 * 0.8))
+
+
+def test_two_splits_that_arrive_on_different_nights_multiply(env):
+    lake, state, _, _ = env
+    for day in ("2026-03-17", "2026-03-18", "2026-03-19"):
+        _snapshot(state, day, {"FLAT.US": 10.0})
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+    _tick(env, date(2026, 3, 20))
+    _split(lake, "FLAT.US", DIVIDEND_EX, 3.0)
+
+    _tick(env, date(2026, 3, 23))
+
+    assert _latest(state)[0] == {"FLAT.US": 60.0}
+
+
+def test_a_late_dividend_is_recorded_on_the_shares_it_was_paid_on(env):
+    """Tax and the journal read the shares and the cash of the row together.
+    5 shares bought after the ex-date did not get it."""
+    lake, state, _, _ = env
+    _snapshot(state, "2026-03-18", {"FLAT.US": 10.0})
+    _snapshot(state, "2026-03-19", {"FLAT.US": 15.0})
+    _dividend(lake, "FLAT.US", DIVIDEND_EX, 0.5)
+
+    _tick(env, date(2026, 3, 20))
+
+    assert _dividend_row(state) == (10.0, pytest.approx(10 * 0.5))
+
+
 def test_a_late_split_before_one_already_applied_counts_in_todays_shares(env):
     lake, state, _, _ = env
     for day in ("2026-03-17", "2026-03-18"):
@@ -457,6 +536,27 @@ def test_a_model_book_gets_a_split_that_arrives_a_day_late(env, model):
     for as_of in (date(2026, 3, 19), date(2026, 3, 19), date(2026, 3, 20)):
         _tick(env, as_of)
         assert _model(state, model)[0] == {"FLAT.US": 20.0}
+
+
+def test_a_model_book_counts_events_that_arrive_on_different_nights(env, model):
+    """The dividend first, then the split before it, then a dividend between
+    the two: each night the book ends as if it had known them on their day."""
+    lake, state, _, _ = env
+    _bars(lake, "FLAT.US", "2026-03-16", "2026-03-17", 50.0)
+    _model_snapshot(state, model, "2026-03-16", {"FLAT.US": 10.0})
+    for as_of in (date(2026, 3, 17), SPLIT_EX, DIVIDEND_EX):
+        _tick(env, as_of)
+    _dividend(lake, "FLAT.US", DIVIDEND_EX, 0.5)
+    _tick(env, date(2026, 3, 20))
+    assert _model(state, model)[:2] == ({"FLAT.US": 10.0}, pytest.approx(10 * 0.5))
+
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+    _tick(env, date(2026, 3, 23))
+    assert _model(state, model)[:2] == ({"FLAT.US": 20.0}, pytest.approx(20 * 0.5))
+
+    _dividend(lake, "FLAT.US", SPLIT_EX, 0.25)
+    _tick(env, date(2026, 3, 24))
+    assert _model(state, model)[:2] == ({"FLAT.US": 20.0}, pytest.approx(20 * 0.75))
 
 
 def test_a_model_book_waits_for_the_ex_date_bar(env, model):

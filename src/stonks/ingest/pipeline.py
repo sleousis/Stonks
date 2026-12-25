@@ -123,6 +123,9 @@ class IngestRunResult:
     unexpected_errors: Mapping[str, str] = field(default_factory=dict)
     #: The units not run because ``stop`` asked to (a restart), in run order.
     left: tuple[str, ...] = ()
+    #: Metadata runs only: the failed tickers whose splits or dividends could
+    #: not be read. The others failed on another part of their data.
+    events_unread: tuple[str, ...] = ()
 
 
 class IngestPipeline:
@@ -672,6 +675,7 @@ class IngestPipeline:
         chosen = frozenset(parts)
         brings_actions = not chosen or bool({"dividends", "splits"} & chosen)
         named = self._lake.named_instruments(tickers) if chosen else set()
+        events_read: set[str] = set()
 
         def ingest(ticker: str) -> dict[str, Any]:
             with self._actions_fetch(ticker) if brings_actions else nullcontext():
@@ -684,12 +688,18 @@ class IngestPipeline:
                     bundle = self._source.fetch_metadata(ticker)
                 self._upsert_bundle(bundle)
                 _refuse_missing(ticker, bundle, "splits", "dividends")
+            events_read.add(ticker)
             _refuse_missing(ticker, bundle)
             return {"kinds_found": _non_empty_parts(bundle)}
 
-        return self._run_units(
+        result = self._run_units(
             kind="metadata",
             units=[({"ticker": t}, partial(ingest, t)) for t in tickers],
+        )
+        if not brings_actions:
+            return result
+        return replace(
+            result, events_unread=tuple(t for t in result.failed if t not in events_read)
         )
 
     def run_company_data(

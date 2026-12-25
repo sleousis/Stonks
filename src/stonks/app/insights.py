@@ -74,6 +74,7 @@ from stonks.production.pnl import (
     stale_as_of,
 )
 from stonks.store.bars import prices_relation
+from stonks.store.fills import AS_TRADED
 
 _log = get_logger("stonks.app.insights")
 
@@ -662,7 +663,7 @@ class InsightsService:
         Then the symbol of each broker trade with no ticker: left out, and said."""
         with self._ctx.state() as state:
             manual = state.sql(
-                "SELECT f.id, f.ticker, f.quantity, f.price, f.fee, f.filled_at, o.side"
+                f"SELECT f.id, f.ticker, {AS_TRADED}, f.fee, f.filled_at, o.side"
                 " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
                 " WHERE f.portfolio_id = ? AND o.origin = 'manual'",
                 [portfolio_id],

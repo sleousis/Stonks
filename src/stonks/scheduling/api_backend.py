@@ -48,6 +48,7 @@ from stonks.scheduling.jobs import (
     ingest_universe,
     job_is_scoped,
     job_universe,
+    metadata_outcome,
     metadata_request,
     no_estimates,
     no_fund_lists,
@@ -290,7 +291,8 @@ def api_ingest_metadata(ctx: RunContext) -> JobOutcome:
     job_id, status, error, result = _run_job(
         ex, "/api/ingest/runs", _with_reason(ctx, body), "/api/ingest/jobs/{job_id}/result"
     )
-    return ingest_job_outcome(status, error, result, job_id)
+    outcome = ingest_job_outcome(status, error, result, job_id)
+    return metadata_outcome(ctx, outcome, (result or {}).get("events_unread") or [])
 
 
 @API_ACTIONS.register("ingest_borrow")

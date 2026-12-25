@@ -1491,7 +1491,13 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 )
             else:
                 record_plan(
-                    state, plan, applied, portfolio_id=portfolio_id, tick_id=tick_id, now=now
+                    state,
+                    plan,
+                    applied,
+                    portfolio_id=portfolio_id,
+                    tick_id=tick_id,
+                    as_of=as_of,
+                    now=now,
                 )
                 persisted = len(plan.due) + adjust_orders_for_splits(
                     state, list(working), plan.splits, now=now
