@@ -83,3 +83,145 @@ def test_whole_offsite_round_trip_through_s3(s3, tmp_path):
     ref = target.put(backup)
     assert [r.id for r in target.list()] == [ref.id]
     assert verify_backup(target.fetch(ref.id, tmp_path / "restore")).ok
+
+
+# ---- REQ-OPS-BAK-15: an immutable off-site copy ---------------------------------------
+
+LOCKED = "stonks-locked-bucket"
+
+
+@pytest.fixture
+def locked_bucket(s3):
+    boto3.client("s3", region_name="us-east-1").create_bucket(
+        Bucket=LOCKED, ObjectLockEnabledForBucket=True
+    )
+    return LOCKED
+
+
+def _locked_store(bucket: str = LOCKED, days: int = 30, mode: str = "compliance"):
+    cfg = OffsiteConfig(
+        enabled=True, store="s3", bucket=bucket, region="us-east-1", lock_days=days, lock_mode=mode
+    )
+    return open_store(cfg, ENV)
+
+
+def test_a_locked_copy_cannot_be_deleted_with_the_apps_key(locked_bucket, tmp_path):
+    """REQ-OPS-BAK-15: every upload is locked in compliance mode, so the
+    same key that wrote it cannot remove the stored version."""
+    from botocore.exceptions import ClientError
+
+    src = tmp_path / "a.bin"
+    src.write_bytes(b"sealed" * 100)
+    _locked_store().upload("stonks/a.tar.sbk", src)
+    client = boto3.client("s3", region_name="us-east-1")
+    head = client.head_object(Bucket=LOCKED, Key="stonks/a.tar.sbk")
+    assert head["ObjectLockMode"] == "COMPLIANCE"
+    [version] = client.list_object_versions(Bucket=LOCKED, Prefix="stonks/")["Versions"]
+    with pytest.raises(ClientError):
+        client.delete_object(Bucket=LOCKED, Key="stonks/a.tar.sbk", VersionId=version["VersionId"])
+    with pytest.raises(ObjectStoreError):
+        _locked_store().delete("stonks/a.tar.sbk")
+    # still there, whole
+    assert [o.key for o in _locked_store().list("stonks/")] == ["stonks/a.tar.sbk"]
+
+
+def test_a_lock_on_a_bucket_without_object_lock_is_refused(s3, tmp_path):
+    src = tmp_path / "a.bin"
+    src.write_bytes(b"x")
+    with pytest.raises(ObjectStoreError, match="Object Lock"):
+        _locked_store(bucket=BUCKET).upload("stonks/a.tar.sbk", src)
+
+
+def test_a_copy_that_could_not_be_locked_is_taken_back(locked_bucket, tmp_path):
+    """Left in the bucket it would never be locked: the next push skips a
+    copy that is already there, while health says every copy is locked."""
+    from botocore.exceptions import ClientError
+
+    src = tmp_path / "a.bin"
+    src.write_bytes(b"sealed")
+    store = _locked_store()
+    real = store._client.put_object_retention
+
+    def refuse(**kwargs):
+        raise ClientError({"Error": {"Code": "SlowDown"}}, "PutObjectRetention")
+
+    store._client.put_object_retention = refuse
+    with pytest.raises(ObjectStoreError, match="lock failed"):
+        store.upload("stonks/a.tar.sbk", src)
+    assert store.list("stonks/") == []
+
+    store._client.put_object_retention = real
+    store.upload("stonks/a.tar.sbk", src)
+    client = boto3.client("s3", region_name="us-east-1")
+    assert client.head_object(Bucket=LOCKED, Key="stonks/a.tar.sbk")["ObjectLockMode"]
+
+
+def test_an_unlocked_copy_that_stays_is_named(locked_bucket, tmp_path):
+    from botocore.exceptions import ClientError
+
+    src = tmp_path / "a.bin"
+    src.write_bytes(b"sealed")
+    store = _locked_store()
+
+    def refuse(**kwargs):
+        raise ClientError({"Error": {"Code": "AccessDenied"}}, "PutObjectRetention")
+
+    store._client.put_object_retention = refuse
+    store._client.delete_object = refuse
+    with pytest.raises(ObjectStoreError, match=r"stonks/a\.tar\.sbk is in the bucket without"):
+        store.upload("stonks/a.tar.sbk", src)
+
+
+def test_an_expired_lock_lets_retention_remove_every_version(locked_bucket, tmp_path):
+    """After its window a pruned copy leaves no hidden version behind that
+    the bucket would bill for ever."""
+    src = tmp_path / "a.bin"
+    src.write_bytes(b"x")
+    _locked_store(days=0).upload("stonks/a.tar.sbk", src)  # no lock, as after expiry
+    _locked_store(days=0).upload("stonks/a.tar.sbk", src)  # a second version
+    client = boto3.client("s3", region_name="us-east-1")
+    _locked_store().delete("stonks/a.tar.sbk")
+    versions = client.list_object_versions(Bucket=LOCKED, Prefix="stonks/")
+    assert not versions.get("Versions") and not versions.get("DeleteMarkers")
+
+
+def test_lock_days_need_a_bucket_store(tmp_path):
+    with pytest.raises(ValueError, match="lock_days"):
+        OffsiteConfig(enabled=True, store="folder", path=tmp_path, lock_days=30)
+
+
+def test_retention_keeps_copies_still_under_their_lock(locked_bucket, tmp_path, monkeypatch):
+    """A push prunes by the retention rules but leaves a copy inside its
+    lock window alone, and still succeeds."""
+    from datetime import UTC, datetime, timedelta
+
+    from stonks.config import load_settings
+    from stonks.ops.backup import run_configured_backup
+    from stonks.ops.config import BackupRetention
+    from stonks.ops.offsite.service import push_offsite, read_status
+    from stonks.security.crypto import generate_key
+    from stonks.security.file_crypto import BACKUP_KEYS_ENV
+    from tests.integration.test_ops_backup import _seed
+
+    data = tmp_path / "data"
+    _seed(data)
+    monkeypatch.setenv("STONKS_DATA_DIR", str(data))
+    monkeypatch.chdir(tmp_path)
+    settings = load_settings(None)
+    cfg = OffsiteConfig(
+        enabled=True,
+        store="s3",
+        bucket=LOCKED,
+        region="us-east-1",
+        lock_days=30,
+        retention=BackupRetention(daily=1, weekly=0, monthly=0),
+    )
+    settings.backup = settings.backup.model_copy(update={"offsite": cfg})
+    env = {**ENV, BACKUP_KEYS_ENV: f"b1:{generate_key()}"}
+    t0 = datetime(2026, 12, 6, 5, 0, tzinfo=UTC)
+    for day in range(2):
+        at = t0 + timedelta(days=day)
+        run_configured_backup(settings, now=at, prune=False)
+        result = push_offsite(settings, environ=env, now=at)
+    assert result.pruned == [] and result.kept_locked == ["stonks-20261206T050000Z"]
+    assert read_status(settings).locked_until is not None

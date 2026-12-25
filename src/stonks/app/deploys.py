@@ -41,7 +41,7 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError
 from stonks.app.serialize import UtcDatetime, UtcText
-from stonks.auth.policy import Permission, require
+from stonks.auth.policy import Permission, allowed, require
 from stonks.auth.principal import Principal
 
 if TYPE_CHECKING:
@@ -203,6 +203,11 @@ class VersionView(BaseModel):
         description="release: a deployed release folder. checkout: a git checkout. "
         "unknown: neither."
     )
+    data_folder: str | None = Field(
+        default=None,
+        description="The folder that holds the market data file. Admins only "
+        "(REQ-OPS-DEP-19), null for everyone else.",
+    )
 
 
 class DeployCommandBody(BaseModel):
@@ -215,9 +220,15 @@ class RollbackBody(BaseModel):
 
 
 class BannerView(BaseModel):
-    """A short notice for every signed-in user, until ``until``."""
+    """A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30).
+    The console words it itself from ``eta_seconds``; ``text`` is the
+    deployer's English sentence for other readers."""
 
     text: str
+    #: When the deployer asked for it.
+    since: UtcDatetime
+    #: About how long until the app goes away for the swap.
+    eta_seconds: int
     until: UtcDatetime
 
 
@@ -767,8 +778,14 @@ class DeployService:
 
     # -- reads
 
-    def version(self) -> VersionView:
-        return running_version()
+    def version(self, principal: Principal | None = None) -> VersionView:
+        """The running version for everyone signed in. Admins also get the
+        data folder (REQ-OPS-DEP-19)."""
+        view = running_version()
+        if principal is None or not allowed(principal, Permission.OPERATIONS_RUN):
+            return view
+        folder = Path(self._ctx.settings.lake.path).resolve().parent
+        return view.model_copy(update={"data_folder": str(folder)})
 
     def overview(self, principal: Principal) -> DeploysView:
         require(principal, Permission.DEPLOY_MANAGE)
@@ -979,8 +996,9 @@ class DeployService:
         (REQ-OPS-CD-30): shown until the swap is over."""
         require(principal, Permission.APP_RESTART)
         text = body.text or "Stonks is updating. It will be back in a minute or two."
-        until = self._now() + timedelta(seconds=body.eta_seconds + 300)
-        self._banner = BannerView(text=text, until=until)
+        now = self._now()
+        until = now + timedelta(seconds=body.eta_seconds + 300)
+        self._banner = BannerView(text=text, since=now, eta_seconds=body.eta_seconds, until=until)
         return self._banner
 
     def banner(self) -> BannerView | None:
@@ -988,6 +1006,16 @@ class DeployService:
         if banner is None or banner.until <= self._now():
             return None
         return banner
+
+    def clear_banner(self) -> None:
+        """The update was put off (its drain lifted): the banner goes."""
+        self._banner = None
+
+    def banner_version(self) -> str:
+        """The console event version of the banner: it moves when one is
+        shown or goes, so open consoles read it within seconds."""
+        banner = self.banner()
+        return "" if banner is None else banner.since.isoformat()
 
     def roster(self, principal: Principal) -> Roster:
         """Active admins' linked Telegram chats, minus anyone who turned

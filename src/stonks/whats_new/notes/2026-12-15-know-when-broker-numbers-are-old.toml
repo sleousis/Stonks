@@ -1,0 +1,10 @@
+kind = "better"
+link = "/going-live"
+
+[title]
+en = "Know when your broker's numbers are old"
+el = "Δείτε πότε τα στοιχεία του χρηματιστή είναι παλιά"
+
+[body]
+en = "If Stonks could not read your broker for a while, your portfolio now says so, with the reason and when it tries again. You can also try again yourself with one tap."
+el = "Αν το Stonks δεν μπόρεσε για λίγο να διαβάσει τον χρηματιστή σας, το χαρτοφυλάκιό σας το λέει πλέον, μαζί με την αιτία και το πότε θα δοκιμάσει πάλι. Μπορείτε να δοκιμάσετε και εσείς με ένα πάτημα."

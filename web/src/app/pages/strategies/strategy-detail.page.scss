@@ -500,3 +500,8 @@ blockquote {
 .trial-note {
   margin-bottom: var(--space-3);
 }
+
+// REQ-DATA-LOSS-7: when the data it reads last updated
+.data-updates {
+  margin-top: var(--space-4);
+}

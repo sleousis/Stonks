@@ -91,6 +91,18 @@ def test_tax_closes_the_baseline_at_an_unknown_cost(settings, baseline):
     assert year.cost_unknown == 1 and year.disposals == 0 and year.estimated_tax == 0.0
 
 
+def test_the_agreement_check_leaves_shares_of_unknown_cost_out(settings, baseline):
+    """The journal counts them from the export's price and tax counts nothing,
+    so the nightly check compares neither (REQ-BOOKS-PNL-16)."""
+    with SqliteState(settings.state.path) as state:
+        _activity(state, 9002, 10, 50.0, "2026-02-10")
+        _activity(state, 9003, -10, 52.0, "2026-02-20")
+    books = PnlAgreementService(AppContext(settings)).check_all(date(2026, 3, 31))
+    [found] = [b for b in books if b.portfolio_id == PF]
+    assert found.result.agrees, found.detail()
+    assert found.result.journal == {"EUR": 20.0}  # the known 10 shares only
+
+
 def test_the_baseline_is_held_until_it_is_sold(settings, baseline):
     tax = TaxService(AppContext(settings))
     [lot] = _rows(tax.open_lots_csv(PF, date(2026, 1, 31)))

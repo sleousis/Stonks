@@ -228,3 +228,21 @@
 .section-note {
   padding-top: var(--space-4);
 }
+
+// One job's run history: the job picker above its table.
+.history-pick {
+  max-width: 22rem;
+  margin: var(--space-4) 0;
+
+  @include bp.phone {
+    max-width: none;
+  }
+}
+
+// A restore whose two stores were copied far apart (REQ-OPS-BAK-24).
+.copy-gap {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--warn);
+  background: var(--warn-soft);
+}

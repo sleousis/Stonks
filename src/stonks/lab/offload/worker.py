@@ -36,6 +36,7 @@ from stonks.lab.offload.queue import LabQueue
 from stonks.lab.offload.settings import LabOffloadSettings
 from stonks.lab.offload.snapshot import LakeSnapshots, SnapshotInfo
 from stonks.logging import get_logger
+from stonks.sandbox.boundary import code_strategies_on
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
@@ -265,8 +266,8 @@ def build_worker(
     services = Services.create(context)
     # The switch with its console override; once installed, the hook reads
     # it again on every import, so switching it off closes new loads.
-    if context.settings.api.allow_code_strategies:
-        install_for(local, enabled=lambda: context.settings.api.allow_code_strategies)
+    if code_strategies_on(context.settings):
+        install_for(local, enabled=lambda: code_strategies_on(context.settings))
     cpus = local.lab.parallel.resolved_workers()
     return LabWorker(
         offload,

@@ -578,7 +578,10 @@ class QuotaOverridesView(BaseModel):
 
 
 @public_router.post(
-    "/login", response_model=LoginView, operation_id="login", dependencies=needs(Permission.SIGN_IN)
+    "/login",
+    response_model=LoginView,
+    operation_id="login",
+    dependencies=[*needs(Permission.SIGN_IN), SHOWN_ONCE],
 )
 def login(body: LoginRequest, request: Request, response: Response, auth: AuthDep) -> LoginView:
     """Check email and password and open a pending session. The second
@@ -605,7 +608,7 @@ def login(body: LoginRequest, request: Request, response: Response, auth: AuthDe
     "/mfa/enrol",
     response_model=EnrolStartView,
     operation_id="startMfaEnrolment",
-    dependencies=needs(Permission.SIGN_IN),
+    dependencies=[*needs(Permission.SIGN_IN), SHOWN_ONCE],
 )
 def start_enrolment(session: SessionDep, auth: AuthDep) -> EnrolStartView:
     """A new authenticator secret (show it as a QR code of ``otpauth_uri``).
@@ -618,7 +621,7 @@ def start_enrolment(session: SessionDep, auth: AuthDep) -> EnrolStartView:
     "/mfa/enrol/confirm",
     response_model=MfaView,
     operation_id="confirmMfaEnrolment",
-    dependencies=needs(Permission.SIGN_IN),
+    dependencies=[*needs(Permission.SIGN_IN), SHOWN_ONCE],
 )
 def confirm_enrolment(
     body: MfaCodeRequest, request: Request, response: Response, session: SessionDep, auth: AuthDep
@@ -645,7 +648,7 @@ def confirm_enrolment(
     "/mfa/verify",
     response_model=MfaView,
     operation_id="verifyMfa",
-    dependencies=needs(Permission.SIGN_IN),
+    dependencies=[*needs(Permission.SIGN_IN), SHOWN_ONCE],
 )
 def verify_mfa(
     body: MfaCodeRequest, request: Request, response: Response, session: SessionDep, auth: AuthDep
@@ -688,7 +691,7 @@ def start_passkey_verification(
     "/passkeys/verify",
     response_model=MfaView,
     operation_id="verifyPasskey",
-    dependencies=needs(Permission.SIGN_IN),
+    dependencies=[*needs(Permission.SIGN_IN), SHOWN_ONCE],
 )
 def verify_passkey(
     body: PasskeyAnswerRequest,

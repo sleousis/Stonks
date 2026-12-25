@@ -60,10 +60,11 @@ agent_router = APIRouter(
     operation_id="getAppVersion",
     dependencies=needs(Permission.READ),
 )
-def get_app_version(services: ServicesDep) -> VersionView:
+def get_app_version(services: ServicesDep, principal: PrincipalDep) -> VersionView:
     """The version this server runs: the package version and, when known,
-    the commit and pull request it was built from."""
-    return services.deploys.version()
+    the commit and pull request it was built from. Admins also read the
+    data folder (REQ-OPS-DEP-19)."""
+    return services.deploys.version(principal)
 
 
 @router.get(

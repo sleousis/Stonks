@@ -57,6 +57,58 @@ def test_run_a_screen(client, people, market):
     assert ghost.status_code == 404
 
 
+def test_a_screen_on_company_figures_says_when_they_last_updated(client, people, market, settings):
+    """REQ-DATA-LOSS-7: a screen on a fundamental metric names the date of
+    the last fundamentals update, a price-only screen names none."""
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute(
+            "INSERT INTO ingest_runs (source, kind, started_at, finished_at, status)"
+            " VALUES ('eodhd', 'fundamentals', '2020-01-02 08:00:00', '2020-01-02 08:00:00', 'ok')"
+        )
+    vic = people["vic"]["headers"]
+    figures = {"spec": {"columns": ["pe_ratio"]}, "as_of": AS_OF}
+    res = client.post("/api/screener/run", json=figures, headers=vic)
+    assert res.status_code == 200, res.text
+    assert res.json()["data_updates"] == [
+        {
+            "kind": "fundamentals",
+            "last_update_at": "2020-01-02T08:00:00Z",
+            "max_age_days": 120,
+            "stale": True,
+        }
+    ]
+    prices = {"spec": {"columns": ["return_12m"]}, "as_of": AS_OF}
+    assert client.post("/api/screener/run", json=prices, headers=vic).json()["data_updates"] == []
+
+
+def test_a_universe_on_company_figures_says_when_they_last_updated(
+    client, people, market, settings
+):
+    """REQ-DATA-LOSS-7: the universe page names the fundamentals date of a
+    rule universe on company figures, never of one on prices only."""
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute(
+            "INSERT INTO ingest_runs (source, kind, started_at, finished_at, status)"
+            " VALUES ('eodhd', 'fundamentals', ?, ?, 'ok')",
+            [datetime.now(UTC).replace(tzinfo=None)] * 2,
+        )
+    alice = people["alice"]["headers"]
+    for uid, metric in (("cheap", "pe_ratio"), ("moving", "return_3m")):
+        res = client.post(
+            "/api/screener/universes",
+            json={
+                "universe_id": uid,
+                "spec": {"filters": [{"metric": metric, "max": 50}]},
+                "refresh": False,
+            },
+            headers=alice,
+        )
+        assert res.status_code == 201, res.text
+    [update] = client.get("/api/universes/cheap", headers=alice).json()["data_updates"]
+    assert update["kind"] == "fundamentals" and update["stale"] is False
+    assert client.get("/api/universes/moving", headers=alice).json()["data_updates"] == []
+
+
 def test_saved_screens_stay_with_their_owner(client, people, market):
     alice, bob, vic = (people[n]["headers"] for n in ("alice", "bob", "vic"))
     spec = {"sort_by": "price", "limit": 1}
@@ -376,3 +428,86 @@ def test_the_saved_screens_cap_is_a_plain_409(client, people, market, monkeypatc
     over = client.post("/api/screener/screens", json={"name": "B", "spec": {}}, headers=alice)
     assert over.status_code == 409
     assert "at most 1 saved screens" in over.json()["detail"]
+
+
+# ---- should rows (REQ-UNIV-SCR-13, -14, -19, -25) ----------------------------------------
+
+
+def test_new_bars_drop_the_cached_result(client, people, settings, market):
+    """REQ-UNIV-SCR-13: a write of bars inside cache_seconds is seen."""
+    from tests.fixtures.screener import seed_path
+
+    vic = people["vic"]["headers"]
+    body = {"spec": {"sort_by": "price"}, "as_of": AS_OF}
+    first = client.post("/api/screener/run", json=body, headers=vic).json()
+    assert client.post("/api/screener/run", json=body, headers=vic).json()["cached"] is True
+    with DuckDBLake(settings.lake.path) as lake:
+        seed_path(lake, "BBB.US", 50.0, 70.0)
+    fresh = client.post("/api/screener/run", json=body, headers=vic).json()
+    assert fresh["cached"] is False
+    assert fresh["rows"] != first["rows"]
+
+
+def test_a_result_says_how_fresh_its_data_is_and_why_it_is_empty(client, people, market):
+    """REQ-UNIV-SCR-14 and -25."""
+    body = {
+        "spec": {"filters": [{"metric": "return_12m", "min": 5}], "columns": ["pe_ratio"]},
+        "as_of": AS_OF,
+    }
+    out = client.post("/api/screener/run", json=body, headers=people["vic"]["headers"]).json()
+    assert out["matched"] == 0
+    assert out["filter_drops"] == [{"metric": "return_12m", "removed": out["candidates"]}]
+    assert out["last_bar_date"] == AS_OF
+    assert out["last_statement_date"] == "2024-09-30"
+    assert out["warnings"] == []
+
+
+def test_a_failed_screen_is_plain_with_the_raw_error_for_admins(
+    client, people, market, monkeypatch
+):
+    """REQ-UNIV-SCR-25: a plain sentence for everyone, the raw error for admins."""
+    import duckdb
+
+    def broken(*args, **kwargs):
+        raise duckdb.IOException("raw failure at /secret/path")
+
+    monkeypatch.setattr("stonks.app.screener.run_screen", broken)
+    body = {"spec": {"sort_by": "price"}, "as_of": AS_OF}
+    vic = client.post("/api/screener/run", json=body, headers=people["vic"]["headers"])
+    assert vic.status_code == 500
+    problem = vic.json()
+    assert problem["code"] == "screen_failed"
+    assert "could not be read" in problem["detail"]
+    assert "secret" not in vic.text
+    ada = client.post("/api/screener/run", json=body, headers=people["ada"]["headers"]).json()
+    assert "raw failure" in ada["error_detail"]
+
+
+def test_screen_rows_go_to_a_watchlist_in_one_action(client, people):
+    """REQ-UNIV-SCR-19: add the picked rows, or all of them, at once."""
+    alice, bob = people["alice"]["headers"], people["bob"]["headers"]
+    made = client.post(
+        "/api/watchlists", json={"name": "Picks", "tickers": ["BBB.US"]}, headers=alice
+    ).json()
+    added = client.post(
+        f"/api/watchlists/{made['id']}/tickers",
+        json={"tickers": ["aaa.us", "BBB.US", "CCC.US"]},
+        headers=alice,
+    )
+    assert added.status_code == 200, added.text
+    assert added.json()["added"] == 2
+    assert added.json()["watchlist"]["tickers"] == ["BBB.US", "AAA.US", "CCC.US"]
+    theirs = client.post(
+        f"/api/watchlists/{made['id']}/tickers", json={"tickers": ["X.US"]}, headers=bob
+    )
+    assert theirs.status_code == 404
+    viewer = client.post(
+        f"/api/watchlists/{made['id']}/tickers",
+        json={"tickers": ["X.US"]},
+        headers=people["vic"]["headers"],
+    )
+    assert viewer.status_code == 403
+    empty = client.post(
+        f"/api/watchlists/{made['id']}/tickers", json={"tickers": []}, headers=alice
+    )
+    assert empty.status_code == 422

@@ -805,6 +805,13 @@ class TaxService:
         """Realized gains per lot disposed in ``year`` (see ``stonks.tax.lots``)."""
         return self._make_year(portfolio_id, year, ("gains",), who).texts[0]
 
+    def gains_list(self, portfolio_id: str, year: int) -> list[dict[str, Any]]:
+        """The rows of :meth:`gains_csv`, read from the same data. No file is kept."""
+        _check_year(year)
+        known_at, _ = self._data_time(portfolio_id, year, SYSTEM_CLOCK.now())
+        inputs = self._lot_inputs(portfolio_id, known_at)
+        return self._gains(inputs, year, known_at, [])[0]
+
     def dividends_csv(self, portfolio_id: str, year: int, *, who: Who | None = None) -> str:
         """Dividends with an ex-date in ``year``, from the corporate action
         ledger: gross = per share x shares held, net = the cash credited,
@@ -843,6 +850,16 @@ class TaxService:
                 actor=_maker(who),
             )
         return text
+
+    def open_lots_list(self, portfolio_id: str, as_of: date | None = None) -> list[dict[str, Any]]:
+        """The rows of :meth:`open_lots_csv`, read from the same data. No file is kept."""
+        now = SYSTEM_CLOCK.now()
+        day = as_of or now.date()
+        if not date(1900, 1, 1) <= day <= date(2200, 12, 31):
+            raise ValidationError("as_of must be between 1900 and 2200")
+        known_at, _ = self._data_time(portfolio_id, day.year, now)
+        inputs = self._lot_inputs(portfolio_id, known_at)
+        return self._open_lot_rows(inputs, day, known_at)
 
     def pack(self, portfolio_id: str, year: int, *, who: Who | None = None) -> bytes:
         """The year's tax pack as a ZIP: gains, dividends, open lots at the
@@ -1205,6 +1222,15 @@ class TaxService:
             splits=splits,
             asset_classes=self._asset_classes(sorted({f.ticker for f in fills})),
         )
+
+    def dividends_list(self, portfolio_id: str, year: int) -> list[dict[str, Any]]:
+        """The rows of :meth:`dividends_csv`, read from the same data. No file is kept."""
+        _check_year(year)
+        known_at, _ = self._data_time(portfolio_id, year, SYSTEM_CLOCK.now())
+        base = self.settings(portfolio_id).base_currency
+        events = self._dividend_events(portfolio_id, year, known_at)
+        fx = self._fx({e.currency for e in events if e.currency}, base, known_at)
+        return dividend_rows(events, year, base, fx)
 
     def dividend_year(self, portfolio_id: str, year: int | None = None) -> DividendYearView:
         """The year's dividends in the base currency with the contribution

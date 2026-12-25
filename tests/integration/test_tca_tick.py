@@ -61,6 +61,10 @@ def test_tick_records_the_decision_and_the_arrival(env, lake_trending):
     assert context["trigger"] == "signal"
     assert context["strategy_id"] == sid
     assert context["constructor"] == "single_winner"
+    # REQ-DATA-GOV-5: the order links the data it was decided on
+    assert context["data"]["bar_session"] == "2026-03-20"
+    assert context["data"]["bar_interval"] == "1d"
+    assert set(context["data"]) >= {"source", "ingest_run_id", "price_check_id"}
     expected = MODEL.build().cost(
         Trade(
             ticker="UP.US",

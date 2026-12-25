@@ -177,3 +177,24 @@ def test_requests_are_paced_to_the_per_minute_limit():
     for _ in range(3):
         budget.before_request("/eod/A.US", 1)
     assert sleeps == [pytest.approx(1.0), pytest.approx(1.0)]
+
+
+def test_catch_up_runs_after_downtime_share_one_days_budget():
+    """REQ-OPS-XC-14: three days off never add up to three days of calls.
+    Each catch-up run of the same day starts from what the runs before it
+    stored, so together they stay inside the one daily budget."""
+    stored: dict[date, int] = {}
+    after_downtime = datetime(2026, 10, 15, 6, 0, tzinfo=UTC)  # off since the 12th
+    spent = 0
+    for _run in range(3):
+        budget = _budget(
+            _Clock(after_downtime), daily_budget=100, spent_today=lambda d: stored.get(d, 0)
+        )
+        with pytest.raises(BudgetExhausted):
+            while True:
+                budget.before_request("/fundamentals/A.US", 10)
+                spent += 10
+        for day in budget.flush():
+            stored[day.day] = stored.get(day.day, 0) + day.calls
+    assert spent == 100
+    assert stored == {date(2026, 10, 15): 100}

@@ -73,7 +73,7 @@ def test_ctrl_c_outside_the_command_exits_130(monkeypatch, capsys):
     with pytest.raises(SystemExit) as code:
         cli.main()
     assert code.value.code == ExitCode.INTERRUPTED
-    assert "Traceback" not in capsys.readouterr().out
+    assert "Traceback" not in capsys.readouterr().err
 
 
 def _tiny(fn) -> typer.Typer:

@@ -16,7 +16,9 @@ account values, what-if answers and ticker snapshots.
 - ``place_order`` waits until IBKR acknowledges the order (a status past
   ``PendingSubmit``) or rejects it. No answer in time raises
   ``TimeoutError``, which the broker turns into an unknown outcome.
-- Requests other than submits and cancels go through a token bucket.
+- Requests other than submits and cancels go through a token bucket, one
+  token per message. ``ib_async`` has its own queue behind it. A submit
+  goes to the front of that queue and a cancel skips it (REQ-EXEC-BRK-14).
 - ``ib_async`` drops the completed status of a completed order, which
   says who cancelled it. The client keeps it by ``permId`` as the decoder
   hands it over, so ``IbTrade.cancel_origin`` can tell a cancel by hand
@@ -82,6 +84,11 @@ _ACK_POLL_SECONDS = 0.05
 _MARKET_DATA_TYPE = 3
 #: What an unreported market data type counts as: delayed, never live.
 _UNKNOWN_MARKET_DATA_TYPE = 3
+#: The bucket: a full burst plus a second of refill stays under the 45
+#: messages a second at which ``ib_async`` starts to queue, so submits find
+#: its queue empty.
+_PACE_RATE = 25.0
+_PACE_BURST = 15.0
 #: Generic tick list for the shortable indicator and shares.
 _SHORTABLE_TICKS = "236"
 
@@ -98,7 +105,7 @@ class IbAsyncClient:
     ) -> None:
         self.endpoint = endpoint
         self._thread = loop_thread or LoopThread(name=f"ibkr-{endpoint.host}-{endpoint.client_id}")
-        self._pacing = pacing or TokenBucket(40.0, 40.0)
+        self._pacing = pacing or TokenBucket(_PACE_RATE, _PACE_BURST)
         self._sleep = sleep
         self._lock = threading.Lock()
         self._link_ok = True
@@ -216,12 +223,13 @@ class IbAsyncClient:
         self._need()
         if paced:
             self._pacing.acquire()
+        else:
+            self._pacing.charge()
         return self._thread.call(fn, self.endpoint.request_timeout)
 
-    def _run(self, factory: Callable[[], Any], *, paced: bool = True) -> Any:
+    def _run(self, factory: Callable[[], Any], *, messages: int = 1) -> Any:
         self._need()
-        if paced:
-            self._pacing.acquire()
+        self._pacing.acquire(max(1, messages))
         return self._thread.run(factory, self.endpoint.request_timeout)
 
     # ---- reads -----------------------------------------------------------------------
@@ -256,7 +264,8 @@ class IbAsyncClient:
         self._run(self.ib.reqExecutionsAsync)
         # the cached fills carry the commission reports that came later; a
         # correction replaces the execution it corrects
-        return merge_corrections([from_fill(f) for f in self._call(self.ib.fills, paced=False)])
+        fills = self._thread.call(self.ib.fills, self.endpoint.request_timeout)
+        return merge_corrections([from_fill(f) for f in fills])
 
     def positions(self, account: str) -> Sequence[IbPosition]:
         return [from_position(p) for p in self._call(lambda: self.ib.positions(account))]
@@ -273,7 +282,7 @@ class IbAsyncClient:
 
     def snapshots(self, contracts: Sequence[IbContract]) -> Sequence[IbSnapshot]:
         wanted = [to_contract(c) for c in contracts]
-        tickers = self._run(lambda: self.ib.reqTickersAsync(*wanted))
+        tickers = self._run(lambda: self.ib.reqTickersAsync(*wanted), messages=len(wanted))
         return [from_ticker(t) for t in _items(tickers)]
 
     def shortability(self, contracts: Sequence[IbContract]) -> Sequence[IbShortability]:
@@ -300,7 +309,8 @@ class IbAsyncClient:
                     self.ib.cancelMktData(c)
             return [from_shortable(t) for t in tickers]
 
-        return self._run(collect)
+        # one message to subscribe and one to cancel each
+        return self._run(collect, messages=2 * len(wanted))
 
     # ---- options (roadmap 17.8) -----------------------------------------------------
 
@@ -316,14 +326,17 @@ class IbAsyncClient:
         """Option quotes with IBKR's model Greeks. Live values need the
         OPRA market data add-on, else IBKR sends delayed ones (type 3)."""
         wanted = [to_contract(c) for c in contracts]
-        tickers = self._run(lambda: self.ib.reqTickersAsync(*wanted))
+        tickers = self._run(lambda: self.ib.reqTickersAsync(*wanted), messages=len(wanted))
         return [from_option_ticker(t) for t in _items(tickers)]
 
     # ---- orders ----------------------------------------------------------------------
 
     def place_order(self, contract: IbContract, order: IbOrderRequest) -> IbTrade:
         ib_contract, ib_order = to_contract(contract), to_order(order)
-        trade = self._call(lambda: self.ib.placeOrder(ib_contract, ib_order), paced=False)
+        trade = self._call(
+            lambda: _ahead_of_queue(self.ib, lambda: self.ib.placeOrder(ib_contract, ib_order)),
+            paced=False,
+        )
         order_id = int(trade.order.orderId)
 
         async def acknowledged() -> None:
@@ -349,12 +362,51 @@ class IbAsyncClient:
             own = [t for t in found if int(t.order.clientId or 0) == self.endpoint.client_id]
             if not found:
                 raise IbApiError(135, f"no open order with id {order_id}", req_id=order_id)
-            self.ib.cancelOrder((own or found)[0].order)
+            order = (own or found)[0].order
+            _past_queue(self.ib, lambda: self.ib.cancelOrder(order))
 
         self._call(cancel, paced=False)
 
     def global_cancel(self) -> None:
-        self._call(self.ib.reqGlobalCancel, paced=False)
+        self._call(lambda: _past_queue(self.ib, self.ib.reqGlobalCancel), paced=False)
+
+
+def _queue_of(ib: Any) -> tuple[Any, Any] | None:
+    """``ib_async``'s socket client and its queue of messages held back by
+    its own throttle, or ``None`` when this build has neither."""
+    client = getattr(ib, "client", None)
+    queue = getattr(client, "_msgQ", None)
+    return None if client is None or queue is None else (client, queue)
+
+
+def _ahead_of_queue[T](ib: Any, send: Callable[[], T]) -> T:
+    """``send`` with its message put before the queued reads. It still
+    counts against IBKR's messages a second. Loop thread only."""
+    found = _queue_of(ib)
+    held = len(found[1]) if found else 0
+    result = send()
+    if found and held:
+        # a message that had to queue sits at the end: bring it to the front
+        found[1].rotate(max(0, len(found[1]) - held))
+    return result
+
+
+def _past_queue[T](ib: Any, send: Callable[[], T]) -> T:
+    """``send`` with the throttle off and the queued reads set aside, so a
+    cancel goes out now. The queue's own timer sends the reads later. Loop
+    thread only."""
+    found = _queue_of(ib)
+    if found is None:
+        return send()
+    client, queue = found
+    held, limit = list(queue), client.MaxRequests
+    queue.clear()
+    client.MaxRequests = 0
+    try:
+        return send()
+    finally:
+        client.MaxRequests = limit
+        queue.extend(held)
 
 
 def _log_retry(attempt: int, wait: float, exc: BaseException) -> None:

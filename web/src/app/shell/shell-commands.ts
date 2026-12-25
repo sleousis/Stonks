@@ -96,7 +96,6 @@ const SUB_PAGES: readonly (NavItem & { keywords: readonly string[] })[] = [
     label: msg('Data quality'),
     key: 'q',
     workspace: 'System',
-    adminOnly: true,
     keywords: ['flags', 'statements', 'audit'],
   },
   {

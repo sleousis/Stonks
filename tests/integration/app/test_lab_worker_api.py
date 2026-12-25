@@ -5,6 +5,7 @@ worker below never opens the server's state DB or lake."""
 
 from __future__ import annotations
 
+import base64
 import threading
 from datetime import UTC, date, datetime
 
@@ -387,3 +388,166 @@ def test_a_remote_crash_keeps_its_raw_error_for_admins(api, http, worker_token):
     stored = api.jobs.get(job.id)
     assert stored.error == "The job stopped because of a problem on our side."
     assert stored.error_detail == "TypeError: cannot pickle '_thread.lock' object"
+
+
+# ---- what the server takes from a worker -------------------------------------------
+
+
+MOMENTUM = "stonks.strategies.examples.momentum:Momentum"
+
+
+def _upload(http, worker_token, job_id: str, *, result: dict, research: dict):
+    return http.post(
+        f"/api/lab/worker/jobs/{job_id}/complete",
+        json={
+            "worker_id": "w1",
+            "status": "succeeded",
+            "result": result,
+            "research": research,
+        },
+        headers=_auth(worker_token),
+    )
+
+
+def _claimed(api, http, worker_token, owner_id: str | None = None):
+    job = api.lab.submit_lab_run(_request(), owner_id=owner_id)
+    http.post("/api/lab/worker/claim", json={"worker_id": "w1"}, headers=_auth(worker_token))
+    return job
+
+
+def _strategy_row(sid: str, class_path: str = MOMENTUM) -> dict:
+    return {
+        "id": sid,
+        "class_path": class_path,
+        "params_json": "{}",
+        "artifact_path": sid,
+        "status": "active",
+        "created_at": "2026-01-01T00:00:00+00:00",
+        "updated_at": "2026-01-01T00:00:00+00:00",
+    }
+
+
+def _run_row(run_id: str, class_path: str = MOMENTUM) -> dict:
+    return {
+        "id": run_id,
+        "strategy_class": class_path,
+        "tuner": "random",
+        "objective": "sharpe",
+        "budget": 1,
+        "dataset_json": "{}",
+        "manifest_json": "{}",
+        "started_at": "2026-01-01T00:00:00+00:00",
+        "verdict": "pass",
+        "started_by": "user:somebody_else",
+    }
+
+
+def _file(path: str) -> dict:
+    return {"path": path, "content_b64": base64.b64encode(b"{}").decode()}
+
+
+@pytest.mark.parametrize("where", ["strategy", "run", "result"])
+def test_an_unknown_class_fails_the_job_and_nothing_is_kept(
+    api, http, worker_token, settings, where
+):
+    job = _claimed(api, http, worker_token)
+    odd = "json:JSONDecoder"
+    refused = _upload(
+        http,
+        worker_token,
+        job.id,
+        result={"class_path": odd if where == "result" else MOMENTUM, "verdict": "pass"},
+        research={
+            "lab_runs": [_run_row("r1", odd if where == "run" else MOMENTUM)],
+            "strategies": [_strategy_row("s1", odd if where == "strategy" else MOMENTUM)],
+        },
+    )
+    assert refused.status_code == 422
+    done = api.jobs.get(job.id)  # not left running until its lease ends (P49)
+    assert done.status == "failed" and done.result is None
+    assert "Check that both run the same Stonks version" in done.error
+    assert odd not in done.error and odd in done.error_detail
+    with SqliteState(settings.state.path) as state:
+        assert not state.sql("SELECT 1 FROM lab_runs")
+        assert not state.sql("SELECT 1 FROM strategies WHERE id = 's1'")
+    stats = LabQueue(settings.state.path).stats(lease_seconds=60)
+    assert stats.running == 0
+
+
+def test_the_owner_of_an_upload_is_the_person_who_queued_the_job(api, http, worker_token, settings):
+    from stonks.app.strategy_access import author_ids
+
+    owner = add_user(settings.state.path, "owner-of-job@example.com", Role.TRADER)
+    job = _claimed(api, http, worker_token, owner_id=owner)
+    done = _upload(
+        http,
+        worker_token,
+        job.id,
+        result={"class_path": MOMENTUM, "verdict": "pass", "registered_strategy_id": "s1"},
+        research={"lab_runs": [_run_row("r1")], "strategies": [_strategy_row("s1")]},
+    )
+    assert done.status_code == 200, done.text
+    with SqliteState(settings.state.path) as state:
+        run = state.sql("SELECT job_id, started_by FROM lab_runs WHERE id = 'r1'")[0]
+        assert (run["job_id"], run["started_by"]) == (job.id, f"user:{owner}")
+        assert author_ids(state, ["s1"]) == {"s1": owner}
+        assert state.sql("SELECT status FROM strategies WHERE id = 's1'")[0][0] == "shadow"
+
+
+def test_a_model_trained_elsewhere_stays_there_and_the_job_says_so(
+    api, http, worker_token, settings
+):
+    job = _claimed(api, http, worker_token)
+    done = _upload(
+        http,
+        worker_token,
+        job.id,
+        result={
+            "class_path": MOMENTUM,
+            "verdict": "pass",
+            "run_id": "r1",
+            "registered_strategy_id": "s1",
+            "fitted_sha256": "ab" * 32,
+        },
+        research={
+            "lab_runs": [_run_row("r1")],
+            "strategies": [_strategy_row("s1")],
+            "files": [
+                _file("s1/params.json"),
+                _file("s1/model/model.joblib"),
+                _file("_fitted/r1/model/model.joblib"),
+            ],
+        },
+    )
+    assert done.status_code == 200, done.text
+    stored = api.jobs.get(job.id)
+    assert stored.status == "succeeded" and "trained on another computer" in stored.message
+    assert stored.result["registered_strategy_id"] is None
+    assert stored.result["fitted_sha256"] is None
+    artifacts = settings.registry.artifacts_dir
+    assert not (artifacts / "s1").exists() and not (artifacts / "_fitted" / "r1").exists()
+    with SqliteState(settings.state.path) as state:
+        assert state.sql("SELECT 1 FROM lab_runs WHERE id = 'r1'")
+        assert not state.sql("SELECT 1 FROM strategies WHERE id = 's1'")
+
+
+def test_a_result_cannot_name_a_run_of_another_job(api, http, worker_token):
+    first = _claimed(api, http, worker_token)
+    _upload(http, worker_token, first.id, result={}, research={"lab_runs": [_run_row("r1")]})
+    second = _claimed(api, http, worker_token)
+    done = _upload(
+        http,
+        worker_token,
+        second.id,
+        result={
+            "class_path": MOMENTUM,
+            "verdict": "pass",
+            "run_id": "r1",
+            "registered_strategy_id": "bah_active",
+            "fitted_sha256": "ab" * 32,
+        },
+        research={"lab_runs": [_run_row("r1")]},
+    )
+    assert done.status_code == 200, done.text
+    result = api.jobs.get(second.id).result
+    assert result["registered_strategy_id"] is None and result["fitted_sha256"] is None

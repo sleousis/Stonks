@@ -24,7 +24,7 @@ flowchart TD
 
 A session counts as full once the daily prices job has run after its close, or 24 hours after the close when no job ran.
 
-Where to see it: `stonks health` (`vendor_prices` and `price_fallback`), the halts list (an operational halt on the portfolio, opened by `service:vendor_loss`), and the Data page. The halt closes itself on the first health run or tick after EODHD bars arrive. An admin can clear it, and it opens again at the next check while the bars are still missing.
+Where to see it: `stonks health` (`vendor_prices` and `price_fallback`), the halts list (an operational halt on the portfolio, opened by `service:vendor_loss`), and the Data page. The halt closes itself on the first health run or tick after EODHD bars arrive. `freshness` fails at once too, and stops new buys for paper as well only when the last bar is older than `max_bar_age_days` (4 calendar days). An admin can clear it, and it opens again at the next check while the bars are still missing.
 
 ## What to do
 

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/health"
+
+[title]
+en = "See why your numbers and the broker's differ"
+el = "Δείτε γιατί διαφέρουν οι αριθμοί σας από του χρηματιστή"
+
+[body]
+en = "When your broker holds something else than Stonks expects, Health now shows both numbers, what the difference is worth and the most likely reason."
+el = "Όταν ο χρηματιστής σας έχει κάτι διαφορετικό από αυτό που περιμένει το Stonks, η σελίδα Υγεία δείχνει πλέον και τους δύο αριθμούς, πόσο αξίζει η διαφορά και την πιθανότερη αιτία."

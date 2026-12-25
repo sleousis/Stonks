@@ -10,12 +10,11 @@ from datetime import date
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import call
+from stonks.cli_common import JSON_FLAG, call, console, print_json
 from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Deposits and withdrawals of a portfolio", no_args_is_help=True)
@@ -72,7 +71,7 @@ def record(
         raise typer.BadParameter(str(exc)) from None
     view = call(lambda: service.record(scope, pid, body))
     paid = _paid(view)
-    Console().print(
+    console.print(
         f"recorded {view.kind} of {view.amount:,.2f} {view.currency}"
         + (f" ({paid})" if paid else "")
         + f" on {view.flow_date} ({pid})"
@@ -100,19 +99,24 @@ def reverse(
     context, service = _service()
     scope, pid = _target(context, user, portfolio)
     view = call(lambda: service.reverse(scope, pid, flow_id, CashFlowReverse(note=note)))
-    Console().print(
+    console.print(
         f"entry {flow_id} corrected by a {view.kind} of {view.amount:,.2f} on {view.flow_date} ({pid})"
     )
 
 
 @app.command("list")
-def list_flows(portfolio: str | None = _PORTFOLIO, user: str | None = _USER) -> None:
+def list_flows(
+    portfolio: str | None = _PORTFOLIO, user: str | None = _USER, as_json: bool = JSON_FLAG
+) -> None:
     """Every deposit and withdrawal of a portfolio, oldest first."""
     context, service = _service()
     scope, pid = _target(context, user, portfolio)
     flows = call(lambda: service.list(scope, pid))
+    if as_json:
+        print_json(flows)
+        return
     if not flows:
-        Console().print("no deposits or withdrawals")
+        console.print("no deposits or withdrawals")
         return
     table = Table(title=f"cash flows ({pid})")
     columns = ("id", "date", "kind", "amount", "currency", "paid", "source", "corrects")
@@ -131,4 +135,4 @@ def list_flows(portfolio: str | None = _PORTFOLIO, user: str | None = _USER) -> 
             str(f.reversed_by or ""),
             f.note or "",
         )
-    Console().print(table)
+    console.print(table)

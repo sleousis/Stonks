@@ -1,0 +1,10 @@
+kind = "new"
+link = "/strategies"
+
+[title]
+en = "See when company data last updated"
+el = "Δείτε πότε ενημερώθηκαν τα στοιχεία εταιρειών"
+
+[body]
+en = "Strategies, screens and universes that use company figures, index members or earnings dates now show when that data last updated. If it stops updating for too long, you see a warning, and a strategy that relies on it opens no new positions until it updates. Its sales still go ahead."
+el = "Οι στρατηγικές, τα φίλτρα και τα σύμπαντα που χρησιμοποιούν στοιχεία εταιρειών, μέλη δεικτών ή ημερομηνίες αποτελεσμάτων δείχνουν πλέον πότε ενημερώθηκαν αυτά τα δεδομένα. Αν σταματήσουν να ενημερώνονται για πολύ καιρό, βλέπετε προειδοποίηση, και μια στρατηγική που βασίζεται σε αυτά δεν ανοίγει νέες θέσεις μέχρι να ενημερωθούν. Οι πωλήσεις της συνεχίζονται κανονικά."
