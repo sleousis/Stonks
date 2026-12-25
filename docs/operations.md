@@ -532,6 +532,7 @@ A useful alert: `stonks_lab_queue_oldest_queued_seconds > 1800 and stonks_lab_wo
 - Snapshots live in `<lake dir>/lab_snapshots`. The newest two are kept, plus any a worker still reads.
 - A remote worker (`--api`) shows up in `status` and the metrics like a local one, with its host as `remote:<name>`. It keeps its own copy of the snapshot in `<data dir>/lab_worker` (`--work-dir`) and fetches a new one only when a claim names it.
 - A remote worker takes lab runs and sweeps. Studio lab runs and lab runs of a registered strategy wait for a worker on the server. If one waits too long, `python -m stonks.lab.offload status` shows it queued; start the `lab-worker` service or run the job with `STONKS_LAB_EXECUTOR=in_process`.
+- A lab run that trains a model file goes to a worker on the server while one is up. A remote worker's upload is checked first, and one the server cannot use fails its job with "The lab worker sent a result this server cannot use". Update the worker to the server's version ([deploy](deploy.md#a-worker-on-another-machine)).
 - Revoke a worker's token in Profile. Its running job then fails after `lease_seconds`, like a lost worker.
 
 ## Memory

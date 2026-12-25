@@ -102,6 +102,15 @@ def _fast_migrations(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyP
 
 
 @pytest.fixture(autouse=True)
+def _code_strategies_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Python strategies can be turned on only on Linux
+    (``stonks.sandbox.boundary``). Their tests run on every machine."""
+    from stonks.sandbox import boundary
+
+    monkeypatch.setattr(boundary, "PLATFORM", "linux")
+
+
+@pytest.fixture(autouse=True)
 def _forget_log_secrets() -> Iterator[None]:
     """A test that configures logging with its settings' secrets (some are
     short words such as ``test``) must not scrub them from the next test's

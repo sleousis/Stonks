@@ -323,7 +323,7 @@ class RemoteLabWorker:
         seed = ResearchRows.model_validate(claim.get("seed") or {})
         with SqliteState(local.state.path) as state:
             state.migrate()
-            apply_rows(state, local.registry.artifacts_dir, seed, keep_status=True)
+            apply_rows(state, local.registry.artifacts_dir, seed, upload=None)
         store = JobStore(local.state.path)
         store.adopt(
             job_id,
