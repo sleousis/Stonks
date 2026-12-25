@@ -589,7 +589,7 @@ sequenceDiagram
 **Start of day** (`live_sod_check`, open minus 60 minutes):
 
 1. Gateway up, logged in, managed account matches the portfolio, mode matches the stage.
-2. Day orders and opening-auction orders of an ended session are terminal. Anything still working from one is cancelled, and the owner is alerted. The exchange's calendar says which session an order was for (`session_over` in `production/trading_moments.py`): an order placed after the last close is for the coming open and stays, unless a halt blocks new buys and the order opens a position. An order sent again counts from its last send (`orders.sent_at`, migration 143).
+2. Day orders and opening-auction orders of an ended session are terminal. Anything still working from one is cancelled, and the owner is alerted. The exchange's calendar says which session an order was for (`session_over` in `production/trading_moments.py`): an order placed after the last close is for the coming open and stays, unless a halt blocks new buys and the order opens a position. An order sent again counts from its last send (`orders.sent_at`, migration 145).
 3. Positions and cash reconcile against the last end-of-day check plus overnight activities (dividends, corporate actions).
 4. Buying power, settled cash and day trades remaining are read and stored for the submit.
 5. Contract cache entries for today's tickets are fresh.
