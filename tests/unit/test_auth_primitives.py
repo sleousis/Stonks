@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pyotp
 import pytest
+from argon2.exceptions import VerifyMismatchError
 
 from stonks.accounts import Role, Scope
 from stonks.auth.credentials import hash_secret, mint_api_token, parse_api_token
@@ -59,7 +60,7 @@ def test_the_server_hashes_with_the_auth_settings_costs():
         shipped.password_time_cost,
         shipped.password_memory_kib,
         shipped.password_parallelism,
-    ) == (24, 65536, 4)
+    ) == (8, 65536, 1)
     cheap = AuthSettings(password_time_cost=2, password_memory_kib=8192, password_parallelism=1)
     hasher = PasswordHasher.from_settings(cheap)
     stored = hasher.hash("correct horse battery")
@@ -115,6 +116,42 @@ def test_a_wrong_password_costs_the_same_before_and_after_the_cost_was_raised(mo
     assert _passes(monkeypatch, lambda: now.check(None, raw)) == 10
     assert _passes(monkeypatch, lambda: now.check(old, raw)) == 10
     assert now.check(old, "correct horse battery") == "ok"
+
+
+def test_a_wrong_password_takes_the_same_time_when_the_lanes_or_memory_changed(monkeypatch):
+    """Passes over other memory or lanes do not compare, so the time the old
+    hash took is what counts. The clock here moves only while argon2 works."""
+    from argon2 import PasswordHasher as Argon2
+    from argon2 import extract_parameters
+
+    clock = [0.0]
+
+    def work(time_cost: int, memory: int, lanes: int) -> None:
+        clock[0] += time_cost * memory / (1.0 if lanes == 1 else 2.4)
+
+    old = PasswordHasher(time_cost=3, memory_cost=8192, parallelism=4).hash("correct horse battery")
+    now = PasswordHasher(time_cost=8, memory_cost=8192, parallelism=1)
+
+    def hashed(self, password, **kw):
+        work(self.time_cost, self.memory_cost, self.parallelism)
+        return "hash"
+
+    def verified(self, stored, password):
+        made = extract_parameters(stored)
+        work(made.time_cost, made.memory_cost, made.parallelism)
+        raise VerifyMismatchError
+
+    def seconds(stored: str | None) -> float:
+        clock[0] = 0.0
+        assert now.check(stored, "wrong horse battery") is None
+        return clock[0]
+
+    monkeypatch.setattr("stonks.auth.passwords.perf_counter", lambda: clock[0])
+    monkeypatch.setattr(Argon2, "hash", hashed)
+    monkeypatch.setattr(Argon2, "verify", verified)
+    missing = seconds(None)
+    assert missing == 8 * 8192
+    assert seconds(old) == pytest.approx(missing, rel=0.001)
 
 
 # ---- TOTP ------------------------------------------------------------------

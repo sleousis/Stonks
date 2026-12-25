@@ -179,7 +179,7 @@ Measured on the same PC, best of several runs.
 | Ticket approval | 50 tickets a batch, 1,000 already decided | p95 6 ms | p95 under 2 s, broker time excluded (REQ-EXEC-TKT-17) |
 | Registry reads | 10,000 strategies, 100 versions each, 1,010,000 artifact folders | slowest read 0.15 s (a version loaded from its folder against its hash), full list 0.07 s | under 1 s (REQ-STRAT-LIM-10) |
 | Books reads, 50,000 fills | journal, tax and behaviour reads of one book | slowest 3.2 s (journal trades, cold), 2.6 s from the ledger cache, tax year 1.5 s, behaviour 0.8 s | under 5 s (REQ-BOOKS-PERF-3) |
-| Password hash | argon2id at `[auth] password_*` (t=24, 64 MiB, 4 lanes) | 0.31 s | 0.2 to 0.5 s (REQ-ACCT-OPS-3) |
+| Password hash | argon2id at `[auth] password_*` (t=8, 64 MiB, 1 lane) | 0.24 s (2026-12-25) | 0.2 to 0.5 s (REQ-ACCT-OPS-3) |
 | Manual preview, paper | 101 tickers in the lake, 20 previews | p95 0.06 s | p95 under 2 s (REQ-EXEC-MAN-19) |
 | Manual preview at a broker | 100 positions, a fake broker that takes 0.2 s for each answer | p95 0.88 s | p95 under 5 s (REQ-EXEC-MAN-19) |
 | Option IV and Greeks | one expiry, 200 American contracts, vol solved from each mark, 20 runs | p95 0.15 s | p95 under 2 s (REQ-ADV-OPTPRICE-10) |
@@ -194,7 +194,7 @@ Measured on the same PC, best of several runs.
 - **Risk step.** The portfolio volatility rule took 1.5 s of a 1.55 s step before this change: pandas worked out the covariance of every pair at every bar. It now computes only the last one, with the same numbers. The slowest rule is now style exposure, about 0.1 s.
 - **Bar reads.** A read never waits for a writer: readers take no lock, and a writer moves whole files into place. During an ingest in the same process the p95 grows because both share the processor, and it stays under the same 0.5 s limit. `tests/integration/app/test_reads_during_writes.py` fails when either p95 passes it.
 - **Slow rules.** The risk step times every rule. A rule over 0.1 s for one book logs `risk.rule_slow` with its name and seconds, and a step over 1 s logs `risk.step_slow` with its slowest rule.
-- **Registry, books and password.** Measured on the owner PC on 2026-12-21, one run each, while other work ran. Seeding the 10,000 by 100 registry with its folders took 14 minutes. The journal read of 50,000 fills took 5.3 s before each leg's bar check moved to one pass over arrays (`Excursions.day_span`).
+- **Registry and books.** Measured on the owner PC on 2026-12-21, one run each, while other work ran. Seeding the 10,000 by 100 registry with its folders took 14 minutes. The journal read of 50,000 fills took 5.3 s before each leg's bar check moved to one pass over arrays (`Excursions.day_span`).
 
 ### Start-up
 

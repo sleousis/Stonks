@@ -882,10 +882,12 @@ class AuthConfig(BaseModel):
     #: argon2id cost of a password hash (REQ-ACCT-OPS-3): one hash takes
     #: 0.2 to 0.5 s on the reference PC, costly to guess and never a stall.
     #: Stored hashes with other costs are rehashed at the next sign-in.
-    password_time_cost: int = Field(default=24, ge=1, le=64)
+    password_time_cost: int = Field(default=8, ge=1, le=64)
     #: Memory per hash in KiB (64 MiB). Every sign-in in flight holds it.
     password_memory_kib: int = Field(default=65536, ge=8192, le=1048576)
-    password_parallelism: int = Field(default=4, ge=1, le=16)
+    #: One lane: a hash then holds one core. With 4 lanes the same wait took
+    #: 3.5 times the processor time, and sign-ins at the same moment queued.
+    password_parallelism: int = Field(default=1, ge=1, le=16)
 
 
 class AccountsConfig(BaseModel):

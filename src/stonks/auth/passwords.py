@@ -10,7 +10,9 @@ password uses :class:`PasswordPolicy`.
 
 from __future__ import annotations
 
+import math
 import unicodedata
+from time import perf_counter
 from typing import TYPE_CHECKING, Literal
 
 from argon2 import PasswordHasher as _Argon2
@@ -140,30 +142,44 @@ class PasswordHasher:
             # a missing account costs the same time as a wrong password
             self.burn(password)
             return False
+        started = perf_counter()
         try:
             return self._impl.verify(stored, password)
         except (VerifyMismatchError, VerificationError, InvalidHashError):
-            self._spend_rest(stored, password)
+            self._spend_rest(stored, password, perf_counter() - started)
             return False
 
-    def _spend_rest(self, stored: str, password: str) -> None:
+    def _spend_rest(self, stored: str, password: str, spent: float) -> None:
         """A hash checks at the cost it was made with. After the cost was
-        raised, a wrong password on a not yet rehashed account would answer
+        changed, a wrong password on a not yet rehashed account would answer
         faster than a missing account and so tell that the account exists.
-        This spends the difference."""
+        This spends the difference. ``spent`` is the seconds the check took."""
         now = self._impl
-        rest = now.time_cost
+        text = normalize_password(password or "x")
         try:
             made = extract_parameters(stored)
         except InvalidHashError:
-            pass
-        else:
-            if (made.memory_cost, made.parallelism) == (now.memory_cost, now.parallelism):
-                rest -= made.time_cost
-        if rest > 0:
-            _Argon2(time_cost=rest, memory_cost=now.memory_cost, parallelism=now.parallelism).hash(
-                normalize_password(password or "x")
-            )
+            self._spend(text, now.time_cost)
+            return
+        if (made.memory_cost, made.parallelism) == (now.memory_cost, now.parallelism):
+            self._spend(text, now.time_cost - made.time_cost)
+            return
+        # Passes over other memory or lanes do not compare, so the time counts.
+        # Half of the passes show how long one takes on the machine right now.
+        half = max(now.time_cost // 2, 1)
+        started = perf_counter()
+        self._spend(text, half)
+        one = (perf_counter() - started) / half
+        self._spend(text, now.time_cost - half - (spent / one if one > 0 else 0.0))
+
+    def _spend(self, text: str, passes: float) -> None:
+        """The work of ``passes`` at today's cost. A part of a pass is a
+        little less memory in each."""
+        if passes <= 0:
+            return
+        now, whole = self._impl, math.ceil(passes)
+        memory = max(round(now.memory_cost * passes / whole), 8 * now.parallelism)
+        _Argon2(time_cost=whole, memory_cost=memory, parallelism=now.parallelism).hash(text)
 
     def needs_rehash(self, stored: str) -> bool:
         try:

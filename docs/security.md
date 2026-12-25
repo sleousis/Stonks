@@ -281,7 +281,7 @@ The API docs at `/docs` and `/redoc` get a looser policy, since they load Swagge
 
 Without `STONKS_SECRET_KEYS` nobody can set up the second factor, so nobody can sign in with a password.
 
-The password hash cost is set in `[auth]`: `password_time_cost = 24`, `password_memory_kib = 65536` (64 MiB) and `password_parallelism = 4`. One hash takes 0.2 to 0.5 s on the reference PC, slow enough to make guessing costly and fast enough that sign-in never stalls (REQ-ACCT-OPS-3). The argon2 library's own defaults took about 0.06 s. A stored hash with other costs is rehashed at the person's next sign-in. Until then a wrong password on it still takes the full time, so the answer time never tells which accounts exist. `uv run python -m tools.benchmark password` times one hash on this machine and warns outside that range.
+The password hash cost is set in `[auth]`: `password_time_cost = 8`, `password_memory_kib = 65536` (64 MiB) and `password_parallelism = 1`. One hash takes 0.2 to 0.5 s on the reference PC, slow enough to make guessing costly and fast enough that sign-in never stalls (REQ-ACCT-OPS-3). The argon2 library's own defaults took about 0.06 s. One lane keeps a hash on one core, so many people can sign in at the same moment: with 4 lanes and 24 passes the same wait took 3.5 times the processor time. A stored hash with other costs is rehashed at the person's next sign-in. Until then a wrong password on it still takes the full time, so the answer time never tells which accounts exist. `uv run python -m tools.benchmark password` times one hash on this machine and warns outside that range.
 
 ## Rotating the master key
 

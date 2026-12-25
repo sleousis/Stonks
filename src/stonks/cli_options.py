@@ -87,7 +87,7 @@ def ingest(
                 if budget is not None:
                     store_spent(budget, state)
     if result.refused:
-        console.print(
+        err_console.print(
             f"[yellow]options ingest #{result.run_id} did not start: "
             f"{next(iter(result.failed.values()), '')}[/yellow]"
         )

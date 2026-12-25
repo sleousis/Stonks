@@ -1053,9 +1053,9 @@ legacy_token_last_version = "1.0.0"
 # argon2id cost of a password hash (REQ-ACCT-OPS-3): one hash takes 0.2 to
 # 0.5 s on the reference PC. Stored hashes are rehashed at the next sign-in.
 # `uv run python -m tools.benchmark password` times it on this machine.
-password_time_cost = 24
+password_time_cost = 8
 password_memory_kib = 65536       # 64 MiB per sign-in in flight
-password_parallelism = 4
+password_parallelism = 1          # one core per sign-in, so many at once do not queue
 
 [accounts]
 # Admin totals convert every book to this currency and show paper and
