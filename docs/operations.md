@@ -1441,7 +1441,7 @@ List the gateways under `[brokers.ibkr.gateways.<name>]` (`host`, `port`, `mode`
 A live book can decide after the close and send before the next open (roadmap 19.8). It then writes one order ticket per order instead of sending it.
 
 - Books with an `approve` subscription (Approve each trade) always use tickets. Their owner gets a high-urgency push and approves each ticket on the Approvals page with a fresh code. Rejecting needs a reason.
-- `[production.live] submit_in_window = true` makes auto books use tickets too, already approved by `service:system`. Off by default. Turn it on for the IBKR stages.
+- `[production.live] submit_in_window = true` makes auto books use tickets too, already approved by `service:system`. Off by default: the orders go out right after the trading run and wait at the broker for the next open. Turn it on for the IBKR stages.
 - A runaway run, or an open `runaway` halt, holds every order as a ticket for a person, even in auto.
 - A short sale of a hard to borrow name waits for a person too, even in auto. Hard means the borrow source says so (IBKR's shortable level is low) or the yearly fee is at or above `[production.live] hard_to_borrow_fee_rate` (0.03). With `submit_in_window` off, the rest of the book is still sent at once.
 - `live_submit` sends the approved tickets from the open minus `[production.live.submit] window_minutes` (20) until the open minus `deadline_minutes` (2). Unsent tickets then expire and the next tick decides afresh. The job is never caught up late.
@@ -1465,10 +1465,11 @@ The broker is the source of truth. `live_sod_check` and `live_eod_check` reconci
 
 - Only Stonks' own positions and orders count. Your own trades in the same account are listed as external and never drift.
 - `clean` or `warn`: nothing stops. A warning (an order still working after the close, a missing commission) pushes an alert.
-- `drift`: one share off, an order the broker lost, or a reference Stonks never wrote. It opens a `broker_drift` halt (new buys stop, closes still work), pauses the portfolio's auto subscriptions and pushes a high-urgency alert.
-- `outage`: the broker did not answer. The day is skipped. Outages on 2 sessions in a row (`[production.live] outage_pause_after_sessions`) pause auto.
+- `drift`: one share off, an order the broker lost, or a reference Stonks never wrote. It opens a `broker_drift` halt (new buys stop, closes still work), pauses the portfolio's auto subscriptions and pushes a high-urgency alert. Orders that already wait at the broker and open a position are cancelled, so none fills under the halt. Exits and protective stops stay.
+- `outage`: the broker did not answer. The day is skipped, but orders that already wait at the broker may still fill. Outages on 2 sessions in a row (`[production.live] outage_pause_after_sessions`) pause auto.
 - `fault`: a wrong account or a refused login. Auto pauses at once.
-- The start-of-day check cancels day and auction orders left from an earlier session (`cancel_stale_orders`).
+- The start-of-day check cancels day and auction orders whose session is over (`cancel_stale_orders`) and alerts the owner of each one. The exchange's own calendar decides, so weekends, holidays, half days and other time zones count. An order sent after the last close waits at the broker for the coming open and stays, unless it opens a position while any halt blocks new buys. An order sent again counts from its last send (`orders.sent_at`). An order the check could not cancel alerts too, and so does an old order in a market whose trading hours Stonks does not know: that one is left at the broker. A cancel counts as done only when the broker shows it. Until then the alert says that the order may still fill, so nobody sends it twice.
+- The end-of-day check warns of every order still working after the session it was for, also one sent the evening before.
 - The end-of-day check compares the change in cash and settled cash with what Stonks can explain, and the Flex statement (when set) with Stonks' fills. A cash difference warns (`[production.live.reconcile] cash_is_drift` makes it drift). A missing or extra execution is drift, a commission difference warns. See `docs/runbooks/reconcile-drift.md`.
 
 Runbook for drift: read the report (`stonks reconcile list`, `stonks reconcile show <id>`, or Health in the console), find the cause (a missed fill, a manual sale of Stonks' shares, a split), fix it at the broker or let the next check book it, run `stonks reconcile run --portfolio <id>` until it is clean, then `stonks halts clear <id> --reason "..."` and resume auto with a fresh code.

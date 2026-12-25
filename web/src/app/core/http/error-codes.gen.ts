@@ -48,6 +48,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  bad_encoding: {
+    status: 422,
+    meaning: 'The file is not UTF-8 text.',
+    action: 'Save it again as UTF-8 and attach it.',
+    refusal: false,
+    generic: false,
+  },
   bad_request: {
     status: 400,
     meaning: 'The request is malformed.',
