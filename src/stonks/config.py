@@ -963,6 +963,10 @@ class LabSettings(BaseModel):
     #: warns that the window has become in-sample (REQ-LAB-DATA-13, P7).
     #: 0 turns the warning off.
     window_reuse_limit: int = Field(default=10, ge=0)
+    #: Free (tuned) parameters a run may have before it warns that the
+    #: search can overfit (REQ-LAB-TUNE-9, P4). Pinned ones do not count.
+    #: 0 turns the warning off.
+    free_params_limit: int = Field(default=5, ge=0)
     #: ``[lab.offload]``: run heavy lab jobs in a separate worker process
     #: (roadmap 14.9). Env: ``STONKS_LAB_EXECUTOR``.
     offload: LabOffloadSettings = LabOffloadSettings()
@@ -974,6 +978,10 @@ class LabSettings(BaseModel):
     fairness: LabFairnessSettings = LabFairnessSettings()
     #: ``[lab.lockbox]``: the final holdout window (owner LAB2).
     lockbox: LockboxSettings = LockboxSettings()
+    #: A lab run, sweep, Studio lab run or verify that ran at least this many
+    #: minutes tells the person who started it when it ends (web push or
+    #: Telegram, by their settings; REQ-LAB-PROG-11). 0 turns it off.
+    finish_notice_minutes: float = Field(default=2.0, ge=0, le=1440)
 
 
 class AuditConfig(BaseModel):

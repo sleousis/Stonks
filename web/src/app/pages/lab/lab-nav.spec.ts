@@ -33,6 +33,6 @@ describe('LabNav', () => {
     fixture.detectChanges();
     expect(more.getAttribute('aria-expanded')).toBe('true');
     const tools = [...el.querySelectorAll('#lab-more-tools a')].map((a) => a.textContent?.trim());
-    expect(tools).toEqual(['Sweep', 'Signal check', 'Research sessions']);
+    expect(tools).toEqual(['Sweep', 'Signal check', 'Check again', 'Research sessions']);
   });
 });

@@ -8,7 +8,6 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.accounts.models import Portfolio as AccountPortfolio
 from stonks.config import Settings
 from stonks.config_overrides.fingerprint import settings_fingerprint
@@ -18,6 +17,7 @@ from stonks.engine.book_checks import engine_sleeves
 from stonks.execution.brokers import SimulatedCosts, broker_mode, make_broker
 from stonks.lab.parallel import default_max_workers
 from stonks.notify import Notifier, notifier_from_settings
+from stonks.production.portfolio_broker import linked_trader, open_portfolio_broker
 from stonks.production.tick import (
     BrokerFactory,
     TickPlan,
@@ -50,18 +50,12 @@ class TickRuntime:
 
 
 def connection_traders(state: SqliteState) -> TraderFactory:
-    """Auto books trade through their portfolio's connection
-    (``ConnectionService.open_trader`` as ``service:scheduler``). The
-    connections config and the master key load on first use, inside the
-    tick, so a broken connection fails (and pauses) only its own book."""
+    """Auto books trade through their portfolio's connection, opened inside
+    the tick (:func:`~stonks.production.portfolio_broker.linked_trader`), so
+    a broken connection fails (and pauses) only its own book."""
 
     def open_trader(account: AccountPortfolio) -> Broker:
-        from stonks.accounts.scope import Scope
-        from stonks.connections.service import ConnectionService
-        from stonks.connections.settings import ConnectionsConfig
-
-        service = ConnectionService(state, ConnectionsConfig.load())
-        return service.open_trader(Scope.service("scheduler"), account.id)
+        return linked_trader(state, account)
 
     return open_trader
 
@@ -70,21 +64,16 @@ def submit_broker_opener(
     settings: Settings, state: SqliteState, traders: TraderFactory | None = None
 ) -> Callable[[str], Broker]:
     """The broker each portfolio's tickets go to (the ``live_submit`` job,
-    roadmap 19.8): the default portfolio's ``[brokers].kind`` broker when it
-    is external, else the portfolio's trading connection. A portfolio that
-    trades simulated money has no tickets to send and is refused."""
-    open_trader = traders or connection_traders(state)
+    roadmap 19.8), by the one rule of
+    :func:`~stonks.production.portfolio_broker.open_portfolio_broker`. A
+    portfolio that trades at no broker has no tickets to send and is
+    refused."""
 
     def open_broker(portfolio_id: str) -> Broker:
-        if portfolio_id == DEFAULT_PORTFOLIO_ID and settings.brokers.kind != "simulated":
-            return make_broker(settings, Portfolio(cash=0.0))
-        rows = state.sql("SELECT * FROM portfolios WHERE id = ?", [portfolio_id])
-        if not rows:
-            raise ValueError(f"portfolio {portfolio_id!r} not found")
-        account = AccountPortfolio.from_row(rows[0])
-        if account.kind != "broker":
+        broker = open_portfolio_broker(settings, state, portfolio_id, trader=traders)
+        if broker is None:
             raise ValueError(f"portfolio {portfolio_id!r} does not trade at a broker")
-        return open_trader(account)
+        return broker
 
     return open_broker
 
@@ -125,6 +114,7 @@ def build_tick_settings(
         risk_monitor=p.risk_monitor,
         decay=p.decay,
         feature_drift=p.feature_drift,
+        stale_candidate_days=settings.lifecycle.stale_candidate_days,
         data_age=p.data_age,
         decisions=p.decisions,
         scoped=scoped,

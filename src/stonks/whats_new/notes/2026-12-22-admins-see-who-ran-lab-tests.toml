@@ -1,0 +1,11 @@
+kind = "better"
+link = "/lab"
+audience = "admins"
+
+[title]
+en = "See who started each Lab run"
+el = "Δείτε ποιος ξεκίνησε κάθε εκτέλεση στο Εργαστήριο"
+
+[body]
+en = "As an admin you now see who started each run in the Lab history. When you turn off someone's account, the Lab tests they had waiting are called off, and the ones already running finish."
+el = "Ως διαχειριστής βλέπετε πλέον ποιος ξεκίνησε κάθε εκτέλεση στο ιστορικό του Εργαστηρίου. Όταν απενεργοποιείτε τον λογαριασμό κάποιου, οι δοκιμές του που περίμεναν στο Εργαστήριο ακυρώνονται, ενώ όσες τρέχουν ήδη ολοκληρώνονται."

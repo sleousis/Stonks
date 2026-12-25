@@ -1750,6 +1750,11 @@ export type BacktestResult = {
      * End
      */
     end: string;
+    equal_weight?: BenchmarkStatsView | null;
+    /**
+     * Equal Weight Equity
+     */
+    equal_weight_equity?: Array<EquityPoint>;
     /**
      * Equity
      */
@@ -7116,6 +7121,81 @@ export type DraftRefView = {
 };
 
 /**
+ * DraftRevision
+ *
+ * One saved state of a draft (REQ-STRAT-STUDIO-18).
+ */
+export type DraftRevision = {
+    /**
+     * Change
+     *
+     * What made it: created, edited, renamed, restored or duplicated.
+     */
+    change: 'created' | 'edited' | 'renamed' | 'restored' | 'duplicated';
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Number
+     *
+     * 1 for the draft as created, then 2, ...
+     */
+    number: number;
+    /**
+     * Restored From
+     */
+    restored_from?: number | null;
+    /**
+     * Source Code
+     */
+    source_code: string | null;
+    /**
+     * Spec
+     */
+    spec: {
+        [key: string]: unknown;
+    };
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * DraftRevisions
+ *
+ * A draft's revisions, newest first. ``current`` is the number of the
+ * revision the draft holds now.
+ */
+export type DraftRevisions = {
+    /**
+     * Current
+     */
+    current?: number | null;
+    /**
+     * Items
+     */
+    items: Array<DraftRevision>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * DraftUpdate
  */
 export type DraftUpdate = {
@@ -10371,6 +10451,10 @@ export type GoLiveReport = {
     checks: Array<GoLiveCheckView>;
     costs?: CostComparisonView | null;
     /**
+     * Open Halts
+     */
+    open_halts?: Array<OpenHaltView>;
+    /**
      * Other Follows
      */
     other_follows?: Array<OtherFollowsView>;
@@ -10571,6 +10655,10 @@ export type HaltView = {
      * Cancels
      */
     cancels?: Array<HaltCancelView>;
+    /**
+     * Cancels Failed Elsewhere
+     */
+    cancels_failed_elsewhere?: number;
     /**
      * Cancels Pending
      */
@@ -12446,6 +12534,10 @@ export type Job = {
      * Updated At
      */
     updated_at?: string | null;
+    /**
+     * Wait Reason
+     */
+    wait_reason?: 'queue' | 'lab_worker' | 'own_limit' | 'memory' | 'restart' | null;
 };
 
 /**
@@ -12488,6 +12580,10 @@ export type JobEvent = {
     progress: number;
     progress_tree?: JobProgressOutput | null;
     /**
+     * Queue Position
+     */
+    queue_position?: number | null;
+    /**
      * Reason
      */
     reason?: 'timeout' | 'untracked' | null;
@@ -12515,6 +12611,10 @@ export type JobEvent = {
      * Updated At
      */
     updated_at?: string | null;
+    /**
+     * Wait Reason
+     */
+    wait_reason?: 'queue' | 'lab_worker' | 'own_limit' | 'memory' | 'restart' | null;
 };
 
 /**
@@ -13244,6 +13344,18 @@ export type LabRunOutcome = {
      */
     equity?: Array<EquityPoint>;
     /**
+     * Haircut Sharpe
+     *
+     * The validation Sharpe after a multiple-testing haircut for every setting tried of the strategy (Harvey and Liu, Bonferroni). Null when there is no Sharpe.
+     */
+    haircut_sharpe?: number | null;
+    /**
+     * Haircut Trials
+     *
+     * The settings tried that the haircut allowed for.
+     */
+    haircut_trials?: number | null;
+    /**
      * Survival Reports
      *
      * Each robustness test's result and figures.
@@ -13570,6 +13682,10 @@ export type LabRunView = {
      * Fitted Sha256
      */
     fitted_sha256?: string | null;
+    /**
+     * Haircut Sharpe
+     */
+    haircut_sharpe?: number | null;
     heatmap?: HeatmapView | null;
     /**
      * N Trials Class
@@ -13613,6 +13729,10 @@ export type LabRunView = {
      * Validation End
      */
     validation_end?: string | null;
+    /**
+     * Validation Sharpe
+     */
+    validation_sharpe?: number | null;
     /**
      * Validation Start
      */
@@ -13917,6 +14037,12 @@ export type LedgerRunDetail = {
      */
     budget: number | null;
     /**
+     * Data Read At
+     *
+     * When the run read its data (REQ-UX-RESIL-7): a rerun on restated data is a different result. Null for a run that recorded no manifest.
+     */
+    data_read_at?: string | null;
+    /**
      * End
      */
     end?: string | null;
@@ -13956,6 +14082,12 @@ export type LedgerRunDetail = {
      * Interval
      */
     interval?: string | null;
+    /**
+     * Last Verified At
+     *
+     * When verify last checked this run; null if never.
+     */
+    last_verified_at?: string | null;
     /**
      * N Failed
      *
@@ -14015,6 +14147,12 @@ export type LedgerRunDetail = {
      */
     seed: number | null;
     /**
+     * Stale
+     *
+     * The last verify found the score moved or the data under it changed (REQ-LAB-STATE-3). Show it with last_verified_at.
+     */
+    stale?: boolean;
+    /**
      * Start
      */
     start?: string | null;
@@ -14022,6 +14160,18 @@ export type LedgerRunDetail = {
      * Started At
      */
     started_at: string;
+    /**
+     * Started By
+     *
+     * Who or what started the run (user:<id>, cli, scheduler, assistant:<session> or worker:<id>), for admins only: null for everyone else and for older runs.
+     */
+    started_by?: string | null;
+    /**
+     * Started By Name
+     *
+     * The name and email of the person who started the run, for admins only: null for everyone else and when no person started it.
+     */
+    started_by_name?: string | null;
     /**
      * Strategy Class
      */
@@ -14085,6 +14235,12 @@ export type LedgerRunView = {
      */
     budget: number | null;
     /**
+     * Data Read At
+     *
+     * When the run read its data (REQ-UX-RESIL-7): a rerun on restated data is a different result. Null for a run that recorded no manifest.
+     */
+    data_read_at?: string | null;
+    /**
      * End
      */
     end?: string | null;
@@ -14116,6 +14272,12 @@ export type LedgerRunView = {
      * Interval
      */
     interval?: string | null;
+    /**
+     * Last Verified At
+     *
+     * When verify last checked this run; null if never.
+     */
+    last_verified_at?: string | null;
     /**
      * N Failed
      *
@@ -14153,6 +14315,12 @@ export type LedgerRunView = {
      */
     seed: number | null;
     /**
+     * Stale
+     *
+     * The last verify found the score moved or the data under it changed (REQ-LAB-STATE-3). Show it with last_verified_at.
+     */
+    stale?: boolean;
+    /**
      * Start
      */
     start?: string | null;
@@ -14160,6 +14328,18 @@ export type LedgerRunView = {
      * Started At
      */
     started_at: string;
+    /**
+     * Started By
+     *
+     * Who or what started the run (user:<id>, cli, scheduler, assistant:<session> or worker:<id>), for admins only: null for everyone else and for older runs.
+     */
+    started_by?: string | null;
+    /**
+     * Started By Name
+     *
+     * The name and email of the person who started the run, for admins only: null for everyone else and when no person started it.
+     */
+    started_by_name?: string | null;
     /**
      * Strategy Class
      */
@@ -16779,6 +16959,12 @@ export type ModelVersionView = {
      */
     book_id: string;
     /**
+     * Can Roll Back
+     *
+     * This is the version the last swap archived, so an admin can roll back to it.
+     */
+    can_roll_back?: boolean;
+    /**
      * Created At
      */
     created_at: string;
@@ -16802,6 +16988,10 @@ export type ModelVersionView = {
     fit: {
         [key: string]: unknown;
     };
+    /**
+     * The data fingerprint and code identity of the fit, null when unknown.
+     */
+    lineage?: VersionLineageView | null;
     /**
      * Status
      */
@@ -17065,6 +17255,29 @@ export type NoticeResult = {
 };
 
 /**
+ * NotifiedView
+ *
+ * Who a status change told (REQ-STRAT-STATE-9): everybody who follows
+ * the strategy, in any mode, and the owners of the portfolios asked what to
+ * do with its positions. Counted, not named: who follows a strategy is each person's
+ * own business.
+ */
+export type NotifiedView = {
+    /**
+     * People
+     *
+     * How many people were told.
+     */
+    people?: number;
+    /**
+     * You
+     *
+     * The caller is one of them.
+     */
+    you?: boolean;
+};
+
+/**
  * ObjectiveInfo
  *
  * An objective a lab request can name in ``objective``.
@@ -17136,6 +17349,36 @@ export type OnboardingView = {
      * Steps
      */
     steps: Array<OnboardingStepView>;
+};
+
+/**
+ * OpenHaltView
+ *
+ * A halt in force that an approval leaves in place (REQ-STRAT-XA-4).
+ * Someone else's portfolio is only counted: its kind, time and name are
+ * null, since they tell how that person's trading goes (API-AUTH-18).
+ */
+export type OpenHaltView = {
+    /**
+     * Halt
+     */
+    halt: 'buys' | 'all';
+    /**
+     * Kind
+     */
+    kind?: string | null;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name?: string | null;
+    /**
+     * Scope
+     */
+    scope: 'global' | 'portfolio';
+    /**
+     * Tripped At
+     */
+    tripped_at?: string | null;
 };
 
 /**
@@ -26219,13 +26462,20 @@ export type ReviewImageView = {
 /**
  * ReviewRequest
  *
- * Body of ``POST /api/strategies/{id}/review``.
+ * Body of ``POST /api/strategies/{id}/review``. ``notes`` is the
+ * reason. ``watch`` and ``retire`` need one (REQ-STRAT-MON-5).
  */
 export type ReviewRequest = {
     /**
      * Notes
      */
     notes?: string;
+    /**
+     * Outcome
+     *
+     * passed: it trades like its lab result. watch: keep it and look again soon. retire: stop it, which retires the strategy too.
+     */
+    outcome?: 'passed' | 'watch' | 'retire';
 };
 
 /**
@@ -26655,6 +26905,21 @@ export type RollbackOption = {
      */
     reason: string;
     target: ReleaseRef | null;
+};
+
+/**
+ * RollbackRequest
+ *
+ * Body of a rollback: a ``reason`` of at least 20 characters (422
+ * when shorter).
+ */
+export type RollbackRequest = {
+    /**
+     * Reason
+     *
+     * Why, kept in the status history and the audit log.
+     */
+    reason: string;
 };
 
 /**
@@ -28959,6 +29224,10 @@ export type SmokeCheck = {
      */
     ok: boolean;
     /**
+     * Required History Bars
+     */
+    required_history_bars?: number;
+    /**
      * Signals
      */
     signals: number;
@@ -28966,6 +29235,10 @@ export type SmokeCheck = {
      * Tickers
      */
     tickers: Array<string>;
+    /**
+     * Warnings
+     */
+    warnings?: Array<string>;
 };
 
 /**
@@ -29753,6 +30026,10 @@ export type StatusChangeView = {
      */
     created_at: string;
     /**
+     * From Label
+     */
+    from_label?: string | null;
+    /**
      * From Status
      */
     from_status: string | null;
@@ -29782,6 +30059,10 @@ export type StatusChangeView = {
      * Reason
      */
     reason: string;
+    /**
+     * To Label
+     */
+    to_label?: string | null;
     /**
      * To Status
      */
@@ -29996,6 +30277,10 @@ export type StrategyClassInfo = {
      */
     parameters: Array<ParameterInfo>;
     /**
+     * Required History Bars
+     */
+    required_history_bars?: number;
+    /**
      * Source
      */
     source: string;
@@ -30026,9 +30311,23 @@ export type StrategyDetail = {
      */
     class_path: string;
     /**
+     * Code Identity
+     *
+     * The code it was registered with (REQ-STRAT-REG-17): kind package with git_sha and source_hash, or kind user_code with code_sha256. Null when not recorded.
+     */
+    code_identity?: {
+        [key: string]: unknown;
+    } | null;
+    /**
      * Created At
      */
     created_at: string;
+    /**
+     * Created By
+     *
+     * Who made it (REQ-STRAT-REG-16): your own user id, member for another person (admins read the id), or lab, studio, starter or system when no person is on record. Null for a strategy registered before it was kept.
+     */
+    created_by?: string | null;
     /**
      * Data Updates
      */
@@ -30058,6 +30357,7 @@ export type StrategyDetail = {
      * Name
      */
     name?: string;
+    notified?: NotifiedView | null;
     /**
      * Params
      */
@@ -30086,6 +30386,12 @@ export type StrategyDetail = {
      * Status History
      */
     status_history: Array<StatusChangeView>;
+    /**
+     * Status Label
+     *
+     * The status in the console's words: On trial, Approved or Retired.
+     */
+    status_label?: string;
     /**
      * Survival Reports
      */
@@ -30278,6 +30584,32 @@ export type StrategyRef = {
 };
 
 /**
+ * StrategyReportRequest
+ *
+ * Body of ``POST /api/strategies/{id}/report`` (REQ-STRAT-SEC-10).
+ */
+export type StrategyReportRequest = {
+    /**
+     * Reason
+     *
+     * What is wrong with it, in your words.
+     */
+    reason: string;
+};
+
+/**
+ * StrategyReportView
+ *
+ * The answer to a report: the admins were told.
+ */
+export type StrategyReportView = {
+    /**
+     * Reported
+     */
+    reported?: boolean;
+};
+
+/**
  * StrategyReturnView
  */
 export type StrategyReturnView = {
@@ -30351,6 +30683,10 @@ export type StrategyReviewView = {
      * Every Days
      */
     every_days?: number | null;
+    /**
+     * Last Outcome
+     */
+    last_outcome?: 'passed' | 'watch' | 'retire' | null;
     /**
      * Last Reviewed At
      */
@@ -30478,9 +30814,23 @@ export type StrategySummary = {
      */
     class_path: string;
     /**
+     * Code Identity
+     *
+     * The code it was registered with (REQ-STRAT-REG-17): kind package with git_sha and source_hash, or kind user_code with code_sha256. Null when not recorded.
+     */
+    code_identity?: {
+        [key: string]: unknown;
+    } | null;
+    /**
      * Created At
      */
     created_at: string;
+    /**
+     * Created By
+     *
+     * Who made it (REQ-STRAT-REG-16): your own user id, member for another person (admins read the id), or lab, studio, starter or system when no person is on record. Null for a strategy registered before it was kept.
+     */
+    created_by?: string | null;
     /**
      * Draft Id
      */
@@ -30524,6 +30874,12 @@ export type StrategySummary = {
      * Status
      */
     status: 'active' | 'shadow' | 'retired';
+    /**
+     * Status Label
+     *
+     * The status in the console's words: On trial, Approved or Retired.
+     */
+    status_label?: string;
     /**
      * Updated At
      */
@@ -30979,6 +31335,34 @@ export type SuggestedOrderStatusView = {
      * Status
      */
     status: 'pending' | 'needs_recheck' | 'approved' | 'rejected' | 'expired' | 'withdrawn' | 'voided' | 'submitted' | 'working' | 'filled' | 'cancelled';
+};
+
+/**
+ * SuiteCheckView
+ *
+ * One robustness test of a suite rerun (REQ-LAB-REPRO-8).
+ */
+export type SuiteCheckView = {
+    /**
+     * Changed
+     */
+    changed: boolean;
+    /**
+     * Current Passed
+     */
+    current_passed: boolean | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Stored Passed
+     */
+    stored_passed: boolean | null;
+    /**
+     * Test Id
+     */
+    test_id: string;
 };
 
 /**
@@ -35300,6 +35684,33 @@ export type VapidKeyView = {
 };
 
 /**
+ * VerifyCheckView
+ *
+ * One stored check of one result (REQ-LAB-REPRO-7).
+ */
+export type VerifyCheckView = {
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Id
+     */
+    id: number;
+    report: VerifyReportView;
+};
+
+/**
+ * VerifyChecksView
+ */
+export type VerifyChecksView = {
+    /**
+     * Checks
+     */
+    checks: Array<VerifyCheckView>;
+};
+
+/**
  * VerifyReportView
  */
 export type VerifyReportView = {
@@ -35315,6 +35726,18 @@ export type VerifyReportView = {
      * Code Changed
      */
     code_changed: boolean | null;
+    /**
+     * Code From
+     */
+    code_from?: string | null;
+    /**
+     * Code Note
+     */
+    code_note?: string | null;
+    /**
+     * Code To
+     */
+    code_to?: string | null;
     /**
      * Config Changed
      */
@@ -35364,9 +35787,29 @@ export type VerifyReportView = {
      */
     score_delta: number | null;
     /**
+     * Snapshot
+     */
+    snapshot?: string | null;
+    /**
+     * Stale
+     */
+    stale?: boolean;
+    /**
      * Stored Score
      */
     stored_score: number | null;
+    /**
+     * Suite
+     */
+    suite?: Array<SuiteCheckView>;
+    /**
+     * Suite Changed
+     */
+    suite_changed?: Array<string>;
+    /**
+     * Suite Checked
+     */
+    suite_checked?: boolean;
     /**
      * Target
      */
@@ -35375,6 +35818,14 @@ export type VerifyReportView = {
      * Tolerance
      */
     tolerance: number;
+    /**
+     * Universe Changed
+     */
+    universe_changed?: boolean | null;
+    /**
+     * Universe Changed Tickers
+     */
+    universe_changed_tickers?: Array<string>;
 };
 
 /**
@@ -35385,6 +35836,18 @@ export type VerifyRequest = {
      * Alert
      */
     alert?: boolean;
+    /**
+     * On Snapshot
+     */
+    on_snapshot?: boolean;
+    /**
+     * Suite
+     */
+    suite?: boolean;
+    /**
+     * Take Missing Snapshots
+     */
+    take_missing_snapshots?: boolean;
     /**
      * Targets
      */
@@ -35407,6 +35870,10 @@ export type VerifyResultView = {
      * Checked
      */
     checked: number;
+    /**
+     * Checked At
+     */
+    checked_at?: string | null;
     /**
      * Moved
      */
@@ -35524,6 +35991,51 @@ export type VersionInfoView = {
      * Siblingids
      */
     siblingIds: Array<number>;
+};
+
+/**
+ * VersionLineageView
+ *
+ * What made a version (REQ-STRAT-MODEL-16): the data fingerprint and
+ * the code identity of its fit. Any part may be unknown (null).
+ */
+export type VersionLineageView = {
+    /**
+     * Data Hash
+     */
+    data_hash?: string | null;
+    /**
+     * Data Window
+     */
+    data_window?: Array<string> | null;
+    /**
+     * Git Dirty
+     */
+    git_dirty?: boolean | null;
+    /**
+     * Git Sha
+     */
+    git_sha?: string | null;
+    /**
+     * Interval
+     */
+    interval?: string | null;
+    /**
+     * Source Hash
+     */
+    source_hash?: string | null;
+    /**
+     * Stonks Version
+     */
+    stonks_version?: string | null;
+    /**
+     * Tickers
+     */
+    tickers?: number | null;
+    /**
+     * Uv Lock
+     */
+    uv_lock?: string | null;
 };
 
 /**
@@ -36292,6 +36804,11 @@ export type BacktestResultWritable = {
      * End
      */
     end: string;
+    equal_weight?: BenchmarkStatsView | null;
+    /**
+     * Equal Weight Equity
+     */
+    equal_weight_equity?: Array<EquityPoint>;
     /**
      * Equity
      */
@@ -54127,6 +54644,58 @@ export type StartLabVerifyResponses = {
 
 export type StartLabVerifyResponse = StartLabVerifyResponses[keyof StartLabVerifyResponses];
 
+export type ListLabVerifyChecksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Target
+         *
+         * only checks of this run or strategy
+         */
+        target?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/lab/verify/checks';
+};
+
+export type ListLabVerifyChecksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListLabVerifyChecksError = ListLabVerifyChecksErrors[keyof ListLabVerifyChecksErrors];
+
+export type ListLabVerifyChecksResponses = {
+    /**
+     * Successful Response
+     */
+    200: VerifyChecksView;
+};
+
+export type ListLabVerifyChecksResponse = ListLabVerifyChecksResponses[keyof ListLabVerifyChecksResponses];
+
 export type GetLabVerifyResultData = {
     body?: never;
     path: {
@@ -63756,6 +64325,12 @@ export type ListStrategiesData = {
          */
         q?: string | null;
         /**
+         * Created By
+         *
+         * only strategies your user id, member (other people), lab, studio, starter or system made. An admin may give any user id
+         */
+        created_by?: string | null;
+        /**
          * Limit
          *
          * page size
@@ -64191,6 +64766,52 @@ export type PromoteStrategyResponses = {
 };
 
 export type PromoteStrategyResponse = PromoteStrategyResponses[keyof PromoteStrategyResponses];
+
+export type ReportStrategyData = {
+    body: StrategyReportRequest;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: never;
+    url: '/api/strategies/{strategy_id}/report';
+};
+
+export type ReportStrategyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReportStrategyError = ReportStrategyErrors[keyof ReportStrategyErrors];
+
+export type ReportStrategyResponses = {
+    /**
+     * Successful Response
+     */
+    202: StrategyReportView;
+};
+
+export type ReportStrategyResponse = ReportStrategyResponses[keyof ReportStrategyResponses];
 
 export type RetireStrategyData = {
     body: StatusChangeRequest;
@@ -64642,6 +65263,56 @@ export type RejectModelVersionResponses = {
 };
 
 export type RejectModelVersionResponse = RejectModelVersionResponses[keyof RejectModelVersionResponses];
+
+export type RollbackModelVersionData = {
+    body: RollbackRequest;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+        /**
+         * Version
+         */
+        version: number;
+    };
+    query?: never;
+    url: '/api/strategies/{strategy_id}/versions/{version}/rollback';
+};
+
+export type RollbackModelVersionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RollbackModelVersionError = RollbackModelVersionErrors[keyof RollbackModelVersionErrors];
+
+export type RollbackModelVersionResponses = {
+    /**
+     * Successful Response
+     */
+    200: ModelVersionView;
+};
+
+export type RollbackModelVersionResponse = RollbackModelVersionResponses[keyof RollbackModelVersionResponses];
 
 export type SwapModelVersionData = {
     body: VersionChangeRequest;
@@ -65197,6 +65868,56 @@ export type CreateDraftResponses = {
 
 export type CreateDraftResponse = CreateDraftResponses[keyof CreateDraftResponses];
 
+export type CreateDraftFromStrategyData = {
+    body?: never;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/from-strategy/{strategy_id}';
+};
+
+export type CreateDraftFromStrategyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CreateDraftFromStrategyError = CreateDraftFromStrategyErrors[keyof CreateDraftFromStrategyErrors];
+
+export type CreateDraftFromStrategyResponses = {
+    /**
+     * Successful Response
+     */
+    201: Draft;
+};
+
+export type CreateDraftFromStrategyResponse = CreateDraftFromStrategyResponses[keyof CreateDraftFromStrategyResponses];
+
 export type DeleteDraftData = {
     body?: never;
     path: {
@@ -65558,6 +66279,56 @@ export type DisableDraftResponses = {
 
 export type DisableDraftResponse = DisableDraftResponses[keyof DisableDraftResponses];
 
+export type DuplicateDraftData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/duplicate';
+};
+
+export type DuplicateDraftErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DuplicateDraftError = DuplicateDraftErrors[keyof DuplicateDraftErrors];
+
+export type DuplicateDraftResponses = {
+    /**
+     * Successful Response
+     */
+    201: Draft;
+};
+
+export type DuplicateDraftResponse = DuplicateDraftResponses[keyof DuplicateDraftResponses];
+
 export type EnableDraftData = {
     body: StatusChangeRequest;
     path: {
@@ -65907,6 +66678,121 @@ export type RegisterDraftResponses = {
 };
 
 export type RegisterDraftResponse = RegisterDraftResponses[keyof RegisterDraftResponses];
+
+export type ListDraftRevisionsData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/studio/drafts/{draft_id}/revisions';
+};
+
+export type ListDraftRevisionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListDraftRevisionsError = ListDraftRevisionsErrors[keyof ListDraftRevisionsErrors];
+
+export type ListDraftRevisionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DraftRevisions;
+};
+
+export type ListDraftRevisionsResponse = ListDraftRevisionsResponses[keyof ListDraftRevisionsResponses];
+
+export type RestoreDraftRevisionData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+        /**
+         * Number
+         */
+        number: number;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/revisions/{number}/restore';
+};
+
+export type RestoreDraftRevisionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RestoreDraftRevisionError = RestoreDraftRevisionErrors[keyof RestoreDraftRevisionErrors];
+
+export type RestoreDraftRevisionResponses = {
+    /**
+     * Successful Response
+     */
+    200: Draft;
+};
+
+export type RestoreDraftRevisionResponse = RestoreDraftRevisionResponses[keyof RestoreDraftRevisionResponses];
 
 export type GetDraftTrialCheckData = {
     body?: never;

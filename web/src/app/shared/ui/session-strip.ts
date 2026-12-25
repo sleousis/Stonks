@@ -189,7 +189,7 @@ function runTime(iso: string, now: number): string {
             }
             @if (halt && narrow()) {
               <!-- Below 640px the halt folds into the rail: this status line and Resume. -->
-              <p class="halt-line">
+              <p class="halt-line" [class.told]="receipt()">
                 @if (receipt(); as r) {
                   <strong>{{ r }}</strong>
                 } @else {
@@ -524,6 +524,12 @@ function runTime(iso: string, now: number): string {
       line-height: var(--touch-min);
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+    /* What the person's own Stop did may name an order still at a broker: all of it shows. */
+    .halt-line.told {
+      padding-block: var(--space-2);
+      line-height: var(--leading-body);
+      white-space: normal;
     }
     .halt-line strong {
       margin-right: 0.35em;

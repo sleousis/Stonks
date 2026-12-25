@@ -84,7 +84,7 @@ def _record(row: Any) -> RunRecord:
 
 
 #: A run that passed on a retry (REQ-OPS-HLT-13), as an SQL condition. Only
-#: jobs that try again write ``attempts``, and migration 145 indexes those.
+#: jobs that try again write ``attempts``, and migration 150 indexes those.
 RECOVERED_SQL = (
     "status = 'succeeded' AND instr(detail_json, '\"attempts\"') > 0"
     " AND CAST(json_extract(detail_json, '$.attempts') AS INTEGER) > 1"

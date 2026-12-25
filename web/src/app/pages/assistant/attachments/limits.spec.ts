@@ -1,5 +1,5 @@
 import { DEFAULT_LIMITS } from '../shell/models';
-import { checkFile, sniff } from './limits';
+import { ACCEPT, checkFile, sniff } from './limits';
 
 const bytes = (...b: number[]) => new Uint8Array(b);
 const text = (s: string) => new TextEncoder().encode(s);
@@ -18,6 +18,16 @@ describe('sniff', () => {
     expect(sniff(text('\0\0\0 ftypheic'))).toBe('heic');
     expect(sniff(text('\0\0\0 ftypisom'))).toBe('video');
     expect(sniff(bytes(0x1a, 0x45, 0xdf, 0xa3))).toBe('video');
+  });
+
+  it('CHAT-ATT-17: text that is not UTF-8 is named as such, never guessed', () => {
+    // "10,Société" saved as Latin-1, and as UTF-16 from Excel's "Unicode text"
+    expect(sniff(bytes(0x31, 0x30, 0x2c, 0x53, 0x6f, 0x63, 0x69, 0xe9, 0x74, 0xe9, 0x0a))).toBe(
+      'not_utf8',
+    );
+    expect(sniff(bytes(0xff, 0xfe, 0x61, 0x00, 0x2c, 0x00))).toBe('not_utf8');
+    expect(sniff(bytes(0xfe, 0xff, 0x00, 0x61, 0x00, 0x2c))).toBe('not_utf8');
+    expect(sniff(bytes(0xef, 0xbb, 0xbf, 0x61, 0x2c, 0x62))).toBe('text');
   });
 });
 
@@ -62,6 +72,18 @@ describe('checkFile', () => {
     for (let i = 0; i < 50; i++) {
       expect(checkFile(file('a.txt', 40 * 1024 * 1024), 'text', 0, DEFAULT_LIMITS)).toBe(null);
     }
+  });
+
+  it('CHAT-ATT-17: a file that is not UTF-8 is refused with the encoding as the reason', () => {
+    expect(checkFile(file('fr.csv', 10), 'not_utf8', 0, DEFAULT_LIMITS)).toEqual({
+      code: 'bad_encoding',
+    });
+  });
+
+  it('CHAT-ATT-17: the picker offers tab-separated files too', () => {
+    expect(ACCEPT.split(',')).toEqual(
+      expect.arrayContaining(['.tsv', 'text/tab-separated-values']),
+    );
   });
 
   it('accepts a small text file', () => {

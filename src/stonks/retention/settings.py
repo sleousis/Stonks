@@ -49,6 +49,9 @@ class RetentionSettings(BaseModel):
     #: Days they are kept when the job fires on an interval and had nothing
     #: to do. At least a week, longer than any fire is caught up.
     skipped_run_days: int = Field(default=7, ge=7, le=90)
+    #: Days a finished lab job (its stored result and progress tree) is kept
+    #: after it ends (REQ-LAB-PERF-6). The trial ledger is never pruned.
+    lab_job_days: int = Field(default=180, ge=30, le=36500)
     #: Months without a sign-in before an account counts as dormant.
     dormant_months: int = Field(default=24, ge=6, le=240)
     #: Days between the dormant warning and the erasure.
