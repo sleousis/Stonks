@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
+from stonks.core.entries import PositionEntry
+
 OrderSide = Literal["buy", "sell"]
 OrderType = Literal["market", "limit", "stop", "stop_limit"]
 OrderStatus = Literal["pending", "filled", "partially_filled", "rejected", "cancelled"]
@@ -122,6 +124,10 @@ class Fill:
 class Portfolio:
     cash: float
     positions: dict[str, float] = field(default_factory=dict[str, float])
+    #: How each open position was bought (``core.entries``), set by whoever
+    #: keeps the book's fills just before a strategy decides. ``None``: the
+    #: caller keeps none, so a strategy falls back on its own memory.
+    entries: Mapping[str, PositionEntry] | None = field(default=None, compare=False, repr=False)
 
     def apply_fill(self, fill: Fill) -> None:
         current = self.positions.get(fill.ticker, 0.0)
