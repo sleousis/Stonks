@@ -334,8 +334,9 @@ def order_drift(
 def eod_items(
     *, stuck: Iterable[LedgerOrder], missing_commission: Iterable[str]
 ) -> list[DriftItem]:
-    """The end-of-day findings that alert: orders sent today that are not
-    terminal, and executions booked with no commission yet."""
+    """The end-of-day findings that alert: orders still working after the
+    session they were sent for, and executions booked with no commission
+    yet."""
     items = [
         DriftItem(
             kind="stuck_order",
@@ -343,7 +344,7 @@ def eod_items(
             ours=o.state,
             broker=None,
             material=False,
-            detail=f"a {o.ticker} order sent today is still {o.state} after the close",
+            detail=f"a {o.ticker} order is still {o.state} after the session it was sent for",
             ticker=o.ticker,
         )
         for o in stuck

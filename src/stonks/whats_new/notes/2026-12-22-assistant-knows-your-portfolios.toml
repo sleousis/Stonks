@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant knows your portfolios"
+el = "Ο βοηθός ξέρει τα χαρτοφυλάκιά σας"
+
+[body]
+en = "The assistant now knows your portfolio names, which trade on paper or with real money, and their currency, so it can ask which one you mean. It does not see what you hold until it looks it up. It also knows how much price history Stonks can get, so it will not promise data it cannot fetch."
+el = "Ο βοηθός ξέρει πλέον τα ονόματα των χαρτοφυλακίων σας, ποια είναι με εικονικά χρήματα και ποια με πραγματικά, και το νόμισμά τους, ώστε να σας ρωτά ποιο εννοείτε. Δεν βλέπει τι έχετε μέσα μέχρι να το ελέγξει. Ξέρει επίσης πόσο ιστορικό τιμών μπορεί να φέρει το Stonks, οπότε δεν θα σας υποσχεθεί δεδομένα που δεν μπορεί να βρει."
