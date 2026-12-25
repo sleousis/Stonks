@@ -247,6 +247,8 @@ describe('DraftTest', () => {
   });
 
   it('explains the trades of a test from before the last change too (REQ-FLOW-TRACE-2)', async () => {
+    fixture.componentRef.setInput('spec', toDoc(RSI_TEMPLATE_SPEC));
+    fixture.detectChanges();
     buttonNamed('Run a quick test').click();
     const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/quick-test', 'POST');
     req.flush({ ...job('job_q', null), status: 'queued', progress: 0 });
@@ -255,7 +257,10 @@ describe('DraftTest', () => {
       job('job_q', { ...RESULT, trade_count: 43, summary: flowSummary() }),
     );
     await settle();
-    fixture.componentRef.setInput('spec', toDoc(RSI_TEMPLATE_SPEC));
+    fixture.componentRef.setInput('spec', {
+      ...toDoc(RSI_TEMPLATE_SPEC),
+      exit_when_entry_false: true,
+    });
     await settle();
     expect(el.textContent).toContain('This result is about the rules before your last change.');
     let tab = '';

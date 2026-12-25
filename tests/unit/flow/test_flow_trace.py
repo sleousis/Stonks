@@ -133,6 +133,19 @@ def test_a_buy_says_why_in_one_sentence_with_the_real_numbers() -> None:
     assert trace["sentence"]["el"].startswith(f"Αγοράστηκε επειδή το RSI ήταν {rsi.el}")
 
 
+def test_one_candidate_and_one_stock_held_read_as_one() -> None:
+    day, ticker = _a_buy()
+    alone = [n for n in NAMES if n.ticker == ticker]
+    book = TradeOfTest(book=TradeBook(held=(), sold=()))
+    answer = block_values(ValuesRequest(BUYS, alone, ticker, day=day, tested=book), cache=CACHE)
+    trace = answer["trace"]
+    assert trace["sentence"]["en"].endswith("It was the only candidate for 5 free places.")
+    assert trace["sentence"]["el"].endswith("Ήταν η μόνη υποψήφια για 5 ελεύθερες θέσεις.")
+    last = trace["steps"][-1]["text"]
+    assert last["en"] == f"{ticker} is the only stock it would hold, out of 5 places."
+    assert "μόνη μετοχή" in last["el"]
+
+
 def test_the_path_runs_from_the_names_to_the_result_in_order() -> None:
     day, ticker = _a_buy()
     trace = _values(BUYS, day=day, ticker=ticker)["trace"]
@@ -238,10 +251,9 @@ def test_the_last_step_says_what_the_strategy_holds_on_the_day() -> None:
     held = _block(answer, "hold")["holdings"]
     steps = {s["id"]: s["text"] for s in answer["trace"]["steps"]}
     last = steps["out"]
-    assert last["en"] == (
-        f"{ticker} is one of the {len(held['held'])} stocks it would hold,"
-        f" out of {held['places']} places."
-    )
+    n = len(held["held"])
+    which = "the only stock" if n == 1 else f"one of the {n} stocks"
+    assert last["en"] == f"{ticker} is {which} it would hold, out of {held['places']} places."
     assert ticker in last["el"] and "θέσεις" in last["el"]
 
     # A name that is not held says so, with how full the places are.
@@ -385,7 +397,7 @@ def test_a_trade_of_a_test_was_bought_whatever_the_replay_says() -> None:
     hold = _block(answer, "hold")["holdings"]
     assert ticker in hold["bought"] and ticker in hold["held"]
     steps = {s["id"]: s["text"]["en"] for s in trace["steps"]}
-    assert steps["out"].startswith(f"{ticker} is one of the ")
+    assert steps["out"].startswith(f"{ticker} is ") and "it would hold" in steps["out"]
 
 
 def test_the_places_of_a_trade_are_the_ones_the_test_had() -> None:

@@ -9,13 +9,12 @@ With ``STONKS_E2E_SHOTS=<folder>`` it also saves the day view at 375, 768 and
 
 from __future__ import annotations
 
-import json
 import os
 import re
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Locator, expect
+from playwright.sync_api import Locator, Page, expect
 
 from tests.e2e.conftest import Visit
 from tests.e2e.test_journeys_studio_values import WIDTHS, _draft, _values_ready
@@ -58,19 +57,37 @@ def test_the_day_says_why_and_lights_the_path(browse, stack, viewport):
     expect(day.locator("polyline.after")).to_have_count(1, timeout=30_000)
 
 
-def _why_of_a_quick_test(v: Visit) -> Locator:
-    """Run a quick test from the Test tab and ask why it bought its newest trade."""
-    page = v.page
-    page.get_by_role("tab", name="Test").click()
-    page.get_by_role("button", name="Run a quick test").click()
-    why = page.locator(".trades .why").first
-    expect(why).to_be_visible(timeout=120_000)
-    why.click()
+def _ask_why(page: Page) -> Locator:
+    """Ask why it bought the newest trade the Test tab lists."""
+    page.locator(".trades .why").first.click()
     day = page.locator("app-flow-day")
     expect(day.locator(".sentence")).to_contain_text(
-        re.compile(r"^\s*Bought because"), timeout=30_000
+        re.compile(r"^\s*(Bought because|Αγοράστηκε επειδή)"), timeout=30_000
     )
     return day
+
+
+def _quick_test(page: Page) -> None:
+    page.locator("#tab-test").click()
+    page.get_by_role("button", name="Run a quick test").click()
+    expect(page.locator(".trades .why").first).to_be_visible(timeout=120_000)
+
+
+def _drop_the_average(v: Visit, draft_id: str) -> None:
+    """Take the 200 day average out of the strategy and turn its buy rule round."""
+    flow = v.api("GET", f"/api/studio/drafts/{draft_id}/flow").json()
+    changed = v.api(
+        "POST",
+        f"/api/studio/drafts/{draft_id}/flow/edits",
+        data={
+            "revision": flow["revision"],
+            "edits": [
+                {"op": "set_fields", "id": "buy", "set": {"all": [["rsi2", ">", 90]]}},
+                {"op": "remove_block", "id": "sma200"},
+            ],
+        },
+    )
+    assert changed.ok, changed.text()
 
 
 def test_a_trade_of_a_quick_test_says_why_also_after_a_change(browse, stack, viewport):
@@ -80,31 +97,23 @@ def test_a_trade_of_a_quick_test_says_why_also_after_a_change(browse, stack, vie
     page = v.page
     draft_id = _draft(v, f"Why a trade {viewport}")
     _values_ready(page)
-    day = _why_of_a_quick_test(v)
+    _quick_test(page)
+    day = _ask_why(page)
     said = day.locator(".sentence").inner_text()
     expect(day.locator("polyline.after")).to_have_count(1)
     expect(day.locator(".from-test")).to_contain_text("The values read the names of the test.")
     expect(day.locator(".note")).to_have_count(0)
 
-    # The buy rule now wants something else: the reason stays the test's own.
-    flow = v.api("GET", f"/api/studio/drafts/{draft_id}/flow").json()
-    buy = next(b for b in flow["document"]["blocks"] if b["id"] == "buy")
-    rows = json.loads(json.dumps(buy["set"]).replace('"<"', '">"'))
-    changed = v.api(
-        "POST",
-        f"/api/studio/drafts/{draft_id}/flow/edits",
-        data={
-            "revision": flow["revision"],
-            "edits": [{"op": "set_fields", "id": "buy", "set": rows}],
-        },
-    )
-    assert changed.ok, changed.text()
+    _drop_the_average(v, draft_id)
     v.go(f"/studio/{draft_id}")
     _values_ready(page)
-    page.get_by_role("tab", name="Test").click()
-    page.locator(".trades .why").first.click()
+    page.locator("#tab-test").click()
+    day = _ask_why(page)
     expect(day.locator(".note")).to_contain_text("from the rules it ran", timeout=30_000)
     expect(day.locator(".sentence")).to_have_text(said)
+    gone = day.locator(".path .step", has_text="This step is no longer in the strategy.")
+    expect(gone).to_have_count(1)
+    expect(gone.get_by_role("button")).to_have_count(0)
     v.check_page("studio-day-of-a-test")
 
 
@@ -142,3 +151,32 @@ def test_shots_of_the_day_for_a_design_review(browse, stack, viewport):
                     page.locator("app-flow-map").screenshot(
                         path=str(out / f"path-map-{width}-{scheme}-{language}.png")
                     )
+
+
+@pytest.mark.skipif(not SHOTS, reason="set STONKS_E2E_SHOTS to a folder to save the shots")
+@pytest.mark.parametrize("viewport", ["desktop"], indirect=True)
+def test_shots_of_a_trade_of_an_older_test_for_a_design_review(browse, stack, viewport):
+    out = Path(str(SHOTS))
+    out.mkdir(parents=True, exist_ok=True)
+    v: Visit = browse(stack.trader)
+    page = v.page
+    draft_id = _draft(v, "Why a trade review")
+    _values_ready(page)
+    _quick_test(page)
+    _drop_the_average(v, draft_id)
+    for language in ("en", "el"):
+        for scheme in ("light", "dark"):
+            page.evaluate(
+                "([l, s]) => { localStorage.setItem('stonks.language', l);"
+                " localStorage.setItem('stonks.theme', s); }",
+                [language, scheme],
+            )
+            for width in WIDTHS:
+                page.set_viewport_size({"width": width, "height": 900})
+                v.go(f"/studio/{draft_id}")
+                _values_ready(page)
+                page.locator("#tab-test").click()
+                day = _ask_why(page)
+                expect(day.locator(".note")).to_be_visible(timeout=30_000)
+                page.wait_for_timeout(500)
+                day.screenshot(path=str(out / f"trade-{width}-{scheme}-{language}.png"))

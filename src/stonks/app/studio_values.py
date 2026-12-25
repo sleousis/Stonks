@@ -79,10 +79,10 @@ TEST_CHANGED = Words(
     "τώρα.",
 )
 TRADE_CHANGED = Words(
-    "The rules changed since this test. The reason below comes from the rules it ran. The "
-    "values on the steps are of the rules as they are now.",
+    "The rules changed since this test. The reason below comes from the rules it ran. The marks "
+    "on the chart and the strategy above show the rules as they are now.",
     "Οι κανόνες άλλαξαν από αυτή τη δοκιμή. Ο λόγος παρακάτω είναι από τους κανόνες που έτρεξε. "
-    "Οι τιμές στα βήματα είναι των κανόνων όπως είναι τώρα.",
+    "Τα σημάδια στο γράφημα και η στρατηγική παραπάνω δείχνουν τους κανόνες όπως είναι τώρα.",
 )
 _JOB_ID = r"^[A-Za-z0-9_\-]{1,64}$"
 
@@ -684,7 +684,7 @@ def _decided(bars: NameBars | None, filled: date) -> date | None:
     return date.fromisoformat(str(bars.timestamps[before - 1])[:10])
 
 
-def _reads_figures(document: dict[str, Any]) -> bool:
+def _reads_figures(document: Mapping[str, Any]) -> bool:
     """The flow holds a company figure block."""
     from stonks.strategies.flow.measure import CompanyFigure
     from stonks.strategies.flow.registry import get_block

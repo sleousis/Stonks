@@ -165,17 +165,19 @@ def _ordinal(k: int) -> Words:
 
 def _places(rank: int, of: int, slots: int) -> Words:
     """ "first of 3 candidates for 2 free places"."""
-    candidates = Words(
-        "candidate" if of == 1 else "candidates", "υποψήφιο" if of == 1 else "υποψήφιους"
-    )
     places = Words(
         "free place" if slots == 1 else "free places",
         "ελεύθερη θέση" if slots == 1 else "ελεύθερες θέσεις",
     )
+    if of == 1:
+        return Words(
+            "the only candidate for {slots} {places}",
+            "η μόνη υποψήφια για {slots} {places}",
+        ).fill(slots=slots, places=places)
     return Words(
-        "{rank} of {of} {candidates} for {slots} {places}",
-        "{rank} από {of} {candidates} για {slots} {places}",
-    ).fill(rank=_ordinal(rank), of=of, candidates=candidates, slots=slots, places=places)
+        "{rank} of {of} candidates for {slots} {places}",
+        "{rank} από {of} υποψήφιους για {slots} {places}",
+    ).fill(rank=_ordinal(rank), of=of, slots=slots, places=places)
 
 
 # ---- rows ------------------------------------------------------------------------------
@@ -440,6 +442,11 @@ class Tracer:
         if not holdings:
             return Words("What the strategy would hold.", "Τι θα κρατούσε η στρατηγική.")
         held, places = list(holdings["held"]), int(holdings["places"])
+        if held == [self.ticker]:
+            return Words(
+                "{t} is the only stock it would hold, out of {p} places.",
+                "Η {t} είναι η μόνη μετοχή που θα κρατούσε, σε {p} θέσεις.",
+            ).fill(t=self.ticker, p=places)
         if self.ticker in held:
             return Words(
                 "{t} is one of the {n} stocks it would hold, out of {p} places.",
