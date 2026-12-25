@@ -429,6 +429,21 @@ def settings_brokers(context: AppContext) -> BrokerLookup:
     return lookup
 
 
+@contextmanager
+def _closed_together() -> Iterator[list[object]]:
+    """The brokers one run opens, closed after its last portfolio. Those on
+    one gateway share its session, and IBKR may refuse an id that comes back
+    at once."""
+    from stonks.execution.brokers.base import close_broker
+
+    opened: list[object] = []
+    try:
+        yield opened
+    finally:
+        for broker in reversed(opened):
+            close_broker(broker)
+
+
 def _logged_run[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
     """Run a halt action inside its own ``run_id`` log context, so every
     line it writes, from any module, carries it (REQ-PORT-CC-5)."""
@@ -644,15 +659,16 @@ class HaltService:
         mine = None if scope.is_service else _portfolios_of(state, scope.user_id)
         out: list[ResumeCheckView] = []
         others: list[bool] = []
-        for portfolio_id in covered_portfolios(state, halt):
-            own = mine is None or portfolio_id in mine
-            if not own and not _is_admin(scope):
-                continue
-            found = self._checks_of(state, portfolio_id)
-            if own:
-                out.extend(ResumeCheckView(**c.__dict__) for c in found)
-            elif found:
-                others.append(all(c.passed is not False for c in found))
+        with _closed_together() as opened:
+            for portfolio_id in covered_portfolios(state, halt):
+                own = mine is None or portfolio_id in mine
+                if not own and not _is_admin(scope):
+                    continue
+                found = self._checks_of(state, portfolio_id, opened)
+                if own:
+                    out.extend(ResumeCheckView(**c.__dict__) for c in found)
+                elif found:
+                    others.append(all(c.passed is not False for c in found))
         if others:
             failed = others.count(False)
             out.append(
@@ -664,20 +680,22 @@ class HaltService:
             )
         return out
 
-    def _checks_of(self, state: SqliteState, portfolio_id: str) -> list[ResumeCheck]:
+    def _checks_of(
+        self, state: SqliteState, portfolio_id: str, opened: list[object]
+    ) -> list[ResumeCheck]:
         """The resume checks of one portfolio, none when it trades at no
         broker or its connection does not trade (it only reads the account, or
-        its provider is switched off): a resume sends nothing there."""
+        its provider is switched off): a resume sends nothing there. Its
+        broker goes to ``opened``, for the caller to close."""
         from stonks.connections.base import CapabilityMissing, ProviderDisabled
-        from stonks.execution.brokers.base import close_broker
         from stonks.execution.cancel import working_order_ids
         from stonks.production.resume_checks import ResumeCheck, portfolio_resume_checks
 
-        broker: object | None = None
         try:
             broker = self._brokers(portfolio_id)
             if broker is None:
                 return []
+            opened.append(broker)
             settings = self._context.settings.production.live.resume
             return portfolio_resume_checks(state, portfolio_id, broker, settings=settings)
         except Exception as exc:
@@ -685,8 +703,6 @@ class HaltService:
             if reads_only and not working_order_ids(state, portfolio_id):
                 return []
             return [ResumeCheck("gateway_up", False, f"no broker: {exc}", portfolio_id)]
-        finally:
-            close_broker(broker)
 
     # ---- other halts -------------------------------------------------------------------
 
@@ -889,16 +905,8 @@ class HaltService:
         flight needs no broker, so none is opened for it. One with a send in
         flight comes last, so waiting for it never delays another one's
         cancels (REQ-EXEC-HALT-12). Never raises."""
-        from stonks.execution.brokers.base import close_broker
-
-        #: Closed after the last portfolio: those on one gateway share its
-        #: session, and IBKR may refuse an id that comes back at once.
-        opened: list[object] = []
-        try:
+        with _closed_together() as opened:
             self._cancel_covered(state, scope, halt, ip, pressed, opened)
-        finally:
-            for broker in reversed(opened):
-                close_broker(broker)
 
     def _cancel_covered(
         self,
@@ -939,8 +947,9 @@ class HaltService:
                 trail.result(client_id, result)
 
             try:
-                # the halt is on, so a send that starts now stops itself
-                if not left() and not sending_elsewhere(state, portfolio_id):
+                # The halt is on, so a send that starts now stops itself. One in
+                # flight is looked for first: its order may land after ``left``.
+                if not sending_elsewhere(state, portfolio_id) and not left():
                     _stop_parents(state, None, portfolio_id, halt)
                     continue
                 try:

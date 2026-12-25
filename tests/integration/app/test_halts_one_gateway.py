@@ -132,9 +132,9 @@ def test_one_press_cancels_the_orders_of_both_portfolios(halts, shared, settings
     assert shared.gateway.global_cancels == 0
     rows = _audit(settings, "kill_switch.cancel_orders")
     said = {r["portfolio_id"]: json.loads(r["details_json"]) for r in rows}
-    assert said == {
-        "pf_default": {"cancelled": ["sys-1"], "failed": []},
-        shared.linked: {"cancelled": ["lnk-1"], "failed": []},
+    assert {pid: (d["cancelled"], d["failed"]) for pid, d in said.items()} == {
+        "pf_default": (["sys-1"], []),
+        shared.linked: (["lnk-1"], []),
     }
 
 
@@ -160,6 +160,18 @@ def test_a_resume_check_never_locks_the_next_stop_out(halts, shared, settings):
     shared.daily_run("pf_default", "sys-1")
     assert _stop(halts, shared, buys_only=True).cancels_pending == []
     assert _order_status(settings, "sys-1") == "cancelled"
+
+
+def test_the_resume_checks_connect_once_per_gateway(halts, shared):
+    """IBKR may refuse an id that comes back at once, and a check that fails
+    for that alone would teach people to resume anyway."""
+    view = _stop(halts, shared)
+    before = len(shared.gateway.sessions)
+    found = halts.resume_checks(shared.people["owner"], view.id)
+    assert found.passed
+    assert {c.portfolio_id for c in found.checks} == {"pf_default", shared.linked}
+    assert [s.client_id for s in shared.gateway.sessions[before:]] == [16]
+    assert shared.connected() == []
 
 
 def test_the_press_cancels_through_the_daily_run_that_holds_the_id(halts, shared, settings):
