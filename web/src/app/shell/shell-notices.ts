@@ -69,7 +69,7 @@ export function outageText(o: Pick<OutageView, 'key' | 'message' | 'since'>): st
             {{ 'Reload the page' | t }}
           </button>
         </p>
-      } @else if (shown().update) {
+      } @else if (shown().updating) {
         <p class="notice" data-notice="update">
           <strong>{{ 'Stonks is updating.' | t }}</strong>
           {{ 'It goes away for about a minute and comes back on its own. Your work is kept.' | t }}
@@ -148,7 +148,7 @@ export class ShellNotices {
   protected readonly shown = inject(PressService).hold(() => ({
     lost: this.lost(),
     stale: this.stale(),
-    update: this.connectivity.online() && this.update.banner() !== null,
+    updating: this.connectivity.online() && !!this.update.banner(),
     outages: this.connectivity.online() ? this.outages.outages() : [],
   }));
 }

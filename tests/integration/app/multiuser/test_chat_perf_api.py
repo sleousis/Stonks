@@ -3,15 +3,18 @@ CHAT-PERF-10, CHAT-PERF-13). Scripted model and a fake Ollama server only."""
 
 from __future__ import annotations
 
+import threading
 import time
 from datetime import UTC, datetime
 
 import anyio
+import anyio.to_thread
 import pytest
 import structlog
 from structlog.testing import capture_logs
 
 from stonks.app import assistant_chat, assistant_chat_more
+from stonks.assistant import tool_index
 from stonks.assistant.fake import FakeChatModel, Script
 from stonks.store.state import BUSY_TIMEOUT_SECONDS, SqliteState
 from tests.integration.app.multiuser.test_assistant_chat_api import _chat, _send, _wait
@@ -88,6 +91,35 @@ def test_the_version_check_runs_beside_the_start_and_never_holds_it(app, ollama)
             started.append(time.monotonic() - t0)
 
     anyio.run(go)
+    assert started and started[0] < 5
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_the_tool_list_is_built_at_the_start_not_by_the_first_message(app, ollama, monkeypatch, on):
+    """The first build loads the MCP package and took over 5 s on a busy
+    server, with every page waiting behind the first message. It runs beside
+    the start and never holds it. With the assistant off nothing is built."""
+    asked, release = threading.Event(), threading.Event()
+
+    def slow_index(*_a):
+        asked.set()
+        release.wait(30)
+
+    monkeypatch.setattr(tool_index, "tool_index", slow_index)
+    chat = app.state.services.assistant_chat
+    if not on:
+        app.state.services.context.settings.assistant.base_url = None
+    started: list[float] = []
+
+    async def go():
+        t0 = time.monotonic()
+        async with chat.serve():
+            started.append(time.monotonic() - t0)
+            await anyio.to_thread.run_sync(asked.wait, 5 if on else 0.3)
+            release.set()
+
+    anyio.run(go)
+    assert asked.is_set() is on
     assert started and started[0] < 5
 
 
