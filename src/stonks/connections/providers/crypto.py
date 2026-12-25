@@ -88,6 +88,13 @@ class CryptoConnection(BrokerConnection):
         return cls.capabilities - {Capability.TRADE}
 
     @classmethod
+    def no_trading_reason(cls, config: ConnectionsConfig) -> str:
+        return (
+            f"trading at {cls.display_name} is off:"
+            " an admin sets [connections.crypto] trading = true"
+        )
+
+    @classmethod
     def open(cls, credentials: Credentials, context: ProviderContext) -> Self:
         profile = cls.profile()
         client = LibraryClient(
@@ -166,11 +173,8 @@ class CryptoConnection(BrokerConnection):
     # ---- trading ---------------------------------------------------------------------
 
     def trader(self, account_id: str) -> CryptoBroker:
-        name = self._client.profile.display_name
         if Capability.TRADE not in self.capabilities_for(self._context.config):
-            raise CapabilityMissing(
-                f"trading at {name} is off: an admin sets [connections.crypto] trading = true"
-            )
+            raise CapabilityMissing(self.no_trading_reason(self._context.config))
         self._check(account_id)
         state = self._context.extra.get("state")
         broker = CryptoBroker(

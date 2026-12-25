@@ -124,7 +124,7 @@ describe('OptionRuns', () => {
   it('shows a run with its paper tape, evidence and the worst loss of its orders', async () => {
     await render([optionRun()]);
     const run = el.querySelector('article')!;
-    expect(run.querySelector('h3')!.textContent).toContain('Cash-secured put');
+    expect(run.querySelector('h3')!.textContent).toContain('Cash secured put');
     expect(run.querySelector('app-mode-stamp')!.textContent).toMatch(/paper/i);
     const tape = run.querySelector('.tape')!;
     expect(tape.getAttribute('aria-label')).toBe('3 of 20 trading days on paper counted');
@@ -134,7 +134,7 @@ describe('OptionRuns', () => {
     );
     expect(run.textContent).toContain('1 recent day did not count.');
     expect(run.textContent).toContain('Before real money');
-    expect(run.querySelector('.loss')!.textContent).toContain('€163.64, covered by cash');
+    expect(run.querySelector('.most')!.textContent).toContain('€163.64, covered by cash');
     // With a run there, the start form waits folded.
     expect(el.querySelector('details.starter')!.hasAttribute('open')).toBe(false);
   });

@@ -82,12 +82,12 @@ class FakeKraken(BaseAdapter):
 
     def send(self, request: requests.PreparedRequest, **_: Any) -> requests.Response:
         url = urlsplit(request.url or "")
+        self.requests.append(request)
         if url.netloc.endswith("esma.europa.eu"):
             if self.register is None:
                 raise requests.ConnectionError("no route", request=request)
             return _answer(request, 200, self.register, {"Last-Modified": "Tue, 22 Dec 2026 17:17:50 GMT"})  # fmt: skip
         assert url.netloc == "api.kraken.com", request.url
-        self.requests.append(request)
         if self.down:
             raise requests.ConnectionError("connection refused", request=request)
         path = url.path.rsplit("/", 1)[-1]

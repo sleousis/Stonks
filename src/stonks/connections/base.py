@@ -327,6 +327,12 @@ class BrokerConnection(ABC):
         return cls.capabilities
 
     @classmethod
+    def no_trading_reason(cls, config: ConnectionsConfig) -> str:
+        """Why it places no orders under ``config``, when trading is not
+        among :meth:`capabilities_for`."""
+        return f"{cls.display_name} does not place orders here"
+
+    @classmethod
     def supports(cls, capability: Capability) -> bool:
         return capability in cls.capabilities
 

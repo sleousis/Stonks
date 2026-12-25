@@ -316,7 +316,7 @@ describe('TicketsPage', () => {
     expect(option.querySelector('[data-testid="worst-loss"]')!.textContent).toContain(
       '€163.64, covered by cash',
     );
-    expect(option.textContent).toContain('Suggested by Cash-secured put');
+    expect(option.textContent).toContain('Suggested by Cash secured put');
     expect(stock.querySelector('[data-testid="worst-loss"]')).toBeNull();
   });
 

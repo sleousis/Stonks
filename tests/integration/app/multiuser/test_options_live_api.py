@@ -86,7 +86,8 @@ def test_no_option_quotes_is_a_plain_reason_not_an_error(client, settings, peopl
     got = client.get(f"/api/portfolios/{pid}/live/options", headers=alice)
     assert got.status_code == 200, got.text
     reasons = got.json()["reasons"]
-    assert len(reasons) == 4 and reasons[0].startswith("no option quotes")
+    # the stage and the level come after it: the admin switch is on by default
+    assert len(reasons) == 3 and reasons[0].startswith("no option quotes")
 
 
 def test_an_eu_account_sees_that_live_options_are_us_only(app, client, settings, people):

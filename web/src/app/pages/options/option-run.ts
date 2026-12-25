@@ -19,6 +19,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { CheckList } from '../../shared/ui/check-list';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
+import { PermissionNote } from '../../shared/ui/permission-note';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { ticketStatusLook } from '../tickets/ticket-words';
 import { dayText, evidenceItems, tapeCells, uncounted, worstLossText } from './option-runs-view';
@@ -36,7 +37,7 @@ const ORDERS_SHOWN = 5;
 @Component({
   selector: 'app-option-run',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CheckList, ModeStamp, RouterLink, StatusPill, TranslatePipe],
+  imports: [CheckList, ModeStamp, PermissionNote, RouterLink, StatusPill, TranslatePipe],
   template: `
     @let r = run();
     <article class="run" [attr.aria-labelledby]="'run-' + r.id">
@@ -64,6 +65,8 @@ const ORDERS_SHOWN = 5;
             <button type="button" class="btn btn-compact" [disabled]="stopping()" (click)="stop()">
               {{ stopping() ? ('Stopping' | t) : ('Stop' | t) }}
             </button>
+          } @else {
+            <app-permission-note permission="paper.manage" />
           }
         } @else {
           <app-status-pill status="stopped" tone="neutral" [label]="'Stopped' | t" />
@@ -145,7 +148,7 @@ const ORDERS_SHOWN = 5;
                   <span class="ticker">{{ o.underlying }}</span>
                   {{ structure(o.structure) }}
                 </span>
-                <span class="loss">
+                <span class="most">
                   @if (loss(o); as text) {
                     <span class="visually-hidden">{{ 'It can lose up to' | t }} </span>{{ text }}
                   }
@@ -311,10 +314,11 @@ const ORDERS_SHOWN = 5;
       font-size: var(--text-sm);
     }
     .end,
-    .loss {
+    .most {
       text-align: right;
     }
-    .loss {
+    /* The most it can lose is a limit, not a loss, so it stays in ink. */
+    .most {
       font-variant-numeric: tabular-nums;
       overflow-wrap: anywhere;
     }
@@ -339,7 +343,7 @@ const ORDERS_SHOWN = 5;
       .state {
         grid-row: 2;
       }
-      .loss {
+      .most {
         grid-column: 1 / -1;
         text-align: left;
         color: var(--ink-2);

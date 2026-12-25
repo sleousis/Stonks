@@ -9,7 +9,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from stonks.accounts.portfolios import PortfolioStore
+from stonks.accounts.portfolios import PortfolioRepository
 from stonks.accounts.rules import AccountProfile
 from stonks.accounts.rules.profiles import set_profile
 from stonks.accounts.scope import Scope
@@ -75,7 +75,7 @@ def book(state):
 def start(state, lake, *, leave_out: str = "", strategy="vertical_spread", params=SPREAD):
     """The run on the live book, and a gateway that quotes what it picks."""
     owner = Scope(user_id="usr_owner", role="admin")
-    paper = PortfolioStore(state).create(owner, name="Options paper", initial_cash=50_000.0).id
+    paper = PortfolioRepository(state).create(owner, name="Options paper", initial_cash=50_000.0).id
     began = FakeClock(IN_WINDOW - timedelta(days=60))
     tested = runs.start_run(state, paper, strategy, params, [NAME], actor=OWNER, clock=began)
     write_evidence(
@@ -243,7 +243,8 @@ def test_the_brokers_own_refusal_is_remembered_for_the_next_day(book, lake):
     """REQ-LEAD-OPT-4: the trader said there is a document, the broker says
     no, and the next order is held back until the trader answers again."""
     _, gw = start(book, lake)
-    record_document(book, PID, NAME, known=True, note="I think so", actor=OWNER)
+    said = FakeClock(IN_WINDOW - timedelta(hours=15))
+    record_document(book, PID, NAME, known=True, note="I think so", actor=OWNER, clock=said)
     run_day(book, lake, gw)
     approve(book)
     gw.reject_next = (201, "Order rejected - reason: No KID available for this product")
@@ -253,7 +254,10 @@ def test_the_brokers_own_refusal_is_remembered_for_the_next_day(book, lake):
     from stonks.options.live.documents import buy_refusal
 
     assert "the broker refused" in str(buy_refusal(book, PID, [NAME]))
-    record_document(book, PID, NAME, known=True, note="now listed under Documents", actor=OWNER)
+    later = FakeClock(IN_WINDOW + timedelta(hours=1))
+    record_document(
+        book, PID, NAME, known=True, note="under Documents now", actor=OWNER, clock=later
+    )
     assert buy_refusal(book, PID, [NAME]) is None
 
 

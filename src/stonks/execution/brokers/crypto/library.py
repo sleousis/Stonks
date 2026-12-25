@@ -24,11 +24,12 @@ the first connection opens, not when Stonks starts. Its version is pinned in
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import threading
 import time
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from stonks.connections.base import (
     ConnectionsError,
@@ -71,6 +72,32 @@ _markets_lock = threading.Lock()
 _markets: dict[str, tuple[float, Any, Any]] = {}
 
 
+class _KeyTurn:
+    """One turn at a time for one key, over every client of this process: an
+    exchange refuses a request number that is not above the last one."""
+
+    def __init__(self) -> None:
+        self.lock = threading.RLock()
+        self._last = 0
+
+    def number(self, wanted: int) -> int:
+        with self.lock:
+            self._last = max(wanted, self._last + 1)
+            return self._last
+
+
+_turns_lock = threading.Lock()
+_turns: dict[str, _KeyTurn] = {}
+
+
+def _turn_of(profile: str, keys: Mapping[str, str]) -> _KeyTurn:
+    """The turn of one key, found by a digest: no key is kept here."""
+    text = "\0".join([profile, *(f"{name}={keys[name]}" for name in sorted(keys))])
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    with _turns_lock:
+        return _turns.setdefault(digest, _KeyTurn())
+
+
 class OutcomeUnknown(ProviderUnavailable):
     """An order or a cancel got no clear answer: it may have gone out."""
 
@@ -88,7 +115,8 @@ def reset_markets() -> None:
 
 class LibraryClient:
     """One person's key at one exchange. Safe to share between threads: one
-    request goes out at a time, so nonces stay in order."""
+    request of a key goes out at a time, so its request numbers stay in
+    order even when a check and an order use the same key."""
 
     def __init__(
         self,
@@ -109,9 +137,12 @@ class LibraryClient:
         self._limiter = limiter
         self._connection_key = connection_key
         self._clock = clock
-        self._lock = threading.RLock()
+        turn = _turn_of(profile.name, keys)
+        self._lock = turn.lock
         self._shared_markets = transport is None
         self._x = _build(profile, keys, timeout_seconds, transport)
+        # the library counts per client, and two clients may share a key
+        self._x.incrementing_nonce = lambda: turn.number(int(self._x.nonce()))
         self._library_sign = self._x.sign
         self._x.sign = self._sign
 
@@ -195,7 +226,7 @@ class LibraryClient:
 
     def _order(self, path: str, params: Any, fields: frozenset[str]) -> Any:
         if isinstance(params, list):
-            return [self._order(path, p, fields) for p in params]
+            return [self._order(path, p, fields) for p in cast("list[Any]", params)]
         kept: dict[str, Any] = {}
         for name, value in dict(params).items():
             if name in fields:
@@ -259,7 +290,7 @@ class _SilentLogger(logging.Logger):
 
 
 def _library() -> Any:
-    import ccxt
+    import ccxt  # pyright: ignore[reportMissingTypeStubs]
 
     return ccxt
 
@@ -289,11 +320,12 @@ def _build(
 def _drop_tag_settings(options: Any) -> None:
     if not isinstance(options, dict):
         return
-    for key in list(options):
+    settings = cast("dict[Any, Any]", options)
+    for key in list(settings):
         if any(word in str(key).lower() for word in _TAG_SETTINGS):
-            del options[key]
+            del settings[key]
         else:
-            _drop_tag_settings(options[key])
+            _drop_tag_settings(settings[key])
 
 
 def _filter_params(

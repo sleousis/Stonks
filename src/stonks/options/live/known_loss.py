@@ -96,7 +96,8 @@ def known_loss(
     else:
         loss, covered = max_loss(positions, view, cost=cost), "cash"
         if math.isinf(loss):
-            loss, covered = incremental_max_loss(positions, account.positions, view), "shares"
+            loss = incremental_max_loss(positions, account.positions, view, cost=cost)
+            covered = "shares"
     if math.isinf(loss):
         return "its loss has no limit (a short option nothing covers)"
     eur = convert(loss, currency, "EUR")

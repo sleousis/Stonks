@@ -110,7 +110,7 @@ def _check_key(
     send(
         Event(
             category="risk",
-            level="critical" if stop.every_order else "warning",
+            level="error" if stop.every_order else "warning",
             urgency="high" if stop.every_order else "normal",
             title=title,
             body=body,
@@ -145,7 +145,7 @@ def _tell_register(
     send(
         Event(
             category="risk",
-            level="critical" if left else "warning",
+            level="error" if left else "warning",
             urgency="high" if left else "normal",
             title=f"No new buys at {name}",
             body=body,

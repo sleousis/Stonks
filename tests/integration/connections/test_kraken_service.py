@@ -58,6 +58,13 @@ def live(monkeypatch):
     monkeypatch.setattr(stage_guard, "guard_live_stage", lambda trader, _lookup: trader)
 
 
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch):
+    """Kraken's own pace is 15 calls and then one each 4 seconds. The rate
+    limiter has its own tests."""
+    monkeypatch.setattr("stonks.connections.service.limiter_for", lambda *_: None)
+
+
 def connected(state, box, clock, alice, fake, **settings):
     svc = service_for(state, box, clock, fake, **settings)
     record = svc.connect_with_keys(alice, "kraken", KEYS)

@@ -67,7 +67,7 @@ def test_the_provider_names_the_company_behind_it(client):
     by_name = {p["name"]: p for p in providers}
     entity = by_name["kraken"]["exchange"]
     assert entity["legal_entity"] == "Payward Europe Solutions Limited"
-    assert (entity["home_state"], entity["authority"]) == ("IE", "Central Bank of Ireland")
+    assert (entity["home_state"], entity["authority"]) == ("IE", "Central Bank of Ireland (CBI)")
     assert entity["checked_on"] >= "2026-12-01"
     assert entity["keys_url"].startswith("https://www.kraken.com/")
     assert entity["confirm_withdrawal"] is False

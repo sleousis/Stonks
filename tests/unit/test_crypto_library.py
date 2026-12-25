@@ -200,6 +200,18 @@ def test_an_order_with_leverage_or_unlisted_fields_is_never_sent(extra):
     assert not fake.called("AddOrder")
 
 
+def test_two_clients_of_one_key_never_use_the_same_request_number(monkeypatch):
+    """A key check and an order can run in the same millisecond, and Kraken
+    refuses a number that is not above the last one of the key."""
+    monkeypatch.setattr("ccxt.kraken.nonce", lambda self: 1_766_620_800_000)
+    fake = FakeKraken()
+    first, second = kraken(fake), kraken(fake)
+    for client in (first, second, first):
+        client.read("balance", "fetch_balance")
+    numbers = [int(f["nonce"]) for f in fake.called("BalanceEx")]
+    assert numbers == sorted(set(numbers)) and len(numbers) == 3
+
+
 def test_a_partner_field_is_dropped_from_a_kraken_order():
     fake = FakeKraken()
     client = kraken(fake)
@@ -228,7 +240,9 @@ class _OkxProfile(ExchangeProfile):
         "api_key": "apiKey", "private_key": "secret", "password": "password",
     }  # fmt: skip
     keys_url: ClassVar[str] = "https://example.com/keys"
-    endpoints: ClassVar[frozenset[str]] = frozenset({"public/instruments", "trade/batch-orders"})
+    endpoints: ClassVar[frozenset[str]] = frozenset(
+        {"public/instruments", "asset/currencies", "trade/batch-orders"}
+    )
     order_fields: ClassVar[Mapping[str, frozenset[str]]] = {
         "trade/batch-orders": frozenset(
             {"instId", "side", "ordType", "sz", "tdMode", "clOrdId", "tgtCcy", "px"}

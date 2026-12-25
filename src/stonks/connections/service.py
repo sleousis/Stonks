@@ -967,7 +967,7 @@ class ConnectionService:
         record = owned_connection(self._state, scope, portfolio.broker_connection_id)
         cls = enabled_provider(self.config, record.provider)
         if Capability.TRADE not in cls.capabilities_for(self.config):
-            raise CapabilityMissing(f"{record.provider} does not place orders here")
+            raise CapabilityMissing(cls.no_trading_reason(self.config))
         credentials = self._open_credentials(self._secret_box(), record.id)
         cls.check_access(credentials, self.config, record.user_id)
         try:

@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from stonks.accounts.portfolios import PortfolioStore
+from stonks.accounts.portfolios import PortfolioRepository
 from stonks.accounts.scope import Scope
 from stonks.core.clock import FakeClock
 from stonks.options.live import strategy_runs as runs
@@ -53,7 +53,7 @@ def owner():
 
 @pytest.fixture
 def paper(state, owner):
-    return PortfolioStore(state).create(owner, name="Options paper", initial_cash=50_000.0).id
+    return PortfolioRepository(state).create(owner, name="Options paper", initial_cash=50_000.0).id
 
 
 def evening(day: date) -> datetime:
@@ -278,11 +278,13 @@ def test_a_put_that_ends_in_the_money_delivers_its_shares_on_paper(state, tmp_pa
 
 def test_a_covered_strategy_buys_its_shares_on_paper(state, lake, paper):
     start(state, paper, "covered_call", {"dte": 21})
-    for day in DAYS[:4]:
+    for day in DAYS[:7]:
         run_day(state, lake, day, max_loss_per_group=1.0, max_loss_total=1.0)
     first = list_tickets(state)
     bought = [t for t in first if t.ticker == XYZ]
-    assert [t.status for t in bought] == ["filled"] and bought[0].quantity == 400
+    # the price rises for four days, so a limit at the last price waits its turn
+    [filled] = [t for t in bought if t.status == "filled"]
+    assert filled.quantity == 400 and {t.status for t in bought} == {"filled", "unfilled"}
     calls = [t for t in first if ":C:" in t.ticker]
     assert calls and calls[0].preview["covered_by"] == "shares"
 
