@@ -9,4 +9,9 @@ export default [
     title: msg('Help'),
     loadComponent: () => import('./glossary.page').then((m) => m.GlossaryPage),
   },
+  {
+    path: 'runbooks',
+    title: msg('When something stops'),
+    loadComponent: () => import('./runbooks.page').then((m) => m.RunbooksPage),
+  },
 ] satisfies Routes;

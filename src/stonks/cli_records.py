@@ -99,29 +99,22 @@ def list_cmd(
 
     with _state() as state:
         rows = [
-            (r, sum(1 for e in list_entries(state, r.id) if e.kind == "session"))
+            {
+                "id": r.id,
+                "portfolio_id": r.portfolio_id,
+                "name": r.name,
+                "benchmark": r.benchmark,
+                "start_date": r.start_date.isoformat(),
+                "sessions": sum(1 for e in list_entries(state, r.id) if e.kind == "session"),
+            }
             for r in list_records(state, portfolio)
         ]
     if as_json:
-        print_json(
-            [
-                {
-                    "id": r.id,
-                    "portfolio_id": r.portfolio_id,
-                    "name": r.name,
-                    "benchmark": r.benchmark,
-                    "start_date": r.start_date,
-                    "sessions": sessions,
-                }
-                for r, sessions in rows
-            ]
-        )
+        print_json(rows)
         return
     table = Table("record", "portfolio", "name", "benchmark", "start", "sessions")
-    for r, sessions in rows:
-        table.add_row(
-            r.id, r.portfolio_id, r.name, r.benchmark, r.start_date.isoformat(), str(sessions)
-        )
+    for row in rows:
+        table.add_row(*(str(v) for v in row.values()))
     console.print(table)
 
 
@@ -137,13 +130,10 @@ def show(
     with _state() as state:
         entries = cli_common.call(lambda: list_entries(state, record_id))
     if public:
-        layer = [{**e.public, "public_hash": e.public_hash} for e in entries]
-        if as_json:
-            print_json(layer)
-            return
-        for line in layer:
-            typer.echo(json.dumps(line, sort_keys=True))
+        for e in entries:
+            typer.echo(json.dumps({**e.public, "public_hash": e.public_hash}, sort_keys=True))
         return
+    # never the whole private layer: it holds the secret salt
     rows = [
         {
             "seq": e.seq,
@@ -159,14 +149,15 @@ def show(
         print_json(rows)
         return
     table = Table("seq", "kind", "session", "return %", "stage", "reason")
-    for r in rows:
+    for row in rows:
+        pct = row["return_pct"]
         table.add_row(
-            str(r["seq"]),
-            r["kind"],
-            r["session"],
-            "-" if r["return_pct"] is None else f"{r['return_pct']:+.4f}",
-            str(r["stage"] or "-"),
-            str(r["reason"] or ""),
+            str(row["seq"]),
+            row["kind"],
+            row["session"],
+            "-" if pct is None else f"{pct:+.4f}",
+            str(row["stage"] or "-"),
+            str(row["reason"] or ""),
         )
     console.print(table)
 
@@ -209,7 +200,7 @@ def correct(
 @app.command("verify")
 def verify(
     record_id: str = typer.Argument(..., help="the record id"),
-    as_json: bool = JSON_FLAG,
+    as_json: bool = typer.Option(False, "--json", help="print the result as JSON"),
 ) -> None:
     """Work out every sealed entry again from the ledger."""
     from stonks.records import verify_record
@@ -217,7 +208,7 @@ def verify(
     with _state() as state:
         result = cli_common.call(lambda: verify_record(state, record_id))
     if as_json:
-        print_json(result.as_dict())
+        typer.echo(json.dumps(result.as_dict(), sort_keys=True))
     elif result.ok:
         console.print(
             f"{record_id}: all {result.entries} entries check out ({result.sessions} sessions)"
@@ -242,7 +233,7 @@ def timestamps(
     on: bool | None = typer.Option(
         None, "--on/--off", help="turn outside timestamps on or off (omit to show where they stand)"
     ),
-    as_json: bool = JSON_FLAG,
+    as_json: bool = typer.Option(False, "--json", help="print the status as JSON"),
 ) -> None:
     """Outside timestamps of a record: only the hash of its newest public
     entry is sent, by the hourly record_timestamps job."""
@@ -258,7 +249,7 @@ def timestamps(
             )
         status = cli_common.call(lambda: timestamp_status(state, record_id, settings=settings))
     if as_json:
-        print_json(status)
+        typer.echo(json.dumps(status, sort_keys=True))
         return
     if not status["on"]:
         console.print(f"{record_id}: outside timestamps are off")
@@ -275,10 +266,7 @@ def timestamps(
             markup=False,
         )
     if status["overdue"]:
-        console.print(
-            f"  [red]overdue:[/red] the newest entry has had no stamp for over"
-            f" {settings.due_hours} hours"
-        )
+        console.print(f"  the newest entry has had no stamp for over {settings.due_hours} hours")
 
 
 @app.command("stamp")
