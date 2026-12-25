@@ -30,16 +30,21 @@ from stonks.fx.units import price_scales
 from stonks.production.corporate_actions import load_corporate_actions
 from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.store.bars import prices_relation
+from stonks.store.fills import AS_TRADED
 from stonks.store.state import SqliteState
 
 
 def ledger_entry_fills(state: SqliteState, portfolio_id: str | None) -> list[EntryFill]:
-    """Every fill of ``portfolio_id``, oldest first, a person's own orders
-    marked (``None``: the only book of a database from before portfolios)."""
+    """Every fill of ``portfolio_id`` in the shares it traded, oldest first,
+    a person's own orders marked (``None``: the only book of a database from
+    before portfolios)."""
     where, params = ledger_filter(state, "fills", portfolio_id, alias="f")
     origin = "o.origin" if "origin" in ledger_columns(state, "orders") else "'strategy'"
+    # a database from before the column never moved a fill through a split
+    moved = "split_factor" in ledger_columns(state, "fills")
+    traded = AS_TRADED if moved else "f.quantity, f.price"
     rows = state.sql(
-        f"SELECT f.ticker, o.side, f.quantity, f.price, f.filled_at, {origin} AS origin"
+        f"SELECT f.ticker, o.side, {traded}, f.filled_at, {origin} AS origin"
         " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
         f" WHERE {where} ORDER BY f.id",
         params,

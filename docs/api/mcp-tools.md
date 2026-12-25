@@ -3262,6 +3262,7 @@ Adds: `preview`, `truncated`.
 | `since` | date \| null | no | `null` | YYYY-MM-DD |
 | `until` | date \| null | no | `null` | YYYY-MM-DD |
 | `interval` | string \| null | no | `null` | for intraday, e.g. 5m; for aggregate the stored interval |
+| `parts` | list["profile" \| "dividends" \| "splits" \| "market_cap" \| "news" \| "sentiment" \| "insiders"] \| null | no | `null` | for metadata: only these parts; every part when left out |
 | `markets` | list[string] \| null | no | `null` | for borrow: IBKR short stock markets, e.g. usa |
 | `countries` | list[string] \| null | no | `null` | for macro: ISO alpha-3 codes, e.g. USA |
 | `indicators` | list[string] \| null | no | `null` | for macro: series keys; default GDP, or ['all'] |

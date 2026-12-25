@@ -52,6 +52,7 @@ from stonks.production.live.stamp import BookStamps
 from stonks.production.live.stop_support import stop_note
 from stonks.production.pnl import day_change, load_pnl, old_price_day, stale_as_of
 from stonks.store.bars import prices_relation
+from stonks.store.fills import AS_TRADED
 
 #: Reporting currency when the held instruments don't agree on one (or the
 #: book is empty, or the lake has no currency for them).
@@ -992,7 +993,7 @@ class PortfolioService:
             where, params = ledger_filter(state, "fills", portfolio_id, alias="f")
             rows = state.sql(
                 f"""
-                SELECT f.id, f.ticker, f.quantity, f.price, f.fee, f.filled_at, o.side
+                SELECT f.id, f.ticker, {AS_TRADED}, f.fee, f.filled_at, o.side
                   FROM fills f JOIN orders o ON o.client_id = f.order_client_id
                  WHERE {where}
                  ORDER BY f.filled_at, f.id

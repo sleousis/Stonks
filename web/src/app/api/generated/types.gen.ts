@@ -11826,6 +11826,10 @@ export type IngestQualityView = {
  */
 export type IngestResultView = {
     /**
+     * Events Unread
+     */
+    events_unread?: Array<string>;
+    /**
      * Kind
      */
     kind: string;
@@ -11945,6 +11949,10 @@ export type IngestStart = {
      * Pairs
      */
     pairs?: Array<string>;
+    /**
+     * Parts
+     */
+    parts?: Array<'profile' | 'dividends' | 'splits' | 'market_cap' | 'news' | 'sentiment' | 'insiders'>;
     /**
      * Reason
      *
