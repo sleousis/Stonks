@@ -746,7 +746,7 @@ class HaltService:
         """Stop the strategy's sliced parents in the portfolio at once, so
         no further opening slice goes out. Never raises: the stop stands,
         and the ``algo_slices`` job stops them on its next pass anyway."""
-        from stonks.execution.brokers.base import close_broker
+        from stonks.execution.brokers.base import close_broker, ensure_broker_ready
         from stonks.production.algo_slices import has_working_parents, stop_strategy_parents
 
         broker: object | None = None
@@ -755,10 +755,13 @@ class HaltService:
                 return  # nothing is sliced there, so no broker is opened
             try:
                 broker = self._brokers(portfolio_id)
+                ensure_broker_ready(broker)
             except Exception as exc:
                 _log.error(
                     "strategy_stop.broker_unavailable", portfolio_id=portfolio_id, error=str(exc)
                 )
+                close_broker(broker)
+                broker = None
             stop_strategy_parents(state, broker, portfolio_id, strategy_id)
         except Exception as exc:
             _log.error(
@@ -829,13 +832,29 @@ class HaltService:
         Runs on every engage, so pressing again retries a cancel that
         failed. A broker that cannot be reached, or cannot cancel, queues
         every working order of that portfolio for the ``halt_cancels`` job
-        (REQ-EXEC-HALT-10), so nothing left working goes unsaid.
+        (REQ-EXEC-HALT-10), so nothing left working goes unsaid. A gateway
+        that is down is asked once, not once per order.
         A portfolio with nothing working and no send in flight needs no
         broker, so none is opened for it. One with a send in flight comes
         last, so waiting for it never delays another one's cancels
         (REQ-EXEC-HALT-12). Never raises."""
         from stonks.execution.brokers.base import close_broker
+
+        #: Closed after the last portfolio: those on one gateway share its
+        #: session, and IBKR may refuse an id that comes back at once.
+        opened: list[object] = []
+        try:
+            self._cancel_covered(state, scope, halt, ip, opened)
+        finally:
+            for broker in reversed(opened):
+                close_broker(broker)
+
+    def _cancel_covered(
+        self, state: SqliteState, scope: Scope, halt: Halt, ip: str | None, opened: list[object]
+    ) -> None:
+        from stonks.execution.brokers.base import ensure_broker_ready
         from stonks.execution.cancel import (
+            CancelSummary,
             cancel_working_orders,
             sweep_after_sends,
             working_order_ids,
@@ -847,6 +866,7 @@ class HaltService:
         covered.sort(key=lambda pid: sending_elsewhere(state, pid))
         for portfolio_id in covered:
             broker: object | None = None
+            fallback = False
             cancelled: Sequence[str] = ()
             failed: Sequence[str] = ()
             left = functools.partial(
@@ -859,25 +879,27 @@ class HaltService:
                     continue
                 try:
                     broker = self._brokers(portfolio_id)
+                    if broker is None:
+                        continue
+                    opened.append(broker)
+                    ensure_broker_ready(broker)
                 except Exception as exc:
                     _log.error(
                         "kill_switch.broker_unavailable", portfolio_id=portfolio_id, error=str(exc)
                     )
-                    failed = left()
-                    _stop_parents(state, None, portfolio_id, halt)
-                    self._record_cancels(state, scope, halt, portfolio_id, [], failed, ip)
-                    continue
-                if broker is None:
-                    continue
-                fallback = _may_cancel_all(halt, covered, broker)
-                summary = cancel_working_orders(
-                    broker,
-                    state,
-                    portfolio_id=portfolio_id,
-                    openings_only=reduce_only,
-                    global_fallback=fallback,
-                )
+                    summary = CancelSummary(unreachable=True)
+                else:
+                    fallback = _may_cancel_all(halt, covered, broker)
+                    summary = cancel_working_orders(
+                        broker,
+                        state,
+                        portfolio_id=portfolio_id,
+                        openings_only=reduce_only,
+                        global_fallback=fallback,
+                    )
                 cancelled = summary.cancelled  # on record even if the next sweep breaks
+                if summary.unreachable:
+                    broker = None  # not asked again, here nor for the slices
                 _stop_parents(state, broker, portfolio_id, halt)
                 if not summary.unsupported:
                     # a send in flight during the press: wait for it, sweep again
@@ -889,6 +911,8 @@ class HaltService:
                         openings_only=reduce_only,
                         global_fallback=fallback,
                     )
+                    if summary.unreachable:
+                        broker = None
                     # a parent that send started while the press waited
                     _stop_parents(state, broker, portfolio_id, halt)
                 cancelled = summary.cancelled
@@ -896,8 +920,6 @@ class HaltService:
             except Exception as exc:
                 _log.error("kill_switch.cancel_failed", portfolio_id=portfolio_id, error=str(exc))
                 failed = left()
-            finally:
-                close_broker(broker)
             self._record_cancels(state, scope, halt, portfolio_id, cancelled, failed, ip)
 
     def _record_cancels(

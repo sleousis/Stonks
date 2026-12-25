@@ -168,27 +168,3 @@ def test_a_broker_that_cannot_be_opened_raises_and_leaves_no_state_open(
     with pytest.raises(RuntimeError, match="closed"):
         used[0].sql("SELECT 1")
     assert pb.open_api_broker(settings, "pf_default") is None
-
-
-def test_each_borrower_of_a_shared_gateway_session_waits_its_own_time():
-    """The scheduled run and the kill switch may share one session: the first
-    waits for a gateway to come back, the second never does."""
-    from stonks.connections.providers.ibkr import _shared, reset_sessions
-    from stonks.execution.brokers.ibkr.client import IbEndpoint
-
-    waited: list[float] = []
-
-    class Client:
-        def connect_within(self, deadline: float) -> None:
-            waited.append(deadline)
-
-    reset_sessions()
-    try:
-        build = _shared(lambda _endpoint: Client())  # type: ignore[arg-type, return-value]
-        job = build(IbEndpoint("gw", 4004, 16, reconnect_deadline=120.0))
-        press = build(IbEndpoint("gw", 4004, 16, reconnect_deadline=0.0))
-        press.connect()
-        job.connect()
-    finally:
-        reset_sessions()
-    assert waited == [0.0, 120.0]

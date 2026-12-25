@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import ClassVar
 
 import pytest
 
@@ -28,7 +29,7 @@ from stonks.connections.ratelimit import reset_limiters
 from stonks.connections.service import ConnectionService
 from stonks.connections.settings import ENABLED_ENV, ConnectionsConfig
 from stonks.core.types import Order
-from stonks.execution.brokers.base import BrokerOrderState
+from stonks.execution.brokers.base import BrokerOrderState, BrokerUnavailableError
 from stonks.security import generate_key
 from stonks.store.state import SqliteState
 from tests.integration.app.test_halts import _audit, _order_status, make_people
@@ -167,6 +168,22 @@ def _retry(settings) -> tuple[int, int]:
     with SqliteState(settings.state.path) as state:
         run = retry_pending_cancels(state, submit_broker_opener(settings, state))
     return run.cancelled, run.pending
+
+
+def test_an_order_the_broker_does_not_list_yet_is_shown_and_cancelled_later(
+    halts, people, linked, settings
+):
+    """Its submit timed out: the ledger has it, the broker lists it later."""
+    linked.working("w1")
+    resting, listed = linked.book.resting.pop("w1"), linked.book.orders.pop("w1")
+    view = halts.engage_kill(people["trader"], _kill("portfolio", linked))
+    assert view.cancels_pending == ["w1"]
+    assert _retry(settings) == (0, 1)
+
+    linked.book.resting["w1"], linked.book.orders["w1"] = resting, listed
+    assert _retry(settings) == (1, 0)
+    assert _order_status(settings, "w1") == "cancelled"
+    assert halts.get(people["trader"], view.id).cancels_pending == []
 
 
 def test_a_connection_that_lost_its_keys_shows_its_orders(halts, people, linked, settings):
@@ -316,6 +333,32 @@ def test_stopping_a_strategy_cancels_its_slice_at_the_linked_broker(
     assert linked.book.calls == []
 
 
+def test_stopping_a_strategy_asks_a_dead_gateway_once(services, people, linked, settings):
+    """Its slices are skipped all the same. What already waits at the broker
+    is left to the job that works the slices."""
+
+    class DeadGateway:
+        asked: ClassVar[list[str]] = []
+
+        def ensure_ready(self) -> None:
+            self.asked.append("connect")
+            raise BrokerUnavailableError("gateway down")
+
+        def cancel_order(self, client_id: str) -> bool:
+            self.asked.append(client_id)
+            raise BrokerUnavailableError("gateway down")
+
+    child = _sliced_parent(settings, linked)
+    halts = HaltService(services.context, brokers=lambda _pid: DeadGateway())
+    request = StrategyStopRequest(strategy_id="bah_active", portfolio_id=linked.pid, reason="done")
+    halts.stop_strategy(people["trader"], request)
+    assert DeadGateway.asked == ["connect"]
+    assert child in linked.book.resting
+    with SqliteState(settings.state.path) as state:
+        slices = state.sql("SELECT status FROM algo_slices ORDER BY seq")
+    assert [s["status"] for s in slices] == ["sent", "skipped"]
+
+
 def test_the_manual_reconcile_reads_the_linked_broker(linked, settings):
     from stonks.app.drills import reconcile_portfolio
 
@@ -345,7 +388,8 @@ def test_an_order_the_daily_run_left_at_a_linked_ibkr_account_is_cancelled(
 ):
     """The adapter finds the order and its contract in the state store, so
     the store stays open while the kill switch uses the broker."""
-    from stonks.connections.providers import ibkr
+    from stonks.execution.brokers.ibkr import factory
+    from stonks.execution.brokers.ibkr.shared_sessions import reset_sessions
     from tests.fakes.ib_gateway import FakeIbGateway
 
     account = "DU1234567"
@@ -357,8 +401,8 @@ def test_an_order_the_daily_run_left_at_a_linked_ibkr_account_is_cancelled(
                                      "account_id": account}}},
     )  # fmt: skip
     monkeypatch.setattr(ConnectionsConfig, "load", classmethod(lambda _cls: config))
-    monkeypatch.setattr(ibkr, "default_client_factory", lambda ep: gateway.session(ep.client_id))
-    ibkr.reset_sessions()
+    monkeypatch.setattr(factory, "default_client_factory", lambda ep: gateway.session(ep.client_id))
+    reset_sessions()
     try:
         with SqliteState(settings.state.path) as state:
             service = ConnectionService(state, config)
@@ -375,7 +419,7 @@ def test_an_order_the_daily_run_left_at_a_linked_ibkr_account_is_cancelled(
             service.open_trader(people["trader"], linked.portfolio_id).place_order(order)
         view = halts.engage_kill(people["trader"], KillSwitchRequest(scope="user", reason="stop"))
     finally:
-        ibkr.reset_sessions()
+        reset_sessions()
     assert view.cancels_pending == []
     assert _order_status(settings, order.client_id) == "cancelled"
 

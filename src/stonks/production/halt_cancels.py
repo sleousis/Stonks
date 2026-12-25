@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 from stonks.accounts.audit import AuditLog
-from stonks.execution.brokers.base import close_broker
+from stonks.execution.brokers.base import close_broker, ensure_broker_ready
 from stonks.execution.cancel import cancel_working_orders, working_order_ids
 from stonks.logging import get_logger
 from stonks.production.halts import Halt, list_halts
@@ -121,6 +121,7 @@ def retry_pending_cancels(
         try:
             try:
                 broker = open_broker(portfolio_id)
+                ensure_broker_ready(broker)
             except Exception as exc:
                 log.warning("halt_cancels.broker_unavailable", error=str(exc))
                 errors.append(f"{portfolio_id}: {exc}")

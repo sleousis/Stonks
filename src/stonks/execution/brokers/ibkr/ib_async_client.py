@@ -101,6 +101,8 @@ class IbAsyncClient:
         self._pacing = pacing or TokenBucket(40.0, 40.0)
         self._sleep = sleep
         self._lock = threading.Lock()
+        #: One attempt at a time: brokers on several threads share a session.
+        self._connecting = threading.Lock()
         self._link_ok = True
         self._competing = False
         self._last_error: tuple[int, str] | None = None
@@ -168,6 +170,11 @@ class IbAsyncClient:
         retry_until(self._connect_once, **kwargs)
 
     def _connect_once(self) -> None:
+        with self._connecting:
+            if not self._connected():
+                self._open()
+
+    def _open(self) -> None:
         ep = self.endpoint
         try:
             self._thread.run(

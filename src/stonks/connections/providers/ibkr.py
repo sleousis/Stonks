@@ -23,12 +23,12 @@ every connection field).
   the rest, and the broker books only executions carrying our ``orderRef``.
 
 Gateway sessions are shared per process and role (one TWS API client id
-can hold only one session), so a connection never closes them.
+can hold only one session, ``shared_sessions.py``). A connection keeps its
+sync session between syncs. A trader gives its session back when it closes.
 """
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Callable, Mapping
 from datetime import date
 from typing import Any, ClassVar, Self, TypeVar
@@ -59,19 +59,12 @@ from stonks.execution.brokers.base import (
 )
 from stonks.execution.brokers.ibkr.broker import IbkrBroker
 from stonks.execution.brokers.ibkr.client import (
-    IbClient,
     IbContract,
-    IbEndpoint,
     IbExecution,
     execution_key,
 )
 from stonks.execution.brokers.ibkr.contracts import ticker_for_contract
-from stonks.execution.brokers.ibkr.factory import (
-    ClientFactory,
-    connect_ibkr,
-    default_client_factory,
-    pick_gateway,
-)
+from stonks.execution.brokers.ibkr.factory import connect_ibkr, pick_gateway
 from stonks.execution.brokers.ibkr.flex import (
     FlexCashTransaction,
     FlexClient,
@@ -80,6 +73,7 @@ from stonks.execution.brokers.ibkr.flex import (
     FlexTrade,
 )
 from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig, IbkrGatewayConfig
+from stonks.execution.brokers.ibkr.shared_sessions import ClientFactory, reset_sessions
 from stonks.execution.brokers.ibkr.statements import (
     cached_statements,
     clear_statement_cache,
@@ -91,66 +85,6 @@ from stonks.logging import get_logger
 _log = get_logger("stonks.connections.providers.ibkr")
 
 T = TypeVar("T")
-
-
-# ---- shared gateway sessions ----------------------------------------------------------
-
-
-class _Borrowed:
-    """A shared ``IbClient`` a broker may use but never close. It connects
-    within the deadline its own borrower asked for, whoever opened the
-    session first: the kill switch tries a dead gateway once, a scheduled
-    job waits for it to come back."""
-
-    def __init__(self, client: IbClient, deadline: float) -> None:
-        self._client = client
-        self._deadline = deadline
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._client, name)
-
-    def connect(self) -> None:
-        within = getattr(self._client, "connect_within", None)
-        if callable(within):
-            within(self._deadline)
-        else:
-            self._client.connect()
-
-    def close(self) -> None:
-        """The session outlives the broker: nothing to do."""
-
-
-_SESSIONS: dict[tuple[str, int, int, Any], IbClient] = {}
-_SESSIONS_LOCK = threading.Lock()
-
-
-def _shared(factory: ClientFactory) -> ClientFactory:
-    def build(endpoint: IbEndpoint) -> IbClient:
-        key = (endpoint.host, endpoint.port, endpoint.client_id, factory)
-        with _SESSIONS_LOCK:
-            client = _SESSIONS.get(key)
-            if client is None:
-                client = factory(endpoint)
-                _SESSIONS[key] = client
-        return _Borrowed(client, endpoint.reconnect_deadline)  # type: ignore[return-value]
-
-    return build
-
-
-def reset_sessions() -> None:
-    """Close and forget every shared session (tests, shutdown)."""
-    with _SESSIONS_LOCK:
-        clients = list(_SESSIONS.values())
-        _SESSIONS.clear()
-    for client in clients:
-        close = getattr(client, "close", None)
-        try:
-            if callable(close):
-                close()
-            else:
-                client.disconnect()
-        except Exception as exc:  # a dead session must not block the others
-            _log.warning("ibkr.session_close_failed", error=type(exc).__name__)
 
 
 # ---- Flex statements, cached per query ------------------------------------------------
@@ -210,7 +144,7 @@ class IbkrConnection(BrokerConnection):
         gw: IbkrGatewayConfig,
         config: IbkrBrokerConfig,
         context: ProviderContext,
-        factory: ClientFactory,
+        factory: ClientFactory | None,
         flex: FlexClient | None,
     ) -> None:
         self.gateway = gateway
@@ -236,11 +170,10 @@ class IbkrConnection(BrokerConnection):
             _, gw = pick_gateway(config, gateway=name)
         except BrokerError as exc:
             raise ProviderError(str(exc), status=404) from None
-        factory = _shared(context.transport or default_client_factory)
         flex = context.extra.get("flex")
         if flex is None:
             flex = FlexClient.from_env(config.flex)
-        return cls(name, gw, config, context, factory, flex)
+        return cls(name, gw, config, context, context.transport, flex)
 
     # ---- plumbing -------------------------------------------------------------------
 
@@ -387,7 +320,7 @@ class IbkrConnection(BrokerConnection):
         return broker
 
     def close(self) -> None:
-        """Nothing to release: the gateway session is shared."""
+        """The sync session stays open for the next sync."""
         self._reader = None
 
 
