@@ -17,6 +17,10 @@ refuses it. Event streams are never kept, and neither is an answer with
 ``Retry-After`` (a refusal that passes, like a running tick): the same key
 runs again once the wait is over.
 
+An answer with ``Cache-Control: no-store`` shows a one-time secret (an invite
+link, a new API token, new recovery codes, a chat's share link). It is never written to the store,
+only that the request ran: a repeat gets 409 ``conflict`` and does not run.
+
 A client that goes away while its write runs (REQ-API-ERR-11): the route
 still runs to the end in its own transaction, so the write lands whole or
 not at all, and its answer is kept although it could not be sent. A repeat
@@ -26,6 +30,7 @@ with the same key gets that answer instead of writing twice.
 from __future__ import annotations
 
 import json
+from functools import partial
 from typing import Any
 
 import anyio.to_thread
@@ -136,6 +141,10 @@ class IdempotencyMiddleware:
                 extra=[(b"retry-after", b"1")],
             )
             return
+        if isinstance(claim, Stored) and claim.shown_once:
+            detail = "this request already went through, and its answer is shown only once"
+            await _send(send, 409, _problem(409, "conflict", detail, path))
+            return
         if isinstance(claim, Stored):
             await _send(
                 send,
@@ -160,11 +169,12 @@ class IdempotencyMiddleware:
         content_type: str | None = None
         stream = False
         passing = False
+        shown_once = False
         gone = False
         chunks: list[bytes] = []
 
         async def capture(message: Message) -> None:
-            nonlocal status, content_type, stream, passing, gone
+            nonlocal status, content_type, stream, passing, shown_once, gone
             if message["type"] == "http.response.start":
                 status = int(message["status"])
                 for name, value in message.get("headers", []):
@@ -172,8 +182,10 @@ class IdempotencyMiddleware:
                         content_type = value.decode("latin-1")
                     elif name.lower() == b"retry-after":
                         passing = True
+                    elif name.lower() == b"cache-control":
+                        shown_once = b"no-store" in value.lower()
                 stream = bool(content_type and content_type.startswith("text/event-stream"))
-            elif message["type"] == "http.response.body" and not stream:
+            elif message["type"] == "http.response.body" and not (stream or shown_once):
                 chunks.append(message.get("body", b""))
             if gone:
                 return
@@ -196,8 +208,9 @@ class IdempotencyMiddleware:
             await anyio.to_thread.run_sync(store.release, user_id, key)
             return
         try:
+            keep = partial(store.finish, shown_once=shown_once)
             await anyio.to_thread.run_sync(
-                store.finish, user_id, key, status, content_type, b"".join(chunks)
+                keep, user_id, key, status, content_type, b"".join(chunks)
             )
         except Exception as exc:  # keeping the answer must never fail the request
             _log.warning("idempotency.keep_failed", error=type(exc).__name__)

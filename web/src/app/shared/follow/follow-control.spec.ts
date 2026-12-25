@@ -305,6 +305,16 @@ describe('FollowControl (M8)', () => {
     expect(radio(el, 'paper').checked).toBe(true);
   });
 
+  it('says why a follow is paused in plain words, never the stored code (ACCT-PF-5)', () => {
+    const el = render(
+      sub({ mode: 'auto', paused_reason: 'portfolio_paused: away for a week', auto_blockers: [] }),
+    );
+    const note = el.querySelector('.note')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(note).toBe(
+      'Automatic is paused. You paused its portfolio: “away for a week”. Once the portfolio runs again, turn this follow off and on to start it.',
+    );
+  });
+
   it('says why a viewer cannot change it', async () => {
     const session = TestBed.inject(SessionService);
     const loading = session.load(true);

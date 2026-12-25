@@ -275,8 +275,28 @@ def fund_lists_body(ctx: RunContext) -> dict[str, Any] | None:
     return {"kind": "funds", "source": source}
 
 
+def estimates_body(ctx: RunContext) -> dict[str, Any] | None:
+    """The ``estimates_refresh`` job's ingest request (REQ-LEAD-HIST-6). It
+    names no ticker: the index stocks due are picked where the ingest runs.
+    ``None`` on the free EODHD plan, which serves no estimates."""
+    source = str(ctx.params.get("source", "eodhd"))
+    if source == "eodhd" and ctx.settings.ensure.plans.get("eodhd", "free") == "free":
+        return None
+    return {"kind": "estimates", "source": source}
+
+
+def no_estimates() -> JobOutcome:
+    return JobOutcome("skipped", {"reason": "plan_has_no_estimates"})
+
+
 def no_fund_lists() -> JobOutcome:
     return JobOutcome("skipped", {"reason": "plan_has_no_fund_lists"})
+
+
+def fx_body(ctx: RunContext) -> dict[str, Any]:
+    """The ``ingest_fx`` job's ingest request (REQ-BOOKS-FX-6). It names no
+    pair: what the portfolios need is found where the ingest runs."""
+    return {"kind": "fx", "source": str(ctx.params.get("source", "eodhd"))}
 
 
 def options_snapshot_body(ctx: RunContext) -> dict[str, Any]:

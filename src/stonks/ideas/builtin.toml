@@ -1,0 +1,225 @@
+# Built-in ideas (REQ-LEAD-IDEA-1). One table per idea.
+#
+# strategy   a strategy id from stonks.lab.catalog
+# params     the strategy's params, fixed for the whole run
+# tickers    the names it trades, or universe_id for a stored universe
+# source     who first described the idea
+# fails_in   the market in which it fails, in plain words
+#
+# The hypothesis and the family come from the strategy's own card. Each idea
+# has a stored result under results/ (stonks ideas run), checked by
+# tools/ideas_check. Ideas are listed by family and never by result.
+
+[funds]
+# Liquid US funds across stocks, bonds, gold and real estate (the starter set).
+tickers = ["SPY.US", "QQQ.US", "IWM.US", "EFA.US", "EEM.US", "TLT.US", "IEF.US", "GLD.US", "VNQ.US", "XLE.US"]
+
+# -- benchmark -------------------------------------------------------------
+
+[[idea]]
+id = "hold_the_market"
+title = "Hold the market"
+strategy = "buy_and_hold"
+params = { ticker = "SPY.US", allocation = 1.0 }
+tickers = ["SPY.US"]
+source = "Sharpe (1964) on the market portfolio, Bogle (1999) on low-cost index funds"
+fails_in = "A long bear market such as 2000 to 2002 or 2008, when the whole market falls."
+
+# -- trend -------------------------------------------------------------------
+
+[[idea]]
+id = "six_month_winners"
+title = "Hold last half year's winners"
+strategy = "momentum"
+universe = "funds"
+source = "Jegadeesh and Titman (1993)"
+fails_in = "Sharp rebounds after a bear market, such as spring 2009, when last year's losers rally hardest."
+
+[[idea]]
+id = "dual_momentum"
+title = "Stronger of US and world stocks, else bonds"
+strategy = "dual_momentum"
+tickers = ["SPY.US", "EFA.US", "BIL.US", "AGG.US"]
+source = "Antonacci, Dual Momentum Investing (2014)"
+fails_in = "Fast V-shaped turns such as March 2020, where the monthly switch is late both ways."
+
+[[idea]]
+id = "twelve_month_trend"
+title = "Each market's own 12 month trend"
+strategy = "tsmom"
+universe = "funds"
+source = "Moskowitz, Ooi and Pedersen (2012)"
+fails_in = "Sideways years and sudden reversals, where a long lookback is late."
+
+[[idea]]
+id = "trend_averages"
+title = "Fast minus slow average trend"
+strategy = "ewmac_trend"
+universe = "funds"
+source = "Carver, Systematic Trading (2015)"
+fails_in = "Choppy markets that move in a range, such as 2015."
+
+[[idea]]
+id = "trend_speeds_blend"
+title = "Trend at several speeds, net of costs"
+strategy = "forecast_blend"
+universe = "funds"
+source = "Carver, Systematic Trading (2015), and Hurst, Ooi and Pedersen (2017)"
+fails_in = "Choppy markets and sharp reversals, like every trend rule."
+
+[[idea]]
+id = "average_cross"
+title = "Fast average above slow average"
+strategy = "ma_crossover"
+universe = "funds"
+source = "Brock, Lakonishok and LeBaron (1992)"
+fails_in = "Sideways markets, where the averages cross back and forth."
+
+[[idea]]
+id = "channel_breakout"
+title = "Buy a close above the recent high"
+strategy = "donchian_breakout"
+universe = "funds"
+params = { asset_classes = ["equity"] }
+source = "Donchian (1960), and the Turtle rules in Faith, Way of the Turtle (2007)"
+fails_in = "Markets in a range, where most breakouts fail."
+
+[[idea]]
+id = "trendline_breakout"
+title = "Buy a close through a sloped resistance line"
+strategy = "trendline_breakout"
+universe = "funds"
+params = { asset_classes = ["equity"] }
+source = "Osler (2000) on support and resistance"
+fails_in = "Markets in a range, where most breakouts fail."
+
+[[idea]]
+id = "new_highs"
+title = "Buy stocks at new all-time highs"
+strategy = "ath_trend"
+universe_id = "sp500"
+source = "George and Hwang (2004) on 52 week highs, Wilcox and Crittenden (2005)"
+fails_in = "Choppy markets that make small new highs and turn back."
+
+[[idea]]
+id = "smooth_trends"
+title = "Hold the smoothest rising stocks"
+strategy = "stocks_on_the_move"
+universe_id = "sp500"
+source = "Clenow, Stocks on the Move (2015)"
+fails_in = "Trendless markets and V-shaped recoveries, while the index filter blocks buying."
+
+[[idea]]
+id = "steady_winners"
+title = "Winners made of many small gains"
+strategy = "quant_momentum"
+universe_id = "sp500"
+source = "Gray and Vogel, Quantitative Momentum (2016)"
+fails_in = "Momentum crashes, such as the rebound of 2009."
+
+[[idea]]
+id = "volatility_burst"
+title = "Join a burst of volatility after calm"
+strategy = "volatility_hawkes"
+universe = "funds"
+source = "Hawkes (1971) self-exciting processes, as used by neurotrader888 (2023)"
+fails_in = "Bursts that come from news and fade, so the move does not follow."
+
+# -- reversion ---------------------------------------------------------------
+
+[[idea]]
+id = "buy_short_dips"
+title = "Buy a short dip in an uptrend"
+strategy = "rsi2_reversion"
+universe_id = "sp500"
+source = "Connors and Alvarez, Short Term Trading Strategies That Work (2009)"
+fails_in = "A crash that starts inside an uptrend, such as February 2020."
+
+[[idea]]
+id = "pairs"
+title = "Two close rivals drift back together"
+strategy = "pairs_reversion"
+params = { pairs = "KO.US:PEP.US,XOM.US:CVX.US,V.US:MA.US,HD.US:LOW.US" }
+tickers = ["KO.US", "PEP.US", "XOM.US", "CVX.US", "V.US", "MA.US", "HD.US", "LOW.US"]
+source = "Gatev, Goetzmann and Rouwenhorst (2006)"
+fails_in = "When the link between the two breaks, such as after a merger or a new line of business."
+
+[[idea]]
+id = "inverse_head_shoulders"
+title = "Buy the end of a downtrend pattern"
+strategy = "head_shoulders"
+universe_id = "sp500"
+source = "Lo, Mamaysky and Wang (2000)"
+fails_in = "When the pattern is noise and the downtrend goes on."
+
+[[idea]]
+id = "volume_absorption"
+title = "Heavy volume on a small range"
+strategy = "vsa"
+universe_id = "sp500"
+source = "Williams, Master the Markets (1993), after Wyckoff"
+fails_in = "When the volume is noise or the sellers win."
+
+# -- value -------------------------------------------------------------------
+
+[[idea]]
+id = "cheap_with_checks"
+title = "Cheap companies that pass accounting checks"
+strategy = "quant_value"
+universe_id = "sp500"
+source = "Gray and Carlisle, Quantitative Value (2012)"
+fails_in = "Long markets led by growth, such as 2017 to 2020."
+
+[[idea]]
+id = "cheap_and_good"
+title = "Cheap, profitable companies with little debt"
+strategy = "quality_value"
+universe_id = "sp500"
+source = "Novy-Marx (2013), and Asness, Frazzini and Pedersen (2019)"
+fails_in = "Long rallies led by growth stocks."
+
+# -- quality -----------------------------------------------------------------
+
+[[idea]]
+id = "calm_stocks"
+title = "Hold the calmest stocks"
+strategy = "low_vol_defensive"
+universe_id = "sp500"
+source = "Ang, Hodrick, Xing and Zhang (2006), and Frazzini and Pedersen (2014)"
+fails_in = "Speculative rallies led by jumpy stocks, such as 1999 and 2020."
+
+# -- sentiment ---------------------------------------------------------------
+
+[[idea]]
+id = "earnings_surprise"
+title = "Drift after a big earnings surprise"
+strategy = "earnings_drift"
+universe_id = "sp500"
+source = "Ball and Brown (1968), and Bernard and Thomas (1989)"
+fails_in = "Markets that price the news within a day, as large US stocks mostly do now."
+
+[[idea]]
+id = "filing_drift"
+title = "Drift after a company filing"
+strategy = "filing_events"
+universe_id = "sp500"
+source = "Ball and Brown (1968), and Bernard and Thomas (1989)"
+fails_in = "When the filing's news is priced within the day."
+
+# -- data driven -------------------------------------------------------------
+
+[[idea]]
+id = "same_month_last_year"
+title = "The month that did well a year ago"
+strategy = "seasonality"
+universe_id = "sp500"
+source = "Heston and Sadka (2008)"
+fails_in = "When the cause of the pattern, such as a fiscal calendar or a flow, goes away."
+
+[[idea]]
+id = "many_weak_factors"
+title = "Many weak signals combined by a model"
+strategy = "learning_ranker"
+universe_id = "sp500"
+source = "Gu, Kelly and Xiu (2020)"
+fails_in = "When the model fits a short history or the links between signals change."
