@@ -4,6 +4,7 @@ them too. Whoever carries fills through splits must not split it again."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
@@ -11,8 +12,10 @@ import pytest
 from stonks.app.tax import TaxService
 from stonks.connections.outside_trades import _moves
 from stonks.core.corporate_actions import CorporateActions, Split
+from stonks.core.entries import replay_fills
 from stonks.journal.trips import load_ledger
 from stonks.production.corporate_actions import adjust_orders_for_splits
+from stonks.production.entries import ledger_entry_fills
 from stonks.production.live.checks import _booked_fills
 from stonks.production.ownership import manual_positions, owned_positions
 from stonks.records.ledger import _fills as recorded_fills
@@ -84,6 +87,12 @@ def test_the_book_owns_the_shares_once(crossed, origin):
 
 def test_the_average_cost_follows_the_split_once(crossed, services):
     assert services.portfolio._average_costs(PF)[TICKER] == pytest.approx(25.0)
+
+
+def test_a_stop_counts_from_the_price_paid_split_once(crossed):
+    fills = [replace(f, by_hand=False) for f in ledger_entry_fills(crossed, PF)]
+    entry = replay_fills(fills, [SPLIT]).entries({TICKER: 16.0})[TICKER]
+    assert entry.price == pytest.approx(25.0)
 
 
 def test_the_tax_lots_start_from_the_shares_bought(crossed, services):
