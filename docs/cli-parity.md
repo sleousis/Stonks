@@ -60,6 +60,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks ops cancel` | `POST /api/ops/drain/cancel` |
 | `stonks ops drain` | `POST /api/ops/drain` |
 | `stonks ops restart` | `POST /api/ops/drain` |
+| `stonks options backtest` | `POST /api/options/backtests` |
 | `stonks options ingest` | `POST /api/ingest/runs` |
 | `stonks orders cancel` | `POST /api/orders/{client_id}/cancel` |
 | `stonks orders change` | `POST /api/orders/{client_id}/change` |
@@ -350,7 +351,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/ops/drain/force` | - |
 | `POST /api/ops/drain/release` | - |
 | `POST /api/ops/retention` | `stonks retention run` |
-| `POST /api/options/backtests` | - |
+| `POST /api/options/backtests` | `stonks options backtest` |
 | `POST /api/options/payoff` | - |
 | `POST /api/orders/drafts` | - |
 | `POST /api/orders/drafts/{draft_id}/approve` | - |
