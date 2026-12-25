@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, HTTPException, Query, Request
+from fastapi import Depends, HTTPException, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -33,7 +33,7 @@ from stonks.auth import (
     SessionInfo,
     require,
 )
-from stonks.auth.errors import AuthError, ReadsOpen
+from stonks.auth.errors import AuthError, PasswordChangeRequired, ReadsOpen
 from stonks.auth.policy import NO_PRINCIPAL, POLICY, require_consent
 from stonks.auth.token_uses import route_group
 from stonks.config import ApiConfig
@@ -100,11 +100,12 @@ def get_signup(request: Request) -> Any:
 
 
 #: Unsafe routes a person may call while consent is due: accepting it, the
-#: GDPR rights (export, deletion), and everything that only stops trading
-#: (Owner S10). None of these may ever wait on a new text.
+#: GDPR rights (export, deletion), a new password, and everything that only
+#: stops trading (Owner S10). None of these may ever wait on a new text.
 CONSENT_EXEMPT: frozenset[tuple[str, str]] = frozenset(
     {
         ("POST", "/api/auth/consents"),
+        ("POST", "/api/auth/password"),
         ("POST", "/api/account/exports"),
         ("DELETE", "/api/account"),
         ("POST", "/api/auth/logout"),
@@ -133,6 +134,19 @@ CONSENT_IN_SERVICE: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
+
+#: All a person may call before they replace the first password an admin set
+#: (REQ-ACCT-AUTH-12): who they are, the change itself, and the two display
+#: settings the console keeps in step at sign-in. Sign-out needs no principal.
+PASSWORD_DUE_ALLOWED: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("GET", "/api/auth/me"),
+        ("GET", "/api/auth/check"),
+        ("POST", "/api/auth/password"),
+        ("PUT", "/api/auth/me/language"),
+        ("PUT", "/api/auth/me/timezone"),
+    }
+)
 
 #: Everything a deputy may call (REQ-OPS-ABS-2): read the status, stop
 #: trading, and keep their own sign-in. Any other route answers 403, a new
@@ -179,6 +193,17 @@ DEPUTY_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("DELETE", "/api/account"),
     }
 )
+
+
+def _check_first_password(request: Request, principal: Principal) -> None:
+    """403 ``password_change_required`` on every other route, reads
+    included, while the first password still stands."""
+    if not principal.password_due:
+        return
+    route = request.scope.get("route")
+    path = getattr(route, "path", request.url.path)
+    if (request.method, path) not in PASSWORD_DUE_ALLOWED:
+        raise PasswordChangeRequired()
 
 
 def _check_deputy(request: Request, principal: Principal) -> None:
@@ -236,6 +261,7 @@ def _resolve(request: Request, creds: HTTPAuthorizationCredentials | None) -> Pr
     else:
         raise NotAuthenticated()
     _check_deputy(request, principal)
+    _check_first_password(request, principal)
     request.state.principal = principal
     adopt_client_request_id(request)
     bind_credential(principal.via, principal.credential_id)
@@ -445,6 +471,17 @@ def require_permission(permission: Permission) -> Callable[..., None]:
 def needs(permission: Permission) -> list[Any]:
     """``dependencies=needs(Permission.X)`` on a route decorator."""
     return [Depends(require_permission(permission))]
+
+
+def _shown_once(response: Response) -> None:
+    """The answer holds a one-time secret: no browser and no kept
+    ``Idempotency-Key`` answer may store it (:mod:`stonks.api.idempotency`)."""
+    response.headers["Cache-Control"] = "no-store"
+
+
+#: Added to the dependencies of a route whose answer shows a secret once (a
+#: token, recovery codes, a private link).
+SHOWN_ONCE = Depends(_shown_once)
 
 
 def busy_slot(kind: Literal["import", "export"]) -> Any:

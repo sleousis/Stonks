@@ -94,10 +94,11 @@ class JobConfig(BaseModel):
     #: ``report``, ``universes_refresh``, ``backup``, ``connections_sync``,
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
     #: ``model_retrain``, ``lab_verify``, ``ideas_recheck``, ``backfill_topup``,
-    #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
+    #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``, ``speed_check``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
-    #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
-    #: ``notification_digest``, ``sample_check``, ``record_timestamps``, ``plans``).
+    #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``estimates_refresh``,
+    #: ``slo_report``, ``notification_digest``, ``sample_check``, ``record_timestamps``,
+    #: ``plans``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -173,6 +174,8 @@ def default_jobs() -> list[JobConfig]:
     the kill switch could not send while the gateway was down, and skips
     while none is pending. ``backfill_topup`` (03:30 UTC, off by default) tops
     up the backfilled lake through the API's lake writer.
+    ``speed_check`` (Sunday 07:00 UTC, off by default) times bar reads on a
+    read-only snapshot of the full lake and records them.
     ``options_chain_snapshot`` (close plus 70 minutes, off by default)
     stores the end-of-day option chains of every held and watched
     underlying.
@@ -187,6 +190,12 @@ def default_jobs() -> list[JobConfig]:
     ``ingest_funds`` (Saturday 04:30 UTC) refreshes the holdings list of
     every fund held in any portfolio, so look-through never rests on an old
     list. It skips on the free EODHD plan, which has no lists.
+    ``ingest_fx`` (02:30 UTC) loads the exchange rates every portfolio's
+    base currency and holdings need. It does nothing while no holding is in
+    another currency.
+    ``estimates_refresh`` (05:30 UTC) refreshes the analyst estimates of
+    the index stocks not refreshed within a week, within a share of the
+    day's vendor calls (REQ-LEAD-HIST-6). It skips on the free EODHD plan.
     ``slo_report`` (08:30 UTC) warns the admins of a spent error budget and
     sends the service level results once a week.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
@@ -636,6 +645,24 @@ def default_jobs() -> list[JobConfig]:
             params={"source": "eodhd"},
             retries=3,
         ),
+        # REQ-BOOKS-FX-6: the exchange rates the portfolios need, after the
+        # currency day closed (22:00 UTC) and before the pnl_agreement job.
+        JobConfig(
+            name="ingest_fx",
+            action="ingest_fx",
+            trigger=DailyTriggerConfig(at=time(2, 30)),
+            params={"source": "eodhd"},
+            retries=3,
+        ),
+        # REQ-LEAD-HIST-6: estimates are point in time only from the day they
+        # are stored, so every index stock is asked again at least weekly.
+        JobConfig(
+            name="estimates_refresh",
+            action="estimates_refresh",
+            trigger=DailyTriggerConfig(at=time(5, 30)),
+            params={"source": "eodhd"},
+            retries=3,
+        ),
         # REQ-QUAL-OBS-8: the service levels, once a week, and a warning the
         # day a quarter's error budget is spent. It never blocks anything.
         JobConfig(
@@ -653,6 +680,18 @@ def default_jobs() -> list[JobConfig]:
             action="backfill_topup",
             trigger=DailyTriggerConfig(at=time(3, 30)),
             params={"phases": ["daily_topup"], "max_calls": 20_000},
+            enabled=False,
+        ),
+        # REQ-OPS-PERF-13: bar reads timed on a read-only snapshot of the full
+        # lake, recorded next to it (docs/capacity.md "Weekly speed check").
+        # Off until an admin turns it on under Schedule (owner decision of
+        # 2026-12-21): the snapshot copies the small tables of the lake.
+        JobConfig(
+            name="speed_check",
+            action="speed_check",
+            trigger=DailyTriggerConfig(at=time(7, 0), weekdays=[6]),
+            params={"tickers": 50},
+            catch_up="none",
             enabled=False,
         ),
         # End-of-day option chains of every held and watched underlying,

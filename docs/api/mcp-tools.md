@@ -57,6 +57,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_earnings_warnings`](#get_earnings_warnings) | read | no |
 | [`get_execution_algo_settings`](#get_execution_algo_settings) | read | no |
 | [`get_factor`](#get_factor) | read | no |
+| [`get_factor_value_sources`](#get_factor_value_sources) | read | no |
 | [`get_factor_values`](#get_factor_values) | read | no |
 | [`get_flow_schema`](#get_flow_schema) | read | no |
 | [`get_fx_rate`](#get_fx_rate) | read | no |
@@ -527,6 +528,23 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `factor_id` | string | yes |  |  |
+
+### `get_factor_value_sources`
+
+Where the statement values behind one name's factor value on
+as_of came from: per value its source (sec: the figure as filed with
+the SEC, vendor: the data vendor's value where the SEC data has
+none), the SEC filing's accession number, the filing date and the
+evidence grade. Empty sources for a factor on prices.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `factor` | string | yes |  | a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1' |
+| `ticker` | string | yes |  | instrument id, e.g. AAPL.US or BTC-USD.CC |
+| `as_of` | date | yes |  | YYYY-MM-DD |
+| `periods` | integer | no | `2` | newest periods per frequency |
 
 ### `get_factor_values`
 
@@ -2562,14 +2580,14 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 ### `run_ingest`
 
 Queue a market-data update into the lake from the configured vendor,
-or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns
+or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. ``estimates`` refreshes the analyst estimates of ``tickers``, or of the index stocks due this week. Returns
 the job; use wait_for_job for the outcome.
 
 Safety: writes, non-destructive, not idempotent, open world. Needs confirm: no.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" \| "estimates" | yes |  |  |
 | `source` | "eodhd" \| "yahoo" \| "defillama" \| null | no | `null` | data source; the default one when left out (see list_sources) |
 | `tickers` | list[string] \| null | no | `null` | instrument ids; or use exchange |
 | `exchange` | string \| null | no | `null` | update a whole exchange |

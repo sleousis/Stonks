@@ -111,8 +111,8 @@ uv run stonks live stage show|report|promote|demote PORTFOLIO [--to STAGE --reas
 uv run stonks live preview PORTFOLIO   # the live book's next orders through the broker's what-if, never sent
 uv run stonks price-alerts list|create|delete|events --user E | run   # price alerts, run = the scheduler job
 uv run stonks telegram link-code|status|unlink --user E | poll [--once]
-uv run stonks tax gains|dividends|pack --year Y [--portfolio ID] | lots [--as-of D] | settings   # tax CSVs, see docs/tax.md
-uv run stonks ingest fx --pairs EURUSD,GBPUSD [--since ...]   # FX rates into the lake
+uv run stonks tax gains|dividends|pack --year Y [--portfolio ID] | lots [--as-of D] | settings [--preview] | files [ID] | rebuild --year Y   # tax CSVs, see docs/tax.md
+uv run stonks ingest fx [--pairs EURUSD,GBPUSD --since ...]   # FX rates into the lake, default: the pairs the portfolios need
 uv run stonks ingest borrow [--markets usa,uk]   # IBKR short stock files into borrow_rates
 uv run stonks ingest funds --tickers SPY.US,QQQ.US   # ETF holdings into fund_holdings (look-through, docs/look-through.md)
 uv run stonks ingest edgar --tickers AAPL.US [--kinds filings,insiders,holdings --filers CIK]   # SEC filings, needs [sources.edgar] user_agent
@@ -136,6 +136,7 @@ uv run stonks ideas list | check [--strict] | run --start ... --end ... [--lake 
 uv run stonks users bootstrap|reset-password|list   # bootstrap also installs the starter set (--no-starter)
 uv run stonks users create --email E --name N [--role viewer|trader|admin]
 uv run stonks users set-role|disable|enable|reset-2fa --email E   # reset-2fa: sole-admin lockout
+uv run stonks users sign-out --email E | --all   # end browser sessions, --all asks for typed words
 uv run stonks users reset-2fa --all   # lost master key: everyone enrols again, asks for typed words
 uv run stonks --as ADMIN_EMAIL COMMAND ...   # act as a named admin, so audit rows name them
 uv run stonks security rewrap [--dry-run]   # rotate STONKS_SECRET_KEYS (docs/security.md)

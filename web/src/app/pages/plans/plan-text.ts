@@ -70,6 +70,7 @@ const REASONS: ReadonlySet<string> = new Set([
   msg('it is already at or above its share of the mix'),
   msg('buying it too would cost more than the cost limit'),
   msg('the plan was paused'),
+  msg('the portfolio is paused'),
   msg('the portfolio is archived'),
   msg('you skipped this date'),
   msg('a later date was worked, and two dates are never bought at once'),

@@ -47,6 +47,7 @@ NoticeKind = Literal[
     "token_created",
     "token_revoked",
     "sessions_revoked",
+    "access_ended",
     # An admin changed the account (REQ-ACCT-PPL-11).
     "role_changed",
     "account_disabled",
@@ -175,6 +176,7 @@ _TITLES: dict[str, str] = {
     "token_created": "A new API token was created",
     "token_revoked": "An API token was revoked",
     "sessions_revoked": "Your other sessions were signed out",
+    "access_ended": "Your API tokens or Telegram link were cut off",
     "role_changed": "Your role was changed",
     "account_disabled": "Your account was disabled",
     "account_enabled": "Your account was enabled",

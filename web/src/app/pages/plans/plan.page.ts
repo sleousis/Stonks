@@ -587,6 +587,10 @@ interface Marking {
     .date[data-state='missed'] .date-state {
       color: var(--warn);
     }
+    /* The server stores a reason as part of a sentence. */
+    .reason::first-letter {
+      text-transform: uppercase;
+    }
     .reason {
       margin: 0;
       max-width: 70ch;

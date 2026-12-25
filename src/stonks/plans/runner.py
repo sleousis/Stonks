@@ -9,8 +9,8 @@ has not ended it looks at each due date up to today:
 2. **Paused or skipped.** A date of a paused plan, and the one date the
    person chose to skip, ends ``skipped`` with the reason.
    So does a date that was claimed and had not started when the plan was
-   paused. A date of an archived portfolio ends ``skipped`` too, and a
-   person whose account is off has no date worked.
+   paused. A date of a paused or archived portfolio ends ``skipped`` too,
+   and a person whose account is off has no date worked.
 3. **Too late.** When more than :data:`CATCH_UP_TRADING_DAYS` trading days
    have passed since the date was ready (Stonks was off, or the date could
    not be started), it ends ``missed`` and the person is told. They can
@@ -101,7 +101,11 @@ LineMark = Literal["done", "changed", "skipped"]
 _PENDING_DAYS = 10
 
 PAUSED = "the plan was paused"
-ARCHIVED = "the portfolio is archived"
+#: Its owner paused or archived the portfolio (REQ-ACCT-PF-5).
+PORTFOLIO_OFF = {
+    "paused": "the portfolio is paused",
+    "archived": "the portfolio is archived",
+}
 SKIPPED = "you skipped this date"
 LATER_WORKED = "a later date was worked, and two dates are never bought at once"
 
@@ -466,7 +470,7 @@ def _run_one(
     if plan.status == "ended":
         return
     all_versions = versions(state, plan_id)
-    archived = _archived(state, plan.portfolio_id)
+    off = _portfolio_off(state, plan.portfolio_id)
     open_dates: list[tuple[date, Version, date]] = []
     missed: list[date] = []
     for due, version in scheduled_dates(all_versions, today):
@@ -477,8 +481,8 @@ def _run_one(
             if not _started(state, plan_id, due, row):
                 ready = ready_day(version.terms, due, actions)
                 late = trading_days_after(_main_calendar(version.terms, actions), ready, today)
-                if late > CATCH_UP_TRADING_DAYS or archived:
-                    reason = ARCHIVED if archived else _not_started(late)
+                if late > CATCH_UP_TRADING_DAYS or off:
+                    reason = off or _not_started(late)
                     _give_up(state, plan_id, due, "missed", reason)
                     summary.missed += 1
                     missed.append(due)
@@ -501,8 +505,8 @@ def _run_one(
         if plan.status == "paused":
             _close(state, plan, version, due, today, "skipped", PAUSED)
             summary.skipped += 1
-        elif archived:
-            _close(state, plan, version, due, today, "skipped", ARCHIVED)
+        elif off:
+            _close(state, plan, version, due, today, "skipped", off)
             summary.skipped += 1
         elif plan.skip_date == due:
             _close(state, plan, version, due, today, "skipped", SKIPPED)
@@ -538,9 +542,11 @@ def _run_one(
         _tell_missed(state, actions, plan, missed)
 
 
-def _archived(state: SqliteState, portfolio_id: str) -> bool:
+def _portfolio_off(state: SqliteState, portfolio_id: str) -> str | None:
+    """Why the portfolio takes no money now, or ``None`` while it is active."""
     rows = state.sql("SELECT status FROM portfolios WHERE id = ?", [portfolio_id])
-    return bool(rows) and rows[0]["status"] != "active"
+    status = str(rows[0]["status"]) if rows else "active"
+    return None if status == "active" else PORTFOLIO_OFF.get(status, PORTFOLIO_OFF["paused"])
 
 
 def _started(state: SqliteState, plan_id: str, due: date, row: Mapping[str, Any]) -> bool:
@@ -597,6 +603,8 @@ def catch_up(state: SqliteState, actions: PlanActions, plan_id: str, due: date, 
     plan = load_plan(state, plan_id)
     if plan.status == "ended":
         raise ValueError("the plan has ended")
+    if off := _portfolio_off(state, plan.portfolio_id):
+        raise ValueError(off)
     row = _date_row(state, plan_id, due)
     if row is None or row["state"] not in ("missed", "working"):
         raise ValueError("only a missed date can be bought later")
