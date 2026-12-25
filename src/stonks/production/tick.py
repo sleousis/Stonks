@@ -161,6 +161,12 @@ from stonks.production.decisions import record_decisions as _store_decisions
 from stonks.production.decisions_settings import DecisionSettings
 from stonks.production.demotions import GATE as STRATEGY_DEMOTED_GATE
 from stonks.production.demotions import demoted_strategies
+from stonks.production.entries import (
+    as_entry_fill,
+    book_entries,
+    ledger_entry_fills,
+    unknown_entries,
+)
 from stonks.production.feature_drift_settings import FeatureDriftSettings
 from stonks.production.financing import (
     broker_borrow_source,
@@ -1784,6 +1790,18 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         # the equity curve is the whole account's: the drawdown rules add the
         # holdings the book does not own back to today's value
         risk_context = replace(risk_context, outside_positions=dict(external_holdings))
+    # REQ-FLOW-BLOCK-18: a stop counts from the price this book paid. Its
+    # fills say it, the ones this run just made included.
+    just_filled = [o.fill for o in paper.outcomes if o.fill] + [f for _, f in stop_fills]
+    portfolio.entries = book_entries(
+        lake,
+        [*ledger_entry_fills(state, scope), *map(as_entry_fill, just_filled)],
+        portfolio.positions,
+        as_of,
+        bar_dates=book_prices.bar_dates,
+        actions=actions,
+    )
+    no_entry = unknown_entries(portfolio.entries)
     book_input = BookInput(
         portfolio=portfolio,
         construction=construction,
@@ -2293,6 +2311,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 )
                 else {}
             ),
+            **({"entry_price_unknown": no_entry} if no_entry else {}),
             **({"outside_universe_skipped": outside} if outside else {}),
             **({"external_holdings_skipped": external_skipped} if external_skipped else {}),
             **({"retired_exits": sorted(o.ticker for o in exits)} if exits else {}),

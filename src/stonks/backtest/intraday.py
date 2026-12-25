@@ -77,9 +77,10 @@ from stonks.backtest.report import (
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.clock import FakeClock
 from stonks.core.corporate_actions import CorporateActionsProvider, Split
+from stonks.core.entries import OpenLots, naive_utc
 from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy
-from stonks.core.types import AssetClass, Order
+from stonks.core.types import AssetClass, Order, Portfolio
 from stonks.engine.driver import BarClose, DriverStats, EventDriver
 from stonks.engine.sessions import NO_HALTS, HaltTable, SessionRules
 from stonks.engine.step import DecisionStep, StepBook, StepDecision
@@ -190,6 +191,7 @@ class IntradayBacktester:
         self._parts: dict[str, int] = {}
         self._marks: dict[str, float] = {}
         self._traded: set[str] = set()
+        self._open_lots = OpenLots()
         self._equity_dates: list[datetime] = []
         self._equity: list[float] = []
         self._applied: list[CorporateActionRecord] = []
@@ -237,7 +239,7 @@ class IntradayBacktester:
             [book],
             self._lake,
             universe=config.universe,
-            portfolio=lambda _book: self._broker.fetch_portfolio(),
+            portfolio=lambda _book: self._priced_book(),
             interval=config.interval,
             on_decision=self._queue,
             threshold=config.threshold,
@@ -279,6 +281,12 @@ class IntradayBacktester:
 
     # ---- handlers ------------------------------------------------------------------
 
+    def _priced_book(self) -> Portfolio:
+        """The book with what each position cost, for the strategies' stops."""
+        portfolio = self._broker.fetch_portfolio()
+        portfolio.entries = self._open_lots.entries(portfolio.positions)
+        return portfolio
+
     def _on_bar_close(self, event: BarClose) -> None:
         """Fills at this bar's opens, then marks and equity at its closes."""
         as_of = (event.at - event.interval.to_timedelta()).astimezone(UTC).replace(tzinfo=None)
@@ -307,6 +315,7 @@ class IntradayBacktester:
                 if isinstance(action, Split):
                     self._pending = adjust_orders_for_split(self._pending, action)
                     self._broker.rescale_cost(bar.ticker, action.ratio)
+                    self._open_lots.split(bar.ticker, action.ratio)
                 record = apply_to_portfolio(
                     portfolio,
                     action,
@@ -393,6 +402,9 @@ class IntradayBacktester:
             fill = self._broker.place_order(order, decided_at=self._decided_at.get(order.client_id))
             if fill is not None:
                 self._step.record_fill(BOOK_ID, order.ticker, order.strategy_id)
+                self._open_lots.fill(
+                    fill.ticker, fill.signed_quantity, fill.price, naive_utc(fill.filled_at)
+                )
             rest = self._broker.unfilled_quantity(order.client_id)
             if rest > 0:
                 waiting.append(self._carry(order, rest, as_of))
