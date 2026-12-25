@@ -131,6 +131,9 @@ def test_the_live_stream_names_itself(lake):
     )
     assert writer.flush() == 1
     assert _last(lake, "A.US", "1m") == ("stream", None)
+    # built from the trades themselves, so in the shares that traded
+    basis = lake.con.execute("SELECT volume_basis FROM bar_series_writes").fetchall()
+    assert basis == [("as_traded",)]
 
 
 def test_write_tag_takes_any_sink():

@@ -22,6 +22,7 @@ from stonks.ingest.backfill.state import BackfillState, UnitSpec
 from stonks.ingest.pipeline import IngestPipeline
 from stonks.ingest.schemas import RawPriceBar
 from stonks.ingest.volume_repair import (
+    _print_report,
     backup_dir,
     correct_volume,
     main,
@@ -182,6 +183,50 @@ def test_the_check_names_the_jump_and_changes_nothing(lake):
     assert (jump.ticker, jump.ex_date, jump.ratio) == ("A.US", SPLIT_DAY, 10.0)
     assert jump.before_over_after == pytest.approx(10, rel=0.05)
     assert _volumes(lake) == before and not backup_dir(lake).exists()
+
+
+def test_the_check_says_per_market_and_direction_where_the_fault_shows(lake, capsys):
+    """The vendor's documents say nothing about reverse splits, so a person
+    sees how many of each kind show the fault before correcting anything."""
+    _seed_old(lake)
+    _seed_reverse(lake, "R.LSE", restated=True)
+    _seed_reverse(lake, "S.LSE", restated=False)
+
+    report = volume_report(lake, today=TODAY)
+
+    assert [(s.ticker, s.shows_fault) for s in report.splits] == [
+        ("A.US", True),
+        ("R.LSE", True),
+        ("S.LSE", False),
+    ]
+    assert [j.ticker for j in report.jumps] == ["A.US", "R.LSE"]
+    _print_report(report, limit=5)
+    said = capsys.readouterr().out
+    assert "US: 1 of 1 split, 0 of 0 reverse splits" in said
+    assert "LSE: 0 of 0 splits, 1 of 2 reverse splits" in said
+    assert "R.LSE 2024-06-10 split 1 for 10: 0.1 times" in said
+
+
+def _seed_reverse(lake: DuckDBLake, ticker: str, *, restated: bool) -> None:
+    """One new share for ten old ones: 10,000 at 1.00 a day, then 1,000 at 10.00."""
+    rows = []
+    for day in DAYS:
+        before = day < SPLIT_DAY
+        close = 1.0 if before else 10.0
+        rows.append(
+            {
+                "ticker": ticker,
+                "date": day,
+                "open": close,
+                "high": close,
+                "low": close,
+                "close": close,
+                "adj_close": 10.0,
+                "volume": 10_000 if before and not restated else 1_000,
+            }
+        )
+    lake.upsert_prices(pd.DataFrame(rows))
+    lake.upsert_stock_splits(pd.DataFrame([{"ticker": ticker, "date": SPLIT_DAY, "ratio": 0.1}]))
 
 
 def test_the_check_finds_nothing_in_as_traded_volume(lake):

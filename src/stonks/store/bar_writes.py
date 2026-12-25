@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, date, datetime
 from typing import Any, NamedTuple
 
@@ -101,6 +101,12 @@ def write_tag(
         yield
     finally:
         store.write_tag = before
+
+
+def stream_tag(store: Any) -> AbstractContextManager[None]:
+    """:func:`write_tag` of the live stream, whose bars are built from the
+    trades themselves."""
+    return write_tag(store, STREAM_SOURCE, volume_basis="as_traded")
 
 
 def record(

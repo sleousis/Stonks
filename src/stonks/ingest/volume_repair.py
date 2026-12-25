@@ -6,8 +6,9 @@ for one split it is ten times the shares that traded, so close times volume
 is ten times the money. A series topped up over the years mixes both.
 
 - :func:`volume_report` reads the lake and changes nothing. It names the
-  splits where the money traded per day jumps by about the split ratio, and
-  counts the series a correction would go through.
+  splits where the money traded per day jumps by about the split ratio, says
+  per market and direction how many of the splits do, and counts the series a
+  correction would go through.
 - :func:`correct_volume` replaces the volume of one ticker's bars from before
   its last split with the vendor's figure as traded. Prices stay. The old and
   new volumes go to a backup file first. The backfill phase ``daily_volume``
@@ -27,6 +28,7 @@ import argparse
 import math
 import os
 import uuid
+from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -64,8 +66,9 @@ _BACKUP_COLUMNS = ("ticker", "timestamp", "old_volume", "new_volume")
 
 
 @dataclass(frozen=True)
-class VolumeJump:
-    """A split where the money traded per day changes by about its ratio."""
+class MeasuredSplit:
+    """A stored split with enough bars on both sides to compare the money
+    traded per day."""
 
     ticker: str
     ex_date: date
@@ -75,6 +78,12 @@ class VolumeJump:
     #: the shares of after the split.
     before_over_after: float
 
+    @property
+    def shows_fault(self) -> bool:
+        """Whether the money moves by nearer the split ratio than nothing."""
+        moved, split = math.log(self.before_over_after), math.log(self.ratio)
+        return abs(moved - split) < abs(moved)
+
 
 @dataclass(frozen=True)
 class VolumeReport:
@@ -82,7 +91,12 @@ class VolumeReport:
     with_split: int
     #: Those whose basis is not on record: the correction goes through them.
     unknown: list[str] = field(default_factory=list)
-    jumps: list[VolumeJump] = field(default_factory=list)
+    #: The splits of those that could be measured.
+    splits: list[MeasuredSplit] = field(default_factory=list)
+
+    @property
+    def jumps(self) -> list[MeasuredSplit]:
+        return [s for s in self.splits if s.shows_fault]
 
     @property
     def calls(self) -> int:
@@ -156,14 +170,14 @@ def series_with_split(
     return total, unknown
 
 
-def volume_jumps(
+def measured_splits(
     lake: DuckDBLake, tickers: Collection[str] | None = None, *, today: date | None = None
-) -> list[VolumeJump]:
-    """Splits where the money traded per day moves by nearer the split ratio
-    than nothing, comparing the bars on both sides up to the next split."""
+) -> list[MeasuredSplit]:
+    """The money traded per day before and after each split, over the bars on
+    both sides up to the next split."""
     today = today or datetime.now(UTC).date()
     names = [str(t) for t in _split_series(lake, tickers, today)["ticker"]]
-    out: list[VolumeJump] = []
+    out: list[MeasuredSplit] = []
     for start in range(0, len(names), _CHUNK):
         chunk = names[start : start + _CHUNK]
         rows = lake.con.execute(
@@ -193,10 +207,10 @@ def volume_jumps(
             """,
             [chunk, today, chunk, _CHECK_DAYS, _CHECK_DAYS, _CHECK_RATIO, _CHECK_BARS, _CHECK_BARS],
         ).fetchall()
-        for ticker, ex_date, ratio, before, after in rows:
-            moved, split = math.log(before / after), math.log(ratio)
-            if abs(moved - split) < abs(moved):
-                out.append(VolumeJump(str(ticker), ex_date, float(ratio), before / after))
+        out.extend(
+            MeasuredSplit(str(ticker), ex_date, float(ratio), before / after)
+            for ticker, ex_date, ratio, before, after in rows
+        )
     return out
 
 
@@ -205,7 +219,7 @@ def volume_report(
 ) -> VolumeReport:
     """What a correction would go through, and where the fault shows."""
     total, unknown = series_with_split(lake, tickers, today=today)
-    return VolumeReport(total, unknown, volume_jumps(lake, unknown, today=today))
+    return VolumeReport(total, unknown, measured_splits(lake, unknown, today=today))
 
 
 # ---- the correction --------------------------------------------------------------------
@@ -367,9 +381,11 @@ def _print_report(report: VolumeReport, limit: int) -> None:
     print(
         f"The money traded per day jumps by about the split ratio at {len(report.jumps):,} splits."
     )
+    for line in _per_market(report.splits):
+        print(f"  {line}")
     for jump in report.jumps[:limit]:
         print(
-            f"  {jump.ticker} {jump.ex_date} split {jump.ratio:g} for 1:"
+            f"  {jump.ticker} {jump.ex_date} split {_split_words(jump.ratio)}:"
             f" {jump.before_over_after:.1f} times as much money before as after"
         )
     if len(report.jumps) > limit:
@@ -379,6 +395,28 @@ def _print_report(report: VolumeReport, limit: int) -> None:
             f"The correction asks the vendor about {report.calls:,} times:"
             f" uv run stonks ingest backfill run --phases {PHASE_ID}"
         )
+
+
+def _per_market(splits: Iterable[MeasuredSplit]) -> list[str]:
+    """How many of the measured splits show the jump, per market, with
+    reverse splits apart: the vendor's documents do not speak of those."""
+    markets: dict[str, list[MeasuredSplit]] = defaultdict(list)
+    for split in splits:
+        markets[split.ticker.rpartition(".")[2]].append(split)
+
+    def count(held: list[MeasuredSplit], name: str) -> str:
+        shown = sum(s.shows_fault for s in held)
+        return f"{shown:,} of {len(held):,} {name}{'' if len(held) == 1 else 's'}"
+
+    return [
+        f"{market}: {count([s for s in held if s.ratio > 1], 'split')},"
+        f" {count([s for s in held if s.ratio < 1], 'reverse split')}"
+        for market, held in sorted(markets.items())
+    ]
+
+
+def _split_words(ratio: float) -> str:
+    return f"{ratio:g} for 1" if ratio > 1 else f"1 for {1 / ratio:g}"
 
 
 if __name__ == "__main__":  # pragma: no cover

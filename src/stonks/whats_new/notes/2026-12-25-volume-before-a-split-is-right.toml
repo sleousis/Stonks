@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/charts"
+
+[title]
+en = "Trading volume before a share split is right"
+el = "Σωστός όγκος συναλλαγών πριν από διάσπαση μετοχής"
+
+[body]
+en = "When a company split its shares, Stonks could show too much trading volume for the days before, up to ten times for a ten for one split. Prices now come in with the right volume, so checks of how easily a share trades are right too. Days already stored stay as they are until an admin corrects them."
+el = "Όταν μια εταιρεία διασπούσε τις μετοχές της, το Stonks μπορούσε να δείχνει υπερβολικό όγκο για τις ημέρες πριν, έως και δεκαπλάσιο. Οι τιμές έρχονται πλέον με τον σωστό όγκο, οπότε είναι σωστοί και οι έλεγχοι για το πόσο εύκολα συναλλάσσεται μια μετοχή. Οι ήδη αποθηκευμένες ημέρες μένουν όπως είναι, μέχρι να τις διορθώσει ένας διαχειριστής."

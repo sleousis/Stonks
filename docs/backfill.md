@@ -219,6 +219,8 @@ Bars stored before that rule can still hold restated volume. Before a ten for on
    uv run python -m stonks.ingest.volume_repair check [--tickers AAPL.US] [--lake COPY]
    ```
 
+   It also counts, per market, how many splits and reverse splits show the jump. The vendor says its volume is adjusted for splits and does not mention reverse splits. We checked large US splits only. If most splits of a market or of one direction show **no** jump, do not correct yet: the rule would be wrong for them.
+
 2. **Correct.** Splits must be in the lake, so the `actions` phase comes first. Then name the phase, in the app or with the app stopped:
 
    ```bash

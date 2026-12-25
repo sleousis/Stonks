@@ -28,7 +28,7 @@ import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.ingest.quality import quarantine_bars
-from stonks.store.bar_writes import STREAM_SOURCE, write_tag
+from stonks.store.bar_writes import stream_tag
 
 if TYPE_CHECKING:
     from stonks.store.lake import DuckDBLake
@@ -47,7 +47,7 @@ class LaneBarSink:
 
     def upsert(self, frame: pd.DataFrame) -> int:
         def write() -> int:
-            with self._open() as lake, write_tag(lake.bar_store, STREAM_SOURCE):
+            with self._open() as lake, stream_tag(lake.bar_store):
                 return lake.bar_store.upsert(frame)
 
         out = cast(int, self._run(write))
