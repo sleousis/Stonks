@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/notifications"
+
+[title]
+en = "A bad connection no longer turns your alerts off"
+el = "Μια κακή σύνδεση δεν κλείνει πια τις ειδοποιήσεις σας"
+
+[body]
+en = "If the internet was down for a few minutes, Stonks could stop sending alerts to your phone or browser. Now it keeps trying, and your devices stay on. If one of your devices was turned off this way, turn notifications on again there."
+el = "Αν το διαδίκτυο έπεφτε για λίγα λεπτά, το Stonks μπορούσε να σταματήσει να στέλνει ειδοποιήσεις στο κινητό ή στον περιηγητή σας. Τώρα συνεχίζει να προσπαθεί και οι συσκευές σας μένουν ενεργές. Αν μια συσκευή σας έκλεισε έτσι, ενεργοποιήστε ξανά τις ειδοποιήσεις σε αυτήν."
