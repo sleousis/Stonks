@@ -16,7 +16,7 @@ from stonks.scheduling.calendar import get_calendar
 from stonks.today.exchanges import exchange_state, exchange_states
 from stonks.today.headlines import headlines, https_link, plain
 from stonks.today.indices import index_lines, wanted_indices
-from stonks.today.moves import Move, measure_moves, move_reasons, move_window, split_recent
+from stonks.today.moves import Move, measure_moves, move_reasons, move_window, recent_moves
 from stonks.today.settings import IndexSpec, TodaySettings
 
 XNYS = get_calendar("XNYS")
@@ -91,10 +91,9 @@ def _move(ticker: str = "UP.US", day: date = date(2026, 12, 21), **over) -> Move
 
 def test_a_price_that_stopped_is_never_called_todays_move():
     fresh, old = _move("UP.US"), _move("OLD.US", day=date(2026, 11, 2))
-    recent, stopped = split_recent({"UP.US": fresh, "OLD.US": old}, max_gap_days=7)
+    recent = recent_moves({"UP.US": fresh, "OLD.US": old}, max_gap_days=7)
     assert recent == {"UP.US": fresh}
-    assert stopped == ["OLD.US"]
-    assert split_recent({}, max_gap_days=7) == ({}, [])
+    assert recent_moves({}, max_gap_days=7) == {}
 
 
 def test_the_most_unusual_move_comes_first_not_the_biggest_percent():

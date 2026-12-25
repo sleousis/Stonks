@@ -43,7 +43,7 @@ from stonks.today.moves import (
     measure_moves,
     move_reasons,
     move_window,
-    split_recent,
+    recent_moves,
     unusualness,
 )
 from stonks.today.settings import TodaySettings
@@ -162,7 +162,7 @@ def _view(
     specs = wanted_indices(settings.indices, [s.calendar for s in exchanges] if uses else [])
     index_tickers = [t for spec in specs for t in spec.tickers]
     closes = _part(lambda: _closes(lake, [*followed, *index_tickers], settings, now), _NO_CLOSES)
-    recent, stopped = split_recent(
+    recent = recent_moves(
         measure_moves(closes[closes["ticker"].isin(followed)], usual_days=settings.usual_days),
         max_gap_days=settings.max_gap_days,
     )
@@ -184,7 +184,7 @@ def _view(
         lambda: store.news(about, limit=NEWS_ROWS, since=since, per_ticker=settings.max_headlines),
         [],
     )
-    unpriced = [t for t in followed if t not in recent or t in stopped]
+    unpriced = [t for t in followed if t not in recent]
     return TodayMarketsView(
         read_at=now,
         held=len(held),

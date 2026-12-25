@@ -112,15 +112,13 @@ def measure_moves(closes: pd.DataFrame, *, usual_days: int) -> dict[str, Move]:
     return out
 
 
-def split_recent(moves: dict[str, Move], *, max_gap_days: int) -> tuple[dict[str, Move], list[str]]:
-    """The moves that belong to the newest session or close to it, and the
-    tickers whose price stopped before that."""
+def recent_moves(moves: dict[str, Move], *, max_gap_days: int) -> dict[str, Move]:
+    """The moves that belong to the newest session or close to it. A ticker
+    whose price stopped before that has none."""
     if not moves:
-        return {}, []
-    newest = max(m.day for m in moves.values())
-    edge = newest - timedelta(days=max_gap_days)
-    recent = {t: m for t, m in moves.items() if m.day >= edge}
-    return recent, [t for t in moves if t not in recent]
+        return {}
+    edge = max(m.day for m in moves.values()) - timedelta(days=max_gap_days)
+    return {t: m for t, m in moves.items() if m.day >= edge}
 
 
 def move_window(move: Move, calendar: MarketCalendar | None) -> tuple[datetime, datetime]:
