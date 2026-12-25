@@ -114,6 +114,7 @@ def build_tick_settings(
         risk_monitor=p.risk_monitor,
         decay=p.decay,
         feature_drift=p.feature_drift,
+        data_age=p.data_age,
         decisions=p.decisions,
         scoped=scoped,
         bars_due=dict(bars_due) if bars_due else None,

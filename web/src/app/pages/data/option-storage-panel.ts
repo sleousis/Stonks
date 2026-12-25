@@ -3,6 +3,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, resource } from '
 import { OptionsService } from '../../api/options.service';
 import { formatDate, formatNumber } from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { keepLoaded, loadedAt } from '../../shared/ui/data-table/keep-latest';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { ErrorState } from '../../shared/ui/states';
 
 /** "12.3 MB": bytes in megabytes with one decimal. */
@@ -19,9 +21,9 @@ export function megabytes(bytes: number): string {
 @Component({
   selector: 'app-option-storage-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, ErrorState],
+  imports: [TranslatePipe, ErrorState, RefreshNote],
   template: `
-    @if (list.error(); as err) {
+    @if (rows().length ? null : list.error(); as err) {
       <app-error-state
         [title]="'Could not load the stored option chains' | t"
         [error]="err"
@@ -32,6 +34,9 @@ export function megabytes(bytes: number): string {
         <header class="section-head">
           <h2 id="opt-store-title">{{ 'Stored option chains' | t }}</h2>
         </header>
+        @if (list.error()) {
+          <app-refresh-note [at]="readAt()" (retry)="list.reload()" />
+        }
         <div class="section-body">
           <div
             class="scroll"
@@ -109,7 +114,9 @@ export function megabytes(bytes: number): string {
 export class OptionStoragePanel {
   private readonly api = inject(OptionsService);
   protected readonly list = resource({ loader: () => this.api.underlyings() });
-  protected readonly rows = computed(() => (this.list.hasValue() ? this.list.value() : []));
+  private readonly last = keepLoaded(this.list);
+  protected readonly readAt = loadedAt(this.list);
+  protected readonly rows = computed(() => this.last() ?? []);
 
   protected date(d: string): string {
     return formatDate(d);
