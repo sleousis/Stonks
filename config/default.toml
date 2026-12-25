@@ -363,6 +363,13 @@ cash_tolerance_fraction = 0.0001   # of net liquidation, the larger wins
 cash_is_drift = false              # true: a cash difference halts buys
 compare_statement = true           # IBKR Flex, when configured
 commission_tolerance = 0.01
+# Each ended month checked against the statement (REQ-LEAD-SEAL-7).
+monthly_check = true
+monthly_lookback_months = 3
+price_tolerance = 0.0001           # of the fill price
+amount_tolerance = 0.01            # dividends and cash flows
+dividend_lag_days = 45             # ex-date to payment
+flow_lag_days = 5
 
 [production.options]
 # Live options at IBKR (roadmap 17.8). Off. An option order opens only

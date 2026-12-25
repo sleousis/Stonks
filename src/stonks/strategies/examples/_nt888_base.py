@@ -17,13 +17,17 @@ port goes flat.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any, ClassVar
+
+import numpy as np
 
 from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import AssetClass, Features, Order, Portfolio
 from stonks.strategies._common import BarCache, LakeBarCaches, long_only_decide
 from stonks.strategies.base import BaseStrategy
+from stonks.strategies.block import block_is_current, per_bar_block, stamp_cutoffs
 
 #: Floor for ``estimate_return`` while long, so a long signal always clears
 #: the backtester's default ``threshold=0`` even when the magnitude proxy
@@ -80,6 +84,13 @@ class SingleTickerLongFlat(BaseStrategy):
         magnitude proxy used while long). ``None`` = not enough history."""
         raise NotImplementedError
 
+    def _block_state(self, closes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Optional: :meth:`_evaluate`'s ``signal`` and ``score`` for every
+        bar of ``closes`` at once, entry ``j`` from ``closes[: j + 1]``
+        only, ``NaN`` signal while there isn't enough history. A subclass
+        that defines it scores in blocks (REQ-LEAD-SPEED-5)."""
+        raise NotImplementedError
+
     @property
     def interval(self) -> Interval:
         return Interval.parse(self.params["interval"])
@@ -106,6 +117,27 @@ class SingleTickerLongFlat(BaseStrategy):
             return None
         score = state["score"]
         return max(float(score), MIN_SCORE) if score == score else MIN_SCORE
+
+    def score_block(
+        self, tickers: Sequence[str], stamps: Sequence[datetime], lake: Any
+    ) -> dict[str, np.ndarray] | None:
+        """:meth:`estimate_return` for every stamp at once (see
+        ``strategies/block.py``), or ``None`` when the subclass has no
+        :meth:`_block_state` matching its :meth:`_evaluate`."""
+        if lake is None or not block_is_current(type(self), "_block_state", "_evaluate"):
+            return None
+        ticker = str(self.params["ticker"])
+        if ticker not in tickers:
+            return {}
+
+        def per_bar(closes: np.ndarray) -> np.ndarray:
+            signal, score = self._block_state(closes)
+            score = np.where(np.isnan(score), MIN_SCORE, np.maximum(score, MIN_SCORE))
+            return np.where(signal > 0, score, np.nan)
+
+        cache = self._bar_caches.for_lake(lake)
+        cutoffs = stamp_cutoffs(stamps, self.interval)
+        return per_bar_block(cache, [ticker], self.interval, cutoffs, per_bar)
 
     def decide(
         self,
