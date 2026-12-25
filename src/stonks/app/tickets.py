@@ -483,9 +483,7 @@ class TicketService:
                 "order_ticket",
                 details={"reason": body.reason},
             )
-            rescale_waiting_tickets(
-                state, lake_split_reader(self._ctx.lake), datetime.now(UTC).date()
-            )
+            rescale_waiting_tickets(state, lake_split_reader(self._ctx.lake), self._clock().date())
             result = submit_tickets(
                 state,
                 submit_broker_opener(settings, state),

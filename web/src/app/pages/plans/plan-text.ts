@@ -198,6 +198,7 @@ const REASONS: ReadonlySet<string> = new Set([
   msg('the plan was paused'),
   msg('the plan ended'),
   msg('the portfolio is archived'),
+  msg('the portfolio is paused'),
   msg('you skipped this date'),
   msg('a later date was worked, and two dates are never bought at once'),
   msg('you said no to this date'),

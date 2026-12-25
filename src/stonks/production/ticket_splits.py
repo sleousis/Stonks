@@ -19,9 +19,10 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK, iso_now
 from stonks.core.corporate_actions import Split
 from stonks.core.types import Order
 from stonks.logging import get_logger
@@ -109,7 +110,7 @@ def _rescale(
             state,
             row["id"],
             "expired",
-            now=datetime.now(UTC),
+            now=SYSTEM_CLOCK.now(),
             reason=f"{row['ticker']} split, and the order is now less than one share",
         )
         return True
@@ -139,7 +140,7 @@ def _rescale(
                 order_to_json(order),
                 json.dumps(preview, sort_keys=True, default=str),
                 json.dumps(reason, sort_keys=True, default=str),
-                datetime.now(UTC).isoformat(),
+                iso_now(SYSTEM_CLOCK),
                 row["id"],
                 row["status"],
                 row["quantity"],

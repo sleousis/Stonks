@@ -12,10 +12,10 @@ from __future__ import annotations
 import secrets
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Literal
 
 from stonks.accounts.audit import AuditLog
+from stonks.core.clock import SYSTEM_CLOCK, iso_now
 from stonks.plans.runner import PlanRow
 from stonks.plans.terms import PlanTerms
 from stonks.store.state import SqliteState
@@ -100,7 +100,7 @@ def write_draft(
                 action,
                 terms.to_json() if terms else None,
                 created_by,
-                datetime.now(UTC).isoformat(),
+                iso_now(SYSTEM_CLOCK),
             ],
         )
         AuditLog(state).record(
@@ -127,7 +127,7 @@ def close_draft(
         cur = state.execute(
             "UPDATE invest_plan_drafts SET status = ?, decided_at = ?"
             " WHERE id = ? AND plan_id = ? AND status = 'open'",
-            [status, datetime.now(UTC).isoformat(), draft_id, plan.id],
+            [status, iso_now(SYSTEM_CLOCK), draft_id, plan.id],
         )
         if cur.rowcount != 1:
             raise ValueError("this change was applied or discarded already")

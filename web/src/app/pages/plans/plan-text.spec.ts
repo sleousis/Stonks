@@ -7,6 +7,7 @@ const STORED = [
   "there is no price for it in the plan's currency",
   'one share costs more than the money for it',
   'the portfolio is archived',
+  'the portfolio is paused',
   'the plan ended',
   'the plan stopped buying it, and its money is kept',
   'the money was not at your broker within 5 trading days, so nothing was bought',

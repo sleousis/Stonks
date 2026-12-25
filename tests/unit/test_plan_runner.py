@@ -405,10 +405,11 @@ def test_no_date_is_worked_for_an_account_that_is_off(state) -> None:
     assert _dates(state, plan.id) == {} and book.events == []
 
 
-def test_an_archived_portfolio_gets_no_deposit(state) -> None:
+@pytest.mark.parametrize("status", ["paused", "archived"])
+def test_a_paused_or_archived_portfolio_gets_no_deposit(state, status) -> None:
     alice = Scope.for_user(UserRepository(state).get(state.owner))
     pf = PortfolioRepository(state).create(alice, name="Old")
-    PortfolioRepository(state).set_status(alice, pf.id, "archived")
+    PortfolioRepository(state).set_status(alice, pf.id, status)
     plan = create_plan(
         state,
         owner_id=state.owner,
@@ -420,7 +421,12 @@ def test_an_archived_portfolio_gets_no_deposit(state) -> None:
     book = FakeBook({"AAA.US": 10.0, "BBB.US": 10.0})
     run_plans(state, book, date(2026, 3, 2))
     row = _dates(state, plan.id)["2026-03-02"]
-    assert row["state"] == "skipped" and "archived" in row["reason"]
+    assert row["state"] == "skipped" and row["reason"] == f"the portfolio is {status}"
+    assert book.deposits == {}
+    # a date missed before it was put aside cannot be bought into it either
+    state.execute("UPDATE invest_plan_dates SET state = 'missed'")
+    with pytest.raises(ValueError, match=f"{status}. Make it active again first"):
+        catch_up(state, book, plan.id, date(2026, 3, 2), date(2026, 3, 3))
     assert book.deposits == {}
 
 

@@ -22,9 +22,10 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK, iso_now
 from stonks.core.corporate_actions import Split
 from stonks.store.state import SqliteState
 
@@ -119,7 +120,7 @@ def _after(
     values: dict[str, Any] = {
         "basis_date": split.ex_date.isoformat(),
         "split_factor": float(row["split_factor"] or 1.0) * split.ratio,
-        "updated_at": datetime.now(UTC).isoformat(),
+        "updated_at": iso_now(SYSTEM_CLOCK),
     }
     if row["status"] != "open":
         return values

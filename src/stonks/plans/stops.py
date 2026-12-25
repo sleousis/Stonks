@@ -18,9 +18,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Literal
 
+from stonks.core.clock import SYSTEM_CLOCK, iso_now
 from stonks.store.state import SqliteState
 
 __all__ = ["StopKind", "TickerStop", "mark_told", "open_stops", "sync_stops", "untold_stops"]
@@ -38,7 +39,7 @@ class TickerStop:
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat()
+    return iso_now(SYSTEM_CLOCK)
 
 
 def open_stops(state: SqliteState, plan_id: str) -> dict[str, TickerStop]:

@@ -13,8 +13,8 @@ date up to today:
 2. **Paused or skipped.** A date of a paused plan, and the one date the
    person chose to skip, ends ``skipped`` with the reason. So does a date
    that was claimed and had put nothing in when the plan was paused or
-   ended, and a date of an archived portfolio. A person whose account is off
-   has no date worked.
+   ended, and a date of a paused or archived portfolio. A person whose
+   account is off has no date worked.
 3. **Too late.** When more than :data:`CATCH_UP_TRADING_DAYS` trading days
    have passed since the date was ready (Stonks was off, or the date could
    not be started), it ends ``missed`` and the person is told. They can
@@ -125,7 +125,6 @@ _PENDING_DAYS = 10
 
 PAUSED = "the plan was paused"
 ENDED = "the plan ended"
-ARCHIVED = "the portfolio is archived"
 SKIPPED = "you skipped this date"
 LATER_WORKED = "a later date was worked, and two dates are never bought at once"
 DECLINED = "you said no to this date"
@@ -589,9 +588,9 @@ def _run_one(
     crash: Crash,
 ) -> None:
     plan = load_plan(state, plan_id)
-    archived = _archived(state, plan.portfolio_id)
+    shut = _shut(state, plan.portfolio_id)
     refresh_splits(state, actions, plan, today)
-    if plan.status != "ended" and not archived:
+    if plan.status != "ended" and shut is None:
         _refresh_stops(state, actions, plan, today)
     all_versions = versions(state, plan_id)
     open_dates: list[tuple[date, Version, date]] = []
@@ -600,7 +599,7 @@ def _run_one(
         if row is not None and row["state"] != "working":
             continue
         if row is not None:  # a run stopped half way, or orders at a broker
-            ended = _end_unstarted(state, actions, plan, version, due, today, row, archived)
+            ended = _end_unstarted(state, actions, plan, version, due, today, row, shut)
             if ended == "missed":
                 summary.missed += 1
                 _tell_missed(state, actions, plan, [due])
@@ -624,8 +623,8 @@ def _run_one(
         if plan.status == "paused":
             close_date(state, plan, version, due, today, "skipped", PAUSED)
             summary.skipped += 1
-        elif archived:
-            close_date(state, plan, version, due, today, "skipped", ARCHIVED)
+        elif shut is not None:
+            close_date(state, plan, version, due, today, "skipped", shut)
             summary.skipped += 1
         elif plan.skip_date == due:
             close_date(state, plan, version, due, today, "skipped", SKIPPED)
@@ -661,7 +660,7 @@ def _run_one(
             _work(state, actions, plan, version, due, today, crash)
             summary.worked += 1
             _count(summary, state, plan_id, due)
-    if archived:
+    if shut is not None:
         return
     _repeat(state, actions, plan, all_versions, today)
     _paper_day(state, actions, plan, today)
@@ -675,17 +674,17 @@ def _end_unstarted(
     due: date,
     today: date,
     row: Mapping[str, Any],
-    archived: bool,
+    shut: str | None,
 ) -> Literal["missed", "skipped"] | None:
     """End a claimed date that has put nothing in and may not start any
-    more: its plan was paused or ended, its portfolio is archived, or it
+    more: its plan was paused or ended, its portfolio is not active, or it
     could not start for too long. ``None``: go on with it. A date at a
     broker counts the days it waits for its money itself
     (:func:`_work_broker`), and a yes counts from the day it was given."""
     if _started(state, plan.id, due, row):
         return None
-    if archived or plan.status != "active":
-        reason = ARCHIVED if archived else PAUSED if plan.status == "paused" else ENDED
+    if shut is not None or plan.status != "active":
+        reason = shut or (PAUSED if plan.status == "paused" else ENDED)
         _give_up(state, plan.id, due, "skipped", reason)
         return "skipped"
     if row["book"] in AT_BROKER:
@@ -716,9 +715,18 @@ def _refusal(
     return None
 
 
-def _archived(state: SqliteState, portfolio_id: str) -> bool:
+def _shut(state: SqliteState, portfolio_id: str) -> str | None:
+    """Why the plan's portfolio takes no money now: a paused or an archived
+    one trades nothing (REQ-ACCT-PF-5). ``None`` while it is active."""
     rows = state.sql("SELECT status FROM portfolios WHERE id = ?", [portfolio_id])
-    return bool(rows) and rows[0]["status"] != "active"
+    if not rows or rows[0]["status"] == "active":
+        return None
+    return f"the portfolio is {rows[0]['status']}"
+
+
+def _refuse_shut(state: SqliteState, plan: PlanRow) -> None:
+    if reason := _shut(state, plan.portfolio_id):
+        raise ValueError(f"{reason}. Make it active again first")
 
 
 def _started(state: SqliteState, plan_id: str, due: date, row: Mapping[str, Any]) -> bool:
@@ -778,6 +786,7 @@ def catch_up(state: SqliteState, actions: PlanActions, plan_id: str, due: date, 
     plan = load_plan(state, plan_id)
     if plan.status == "ended":
         raise ValueError("the plan has ended")
+    _refuse_shut(state, plan)
     row = _date_row(state, plan_id, due)
     if row is None or row["state"] not in ("missed", "working"):
         raise ValueError("only a missed date can be bought later")
@@ -838,6 +847,8 @@ def answer_date(
         raise ValueError("the plan has ended")
     if yes and plan.status == "paused":
         raise ValueError("the plan is paused, so nothing is bought until you resume it")
+    if yes:
+        _refuse_shut(state, plan)
     row = _date_row(state, plan_id, due)
     if row is None or (row["answer"] != "waiting" and row["state"] != "working"):
         raise ValueError("this date does not wait for an answer")

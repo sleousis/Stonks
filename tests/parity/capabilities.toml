@@ -205,6 +205,15 @@ cli = "stonks db info"
 mcp = { limited = "the console's empty pages say when a data plan is missing; MCP reads the data itself" }
 
 [[capability]]
+id = "market.history_coverage"
+domain = "data"
+title = "How far back each market's history goes: prices, delisted names, statements and statements as filed"
+routes = ["GET /api/market/history-coverage"]
+console = "getHistoryCoverage"
+cli = { limited = "a table on the Data page, counted live from the lake" }
+mcp = { limited = "the Data page shows it; MCP reads the data itself" }
+
+[[capability]]
 id = "catalog"
 domain = "data"
 title = "Strategy classes, intervals and asset classes"
@@ -517,6 +526,15 @@ routes = [
 console = ["getFactorValues", "startFactorValues", "getFactorValuesResult"]
 cli = "stonks factors values"
 mcp = "get_factor_values"
+
+[[capability]]
+id = "factors.sources"
+domain = "lab"
+title = "Where the statement values behind a factor value came from: SEC filing or vendor, with the evidence grade"
+routes = ["POST /api/factors/sources"]
+console = ["getFactorValueSources"]
+cli = "stonks factors sources"
+mcp = "get_factor_value_sources"
 
 [[capability]]
 id = "factors.tearsheet"
@@ -1116,6 +1134,24 @@ domain = "portfolio"
 title = "Choose the asset classes and markets a portfolio may open"
 routes = ["GET /api/portfolios/{portfolio_id}/trading-scope", "PUT /api/portfolios/{portfolio_id}/trading-scope"]
 console = ["getPortfolioTradingScope", "setPortfolioTradingScope"]
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "a person sets the limits of their book, an assistant should not" }
+
+[[capability]]
+id = "portfolios.status"
+domain = "portfolio"
+title = "Pause, resume or archive a portfolio, with a reason"
+routes = ["PUT /api/portfolios/{portfolio_id}/status"]
+console = "setPortfolioStatus"
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "pausing a book is a person's choice, never an assistant's" }
+
+[[capability]]
+id = "portfolios.risk_limits"
+domain = "portfolio"
+title = "Set a portfolio's own risk limits, which only tighten, with a reason"
+routes = ["GET /api/portfolios/{portfolio_id}/risk-limits", "PUT /api/portfolios/{portfolio_id}/risk-limits"]
+console = ["getPortfolioRiskLimits", "setPortfolioRiskLimits"]
 cli = { limited = "traders manage their own portfolios in the console" }
 mcp = { limited = "a person sets the limits of their book, an assistant should not" }
 
@@ -2061,8 +2097,17 @@ domain = "accounts"
 title = "Your signed-in sessions: list, sign out one, sign out every other"
 routes = ["GET /api/auth/sessions", "POST /api/auth/sessions/sign-out-others", "DELETE /api/auth/sessions/{session_id}"]
 console = ["listSessions", "signOutOtherSessions", "signOutSession"]
-cli = { limited = "browser sessions belong to the signed-in person" }
+cli = "stonks users sign-out"
 mcp = { limited = "a token must never end browser sessions" }
+
+[[capability]]
+id = "auth.access_end"
+domain = "accounts"
+title = "End your other access after a password change: every API token, the Telegram link or both"
+routes = ["POST /api/auth/access/end"]
+console = "endOtherAccess"
+cli = { limited = "a shell password reset already ends both" }
+mcp = { limited = "step-up: a token cannot pass a second factor" }
 
 [[capability]]
 id = "audit.log"
@@ -2170,6 +2215,15 @@ title = "Create a user, change role or status"
 routes = ["POST /api/auth/users", "PATCH /api/auth/users/{user_id}"]
 console = ["createUser", "updateUser"]
 cli = ["stonks users create", "stonks users set-role", "stonks users disable", "stonks users enable"]
+mcp = { limited = "step-up: user admin is refused over MCP" }
+
+[[capability]]
+id = "users.invite"
+domain = "accounts"
+title = "Invite a person with a one-time link, send a new link, and choose the first password with it"
+routes = ["POST /api/auth/users/invite", "POST /api/auth/users/{user_id}/invite", "POST /api/auth/invite/accept"]
+console = ["inviteUser", "reinviteUser", "acceptInvite"]
+cli = { limited = "the shell adds people with a first password they replace (stonks users create)" }
 mcp = { limited = "step-up: user admin is refused over MCP" }
 
 [[capability]]
@@ -2492,11 +2546,56 @@ mcp = { limited = "an install step for the admin, run once by stonks users boots
 [[capability]]
 id = "plans.manage"
 domain = "portfolio"
-title = "Make, read, change, pause, skip and end a regular investing plan, buy a missed date and mark what you bought"
-routes = ["GET /api/plans", "POST /api/plans", "GET /api/plans/{plan_id}", "PUT /api/plans/{plan_id}", "POST /api/plans/{plan_id}/actions", "GET /api/plans/{plan_id}/dates", "POST /api/plans/{plan_id}/dates/{due_date}/catch-up", "POST /api/plans/{plan_id}/dates/{due_date}/lines/{ticker}"]
-console = ["listPlans", "createPlan", "getPlan", "changePlan", "actOnPlan", "listPlanDates", "catchUpPlanDate", "markPlanLine"]
-cli = { limited = "a person sets up a plan and its confirms in the console" }
-mcp = { limited = "a plan puts in money and buys on its own dates, so a person makes and changes it, never an assistant" }
+title = "Make, read, change, pause, skip and end a regular investing plan"
+routes = ["GET /api/plans", "POST /api/plans", "GET /api/plans/{plan_id}", "PUT /api/plans/{plan_id}", "POST /api/plans/{plan_id}/actions", "GET /api/plans/{plan_id}/dates"]
+console = ["listPlans", "createPlan", "getPlan", "changePlan", "actOnPlan", "listPlanDates"]
+cli = ["stonks plans list", "stonks plans show", "stonks plans dates", "stonks plans create", "stonks plans change", "stonks plans pause", "stonks plans resume", "stonks plans skip", "stonks plans end"]
+mcp = ["list_plans", "get_plan", "list_plan_dates", "create_plan", "change_plan", "set_plan_state"]
+
+[[capability]]
+id = "plans.preview"
+domain = "portfolio"
+title = "What a plan would do on its next dates before it is saved: shares, costs and what cannot be bought"
+routes = ["POST /api/plans/preview"]
+console = "previewPlan"
+cli = { limited = "the form of the console shows it while a person types" }
+mcp = { limited = "the form of the console shows it while a person types" }
+
+[[capability]]
+id = "plans.drafts"
+domain = "portfolio"
+title = "A change to a real-money plan that waits for its owner: propose, make or discard it"
+routes = ["POST /api/plans/{plan_id}/drafts", "POST /api/plans/{plan_id}/drafts/{draft_id}/apply", "POST /api/plans/{plan_id}/drafts/{draft_id}/discard"]
+console = ["applyPlanDraft", "discardPlanDraft"]
+cli = { limited = "only the person makes a change to a real-money plan, in the console" }
+mcp = ["change_plan", "set_plan_state"]
+
+[[capability]]
+id = "plans.dates"
+domain = "portfolio"
+title = "Say yes or no to a plan's list, buy a missed date and mark what you bought by hand"
+routes = ["POST /api/plans/{plan_id}/dates/{due_date}/answer", "POST /api/plans/{plan_id}/dates/{due_date}/catch-up", "POST /api/plans/{plan_id}/dates/{due_date}/lines/{ticker}"]
+console = ["answerPlanDate", "catchUpPlanDate", "markPlanLine"]
+cli = { limited = "a yes to a purchase and a person's own record are given in the console" }
+mcp = { limited = "a yes to a purchase is the person's own, never an assistant's" }
+
+[[capability]]
+id = "plans.rebalance"
+domain = "portfolio"
+title = "The trades that bring a drifted plan back to its mix, with their cost and tax (never sent)"
+routes = ["GET /api/plans/{plan_id}/rebalance"]
+console = "rebalancePlan"
+cli = "stonks plans rebalance"
+mcp = "get_plan_rebalance"
+
+[[capability]]
+id = "plans.replay"
+domain = "portfolio"
+title = "A plan replayed over past prices, beside putting all the money in at once"
+routes = ["GET /api/plans/{plan_id}/replay"]
+console = "replayPlan"
+cli = "stonks plans replay"
+mcp = "replay_plan"
 
 [[capability]]
 id = "plans.run"
@@ -2504,8 +2603,17 @@ domain = "portfolio"
 title = "Work the plan dates due now (the plans job runs it after each close)"
 routes = ["POST /api/plans/run"]
 console = { limited = "an operator job, run by the plans scheduler job" }
-cli = "stonks schedule run-now"
+cli = ["stonks plans run", "stonks schedule run-now"]
 mcp = { limited = "an operator job, run by the plans scheduler job" }
+
+[[capability]]
+id = "accounts.buyable"
+domain = "portfolio"
+title = "What you may not buy in a strategy, a mix or a plan, why, and what is close to it"
+routes = ["GET /api/buyable"]
+console = "checkBuyable"
+cli = { limited = "stonks plans create names what cannot be bought, and orders preview does it for one order" }
+mcp = { limited = "the plan tools name what cannot be bought in their own answers" }
 
 [[capability]]
 id = "ideas.builtin"
@@ -2934,6 +3042,25 @@ cli = { limited = "the assistant is an in-app chat, the CLI is already a direct 
 mcp = { limited = "the assistant runs the MCP tools itself, an MCP client is already an assistant" }
 
 [[capability]]
+id = "assistant.chat.share"
+domain = "assistant"
+title = "Share a chat with a read-only link, stop sharing, and read a chat someone shared (CHAT-LIST-9)"
+routes = [
+  "POST /api/assistant/conversations/{conversation_id}/share",
+  "GET /api/assistant/conversations/{conversation_id}/share",
+  "DELETE /api/assistant/conversations/{conversation_id}/share",
+  "GET /api/assistant/shared/{token}",
+]
+console = [
+  "shareAssistantConversation",
+  "getAssistantConversationShare",
+  "unshareAssistantConversation",
+  "getSharedAssistantChat",
+]
+cli = { limited = "a share link is opened in the console, the CLI is already a direct tool" }
+mcp = { limited = "an MCP client is already an assistant, and a link is for people" }
+
+[[capability]]
 id = "assistant.chat.events"
 domain = "assistant"
 title = "The chat event stream (AG-UI over SSE)"
@@ -3055,8 +3182,8 @@ mcp = { limited = "an MCP client is already an assistant" }
 id = "tax.settings"
 domain = "portfolio"
 title = "A portfolio's base currency and tax settings"
-routes = ["GET /api/tax/settings", "PUT /api/tax/settings"]
-console = ["getTaxSettings", "updateTaxSettings"]
+routes = ["GET /api/tax/settings", "PUT /api/tax/settings", "GET /api/tax/settings/preview"]
+console = ["getTaxSettings", "updateTaxSettings", "previewTaxSettings"]
 cli = "stonks tax settings"
 mcp = "get_tax_settings"
 
@@ -3082,6 +3209,20 @@ routes = [
 console = ["exportTaxGains", "exportTaxDividends", "exportTaxLots", "exportTaxPack"]
 cli = ["stonks tax gains", "stonks tax dividends", "stonks tax lots", "stonks tax pack"]
 mcp = { limited = "CSV files are downloads for the console and the CLI" }
+
+[[capability]]
+id = "tax.files"
+domain = "portfolio"
+title = "Tax files kept as they were made, and the rebuild of a closed year"
+routes = [
+  "GET /api/tax/files",
+  "GET /api/tax/files/{file_id}",
+  "GET /api/tax/year/data",
+  "POST /api/tax/year/rebuild",
+]
+console = ["listTaxFiles", "downloadTaxFile", "getTaxYearData", "rebuildTaxYear"]
+cli = ["stonks tax files", "stonks tax rebuild"]
+mcp = { limited = "stored files are downloads, and a rebuild is the trader's own choice in the console or the CLI" }
 
 [[capability]]
 id = "tax.estimates"

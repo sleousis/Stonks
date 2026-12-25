@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from stonks.accounts import NotFound, Role, Scope, owned_portfolio
@@ -29,6 +29,7 @@ from stonks.app.context import AppContext
 from stonks.app.drain_gates import OrderHeld
 from stonks.app.errors import BusyError, LakeUnavailableError
 from stonks.backtest.costs import CostModel, FixedCostModel
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.corporate_actions import Split
 from stonks.logging import get_logger
 from stonks.notify.events import Event
@@ -424,7 +425,7 @@ class AppPlanActions:
         if ticket.status in ("awaiting_approval", "approved", "submitted"):
             return None
         # An order that ended early may have bought some shares first.
-        found = self._fills(plan, ticket.client_id, ticket.ticker, datetime.now(UTC).date())
+        found = self._fills(plan, ticket.client_id, ticket.ticker, SYSTEM_CLOCK.now().date())
         if found is None:
             return Fill("refused", ticket.client_id, reason=_why(ticket))
         return found if ticket.status == "filled" else replace(found, reason=_why(ticket))

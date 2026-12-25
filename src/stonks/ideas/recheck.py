@@ -4,7 +4,7 @@ Each idea with a stored result is run again on current data: a window as
 long as the stored one, ending the day before the lockbox (or yesterday
 when the lockbox is off). :func:`compare` says in words what moved beyond
 the verify tolerance (``[lab.verify] tolerance``). Each check is one row
-of ``idea_checks`` (state migration 139), and the newest row of an idea is
+of ``idea_checks`` (state migration 142), and the newest row of an idea is
 what its entry shows. ``app.ideas_recheck`` runs the checks.
 """
 

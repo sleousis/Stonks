@@ -17,7 +17,7 @@ oldest of your portfolios that has a profile is asked.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -29,6 +29,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
@@ -152,7 +153,7 @@ class BuyableService:
         self, state: SqliteState, portfolio_id: str, tickers: Sequence[str]
     ) -> list[Unbuyable] | None:
         with self._ctx.lake() as lake:
-            return blocked_tickers(state, lake, portfolio_id, tickers, datetime.now(UTC).date())
+            return blocked_tickers(state, lake, portfolio_id, tickers, today(SYSTEM_CLOCK))
 
     def choices(self, state: SqliteState, strategy_id: str) -> list[str]:
         """Every instrument the strategy can choose."""
@@ -165,7 +166,7 @@ class BuyableService:
         with self._ctx.lake() as lake:
             try:
                 universe = production_tickers(
-                    lake, self._ctx.settings.production.universe, datetime.now(UTC).date()
+                    lake, self._ctx.settings.production.universe, today(SYSTEM_CLOCK)
                 )
             except EmptyUniverseError:
                 universe = []
