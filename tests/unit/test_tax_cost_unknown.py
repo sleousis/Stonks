@@ -173,3 +173,32 @@ def test_estimates_leave_unknown_costs_out_and_count_them():
     )
     assert [lot.cost_known for lot in preview.lots] == [False]
     assert preview.realized_gain == 0.0
+
+
+def test_crypto_of_unknown_cost_leaves_the_flat_rate_estimate_and_is_counted():
+    """REQ-BOOKS-TAX-18: crypto taxed apart follows the same rule."""
+    cy = TaxSettings(jurisdiction="cy")
+    fills = [
+        BASELINE,
+        fill(2, "sell", 100, 12.0, "2026-03-03"),
+        fill(3, "buy", 10, 5.0, "2026-04-01"),
+        fill(4, "sell", 10, 6.0, "2026-05-01"),
+    ]
+    got = year_tax(fills, cy, TaxRatesConfig(), year=2026, crypto={"A"}, crypto_rates={2026: 0.08})
+    assert got.cost_unknown == 1
+    assert got.crypto_disposals == 1 and got.disposals == 0
+    assert got.crypto_gain == pytest.approx(10.0)
+    assert got.crypto_tax == pytest.approx(0.8)
+
+
+def test_only_the_sale_side_of_an_unknown_cost_can_use_an_old_rate():
+    """REQ-BOOKS-FX-9: no cost was converted, so its day names no rate."""
+    fills = [BASELINE, fill(2, "sell", 40, 12.0, "2025-03-03")]
+    sold = realized_disposals(fills, US)
+    fresh = FxRates([("EUR", "USD", date(2025, 1, 2), 1.0), ("EUR", "USD", date(2025, 3, 3), 1.1)])
+    [row] = gains_rows(sold, 2025, "USD", fresh)
+    assert row["gap"] == COST_UNKNOWN and row["stale_rate"] == ""
+    assert row["proceeds_base"] == "528.00"
+    old = FxRates([("EUR", "USD", date(2025, 1, 2), 1.0)])
+    [row] = gains_rows(sold, 2025, "USD", old)
+    assert row["stale_rate"] == "EUR to USD rate of 2025-01-02"

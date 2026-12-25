@@ -49,7 +49,7 @@ from stonks.connections.outside_trades import (
     opening_holdings,
     outside_trades,
 )
-from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import SYSTEM_CLOCK, iso_now
 from stonks.core.countries import isin_country, payer_country
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.fx import FxRates, RatesUsed, load_fx_rates
@@ -386,7 +386,10 @@ class TaxSaleFigures(BaseModel):
     """One ticker's sales of a day under one set of settings."""
 
     currency: str = Field(description="The base currency of these figures.")
-    gain: float | None = Field(description="In the base currency; null when no FX rate is stored.")
+    gain: float | None = Field(
+        description="In the base currency; null when no FX rate is stored or the cost of the"
+        " shares is unknown."
+    )
     long_term_gain: float | None
     wash_sale_disallowed: float | None
 
@@ -423,7 +426,7 @@ class TaxSettingsChangeView(BaseModel):
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    return iso_now(SYSTEM_CLOCK)
 
 
 def _actor(who: Who) -> str:
@@ -684,7 +687,7 @@ class TaxService:
         proceeds, and a US wash sale warning. Nothing is placed."""
         if not quantity > 0:
             raise ValidationError("quantity must be above zero")
-        when = now or datetime.now(UTC)
+        when = now or SYSTEM_CLOCK.now()
         ticker = ticker.upper()
         price_day: date | None = None
         if price is None:
@@ -831,7 +834,7 @@ class TaxService:
             view = _settings_view(state, portfolio_id)
             notes = _data_notes(state, portfolio_id, day.year, fixed)
         inputs = self._lot_inputs(portfolio_id, known_at, view=view)
-        notes = [*notes, *_history_rows(inputs)]
+        notes += _note_rows(_history_note(inputs))
         file = open_lots_file(day, self._open_lot_rows(inputs, day, known_at), notes)
         text = file.text(inputs.settings, inputs.base)
         with self._ctx.state() as state, state.transaction():
@@ -864,13 +867,13 @@ class TaxService:
         (REQ-BOOKS-TAX-22). For the year that still runs the open lots are
         today's."""
         _check_year(year)
-        today = datetime.now(UTC).date()
+        today = SYSTEM_CLOCK.now().date()
         if year > today.year:
             raise ValidationError(f"{year} has not started")
         made = self._make_year(portfolio_id, year, YEAR_FILES, who)
         view = made.view
         notes = [view.matching_rule] if view.matching_rule else []
-        notes.extend(n.removeprefix("# ") for n in made.history)
+        notes.extend(made.history)
         if year == today.year and (today.month, today.day) != (12, 31):
             notes.append(f"The year still runs: these files go up to {today.isoformat()}.")
         notes.extend(n.removeprefix("# ") for n in made.notes)
@@ -929,7 +932,7 @@ class TaxService:
         known_at: datetime,
         notes: Sequence[str],
     ) -> tuple[list[PackFile], list[str]]:
-        """The files asked for, and the note rows on trades the record lacks."""
+        """The files, and the warning on sales with no purchase on record."""
         base = view.base_currency
         out: list[PackFile] = []
         inputs = (
@@ -937,10 +940,10 @@ class TaxService:
             if {"gains", "open_lots", "fees"} & set(kinds)
             else None
         )
-        history = _history_rows(inputs) if inputs is not None else []
+        history = _history_note(inputs) if inputs is not None else []
+        lot_notes = [*notes, *_note_rows(history)]
         if inputs is not None and "gains" in kinds:
-            gains = self._gains(inputs, year, known_at, [*notes, *history])
-            out.append(gains_file(year, *gains))
+            out.append(gains_file(year, *self._gains(inputs, year, known_at, lot_notes)))
         if "dividends" in kinds:
             events = self._dividend_events(portfolio_id, year, known_at)
             fx = self._fx({e.currency for e in events if e.currency}, base, known_at)
@@ -953,8 +956,7 @@ class TaxService:
             out.append(dividends_file(year, rows, [*([held] if held else []), *notes]))
         if inputs is not None and "open_lots" in kinds:
             day = min(date(year, 12, 31), SYSTEM_CLOCK.now().date())
-            lots = self._open_lot_rows(inputs, day, known_at)
-            out.append(open_lots_file(day, lots, [*notes, *history]))
+            out.append(open_lots_file(day, self._open_lot_rows(inputs, day, known_at), lot_notes))
         if inputs is not None and {"fees", "interest"} & set(kinds):
             with self._ctx.state() as state:
                 fees, interest = _charges(state, portfolio_id, base)
@@ -1437,6 +1439,7 @@ class _Made:
     files: list[PackFile]
     texts: list[str]
     notes: list[str]
+    #: The warning on sales with no purchase on record (:func:`_history_note`).
     history: list[str]
 
 
@@ -1528,11 +1531,6 @@ def _outside_fill(trade: OutsideTrade) -> TaxFill:
     )
 
 
-def _history_rows(inputs: _LotInputs) -> list[str]:
-    """:func:`_history_note` as a file's note rows."""
-    return [f"# {n}" for n in _history_note(inputs)]
-
-
 def _history_note(inputs: _LotInputs) -> list[str]:
     """A warning naming the tickers where a broker's or an import's sale sold
     more than the trades on record held. A broker sync often starts after
@@ -1556,6 +1554,11 @@ def _history_note(inputs: _LotInputs) -> list[str]:
         f"{', '.join(sorted(short))}: your broker or an import reports more sold than bought here, "
         "so the sale counts as a short sale. If you bought earlier, import the older statements."
     ]
+
+
+def _note_rows(notes: Sequence[str]) -> list[str]:
+    """``notes`` as the note rows at the end of a file."""
+    return [f"# {n}" for n in notes]
 
 
 def _imported_dividends(state: SqliteState, portfolio_id: str) -> list[DividendEvent]:

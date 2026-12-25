@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Mapping, Sequence
-from datetime import date
 from typing import Any
 
 from stonks.accounts.audit import AuditLog, iso_now
@@ -21,7 +20,7 @@ from stonks.accounts.models import (
     PortfolioStatus,
 )
 from stonks.accounts.scope import Scope, owned_portfolio
-from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import SYSTEM_CLOCK, Clock, today
 from stonks.store.state import SqliteState
 
 
@@ -44,8 +43,9 @@ def refuse_archived(portfolio: Portfolio) -> None:
 
 
 class PortfolioRepository:
-    def __init__(self, state: SqliteState) -> None:
+    def __init__(self, state: SqliteState, *, clock: Clock = SYSTEM_CLOCK) -> None:
         self._state = state
+        self._clock = clock
         self._audit = AuditLog(state)
 
     def get(self, scope: Scope, portfolio_id: str) -> Portfolio:
@@ -211,7 +211,7 @@ class PortfolioRepository:
                     self._state,
                     portfolio_id,
                     portfolio_reason(status, reason),
-                    as_of=_today(),
+                    as_of=today(self._clock),
                     notify=False,
                 )
                 if paused:
@@ -225,7 +225,3 @@ class PortfolioRepository:
                 details=details,
             )
         return self.get(scope, portfolio_id)
-
-
-def _today() -> date:
-    return SYSTEM_CLOCK.now().date()

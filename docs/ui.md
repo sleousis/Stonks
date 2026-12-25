@@ -2696,6 +2696,10 @@ flowchart LR
   lists each with its PAPER or LIVE stamp, renames one
   (`PATCH /api/portfolios/{id}`) and opens a new paper portfolio with an
   optional starting cash (`POST /api/portfolios`, both `portfolio.manage`).
+  Pause, Resume and Archive ask for a reason (`PUT /api/portfolios/{id}/status`),
+  and Limits sets that portfolio's own limits (`PUT .../risk-limits`,
+  `portfolio-limits-sheet.ts`), which can only be stricter. A follow that such a
+  change paused says why in plain words (`shared/follow/follow-rules.ts` `pausedNote`).
   The portfolio picker reloads after each change.
 - **Alert settings**
   (`/notifications/settings`) holds the alerts per type and channel and quiet

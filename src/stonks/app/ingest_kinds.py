@@ -40,6 +40,7 @@ def _source_pipeline(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) 
 
 
 def _edgar_pipeline(ctx: AppContext, lake: DuckDBLake) -> IngestPipeline:
+    from stonks.ingest.sec_match import delisted_us_ciks
     from stonks.ingest.sources.base import DataSourceError
     from stonks.ingest.sources.edgar import EdgarDataSource
 
@@ -47,6 +48,8 @@ def _edgar_pipeline(ctx: AppContext, lake: DuckDBLake) -> IngestPipeline:
         source = EdgarDataSource.from_config(ctx.settings.sources.edgar)
     except DataSourceError as exc:
         raise ValidationError(str(exc)) from None
+    # delisted names by their stored SEC number (REQ-LEAD-HIST-11)
+    source.use_ciks(delisted_us_ciks(lake))
     return build_ingest_pipeline(ctx.settings, source, lake)
 
 
@@ -151,6 +154,23 @@ def _statement_audit(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) 
     return _lake_run(lake, "statement_audit", len(request.tickers), 0)
 
 
+def _estimates(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    """Analyst estimates of ``tickers``, or of the index stocks due this
+    week within the day's calls (REQ-LEAD-HIST-6)."""
+    from stonks.ingest.estimates_refresh import run_estimates_refresh
+
+    source = ctx.build_source(request.source)
+    result, _ = run_estimates_refresh(
+        build_ingest_pipeline(ctx.settings, source, lake),
+        source,
+        lake,
+        ctx.settings.ingest.estimates,
+        now=SYSTEM_CLOCK.now().replace(tzinfo=None),
+        tickers=request.tickers,
+    )
+    return result
+
+
 RUNS: dict[str, Callable[[AppContext, IngestRequest, DuckDBLake], IngestRunResult]] = {
     "macro": _macro,
     "tvl": _tvl,
@@ -162,6 +182,7 @@ RUNS: dict[str, Callable[[AppContext, IngestRequest, DuckDBLake], IngestRunResul
     "aggregate": _aggregate,
     "all_intervals": _all_intervals,
     "statement_audit": _statement_audit,
+    "estimates": _estimates,
 }
 
 #: The list each kind cannot do without.
@@ -177,7 +198,7 @@ NEEDS: dict[str, str] = {
 }
 
 #: Kinds that fetch from ``request.source``. The rest read EDGAR or the lake.
-USES_SOURCE = frozenset({"macro", "tvl", "fx", "all_intervals"})
+USES_SOURCE = frozenset({"macro", "tvl", "fx", "all_intervals", "estimates"})
 
 
 def check(request: IngestRequest) -> None:

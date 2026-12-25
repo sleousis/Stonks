@@ -237,6 +237,28 @@ def test_an_admin_can_confirm_bringing_purged_chats_back(tmp_path):
     assert _chats(dst.state) == {"conv_gone", "conv_kept"}
 
 
+def test_a_restore_closes_every_chat_share_link(tmp_path):
+    """A link stopped after the backup must not open again (CHAT-LIST-9)."""
+    src = _seed(tmp_path / "data")
+    with SqliteState(src.state) as state:
+        owner = _person(state, "chat@example.com")
+        _chat_row(state, "conv_shared", owner)
+        state.execute(
+            "INSERT INTO assistant_chat_shares (id, conversation_id, owner_id, token_hash,"
+            " frozen_json, created_at) VALUES ('share_1', 'conv_shared', ?, 'hash', '{}', ?)",
+            [owner, _iso(T0)],
+        )
+    backup = create_backup(src, tmp_path / "backups")
+    dst = _fresh(tmp_path / "staged")
+
+    result = restore_backup(backup, dst, now=T0, deletions_from=src.state)
+
+    assert result.secured.share_links_closed == 1
+    assert _chats(dst.state) == {"conv_shared"}
+    with SqliteState(dst.state) as state:
+        assert not state.sql("SELECT 1 FROM assistant_chat_shares")
+
+
 # ---- live books (REQ-OPS-BAK-18) ----------------------------------------------------
 
 

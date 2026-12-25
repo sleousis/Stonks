@@ -45,6 +45,34 @@ export type AcceptedView = {
 };
 
 /**
+ * AccessEndRequest
+ */
+export type AccessEndRequest = {
+    /**
+     * Api Tokens
+     */
+    api_tokens?: boolean;
+    /**
+     * Telegram
+     */
+    telegram?: boolean;
+};
+
+/**
+ * AccessEndedView
+ */
+export type AccessEndedView = {
+    /**
+     * Api Tokens
+     */
+    api_tokens: number;
+    /**
+     * Telegram
+     */
+    telegram: boolean;
+};
+
+/**
  * AccessRequestView
  *
  * The last request for trader access.
@@ -1730,6 +1758,7 @@ export type BacktestResult = {
      * Es 95
      */
     es_95?: number | null;
+    evidence?: EvidenceView | null;
     /**
      * Final Return
      */
@@ -3833,6 +3862,72 @@ export type ChartView = {
 };
 
 /**
+ * ChatShareCreate
+ *
+ * Make a read-only link to one chat (CHAT-LIST-9).
+ */
+export type ChatShareCreate = {
+    /**
+     * Showtooldata
+     *
+     * Include tool arguments and results, masked. Tool names show either way.
+     */
+    showToolData?: boolean;
+};
+
+/**
+ * ChatShareCreated
+ */
+export type ChatShareCreated = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Messages
+     *
+     * Messages the link shows.
+     */
+    messages: number;
+    /**
+     * Path
+     *
+     * The console path that opens the link.
+     */
+    path: string;
+    /**
+     * Showtooldata
+     */
+    showToolData: boolean;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
+ * ChatShareView
+ *
+ * The chat's share link, without its token: the token is shown once.
+ */
+export type ChatShareView = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Messages
+     *
+     * Messages the link shows.
+     */
+    messages: number;
+    /**
+     * Showtooldata
+     */
+    showToolData: boolean;
+};
+
+/**
  * ChoiceOption
  */
 export type ChoiceOption = {
@@ -5699,6 +5794,30 @@ export type DeletionCheckView = {
      * Stays At Broker
      */
     stays_at_broker: Array<StayingPositionView>;
+};
+
+/**
+ * DelistedMatchRow
+ *
+ * US stocks delisted in one year (REQ-LEAD-HIST-11).
+ */
+export type DelistedMatchRow = {
+    /**
+     * Delisted
+     */
+    delisted: number;
+    /**
+     * Loaded
+     */
+    loaded: number;
+    /**
+     * Matched
+     */
+    matched: number;
+    /**
+     * Year
+     */
+    year: number;
 };
 
 /**
@@ -8180,6 +8299,42 @@ export type EventAlertSwitchView = {
 };
 
 /**
+ * EvidenceView
+ *
+ * How point in time the data behind a result is, per year
+ * (REQ-LEAD-HIST-2 to -4, :mod:`stonks.lab.evidence`).
+ */
+export type EvidenceView = {
+    /**
+     * By Table
+     */
+    by_table?: {
+        [key: string]: Array<YearCoverageView>;
+    };
+    /**
+     * Coverage
+     */
+    coverage?: Array<YearCoverageView>;
+    /**
+     * Estimates
+     */
+    estimates?: Array<YearGradesView>;
+    non_us?: NonUsNoteView | null;
+    /**
+     * Sectors
+     */
+    sectors?: Array<YearGradesView>;
+    /**
+     * Sentence
+     */
+    sentence?: string;
+    /**
+     * Statements
+     */
+    statements?: Array<YearGradesView>;
+};
+
+/**
  * ExchangeView
  *
  * An exchange our instruments name, for the exchange picker.
@@ -8524,6 +8679,57 @@ export type FactorSetView = {
 };
 
 /**
+ * FactorSourcesRequest
+ */
+export type FactorSourcesRequest = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Factor
+     */
+    factor: string;
+    /**
+     * Periods
+     */
+    periods?: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * FactorSourcesView
+ *
+ * Where the statement values behind one factor value came from
+ * (REQ-LEAD-HIST-12).
+ */
+export type FactorSourcesView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Factor Id
+     */
+    factor_id: string;
+    /**
+     * Sources
+     */
+    sources: Array<ValueSourceView>;
+    /**
+     * Statements
+     */
+    statements: Array<string>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * FactorTearSheetRequest
  */
 export type FactorTearSheetRequest = {
@@ -8581,9 +8787,14 @@ export type FactorTearSheetView = {
      */
     coverage?: number | null;
     /**
+     * Coverage By Year
+     */
+    coverage_by_year?: Array<YearCoverageView>;
+    /**
      * Every Bars
      */
     every_bars: number;
+    evidence?: EvidenceView;
     factor: FactorView;
     /**
      * Horizons
@@ -8775,6 +8986,10 @@ export type FactorView = {
      * Set
      */
     set?: string | null;
+    /**
+     * Statements
+     */
+    statements?: Array<string>;
 };
 
 /**
@@ -10714,6 +10929,24 @@ export type HeldTickerView = {
 };
 
 /**
+ * HistoryCoverage
+ */
+export type HistoryCoverage = {
+    /**
+     * Delisted Us
+     */
+    delisted_us?: Array<DelistedMatchRow>;
+    /**
+     * First Estimate Day
+     */
+    first_estimate_day?: string | null;
+    /**
+     * Markets
+     */
+    markets?: Array<MarketHistoryRow>;
+};
+
+/**
  * HistoryRecord
  *
  * One line of ``history.jsonl`` per finished deploy attempt (CD-25).
@@ -11345,7 +11578,7 @@ export type IngestStart = {
     /**
      * Kind
      */
-    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'facts' | 'aggregate' | 'all_intervals' | 'statement_audit';
+    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'facts' | 'aggregate' | 'all_intervals' | 'statement_audit' | 'estimates';
     /**
      * Markets
      */
@@ -11972,6 +12205,54 @@ export type IntradayStaleDataSettings = {
      * Max Bar Age Seconds
      */
     max_bar_age_seconds?: number | null;
+};
+
+/**
+ * InviteAcceptRequest
+ */
+export type InviteAcceptRequest = {
+    /**
+     * Password
+     */
+    password: string;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
+ * InviteRequest
+ */
+export type InviteRequest = {
+    /**
+     * Display Name
+     */
+    display_name: string;
+    /**
+     * Email
+     */
+    email: string;
+    role: Role;
+};
+
+/**
+ * InviteView
+ */
+export type InviteView = {
+    /**
+     * Emailed
+     */
+    emailed: boolean;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Link
+     */
+    link: string | null;
+    user: UserView;
 };
 
 /**
@@ -15477,6 +15758,46 @@ export type MarketClockView = {
 };
 
 /**
+ * MarketHistoryRow
+ *
+ * The history the lake holds for one market.
+ */
+export type MarketHistoryRow = {
+    /**
+     * Delisted Names
+     */
+    delisted_names?: number;
+    /**
+     * First As Filed Year
+     */
+    first_as_filed_year?: number | null;
+    /**
+     * First Delisted Year
+     */
+    first_delisted_year?: number | null;
+    /**
+     * First Live Statement Year
+     */
+    first_live_statement_year?: number | null;
+    /**
+     * First Price Year
+     */
+    first_price_year?: number | null;
+    /**
+     * First Statement Year
+     */
+    first_statement_year?: number | null;
+    /**
+     * Market
+     */
+    market: string;
+    /**
+     * Names
+     */
+    names?: number;
+};
+
+/**
  * MarketSessionsView
  */
 export type MarketSessionsView = {
@@ -15591,6 +15912,10 @@ export type MeView = {
      * Passkeys
      */
     passkeys?: number;
+    /**
+     * Password Change Due
+     */
+    password_change_due?: boolean;
     role: Role;
     /**
      * Scopes
@@ -16559,6 +16884,27 @@ export type NoTradesView = {
     params?: {
         [key: string]: string | number;
     };
+};
+
+/**
+ * NonUsNoteView
+ *
+ * Statements of non-US names are point in time only from ``first_live``
+ * (null: never stored live), REQ-LEAD-HIST-4.
+ */
+export type NonUsNoteView = {
+    /**
+     * First Live
+     */
+    first_live?: string | null;
+    /**
+     * Sentence
+     */
+    sentence?: string;
+    /**
+     * Tickers
+     */
+    tickers?: Array<string>;
 };
 
 /**
@@ -20470,7 +20816,7 @@ export type PersonProblemView = {
     /**
      * Action
      */
-    action: 'enable' | 'approve' | 'resend_confirmation' | 'unlock' | 'send_test' | null;
+    action: 'enable' | 'approve' | 'resend_confirmation' | 'resend_invite' | 'unlock' | 'send_test' | null;
     /**
      * Code
      */
@@ -22458,6 +22804,7 @@ export type PreflightIssueView = {
  * errors, so a result carries warnings (and ``ok`` true).
  */
 export type PreflightView = {
+    evidence?: EvidenceView | null;
     /**
      * Issues
      */
@@ -27761,6 +28108,74 @@ export type ShadowPnlSummary = {
 };
 
 /**
+ * SharedChatView
+ *
+ * A shared chat as it was when the link was made, read only.
+ */
+export type SharedChatView = {
+    /**
+     * Messages
+     */
+    messages: Array<SharedMessageView>;
+    /**
+     * Sharedat
+     */
+    sharedAt: string;
+    /**
+     * Showtooldata
+     */
+    showToolData: boolean;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * SharedMessageView
+ */
+export type SharedMessageView = {
+    /**
+     * Content
+     */
+    content: string;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Role
+     */
+    role: 'user' | 'assistant' | 'tool';
+    /**
+     * Toolcalls
+     */
+    toolCalls?: Array<SharedToolCallView>;
+    /**
+     * Toolname
+     */
+    toolName?: string | null;
+};
+
+/**
+ * SharedToolCallView
+ */
+export type SharedToolCallView = {
+    /**
+     * Arguments
+     *
+     * Masked arguments, or null when tool data is hidden.
+     */
+    arguments?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * ShortCapsSettings
  */
 export type ShortCapsSettings = {
@@ -31549,7 +31964,7 @@ export type TaxSaleFigures = {
     /**
      * Gain
      *
-     * In the base currency; null when no FX rate is stored.
+     * In the base currency; null when no FX rate is stored or the cost of the shares is unknown.
      */
     gain: number | null;
     /**
@@ -32019,7 +32434,7 @@ export type TcaSummaryView = {
     /**
      * Fx Stale Day
      *
-     * The oldest exchange rate day behind the base amounts that is more than 7 days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).
+     * The oldest exchange rate day behind the base amounts that is more than 5 business days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).
      */
     fx_stale_day?: string | null;
     /**
@@ -34502,6 +34917,10 @@ export type UserView = {
      */
     id: string;
     /**
+     * Invited
+     */
+    invited?: boolean;
+    /**
      * Last Login At
      */
     last_login_at: string | null;
@@ -34569,6 +34988,46 @@ export type ValidationIssue = {
      * Path
      */
     path: string;
+};
+
+/**
+ * ValueSourceView
+ *
+ * One statement value a decision reads and where it came from.
+ */
+export type ValueSourceView = {
+    /**
+     * Accession Number
+     */
+    accession_number?: string | null;
+    /**
+     * Filing Date
+     */
+    filing_date?: string | null;
+    /**
+     * Frequency
+     */
+    frequency: string;
+    /**
+     * Grade
+     */
+    grade?: string | null;
+    /**
+     * Line Item
+     */
+    line_item: string;
+    /**
+     * Period End
+     */
+    period_end: string;
+    /**
+     * Source
+     */
+    source: 'sec' | 'vendor';
+    /**
+     * Statement
+     */
+    statement: string;
 };
 
 /**
@@ -35292,6 +35751,69 @@ export type WriteRefView = {
 };
 
 /**
+ * YearCoverageView
+ *
+ * Members with a value in one year, active and since-delisted apart.
+ */
+export type YearCoverageView = {
+    /**
+     * Active
+     */
+    active: number;
+    /**
+     * Active Covered
+     */
+    active_covered: number;
+    /**
+     * Delisted
+     */
+    delisted: number;
+    /**
+     * Delisted Covered
+     */
+    delisted_covered: number;
+    /**
+     * Gap Points
+     */
+    gap_points?: number | null;
+    /**
+     * Warn
+     */
+    warn?: boolean;
+    /**
+     * Year
+     */
+    year: number;
+};
+
+/**
+ * YearGradesView
+ *
+ * The values a result could read in one year, per evidence grade
+ * (``as_filed``, ``seen_live``, ``loaded_later``, ``date_assumed``).
+ */
+export type YearGradesView = {
+    /**
+     * Counts
+     */
+    counts?: {
+        [key: string]: number;
+    };
+    /**
+     * Point In Time
+     */
+    point_in_time?: boolean;
+    /**
+     * Total
+     */
+    total?: number;
+    /**
+     * Year
+     */
+    year: number;
+};
+
+/**
  * VerifyView
  */
 export type StonksApiRoutersAuthVerifyView = {
@@ -35495,6 +36017,7 @@ export type BacktestResultWritable = {
      * Es 95
      */
     es_95?: number | null;
+    evidence?: EvidenceView | null;
     /**
      * Final Return
      */
@@ -38559,6 +39082,146 @@ export type MarkAssistantConversationSeenResponses = {
 
 export type MarkAssistantConversationSeenResponse = MarkAssistantConversationSeenResponses[keyof MarkAssistantConversationSeenResponses];
 
+export type UnshareAssistantConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/share';
+};
+
+export type UnshareAssistantConversationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UnshareAssistantConversationError = UnshareAssistantConversationErrors[keyof UnshareAssistantConversationErrors];
+
+export type UnshareAssistantConversationResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type UnshareAssistantConversationResponse = UnshareAssistantConversationResponses[keyof UnshareAssistantConversationResponses];
+
+export type GetAssistantConversationShareData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/share';
+};
+
+export type GetAssistantConversationShareErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantConversationShareError = GetAssistantConversationShareErrors[keyof GetAssistantConversationShareErrors];
+
+export type GetAssistantConversationShareResponses = {
+    /**
+     * Response Getassistantconversationshare
+     *
+     * Successful Response
+     */
+    200: ChatShareView | null;
+};
+
+export type GetAssistantConversationShareResponse = GetAssistantConversationShareResponses[keyof GetAssistantConversationShareResponses];
+
+export type ShareAssistantConversationData = {
+    body: ChatShareCreate;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/share';
+};
+
+export type ShareAssistantConversationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ShareAssistantConversationError = ShareAssistantConversationErrors[keyof ShareAssistantConversationErrors];
+
+export type ShareAssistantConversationResponses = {
+    /**
+     * Successful Response
+     */
+    201: ChatShareCreated;
+};
+
+export type ShareAssistantConversationResponse = ShareAssistantConversationResponses[keyof ShareAssistantConversationResponses];
+
 export type ListAssistantSuggestedOrderStatusesData = {
     body?: never;
     path: {
@@ -39993,6 +40656,52 @@ export type SearchAssistantMessagesResponses = {
 
 export type SearchAssistantMessagesResponse = SearchAssistantMessagesResponses[keyof SearchAssistantMessagesResponses];
 
+export type GetSharedAssistantChatData = {
+    body?: never;
+    path: {
+        /**
+         * Token
+         */
+        token: string;
+    };
+    query?: never;
+    url: '/api/assistant/shared/{token}';
+};
+
+export type GetSharedAssistantChatErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetSharedAssistantChatError = GetSharedAssistantChatErrors[keyof GetSharedAssistantChatErrors];
+
+export type GetSharedAssistantChatResponses = {
+    /**
+     * Successful Response
+     */
+    200: SharedChatView;
+};
+
+export type GetSharedAssistantChatResponse = GetSharedAssistantChatResponses[keyof GetSharedAssistantChatResponses];
+
 export type ListAssistantSkillsData = {
     body?: never;
     path?: never;
@@ -41244,6 +41953,55 @@ export type ListPortfolioAuditResponses = {
 
 export type ListPortfolioAuditResponse = ListPortfolioAuditResponses[keyof ListPortfolioAuditResponses];
 
+export type EndOtherAccessData = {
+    body: AccessEndRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/access/end';
+};
+
+export type EndOtherAccessErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type EndOtherAccessError = EndOtherAccessErrors[keyof EndOtherAccessErrors];
+
+export type EndOtherAccessResponses = {
+    /**
+     * Successful Response
+     */
+    200: AccessEndedView;
+};
+
+export type EndOtherAccessResponse = EndOtherAccessResponses[keyof EndOtherAccessResponses];
+
 export type ConfirmAlertEmailData = {
     body: TokenRequest;
     path?: never;
@@ -41492,6 +42250,55 @@ export type GetContactResponses = {
 };
 
 export type GetContactResponse = GetContactResponses[keyof GetContactResponses];
+
+export type AcceptInviteData = {
+    body: InviteAcceptRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/invite/accept';
+};
+
+export type AcceptInviteErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AcceptInviteError = AcceptInviteErrors[keyof AcceptInviteErrors];
+
+export type AcceptInviteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type AcceptInviteResponse = AcceptInviteResponses[keyof AcceptInviteResponses];
 
 export type GetLegalDocumentData = {
     body?: never;
@@ -43605,6 +44412,55 @@ export type CreateUserResponses = {
 
 export type CreateUserResponse = CreateUserResponses[keyof CreateUserResponses];
 
+export type InviteUserData = {
+    body: InviteRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/users/invite';
+};
+
+export type InviteUserErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type InviteUserError = InviteUserErrors[keyof InviteUserErrors];
+
+export type InviteUserResponses = {
+    /**
+     * Successful Response
+     */
+    201: InviteView;
+};
+
+export type InviteUserResponse = InviteUserResponses[keyof InviteUserResponses];
+
 export type DeleteUserData = {
     body?: never;
     path: {
@@ -43827,6 +44683,60 @@ export type ChangeUserEmailResponses = {
 };
 
 export type ChangeUserEmailResponse = ChangeUserEmailResponses[keyof ChangeUserEmailResponses];
+
+export type ReinviteUserData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/auth/users/{user_id}/invite';
+};
+
+export type ReinviteUserErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReinviteUserError = ReinviteUserErrors[keyof ReinviteUserErrors];
+
+export type ReinviteUserResponses = {
+    /**
+     * Successful Response
+     */
+    200: InviteView;
+};
+
+export type ReinviteUserResponse = ReinviteUserResponses[keyof ReinviteUserResponses];
 
 export type ResetUserMfaData = {
     body?: never;
@@ -48358,6 +49268,47 @@ export type GetRankingScoresResponses = {
 };
 
 export type GetRankingScoresResponse = GetRankingScoresResponses[keyof GetRankingScoresResponses];
+
+export type GetFactorValueSourcesData = {
+    body: FactorSourcesRequest;
+    path?: never;
+    query?: never;
+    url: '/api/factors/sources';
+};
+
+export type GetFactorValueSourcesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFactorValueSourcesError = GetFactorValueSourcesErrors[keyof GetFactorValueSourcesErrors];
+
+export type GetFactorValueSourcesResponses = {
+    /**
+     * Successful Response
+     */
+    200: FactorSourcesView;
+};
+
+export type GetFactorValueSourcesResponse = GetFactorValueSourcesResponses[keyof GetFactorValueSourcesResponses];
 
 export type StartFactorTearsheetData = {
     body: FactorTearSheetRequest;
@@ -53484,6 +54435,47 @@ export type GetDataCoverageResponses = {
 };
 
 export type GetDataCoverageResponse = GetDataCoverageResponses[keyof GetDataCoverageResponses];
+
+export type GetHistoryCoverageData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/market/history-coverage';
+};
+
+export type GetHistoryCoverageErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetHistoryCoverageError = GetHistoryCoverageErrors[keyof GetHistoryCoverageErrors];
+
+export type GetHistoryCoverageResponses = {
+    /**
+     * Successful Response
+     */
+    200: HistoryCoverage;
+};
+
+export type GetHistoryCoverageResponse = GetHistoryCoverageResponses[keyof GetHistoryCoverageResponses];
 
 export type ListIndicesData = {
     body?: never;

@@ -43,11 +43,13 @@ from stonks.scheduling.jobs import (
     briefing_outcome,
     build_job_specs,
     closed_day_outcome,
+    estimates_body,
     fund_lists_body,
     fx_body,
     ingest_universe,
     job_is_scoped,
     job_universe,
+    no_estimates,
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
@@ -199,6 +201,19 @@ def in_process_ingest_fx(ctx: RunContext) -> JobOutcome:
 
     ex = _executor(ctx)
     job = ex.services.ingest.submit(IngestRequest.model_validate(fx_body(ctx)))
+    return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
+
+
+@IN_PROCESS_ACTIONS.register("estimates_refresh")
+def in_process_estimates_refresh(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action, on the server's ``lake_write`` lane."""
+    from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
+
+    body = estimates_body(ctx)
+    if body is None:
+        return no_estimates()
+    ex = _executor(ctx)
+    job = ex.services.ingest.submit(IngestRequest.model_validate(body))
     return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
 
 

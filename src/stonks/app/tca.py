@@ -240,8 +240,8 @@ class TcaSummaryView(BaseModel):
     fx_missing: list[str] = []
     fx_stale_day: date | None = Field(
         default=None,
-        description="The oldest exchange rate day behind the base amounts that is more than 7 "
-        "days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).",
+        description="The oldest exchange rate day behind the base amounts that is more than 5 "
+        "business days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).",
     )
 
 

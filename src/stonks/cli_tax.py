@@ -249,7 +249,7 @@ def settings(
 
 def _print_change(change: Any) -> None:
     def figure(gain: float | None, currency: str) -> str:
-        return "no rate" if gain is None else f"{gain:,.2f} {currency}"
+        return "not known" if gain is None else f"{gain:,.2f} {currency}"
 
     for s in change.sales:
         typer.echo(

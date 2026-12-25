@@ -130,11 +130,13 @@ uv run stonks backup backup|verify|restore|list|prune
 uv run stonks settings list|set KEY VALUE|reset KEY --reason "..."   # console-editable system settings (overrides on TOML)
 uv run stonks ops restart|drain --reason "..." [--deadline MIN --checkpoint-jobs] | status | cancel   # restart the running app, nothing killed (docs/deploy.md)
 uv run stonks starter install|list   # three simple strategies On trial and a small universe
+uv run stonks ideas list | check [--strict] | run --start ... --end ... [--lake COPY --ids ...]   # built-in ideas and their stored results (docs/strategies/ideas.md)
 
 # People (the shell is admin, and passwords come from a no-echo prompt)
 uv run stonks users bootstrap|reset-password|list   # bootstrap also installs the starter set (--no-starter)
 uv run stonks users create --email E --name N [--role viewer|trader|admin]
 uv run stonks users set-role|disable|enable|reset-2fa --email E   # reset-2fa: sole-admin lockout
+uv run stonks users sign-out --email E | --all   # end browser sessions, --all asks for typed words
 uv run stonks users reset-2fa --all   # lost master key: everyone enrols again, asks for typed words
 uv run stonks --as ADMIN_EMAIL COMMAND ...   # act as a named admin, so audit rows name them
 uv run stonks security rewrap [--dry-run]   # rotate STONKS_SECRET_KEYS (docs/security.md)

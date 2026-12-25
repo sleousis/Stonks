@@ -42,11 +42,13 @@ from stonks.scheduling.jobs import (
     briefing_outcome,
     closed_day_outcome,
     ensure_window,
+    estimates_body,
     fund_lists_body,
     fx_body,
     ingest_universe,
     job_is_scoped,
     job_universe,
+    no_estimates,
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
@@ -334,7 +336,23 @@ def api_ingest_fx(ctx: RunContext) -> JobOutcome:
     job_id, status, error, result = _run_job(
         _executor(ctx),
         "/api/ingest/runs",
-        fx_body(ctx),
+        _with_reason(ctx, fx_body(ctx)),
+        "/api/ingest/jobs/{job_id}/result",
+    )
+    return ingest_job_outcome(status, error, result, job_id)
+
+
+@API_ACTIONS.register("estimates_refresh")
+def api_estimates_refresh(ctx: RunContext) -> JobOutcome:
+    """The analyst estimates of the index stocks due this week through the
+    API (a lake writer, REQ-LEAD-HIST-6). The API picks the names."""
+    body = estimates_body(ctx)
+    if body is None:
+        return no_estimates()
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ingest/runs",
+        _with_reason(ctx, body),
         "/api/ingest/jobs/{job_id}/result",
     )
     return ingest_job_outcome(status, error, result, job_id)

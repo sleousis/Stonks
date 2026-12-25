@@ -95,8 +95,8 @@ class JobConfig(BaseModel):
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``, ``speed_check``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
-    #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``slo_report``,
-    #: ``notification_digest``, ``sample_check``, ``record_timestamps``).
+    #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``estimates_refresh``,
+    #: ``slo_report``, ``notification_digest``, ``sample_check``, ``record_timestamps``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -184,6 +184,9 @@ def default_jobs() -> list[JobConfig]:
     ``ingest_fx`` (02:30 UTC) loads the exchange rates every portfolio's
     base currency and holdings need. It does nothing while no holding is in
     another currency.
+    ``estimates_refresh`` (05:30 UTC) refreshes the analyst estimates of
+    the index stocks not refreshed within a week, within a share of the
+    day's vendor calls (REQ-LEAD-HIST-6). It skips on the free EODHD plan.
     ``slo_report`` (08:30 UTC) warns the admins of a spent error budget and
     sends the service level results once a week.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
@@ -594,6 +597,15 @@ def default_jobs() -> list[JobConfig]:
             name="ingest_fx",
             action="ingest_fx",
             trigger=DailyTriggerConfig(at=time(2, 30)),
+            params={"source": "eodhd"},
+            retries=3,
+        ),
+        # REQ-LEAD-HIST-6: estimates are point in time only from the day they
+        # are stored, so every index stock is asked again at least weekly.
+        JobConfig(
+            name="estimates_refresh",
+            action="estimates_refresh",
+            trigger=DailyTriggerConfig(at=time(5, 30)),
             params={"source": "eodhd"},
             retries=3,
         ),

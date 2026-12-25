@@ -189,6 +189,10 @@ def gains_rows(
         cost_needs = [(p.currency or base, p.day) for p in d.cost_parts] or [(ccy, d.purchase_day)]
         needs = [*cost_needs, (ccy, d.sale_day), (ccy, d.disposed)]
         no_cost = d.mixed_currencies or not d.cost_known
+        if not d.cost_known:
+            # no cost was converted, so only the sale side can be at an old rate
+            needs = [(ccy, d.sale_day), (ccy, d.disposed)]
+        gap = fx_gap(fx, base, *needs) if d.cost_known else COST_UNKNOWN
         rows.append(
             {
                 "ticker": d.ticker,
@@ -219,7 +223,7 @@ def gains_rows(
                     "" if pooled or no_cost else _rate_day(fx, ccy, base, d.purchase_day)
                 ),
                 "matching": d.matching,
-                "gap": fx_gap(fx, base, *needs) if d.cost_known else COST_UNKNOWN,
+                "gap": gap,
                 "asset_class": (asset_classes or {}).get(d.ticker, ""),
                 "stale_rate": stale_rate(fx, base, *needs),
             }
@@ -261,6 +265,8 @@ def open_lot_rows(
             gain_base = value_base - cost_base if lot.kind == "long" else cost_base - value_base
         starts = lot.long_term_on()
         needs = [(p.currency or base, p.day) for p in lot.cost_parts] or [(ccy, lot.acquired)]
+        if not lot.cost_known:
+            needs = []
         if price is None:
             gap = f"no price on or before {as_of.isoformat()}"
         else:
@@ -494,9 +500,8 @@ def file_notes(
         f"# {ESTIMATE_NOTICE}",
         "# " + " ".join(parts),
         f"# {supported_notice()}",
-        f"# {count} a missing amount (no price, no FX rate on a needed day, or a cost no "
-        "imported trade gives). Those cells are empty and the gap column says why. "
-        "Amounts are never guessed.",
+        f"# {count} a missing amount (no price, no FX rate on a needed day, or a cost"
+        " no imported trade gives). Those cells are empty and the gap column says why. Amounts are never guessed.",
         *(stale if old else []),
         *extra,
     ]

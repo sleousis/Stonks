@@ -88,7 +88,7 @@ const CURRENCY = /^[A-Z]{3}$/;
 /** What a settings change does, a line each: the newest sales, then each year's estimate. */
 export function changePoints(change: TaxSettingsChangeView): string[] {
   const gain = (n: number | null, currency: string) =>
-    n === null ? t('no exchange rate') : formatMoney(n, { currency, signed: true });
+    n === null ? t('not known') : formatMoney(n, { currency, signed: true });
   const sales = change.sales.slice(0, SALES_NAMED).map((s) =>
     t('{ticker} sold {day}: gain {before}, then {after}', {
       ticker: s.ticker,

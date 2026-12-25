@@ -30,6 +30,7 @@ import { DataHoldsPanel } from './data-holds-panel';
 import { EmptyDataHints } from './empty-data';
 import { IngestPanel } from './ingest-panel';
 import { IngestRunsPanel } from './ingest-runs-panel';
+import { HistoryPanel } from './history-panel';
 import { OptionStoragePanel } from './option-storage-panel';
 import { DataJobsPanel } from './data-jobs-panel';
 import { DataTabs } from './data-tabs';
@@ -63,6 +64,7 @@ const FALLBACK_INTERVALS = [{ code: '1d', is_intraday: false, seconds: 86_400 }]
     PricePanel,
     IngestPanel,
     IngestRunsPanel,
+    HistoryPanel,
     OptionStoragePanel,
     DataJobsPanel,
     DataTabs,

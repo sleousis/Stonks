@@ -71,11 +71,13 @@ from stonks.scheduling.jobs import (
     borrow_markets,
     closed_day_outcome,
     ensure_window,
+    estimates_body,
     fund_lists_body,
     fx_body,
     ingest_universe,
     job_is_scoped,
     job_universe,
+    no_estimates,
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
@@ -195,6 +197,38 @@ def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
         "ingest_status": result.status,
         "tickers_ok": result.tickers_ok,
         "tickers_failed": result.tickers_failed,
+    }
+    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
+@register_action("estimates_refresh")
+def estimates_refresh_action(ctx: RunContext) -> JobOutcome:
+    """The analyst estimates of the index stocks due this week
+    (REQ-LEAD-HIST-6). Skipped while none is due."""
+    from stonks.core.clock import SYSTEM_CLOCK
+    from stonks.ingest.estimates_refresh import run_estimates_refresh
+    from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.store.lake import DuckDBLake
+
+    body = estimates_body(ctx)
+    if body is None:
+        return no_estimates()
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        source = build_source(body["source"], ctx.settings.sources)
+        result, plan = run_estimates_refresh(
+            build_ingest_pipeline(ctx.settings, source, lake),
+            source,
+            lake,
+            ctx.settings.ingest.estimates,
+            now=SYSTEM_CLOCK.now().replace(tzinfo=None),
+        )
+    detail = {
+        "ingest_run_id": result.run_id,
+        "ingest_status": result.status,
+        "tickers_ok": result.tickers_ok,
+        "tickers_failed": result.tickers_failed,
+        **({"plan": plan.to_dict()} if plan is not None else {}),
     }
     return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
 

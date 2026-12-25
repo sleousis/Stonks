@@ -99,15 +99,15 @@ class YearTax:
     unconverted: int = 0
     #: The jurisdiction exempts these gains: the estimate is 0.
     exempt: bool = False
+    #: Disposals left out because their cost is unknown (shares from a
+    #: holdings export with no purchase trade).
+    cost_unknown: int = 0
     #: The flat rate on crypto, ``None`` where crypto is not taxed apart. The
     #: crypto figures are in none of the figures above.
     crypto_rate: float | None = None
     crypto_gain: float = 0.0
     crypto_tax: float = 0.0
     crypto_disposals: int = 0
-    #: Disposals left out because their cost is unknown (shares from a
-    #: holdings export with no purchase trade).
-    cost_unknown: int = 0
 
 
 def _tax(short: float, long: float, rates: TaxRates, *, exempt: bool = False) -> float:
@@ -190,11 +190,11 @@ def year_tax(
         rates=chosen,
         unconverted=missing + coin_missing,
         exempt=exempt,
+        cost_unknown=unknown + coin_unknown,
         crypto_rate=flat,
         crypto_gain=coin_gain,
         crypto_tax=max(coin_gain, 0.0) * (flat or 0.0),
         crypto_disposals=coin_n,
-        cost_unknown=unknown + coin_unknown,
     )
 
 

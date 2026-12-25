@@ -24,7 +24,7 @@ class SaleResult:
     ticker: str
     day: date
     quantity: float = 0.0
-    #: ``None`` when no FX rate converts a part of it, or a part has no known cost.
+    #: ``None`` when no FX rate converts a part of it, or its cost is unknown.
     gain: float | None = 0.0
     long_term_gain: float | None = 0.0
     wash_sale_disallowed: float | None = 0.0

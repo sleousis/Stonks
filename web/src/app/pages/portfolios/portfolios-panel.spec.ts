@@ -108,6 +108,23 @@ describe('PortfoliosPanel', () => {
     expect(new Set(notes)).toEqual(new Set(['Prices from 2026-12-01']));
   });
 
+  it("opens a portfolio's own limits from its detail (PF-6)", async () => {
+    const el = await render();
+    openDetail(el, 'Main');
+    button(el, 'Limits').click();
+    (await nextRequest(controller, '/api/portfolios/pf_1/risk-limits')).flush({
+      portfolio_id: 'pf_1',
+      system: { max_open_positions: 10 },
+      owner: {},
+      mine: {},
+      effective: { max_open_positions: 10 },
+      ignored: [],
+    });
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('#book-limits-title')?.textContent).toContain('Limits of Main');
+  });
+
   it('lists your portfolios with a paper or live stamp', async () => {
     const el = await render();
     const list = rows(el);
@@ -271,6 +288,7 @@ describe('PortfoliosPanel', () => {
     openDetail(el, 'Main');
     expect(button(el, 'Rename').disabled).toBe(true);
     expect(button(el, 'What it may trade').disabled).toBe(true);
+    expect(button(el, 'Limits').disabled).toBe(true);
     expect(button(el, 'Pause')).toBeUndefined();
     expect(button(el, 'Archive')).toBeUndefined();
     button(el, 'Resume').click();
