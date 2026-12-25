@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "Faster backtests for three built-in strategies"
+el = "Πιο γρήγορες ιστορικές δοκιμές για τρεις έτοιμες στρατηγικές"
+
+[body]
+en = "Backtests of the moving average crossover, channel breakout and momentum strategies now finish faster on long histories, with the same trades as before."
+el = "Οι ιστορικές δοκιμές των στρατηγικών διασταύρωσης κινητών μέσων, διάσπασης καναλιού και ορμής ολοκληρώνονται πλέον πιο γρήγορα σε μεγάλα ιστορικά, με τις ίδιες συναλλαγές όπως πριν."

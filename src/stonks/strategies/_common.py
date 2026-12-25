@@ -439,6 +439,25 @@ class BarCache:
             self._series[key] = series
         return series
 
+    def close_history(self, ticker: str, interval: Interval) -> np.ndarray:
+        """Every close this cache may show, oldest first, adjusted as of
+        the last one (a copy). Block scoring (``strategies/block.py``) reads
+        it once per ticker and slices it with :meth:`visible_ends`. A ratio
+        of two closes is the same in this basis as in a read at any earlier
+        cutoff, up to rounding, because the two bases differ by one factor."""
+        series = self._get(ticker, interval)
+        end = self._limit(series, len(series.timestamps))
+        return series.close_slice(0, end, "adjusted")
+
+    def visible_ends(self, ticker: str, interval: Interval, cutoffs: np.ndarray) -> np.ndarray:
+        """For each bar stamp in ``cutoffs`` (``datetime64[us]``, sorted),
+        the number of bars with a stamp at or before it, within this
+        cache's limit: row ``i`` of a block sees closes ``[:ends[i]]``."""
+        series = self._get(ticker, interval)
+        ends = np.searchsorted(series.timestamps, cutoffs, side="right")
+        limit = self._limit(series, len(series.timestamps))
+        return np.minimum(ends, limit).astype(np.int64)
+
     def last_n_bars(
         self,
         ticker: str,
