@@ -81,10 +81,10 @@ uv run stonks ask "How is my portfolio?" # one question, one answer
 
 **`stonks ask`** answers one question and ends, so it fits a script.
 
-- In a pipe or a file, stdout holds the answer and the tables it shows, as Markdown, and nothing else. The steps go to stderr. `--json` prints one JSON object with the answer, the steps, the checked numbers and what waits for you.
+- In a pipe or a file, stdout holds the answer and the tables it shows, as Markdown, and nothing else. The steps go to stderr. `--json` prints one JSON object: `answer`, `state` (`answered`, `incomplete`, `stopped`, `failed` or `waiting`), `note`, `chat_id`, `url`, `seconds`, `steps`, `tables`, `figures`, `changes`, `follow_ups`, `waiting`, and `suggested_orders`, which always say `"placed": false`.
 - Without a question it reads one from the pipe. A `-` adds the pipe to your words: `cat notes.txt | uv run stonks ask "What does this say about risk?" -`.
 - `--read-only` offers the assistant nothing that changes anything.
-- It ends with 0 when it answered, 1 when it did not, 2 for a wrong call and 4 when the answer waits for you ([exit codes](operations.md#exit-codes)).
+- It ends with 0 when it answered, 1 when it did not, 2 for a wrong call and 4 when the answer waits for you ([exit codes](operations.md#exit-codes)). When Stonks does not run, stderr says so in one sentence and stdout stays empty.
 
 No yes is ever given in a terminal. A change that needs one, and every suggested order, is shown with the console page that takes it. You can say no with `/stop`, and answer a question with its number. The order ticket carries the PAPER or LIVE stamp, the order type, the last close and the risk checks. When a chat is about one portfolio, the line under the prompt names it with its stamp. Pick the portfolio in the console.
 
