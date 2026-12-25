@@ -81,7 +81,7 @@ class PeopleService:
         """Everyone with a problem to fix, those who cannot sign in first.
         Notes do not count. Each read is audited (REQ-ACCT-TEN-7)."""
         listed = self._auth.list_users(principal, ip=ip, what="attention")
-        people = [Person(i.user, i.mfa_enrolled) for i in listed]
+        people = [Person(i.user, i.mfa_enrolled, i.invited) for i in listed]
         with self._ctx.state() as state:
             health = run_checks(self._checks(state), people)
         out = []
@@ -134,4 +134,4 @@ class PeopleService:
             info = self._auth.sign_in_info_for(user_id)
         except NotFoundError:
             raise NotFoundError("this account no longer exists") from None
-        return Person(info.user, info.mfa_enrolled)
+        return Person(info.user, info.mfa_enrolled, info.invited)

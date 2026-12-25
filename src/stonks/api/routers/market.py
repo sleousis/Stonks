@@ -25,6 +25,7 @@ from stonks.app.market import (
     InstrumentView,
     ListingsPage,
 )
+from stonks.app.market_history import HistoryCoverage
 from stonks.app.pagination import Page
 from stonks.auth import Permission
 from stonks.core.types import AssetClass
@@ -176,6 +177,21 @@ def get_data_coverage(services: ServicesDep, response: Response) -> DataCoverage
         "data-coverage",
         services.market.data_coverage,
         what="the data coverage",
+    )
+
+
+@router.get("/history-coverage", response_model=HistoryCoverage, operation_id="getHistoryCoverage")
+def get_history_coverage(services: ServicesDep, response: Response) -> HistoryCoverage:
+    """Per market, the first year of daily prices, the delisted names, and
+    the first year of statements, of statements stored live and of
+    statements read from the filing itself, counted from the lake. Also the
+    first day with stored analyst estimates."""
+    return bounded(
+        services,
+        response,
+        "history-coverage",
+        services.market.history_coverage,
+        what="the history coverage",
     )
 
 

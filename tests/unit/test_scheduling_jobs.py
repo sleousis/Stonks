@@ -69,6 +69,7 @@ def test_default_jobs_build():
         "options_expiry_watch",
         "live_gate_days",
         "ingest_borrow",
+        "ingest_fx",
         "engine_start",
         "engine_stop",
         "live_margin",
@@ -87,6 +88,7 @@ def test_default_jobs_build():
         "strategy_reviews",
         "pnl_agreement",
         "ingest_funds",
+        "estimates_refresh",
         "slo_report",
         "api_housekeeping",
         "offsite_backup",
@@ -320,9 +322,11 @@ def test_idempotent_data_jobs_retry_three_times_by_default():
     assert retrying == {
         "ingest_prices",
         "ingest_funds",
+        "estimates_refresh",
         "ingest_metadata",
         "calendars_refresh",
         "universes_refresh",
+        "ingest_fx",
     }
     assert {by_name[n].retries for n in retrying} == {3}
     # Trading jobs never retry on their own: a late order is worse than none.
