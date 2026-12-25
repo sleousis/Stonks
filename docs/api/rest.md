@@ -874,6 +874,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/schedule` | Get Schedule | sign-in |  | [ScheduleView](#scheduleview) |
+| GET | `/api/schedule/jobs/{job}/runs` | Get Job Runs | sign-in |  | [JobRunsView](#jobrunsview) |
 | GET | `/api/schedule/market` | Market Hours | none |  | [MarketSessionsView](#marketsessionsview) |
 | POST | `/api/schedule/{job}/run-now` | Run Now | `operations.run` | [RunNowRequest](#runnowrequest) | [RunNowView](#runnowview) |
 
@@ -1982,10 +1983,12 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 
 ### BannerView
 
-A short notice for every signed-in user, until ``until``.
+A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30). The console words it itself from ``eta_seconds``; ``text`` is the deployer's English sentence for other readers.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `eta_seconds` | integer | yes |  |
+| `since` | date-time | yes |  |
 | `text` | string | yes |  |
 | `until` | date-time | yes |  |
 
@@ -2968,8 +2971,11 @@ One quarter's controls review: what to check and whether it was signed off.
 | `due` | boolean | yes |  |
 | `ends` | date | yes |  |
 | `last_drill` | [DrillLineView](#drilllineview) \| null | no |  |
+| `last_restore` | [RestoreLineView](#restorelineview) \| null | no |  |
 | `limits` | list[[LimitLineView](#limitlineview)] | yes |  |
+| `live_books` | list[[SoakLineView](#soaklineview)] | yes | The soak summary of each portfolio that trades real money. |
 | `quarter` | string | yes | e.g. 2026-Q4 |
+| `restore_current` | boolean | yes | A restore test passed within about a quarter of the quarter's end. |
 | `risk_enabled` | boolean | yes |  |
 | `signed_off` | [SignOffView](#signoffview) \| null | no |  |
 | `starts` | date | yes |  |
@@ -5076,6 +5082,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `clock_server` | string | no |  |
 | `delivery_waiting_minutes` | integer | no |  |
 | `deputy_sign_in_days` | integer | no |  |
 | `expect_power_backup` | boolean | no |  |
@@ -5085,6 +5092,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | `late_fire_lookback_hours` | integer | no |  |
 | `late_fire_minutes` | integer | no |  |
 | `max_bar_age_days` | integer | no |  |
+| `max_clock_skew_seconds` | number | no |  |
 | `max_data_job_age_days` | integer | no |  |
 | `min_free_disk_gb` | number | no |  |
 | `min_free_disk_pct` | number | no |  |
@@ -5717,6 +5725,16 @@ A job's progress tree (docs/design/live-progress.md, section 2.1).
 | `root` | [ProgressNode-Output](#progressnode-output) | yes |  |
 | `updated_at` | date-time \| null | no |  |
 | `version` | integer | no |  |
+
+### JobRunsView
+
+One job's last runs, newest first (REQ-OPS-SCHED-23).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | string | yes |  |
+| `job` | string | yes |  |
+| `runs` | list[[ScheduledRunView](#scheduledrunview)] | yes |  |
 
 ### JournalEntryView
 
@@ -10252,6 +10270,18 @@ A research session: what to look for, on which universe, and budgets that may on
 |-------|------|----------|-------------|
 | `deliveries` | integer | yes |  |
 
+### RestoreLineView
+
+The newest restore test (REQ-OPS-XC-11, REQ-OPS-BAK-12).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `duration_seconds` | number | yes |  |
+| `ok` | boolean | yes |  |
+| `ran_at` | string | yes |  |
+| `source` | string | yes | offsite (the bucket) or local (the newest local backup) |
+| `within_rto` | boolean | yes |  |
+
 ### RestoreRequest
 
 | Field | Type | Required | Description |
@@ -10265,6 +10295,7 @@ A research session: what to look for, on which universe, and budgets that may on
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `backup_id` | string | yes |  |
+| `copy_gap_minutes` | integer \| null | no |  |
 | `data_dir` | string | yes |  |
 | `deletions_replayed` | integer | no |  |
 | `halted_portfolios` | list[string] | no |  |
@@ -10276,6 +10307,7 @@ A research session: what to look for, on which universe, and budgets that may on
 | `state_migrations_applied` | list[integer] | yes |  |
 | `tokens_revoked` | integer | no |  |
 | `tokens_working` | integer | no |  |
+| `warnings` | list[string] | no |  |
 
 ### ResumeCheckView
 
@@ -10852,10 +10884,14 @@ Rename, replace the spec, or both. Unset fields stay.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `action` | string | yes |  |
+| `actor` | "scheduler" \| "admin" \| "outside" | no |  |
+| `actor_name` | string \| null | no |  |
 | `as_of` | string \| null | yes |  |
 | `catch_up` | boolean | yes |  |
 | `detail` | object \| null | yes |  |
+| `duration_seconds` | number \| null | no |  |
 | `error` | string \| null | yes |  |
+| `error_detail` | string \| null | no |  |
 | `finished_at` | date-time \| null | yes |  |
 | `id` | string | yes |  |
 | `job_name` | string | yes |  |
@@ -11536,6 +11572,20 @@ A lake snapshot by folder name; fetch it from ``GET /api/lab/worker/snapshots/{n
 | `taken_at` | date-time | yes |  |
 | `tick_id` | string \| null | yes |  |
 | `total_value` | number | yes |  |
+
+### SoakLineView
+
+One real-money portfolio's soak summary over the quarter.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `days_observed` | integer | yes |  |
+| `findings` | list[string] | yes |  |
+| `name` | string | yes |  |
+| `orders` | integer | yes |  |
+| `portfolio_id` | string | yes |  |
+| `rejected` | integer | yes |  |
+| `unknown` | integer | yes |  |
 
 ### SpecValidateRequest
 
@@ -13716,6 +13766,7 @@ What the app runs: the package version and, when known, the commit.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `built_at` | string \| null | no |  |
+| `data_folder` | string \| null | no | The folder that holds the market data file. Admins only (REQ-OPS-DEP-19), null for everyone else. |
 | `pr` | integer \| null | no |  |
 | `sha` | string \| null | no |  |
 | `short_sha` | string \| null | no |  |

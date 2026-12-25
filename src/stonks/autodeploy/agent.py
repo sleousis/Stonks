@@ -59,7 +59,7 @@ from stonks.autodeploy.planner import (
 from stonks.autodeploy.rehearsal import Rehearsal
 from stonks.autodeploy.release import BuildFailed, Mirror, ReleaseBuilder
 from stonks.autodeploy.rollback import Rollback
-from stonks.autodeploy.runner import SAVED_TASK_FILE, AppRunner, ScheduledTaskRunner
+from stonks.autodeploy.runner import AppRunner, build_runner
 from stonks.autodeploy.selfupdate import SelfUpdate
 from stonks.autodeploy.settings import DeploySettings, read_env_file
 from stonks.autodeploy.swap import Swapper
@@ -113,9 +113,7 @@ def build_parts(
     env = _env(settings)
     clock, shell, probe = machine.clock, machine.shell, machine.probe
     app = AppClient(http, settings.app_url, env.get(DEPLOY_TOKEN_ENV), settings.app_timeout_seconds)
-    runner = runner or ScheduledTaskRunner(
-        shell, settings.task_name, saved_task=home / SAVED_TASK_FILE
-    )
+    runner = runner or build_runner(settings, shell, home)
     mirror = Mirror(shell, home / MIRROR_DIR, settings.repo_url, settings.branch)
     swapper = Swapper(
         home=home,

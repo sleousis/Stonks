@@ -22,13 +22,12 @@ from pathlib import Path
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
 from stonks.cli_calendars import call, cli_principal
-from stonks.cli_common import check_tickers, require_day
+from stonks.cli_common import JSON_FLAG, check_tickers, console, print_json, require_day
 from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Ranking systems: weighted trees of factors", no_args_is_help=True)
@@ -67,12 +66,15 @@ def _service() -> Iterator[tuple[Any, Any]]:
 
 
 @app.command("list")
-def list_rankings(user: str | None = _USER) -> None:
+def list_rankings(user: str | None = _USER, as_json: bool = JSON_FLAG) -> None:
     """Your ranking systems."""
     with _service() as (context, service):
         systems = call(lambda: service.list(cli_principal(context, user)))
+    if as_json:
+        print_json(systems)
+        return
     if not systems:
-        Console().print("no ranking systems")
+        console.print("no ranking systems")
         return
     table = Table(title="ranking systems")
     for col in ("id", "name", "factors", "missing", "updated"):
@@ -81,16 +83,23 @@ def list_rankings(user: str | None = _USER) -> None:
         table.add_row(
             s.id, s.name, str(s.factor_count), s.spec.missing, s.updated_at.isoformat()[:16]
         )
-    Console().print(table)
+    console.print(table)
 
 
 @app.command("show")
-def show(ranking_id: str = typer.Argument(...), user: str | None = _USER) -> None:
+def show(
+    ranking_id: str = typer.Argument(...),
+    user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
+) -> None:
     """One ranking system with its tree as JSON."""
     with _service() as (context, service):
         saved = call(lambda: service.get(cli_principal(context, user), ranking_id))
-    Console().print(f"{saved.id}  {saved.name}  ({saved.factor_count} factors)")
-    Console().print_json(saved.spec.model_dump_json())
+    if as_json:
+        print_json(saved)
+        return
+    console.print(f"{saved.id}  {saved.name}  ({saved.factor_count} factors)")
+    print_json(saved.spec)
 
 
 @app.command("save")
@@ -110,7 +119,7 @@ def save(
     body = call(lambda: RankingSystemCreate.model_validate({"name": name, "spec": tree}))
     with _service() as (context, service):
         saved = call(lambda: service.create(cli_principal(context, user), body))
-    Console().print(f"saved {saved.id} ({saved.name}, {saved.factor_count} factors)")
+    console.print(f"saved {saved.id} ({saved.name}, {saved.factor_count} factors)")
 
 
 @app.command("delete")
@@ -119,7 +128,7 @@ def delete(ranking_id: str = typer.Argument(...), user: str | None = _USER) -> N
     """Delete one of your ranking systems."""
     with _service() as (context, service):
         call(lambda: service.delete(cli_principal(context, user), ranking_id))
-    Console().print(f"deleted {ranking_id}")
+    console.print(f"deleted {ranking_id}")
 
 
 @app.command("scores")
@@ -132,6 +141,7 @@ def scores(
     universe_id: str | None = typer.Option(None, "--universe-id", help="a stored universe"),
     top: int = typer.Option(50, "--top", min=1, help="print the best this many"),
     user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Each name's score from 0 (worst) to 100 (best) on a day, best first."""
     from stonks.app.ranking import RankingScoresRequest
@@ -145,14 +155,17 @@ def scores(
     request = call(lambda: RankingScoresRequest.model_validate(body))
     with _service() as (context, service):
         view = call(lambda: service.scores(cli_principal(context, user), ranking_id, request))
+    if as_json:
+        print_json(view.model_copy(update={"names": view.names[:top]}))
+        return
     table = Table(title=f"{ranking_id} on {view.as_of}: {len(view.names)} names scored")
     for col in ("rank", "ticker", "score", "factors missing"):
         table.add_column(col)
     for n in view.names[:top]:
         table.add_row(str(n.rank), n.ticker, f"{n.score:.1f}", str(n.missing_factors))
-    Console().print(table)
+    console.print(table)
     if view.unscored:
-        Console().print(f"no value for any factor: {', '.join(view.unscored)}")
+        console.print(f"no value for any factor: {', '.join(view.unscored)}")
 
 
 def rank_gap(
@@ -209,6 +222,6 @@ def rank_gap(
             f"{r.total_return:+.2%}",
             f"{r.gross_return:+.2%}",
         )
-    Console().print(table)
+    console.print(table)
     if run_id:
-        Console().print(f"trial ledger: run {run_id}, both ways counted as trials")
+        console.print(f"trial ledger: run {run_id}, both ways counted as trials")
