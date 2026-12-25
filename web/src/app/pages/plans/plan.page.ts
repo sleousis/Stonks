@@ -92,7 +92,7 @@ import {
       @let p = plan.value();
       <app-page-header
         [title]="title(p)"
-        [description]="amount(p) + '. ' + target(p) + '.'"
+        [description]="(p.terms.name ? amount(p) + '. ' : '') + target(p) + '.'"
         backPath="/plans"
         [backLabel]="'Your plans' | t"
       />

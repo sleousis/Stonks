@@ -21979,12 +21979,6 @@ export type PlanTerms = {
  */
 export type PlanView = {
     /**
-     * Book
-     *
-     * Whose money the next date uses.
-     */
-    book: 'own' | 'paper' | 'broker_paper' | 'real';
-    /**
      * A fixed mix plan on a portfolio at a broker.
      */
     broker?: PlanBrokerPath | null;
@@ -22030,6 +22024,12 @@ export type PlanView = {
      */
     money: 'paper' | 'real';
     next?: PlanNextView | null;
+    /**
+     * Next Book
+     *
+     * Whose money the next date uses.
+     */
+    next_book: 'own' | 'paper' | 'broker_paper' | 'real';
     /**
      * Portfolio Id
      */

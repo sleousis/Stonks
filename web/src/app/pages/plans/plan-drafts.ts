@@ -23,7 +23,7 @@ import { draftBy, draftChanges, stampStage } from './plan-text';
   imports: [ModeStamp, TranslatePipe],
   template: `
     @for (d of plan().drafts ?? []; track d.id) {
-      <article class="draft" [attr.data-live]="plan().book === 'real'">
+      <article class="draft" [attr.data-live]="plan().next_book === 'real'">
         <header>
           <strong>{{ by(d) }}</strong>
           <span class="muted num">{{ when(d.created_at) }}</span>
@@ -38,7 +38,7 @@ import { draftBy, draftChanges, stampStage } from './plan-text';
           <button
             type="button"
             class="btn"
-            [class.btn-live]="plan().book === 'real'"
+            [class.btn-live]="plan().next_book === 'real'"
             [disabled]="busy() || disabled()"
             (click)="apply(d)"
           >

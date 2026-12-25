@@ -287,10 +287,10 @@ def test_real_money_opens_only_through_paper_days_stage_and_checks(ready):
         world.plans.change(world.me(fresh=True), plan.id, at_broker)
     _at_broker(world, pid, "gateway_readonly", "broker_paper")
     paper = world.plans.change(world.me(), plan.id, at_broker)  # the broker's paper account
-    assert (paper.book, paper.money) == ("broker_paper", "paper")
+    assert (paper.next_book, paper.money) == ("broker_paper", "paper")
     _at_broker(world, pid, "live_small")
     now = world.plans.get(world.me(), plan.id)
-    assert (now.book, now.money) == ("real", "real")
+    assert (now.next_book, now.money) == ("real", "real")
     with world.state() as state:
         assert real_money_books(state) == 1
     # more real money asks for a second factor, less never does

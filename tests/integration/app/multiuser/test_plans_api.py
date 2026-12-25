@@ -59,7 +59,7 @@ def test_a_token_only_drafts_a_change_to_a_real_money_plan(client, people, real_
     alice = people["alice"]["headers"]
     url = f"/api/plans/{real_plan}"
     plan = client.get(url, headers=alice).json()
-    assert (plan["book"], plan["money"]) == ("real", "real")
+    assert (plan["next_book"], plan["money"]) == ("real", "real")
 
     lower = plan["terms"] | {"amount": 100.0}
     for refused in (

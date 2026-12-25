@@ -9165,7 +9165,6 @@ Everything a plan does on a due date.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `book` | "own" \| "paper" \| "broker_paper" \| "real" | yes | Whose money the next date uses. |
 | `broker` | [PlanBrokerPath](#planbrokerpath) \| null | no | A fixed mix plan on a portfolio at a broker. |
 | `carried` | number | yes | What the plan carries into its next date. |
 | `created_at` | date-time | yes |  |
@@ -9176,6 +9175,7 @@ Everything a plan does on a due date.
 | `id` | string | yes |  |
 | `money` | "paper" \| "real" | yes | paper: a simulated portfolio or a broker's paper account, no real money moves. real: your own money, by hand or through your broker. |
 | `next` | [PlanNextView](#plannextview) \| null | no |  |
+| `next_book` | "own" \| "paper" \| "broker_paper" \| "real" | yes | Whose money the next date uses. |
 | `portfolio_id` | string | yes |  |
 | `portfolio_name` | string \| null | no |  |
 | `skip_date` | date \| null | no |  |

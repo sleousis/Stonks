@@ -32,7 +32,7 @@ function plan(over: Partial<PlanView> = {}): PlanView {
       book: 'paper',
       drift_band: 0.05,
     },
-    book: 'own',
+    next_book: 'own',
     money: 'real',
     skip_date: null,
     carried: 12.5,
@@ -181,7 +181,7 @@ describe('PlanPage', () => {
   });
 
   it('stamps a simulated plan as paper', async () => {
-    const el = await render(plan({ book: 'paper', money: 'paper' }));
+    const el = await render(plan({ next_book: 'paper', money: 'paper' }));
     const next = el.querySelector<HTMLElement>('section[aria-labelledby="next-title"]')!;
     expect(next.textContent).toContain('Paper money');
     expect(next.querySelector('app-mode-stamp')!.textContent).toContain('PAPER');
@@ -290,7 +290,7 @@ describe('PlanPage', () => {
 
   it('takes a yes to a paper list that asked first', async () => {
     const waiting = day({ state: 'reminded', book: 'paper', answer: 'waiting' });
-    const el = await render(plan({ book: 'paper', money: 'paper' }), [waiting]);
+    const el = await render(plan({ next_book: 'paper', money: 'paper' }), [waiting]);
     expect(el.textContent).toContain('Waits for your yes');
     button(el, 'Yes, buy it').click();
     const req = await nextRequest(http, '/api/plans/pln_1/dates/2026-04-30/answer', 'POST');
@@ -304,7 +304,7 @@ describe('PlanPage', () => {
   it('never says a list is bought while the yes still waits for a run', async () => {
     const said = vi.spyOn(TestBed.inject(ToastService), 'success');
     const waiting = day({ state: 'reminded', book: 'paper', answer: 'waiting' });
-    const el = await render(plan({ book: 'paper', money: 'paper' }), [waiting]);
+    const el = await render(plan({ next_book: 'paper', money: 'paper' }), [waiting]);
     button(el, 'Yes, buy it').click();
     const req = await nextRequest(http, '/api/plans/pln_1/dates/2026-04-30/answer', 'POST');
     req.flush(day({ state: 'working', book: 'paper', answer: 'approved' }));
@@ -399,7 +399,7 @@ describe('PlanPage', () => {
   });
 
   it('shows a drafted change against today and makes it only when asked (REQ-LEAD-EASE-3)', async () => {
-    const now = plan({ book: 'real' });
+    const now = plan({ next_book: 'real' });
     const el = await render({
       ...now,
       drafts: [
@@ -435,7 +435,7 @@ describe('PlanPage', () => {
       missing: ['4 of 20 paper days done', 'link the account'],
       live: false,
     };
-    const el = await render(plan({ terms: paper, book: 'paper', money: 'paper', broker }));
+    const el = await render(plan({ terms: paper, next_book: 'paper', money: 'paper', broker }));
     expect(el.textContent).toContain('Paper days: 4 of 20');
     expect(el.textContent).toContain('link the account');
     button(el, 'Change how it works').click();

@@ -825,7 +825,7 @@ class PlanService:
             status=plan.status,
             version=plan.version,
             terms=plan.terms,
-            book=book,
+            next_book=book,
             money="real" if book in REAL_MONEY_BOOKS else "paper",
             skip_date=plan.skip_date,
             carried=carried,

@@ -431,7 +431,7 @@ def test_a_missed_date_waits_while_its_portfolio_is_paused(state) -> None:
     alice = Scope.for_user(UserRepository(state).get(state.owner))
     portfolios = PortfolioRepository(state)
     pf = portfolios.create(alice, name="Slow")
-    plan = _plan(state, acts="auto", portfolio=pf.id)
+    plan = _plan(state, acts="auto", portfolio_id=pf.id)
     book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0})
     run_plans(state, book, date(2026, 3, 10))
     portfolios.set_status(alice, plan.portfolio_id, "paused")

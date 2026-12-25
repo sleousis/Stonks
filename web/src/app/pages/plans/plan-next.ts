@@ -93,7 +93,7 @@ import { sharesText } from './plan-text';
               </td>
               <td class="num">
                 {{ price(line.price) }}
-                @if (line.price_date) {
+                @if (line.price !== null && line.price !== undefined && line.price_date) {
                   <span class="muted">{{ t('on {date}', { date: date(line.price_date) }) }}</span>
                 }
               </td>
@@ -139,7 +139,7 @@ import { sharesText } from './plan-text';
     }
     /* A figure stays on one line, a sentence beside it wraps. */
     .facts dd,
-    .lines td .muted {
+    .lines .words {
       white-space: normal;
     }
     .warn {
@@ -165,8 +165,13 @@ import { sharesText } from './plan-text';
     .lines .num {
       text-align: right;
     }
+    .lines thead .num {
+      font-family: var(--font-sans);
+      font-size: inherit;
+    }
     .lines td .muted {
       display: block;
+      font-family: var(--font-sans);
       font-size: var(--text-xs);
     }
     .words {

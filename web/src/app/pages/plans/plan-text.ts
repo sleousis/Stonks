@@ -69,7 +69,7 @@ export function actsLabel(terms: PlanTerms): string {
 }
 
 /** Whose money a date uses, in one sentence. */
-const MONEY_WORDS: Record<PlanView['book'], string> = {
+const MONEY_WORDS: Record<PlanView['next_book'], string> = {
   own: msg('Real money: you buy at your own broker with your own money. Stonks never moves it.'),
   paper: msg(
     'Paper money: the plan deposits and buys on a simulated portfolio. No real money moves.',
@@ -81,13 +81,13 @@ const MONEY_WORDS: Record<PlanView['book'], string> = {
 };
 
 /** Where the money is: paper, or your own real money. */
-export function moneyLine(plan: Pick<PlanView, 'book'>): string {
-  return t(MONEY_WORDS[plan.book]);
+export function moneyLine(plan: Pick<PlanView, 'next_book'>): string {
+  return t(MONEY_WORDS[plan.next_book]);
 }
 
 /** A plan's money as the mode stamp takes it. */
-export function stampStage(plan: Pick<PlanView, 'book'>): string | null {
-  return plan.book === 'broker_paper' ? 'broker_paper' : null;
+export function stampStage(plan: Pick<PlanView, 'next_book'>): string | null {
+  return plan.next_book === 'broker_paper' ? 'broker_paper' : null;
 }
 
 /**

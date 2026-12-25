@@ -119,7 +119,7 @@ import { tradeText } from '../orders/rebalance.page';
                 >{{ 'Open it in the rebalancing planner' | t }}</a
               >
               {{ 'There you can add your tax rates to see the tax too.' | t }}
-            } @else if (plan().book === 'own') {
+            } @else if (plan().next_book === 'own') {
               {{ 'Make these trades at your own broker if you want them.' | t }}
             }
           </p>

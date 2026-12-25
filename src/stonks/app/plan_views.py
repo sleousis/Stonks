@@ -200,7 +200,7 @@ class PlanView(BaseModel):
     status: Literal["active", "paused", "ended"]
     version: int
     terms: PlanTerms
-    book: PlanBookName = Field(description="Whose money the next date uses.")
+    next_book: PlanBookName = Field(description="Whose money the next date uses.")
     money: Literal["paper", "real"] = Field(
         description="paper: a simulated portfolio or a broker's paper account, no real money"
         " moves. real: your own money, by hand or through your broker."

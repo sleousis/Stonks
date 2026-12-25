@@ -39402,17 +39402,6 @@
       },
       "PlanView": {
         "properties": {
-          "book": {
-            "description": "Whose money the next date uses.",
-            "enum": [
-              "own",
-              "paper",
-              "broker_paper",
-              "real"
-            ],
-            "title": "Book",
-            "type": "string"
-          },
           "broker": {
             "anyOf": [
               {
@@ -39491,6 +39480,17 @@
               }
             ]
           },
+          "next_book": {
+            "description": "Whose money the next date uses.",
+            "enum": [
+              "own",
+              "paper",
+              "broker_paper",
+              "real"
+            ],
+            "title": "Next Book",
+            "type": "string"
+          },
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
@@ -39553,7 +39553,7 @@
           "status",
           "version",
           "terms",
-          "book",
+          "next_book",
           "money",
           "carried",
           "created_at",
