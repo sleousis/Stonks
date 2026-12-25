@@ -178,7 +178,7 @@ A token's MCP tool groups (`toolsets`) are not a boundary. They only pick which 
 
 A browser `EventSource` cannot send a header. So it asks `POST /api/jobs/{id}/stream-token` for a short token and puts it in the URL. The token opens that one job's stream for a few minutes. It names the user who asked for it and stops working if that user is disabled. The API logs the path only, and Caddy's access log replaces the `token` query value with `REDACTED`.
 
-The console event stream (`GET /api/console/events`) needs no URL token: the console reads it with `fetch`, which sends the session cookie or the API token as a header. An event names a topic only (`halts`, `tickets`, `drafts`), never a row. The console then reads that topic through the normal API, with the person's own permissions.
+The console event stream (`GET /api/console/events`) needs no URL token: the console reads it with `fetch`, which sends the session cookie or the API token as a header. An event names a topic only (`halts`, `tickets`, `drafts`, `follows`), never a row. Its version is a digest, so it shows no count, name or time. `follows` moves for the person's own follows only, never for another person's. The console then reads that topic through the normal API, with the person's own permissions.
 
 `GET /api/console/first-screen` answers Today's first reads over one connection. The list of routes is closed and lives on the server. Each one is the ordinary route, called in process with the caller's own credential, so its permission and portfolio checks run as always.
 

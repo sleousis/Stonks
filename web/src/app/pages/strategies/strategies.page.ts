@@ -27,6 +27,7 @@ import { mapSettledLimit } from '../../core/http/map-limit';
 import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { liveReads } from '../../shared/live-reads';
 import { STATUS_WORDS, modeLabel } from '../../shared/governance-labels';
 import { Disclaimer } from '../../shared/ui/disclaimer';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -587,6 +588,11 @@ export class StrategiesPage {
   protected readonly auto = autoRefresh(() =>
     this.isAll() ? [this.strategies, this.paper, this.checks, this.subscriptions] : [],
   );
+
+  constructor() {
+    // The Following column keeps up with a follow changed elsewhere (REQ-QUAL-LIFT-5).
+    liveReads('follows', () => (this.isAll() ? [this.subscriptions] : []));
+  }
 
   protected setStatus(value: StrategyStatus | null): void {
     this.statusFilter.set(value);

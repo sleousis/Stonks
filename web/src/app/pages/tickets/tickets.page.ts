@@ -32,6 +32,7 @@ import {
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { liveReads } from '../../shared/live-reads';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -897,6 +898,13 @@ export class TicketsPage {
   protected readonly qty = formatQuantity;
   protected readonly date = formatDate;
   protected readonly sendBy = marketDateTime;
+
+  constructor() {
+    // An order decided on another device or at the command line leaves this list within
+    // seconds, like the badge beside it (REQ-QUAL-LIFT-5).
+    liveReads('tickets', () => [this.list]);
+    liveReads('drafts', () => [this.drafts]);
+  }
 
   /** The broker's commission estimate from its what-if preview, when it gave one. */
   protected commission(t: TicketView): number | null {

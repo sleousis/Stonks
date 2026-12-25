@@ -16,6 +16,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { liveReads } from '../../shared/live-reads';
 import { type LiveStage, STAGES, STAGE_WORDS, stageWords } from '../../shared/live-stages';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -646,6 +647,7 @@ export class GoingLivePage {
 
   constructor() {
     void this.ctx.load();
+    liveReads('follows', () => [this.follows]);
   }
 
   protected pick(id: string): void {

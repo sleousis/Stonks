@@ -2818,7 +2818,8 @@ export const syncConnection = <ThrowOnError extends boolean = false>(options: Op
  * Server-sent events that tell an open console what to read again.
  *
  * Events: ``ready`` first (every topic's version), then ``change`` with a
- * ``topic`` (``halts``, ``tickets``, ``drafts`` or ``update``, the
+ * ``topic`` (``halts``, ``tickets``, ``drafts``, ``follows``, your own
+ * follows and the status of the strategies in them, or ``update``, the
  * "Stonks is updating" banner) each time that topic
  * moves, whoever moved it (this API, another tab, Telegram, the CLI, a
  * breaker). ``beat`` every 15 s while nothing moves. ``end`` (reason

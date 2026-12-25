@@ -676,13 +676,20 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   the console names where: "Trading stopped in Telegram".
 - **One live connection per browser.** `ConsoleEventsService`
   (`core/live/`) reads `GET /api/console/events`, which names a topic
-  (`halts`, `tickets`, `drafts`) each time one moves, whoever moved it
-  (another tab, Telegram, the CLI, a breaker). A browser opens at most 6
+  (`halts`, `tickets`, `drafts`, `follows`) each time one moves, whoever
+  moved it (another tab, Telegram, the CLI, a breaker). `follows` covers the
+  signed-in person's own follows and the status of the strategies in them:
+  nobody hears of another person's. A browser opens at most 6
   connections per host, so one tab holds the stream (a Web Lock picks it)
   and passes each change to the other tabs over a `BroadcastChannel`. When
   that tab closes, the next one takes over. The stream ends every minute
   and the console opens a new one, comparing versions so nothing moved in
   between is missed. The halt state and the Approvals badge listen to it.
+  A page that shows one of these topics calls `liveReads()`
+  (`shared/live-reads.ts`): it reads again when the topic moves, every 30 s
+  while the stream is down, and once when a hidden tab comes back. So a
+  halt, an approval or a follow changed anywhere shows within 30 s on
+  Today, Approvals, the strategy pages, Halts, Orders and Going live.
 - **Today loads in one call.** A phone pays a round trip for each API call,
   and Today's shell and sections ask for about 25 small things. On a page
   load of `/`, `FirstScreenService` (`core/http/first-screen.ts`) opens

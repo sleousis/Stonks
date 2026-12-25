@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
-from stonks.api.deps import ServicesDep, needs
+from stonks.api.deps import OptionalPrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import AGE_HEADER
@@ -38,7 +38,10 @@ _FORWARDED = ("authorization", "cookie", "host")
     dependencies=needs(Permission.READ),
 )
 async def stream_first_screen(
-    request: Request, services: ServicesDep, portfolio_id: str | None = None
+    request: Request,
+    services: ServicesDep,
+    principal: OptionalPrincipalDep,
+    portfolio_id: str | None = None,
 ) -> AsyncIterable[ServerSentEvent]:
     """Server-sent events with everything Today's first screen reads, over
     one connection.
@@ -53,8 +56,12 @@ async def stream_first_screen(
 
     def versions() -> dict[str, str]:
         with services.context.state() as state:
-            update = services.deploys.banner_version()
-            return {str(k): v for k, v in read_versions(state, update=update).items()}
+            now = read_versions(
+                state,
+                update=services.deploys.banner_version(),
+                user_id=principal.user_id if principal else None,
+            )
+            return {str(k): v for k, v in now.items()}
 
     paths = first_screen_paths(portfolio_id)
     before = await run_in_threadpool(versions)

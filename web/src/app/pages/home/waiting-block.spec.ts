@@ -10,6 +10,7 @@ import { HaltStateService } from '../../core/halts/halt-state.service';
 import type { HaltView } from '../../api/models';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
+import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
 import { TicketActions } from '../tickets/ticket-actions';
@@ -247,5 +248,17 @@ describe('WaitingBlock', () => {
   it('words the count', () => {
     expect(waitingLine(1, 0)).toBe('1 order waits for you.');
     expect(waitingLine(0, 2)).toBe('2 suggested orders wait for you.');
+  });
+
+  it('an order decided elsewhere leaves Today within seconds (REQ-QUAL-LIFT-5)', async () => {
+    const el = await render([ticket(), ticket({ id: 'tk2', ticker: 'BBB.US' })]);
+    expect(el.querySelector('h2 .count-badge')?.textContent?.trim()).toBe('2');
+    serverSaysMoved('tickets');
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/tickets')).flush(page([ticket()]));
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('h2 .count-badge')?.textContent?.trim()).toBe('1');
+    expect(el.textContent).not.toContain('BBB.US');
   });
 });

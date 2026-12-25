@@ -289,6 +289,37 @@ def test_a_halt_raised_elsewhere_reaches_every_open_tab_over_one_stream(
     second.close()
 
 
+def test_a_follow_changed_on_another_device_shows_without_a_reload(browse, stack):
+    """REQ-QUAL-LIFT-5: the strategy page and Stop trading keep up with a
+    follow made elsewhere, and the page is never loaded again."""
+    from tests.e2e.stack import ACTIVE_IDS
+
+    person = _trader(stack, "followed")
+    pid = _portfolio(stack, person, "Followed book")
+    v = browse(person)
+    v.context.unroute(CONSOLE_EVENTS)
+    page = v.go(f"/strategies/{ACTIVE_IDS['AAA.US']}")
+    panel = page.get_by_role("region", name="Follow", exact=True)
+    expect(panel.get_by_role("button", name="Follow", exact=True)).to_be_visible()
+    stop = page.locator("app-session-strip").get_by_role("button", name="Stop trading")
+    expect(stop).to_have_count(0)  # nothing trades yet (FR-06)
+    page.evaluate("window.sameDocument = true")
+
+    body = {"strategy_id": ACTIVE_IDS["AAA.US"], "portfolio_id": pid, "mode": "paper"}
+    made = v.api("POST", "/api/subscriptions", data=body)
+    assert made.status == 201, made.text()
+    expect(panel.locator(".lead")).to_contain_text(
+        "You follow it in Followed book, Paper.", timeout=5_000
+    )
+    expect(stop).to_be_visible(timeout=5_000)
+
+    off = v.api("PATCH", f"/api/subscriptions/{made.json()['id']}", data={"enabled": False})
+    assert off.status == 200, off.text()
+    expect(panel.get_by_role("switch")).to_have_attribute("aria-checked", "false", timeout=5_000)
+    assert page.evaluate("window.sameDocument") is True
+    v.check_page("follow-changed-elsewhere", live=True)
+
+
 def test_the_stop_sheet_names_the_waiting_orders_it_holds(browse, stack, lift_halts_after):
     person = _trader(stack, "waiting")
     pid = _portfolio(stack, person, "Waiting book")

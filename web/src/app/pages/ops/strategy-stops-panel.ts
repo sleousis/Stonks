@@ -19,6 +19,7 @@ import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { liveReads } from '../../shared/live-reads';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
 
@@ -228,17 +229,32 @@ export class StrategyStopsPanel {
   protected readonly strategies = computed(() =>
     stoppableStrategies(this.subs.hasValue() ? this.subs.value() : []),
   );
-  protected readonly picked = linkedSignal(() => this.strategies()[0]?.id ?? '');
-  protected readonly where = linkedSignal({
-    source: this.picked,
-    computation: () => EVERY_PORTFOLIO,
+  /** The strategy to stop. Your choice stays when the list is read again. */
+  protected readonly picked = linkedSignal<ReturnType<typeof stoppableStrategies>, string>({
+    source: this.strategies,
+    computation: (list, prev) =>
+      list.some((s) => s.id === prev?.value) ? prev!.value : (list[0]?.id ?? ''),
   });
   protected readonly pickedPortfolios = computed(
     () => this.strategies().find((s) => s.id === this.picked())?.portfolios ?? [],
   );
+  /** Where to stop it, for the picked strategy while it still trades there. */
+  protected readonly where = linkedSignal<{ strategy: string; in: readonly string[] }, string>({
+    source: () => ({ strategy: this.picked(), in: this.pickedPortfolios() }),
+    computation: (now, prev) =>
+      prev?.source.strategy === now.strategy && now.in.includes(prev.value)
+        ? prev.value
+        : EVERY_PORTFOLIO,
+  });
   protected readonly reason = signal('');
   protected readonly tried = signal(false);
   protected readonly busy = signal(false);
+
+  constructor() {
+    // A stop made elsewhere, or a follow that changed, shows within seconds (REQ-QUAL-LIFT-5).
+    liveReads('halts', () => [this.stops]);
+    liveReads('follows', () => [this.subs]);
+  }
 
   protected strategyName(id: string): string {
     return this.strategies().find((s) => s.id === id)?.name ?? id;

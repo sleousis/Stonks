@@ -9,6 +9,7 @@ import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TRADER } from '../../../testing/auth-fixtures';
+import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
 import { StrategyStopsPanel, stoppableStrategies } from './strategy-stops-panel';
@@ -151,5 +152,43 @@ describe('StrategyStopsPanel', () => {
     post.flush({ ...STOP, active: false });
     (await nextRequest(http, '/api/halts/strategy-stops')).flush(page([]));
     await settle();
+  });
+
+  it('a stop made elsewhere shows within seconds (REQ-QUAL-LIFT-5)', async () => {
+    serverSaysMoved('halts');
+    await settle();
+    (await nextRequest(http, '/api/halts/strategy-stops')).flush(page([]));
+    await settle();
+    expect(el.querySelector('[aria-label="Stopped strategies"]')).toBeNull();
+  });
+
+  it('keeps the picked strategy when the follows are read again', async () => {
+    const reversal = follow({ id: 's3', strategy_id: 'reversal', strategy_name: 'Reversal' });
+    const again = async (items: SubscriptionView[]) => {
+      serverSaysMoved('follows');
+      await settle();
+      (await nextRequest(http, '/api/subscriptions')).flush(page(items));
+      await settle();
+    };
+    await again([follow({}), reversal]);
+    const pick = () => el.querySelector<HTMLSelectElement>('#stop-strategy')!;
+    pick().value = 'reversal';
+    pick().dispatchEvent(new Event('change'));
+    await settle();
+
+    const where = () => el.querySelector<HTMLSelectElement>('#stop-where')!;
+    where().value = 'pf_paper';
+    where().dispatchEvent(new Event('change'));
+    await settle();
+
+    // Never the first one again under a person about to stop another.
+    await again([follow({}), reversal, follow({ id: 's5', strategy_id: 'alpha' })]);
+    expect([pick().value, where().value]).toEqual(['reversal', 'pf_paper']);
+    // It moved to another portfolio: the old one is no choice any more.
+    await again([follow({}), { ...reversal, portfolio_id: 'pf_live' }]);
+    expect([pick().value, where().value]).toEqual(['reversal', '']);
+    // Its follow is gone: the list starts at the top.
+    await again([follow({})]);
+    expect(pick().value).toBe('momentum');
   });
 });

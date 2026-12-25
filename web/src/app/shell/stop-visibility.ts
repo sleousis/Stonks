@@ -1,7 +1,8 @@
-import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 
 import { SubscriptionsService } from '../api/subscriptions.service';
 import { SessionService } from '../core/auth/session.service';
+import { ConsoleEventsService } from '../core/live/console-events.service';
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
 import { flagCodec, readStored, writeStored } from '../core/storage/stored';
 
@@ -62,6 +63,12 @@ export class StopTradingVisibility {
         void this.check();
       });
     });
+    // A follow that starts to trade, here or on another device, shows the
+    // control at once instead of at the next visit (REQ-QUAL-LIFT-5).
+    const unlisten = inject(ConsoleEventsService).on('follows', () => {
+      if (this.checkedFor && !this.show()) void this.check();
+    });
+    inject(DestroyRef).onDestroy(unlisten);
     // Once it shows, it stays.
     effect(() => {
       const id = this.userId();

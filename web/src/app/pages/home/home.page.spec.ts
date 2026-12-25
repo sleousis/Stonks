@@ -9,6 +9,7 @@ import { activeFormat, browserFormat, formatLongDay } from '../../core/format/fo
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { AUTO_REFRESH_MS } from '../../shared/auto-refresh';
 import { ADMIN, TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
+import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
 import { HomePage, sessionDayName, standfirst } from './home.page';
@@ -508,6 +509,13 @@ describe('HomePage', () => {
       await tick();
       return paths;
     }
+
+    it('a follow changed elsewhere is read again at once, and nothing else (REQ-QUAL-LIFT-5)', async () => {
+      const fixture = await openToday();
+      expect(await askedAgain(fixture)).toEqual([]);
+      serverSaysMoved('follows');
+      expect(await askedAgain(fixture)).toEqual(['/api/subscriptions']);
+    });
 
     it('after AUTO_REFRESH_MS the feed, fills and portfolio are requested again', async () => {
       const fixture = await openToday();

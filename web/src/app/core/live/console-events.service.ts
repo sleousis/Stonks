@@ -7,10 +7,18 @@ import type { FetchLike } from '../jobs/jobs.service';
 import { SseParser } from '../jobs/sse-parser';
 
 /** What an open console reads again when the server says it moved
- * (REQ-UX-SHELL-15), and the "Stonks is updating" banner (REQ-OPS-CD-30). */
-export type ConsoleTopic = 'halts' | 'tickets' | 'drafts' | 'update';
+ * (REQ-UX-SHELL-15, REQ-QUAL-LIFT-5), and the "Stonks is updating" banner
+ * (REQ-OPS-CD-30). `follows` is the signed-in person's own follows. */
+export type ConsoleTopic = 'halts' | 'tickets' | 'drafts' | 'follows' | 'update';
 
-export const CONSOLE_TOPICS: readonly ConsoleTopic[] = ['halts', 'tickets', 'drafts', 'update'];
+/** The server's `TOPICS` (`src/stonks/app/console_events.py`); a test holds them together. */
+export const CONSOLE_TOPICS: readonly ConsoleTopic[] = [
+  'halts',
+  'tickets',
+  'drafts',
+  'follows',
+  'update',
+];
 
 /** The server's console event stream (operation `streamConsoleEvents`). */
 export const CONSOLE_EVENTS_URL = '/api/console/events';
@@ -70,7 +78,8 @@ type TabMessage =
 
 /**
  * One live connection per browser that tells every open tab when halts,
- * tickets or drafts moved (REQ-UX-SHELL-15, REQ-UX-SHELL-13, REQ-UX-XAREA-3).
+ * tickets, drafts or the person's follows moved (REQ-UX-SHELL-15,
+ * REQ-UX-SHELL-13, REQ-UX-XAREA-3, REQ-QUAL-LIFT-5).
  *
  * A browser allows only 6 connections per host, so several tabs that each
  * held a stream would starve every other request (the console hung with
@@ -81,7 +90,7 @@ type TabMessage =
  *
  * An event names a topic only; listeners read it again through the normal
  * API. While no stream is connected (`connected()` false) listeners poll
- * every 30 s on their own.
+ * every 30 s on their own. A page uses `liveReads()`, which does both.
  */
 @Injectable({ providedIn: 'root' })
 export class ConsoleEventsService {

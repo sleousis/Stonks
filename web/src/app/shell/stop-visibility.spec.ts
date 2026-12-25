@@ -10,6 +10,7 @@ import { SessionService } from '../core/auth/session.service';
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
 import { ADMIN, TRADER } from '../../testing/auth-fixtures';
 import { sub } from '../../testing/home-fixtures';
+import { serverSaysMoved } from '../../testing/console-events';
 import { tick } from '../../testing/http';
 import { book } from '../../testing/portfolio-fixtures';
 import { StopTradingVisibility } from './stop-visibility';
@@ -96,5 +97,21 @@ describe('StopTradingVisibility (FR-06, NB-15)', () => {
     me.set({ ...TRADER, role: 'viewer', scopes: ['read'] });
     options.set([book({ id: 'pf_b', name: 'IBKR', kind: 'broker' })]);
     expect(create().show()).toBe(false);
+  });
+
+  it('shows it when a follow starts to trade on another device (REQ-QUAL-LIFT-5)', async () => {
+    options.set([book({ id: 'pf_1', name: 'Paper' })]);
+    const v = create();
+    await settle();
+    expect(v.show()).toBe(false);
+    list.mockResolvedValue([sub({ mode: 'paper' })]);
+    serverSaysMoved('follows');
+    await settle();
+    expect(v.show()).toBe(true);
+    // It stays from here on, so nothing is asked again.
+    list.mockClear();
+    serverSaysMoved('follows');
+    await settle();
+    expect(list).not.toHaveBeenCalled();
   });
 });

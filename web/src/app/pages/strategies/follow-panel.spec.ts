@@ -8,6 +8,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { MODES } from '../../shared/governance-labels';
 import { RISK_POINTS } from '../../shared/risk-notice';
+import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { sub } from '../../../testing/home-fixtures';
 import { book } from '../../../testing/portfolio-fixtures';
@@ -279,5 +280,34 @@ describe('FollowPanel', () => {
     const el = await render();
     expect(button(el, 'Follow').disabled).toBe(true);
     expect(el.textContent).toContain('Traders and admins only.');
+  });
+
+  it('shows a follow made on another device within seconds (REQ-QUAL-LIFT-5)', async () => {
+    const el = await render([]);
+    expect(button(el, 'Follow')).toBeTruthy();
+    serverSaysMoved('follows');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/subscriptions')).flush(
+      page([sub({ strategy_id: 'mom', mode: 'paper', portfolio_id: 'pf_1' })]),
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('.lead')!.textContent).toContain('You follow it in Main, Paper.');
+    expect(button(el, 'Follow')).toBeUndefined();
+  });
+
+  it('a refresh that fails takes nothing off the panel (REQ-STRAT-STATE-6)', async () => {
+    const el = await render([sub({ strategy_id: 'mom', mode: 'paper', portfolio_id: 'pf_1' })]);
+    serverSaysMoved('follows');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/subscriptions')).flush(
+      {},
+      { status: 500, statusText: 'Server Error' },
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('app-refresh-note')).not.toBeNull();
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.querySelector('.lead')!.textContent).toContain('You follow it in Main, Paper.');
   });
 });
