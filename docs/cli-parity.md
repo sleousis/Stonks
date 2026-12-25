@@ -184,6 +184,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `DELETE /api/assistant/conversations/{conversation_id}/share` | - |
 | `POST /api/assistant/conversations/{conversation_id}/share` | - |
 | `POST /api/assistant/conversations/{conversation_id}/summarize` | - |
+| `POST /api/assistant/conversations/{conversation_id}/tool-calls/{tool_call_id}/undo` | - |
 | `DELETE /api/assistant/freeze` | - |
 | `POST /api/assistant/memories` | - |
 | `DELETE /api/assistant/memories/{memory_id}` | - |

@@ -5352,6 +5352,38 @@ export type CoveredCallsView = {
 };
 
 /**
+ * CreatedObjectView
+ *
+ * An object a chat created, and the chat to link back to (CHAT-TOOL-10).
+ */
+export type CreatedObjectView = {
+    /**
+     * Conversationid
+     */
+    conversationId: string;
+    /**
+     * Conversationtitle
+     */
+    conversationTitle: string;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Kind
+     */
+    kind: 'price_alert' | 'strategy_draft' | 'job' | 'watchlist';
+    /**
+     * Objectid
+     */
+    objectId: string;
+    /**
+     * Toolcallid
+     */
+    toolCallId: string;
+};
+
+/**
  * CursorPage[AuditEntryView]
  */
 export type CursorPageAuditEntryView = {
@@ -34199,6 +34231,26 @@ export type ToolResultView = {
 };
 
 /**
+ * ToolUndoView
+ *
+ * A change the assistant made, undone by its inverse (CHAT-TOOL-9).
+ */
+export type ToolUndoView = {
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Toolcallid
+     */
+    toolCallId: string;
+    /**
+     * Undone
+     */
+    undone: boolean;
+};
+
+/**
  * ToolView
  */
 export type ToolView = {
@@ -40301,6 +40353,56 @@ export type SummarizeAssistantConversationResponses = {
 
 export type SummarizeAssistantConversationResponse = SummarizeAssistantConversationResponses[keyof SummarizeAssistantConversationResponses];
 
+export type UndoAssistantToolCallData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+        /**
+         * Tool Call Id
+         */
+        tool_call_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/tool-calls/{tool_call_id}/undo';
+};
+
+export type UndoAssistantToolCallErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UndoAssistantToolCallError = UndoAssistantToolCallErrors[keyof UndoAssistantToolCallErrors];
+
+export type UndoAssistantToolCallResponses = {
+    /**
+     * Successful Response
+     */
+    200: ToolUndoView;
+};
+
+export type UndoAssistantToolCallResponse = UndoAssistantToolCallResponses[keyof UndoAssistantToolCallResponses];
+
 export type ListAssistantTurnsData = {
     body?: never;
     path: {
@@ -40357,6 +40459,54 @@ export type ListAssistantTurnsResponses = {
 };
 
 export type ListAssistantTurnsResponse = ListAssistantTurnsResponses[keyof ListAssistantTurnsResponses];
+
+export type ListAssistantCreatedObjectsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Kind
+         */
+        kind: 'price_alert' | 'strategy_draft' | 'job' | 'watchlist';
+    };
+    url: '/api/assistant/created-objects';
+};
+
+export type ListAssistantCreatedObjectsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantCreatedObjectsError = ListAssistantCreatedObjectsErrors[keyof ListAssistantCreatedObjectsErrors];
+
+export type ListAssistantCreatedObjectsResponses = {
+    /**
+     * Response Listassistantcreatedobjects
+     *
+     * Successful Response
+     */
+    200: Array<CreatedObjectView>;
+};
+
+export type ListAssistantCreatedObjectsResponse = ListAssistantCreatedObjectsResponses[keyof ListAssistantCreatedObjectsResponses];
 
 export type ExportAllAssistantDataData = {
     body?: never;
