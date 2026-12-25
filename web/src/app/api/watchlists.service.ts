@@ -3,13 +3,14 @@ import { Injectable } from '@angular/core';
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { allItems, unwrap } from './api-call';
 import {
+  addWatchlistTickers,
   createWatchlist,
   deleteWatchlist,
   getWatchlist,
   listWatchlists,
   updateWatchlist,
 } from './generated/sdk.gen';
-import type { WatchlistCreate, WatchlistUpdate } from './models';
+import type { WatchlistAdd, WatchlistCreate, WatchlistUpdate } from './models';
 
 /** Your watchlists: named ticker lists, never shared. */
 @Injectable({ providedIn: 'root' })
@@ -30,6 +31,11 @@ export class WatchlistsService {
 
   update(id: string, body: WatchlistUpdate) {
     return unwrap(updateWatchlist({ path: { watchlist_id: id }, body }));
+  }
+
+  /** Add tickers in one action; ones already on the list stay where they are. */
+  addTickers(id: string, body: WatchlistAdd) {
+    return unwrap(addWatchlistTickers({ path: { watchlist_id: id }, body }));
   }
 
   delete(id: string) {

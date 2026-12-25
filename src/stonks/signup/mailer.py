@@ -3,8 +3,9 @@
 Confirm your email (S1), your account is ready (S2), someone tried to sign
 up with your address (S3) and reset your password (S4), plus the security
 mails (new device, reset done, second factor reset, account deleted), the
-lost second factor request (REQ-ACCT-REG-15) and the alert address check
-(REQ-NOTIF-MAIL-8). They are not notifications: they ignore preferences,
+lost second factor request (REQ-ACCT-REG-15), the alert address check
+(REQ-NOTIF-MAIL-8) and the invite of a person an admin added
+(REQ-UX-HELP-8). They are not notifications: they ignore preferences,
 quiet hours and dedupe, and go to email only (REQ-ACCT-REG-18).
 
 :class:`QueuedMailer` writes each one to ``account_emails`` inside the
@@ -36,7 +37,14 @@ from stonks.store.state import SqliteState
 _log = get_logger("stonks.signup.mailer")
 
 EmailPurpose = Literal[
-    "verify", "already_registered", "approved", "reset", "security", "recovery", "alert_email"
+    "verify",
+    "already_registered",
+    "approved",
+    "reset",
+    "security",
+    "recovery",
+    "alert_email",
+    "invite",
 ]
 Clock = Callable[[], datetime]
 
@@ -74,6 +82,17 @@ def approved_email(name: str, link: str) -> AccountEmail:
         "approved",
         "Your Stonks account is ready",
         f"Hi {name},\n\nAn admin approved your account. Sign in:\n{link}\n",
+    )
+
+
+def invite_email(name: str, link: str, hours: float) -> AccountEmail:
+    return AccountEmail(
+        "invite",
+        "You are invited to Stonks",
+        f"Hi {name},\n\nAn admin made a Stonks account for you. Choose your password"
+        f" to start:\n{link}\n\n"
+        f"The link works once, for {_hours(hours)}. If you didn't expect this, ignore this"
+        " email.\n",
     )
 
 

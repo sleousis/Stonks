@@ -21,7 +21,14 @@ from stonks.autodeploy.control import (
     PauseSwitch,
     new_command,
 )
-from stonks.autodeploy.files import UnsafeDelete, append_line, read_lines, remove_tree, write_json
+from stonks.autodeploy.files import (
+    UnsafeDelete,
+    append_line,
+    links_in_home,
+    read_lines,
+    remove_tree,
+    write_json,
+)
 from stonks.autodeploy.history import History
 from stonks.autodeploy.journal import Journal
 
@@ -105,6 +112,40 @@ def test_remove_tree_never_follows_a_junction(tmp_path: Path) -> None:
         _winapi.CreateJunction(str(live), str(target))
         remove_tree(target, root)
     os.rmdir(root / "j")
+
+
+def _link(target: Path, link: Path) -> None:
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
+def test_links_in_home_names_links_at_the_top_and_one_level_down(tmp_path: Path) -> None:
+    """REQ-OPS-CD-37: the home, its pointers, history and folders are plain."""
+    home = tmp_path / "home"
+    (home / "releases" / "abc" / ".venv").mkdir(parents=True)
+    (home / "control" / "inbox").mkdir(parents=True)
+    write_json(home / "current.json", {"sha": "abc"})
+    (home / "history.jsonl").write_text("", encoding="utf-8")
+    assert links_in_home(home) == []
+    other = tmp_path / "other"
+    other.mkdir()
+    _link(other, home / "outbox")
+    _link(other, home / "releases" / "def")
+    # Deeper inside a release is the release's own business (a venv may
+    # hold links); only the home's own layout is checked.
+    _link(other, home / "releases" / "abc" / ".venv" / "lib64")
+    assert sorted(p.name for p in links_in_home(home)) == ["def", "outbox"]
+
+
+def test_a_home_that_is_itself_a_link_is_named(tmp_path: Path) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    _link(real, tmp_path / "home")
+    assert links_in_home(tmp_path / "home") == [tmp_path / "home"]
 
 
 def test_inbox_runs_in_arrival_order_and_keeps_outcomes(tmp_path: Path) -> None:

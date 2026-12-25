@@ -145,9 +145,9 @@ def test_a_rate_past_its_limit_is_named_as_stale():
     # REQ-BOOKS-ST-3: a figure can say "as of" the day of an old rate
     from datetime import timedelta
 
-    from stonks.fx import MAX_RATE_AGE_DAYS, RatesUsed, stale_rate_day
+    from stonks.fx import RatesUsed, stale_rate_day
 
-    week = timedelta(days=MAX_RATE_AGE_DAYS)
+    week = timedelta(days=7)  # D1 is a Monday: 5 business days
     assert stale_rate_day([(D1, D1 + week), (None, D1 + week * 9)]) is None
     late = D1 + week + timedelta(days=1)
     assert stale_rate_day([(D1, late), (D1 - week, D1 + week)]) == D1 - week

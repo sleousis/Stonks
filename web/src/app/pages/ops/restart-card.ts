@@ -269,6 +269,7 @@ export class RestartCard {
     const parts = [
       i.owner ?? '',
       i.since ? t('since {when}', { when: formatDateTime(i.since) }) : '',
+      i.eta ? t('done about {when}', { when: formatDateTime(i.eta) }) : '',
     ];
     return parts.filter(Boolean).join(', ');
   }

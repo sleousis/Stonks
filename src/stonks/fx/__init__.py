@@ -14,7 +14,14 @@ from stonks.fx.rates import (
     normalize_currency,
     sum_in_base,
 )
-from stonks.fx.used import MAX_RATE_AGE_DAYS, RatesUsed, day_range, stale_rate_day
+from stonks.fx.used import (
+    MAX_RATE_AGE_DAYS,
+    RatesUsed,
+    day_range,
+    is_stale,
+    rate_age,
+    stale_rate_day,
+)
 
 __all__ = [
     "MAX_RATE_AGE_DAYS",
@@ -22,8 +29,10 @@ __all__ = [
     "FxRates",
     "RatesUsed",
     "day_range",
+    "is_stale",
     "load_fx_rates",
     "normalize_currency",
+    "rate_age",
     "stale_rate_day",
     "sum_in_base",
 ]

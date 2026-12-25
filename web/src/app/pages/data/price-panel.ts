@@ -21,6 +21,8 @@ import {
 import type { ChartSeries } from '../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { keepLoaded, loadedAt } from '../../shared/ui/data-table/keep-latest';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { barTime } from './coverage-panel';
@@ -54,6 +56,7 @@ export function pointTime(bar: BarView, interval: string): string {
     LoadingState,
     EmptyState,
     ErrorState,
+    RefreshNote,
     TickerInput,
   ],
   styleUrls: ['./data-shared.scss', './price-panel.scss'],
@@ -66,9 +69,9 @@ export function pointTime(bar: BarView, interval: string): string {
             <span class="count">{{ t }}, {{ intervalName(interval()) }}</span>
           }
         </h2>
-        @if (bars.hasValue() && bars.value().truncated) {
+        @if (shown()?.truncated) {
           <span class="muted count">{{
-            'Showing the latest {n} prices' | t: { n: bars.value().bars.length }
+            'Showing the latest {n} prices' | t: { n: shown()?.bars?.length ?? 0 }
           }}</span>
         }
       </div>
@@ -119,6 +122,9 @@ export function pointTime(bar: BarView, interval: string): string {
         </div>
       </form>
 
+      @if (shown() && bars.error()) {
+        <app-refresh-note [at]="readAt()" (retry)="bars.reload()" />
+      }
       @if (!ticker()) {
         <app-empty-state
           [title]="empty() ? ('No price data yet' | t) : ('Choose a ticker' | t)"
@@ -128,15 +134,15 @@ export function pointTime(bar: BarView, interval: string): string {
               : ('Pick one from Instruments or Coverage, or search for it above.' | t)
           "
         />
-      } @else if (bars.error(); as err) {
+      } @else if (shown() ? null : bars.error(); as err) {
         <app-error-state
           [title]="'Could not load prices' | t"
           [error]="err"
           (retry)="bars.reload()"
         />
-      } @else if (!bars.hasValue()) {
+      } @else if (!shown()) {
         <app-loading-state [label]="'Loading prices' | t" [rows]="6" />
-      } @else if (bars.value().bars.length === 0) {
+      } @else if (shown()!.bars.length === 0) {
         <app-empty-state
           [title]="
             'No {interval} prices for {ticker} in this range'
@@ -230,18 +236,21 @@ export class PricePanel {
     },
     loader: ({ params }) => this.market.bars(params),
   });
+  /** A failed refresh keeps the prices of the same ticker and range (REQ-DATA-SURF-12). */
+  protected readonly shown = keepLoaded(this.bars, () =>
+    [this.ticker(), this.interval(), this.start(), this.end()].join('|'),
+  );
+  protected readonly readAt = loadedAt(this.bars);
 
   /** What the prices are in, as the server names it. */
-  private readonly currency = computed(() =>
-    this.bars.hasValue() ? this.bars.value().currency : null,
-  );
+  private readonly currency = computed(() => this.shown()?.currency ?? null);
 
   private readonly closes = computed(() => {
-    if (!this.bars.hasValue()) return [];
-    const interval = this.bars.value().interval;
-    return this.bars
-      .value()
-      .bars.filter((b) => b.close != null)
+    const got = this.shown();
+    if (!got) return [];
+    const interval = got.interval;
+    return got.bars
+      .filter((b) => b.close != null)
       .map((b) => ({ time: pointTime(b, interval), close: b.close as number, volume: b.volume }));
   });
 
@@ -272,14 +281,10 @@ export class PricePanel {
     return series;
   });
 
-  protected readonly exchangeZone = computed(() =>
-    this.bars.hasValue() ? (this.bars.value().exchange_time_zone ?? null) : null,
-  );
+  protected readonly exchangeZone = computed(() => this.shown()?.exchange_time_zone ?? null);
 
   protected readonly tableOpen = signal(false);
-  protected readonly newestFirst = computed(() =>
-    this.bars.hasValue() ? [...this.bars.value().bars].reverse() : [],
-  );
+  protected readonly newestFirst = computed(() => [...(this.shown()?.bars ?? [])].reverse());
   protected readonly barKey = (b: BarView) => b.timestamp;
   protected readonly barColumns: TableColumn<BarView>[] = [
     {

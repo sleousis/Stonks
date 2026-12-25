@@ -95,8 +95,9 @@ class JobConfig(BaseModel):
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``, ``speed_check``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
-    #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
-    #: ``notification_digest``, ``sample_check``, ``record_timestamps``).
+    #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``estimates_refresh``,
+    #: ``slo_report``, ``notification_digest``, ``sample_check``, ``record_timestamps``,
+    #: ``data_plan_reminders``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -181,13 +182,21 @@ def default_jobs() -> list[JobConfig]:
     ``ingest_funds`` (Saturday 04:30 UTC) refreshes the holdings list of
     every fund held in any portfolio, so look-through never rests on an old
     list. It skips on the free EODHD plan, which has no lists.
+    ``ingest_fx`` (02:30 UTC) loads the exchange rates every portfolio's
+    base currency and holdings need. It does nothing while no holding is in
+    another currency.
+    ``estimates_refresh`` (05:30 UTC) refreshes the analyst estimates of
+    the index stocks not refreshed within a week, within a share of the
+    day's vendor calls (REQ-LEAD-HIST-6). It skips on the free EODHD plan.
     ``slo_report`` (08:30 UTC) warns the admins of a spent error budget and
     sends the service level results once a week.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
     quarterly controls review once per quarter until it is signed off.
     ``platform_alerts`` (every 5 minutes) sends the platform monitor's
     warnings and a stale-backup warning to the admins once per episode, and
-    skips while no monitor token is set."""
+    skips while no monitor token is set.
+    ``data_plan_reminders`` (08:20 UTC) tells the admins 30, 7 and 1 days
+    before a data plan's recorded end date, once per mark."""
     return [
         JobConfig(
             name="universes_refresh",
@@ -540,6 +549,12 @@ def default_jobs() -> list[JobConfig]:
             trigger=DailyTriggerConfig(at=time(8, 0), weekdays=[0]),
             catch_up="none",
         ),
+        # REQ-DATA-LOSS-5: the data plan's end date, 30, 7 and 1 days ahead.
+        JobConfig(
+            name="data_plan_reminders",
+            action="data_plan_reminders",
+            trigger=DailyTriggerConfig(at=time(8, 20)),
+        ),
         # LAB1: a lab job with no progress for 30 minutes alerts its owner
         # and the admins once. Nothing stops it.
         JobConfig(
@@ -579,6 +594,24 @@ def default_jobs() -> list[JobConfig]:
             name="ingest_funds",
             action="ingest_funds",
             trigger=DailyTriggerConfig(at=time(4, 30), weekdays=[5]),
+            params={"source": "eodhd"},
+            retries=3,
+        ),
+        # REQ-BOOKS-FX-6: the exchange rates the portfolios need, after the
+        # currency day closed (22:00 UTC) and before the pnl_agreement job.
+        JobConfig(
+            name="ingest_fx",
+            action="ingest_fx",
+            trigger=DailyTriggerConfig(at=time(2, 30)),
+            params={"source": "eodhd"},
+            retries=3,
+        ),
+        # REQ-LEAD-HIST-6: estimates are point in time only from the day they
+        # are stored, so every index stock is asked again at least weekly.
+        JobConfig(
+            name="estimates_refresh",
+            action="estimates_refresh",
+            trigger=DailyTriggerConfig(at=time(5, 30)),
             params={"source": "eodhd"},
             retries=3,
         ),
