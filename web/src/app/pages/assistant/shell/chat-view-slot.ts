@@ -67,8 +67,8 @@ export class ChatViewSlot {
   readonly conversationId = input<string | null>(null);
   readonly draftKey = input('new');
   readonly focusMessageId = input<number | null>(null);
-  readonly temporary = input(false);
   readonly focusQuery = input<string | null>(null);
+  readonly temporary = input(false);
   readonly conversationCreated = output<string>();
   readonly titleChanged = output<string>();
   readonly settingsChanged = output<{ thinking?: boolean; model?: string | null }>();

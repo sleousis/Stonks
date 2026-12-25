@@ -164,8 +164,8 @@
             [conversationId]="id()"
             [draftKey]="draftKey()"
             [focusMessageId]="focusMessageId()"
-            [temporary]="temporaryNew()"
             [focusQuery]="focusQuery()"
+            [temporary]="temporaryNew()"
             (conversationCreated)="onCreated($event)"
             (titleChanged)="onTitle($event)"
             (settingsChanged)="onSettings($event)"
@@ -218,6 +218,11 @@
     <app-settings-sheet
       [open]="sheet() === 'settings'"
       (saved)="applyPrefs($event)"
+      (dismiss)="closeSheet()"
+    />
+    <app-share-sheet
+      [open]="sheet() === 'share'"
+      [conversationId]="id()"
       (dismiss)="closeSheet()"
     />
     <app-shortcut-sheet
@@ -321,6 +326,13 @@
               {{ 'Export this chat' | t }}
             </button>
           </li>
+          @if (!temporary()) {
+            <li>
+              <button type="button" class="sheet-row" (click)="sheet.set('share')">
+                {{ 'Share a read-only link' | t }}
+              </button>
+            </li>
+          }
           <li>
             <button type="button" class="sheet-row" (click)="openTrace()">
               {{ 'How the assistant got there' | t }}

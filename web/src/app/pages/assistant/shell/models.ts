@@ -43,6 +43,8 @@ export interface AssistantStatus {
    * for admins, null for everyone else. Absent when the context is fine.
    */
   contextFloor?: { fix: string | null } | null;
+  /** The model's usual load time in seconds, null until known (CHAT-STREAM-6). */
+  loadEstimateSeconds?: number | null;
 }
 
 export interface AttachmentLimits {

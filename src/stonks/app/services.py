@@ -60,8 +60,10 @@ from stonks.app.portfolio import PortfolioService
 from stonks.app.portfolio_access import PortfolioAccessService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
+from stonks.app.ranking import RankingService
 from stonks.app.real_money import RealMoneyService
 from stonks.app.retirement_choices import RetirementChoiceService
+from stonks.app.sample_checks import SampleCheckService
 from stonks.app.schedule import ScheduleService
 from stonks.app.screen_alerts import ScreenAlertService
 from stonks.app.screener import ScreenerService
@@ -90,6 +92,7 @@ from stonks.ops.crash_watch import CrashWatch
 from stonks.platform_view.service import PlatformService, build_platform_service
 from stonks.production.tick import recover_interrupted_ticks
 from stonks.quotas.service import QuotaService
+from stonks.sandbox.boundary import code_strategies_blocked, code_strategies_on
 from stonks.signup.mailer import mailer_from_env
 from stonks.signup.password_screen import ConfiguredScreen
 from stonks.signup.service import SignupService
@@ -309,6 +312,7 @@ class Services:
     lab_workers: LabWorkerService
     operations: OperationsService
     price_checks: PriceCheckService
+    sample_checks: SampleCheckService
     brokers: BrokerService
     studio: StudioService
     alerts: AlertService
@@ -336,6 +340,8 @@ class Services:
     research: ResearchService
     telegram: TelegramService
     factors: FactorService
+    #: Saved ranking systems and their scores (REQ-LEAD-RANK-1).
+    ranking: RankingService
     options: OptionsService
     calendars: CalendarService
     #: The iCalendar feed behind a revocable token (REQ-UNIV-CAL-17).
@@ -495,6 +501,7 @@ class Services:
                 context, degraded=degraded.blocks, deploy_check=deploys.health_check
             ),
             price_checks=PriceCheckService(context),
+            sample_checks=SampleCheckService(context),
             brokers=BrokerService(
                 context, connector=broker_connector, secrets=lambda: _configured_secrets(context)
             ),
@@ -502,7 +509,7 @@ class Services:
             # before recover_interrupted() and the first request.
             studio=StudioService(context, lab, runner),
             alerts=AlertService(context),
-            backups=BackupService(context, runner),
+            backups=BackupService(context, runner, pause=[backfill]),
             connections=ConnectionsAppService(context),
             notifications=NotificationsAppService(context),
             schedule=ScheduleService(context),
@@ -532,6 +539,7 @@ class Services:
             telegram=TelegramService(context),
             briefings=BriefingService(context, assistant),
             factors=FactorService(context, runner),
+            ranking=RankingService(context),
             options=OptionsService(context, runner, portfolio),
             calendars=CalendarService(context, runner, after_refresh=calendar_push.push_all),
             calendar_feeds=calendar_feeds,
@@ -566,7 +574,7 @@ class Services:
     def start(self, *, need_lake: bool = False) -> None:
         """Migrate both stores, fail jobs a previous process left behind and
         let registered code strategies be imported by class path while
-        ``api.allow_code_strategies`` is on (see ``app.user_strategies``).
+        Python strategies are on (see ``app.user_strategies``).
         A lake that does not open leaves the app serving without it, unless
         ``need_lake`` (``AppContext.start``)."""
         self.context.start(need_lake=need_lake)
@@ -588,8 +596,10 @@ class Services:
             context = self.context
             self._user_finder = install_for(
                 context.settings,
-                enabled=lambda: context.settings.api.allow_code_strategies,
+                enabled=lambda: code_strategies_on(context.settings),
             )
+            if context.settings.api.allow_code_strategies and (why := code_strategies_blocked()):
+                _log.warning("code_strategies.stay_off", reason=why)
         # The model slot reads what the model server holds in the background
         # and marks switches a previous process left open (CHAT-MODEL-22).
         self.assistant.start()

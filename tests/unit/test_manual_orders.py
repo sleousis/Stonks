@@ -722,3 +722,62 @@ def test_pre14_off_without_settings(state, lake, tick, portfolio_id, owner):
     big = _order(portfolio_id, owner, quantity=15.0)
     out = place_manual_order(state, lake, big, _book(portfolio_id, owner), tick, now=NOW)
     assert out.status == "filled"
+
+
+# ---- a lost price source (REQ-DATA-LOSS-2, REQ-DATA-LOSS-4) ------------------------
+
+
+def _wrote(lake, source: str, last: str, ticker: str = "UP.US") -> None:
+    from stonks.core.interval import Interval
+
+    lake.upsert_bars(
+        pd.DataFrame(
+            [{"ticker": ticker, "timestamp": pd.Timestamp(last), "open": 100.0, "high": 100.0,
+              "low": 100.0, "close": 100.0, "adj_close": 100.0, "volume": 1_000_000}]
+        ),
+        Interval.DAY_1,
+        source=source,
+    )  # fmt: skip
+
+
+def _place(state, lake, tick, portfolio_id, owner, *, live, **order):
+    return place_manual_order(
+        state,
+        lake,
+        _order(portfolio_id, owner, **order),
+        _book(portfolio_id, owner, live=live),
+        tick,
+        now=NOW,
+    )
+
+
+def test_real_money_buys_wait_for_the_source_and_sells_go_out(
+    state, lake, tick, portfolio_id, owner
+):
+    _place(state, lake, tick, portfolio_id, owner, live=False)
+    _wrote(lake, "eodhd", "2026-03-25")
+    with pytest.raises(ManualOrderRefused, match="EODHD gave no prices"):
+        _place(state, lake, tick, portfolio_id, owner, live=True)
+    sold = _place(state, lake, tick, portfolio_id, owner, live=True, side="sell")
+    assert sold.status == "filled"
+    # paper is not held back
+    assert _place(state, lake, tick, portfolio_id, owner, live=False).status == "filled"
+
+
+def test_real_money_does_not_open_on_a_fallback_price(state, lake, tick, portfolio_id, owner):
+    _wrote(lake, "eodhd", "2026-04-01", "FLAT.US")
+    _wrote(lake, "yahoo", "2026-04-01")
+    with pytest.raises(ManualOrderRefused, match="not from EODHD"):
+        _place(state, lake, tick, portfolio_id, owner, live=True)
+    assert _place(state, lake, tick, portfolio_id, owner, live=False).status == "filled"
+
+
+def test_a_position_without_a_fresh_price_stops_buys_and_can_be_closed(
+    state, lake, tick, portfolio_id, owner
+):
+    _place(state, lake, tick, portfolio_id, owner, live=False)
+    lake.con.execute("DELETE FROM bars WHERE ticker = 'UP.US' AND timestamp > '2026-03-10'")
+    with pytest.raises(ManualOrderRefused, match=r"UP\.US \(last price 2026-03-10\)"):
+        _place(state, lake, tick, portfolio_id, owner, live=False, ticker="FLAT.US")
+    sold = _place(state, lake, tick, portfolio_id, owner, live=False, side="sell")
+    assert sold.status == "filled"

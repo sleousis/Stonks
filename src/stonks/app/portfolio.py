@@ -22,13 +22,15 @@ from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.cost_basis import FillLot, SplitEvent, average_costs
-from stonks.app.errors import NotFoundError, ValidationError
+from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.option_marks import option_marks
 from stonks.app.pagination import Page
+from stonks.app.reasons import Reason
 from stonks.app.serialize import UtcDatetime, UtcText, finite
 from stonks.app.strategy_names import strategy_names
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.instruments import InstrumentBook
 from stonks.core.options import is_option_id
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
@@ -44,7 +46,7 @@ from stonks.production.live.stages import (
     trades_real_money,
 )
 from stonks.production.live.stamp import BookStamps
-from stonks.production.pnl import day_change, load_pnl, stale_as_of
+from stonks.production.pnl import day_change, load_pnl, old_price_day, stale_as_of
 from stonks.store.bars import prices_relation
 
 #: Reporting currency when the held instruments don't agree on one (or the
@@ -128,6 +130,12 @@ class PortfolioView(BookStamped):
         default_factory=list,
         description="Held currencies with no stored FX rate to the base currency.",
     )
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the base amounts that is more than 5 "
+        "business days older than the price it converts; null when every rate is fresh "
+        "(REQ-BOOKS-FX-9).",
+    )
 
     @computed_field(
         description="The latest price day behind the positions; null when none is priced "
@@ -170,11 +178,19 @@ class DayChangeView(BaseModel):
         description="The newest price behind the figure (``day``) is older than one trading "
         "day (REQ-PORT-PNL-13).",
     )
+    prices_from: date | None = Field(
+        default=None,
+        description="The day of the oldest price behind the figure: ``day``, or an earlier one "
+        "while a position has no newer price (REQ-DATA-LOSS-4).",
+    )
 
     @classmethod
-    def of(cls, rows: Sequence[Any], *, today: date | None = None) -> DayChangeView | None:
+    def of(
+        cls, rows: Sequence[Any], *, today: date | None = None, old_prices: date | None = None
+    ) -> DayChangeView | None:
         """From ``load_pnl`` rows (``None`` without rows). ``today``: the
-        day staleness is judged on (default: today in UTC)."""
+        day staleness is judged on (default: today in UTC). ``old_prices``:
+        :func:`stonks.production.pnl.old_price_day` of the book."""
         found = day_change(rows)
         if found is None:
             return None
@@ -184,7 +200,9 @@ class DayChangeView(BaseModel):
             value=float(found.value),
             change=finite(found.change),
             change_pct=finite(found.change_pct),
-            stale=stale_as_of(found.day, today or datetime.now(UTC).date()),
+            stale=old_prices is not None
+            or stale_as_of(found.day, today or datetime.now(UTC).date()),
+            prices_from=min(found.day, old_prices) if old_prices else found.day,
         )
 
 
@@ -232,6 +250,11 @@ class PortfolioTotalsView(BaseModel):
         default=None,
         description="The day the FX rates were read for: each book is converted at the"
         " latest rate on or before it (REQ-PORT-PNL-18).",
+    )
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the sums that is more than 5 business "
+        "days old; null when every rate is fresh (REQ-BOOKS-FX-9).",
     )
     suppressed: bool = Field(
         default=False,
@@ -311,6 +334,18 @@ class PortfolioRename(BaseModel):
     name: PortfolioName
 
 
+class PortfolioStatusUpdate(BaseModel):
+    """Pause, resume or archive one of your portfolios (REQ-ACCT-PF-5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["active", "paused", "archived"] = Field(
+        description="active: trades. paused: trades nothing, syncs and values go on. "
+        "archived: as paused, and read-only until it is active again."
+    )
+    reason: Reason
+
+
 class TradingModeView(BookStamped):
     """Whether a portfolio trades paper or live money, and through what."""
 
@@ -373,6 +408,14 @@ class PortfolioSummaryView(BookStamped):
         default=None,
         description="Change on the latest trading day (0.01 = +1%), the same figure as the "
         "Portfolio page's day change; null with one day of history.",
+    )
+    stale: bool = Field(
+        default=False, description="The value rests on a price older than one trading day."
+    )
+    prices_from: date | None = Field(
+        default=None,
+        description="The day of the oldest price behind value (REQ-DATA-LOSS-4); null before "
+        "the first snapshot.",
     )
     total_return: float | None = Field(
         default=None,
@@ -515,7 +558,9 @@ class PortfolioService:
         latest = rows[0]
         held = json.loads(latest["positions_json"] or "{}")
         daily = load_pnl(state, portfolio_id=portfolio_id)
-        headline = DayChangeView.of(daily)
+        headline = DayChangeView.of(
+            daily, old_prices=old_price_day(state, portfolio_id, SYSTEM_CLOCK.now())
+        )
         flows, missing = flows_or_missing(
             state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
         )
@@ -526,6 +571,8 @@ class PortfolioService:
             "cash": float(latest["cash"]),
             "holdings": sum(1 for q in held.values() if abs(float(q)) > 1e-12),
             "day_change_pct": headline.change_pct if headline else None,
+            "stale": headline.stale if headline else False,
+            "prices_from": headline.prices_from if headline else None,
             "total_return": total,
             "total_return_label": None
             if total is None
@@ -569,6 +616,40 @@ class PortfolioService:
                 PortfolioRepository(state).rename(principal.scope, portfolio_id, body.name)
             except NotFound as exc:
                 raise NotFoundError(str(exc)) from None
+            except AccountsError as exc:  # an archived book is read-only
+                raise ConflictError(str(exc)) from None
+        return self._summary(principal, portfolio_id)
+
+    def set_status(
+        self, principal: Principal, portfolio_id: str, body: PortfolioStatusUpdate
+    ) -> PortfolioSummaryView:
+        """Pause, resume or archive one of your portfolios (REQ-ACCT-PF-5).
+        A paused book trades nothing while its syncs and values go on, an
+        archived one is read-only. Leaving active pauses its approve and
+        auto follows, and a resume never restarts them by itself. The reason
+        goes to the audit log. A broker portfolio needs the trader role, and
+        opening an archived book again counts against the portfolio quota."""
+        require(principal, Permission.PAPER_MANAGE)
+        with self._ctx.state() as state:
+            try:
+                book = PortfolioRepository(state).get(principal.scope, portfolio_id)
+            except NotFound as exc:
+                raise NotFoundError(str(exc)) from None
+        if book.kind == "broker":
+            require(principal, Permission.PORTFOLIO_MANAGE)
+        if book.status == "archived" and body.status != "archived":
+            from stonks.quotas.service import quotas_for
+
+            quotas_for(self._ctx).check(principal.user_id, "portfolios_active")
+        with self._ctx.state() as state:
+            try:
+                PortfolioRepository(state).set_status(
+                    principal.scope, portfolio_id, body.status, reason=body.reason
+                )
+            except NotFound as exc:
+                raise NotFoundError(str(exc)) from None
+            except AccountsError as exc:  # an archive with business still open
+                raise ConflictError(str(exc)) from None
         return self._summary(principal, portfolio_id)
 
     def _summary(self, principal: Principal, portfolio_id: str) -> PortfolioSummaryView:
@@ -671,6 +752,7 @@ class PortfolioService:
             live=split.live,
             fx_missing=split.fx_missing,
             fx_date=split.fx_date,
+            fx_stale_day=split.fx_stale_day,
             suppressed=hidden,
             last_run=_last_run(runs[0], hidden) if runs else None,
         )
@@ -683,10 +765,10 @@ class PortfolioService:
         currencies = {b.currency for b in books} - {target}
         fx = None
         if currencies:
-            from stonks.fx import load_fx_rates
+            from stonks.fx import RatesUsed, load_fx_rates
 
             with self._ctx.lake() as lake:
-                fx = load_fx_rates(lake, {*currencies, target})
+                fx = RatesUsed(load_fx_rates(lake, {*currencies, target}))
         today = datetime.now(UTC).date()
         sums: dict[str, list[float]] = {"paper": [0, 0.0, 0.0], "live": [0, 0.0, 0.0]}
         missing: set[str] = set()
@@ -713,6 +795,7 @@ class PortfolioService:
             live=view(sums["live"]),
             fx_missing=sorted(missing),
             fx_date=today,
+            fx_stale_day=fx.stale if fx else None,
         )
 
     def current(self, portfolio_id: str = DEFAULT_PORTFOLIO_ID) -> PortfolioView:
@@ -808,7 +891,7 @@ class PortfolioService:
         lake is taken to trade in the base currency. Each position converts
         at the FX rate of its price date; a currency with no rate is listed
         in ``fx_missing`` and leaves the base totals null (never guessed)."""
-        from stonks.fx import load_fx_rates
+        from stonks.fx import RatesUsed, load_fx_rates
 
         base = self.base_currency(portfolio_id)
         view.base_currency = base
@@ -819,7 +902,7 @@ class PortfolioService:
         fx = None
         if needed:
             with self._ctx.lake() as lake:
-                fx = load_fx_rates(lake, {*needed, base})
+                fx = RatesUsed(load_fx_rates(lake, {*needed, base}))
         missing: set[str] = set()
         total = 0.0
         for p in view.positions:
@@ -838,6 +921,7 @@ class PortfolioService:
             p.market_value_base = value
             total += value
         view.fx_missing = sorted(missing)
+        view.fx_stale_day = fx.stale if fx else None
         if not missing:
             view.positions_value_base = total
             view.total_value_base = view.cash + total
@@ -1052,6 +1136,8 @@ class SplitTotals:
     fx_missing: list[str]
     #: The day the rates were read for (REQ-PORT-PNL-18).
     fx_date: date | None = None
+    #: The oldest rate day past its limit (REQ-BOOKS-FX-9).
+    fx_stale_day: date | None = None
 
 
 def _trading(

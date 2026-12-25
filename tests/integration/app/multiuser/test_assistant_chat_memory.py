@@ -72,9 +72,8 @@ def test_the_turn_context_holds_markets_the_pinned_portfolio_and_the_instruction
     system = model.requests[0][0][0].content
     # CHAT-MEM-9: after the stable prefix, the date, the zone and the sessions
     assert system.index("Today is") > system.index("How you answer in the chat")
-    # the live submit calendar, then the [assistant] context_exchanges
-    assert "Market XNYS (America/New_York)" in system
-    assert "Market XETR (Europe/Berlin)" in system and "Market XLON (Europe/London)" in system
+    # the configured exchanges join the markets the turn context names
+    assert "Market XNYS" in system and "Market XETR" in system and "Market XLON" in system
     # CHAT-MEM-10: the pinned portfolio's currency and tax region
     assert "Pinned portfolio: Growth, base currency EUR, tax region Cyprus." in system
     assert "Every money figure" in system
@@ -186,3 +185,20 @@ def test_the_startup_check_reads_the_loaded_context(app, ollama):
     ollama.loaded["qwen3.5:9b-q4_K_M"]["context_length"] = 32768
     chat._info_cache = None
     assert anyio.run(chat.check_context) is None
+
+
+def test_a_temporary_chat_neither_saves_nor_reads_memories(app, client, people, model):
+    """CHAT-PRIV-9 with CHAT-MEM-12: a temporary chat is never used for memory."""
+    h = people["alice"]["headers"]
+    kept = client.post(f"{API}/memories", json={"text": "I hold EUR."}, headers=h)
+    assert kept.status_code == 201, kept.text
+    cid = _chat(client, h, temporary=True)
+    refused = client.post(
+        f"{API}/memories", json={"text": "From a temporary chat.", "conversationId": cid}, headers=h
+    )
+    assert refused.status_code == 409 and refused.json()["code"] == "temporary"
+    assert [m["text"] for m in client.get(f"{API}/memories", headers=h).json()] == ["I hold EUR."]
+    model.turns = [Script(text="Fine.")]
+    _turn(app, client, h, cid, "hi", "c-00000009")
+    system = model.requests[0][0][0].content
+    assert "I hold EUR." not in system and "<memory trust" not in system

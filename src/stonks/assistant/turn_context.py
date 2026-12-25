@@ -1,10 +1,9 @@
 """The per-turn part of the chat's system prompt (CHAT-MEM-9, -10, -12).
 
 It sits after the stable prompt prefix, so the prefix stays cacheable
-(CHAT-PERF-13): the date and time in the person's zone, the market state
-by its calendar (the service's ``market_lines``), the pinned portfolio's
-base currency and tax region, and the person's saved memories as untrusted
-data.
+(CHAT-PERF-13): the date and time in the person's zone, the market
+sessions now from ``scheduling/calendar.py``, the pinned portfolio's base
+currency and tax region, and the person's saved memories as untrusted data.
 The person's instructions and the chat's skill follow it in the service.
 """
 
@@ -13,6 +12,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from stonks.scheduling.calendar import (
+    CalendarRangeError,
+    UnknownCalendarError,
+    calendar_for_exchange,
+)
 
 #: Plain names of the tax regions a portfolio can use (``core.jurisdictions``).
 REGIONS = {"us": "United States", "eu": "EU", "uk": "United Kingdom", "cy": "Cyprus"}
@@ -25,6 +30,37 @@ def _zone(name: str) -> ZoneInfo:
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError):
         return ZoneInfo("UTC")
+
+
+def _local(when: datetime, zone: str) -> str:
+    return when.astimezone(_zone(zone)).strftime("%a %Y-%m-%d %H:%M")
+
+
+def market_line(now: datetime, exchange: str) -> str | None:
+    """One exchange's session state now: open, closed or closed for a
+    holiday or the weekend, with the next edge in the exchange's own time.
+    None when no calendar knows the exchange or the date is out of range."""
+    try:
+        cal = calendar_for_exchange(exchange)
+        zone = cal.time_zone
+        if cal.is_open_at(now):
+            closes = cal.next_close(now)
+            return f"{exchange}: open, closes {_local(closes, zone)} {zone}."
+        today = now.astimezone(_zone(zone)).date()
+        opens = cal.next_open(now)
+        if cal.is_trading_day(today):
+            state = "closed"
+        elif cal.is_regular_weekday(today):
+            state = "closed for a holiday"
+        else:
+            state = "closed for the weekend"
+        return f"{exchange}: {state}, opens {_local(opens, zone)} {zone}."
+    except (UnknownCalendarError, CalendarRangeError, ValueError, KeyError):
+        return None
+
+
+def market_lines(now: datetime, exchanges: Sequence[str]) -> list[str]:
+    return [line for line in (market_line(now, code) for code in exchanges) if line]
 
 
 def portfolio_line(name: str, base_currency: str, jurisdiction: str | None) -> str:
@@ -59,17 +95,18 @@ def build(
     *,
     now: datetime,
     time_zone: str,
-    markets: Sequence[str] = (),
+    exchanges: Sequence[str],
     portfolio: tuple[str, str, str | None] | None = None,
     memories: Sequence[str] = (),
 ) -> str:
-    """The per-turn context block, in a fixed order. ``markets`` are the
-    lines of ``production/trading_moments.py``, one per market."""
+    """The per-turn context block, in a fixed order."""
     zone = _zone(time_zone)
     shown = time_zone if zone.key == time_zone else "UTC"
     local = now.astimezone(zone)
     lines = [f"Today is {local:%A %Y-%m-%d}, {local:%H:%M} in {shown}."]
-    lines.extend(markets)
+    markets = market_lines(now, exchanges)
+    if markets:
+        lines.append("Market sessions now: " + " ".join(markets))
     if portfolio is not None:
         lines.append(portfolio_line(*portfolio))
     block = memory_block(memories)
@@ -84,6 +121,8 @@ def utc_now() -> datetime:
 
 __all__ = [
     "build",
+    "market_line",
+    "market_lines",
     "memory_block",
     "portfolio_line",
     "utc_now",

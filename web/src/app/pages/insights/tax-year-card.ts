@@ -63,8 +63,27 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
               </dd>
             </div>
           </dl>
+          @if (y.crypto_rate !== null && y.crypto_rate !== undefined && y.crypto_disposals) {
+            <!-- Taxed apart at a flat rate, so never in the figures above (REQ-BOOKS-TAX-18). -->
+            <dl class="sums crypto" [attr.aria-label]="'Crypto, taxed apart' | t">
+              <div>
+                <dt>{{ 'Crypto gain' | t }}</dt>
+                <dd class="num" [class]="tone(y.crypto_gain)">
+                  {{ money(y.crypto_gain ?? 0, y.base_currency, true) }}
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'Tax on crypto at {rate}' | t: { rate: pct(y.crypto_rate) } }}</dt>
+                <dd class="num">{{ money(y.crypto_tax ?? 0, y.base_currency) }}</dd>
+              </div>
+            </dl>
+            <p class="muted">{{ 'Crypto is not part of the figures above.' | t }}</p>
+          }
           @if (y.unconverted > 0) {
             <app-left-out-note [text]="leftOut(y.unconverted)" />
+          }
+          @if ((y.cost_unknown ?? 0) > 0) {
+            <app-left-out-note [text]="costUnknown(y.cost_unknown ?? 0)" />
           }
           @if (y.fx_stale_day; as old) {
             <app-stale-note [day]="old" [text]="staleRate | t" />
@@ -145,6 +164,12 @@ export class TaxYearCard {
     n === 1
       ? t('1 sale is left out: no exchange rate converts it.')
       : t('{n} sales are left out: no exchange rate converts them.', { n: formatNumber(n) });
+  protected readonly costUnknown = (n: number) =>
+    n === 1
+      ? t('1 sale is left out: its cost is unknown. Import the trade that bought it.')
+      : t('{n} sales are left out: their cost is unknown. Import the trades that bought them.', {
+          n: formatNumber(n),
+        });
   protected num(v: number): string {
     return formatNumber(v);
   }

@@ -65,6 +65,7 @@ import { NotSetUp } from './shell/not-set-up';
 import { PanelSheet } from './shell/panel-sheet';
 import { SessionGuard, SessionSheet } from './shell/session-guard';
 import { SettingsSheet } from './shell/settings-sheet';
+import { ShareSheet } from './shell/share-sheet';
 import { SheetStack } from './shell/sheet-stack';
 import { ShortcutSheet } from './shell/shortcut-sheet';
 import { lastAnswerText } from './shell/last-answer';
@@ -84,7 +85,7 @@ export const WARM_EVERY_MS = 60_000;
 export const EDGE_PX = 24;
 export const SWIPE_PX = 60;
 
-type PageSheet = ChipSheet | 'settings' | 'shortcuts' | null;
+type PageSheet = ChipSheet | 'settings' | 'shortcuts' | 'share' | null;
 
 /**
  * The assistant page (spec 9.8 to 9.10): the chat list and the chat, the
@@ -108,6 +109,7 @@ type PageSheet = ChipSheet | 'settings' | 'shortcuts' | null;
     EnvelopeSheet,
     ToolsSheet,
     SettingsSheet,
+    ShareSheet,
     ShortcutSheet,
     TraceSheet,
     PanelSheet,

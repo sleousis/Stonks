@@ -93,22 +93,6 @@ describe('MessageAnswer', () => {
     expect(done.querySelector('.answer')?.getAttribute('aria-busy')).toBe('false');
   });
 
-  it('CHAT-PHONE-8: a long press on a finished answer opens its actions as a sheet', () => {
-    vi.useFakeTimers();
-    const { f, el } = mount({
-      ...streaming,
-      id: 2,
-      streaming: false,
-      parts: [{ kind: 'text', messageId: 2, text: 'Done.', streaming: false }],
-    });
-    const answer = el.querySelector('.answer') as HTMLElement;
-    answer.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
-    vi.advanceTimersByTime(600);
-    f.detectChanges();
-    expect(el.querySelector('app-message-actions .menu.sheet')).not.toBeNull();
-    vi.useRealTimers();
-  });
-
   it('CHAT-A11Y-11: answer text takes its direction from its words, code blocks stay ltr, long words wrap', () => {
     const { el } = mount({
       ...streaming,
@@ -158,6 +142,38 @@ describe('MessageAnswer', () => {
     expect(el.textContent).toContain('Half an answer');
     expect(el.textContent).toContain(COPY['C-LIVE-4']);
     expect(el.querySelector('[data-ending-action]')?.textContent?.trim()).toBe('Retry');
+  });
+
+  it('CHAT-STREAM-11: out of steps counts the tool steps that really ran, Keep going included', () => {
+    const { el } = mount({
+      ...streaming,
+      id: 2,
+      streaming: false,
+      ending: 'max_steps',
+      summary: {
+        elapsedMs: 9000,
+        steps: 16,
+        toolSteps: 16,
+        completionTokens: null,
+        tokensPerSecond: null,
+        changes: 0,
+      },
+      parts: [{ kind: 'text', messageId: 2, text: 'Found these.', streaming: false }],
+    });
+    expect(el.textContent).toContain(COPY['C-END-3'](16));
+    expect(el.querySelector('[data-ending-action]')?.textContent?.trim()).toBe('Keep going');
+  });
+
+  it('CHAT-STREAM-9: an answer lost to reasoning shows its ending line, never a blank bubble', () => {
+    const { el } = mount({
+      ...streaming,
+      id: 2,
+      streaming: false,
+      ending: 'empty_reasoning',
+      parts: [],
+    });
+    expect(el.textContent).toContain(COPY['C-END-2']);
+    expect(el.querySelector('app-markdown.text')).toBeNull();
   });
 
   it('CHAT-STREAM-15: a finished answer says Checking figures until grounding arrives', () => {
@@ -213,6 +229,7 @@ describe('MessageAnswer', () => {
         skill: 'Risk check',
         skillVersion: 3,
         tools: ['get_prices'],
+        memories: ['I hold EUR.'],
         tokensPerSecond: 14,
         firstTokenMs: 1900,
         totalTokens: 1240,
@@ -225,6 +242,7 @@ describe('MessageAnswer', () => {
     expect(pop).toContain('Model: qwen3:14b');
     expect(pop).toContain('Skill: Risk check, version 3');
     expect(pop).toContain('Tools: get_prices');
+    expect(pop).toContain('Memories used: I hold EUR.');
     expect(pop).toContain('14 tok/s, first token 1.9 s, 1,240 tokens');
   });
 

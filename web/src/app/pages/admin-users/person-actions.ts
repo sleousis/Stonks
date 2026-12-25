@@ -1,12 +1,13 @@
 import { Injectable, inject, signal } from '@angular/core';
 
-import type { PersonView, Role } from '../../api/models';
+import type { InviteView, PersonView, Role } from '../../api/models';
 import { PeopleService } from '../../api/people.service';
 import { UsersService } from '../../api/users.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { msg, t } from '../../core/i18n/translate';
 import { type ToastAction, ToastService } from '../../core/notify/toast.service';
+import type { InviteToShare } from './invite-link-sheet';
 import { ROLES, roleLabel } from './roles';
 
 /** What an action needs to know about a person (the list's row or their page). */
@@ -20,6 +21,7 @@ const MAKE_ROLE: Readonly<Record<Role, string>> = {
   viewer: msg('Make {name} a viewer?'),
   trader: msg('Make {name} a trader?'),
   admin: msg('Make {name} an admin?'),
+  deputy: msg('Make {name} a deputy?'),
 };
 
 /**
@@ -43,6 +45,8 @@ export class PersonActions {
 
   /** The person a request is under way for. */
   readonly busy = signal<string | null>(null);
+  /** An invite link to hand over: the server could not mail it. */
+  readonly toShare = signal<InviteToShare | null>(null);
 
   async changeRole(user: ActionPerson, role: Role, changed: () => void): Promise<boolean> {
     if (role === user.role) return false;
@@ -55,9 +59,13 @@ export class PersonActions {
         ? t(
             'Admins run the system and manage people: they can stop trading for everyone, change system settings and add other admins. Your authenticator code is asked for next.',
           )
-        : help
-          ? t(help)
-          : '',
+        : role === 'deputy'
+          ? t(
+              'A deputy only sees whether trading is stopped, and can stop it for everyone. They lose every other page, their own portfolios included, so pick someone who does not trade here.',
+            )
+          : help
+            ? t(help)
+            : '',
       confirmLabel: promote ? t('Make admin') : t('Change role'),
       tone: promote ? 'danger' : 'default',
     });
@@ -176,6 +184,27 @@ export class PersonActions {
           ? t('{name} was not locked out.', { name })
           : t('{name} can sign in again.', { name }),
     );
+  }
+
+  /** A new invite link for someone who has not used theirs (REQ-UX-HELP-8). */
+  reinvite(user: ActionPerson, changed: () => void): Promise<boolean> {
+    return this.send(
+      user,
+      () => this.users.inviteAgain(user.id),
+      changed,
+      (invite) => this.invited(invite),
+    );
+  }
+
+  /** What to say after an invite. Without email it also opens the link to share. */
+  invited(invite: InviteView): string {
+    const name = invite.user.display_name;
+    if (invite.link) {
+      const link = new URL(invite.link, window.location.origin).href;
+      this.toShare.set({ name, link, expiresAt: invite.expires_at });
+      return t('The invite for {name} is ready to share.', { name });
+    }
+    return t('An invite is on its way to {name}.', { name });
   }
 
   resendConfirmation(user: ActionPerson, changed: () => void): Promise<boolean> {

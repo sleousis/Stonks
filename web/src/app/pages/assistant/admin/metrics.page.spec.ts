@@ -113,39 +113,6 @@ describe('AssistantMetricsPage', () => {
     expect(pct(null)).toBe('–');
   });
 
-  it('CHAT-PRIV-10: lists use by person as counts only, with flagged figures marked', async () => {
-    const { el } = await render(
-      api({
-        metrics: vi.fn(async () => ({
-          rows: ROWS,
-          people: [
-            {
-              userId: 'usr_1',
-              name: 'Alice',
-              toolCalls: 12,
-              writes: 2,
-              refused: 1,
-              injectionFlags: 1,
-              freezes: 0,
-              sharedCases: 3,
-            },
-          ],
-        })),
-      }),
-    );
-    expect(el.querySelector('#people-title')?.textContent).toBe('Use by person');
-    const cells = [...el.querySelectorAll('.people tbody tr > *')].map((c) =>
-      c.textContent?.trim(),
-    );
-    expect(cells).toEqual(['Alice', '12', '2', '1', '1', '0', '3']);
-    expect(el.querySelectorAll('.people .flagged')).toHaveLength(1);
-  });
-
-  it('CHAT-PRIV-10: shows no use by person section when nobody used the assistant', async () => {
-    const { el } = await render();
-    expect(el.querySelector('#people-title')).toBeNull();
-  });
-
   it('CHAT-OBS-12: shows whether the model answers, is loaded, its GPU share and real context', async () => {
     const { el } = await render();
     const facts = el.querySelector('[data-testid="model-facts"]')!.textContent!;
@@ -232,5 +199,38 @@ describe('AssistantMetricsPage', () => {
     expect(roleWords('user')).toBe('Person');
     expect(roleWords('odd')).toBe('odd');
     expect(caseWords('promoted')).toBe('In the checks');
+  });
+
+  it('CHAT-PRIV-10: lists use by person as counts only, with flagged figures marked', async () => {
+    const { el } = await render(
+      api({
+        metrics: vi.fn(async () => ({
+          rows: [],
+          people: [
+            {
+              userId: 'usr_1',
+              name: 'Alice',
+              toolCalls: 12,
+              writes: 2,
+              refused: 1,
+              injectionFlags: 1,
+              freezes: 0,
+              sharedCases: 3,
+            },
+          ],
+        })),
+      }),
+    );
+    expect(el.querySelector('#people-title')?.textContent).toBe('Use by person');
+    const cells = [...el.querySelectorAll('.people tbody tr > *')].map((c) =>
+      c.textContent?.trim(),
+    );
+    expect(cells).toEqual(['Alice', '12', '2', '1', '1', '0', '3']);
+    expect(el.querySelectorAll('.people .flagged')).toHaveLength(1);
+  });
+
+  it('CHAT-PRIV-10: shows no use by person section when nobody used the assistant', async () => {
+    const { el } = await render();
+    expect(el.querySelector('#people-title')).toBeNull();
   });
 });

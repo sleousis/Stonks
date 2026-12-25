@@ -25,6 +25,10 @@ Rules, per ticker in fill order:
 - UK: no lots. The regime names share matching (same day, 30 days, section
   104 holding), which :mod:`stonks.tax.uk_shares` does. ``lot_method`` and
   the picks have no effect there.
+- A fill with ``cost_known`` off (shares a holdings export says were held
+  that no trade explains) opens a lot whose cost is unknown. A sale of it
+  is a disposal with no cost and no gain, never a wash sale, and every
+  amount that needs the cost stays empty: nothing is guessed.
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Literal
 
+from stonks.core.give_way import give_way
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.tax.regimes import Domicile, regime
 
@@ -65,6 +70,9 @@ class TaxFill:
     #: book: the id of the stock fill it settled into. The option's premium
     #: goes into that fill's price instead of being a gain.
     settles_into: int | None = None
+    #: False for shares whose price paid is unknown (an opening holding
+    #: from a holdings export): ``price`` is then not a cost.
+    cost_known: bool = True
 
     @property
     def day(self) -> date:
@@ -106,13 +114,17 @@ class CostPart:
     day: date
     currency: str | None
     amount: float
+    #: False when the shares' price paid is unknown.
+    known: bool = True
 
 
 def _parts_in_base(parts: Sequence[CostPart], convert: Convert) -> float | None:
     """The parts converted at the rate of each purchase day, or ``None``
-    when one has no rate."""
+    when one has no rate or an unknown cost."""
     total = 0.0
     for p in parts:
+        if not p.known:
+            return None
         amount = convert(p.amount, p.currency, p.day)
         if amount is None:
             return None
@@ -137,6 +149,9 @@ class Disposal:
     matching: Matching = "lot"
     #: The cost by purchase day, when several days make it up (UK shares).
     cost_parts: tuple[CostPart, ...] = ()
+    #: False when part of the cost is unknown: ``cost_basis`` and ``gain``
+    #: then mean nothing and every reader leaves them out.
+    cost_known: bool = True
 
     @property
     def gain(self) -> float:
@@ -167,7 +182,9 @@ class Disposal:
         return any(p.currency != self.currency for p in self.cost_parts)
 
     def cost_in_base(self, convert: Convert) -> float | None:
-        """The cost at the rate of each purchase day."""
+        """The cost at the rate of each purchase day, ``None`` when unknown."""
+        if not self.cost_known:
+            return None
         if self.cost_parts:
             return _parts_in_base(self.cost_parts, convert)
         return convert(self.cost_basis, self.currency, self.purchase_day)
@@ -193,6 +210,8 @@ class OpenLot:
     matching: Matching = "lot"
     #: The cost by purchase day (a UK section 104 holding).
     cost_parts: tuple[CostPart, ...] = ()
+    #: False when part of the basis is unknown (see :class:`Disposal`).
+    cost_known: bool = True
 
     @property
     def mixed_currencies(self) -> bool:
@@ -200,7 +219,9 @@ class OpenLot:
 
     def cost_in_base(self, convert: Convert) -> float | None:
         """The basis at the rate of each purchase day (for a short, the
-        day its proceeds came in)."""
+        day its proceeds came in), ``None`` when unknown."""
+        if not self.cost_known:
+            return None
         if self.cost_parts:
             return _parts_in_base(self.cost_parts, convert)
         return convert(self.cost_basis, self.currency, self.acquired)
@@ -242,6 +263,7 @@ class _Lot:
     currency: str | None
     #: Wash sale basis added to this lot, not yet consumed by a sale.
     added_basis: float = 0.0
+    cost_known: bool = True
 
 
 @dataclass
@@ -303,6 +325,7 @@ def open_lots(
                     wash_sale_adjustment=lot.added_basis,
                     currency=lot.currency,
                     open_fill_id=lot.fill_id,
+                    cost_known=lot.cost_known,
                 )
             )
     return out
@@ -343,6 +366,7 @@ def _replay(
             due_splits.setdefault(sp.ticker, []).append(sp)
 
     for f in ordered:
+        give_way()
         book = books.setdefault(f.ticker, _Book())
         waiting = due_splits.get(f.ticker)
         while waiting and waiting[0].ex_date <= f.day:
@@ -378,6 +402,7 @@ def _replay(
                         currency=f.currency or lot.currency,
                         open_fill_id=lot.fill_id,
                         close_fill_id=f.id,
+                        cost_known=f.cost_known and lot.cost_known,
                     )
                 )
                 lot.quantity -= qty
@@ -386,7 +411,16 @@ def _replay(
             if remaining > _EPS:
                 added = pending_basis.pop(f.id, 0.0) * (remaining / f.quantity)
                 book.lots.append(
-                    _Lot(f.id, "long", f.day, remaining, f.price + fee_per_share, f.currency, added)
+                    _Lot(
+                        f.id,
+                        "long",
+                        f.day,
+                        remaining,
+                        f.price + fee_per_share,
+                        f.currency,
+                        added,
+                        cost_known=f.cost_known,
+                    )
                 )
             continue
 
@@ -419,7 +453,8 @@ def _replay(
             proceeds = net_price * qty
             disallowed = 0.0
             loss = cost - proceeds
-            if loss > _EPS and cfg.applies_wash_sales:
+            known = lot.cost_known and f.cost_known
+            if known and loss > _EPS and cfg.applies_wash_sales:
                 disallowed = _wash(
                     f,
                     qty,
@@ -443,12 +478,17 @@ def _replay(
                     currency=f.currency or lot.currency,
                     open_fill_id=lot.fill_id,
                     close_fill_id=f.id,
+                    cost_known=known,
                 )
             )
             lot.quantity -= qty
         book.lots = [x for x in book.lots if x.quantity > _EPS]
         if remaining > _EPS:
-            book.lots.append(_Lot(f.id, "short", f.day, remaining, net_price, f.currency))
+            book.lots.append(
+                _Lot(
+                    f.id, "short", f.day, remaining, net_price, f.currency, cost_known=f.cost_known
+                )
+            )
     if until is not None:
         for ticker, waiting in due_splits.items():
             book = books.get(ticker)
@@ -506,6 +546,9 @@ def _wash(
         if need <= _EPS:
             break
         if buy.id in sold_lots or buy.id == sale.id:
+            continue
+        # an opening holding was held before, its day is no purchase
+        if not buy.cost_known:
             continue
         if abs((buy.day - sale.day).days) > WASH_WINDOW.days:
             continue

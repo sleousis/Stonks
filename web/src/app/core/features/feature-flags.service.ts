@@ -34,7 +34,11 @@ export class FeatureFlagsService {
 
   constructor() {
     effect(() => {
-      const id = this.session.me()?.user_id ?? null;
+      // Not before the API answers (a first password waits to be replaced),
+      // and never for a deputy, who has no nav and may not read any of this
+      // (REQ-OPS-ABS-2).
+      const me = this.session.canRead() ? this.session.me() : null;
+      const id = me && me.role !== 'deputy' ? me.user_id : null;
       untracked(() => {
         if (!id) {
           this.loadedFor = null;

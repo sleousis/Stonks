@@ -37,10 +37,12 @@ from stonks.app.assistant_chat_build import (
 )
 from stonks.app.assistant_chat_journal import ChatJournalMixin
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
+from stonks.app.assistant_chat_share import ChatShareMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
 from stonks.app.assistant_refs import gone_refs, mark_gone
 from stonks.app.assistant_safety import across_users, chat_halts
-from stonks.app.assistant_starters import build_starters
+from stonks.app.assistant_shaped import shaped_by
+from stonks.app.assistant_starters import GENERIC, MAX_STARTERS, build_starters
 from stonks.app.assistant_views import (
     AssistantResumeRequest,
     AssistantStatusView,
@@ -103,6 +105,7 @@ from stonks.assistant.chat_store import (
     ConversationNotFound,
     ConversationRow,
     MessageRow,
+    QueueRow,
     TurnBusy,
     now_iso,
     path_to,
@@ -126,12 +129,17 @@ from stonks.assistant.settings import AssistantConfig, loaded_placement, slow_mo
 from stonks.assistant.tools import ToolBridge
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.logging import get_logger
 from stonks.production.order_drafts import withdraw_for_conversation
+from stonks.quotas.service import quotas_for
 
 _log = get_logger("stonks.app.assistant_chat")
 
 HEARTBEAT_SECONDS = 15.0
+#: Why queued messages were dropped when the account was disabled or the
+#: session revoked (CHAT-SAFE-24).
+QUEUE_DROP_REVOKED = "session_revoked"
 #: How long a queued row open for editing holds its chat's queue (CHAT-QUEUE-2).
 QUEUE_EDIT_HOLD_SECONDS = 300
 #: CHAT-MEM-1: the chat needs at least this much context.
@@ -149,17 +157,20 @@ def catalog_version() -> str:
         return "unknown"
 
 
+#: The daily allowance (``[accounts.quotas]``) everything a person asks the
+#: assistant counts against.
+MESSAGE_QUOTA = "assistant_messages_per_day"
+#: Follow-ups that ask for a new answer count like a message. An answered card
+#: and a turn that goes on after an update belong to a message counted before.
+COUNTED_KINDS = frozenset({"regenerate", "retry", "refresh", "continue", "keep_going"})
 #: Longest wait for a side answer (/btw), the model slot included.
 BTW_SECONDS = 60.0
 #: The newest sent prompts the history endpoint pages through.
 PROMPT_HISTORY_CAP = 1000
 #: The plain starters when the person's state cannot be read (CHAT-CONV-9):
-#: reads only, nothing about approvals, none proposes a trade.
-STARTERS: tuple[tuple[str, str, str], ...] = (
-    ("portfolio", "How is my portfolio doing this month?", "portfolio"),
-    ("halts", "Is trading stopped anywhere right now?", "portfolio"),
-    ("coverage", "Which tickers in my watchlists have stale prices?", "data"),
-)
+#: reads that need no account data (CHAT-STATE-2), nothing about approvals,
+#: none proposes a trade.
+STARTERS: tuple[tuple[str, str, str], ...] = GENERIC[:MAX_STARTERS]
 
 
 def _capable(setting: Any, name: str, reported: frozenset[str]) -> bool:
@@ -233,7 +244,12 @@ def _now_ms() -> int:
 
 
 class AssistantChatService(
-    ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatUpdateMixin, ChatJournalMixin
+    ChatExtrasMixin,
+    MentionsMixin,
+    ChatAdminMixin,
+    ChatUpdateMixin,
+    ChatJournalMixin,
+    ChatShareMixin,
 ):
     def __init__(self, context: AppContext, legacy: Any = None) -> None:
         self._ctx = context
@@ -255,6 +271,9 @@ class AssistantChatService(
         )
         self.runtime.gate = self._model_gate
         self.runtime.priority_for = self._turn_priority
+        self.runtime.session_alive = lambda plan: self._may_run(
+            plan.owner_id, plan.extra.get("principal")
+        )
         #: Set by ``Services.create``: the ASGI app the tools call in process.
         self.app_getter: Callable[[], Any] = lambda: None
         #: Set by ``Services.create``: a draft's pre-trade risk result for its
@@ -273,7 +292,7 @@ class AssistantChatService(
         self._info_cache: tuple[ModelInfo, float, str] | None = None
         #: Per running turn: the context window, the answer reserve and the
         #: instructions version it started with (answer meta, summary check).
-        self._turn_context: dict[str, tuple[int, int]] = {}
+        self._turn_context: dict[str, tuple[int, int, int | None]] = {}
         #: Chats with a summary job running, so a long chat starts one at a time.
         self._summarizing: set[str] = set()
         #: One probe of the model server at a time per question
@@ -311,8 +330,8 @@ class AssistantChatService(
     @asynccontextmanager
     async def serve(self) -> AsyncIterator[AssistantChatService]:
         """Run the turn runtime for the app's lifetime (the API lifespan),
-        and check the model server's version beside it (CHAT-PERF-7): the
-        check never holds the start."""
+        and check the model server's version (CHAT-PERF-7) and loaded
+        context (CHAT-MEM-1) beside it: the checks never hold the start."""
         async with self.runtime.serve(), self.accept_continues(), anyio.create_task_group() as tg:
             tg.start_soon(self.check_server_version)
             if self.config.enabled:
@@ -435,6 +454,18 @@ class AssistantChatService(
         ):
             return None
         return slot
+
+    def _load_estimate(self, cfg: AssistantConfig) -> float | None:
+        """The usual load time of the chat's model from the slot's recent
+        loads, or None while too few are known (CHAT-STREAM-6)."""
+        slot = getattr(self._legacy, "slot", None)
+        if slot is None or not cfg.enabled:
+            return None
+        try:
+            return slot.estimate(cfg.model_name)
+        except Exception as exc:  # the status never fails over an estimate
+            _log.warning("assistant.load_estimate_failed", error=type(exc).__name__)
+            return None
 
     def _placement(self, cfg: AssistantConfig) -> str | None:
         """Where the chat's model runs now (``gpu``, ``partial``, ``cpu``),
@@ -565,7 +596,7 @@ class AssistantChatService(
         with self._ctx.state() as state:
             gate = guard.gate_for(state, principal.user_id, cfg.envelope)
             try:
-                halts = chat_halts(state, principal.user_id, datetime.now(UTC).date())
+                halts = chat_halts(state, principal.user_id, today(SYSTEM_CLOCK))
             except Exception as exc:  # the status still answers; the gate already fails closed
                 _log.warning("assistant_chat.halts_failed", error=type(exc).__name__)
                 halts = []
@@ -677,6 +708,7 @@ class AssistantChatService(
             loaded=loaded,
             loading=since is not None,
             loading_since=datetime.fromtimestamp(since, UTC) if since is not None else None,
+            load_estimate_seconds=self._load_estimate(cfg),
             gpu_share=gpu_share,
             context_floor_ok=context_ok,
             ollama_version=info.version if info else None,
@@ -1361,6 +1393,7 @@ class AssistantChatService(
         self._running_runtime()
         if self.store.running_turn(principal.user_id) is not None:
             return BtwView(waiting=True)
+        self._charge_message(principal.user_id)
         from stonks.assistant.chat_loop import btw_messages
         from stonks.assistant.model import ModelTurn
 
@@ -1453,6 +1486,19 @@ class AssistantChatService(
 
     # ---- sending ----------------------------------------------------------------------
 
+    def _charge_message(self, owner_id: str) -> None:
+        """Count one message against the person's daily allowance, or raise
+        the 429 ``quota_exceeded``. Called once a request is known to be good,
+        so a refused one costs nothing."""
+        quotas_for(self._ctx).charge(owner_id, MESSAGE_QUOTA)
+
+    def _refund_messages(self, items: Sequence[QueueRow]) -> None:
+        """A queued message taken back before it started was never answered."""
+        quotas = quotas_for(self._ctx)
+        for item in items:
+            day = datetime.fromisoformat(item.created_at).astimezone(UTC).date()
+            quotas.refund(item.owner_id, MESSAGE_QUOTA, day.isoformat())
+
     def send(self, principal: Principal, conversation_id: str, body: MessageSend) -> SendResult:
         conv = self._owned(principal, conversation_id)
         self._configured()
@@ -1511,6 +1557,7 @@ class AssistantChatService(
                     code="queue_full",
                     status=409,
                 )
+            self._charge_message(owner)
             item = self.store.enqueue(
                 conv.id,
                 owner,
@@ -1524,6 +1571,7 @@ class AssistantChatService(
             self.runtime.emit_queue(conv.id)
             return SendResult(message=None, queue_item=self._queue_item(conv.id, item.id))
         kind = "edit" if body.edit_of is not None else "message"
+        self._charge_message(owner)
         message, turn_id = self._start_user_turn(
             principal,
             conv,
@@ -1558,6 +1606,7 @@ class AssistantChatService(
                 code="queue_full",
                 status=409,
             )
+        self._charge_message(owner)
         item = self.store.enqueue(
             conv.id, owner, body.client_message_id, body.text, body.attachment_ids, refs, None
         )
@@ -1692,9 +1741,13 @@ class AssistantChatService(
         **extra: Any,
     ) -> TurnAccepted:
         """Start a follow-up run (retry, continue, resume, ...). ``model`` in
-        ``extra`` runs this one turn on another model (CHAT-MSG-9)."""
+        ``extra`` runs this one turn on another model (CHAT-MSG-9). A new
+        answer (:data:`COUNTED_KINDS`) counts as a message."""
         self._configured()
         self._running_runtime()
+        quotas = quotas_for(self._ctx)
+        if kind in COUNTED_KINDS:
+            quotas.check(principal.user_id, MESSAGE_QUOTA)
         try:
             turn_id = self.store.start_turn(
                 conv.id,
@@ -1714,6 +1767,8 @@ class AssistantChatService(
                 code="busy",
                 status=409,
             ) from None
+        if kind in COUNTED_KINDS:
+            quotas.record(principal.user_id, MESSAGE_QUOTA)
         if extra.get("model"):
             self._turn_models[conv.id] = (turn_id, extra["model"])
         else:
@@ -1769,7 +1824,9 @@ class AssistantChatService(
                 state,
                 principal.user_id,
                 cfg.envelope,
-                research_only=conv.research_only,
+                # a viewer gets no write tool at all, research writes included,
+                # whatever mode the chat was left in (CHAT-SAFE-25)
+                research_only=conv.research_only or principal.role.value == "viewer",
                 mode=conv.mode,
             )
         bridge = self._bridge(principal)
@@ -1828,6 +1885,7 @@ class AssistantChatService(
         if plan.user_message_id is not None:
             row = self.store.message(plan.user_message_id)
             user_text = row.content if row is not None else ""
+        write_intent = catalog.write_intent(user_text)
 
         pinned: str | None = None
         pin_note = ""
@@ -1843,15 +1901,18 @@ class AssistantChatService(
             principal.user_id,
             conv.skill_id,
             portfolio_id=pinned,
-            # a temporary chat reads no memory and saves none (CHAT-PRIV-9)
-            memory=not (conv.memory_off or conv.temporary),
+            memory=not (conv.memory_off or conv.temporary),  # CHAT-PRIV-9
         )
         system_tail += pin_note
         context_tokens = effective_context(
             cfg.num_ctx, info.loaded_context if info is not None else None
         )
         reserve = cfg.max_tokens + (cfg.reasoning_budget if thinking else 0)
-        self._turn_context[plan.turn_id] = (context_tokens, reserve)
+        self._turn_context[plan.turn_id] = (
+            context_tokens,
+            reserve,
+            self.instructions_version(principal.user_id),
+        )
         allowed = set(skill.allowed_tools) if skill is not None and skill.allowed_tools else None
         vision = info is not None and _capable(cfg.vision, "vision", info.capabilities)
         attachments = self.attachments
@@ -1947,7 +2008,7 @@ class AssistantChatService(
                 research_only=conv.research_only or conv.mode == "research",
                 allowed_tools=self.store.allowed_tools(conv.id),
                 portfolio_id=pinned,
-                write_intent=catalog.write_intent(user_text),
+                write_intent=write_intent,
                 skill_steps=skill.steps if skill is not None else (),
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
@@ -1965,8 +2026,8 @@ class AssistantChatService(
             session_check=session_check,
             offered=offered,
             system_extra=system_extra,
-            context_tokens=context_tokens,
             system_tail=system_tail,
+            context_tokens=context_tokens,
             vision=vision,
             images_for=images_for,
             suggest=suggest,
@@ -2004,8 +2065,8 @@ class AssistantChatService(
             del self._turn_models[plan.conversation_id]  # CHAT-MSG-9: that one turn only
         if ending == PAUSED_UPDATE:
             return  # the second half, after the update, writes them once
-        window, reserve = self._turn_context.pop(
-            plan.turn_id, (self.config.num_ctx, self.config.max_tokens)
+        window, reserve, instructions = self._turn_context.pop(
+            plan.turn_id, (self.config.num_ctx, self.config.max_tokens, None)
         )
         if ending == "answered" and summary_due(state.last_prompt_tokens, window, reserve):
             # CHAT-MEM-6: past 70% of the budget the older half is summarised
@@ -2047,7 +2108,9 @@ class AssistantChatService(
             meta["info"]["skill"] = x["skill_id"]
             if x.get("skill_version") is not None:
                 meta["info"]["skillVersion"] = x["skill_version"]
-        if x.get("prefs_version"):
+        if instructions is not None:
+            meta["info"]["instructionsVersion"] = instructions
+        elif x.get("prefs_version"):
             meta["info"]["instructionsVersion"] = x["prefs_version"]
         if state.last_prompt_tokens and window:
             pct = round(min(100.0, 100.0 * state.last_prompt_tokens / window), 1)
@@ -2055,6 +2118,12 @@ class AssistantChatService(
             self.store.update(plan.conversation_id, context_pct=pct)
         if state.context_truncated:
             meta["info"]["contextTruncated"] = True
+        # what shaped the answer, for its info popover (CHAT-SAFE-30): the
+        # skill's name replaces its id, the versions the turn ran with stay
+        for key, value in shaped_by(self, plan, state).items():
+            if key in ("skillVersion", "instructionsVersion") and key in meta["info"]:
+                continue
+            meta["info"][key] = value
         if state.changes or state.draft_ids:
             outcome = {
                 "runId": plan.turn_id,
@@ -2114,11 +2183,24 @@ class AssistantChatService(
         require(principal, Permission.READ)
         self.ready_notices.report(principal.user_id, body.client_id, visible=body.visible)
 
+    def _may_run(self, owner_id: str, principal: Principal | None) -> bool:
+        """The person's account is active and the session or token their
+        turn came in on is not revoked (CHAT-SAFE-24)."""
+        credential = principal.credential_id if principal is not None else None
+        return self.store.user_active(owner_id) and self.store.credential_active(credential)
+
     def _dispatch(self, owner_id: str) -> None:
         """The person's slot is free: go on with a turn an update paused,
         else start their oldest queued message. While the app prepares to
-        restart one of them is kept as paused, and the rest wait behind it."""
+        restart one of them is kept as paused, and the rest wait behind it.
+        A disabled account or a revoked session drops every queued message
+        with that reason instead, and ends the paused turn (CHAT-SAFE-24)."""
         if self.store.running_turn(owner_id) is not None:
+            return
+        if not self._may_run(owner_id, self._principals.get(owner_id)):
+            for cid in self.store.drop_queue_of(owner_id, QUEUE_DROP_REVOKED):
+                self.runtime.emit_queue(cid)
+            self.stop_paused(owner_id)
             return
         if self.store.paused_for_update(owner_id) and (
             self.runtime.draining or self.continue_paused(owner_id)
@@ -2410,6 +2492,8 @@ class AssistantChatService(
         turn = self._owned_turn(principal, turn_id)
         if turn.status == "running":
             raise ChatError("That answer is still running.", code="busy", status=409)
+        # Checked first: over the allowance, a paused turn stays paused.
+        quotas_for(self._ctx).check(principal.user_id, MESSAGE_QUOTA)
         # A person who asks again takes the paused turn's place.
         self.store.settle_paused(turn.id, status="paused", outcome="continued")
         conv = self._owned(principal, turn.conversation_id)
@@ -2629,9 +2713,10 @@ class AssistantChatService(
 
     def remove_queue_item(self, principal: Principal, conversation_id: str, item_id: str) -> None:
         conv = self._owned(principal, conversation_id)
-        self._owned_item(conv, item_id)
+        item = self._owned_item(conv, item_id)
         if not self.store.set_queue_state(item_id, "removed", only_from="queued"):
             raise ChatError("That message already started.", code="queue_item_started", status=409)
+        self._refund_messages([item])
         self._principals[principal.user_id] = principal
         self.runtime.emit_queue(conv.id)
         self._dispatch(principal.user_id)
@@ -2639,7 +2724,9 @@ class AssistantChatService(
     def return_queue(self, principal: Principal, conversation_id: str) -> list[QueueItemView]:
         conv = self._owned(principal, conversation_id)
         snapshot = self.runtime.queue_snapshot(conv.id)
-        taken = {i.id for i in self.store.take_queue(conv.id)}
+        rows = self.store.take_queue(conv.id)
+        taken = {i.id for i in rows}
+        self._refund_messages(rows)
         self.store.set_hold(conv.id, None)
         self.runtime.emit_queue(conv.id)
         return [

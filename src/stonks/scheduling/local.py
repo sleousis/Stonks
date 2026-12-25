@@ -17,8 +17,12 @@ The actions call the same services as the CLI:
 - ``report``: the static HTML report written to ``out``;
 - ``backup``: ``run_configured_backup`` (``[backup]`` target and retention);
 - ``offsite_backup``: the newest backup, encrypted, to ``[backup.offsite]``;
+- ``sample_check``: the monthly sampled check of stored history against a
+  second source, both match rates stored, an alert under the gates;
 - ``restore_drill``: the monthly restore drill from that bucket, else from
   the newest local backup.
+- ``speed_check``: the weekly read timings on the newest read-only lake
+  snapshot (REQ-OPS-PERF-13), skipped while there is none.
 - ``price_alerts``: every person's price alert rules checked against the
   latest closes (roadmap 20.2);
 - ``screen_alerts``: every due saved-screen alert run on the day's data,
@@ -53,7 +57,7 @@ universe trades on the fire's date (asset classes read from the lake).
 from __future__ import annotations
 
 import contextlib
-from datetime import timedelta
+from datetime import UTC, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -67,9 +71,13 @@ from stonks.scheduling.jobs import (
     borrow_markets,
     closed_day_outcome,
     ensure_window,
+    estimates_body,
     fund_lists_body,
+    fx_body,
+    ingest_universe,
     job_is_scoped,
     job_universe,
+    no_estimates,
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
@@ -138,7 +146,7 @@ def ingest_prices_action(ctx: RunContext) -> JobOutcome:
     from stonks.ingest.wiring import build_ingest_pipeline
     from stonks.store.lake import DuckDBLake
 
-    universe = job_universe(ctx, lake_members(ctx))
+    universe = ingest_universe(ctx, lake_members(ctx), watched=True)
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     lookback = int(ctx.params.get("lookback_days", 7))
@@ -166,13 +174,13 @@ def ingest_prices_action(ctx: RunContext) -> JobOutcome:
 
 @register_action("ingest_metadata")
 def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
-    """Metadata for the universe: splits and dividends among it, which the
-    tick applies to held positions (TO-05)."""
+    """Metadata for the universe and every held ticker: splits and dividends
+    among it, which the tick applies to held positions (TO-05)."""
     from stonks.ingest.sources.registry import DEFAULT_SOURCE_ID
     from stonks.ingest.wiring import build_ingest_pipeline
     from stonks.store.lake import DuckDBLake
 
-    universe = job_universe(ctx, lake_members(ctx))
+    universe = ingest_universe(ctx, lake_members(ctx))
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     source = build_source(str(ctx.params.get("source", DEFAULT_SOURCE_ID)), ctx.settings.sources)
@@ -189,6 +197,38 @@ def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
         "ingest_status": result.status,
         "tickers_ok": result.tickers_ok,
         "tickers_failed": result.tickers_failed,
+    }
+    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
+@register_action("estimates_refresh")
+def estimates_refresh_action(ctx: RunContext) -> JobOutcome:
+    """The analyst estimates of the index stocks due this week
+    (REQ-LEAD-HIST-6). Skipped while none is due."""
+    from stonks.core.clock import SYSTEM_CLOCK
+    from stonks.ingest.estimates_refresh import run_estimates_refresh
+    from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.store.lake import DuckDBLake
+
+    body = estimates_body(ctx)
+    if body is None:
+        return no_estimates()
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        source = build_source(body["source"], ctx.settings.sources)
+        result, plan = run_estimates_refresh(
+            build_ingest_pipeline(ctx.settings, source, lake),
+            source,
+            lake,
+            ctx.settings.ingest.estimates,
+            now=SYSTEM_CLOCK.now().replace(tzinfo=None),
+        )
+    detail = {
+        "ingest_run_id": result.run_id,
+        "ingest_status": result.status,
+        "tickers_ok": result.tickers_ok,
+        "tickers_failed": result.tickers_failed,
+        **({"plan": plan.to_dict()} if plan is not None else {}),
     }
     return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
 
@@ -216,6 +256,39 @@ def ingest_funds_action(ctx: RunContext) -> JobOutcome:
             return JobOutcome("skipped", {"reason": "no_held_funds"})
         source = build_source(body["source"], ctx.settings.sources)
         result = build_ingest_pipeline(ctx.settings, source, lake).run_fund_holdings(funds)
+    detail = {
+        "ingest_run_id": result.run_id,
+        "ingest_status": result.status,
+        "tickers_ok": result.tickers_ok,
+        "tickers_failed": result.tickers_failed,
+    }
+    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
+@register_action("ingest_fx")
+def ingest_fx_action(ctx: RunContext) -> JobOutcome:
+    """The exchange rates the portfolios need into ``fx_rates``
+    (REQ-BOOKS-FX-6). Skipped while every holding is in its portfolio's
+    base currency."""
+    from stonks.fx.needs import needed_conversions, pairs_to_load
+    from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
+
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        state = SqliteState(ctx.settings.state.path)
+        try:
+            needed = needed_conversions(state, lake, today=ctx.now.astimezone(UTC).date())
+        finally:
+            state.close()
+        starts = pairs_to_load(lake, needed)
+        if not starts:
+            return JobOutcome("skipped", {"reason": "no_pairs_needed"})
+        source = build_source(fx_body(ctx)["source"], ctx.settings.sources)
+        result = build_ingest_pipeline(ctx.settings, source, lake).run_fx_rates(
+            list(starts), starts=starts
+        )
     detail = {
         "ingest_run_id": result.run_id,
         "ingest_status": result.status,
@@ -385,6 +458,23 @@ def health_action(ctx: RunContext) -> JobOutcome:
     return health_outcome(ctx, report)
 
 
+def record_timestamps_outcome(settings: Any) -> JobOutcome:
+    """One pass of the outside timestamps on the state file of
+    ``settings``, shared by every backend. A failed stamp is shown on the
+    record and retried, so the job itself still succeeds."""
+    from stonks.records.timestamps import run_record_timestamps
+    from stonks.store.state import SqliteState
+
+    state = SqliteState(settings.state.path)
+    try:
+        out = run_record_timestamps(state, settings.records.timestamps)
+    finally:
+        state.close()
+    if out.get("skipped"):
+        return JobOutcome("skipped", {"reason": out["reason"]})
+    return JobOutcome("succeeded", out)
+
+
 def health_outcome(ctx: RunContext, report: Any) -> JobOutcome:
     """``succeeded`` or ``failed``. The health alert goes out only when the
     failing checks changed, once a day while they stay, and once more when
@@ -494,6 +584,41 @@ def restore_drill_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded" if result.ok else "failed", detail)
 
 
+def speed_check_outcome(ctx: RunContext, open_lake: Any = None) -> JobOutcome:
+    """The weekly speed check on a read-only snapshot of the lake
+    (REQ-OPS-PERF-13). ``open_lake`` is the app's own lake, which makes the
+    snapshot fresh; without it the check reads the lab worker's newest
+    snapshot and skips when there is none from the last week. It never
+    opens the live lake itself."""
+    from stonks.ops.speed_check import (
+        DEFAULT_MAX_AGE_MINUTES,
+        DEFAULT_TICKERS,
+        NoSnapshotError,
+        run_speed_check,
+    )
+
+    params = ctx.params
+    try:
+        result = run_speed_check(
+            ctx.settings,
+            open_lake=open_lake,
+            tickers=int(params.get("tickers", DEFAULT_TICKERS)),
+            max_age_minutes=float(params.get("snapshot_max_age_minutes", DEFAULT_MAX_AGE_MINUTES)),
+            now=ctx.now,
+        )
+    except NoSnapshotError:
+        return JobOutcome("skipped", {"reason": "no_snapshot"})
+    detail = result.as_dict()
+    detail.pop("sample")
+    return JobOutcome("succeeded", detail)
+
+
+@register_action("speed_check")
+def speed_check_action(ctx: RunContext) -> JobOutcome:
+    """Reads the newest lab snapshot only: no server here to make one."""
+    return speed_check_outcome(ctx)
+
+
 @register_action("price_alerts")
 def price_alerts_action(ctx: RunContext) -> JobOutcome:
     """Every person's price alert rules against the latest closes, sent
@@ -512,6 +637,13 @@ def price_alerts_action(ctx: RunContext) -> JobOutcome:
     finally:
         state.close()
     return JobOutcome("succeeded", out.as_dict())
+
+
+@register_action("record_timestamps")
+def record_timestamps_action(ctx: RunContext) -> JobOutcome:
+    """Outside timestamps of the newest sealed entry of each record whose
+    owner turned them on (REQ-LEAD-SEAL-4, state only)."""
+    return record_timestamps_outcome(ctx.settings)
 
 
 @register_action("account_cleanup")
@@ -614,6 +746,64 @@ def price_check_outcome(ctx: RunContext, view: dict[str, Any]) -> JobOutcome:
             level="error" if status == "systematic" else "warning",
             title=f"price check: {status}",
             message=f"{check.get('detail')}. Held: {', '.join(check.get('held', [])[:10])}",
+            fields=detail,
+        )
+    )
+    return JobOutcome("succeeded", detail, alerted=True)
+
+
+@register_action("sample_check")
+def sample_check_action(ctx: RunContext) -> JobOutcome:
+    """The monthly sampled check of stored history (REQ-LEAD-HIST-13).
+    Fires weekly, runs once the last run is ``every_days`` old, and skips
+    while ``[production.sample_check] enabled = false``."""
+    from stonks.app.sample_checks import run_configured_sample_check
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
+
+    if not ctx.settings.production.sample_check.enabled:
+        return JobOutcome("skipped", {"reason": "disabled"})
+    state = SqliteState(ctx.settings.state.path)
+    try:
+        with DuckDBLake(ctx.settings.lake.path, read_only=True) as lake:
+            view, reason = run_configured_sample_check(ctx.settings, state, lake, now=ctx.now)
+    finally:
+        state.close()
+    run = {"ran": view is not None, "reason": reason}
+    return sample_check_outcome(
+        ctx, {**run, "check": view.model_dump(mode="json") if view else None}
+    )
+
+
+def sample_check_outcome(ctx: RunContext, view: dict[str, Any]) -> JobOutcome:
+    """A ``SampleCheckRunView`` as JSON onto the run's outcome: skipped, or
+    succeeded with both match rates, the admins alerted when a half is
+    under its gate."""
+    from stonks.notify import Notification
+
+    if not view.get("ran"):
+        return JobOutcome("skipped", {"reason": view.get("reason")})
+    check = view.get("check") or {}
+    prices, statements = check.get("prices") or {}, check.get("statements") or {}
+    detail = {
+        "id": check.get("id"),
+        "source": check.get("source"),
+        "price_match_rate": prices.get("match_rate"),
+        "statement_match_rate": statements.get("match_rate"),
+    }
+    if not check.get("alert"):
+        return JobOutcome("succeeded", detail)
+    low = [
+        f"{half['kind']} {half['matched']} of {half['compared']} match"
+        f" (needs {half['min_match_rate']:.0%})"
+        for half in (prices, statements)
+        if half.get("alert")
+    ]
+    ctx.notifier.notify(
+        Notification(
+            level="warning",
+            title="history sample check: under the gate",
+            message=f"Stored history differs from a second source: {'; '.join(low)}.",
             fields=detail,
         )
     )
@@ -767,6 +957,24 @@ def controls_review_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", {"quarter": quarter_of(ctx.now.date()), "reminded": sent})
 
 
+@register_action("data_plan_reminders")
+def data_plan_reminders_action(ctx: RunContext) -> JobOutcome:
+    """Tell the admins 30, 7 and 1 days before a data plan's recorded end
+    date (REQ-DATA-LOSS-5), once per mark. Nothing is blocked."""
+    from stonks.ingest.data_plan import send_plan_reminders
+    from stonks.store.state import SqliteState
+
+    ends = ctx.settings.ensure.plan_ends
+    if not any(ends.values()):
+        return JobOutcome("skipped", {"reason": "no plan end date recorded"})
+    state = SqliteState(ctx.settings.state.path)
+    try:
+        sent = send_plan_reminders(state, ends, ctx.now.date())
+    finally:
+        state.close()
+    return JobOutcome("succeeded", {"reminded": sent})
+
+
 @register_action("lab_stalls")
 def lab_stalls_action(ctx: RunContext) -> JobOutcome:
     """Alert the owner and the admins of every lab job whose progress has
@@ -858,6 +1066,7 @@ def live_submit_action(ctx: RunContext) -> JobOutcome:
     """Send the approved order tickets due now (roadmap 19.8). It reads the
     real time, not the fire time, so a late run never sends late: tickets
     past their deadline expire instead. Skips while no ticket is open."""
+    from stonks.production.live.gap import lake_quote_reader
     from stonks.production.settings_builder import submit_broker_opener
     from stonks.production.submit import submit_tickets
     from stonks.production.tickets import open_ticket_count, tickets_recorded
@@ -872,6 +1081,8 @@ def live_submit_action(ctx: RunContext) -> JobOutcome:
             submit_broker_opener(ctx.settings, state),
             risk=ctx.settings.production.risk,
             live=ctx.settings.production.live,
+            # read only for a broker with no pre-open quotes (eToro, Alpaca)
+            lake_quotes=lake_quote_reader(lambda: _open_lake_for_reading(ctx)),
         )
     finally:
         state.close()
@@ -1318,6 +1529,8 @@ def live_gate_days_action(ctx: RunContext) -> JobOutcome:
             # a deposit in another currency is converted for the book return
             fx_loader=lake_fx_loader(lambda: DuckDBLake(ctx.settings.lake.path, read_only=True)),
         )
+        # REQ-LEAD-GAP-1: the three returns of each real-money portfolio
+        records = _record_real_money(ctx, state, run.day)
     finally:
         state.close()
     return JobOutcome(
@@ -1327,8 +1540,50 @@ def live_gate_days_action(ctx: RunContext) -> JobOutcome:
             "recorded": len(run.recorded),
             "clean": sum(1 for g in run.recorded if g.clean),
             "dirty_weeks": list(run.dirty_weeks),
+            "real_money_records": records,
         },
     )
+
+
+def _record_real_money(ctx: RunContext, state: Any, day: Any) -> int:
+    """Store the session of every real-money portfolio's record: its own,
+    its model book's and the replayed backtest's return (REQ-LEAD-GAP-1).
+    No lake is opened while no portfolio trades real money."""
+    from pathlib import Path
+
+    from stonks.core.clock import FixedClock
+    from stonks.production.live.record import (
+        BacktestReplay,
+        lake_backtest_runner,
+        real_money_portfolios,
+        record_days,
+    )
+    from stonks.production.universe import EmptyUniverseError, production_tickers
+    from stonks.registry.store import StrategyRegistry
+    from stonks.registry.versions import ModelVersionRegistry
+    from stonks.store.lake import DuckDBLake
+
+    if not real_money_portfolios(state):
+        return 0
+    registry = StrategyRegistry(
+        state=state, artifacts_dir=Path(ctx.settings.registry.artifacts_dir)
+    )
+
+    def load(s: Any) -> Any:
+        if s.version is not None:
+            return ModelVersionRegistry.on(registry).load(s.strategy_id, s.version)
+        return registry.load(s.strategy_id)
+
+    lake = DuckDBLake(ctx.settings.lake.path, read_only=True)
+    try:
+        try:
+            universe = production_tickers(lake, ctx.settings.production.universe, day)
+        except EmptyUniverseError:
+            universe = []
+        replay = BacktestReplay(load, lake_backtest_runner(lake, universe))
+        return len(record_days(state, day, replay=replay, clock=FixedClock(ctx.now)))
+    finally:
+        lake.close()
 
 
 @register_action("engine_start")

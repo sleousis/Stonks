@@ -280,6 +280,17 @@ enabled = true
 sessions = 10
 calendar = "XNYS"
 
+[production.data_age]
+# REQ-DATA-LOSS-7: when index membership, fundamentals or calendars have not
+# updated for this many days, a strategy that reads them opens nothing new
+# (its exits go on), and its page, the screens and universes that use them
+# show the date in warning colours. A kind with no recorded update is never
+# held. Off: dates are still shown.
+enabled = true
+index_membership_days = 45
+fundamentals_days = 120
+calendars_days = 14
+
 [production.intraday_pnl]
 # Live marks and intraday P&L of the engine's books (roadmap 21.3.3): one
 # intraday_snapshots row per portfolio and strategy sleeve every
@@ -300,9 +311,13 @@ submit_in_window = false
 # yearly borrow fee is at or above this fraction, waits for a person as a
 # ticket, even in auto (roadmap 19.16).
 hard_to_borrow_fee_rate = 0.03
+# The sources whose daily bars real money may open a position on. A fallback
+# source serves everything else (docs/vendor-loss.md).
+price_sources = ["eodhd"]
 
 [production.live.submit]
-calendar = "XNYS"
+calendar = "XNYS"                  # for a ticket whose exchange has no calendar of its own
+per_exchange = true                # each ticket leads up to its own exchange's open
 window_minutes = 20                # the live_submit job fires at open minus this
 deadline_minutes = 2               # unsent tickets expire at open minus this
 
@@ -320,6 +335,9 @@ max_reject_rate = 0.02             # a clean session rejects under 2%
 week_sessions = 5
 drill_max_age_days = 30            # gates 2 and 3: a passing kill switch drill this recent
 min_window_uptime = 0.95           # gates past the read-only stage: share of submit windows with the gateway up
+warn_yearly_cost_share = 0.01      # before live_small: warn when the amount's yearly costs pass 1%
+warn_zero_share_orders = 0.10      # ... or when 10% of broker-paper orders round to zero shares
+cost_schedule = "ibkr_tiered"      # the commission schedule of that estimate
 
 [production.live.tca_alert]
 # Tell the owner and the admins when live orders cost more than the cost
@@ -359,6 +377,12 @@ watch_band = 0.01                  # expiry-day alert for shorts in or near the 
 
 [production.health]
 # `stonks health` thresholds.
+# Daily prices are stale when more sessions of the ticker's own exchange than
+# this should be stored and are not. Holidays and weekends never count, and a
+# session counts 26 hours after its close, once an update had its turn.
+max_missed_sessions = 0
+# Late prices older than this many calendar days stop new buys for everyone.
+# It is also the limit for an exchange without a known calendar.
 max_bar_age_days = 4
 stuck_tick_minutes = 60
 stuck_ingest_minutes = 180
@@ -384,9 +408,21 @@ expect_power_backup = false
 stalled_backfill_minutes = 90
 # A warning when a scheduled data job last succeeded longer ago than this.
 max_data_job_age_days = 4
+# A warning while a portfolio trades real money and no deputy is named, or the
+# deputy has not signed in for this many days (REQ-OPS-ABS-1).
+deputy_sign_in_days = 90
 # A warning when nobody confirmed for this long where the keys are kept
 # (REQ-OPS-ABS-4).
 key_location_confirm_days = 365
+# REQ-OPS-DEP-22: the time server the clock check asks (NTP) at start and in
+# each health run, and the most the server clock may be off. Empty turns the
+# check off.
+clock_server = "pool.ntp.org"
+max_clock_skew_seconds = 2.0
+# A high alert to a person who has not signed in for this many days while
+# their own portfolio trades real money (REQ-OPS-ABS-5). Only that person
+# hears of it, and nobody's absence stops or limits trading.
+trader_away_days = 14
 
 [backtest.costs]
 # Transaction costs for lab runs, backtests and simulated tick fills
@@ -604,6 +640,23 @@ deployer_stale_minutes = 3         # Deploys view: the deployer looks down
 health_deployer_minutes = 15       # health warns: the deployer is silent
 health_waiting_hours = 24          # health warns: deferred or skipped this long
 
+[records.timestamps]
+# Outside timestamps of sealed records (REQ-LEAD-SEAL-4). Off for every
+# record until its owner runs `stonks record timestamps RECORD --on`. Then
+# the hourly record_timestamps job sends only the SHA-256 hash of the
+# newest public entry to the calendars below, never the trading run. A
+# failed try waits retry_minutes, and the newest entry is overdue when it
+# has no stamp after due_hours.
+service = "opentimestamps"
+calendars = [
+    "https://a.pool.opentimestamps.org",
+    "https://b.pool.opentimestamps.org",
+    "https://a.pool.eternitywall.com",
+]
+timeout_seconds = 10.0
+retry_minutes = 60
+due_hours = 24
+
 [screener]
 # Screens at scale (roadmap 20.11, docs/universes.md#screener). A screen whose
 # rule keeps more than max_candidates fails with a message on how to narrow it.
@@ -737,6 +790,11 @@ reserve_fraction = 0.1             # part of the daily limit kept back
 # All-in-one set "all_in_one" in your own config or STONKS_EODHD_PLAN.
 eodhd = "free"
 
+# [ensure.plan_ends]
+# The day each paid plan ends (YYYY-MM-DD). Admins get a reminder 30, 7 and
+# 1 days before (the data_plan_reminders job). Usually set in Settings.
+# eodhd = 2027-03-31
+
 [ensure.history_days.eodhd]
 # Days of daily history each EODHD plan serves (0: no limit).
 free = 365
@@ -763,6 +821,15 @@ deliver_in_serve = "auto"
 [notify.webhook]
 # Set the URL via STONKS_NOTIFY_WEBHOOK_URL in .env; it usually embeds a token.
 timeout_seconds = 5.0
+
+[notify.ops_limit]
+# REQ-OPS-HLT-15: on the webhook and the admins' outbox, the same ops problem
+# goes out at most once per repeat_minutes, and more than burst_count alerts
+# in burst_minutes are folded into one summary. The alerts feed keeps all.
+enabled = true
+repeat_minutes = 60
+burst_count = 10
+burst_minutes = 10
 
 [wake]
 # While stonks serve runs the scheduler, it keeps the machine awake from an
@@ -793,8 +860,15 @@ link_code_minutes = 10.0
 kill_confirm_minutes = 2.0
 # bot_username = "my_stonks_bot"   # shown next to a link code
 
+# licence says what a source's terms allow: "personal" serves only the people
+# of this install, "commercial" also others. It is a record for the admins, who
+# see it under System settings. It blocks nothing, and Settings warns an admin
+# who keeps sign-up open to the internet while a source with a data plan is
+# personal (REQ-DATA-GOV-4). Check the vendor's terms before you change one.
+# EODHD's can also be set in Settings, under Data plan.
 [sources.eodhd]
 base_url = "https://eodhd.com/api"
+licence = "personal"
 timeout_seconds = 30
 max_retries = 3
 retry_backoff_seconds = 1.0
@@ -814,6 +888,7 @@ bulk_day = 100     # one exchange's bars for one day
 user = 0           # the account's own usage
 
 [sources.yahoo]
+licence = "personal"
 timeout_seconds = 30
 max_retries = 3
 retry_backoff_seconds = 2.0
@@ -822,6 +897,7 @@ min_request_interval_seconds = 0.5
 
 [sources.defillama]
 # Free public API (no key); DeFi TVL per chain for `stonks ingest tvl`.
+licence = "personal"
 base_url = "https://api.llama.fi"
 timeout_seconds = 30
 max_retries = 3
@@ -831,6 +907,7 @@ min_request_interval_seconds = 0.5   # at most two requests a second
 [sources.ibkr_borrow]
 # IBKR's public short stock files for `stonks ingest borrow` (roadmap 19.3).
 # The login is IBKR's shared public one, not your account.
+licence = "personal"
 host = "ftp2.interactivebrokers.com"
 user = "shortstock"
 timeout_seconds = 30
@@ -841,6 +918,7 @@ markets = ["usa"]
 # insider trades, 8-K items and 13F holdings, free and keyless. The SEC
 # asks every client to name itself with a contact address. Set it here or
 # in STONKS_EDGAR_USER_AGENT, e.g. "Jane Trader jane@example.com".
+licence = "commercial"                 # public records
 user_agent = ""
 min_request_interval_seconds = 0.125   # the SEC allows 10 requests a second
 forms = ["8-K", "8-K/A", "10-Q", "10-K", "10-K/A"]
@@ -993,6 +1071,7 @@ alert_per_day = 50                 # past this many sign-ups in 24 h, admins get
 verify_link_hours = 24.0
 resend_per_hour = 5                # new confirm links one account may ask for an hour
 reset_link_minutes = 30.0
+invite_link_hours = 72.0           # link that invites a person an admin added
 recovery_link_hours = 24.0         # link that confirms a lost second factor reset
 recovery_wait_hours = 72.0         # the reset waits this long, cancellable when signed in
 unverified_days = 7                # unconfirmed accounts are deleted after this
@@ -1001,7 +1080,7 @@ captcha_site_key = ""
 notify_admins = "approval_only"    # approval_only | every_account
 terms_version = 1                  # raise a version to make everyone accept again
 privacy_version = 1
-risk_version = 1
+risk_version = 2
 # contact_email is shown on the public contact page. Set it in System settings,
 # never in this file: the repository is public (owner decision QUAL9).
 password_screen_online = false     # also ask Have I Been Pwned (network)
@@ -1245,6 +1324,9 @@ first_run_seconds = 20            # what the card says a first run takes before 
 # Cyprus Special Defence Contribution on dividends of a Cyprus-domiciled
 # person, by the year each rate starts (none for a non-domiciled person).
 sdc_rates = { "2014" = 0.17, "2026" = 0.05 }
+# Cyprus tax on crypto gains, by the year each rate starts. Crypto sold in
+# earlier years is not taxed apart.
+crypto_rates = { "2026" = 0.08 }
 
 [tax.rates.us]
 short_term = 0.32
@@ -1380,7 +1462,8 @@ dormant_grace_days = 30
 [sandbox]
 # Code strategies ([api] allow_code_strategies) run in a locked-down worker
 # process: no secrets, no network, no other processes, no reads of the data
-# directory, writes only in its own temp directory (docs/security.md).
+# directory, writes only in its own temp directory (docs/security.md). They can
+# be turned on only when Stonks runs on Linux, as in its Docker image.
 kind = "subprocess"
 memory_mb = 2048              # memory the worker may commit
 cpu_seconds = 3600            # CPU time over the worker's life

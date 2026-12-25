@@ -11,6 +11,7 @@ import { book } from '../../../testing/portfolio-fixtures';
 import { RiskLimitsPanel } from '../../shared/ui/risk-limits-panel';
 import { GoingLivePage } from './going-live.page';
 import { LivePathCard } from './live-path-card';
+import { LiveRecordCard } from './live-record-card';
 import { LiveSettings, type SettingsChange } from './live-settings';
 import { rememberPreview } from './preview-memory';
 
@@ -24,6 +25,12 @@ class StubSettings {
 /** Every gate to real money, stubbed: the live-path-card spec covers it. */
 @Component({ selector: 'app-live-path-card', template: 'gates of {{ portfolioId() }}' })
 class StubPath {
+  readonly portfolioId = input.required<string>();
+}
+
+/** The real-money record, stubbed: the live-record-card spec covers it. */
+@Component({ selector: 'app-live-record-card', template: 'record of {{ portfolioId() }}' })
+class StubRecord {
   readonly portfolioId = input.required<string>();
 }
 
@@ -49,8 +56,8 @@ describe('GoingLivePage', () => {
       providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
     });
     TestBed.overrideComponent(GoingLivePage, {
-      remove: { imports: [LiveSettings, RiskLimitsPanel, LivePathCard] },
-      add: { imports: [StubSettings, StubLimits, StubPath] },
+      remove: { imports: [LiveSettings, RiskLimitsPanel, LivePathCard, LiveRecordCard] },
+      add: { imports: [StubSettings, StubLimits, StubPath, StubRecord] },
     });
     http = TestBed.inject(HttpTestingController);
     const session = TestBed.inject(SessionService);

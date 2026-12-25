@@ -231,7 +231,7 @@ export function evalWords(s: AssistantStatusView): string {
         <div class="section-head">
           <h2 id="people-title">{{ 'Use by person' | t }}</h2>
         </div>
-        <p class="muted lead">
+        <p class="lead">
           {{
             'Counts from the last 30 days. Chat text is never shown here. An answer reaches you only when its owner shares it for review.'
               | t

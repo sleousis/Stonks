@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import secrets
 import sqlite3
+import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from typing import Any
 
 from stonks.accounts.audit import AuditLog
 from stonks.accounts.credential import Credential
+from stonks.accounts.models import role_of_row
 from stonks.assistant.model import ChatMessage, ToolCall
 from stonks.store.state import SqliteState
 
@@ -45,6 +47,16 @@ def epoch_ms(iso: str | None) -> int | None:
     if not iso:
         return None
     return int(datetime.fromisoformat(iso).timestamp() * 1000)
+
+
+#: The conversation list's order: pinned first, then most recent. ``id`` follows it.
+_LIST_ORDER = "pinned_at IS NULL, pinned_at DESC, updated_at DESC"
+
+
+def fold_title(text: str) -> str:
+    """``text`` without case and accents, so "πτωση" finds "Πτώση"."""
+    plain = unicodedata.normalize("NFD", text)
+    return "".join(c for c in plain if not unicodedata.combining(c)).casefold()
 
 
 def _j(value: Any) -> str:
@@ -476,10 +488,18 @@ class ChatStore:
         where.append("deleted_at IS NOT NULL" if deleted else "deleted_at IS NULL")
         if not deleted:
             where.append("archived_at IS NOT NULL" if archived else "archived_at IS NULL")
-        if q:
-            where.append("title LIKE ? ESCAPE '\\'")
-            args.append("%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
         clause = " AND ".join(where)
+        if needle := fold_title(q or "").strip():
+            # SQLite's LIKE folds the case of ASCII alone, so a Greek title
+            # is matched here, as the console's own filter does.
+            with self._open() as state:
+                rows = state.sql(
+                    f"SELECT * FROM assistant_conversations WHERE {clause}"
+                    f" ORDER BY {_LIST_ORDER}, id DESC",
+                    args,
+                )
+            found = [r for r in rows if needle in fold_title(r["title"])]
+            return [_conv(r) for r in found[offset : offset + limit]], len(found)
         with self._open() as state:
             total = int(
                 state.sql(f"SELECT COUNT(*) FROM assistant_conversations WHERE {clause}", args)[0][
@@ -488,8 +508,7 @@ class ChatStore:
             )
             rows = state.sql(
                 f"SELECT * FROM assistant_conversations WHERE {clause}"
-                " ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, id DESC"
-                " LIMIT ? OFFSET ?",
+                f" ORDER BY {_LIST_ORDER}, id DESC LIMIT ? OFFSET ?",
                 [*args, limit, offset],
             )
         return [_conv(r) for r in rows], total
@@ -1372,11 +1391,32 @@ class ChatStore:
             rows = state.sql("SELECT status FROM users WHERE id = ?", [user_id])
         return bool(rows) and rows[0]["status"] == "active"
 
+    def credential_active(self, credential_id: str | None) -> bool:
+        """Whether the session or API token a turn came in on is still valid
+        (CHAT-SAFE-24). Only a stored revocation counts: a principal with no
+        credential (the shell, a test) or one not stored here stays valid."""
+        if not credential_id:
+            return True
+        with self._open() as state:
+            for table, key in (("sessions", "id_hash"), ("api_tokens", "id")):
+                exists = state.sql(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]
+                )
+                if not exists:
+                    continue
+                rows = state.sql(
+                    f"SELECT revoked_at FROM {table} WHERE {key} = ?",
+                    [credential_id],
+                )
+                if rows and rows[0]["revoked_at"] is not None:
+                    return False
+        return True
+
     def user_role(self, user_id: str) -> str | None:
         """The person's role as stored now (None: no such user)."""
         with self._open() as state:
-            rows = state.sql("SELECT role FROM users WHERE id = ?", [user_id])
-        return str(rows[0]["role"]) if rows else None
+            rows = state.sql("SELECT role, is_deputy FROM users WHERE id = ?", [user_id])
+        return role_of_row(rows[0]).value if rows else None
 
     # ---- summaries -----------------------------------------------------------------------
 

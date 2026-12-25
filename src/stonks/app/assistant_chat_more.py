@@ -5,7 +5,7 @@ kept apart so each file reads in one sitting."""
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -527,25 +527,29 @@ class ChatExtrasMixin:
         portfolio_id: str | None = None,
         memory: bool = True,
     ) -> tuple[str, str, Skill | None]:
-        """The system prompt's per-chat and per-turn parts. The first holds
-        the data plan and the person's portfolios (CHAT-MEM-13, CHAT-MEM-14),
-        then their instructions and the chat's skill, each marked as the
-        person's words (CHAT-MEM-11). The second goes after everything
-        stable, so two turns share the prompt prefix (CHAT-PERF-13): date,
-        zone and market state (CHAT-MEM-9, CHAT-MKT-8), the pinned portfolio
-        (CHAT-MEM-10) and saved memories as untrusted data (CHAT-MEM-12)."""
+        """The system prompt's per-chat and per-turn parts. The per-chat
+        part: the data plan and the person's portfolios (CHAT-MEM-13,
+        CHAT-MEM-14), the pinned portfolio (CHAT-MEM-10), saved memories as
+        untrusted data (CHAT-MEM-12), then the person's instructions and the
+        chat's skill, each marked as the person's words (CHAT-MEM-11). The
+        per-turn part, apart: date, zone and market sessions (CHAT-MEM-9).
+        It goes after everything stable, so two turns share the prompt
+        prefix (CHAT-PERF-13)."""
         prefs = self._prefs_view(owner_id)
+        cfg = self._ctx.settings.assistant
+        zone = prefs.time_zone
         portfolio = self._pinned_portfolio(owner_id, portfolio_id) if portfolio_id else None
         memories = [m.text for m in self.store.memories(owner_id)] if memory else []
         now = datetime.now(UTC)
-        tail = turn_context_mod.build(
-            now=now,
-            time_zone=prefs.time_zone,
-            markets=self.market_lines(owner_id, now, prefs.time_zone),
-            portfolio=portfolio,
-            memories=memories,
+        tail_lines = [turn_context_mod.build(now=now, time_zone=zone, exchanges=())]
+        tail_lines.extend(self.market_lines(owner_id, now, zone, cfg.context_exchanges))
+        stable = turn_context_mod.build(
+            now=now, time_zone=zone, exchanges=(), portfolio=portfolio, memories=memories
         )
+        _, _, rest = stable.partition("\n")
         lines = [block for block in self._turn_facts(owner_id) if block]
+        if rest:
+            lines.append(rest)
         if prefs.instructions.strip():
             body = prefs.instructions.replace("</instructions", "&lt;/instructions")
             lines.append(f'<instructions trust="user">\n{body}\n</instructions>')
@@ -558,17 +562,19 @@ class ChatExtrasMixin:
             lines.append(index)
         if skill is not None:
             lines.append(skills_mod.prompt_block(skill))
-        return "\n".join(lines), tail, skill
+        return "\n".join(lines), "\n".join(tail_lines), skill
 
     #: At most this many markets in the turn context.
-    MAX_MARKETS = 4
+    MAX_MARKETS = 5
 
-    def market_lines(self, owner_id: str, now: datetime, zone: str) -> list[str]:
+    def market_lines(
+        self, owner_id: str, now: datetime, zone: str, exchanges: Sequence[str] = ()
+    ) -> list[str]:
         """The market's state today by its calendar, one line per market
         (CHAT-MEM-9, CHAT-MKT-6, CHAT-MKT-8): the live books' submit
         calendar, the markets of the person's open suggestions, then the
-        ``[assistant] context_exchanges``. A calendar that fails is left
-        out, never the turn."""
+        exchanges named in ``[assistant] context_exchanges``. A calendar that
+        fails is left out, never the turn."""
         from stonks.production import trading_moments as moments
         from stonks.scheduling.calendar import (
             UnknownCalendarError,
@@ -592,7 +598,7 @@ class ChatExtrasMixin:
             cal = moments.ticker_calendar(str(r["ticker"]))
             if cal is not None:
                 calendars.setdefault(cal.name, cal)
-        for code in self._ctx.settings.assistant.context_exchanges:
+        for code in exchanges:
             try:
                 cal = calendar_for_exchange(code)
             except UnknownCalendarError:
@@ -610,6 +616,11 @@ class ChatExtrasMixin:
                 " never from the weekday alone."
             )
         return lines
+
+    def instructions_version(self, owner_id: str) -> int | None:
+        """The version of the instructions a turn runs with; None when empty."""
+        prefs = self._prefs_view(owner_id)
+        return prefs.instructions_version if prefs.instructions.strip() else None
 
     def _pinned_portfolio(
         self, owner_id: str, portfolio_id: str
@@ -640,20 +651,20 @@ class ChatExtrasMixin:
 
     def save_memory(self, principal: Principal, body: MemoryCreate) -> MemoryView:
         """Keep a note only because the person asked: the /remember command
-        or the settings sheet. The model has no tool that writes here, and a
-        temporary chat saves nothing (CHAT-PRIV-9)."""
+        or the settings sheet. The model has no tool that writes here."""
         require(principal, Permission.READ)
-        cid = body.conversation_id
-        if cid is not None and self._owned(principal, cid).temporary:
-            raise ChatError(
-                "A temporary chat saves nothing to memory. Add the note in Assistant settings.",
-                code="temporary",
-                status=409,
-            )
         if len(self.store.memories(principal.user_id)) >= MAX_MEMORIES:
             raise ChatError(
                 f"You can keep up to {MAX_MEMORIES} memories. Delete one first.",
                 code="quota",
+                status=409,
+            )
+        cid = body.conversation_id
+        if cid is not None and self._owned(principal, cid).temporary:
+            # a temporary chat is never used for memory (CHAT-PRIV-9)
+            raise ChatError(
+                "A temporary chat is not kept, so nothing from it is saved to memory.",
+                code="temporary",
                 status=409,
             )
         row = self.store.add_memory(principal.user_id, body.text, conversation_id=cid)
@@ -674,6 +685,19 @@ class ChatExtrasMixin:
         require(principal, Permission.READ)
         if not self.store.delete_memory(principal.user_id, memory_id):
             raise ChatError("No such memory.", code="not_found", status=404)
+
+    def skill_loader(self, owner_id: str) -> Callable[[str], str | None]:
+        """``load_skill`` for one person's turn: a body by name, built-in or
+        their own, as their words (CHAT-SKILL-6, CHAT-SKILL-7)."""
+        store = self.skill_store
+
+        def load(name: str) -> str | None:
+            for found in store.list(owner_id):
+                if found.name == name:
+                    return skills_mod.prompt_block(found)
+            return None
+
+        return load
 
     def _turn_facts(self, owner_id: str) -> list[str]:
         """The data plan limits (CHAT-MEM-14) and the person's portfolios
@@ -727,19 +751,6 @@ class ChatExtrasMixin:
                 )
                 for r in rows
             ]
-
-    def skill_loader(self, owner_id: str) -> Callable[[str], str | None]:
-        """``load_skill`` for one person's turn: a body by name, built-in or
-        their own, as their words (CHAT-SKILL-6, CHAT-SKILL-7)."""
-        store = self.skill_store
-
-        def load(name: str) -> str | None:
-            for found in store.list(owner_id):
-                if found.name == name:
-                    return skills_mod.prompt_block(found)
-            return None
-
-        return load
 
     # ---- titles ------------------------------------------------------------------------------
 

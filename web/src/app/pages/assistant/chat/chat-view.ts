@@ -344,10 +344,10 @@ export class ChatView {
   readonly conversationId = input<string | null>(null);
   readonly draftKey = input<string>('new');
   readonly focusMessageId = input<number | null>(null);
-  /** The next new chat is temporary (CHAT-PRIV-9). */
-  readonly temporary = input(false);
   /** The search words that opened this chat at a message: the match is marked (CHAT-LIST-6). */
   readonly focusQuery = input<string | null>(null);
+  /** The next new chat is temporary (CHAT-PRIV-9). */
+  readonly temporary = input(false);
   readonly conversationCreated = output<string>();
   readonly titleChanged = output<string>();
   /** Chat settings the server confirmed (Thinking), for the header chip and the Tools sheet (CHAT-CONV-10). */

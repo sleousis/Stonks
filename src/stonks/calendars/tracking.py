@@ -15,10 +15,10 @@ def _unique(tickers: Sequence[str]) -> list[str]:
     return list(dict.fromkeys(t for t in tickers if t))
 
 
-def held_tickers(state: SqliteState, portfolio_ids: Sequence[str]) -> list[str]:
-    """Tickers with a non-zero position in the latest snapshot of each
-    portfolio, in order of first appearance."""
-    out: list[str] = []
+def held_by_portfolio(state: SqliteState, portfolio_ids: Sequence[str]) -> dict[str, list[str]]:
+    """Per portfolio, the tickers with a non-zero position in its latest
+    snapshot, sorted. A portfolio without a snapshot is left out."""
+    out: dict[str, list[str]] = {}
     for pid in portfolio_ids:
         where, params = ledger_filter(state, "portfolio_snapshots", pid)
         rows = state.sql(
@@ -28,8 +28,15 @@ def held_tickers(state: SqliteState, portfolio_ids: Sequence[str]) -> list[str]:
         if not rows:
             continue
         positions = json.loads(rows[0]["positions_json"] or "{}")
-        out += [t for t, qty in sorted(positions.items()) if float(qty or 0) != 0]
-    return _unique(out)
+        out[pid] = [t for t, qty in sorted(positions.items()) if t and float(qty or 0) != 0]
+    return out
+
+
+def held_tickers(state: SqliteState, portfolio_ids: Sequence[str]) -> list[str]:
+    """Tickers with a non-zero position in the latest snapshot of each
+    portfolio, in order of first appearance."""
+    held = held_by_portfolio(state, portfolio_ids)
+    return _unique([t for pid in portfolio_ids for t in held.get(pid, [])])
 
 
 def owned_portfolio_ids(state: SqliteState, user_id: str) -> list[str]:

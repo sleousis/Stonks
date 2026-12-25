@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from stonks.cli_common import NO_REASON, shell_reason, split_csv
+from stonks.cli_common import NO_REASON, print_json, shell_reason, split_csv
 from stonks.cli_forward import RunningApp
 from stonks.core.progress import counted
 
@@ -122,7 +122,7 @@ def ingest_tvl(app: RunningApp, *, chains: str, since: str | None, source_id: st
     _ingest(app, body, what="TVL ingest")
 
 
-def ingest_fx(app: RunningApp, *, pairs: str, since: str | None, source_id: str) -> None:
+def ingest_fx(app: RunningApp, *, pairs: str | None, since: str | None, source_id: str) -> None:
     body = _given(kind="fx", source=source_id, pairs=split_csv(pairs), since=since)
     _ingest(app, body, what="FX ingest")
 
@@ -225,8 +225,16 @@ def backfill_run(
 ) -> None:
     if max_calls is not None:
         app.refuse("its backfill has no --max-calls: use --budget, or stop the app first")
+    if until_budget:
+        app.refuse(
+            "its backfill waits for the daily reset by itself: leave --until-budget out, or stop"
+            " the app first"
+        )
     body = _given(
-        phases=split_csv(phases) or None, exchanges=split_csv(exchanges) or None, budget=budget
+        phases=split_csv(phases) or None,
+        exchanges=split_csv(exchanges) or None,
+        budget=budget,
+        reason=shell_reason(),
     )
     view = app.post("/api/ingest/backfill/start", body, what="backfill")
     app.done(f"backfill {view.get('state')} (stonks ingest backfill status shows it)")
@@ -350,6 +358,19 @@ def screener_save(app: RunningApp, *, name: str, spec: str) -> None:
 
     saved = app.post("/api/screener/screens", {"name": name, "spec": _spec(spec)}, what="screen")
     app.done(f"saved {saved['id']} ({saved['name']})")
+
+
+def ranking_save(app: RunningApp, *, name: str, spec: str | None, file: Path | None) -> None:
+    from stonks.cli_rankings import read_spec
+
+    body = {"name": name, "spec": read_spec(spec, file)}
+    saved = app.post("/api/factors/rankings", body, what="ranking system")
+    app.done(f"saved {saved['id']} ({saved['name']}, {saved['factor_count']} factors)")
+
+
+def ranking_delete(app: RunningApp, *, ranking_id: str) -> None:
+    app.delete(f"/api/factors/rankings/{_seg(ranking_id)}", what="ranking system delete")
+    app.done(f"deleted {ranking_id}")
 
 
 def screener_delete(app: RunningApp, *, screen_id: str) -> None:
@@ -556,7 +577,7 @@ def cash_flows_record(
 # ---- operations -----------------------------------------------------------------------
 
 
-def health(app: RunningApp, *, tickers: str | None, notify: bool) -> None:
+def health(app: RunningApp, *, tickers: str | None, notify: bool, as_json: bool) -> None:
     """The app's own health run. Exit code 1 when unhealthy, as here."""
     import typer
 
@@ -564,6 +585,11 @@ def health(app: RunningApp, *, tickers: str | None, notify: bool) -> None:
         app.refuse("it sends the health alerts after its own checks: leave --notify out")
     body = {"tickers": split_csv(tickers)} if tickers else {}
     report = app.post("/api/health/run", body, what="health check")
+    if as_json:
+        print_json(report)
+        if not report["healthy"]:
+            raise typer.Exit(code=1)
+        return
     for check in report["checks"]:
         app.say(f"{'ok' if check['ok'] else 'FAIL'} {check['name']}: {check['detail']}")
     if not report["healthy"]:

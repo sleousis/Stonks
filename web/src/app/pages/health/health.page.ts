@@ -1,8 +1,11 @@
+import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   inject,
+  linkedSignal,
   resource,
   signal,
   viewChild,
@@ -12,7 +15,7 @@ import { RouterLink } from '@angular/router';
 
 import { HealthService } from '../../api/health.service';
 import { IngestService } from '../../api/ingest.service';
-import type { IngestRunView } from '../../api/models';
+import type { HealthReportView, IngestRunView } from '../../api/models';
 import { ScheduleService } from '../../api/schedule.service';
 import { StrategiesService } from '../../api/strategies.service';
 import { TicksService } from '../../api/ticks.service';
@@ -61,6 +64,7 @@ import {
   degradedLink,
   degradedTitle,
   plainDetail,
+  reportAge,
   splitChecks,
   checkGroups,
   checkGroupsText,
@@ -158,6 +162,35 @@ export class HealthPage {
   protected readonly strategyCounts = resource({ loader: () => this.strategiesApi.summary() });
   /** The newest trading run, for its age (F39). */
   protected readonly lastRun = resource({ loader: () => this.ticksApi.list({ limit: 1 }) });
+
+  /** The last report that loaded, kept while a later read fails (REQ-OPS-HLT-18). */
+  private readonly lastReport = linkedSignal<
+    { value: HealthReportView | null },
+    HealthReportView | null
+  >({
+    source: () => ({ value: this.report.hasValue() ? this.report.value() : null }),
+    computation: (src, prev) => src.value ?? prev?.value ?? null,
+  });
+  /** The clock the stale mark reads. It ticks every 30 s. */
+  private readonly now = signal(Date.now());
+  /** Is the report on screen out of date: over 10 minutes old, or the server did not answer. */
+  protected readonly staleness = computed(() =>
+    reportAge(this.lastReport()?.checked_at ?? null, this.now(), !!this.report.error()),
+  );
+  /** The stale mark's sentence, or null while the report is current. */
+  protected readonly staleNote = computed(() => {
+    const age = this.staleness();
+    const last = this.lastReport();
+    if (!age.stale || !last) return null;
+    const when = formatDateTime(last.checked_at);
+    return age.reason === 'unreachable'
+      ? t('Could not reach Stonks. This is the last report, from {when}. Refresh to try again.', {
+          when,
+        })
+      : t('This report is from {when}, more than 10 minutes ago. It may be out of date.', {
+          when,
+        });
+  });
 
   private readonly alertsPanel = viewChild(AlertsPanel);
   private readonly gatewayPanel = viewChild(GatewayPanel);
@@ -423,6 +456,20 @@ export class HealthPage {
   protected readonly server = computed(() =>
     this.version.hasValue() ? versionText(this.version.value()).replace(/^Stonks /, '') : null,
   );
+  /** Where the market data lives on the server. The API sends it to admins only (REQ-OPS-DEP-19). */
+  protected readonly dataFolder = computed(() =>
+    this.version.hasValue() ? (this.version.value().data_folder ?? null) : null,
+  );
+
+  /** A fresh install: every ticker waits for the first data update (REQ-OPS-HLT-17). */
+  protected readonly noDataYet = computed(
+    () => this.freshness().length > 0 && this.freshness().every((r) => r.noData),
+  );
+
+  /** What a screen reader hears when the verdict changes (REQ-OPS-XC-12). */
+  protected readonly liveStatus = computed(() =>
+    this.report.hasValue() ? `${this.verdict()}. ${this.counts()}.` : '',
+  );
 
   /** The limit a check compares against, from the report's thresholds. */
   protected threshold(name: string): string | null {
@@ -448,6 +495,14 @@ export class HealthPage {
   protected resetTickers(): void {
     this.tickerDraft.set([]);
     this.tickers.set([]);
+  }
+
+  constructor() {
+    const view = inject(DOCUMENT).defaultView;
+    const timer = view?.setInterval(() => this.now.set(Date.now()), 30_000);
+    inject(DestroyRef).onDestroy(() => {
+      if (timer !== undefined) view?.clearInterval(timer);
+    });
   }
 
   /** Every panel, the system alerts included. */

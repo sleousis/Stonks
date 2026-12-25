@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 import pandas as pd
 import pytest
@@ -243,6 +243,24 @@ def test_rule_refresh_evaluates_each_rebalance_date(lake):
     assert not any(r[0] == "PENNY.US" for r in rows)
 
 
+def test_a_rule_universe_reads_the_sector_known_on_each_rebalance_date(lake):
+    """REQ-UNIV-SET-6, REQ-UNIV-XC-4: a name relabelled in April is a Tech
+    member before it and not after, whatever today's label is."""
+    seed_daily_bars(lake, "MOVE.US", date(2024, 1, 1), date(2024, 6, 30), close=10.0, volume=10**6)
+    for sector, known_at in (("Tech", datetime(2023, 1, 1)), ("Energy", datetime(2024, 4, 15))):
+        lake.upsert_instrument_profile(
+            _rows_to_df([TickerProfile(id="MOVE.US", exchange="NYSE", sector=sector)]),
+            known_at=known_at,
+        )
+    spec = {"sectors": ["Tech"], "start": "2024-02-01", "end": "2024-06-30", "rebalance": "monthly"}
+    UniverseStore(lake).save(UniverseDefinition(id="tech", kind="rule", spec=spec))
+    refresh_universe(lake, "tech", as_of=date(2024, 7, 1))
+    spans = lake.get_universe_membership("tech")
+    assert [(r.ticker, r.start_date, r.end_date) for r in spans.itertuples(index=False)] == [
+        ("MOVE.US", date(2024, 2, 1), date(2024, 5, 1))
+    ]
+
+
 def test_rule_spec_rejects_unknown_keys():
     with pytest.raises(ValueError):
         UniverseDefinition(
@@ -401,12 +419,11 @@ def test_quarterly_rebalance_from_the_middle_of_a_quarter():
         date(2024, 2, 15),
         date(2024, 4, 1),
         date(2024, 7, 1),
-        date(2024, 8, 10),
     ]
-    # the window ends before the first quarter boundary
+    # the window ends before the first quarter boundary: the end date is
+    # no rebalance date, so only the start is evaluated
     assert rebalance_dates(date(2024, 2, 15), date(2024, 3, 20), "quarterly") == [
         date(2024, 2, 15),
-        date(2024, 3, 20),
     ]
     assert rebalance_dates(date(2024, 2, 15), date(2024, 2, 15), "quarterly") == [date(2024, 2, 15)]
     # a start on a boundary is not listed twice; the year rolls over

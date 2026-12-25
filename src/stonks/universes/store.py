@@ -67,7 +67,10 @@ class UniverseStore:
 
     def save(self, definition: UniverseDefinition) -> UniverseDefinition:
         """Create or replace a definition. The spec is validated first;
-        ``created_at`` survives a replace, the refresh fields are kept."""
+        ``created_at`` survives a replace, the refresh fields are kept. A
+        changed kind or spec forgets :meth:`rebalanced_through`, so a changed
+        rule is evaluated again from its start; a new name or description
+        keeps it."""
         definition.validated()
         now = _now()
         self._lake.con.execute(
@@ -78,7 +81,11 @@ class UniverseStore:
             ON CONFLICT (id) DO UPDATE SET
                    kind = EXCLUDED.kind, name = EXCLUDED.name,
                    description = EXCLUDED.description, spec_json = EXCLUDED.spec_json,
-                   updated_at = EXCLUDED.updated_at
+                   updated_at = EXCLUDED.updated_at,
+                   rebalanced_through = CASE
+                       WHEN universe_definitions.kind = EXCLUDED.kind
+                        AND universe_definitions.spec_json = EXCLUDED.spec_json
+                       THEN universe_definitions.rebalanced_through END
             """,
             [
                 definition.id,
@@ -129,6 +136,33 @@ class UniverseStore:
             [_now(), member_count, universe_id],
         )
         self._clear_failure(universe_id)
+
+    def set_rebalanced_through(self, universe_id: str, day: date | None) -> None:
+        """Record the last rebalance date the stored members were evaluated
+        on (``None``: evaluate from the start next time)."""
+        self._lake.con.execute(
+            "UPDATE universe_definitions SET rebalanced_through = ? WHERE id = ?",
+            [day, universe_id],
+        )
+
+    def rebalanced_through(self, universe_id: str) -> date | None:
+        """The last rebalance date the stored members of an open-ended rule
+        universe were evaluated on, or ``None``."""
+        return _to_date(
+            fetch_scalar(
+                self._lake.con,
+                "SELECT rebalanced_through FROM universe_definitions WHERE id = ?",
+                [universe_id],
+            )
+        )
+
+    def membership(self, universe_id: str) -> list[MembershipSpan]:
+        """Every stored span of ``universe_id``."""
+        rows = self._lake.con.execute(
+            "SELECT ticker, start_date, end_date FROM universe_membership WHERE universe_id = ?",
+            [universe_id],
+        ).fetchall()
+        return [MembershipSpan(r[0], _to_date(r[1]) or EARLIEST, _to_date(r[2])) for r in rows]
 
     # ---- refreshes that did not finish (REQ-UNIV-SET-25) -------------------------
 
@@ -204,6 +238,41 @@ class UniverseStore:
                     )
                 )
         return len(merged)
+
+    def first_dated_change(self, universe_id: str) -> date | None:
+        """The earliest day a member joined or left, ``None`` when every
+        span runs from the start and is still open (a plain list)."""
+        row = self._lake.con.execute(
+            """
+            SELECT min(d) FROM (
+              SELECT start_date AS d FROM universe_membership
+               WHERE universe_id = ? AND start_date > ?
+              UNION ALL
+              SELECT end_date FROM universe_membership
+               WHERE universe_id = ? AND end_date IS NOT NULL
+            )
+            """,
+            [universe_id, EARLIEST, universe_id],
+        ).fetchone()
+        return _to_date(row[0]) if row else None
+
+    def members_on_days(self, universe_id: str, days: list[date]) -> dict[date, int]:
+        """Distinct members on each of ``days``, in one query."""
+        if not days:
+            return {}
+        rows = self._lake.con.execute(
+            """
+            SELECT s.d, count(DISTINCT m.ticker)
+              FROM (SELECT unnest(?::DATE[]) AS d) s
+              LEFT JOIN universe_membership m
+                ON m.universe_id = ? AND m.start_date <= s.d
+               AND (m.end_date IS NULL OR m.end_date > s.d)
+             GROUP BY s.d
+            """,
+            [days, universe_id],
+        ).fetchall()
+        found = {_to_date(r[0]): int(r[1]) for r in rows}
+        return {d: found.get(d, 0) for d in days}
 
     def membership_history(
         self, universe_id: str, *, ticker: str | None = None, limit: int, offset: int = 0

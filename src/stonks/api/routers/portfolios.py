@@ -18,6 +18,7 @@ from stonks.app.pagination import Page, page_of
 from stonks.app.portfolio import (
     PortfolioCreate,
     PortfolioRename,
+    PortfolioStatusUpdate,
     PortfolioSummaryView,
     TradingModeView,
 )
@@ -27,6 +28,7 @@ from stonks.app.portfolio_access import (
     TradingScopeUpdate,
     TradingScopeView,
 )
+from stonks.app.risk_limits import PortfolioLimitsUpdate, PortfolioLimitsView, RiskLimitsService
 from stonks.app.subscriptions import SubscribeRequest, SubscriptionUpdate, SubscriptionView
 from stonks.auth import Permission
 
@@ -93,6 +95,59 @@ def rename_portfolio(
     """Rename one of your portfolios (404 when it isn't yours). A broker
     portfolio needs the trader role."""
     return services.portfolio.rename(principal, portfolio_id, body)
+
+
+@router.put(
+    "/{portfolio_id}/status",
+    response_model=PortfolioSummaryView,
+    operation_id="setPortfolioStatus",
+    dependencies=needs(Permission.PAPER_MANAGE),
+)
+def set_portfolio_status(
+    portfolio_id: PortfolioId,
+    body: PortfolioStatusUpdate,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> PortfolioSummaryView:
+    """Pause, resume or archive one of your portfolios. A paused portfolio
+    trades nothing while its broker syncs and values go on. An archived one
+    is read-only until it is active again. Leaving active pauses its approve
+    and auto follows, and a resume leaves them paused. Needs a ``reason``.
+    A broker portfolio needs the trader role."""
+    return services.portfolio.set_status(principal, portfolio_id, body)
+
+
+@router.get(
+    "/{portfolio_id}/risk-limits",
+    response_model=PortfolioLimitsView,
+    operation_id="getPortfolioRiskLimits",
+    dependencies=needs(Permission.READ),
+)
+def get_portfolio_risk_limits(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+) -> PortfolioLimitsView:
+    """One of your portfolios' own risk limits, next to the system and
+    owner limits and what the book follows."""
+    return RiskLimitsService(services.context).get_portfolio(principal, portfolio_id)
+
+
+@router.put(
+    "/{portfolio_id}/risk-limits",
+    response_model=PortfolioLimitsView,
+    operation_id="setPortfolioRiskLimits",
+    dependencies=needs(Permission.PAPER_MANAGE),
+)
+def set_portfolio_risk_limits(
+    portfolio_id: PortfolioId,
+    body: PortfolioLimitsUpdate,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> PortfolioLimitsView:
+    """Replace one of your portfolios' own risk limits (a partial risk
+    policy, ``{}`` clears them). They only make the system and owner limits
+    stricter: a looser value is listed in ``ignored``. Needs a ``reason``.
+    A broker portfolio needs the trader role."""
+    return RiskLimitsService(services.context).set_portfolio(principal, portfolio_id, body)
 
 
 @router.get(

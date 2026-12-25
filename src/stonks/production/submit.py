@@ -13,13 +13,17 @@ For each portfolio with tickets due:
 3. The halts in force now: a halt of new orders holds every ticket, a halt
    of buys holds the tickets that open or grow a position. So does a
    strategy that stopped after the tick (paused, retired, stopped in the
-   portfolio): its opening tickets are held, its exits still go out. A
+   portfolio): its opening tickets are held, its exits still go out,
+   unless the owner chose to keep its positions (REQ-STRAT-XA-2). A
    held ticket stays approved until the deadline. An option ticket that
    only closes (a whole closing combo) goes out under any halt (ADV9): a
    short option left open can be assigned.
 4. The pre-open gap check (roadmap 19.14, ``production/live/gap.py``): an
    opening ticket whose latest pre-open quote moved beyond the portfolio's
    ``price_band`` since the decision is held, and the owner is alerted.
+   A broker with no pre-open quotes (eToro, Alpaca) is measured against
+   the freshest lake bar instead, when the caller gives the lake
+   (``lake_quotes``), and the run leaves an audit row the stage gate reads.
    The job runs again later in the window (``live_submit_recheck`` and
    ``live_submit_last_check``), so a held ticket goes out when the price
    came back or the quote arrived, and expires otherwise (REQ-EXEC-TKT-8).
@@ -52,6 +56,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
+from stonks.accounts.retirement import kept_strategies
 from stonks.core.clock import SYSTEM_CLOCK, Clock, today
 from stonks.core.options import is_option_id
 from stonks.core.progress import counted
@@ -75,7 +80,13 @@ from stonks.execution.reconcile import never_arrived, reconcile_order, revive_ne
 from stonks.logging import get_logger
 from stonks.production.halts import active_halts
 from stonks.production.live.checks import CheckResult, Publish, submit_gate
-from stonks.production.live.gap import gap_limit, is_opening, preopen_holds
+from stonks.production.live.gap import (
+    PREOPEN_FROM_LAKE_ACTION,
+    LakeQuotes,
+    gap_limit,
+    is_opening,
+    preopen_holds,
+)
 from stonks.production.live.settings import LiveSettings
 from stonks.production.send_lock import renew, send_lock
 from stonks.production.submit_combos import (
@@ -89,6 +100,7 @@ from stonks.production.tickets import (
     due_tickets,
     expire_due,
     set_ticket_status,
+    submit_calendar,
     sync_submitted,
 )
 from stonks.store.state import SqliteState
@@ -152,6 +164,7 @@ def submit_tickets(
     risk: RiskPolicy | None = None,
     live: LiveSettings | None = None,
     publish: Publish | None = None,
+    lake_quotes: LakeQuotes | None = None,
 ) -> SubmitResult:
     """Send every approved ticket inside its window (of ``portfolio_id``
     when given). Never raises for one portfolio's broker.
@@ -160,10 +173,11 @@ def submit_tickets(
     portfolio's own and its owner's limits tighten it, and its
     ``price_band`` sets the gap check. ``live``: ``[production.live]`` for
     the submit gate. ``publish``: where alerts go (the configured router by
-    default)."""
+    default). ``lake_quotes``: the freshest lake bars, read only for the
+    opening tickets the broker gave no pre-open quote for."""
     from stonks.options.live.notices import option_ticket_notices
 
-    run = _Run(risk=risk, live=live or LiveSettings(), publish=publish)
+    run = _Run(risk=risk, live=live or LiveSettings(), publish=publish, lake_quotes=lake_quotes)
     with option_ticket_notices(state, publish):
         return _submit_all(state, open_broker, clock, portfolio_id, run)
 
@@ -211,6 +225,7 @@ class _Run:
     risk: RiskPolicy | None
     live: LiveSettings
     publish: Publish | None
+    lake_quotes: LakeQuotes | None = None
 
 
 def _submit_portfolio(
@@ -242,12 +257,15 @@ class _Stops:
     stop_all: bool
     stop_buys: bool
     running: frozenset[str]
+    kept: frozenset[str]
 
     def holds(self, ticket: Ticket) -> bool:
         if self.book_running and _option_close(ticket):
             # ADV9: a halt stops every option open, but a close still goes
             # out: a short option left open can be assigned (P40)
             return False
+        if ticket.strategy_id in self.kept:
+            return True  # REQ-STRAT-XA-2: its owner chose to keep the positions
         # a stopped strategy's exits still go out (P28): only its opens wait
         stopped = ticket.strategy_id is not None and ticket.strategy_id not in self.running
         return self.stop_all or ((stopped or self.stop_buys) and not _reduces(ticket))
@@ -266,6 +284,7 @@ def _stops_now(state: SqliteState, portfolio_id: str, owner: Any, clock: Clock) 
         stop_all=any(h.halt == "all" for h in halts) or not book_running,
         stop_buys=any(h.halt == "buys" for h in halts),
         running=frozenset(_running_strategies(state, portfolio_id)),
+        kept=frozenset(kept_strategies(state, portfolio_id)),
     )
 
 
@@ -332,9 +351,9 @@ def _submit_with(
     held += combo_held
     stock_like = [t for t in sendable if not is_option_id(t.ticker)]
     limit = gap_limit(_price_band(run.risk, owner))
-    reasons = preopen_holds(
-        [t.order for t in stock_like], _preopen_quotes(broker, stock_like, limit, log), limit
-    )
+    quotes = _preopen_quotes(broker, stock_like, limit, log)
+    quotes = _with_lake_quotes(state, portfolio_id, stock_like, quotes, limit, run, clock, log)
+    reasons = preopen_holds([t.order for t in stock_like], quotes, limit)
     gapped = [t for t in sendable if t.client_id in reasons]
     if gapped:
         log.warning("submit.held_by_gap", tickets=[t.id for t in gapped])
@@ -362,10 +381,10 @@ def _submit_with(
         return True
 
     sent = failed = 0
-    calendar = run.live.submit.calendar
     for ticket in sendable:
         if ticket.client_id in reasons or _waits([ticket]):
             continue
+        calendar = submit_calendar(run.live.submit, ticket.ticker)
         outcome = _send(state, broker, ticket, clock, calendar=calendar)
         sent += outcome == "sent"
         failed += outcome == "failed"
@@ -432,6 +451,51 @@ def _preopen_quotes(
     except Exception as exc:
         log.warning("submit.quotes_failed", error=str(exc))
         return {}
+
+
+def _with_lake_quotes(
+    state: SqliteState,
+    portfolio_id: str,
+    tickets: Sequence[Ticket],
+    quotes: Mapping[str, Quote],
+    limit: float | None,
+    run: _Run,
+    clock: Clock,
+    log: Any,
+) -> Mapping[str, Quote]:
+    """``quotes`` with the freshest lake bar of each opening ticket the
+    broker gave no usable quote for. Each run that uses one leaves an
+    audit row, so the stage gate can say the check was weaker here."""
+    if limit is None or run.lake_quotes is None:
+        return quotes
+    missing = sorted(
+        {t.ticker for t in tickets if is_opening(t.order) and not _usable(quotes.get(t.ticker))}
+    )
+    if not missing:
+        return quotes
+    found = {k: q for k, q in run.lake_quotes(missing, clock.now()).items() if _usable(q)}
+    if not found:
+        return quotes
+    log.info("submit.preopen_from_lake", tickers=sorted(found))
+    try:
+        from stonks.accounts.audit import AuditLog
+
+        AuditLog(state).record(
+            "system:submit",
+            PREOPEN_FROM_LAKE_ACTION,
+            "portfolio",
+            portfolio_id,
+            portfolio_id=portfolio_id,
+            details={"tickers": sorted(found)},
+        )
+    except Exception as exc:  # the audit row never stops the send
+        log.warning("submit.audit_failed", error=str(exc))
+    return {**quotes, **found}
+
+
+def _usable(quote: Quote | None) -> bool:
+    ref = quote.reference if quote is not None else None
+    return ref is not None and ref > 0
 
 
 def _alert_gaps(

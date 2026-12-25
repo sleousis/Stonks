@@ -37,7 +37,7 @@ from stonks.autodeploy.contract import (
     Trigger,
 )
 from stonks.autodeploy.control import DeployLock, LockBusy
-from stonks.autodeploy.files import write_json
+from stonks.autodeploy.files import links_in_home, write_json
 from stonks.autodeploy.gate import GateResult, HealthGate, new_migrations
 from stonks.autodeploy.guards import HeavyLockTimeout, resource_blockers
 from stonks.autodeploy.history import History
@@ -473,6 +473,18 @@ class Pipeline:
             reason = f"the env file {s.env_file} is missing or unreadable"
             self._notice(run, "failed", reason, critical=True)
             return Done(self._record(run, "aborted", reason))
+        links = links_in_home(self.home)
+        if links:
+            # A recursive delete (pruning) could follow a link into a live
+            # folder, so a home that holds one installs nothing (CD-37).
+            self._step(run, "plan", "fail", sha=run.ref.sha)
+            names = ", ".join(str(p) for p in links[:3])
+            reason = (
+                f"the deploy home holds a link ({names}); replace it with a plain"
+                " folder or file, never a junction or symlink"
+            )
+            self._notice(run, "failed", reason, critical=True)
+            return Done(self._record(run, "aborted", reason))
         self._step(
             run,
             "plan",
@@ -577,8 +589,10 @@ class Pipeline:
             if refused is not None:
                 return self._defer(run, [refused])
         if app_up:
+            banner_at: datetime | None = None
             with contextlib.suppress(AppUnavailable, AppRefused):
                 self.app.banner(s.banner_seconds)
+                banner_at = self.clock.now()
             if run.kind == "deploy":
                 self._notice(run, "started")
             self._step(run, "drain")
@@ -624,6 +638,13 @@ class Pipeline:
                 self._prepared_at = None  # the backup took the prepared links
                 run.backup_id = backup_id
                 self._step(run, "backup", "end", backup_id=backup_id)
+
+            # Signed-in people see the banner about a minute before the app
+            # goes away, even when the drain was quick (CD-30).
+            if banner_at is not None:
+                left = s.banner_seconds - (self.clock.now() - banner_at).total_seconds()
+                if left > 0:
+                    self.clock.sleep(left)
 
             # The drained app exits by itself (CD-19, CD-54).
             self._phase("swapping", run)

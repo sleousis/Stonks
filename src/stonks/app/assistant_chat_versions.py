@@ -17,6 +17,7 @@ from typing import Any
 
 from stonks.assistant import catalog
 from stonks.assistant.chat_store import ChatStore, ConversationRow, MessageRow
+from stonks.core.progress import counted
 
 #: Draft statuses a replaced version can still withdraw.
 OPEN_DRAFT = ("pending", "needs_recheck")
@@ -122,8 +123,9 @@ def standing_note(changes: list[str]) -> str:
     """The system note that keeps the model from doing them again."""
     listed = "; ".join(changes[:20])
     return (
-        f"An earlier version of this conversation already made {len(changes)} change(s)."
-        f" They still stand: {listed}. Do not make them again unless the person asks."
+        "An earlier version of this conversation already made"
+        f" {counted(len(changes), 'change')}. Every one still stands: {listed}."
+        " Do not repeat any of them unless the person asks."
     )
 
 

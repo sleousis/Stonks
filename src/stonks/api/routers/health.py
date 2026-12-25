@@ -13,6 +13,7 @@ from stonks.api.slow_reads import bounded
 from stonks.app.operations import HealthReportView
 from stonks.app.ownership import sees_all
 from stonks.app.price_checks import PriceCheckRunBody, PriceCheckRunView, PriceCheckView
+from stonks.app.sample_checks import SampleCheckRunBody, SampleCheckRunView, SampleCheckView
 from stonks.auth import Permission
 
 #: Public liveness probe.
@@ -141,3 +142,29 @@ def run_price_check(body: PriceCheckRunBody, services: ServicesDep) -> PriceChec
     systematic gap opens the global operational halt. Skips while
     ``[production.price_check] enabled = false``."""
     return services.price_checks.run(body.as_of)
+
+
+@report_router.get(
+    "/sample-check",
+    response_model=SampleCheckView | None,
+    operation_id="getSampleCheck",
+)
+def latest_sample_check(services: ServicesDep) -> SampleCheckView | None:
+    """The newest monthly sample check of stored history (REQ-LEAD-HIST-13):
+    the match rate of stored prices, splits and dividends against a second
+    price source and of stored statement values against the SEC's figures
+    as filed, each with its gate and misses. Null before the first run."""
+    return services.sample_checks.latest()
+
+
+@report_router.post(
+    "/sample-check/run",
+    response_model=SampleCheckRunView,
+    operation_id="runSampleCheck",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def run_sample_check(body: SampleCheckRunBody, services: ServicesDep) -> SampleCheckRunView:
+    """The scheduled sample check job: draw and compare a sample when the
+    last run is a month old (or now with ``force``) and store both match
+    rates. Skips while ``[production.sample_check] enabled = false``."""
+    return services.sample_checks.run(force=body.force)
