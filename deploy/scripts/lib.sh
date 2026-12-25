@@ -266,25 +266,85 @@ notify() {
 
 # Tar the whole data volume into snapshots/<name>.tar.gz (services must be stopped).
 snapshot_create() {
-	local name="$1" dir
-	dir="$(snapshot_dir)"
-	mkdir -p "$dir"
-	docker run --rm -v "$(data_path):/data:ro" -v "$dir:/out" "$ALPINE_IMAGE" \
-		tar czf "/out/$name.tar.gz" --exclude=./backups -C /data .
-	log "snapshot $dir/$name.tar.gz"
+	local name="$1"
+	# The file gets its name only once it is complete and reads back. Half a
+	# snapshot must never look like one to restore.
+	if ! data_tool snapshot "$name"; then
+		log "the snapshot $name failed, the data was not changed"
+		return 1
+	fi
+	log "snapshot $(snapshot_dir)/$name.tar.gz"
+}
+
+# Run data-folder.sh in a helper container: it reads and changes /data, which
+# belongs to the app's user. Only a restore may write there. Docker refuses a
+# second container of the same name, so two scripts never work on the data at once.
+data_tool() {
+	local access=ro
+	case "$1" in restore | settle) access=rw ;; esac
+	mkdir -p "$(snapshot_dir)" || return 1
+	docker run --rm --name stonks-data-folder -v "$(data_path):/data:$access" \
+		-v "$(snapshot_dir):/snapshots" -v "$DEPLOY_DIR/scripts:/scripts:ro" "$ALPINE_IMAGE" \
+		sh /scripts/data-folder.sh /data /snapshots "$@"
+}
+
+# Clear up a restore that a crash cut short, before anything reads the data
+# folder or starts on it. Returns 1 when the folder is not whole.
+data_whole() {
+	# Docker would make a missing folder, and the app would start on it empty.
+	[ -d "$(data_path)" ] || {
+		log "there is no data folder at $(data_path). Is its disk mounted?"
+		return 1
+	}
+	# The usual case needs no container. A folder this user cannot look into
+	# does not count as whole.
+	[ -x "$(data_path)" ] && [ ! -e "$(data_path)/.restore" ] && return 0
+	data_tool settle >&2 && return 0
+	log "an earlier restore stopped half way, its files are in $(data_path)/.restore and could not be put in place. See docs/runbooks/deploy-failed.md"
+	return 1
+}
+
+# Before anything is stopped: is there room for a snapshot of the data and for
+# unpacking it again? Returns 1 when the answer is no or unknown.
+snapshot_room() {
+	local room needed free
+	room="$(data_tool room)" || room=""
+	read -r needed free <<<"$room"
+	if ! [[ "$needed" =~ ^[0-9]+$ && "$free" =~ ^[0-9]+$ ]]; then
+		log "could not tell how much room a snapshot of $(data_path) needs. Nothing was stopped"
+		return 1
+	fi
+	if [ "$free" -lt "$needed" ]; then
+		log "not enough room: a snapshot, and putting it back if needed, can take $((needed / 1024)) MB and $((free / 1024)) MB is free. Nothing was stopped. Free some room, see docs/runbooks/disk-full.md"
+		return 1
+	fi
 }
 
 # Replace the data volume's contents with a snapshot (services must be stopped).
+# The new files are unpacked next to the old ones first, and the old ones are
+# moved to pre-restore-<time> in the data folder, never deleted.
+# Returns 1 when the data is still what it was, and 2 when it is not whole:
+# then nothing may start on it (docs/runbooks/deploy-failed.md).
 snapshot_restore() {
-	local file="$1" dir
+	local file="$1" dir stamp left
 	dir="$(snapshot_dir)"
+	stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 	[ -f "$dir/$file" ] || {
 		log "snapshot $dir/$file not found"
 		return 1
 	}
-	docker run --rm -v "$(data_path):/data" -v "$dir:/in:ro" "$ALPINE_IMAGE" \
-		sh -c "find /data -mindepth 1 -maxdepth 1 ! -name backups -exec rm -rf {} + && tar xzf /in/$file -C /data"
-	log "restored $dir/$file"
+	data_whole || return 2
+	if ! data_tool restore "$file" "$stamp"; then
+		left="$(data_tool settle "$stamp")" || {
+			log "the restore of $dir/$file failed and could not be undone. The data is in $(data_path), in its .restore folder and in pre-restore-$stamp"
+			return 2
+		}
+		[ "$left" = finished ] || {
+			log "$dir/$file was not restored, the data is what it was"
+			return 1
+		}
+	fi
+	log "restored $dir/$file. The data it replaced is in $(data_path)/pre-restore-$stamp"
 }
 
 # Keep the newest N pre-deploy snapshots.

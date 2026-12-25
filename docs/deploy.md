@@ -64,6 +64,7 @@ flowchart LR
 | `deploy/cloud-init.yaml` | First-boot setup: users, Docker, firewall, automatic updates, data volume, Tailscale. |
 | `infra/terraform/hetzner/` | Creates the server, firewall and volume on Hetzner Cloud. |
 | `deploy/scripts/deploy.sh`, `rollback.sh` | Deploy with snapshot, migrations, health check and automatic rollback; manual rollback. |
+| `deploy/scripts/data-folder.sh` | Takes and restores the snapshots, inside a helper container. The scripts call it. |
 | `deploy/scripts/migrate-backup-env.sh` | Moves the backup secrets from an old single `.env` into `backup.env`. |
 | `deploy/backup/` | `backup.sh` (nightly), `restore-test.sh` (monthly), `restore.sh` (disaster). |
 | `deploy/monitor/check-host.sh` | Disk, memory, load and container checks every 5 minutes. |
@@ -255,10 +256,14 @@ flowchart TD
   H -- yes --> Done[Record tag, prune old snapshots,<br/>install crontab, alert 'deployed']
   H -- no --> R[Restore snapshot, start previous tag,<br/>alert 'rolled back']
   M -- fails --> R
+  Sn -- fails --> R2[Data untouched, start previous tag,<br/>alert 'rolled back']
+  R0{Room for a snapshot<br/>and to put it back?} -- yes --> P
+  R0 -- no --> X
 ```
 
 - **Trading comes first** (REQ-OPS-DEP-17). Before anything stops, `deploy.sh` asks the running app to drain, with the admin token in `STONKS_CLI_TOKEN`. The app refuses while approved tickets are in or near their submit window, a trading run is due or the intraday engine runs. The script then ends with exit code 4 and the old version keeps running. Lab runs stop after their current trial and continue after the update. `rollback.sh` asks the same.
 - When it cannot wait, or the app hangs: `deploy.sh v1.2.3 --override "why it cannot wait"`, or the field **override_reason** of the Deploy workflow. The reason goes to the audit log (`app.drain_override`) when the app answers, and always to `deploy-overrides.log` next to the data folder. A version from before the drain cannot say whether trading runs, so the first upgrade from it needs the override too.
+- **The data is safe before it changes** (REQ-OPS-DEP-4, REQ-OPS-DEP-5). Before anything stops, the script checks that twice the size of the data (without the app's backups) is free: once for the snapshot and once to unpack it again. A snapshot gets its name only when it is complete and reads back. When it is not, the data was never touched and the old version starts again. A restore unpacks next to the live files first, then swaps them, and moves what it replaced to `pre-restore-<time>` in the data folder. Delete that folder once you do not need it. When the data folder is not whole, the scripts start nothing ([runbooks/deploy-failed.md](runbooks/deploy-failed.md#5-the-data-folder-is-not-whole)).
 - Downtime is the length of the snapshot plus migrations, usually under a minute. Deploy outside the daily loop (22:30 to 23:00 UTC).
 - Tags with a suffix (`v1.3.0-rc.1`) are published as pre-releases and are not deployed automatically. Deploy them with **Actions > Deploy > Run workflow**.
 - Dependabot opens grouped update PRs every Monday (Python, npm, Docker, Compose, Actions, Terraform). CI must pass before merge.
@@ -279,7 +284,7 @@ By hand, on the server:
 /opt/stonks/deploy/scripts/rollback.sh v1.2.0        # a specific tag
 ```
 
-Use `--with-data` only if the newer version's migrations broke the older one. It discards every tick, order and ingest since that deploy. See [runbooks/deploy-failed.md](runbooks/deploy-failed.md).
+Use `--with-data` only if the newer version's migrations broke the older one. The app goes on without every tick, order and ingest since that deploy. That newer data stays in `pre-restore-<time>` in the data folder. See [runbooks/deploy-failed.md](runbooks/deploy-failed.md).
 
 ## 6. Backups
 
@@ -386,7 +391,7 @@ Sizing:
 Measured sizes for 1, 5 and 20 traders, and how they were measured, are in [capacity.md](capacity.md). In short:
 
 - **RAM.** The API idles at a few hundred MB. Each lab or backtest job adds more (`[api].max_concurrent_jobs`, default 2). 4 GB is enough for a few traders. Move to 8 GB if the monitor reports memory alerts during jobs.
-- **Disk.** Daily bars cost about 12 KB per ticker-year in Parquet and 23 KB in the DuckDB table. Intraday bars grow much faster. Keep the volume under 70 % full, since snapshots need room too. Grow it with `volume_size_gb` (or in the provider console), then `sudo resize2fs /dev/disk/by-label/stonks-data`.
+- **Disk.** Daily bars cost about 12 KB per ticker-year in Parquet and 23 KB in the DuckDB table. Intraday bars grow much faster. Keep the volume under 70 % full, since snapshots need room too. A deploy needs twice the size of the data free. Grow it with `volume_size_gb` (or in the provider console), then `sudo resize2fs /dev/disk/by-label/stonks-data`.
 - **CPU.** Run heavy lab work on the lab worker (next section) so it never slows the console.
 
 ## 10. Lab offload

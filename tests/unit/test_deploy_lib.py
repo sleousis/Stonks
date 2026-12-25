@@ -84,12 +84,35 @@ def test_the_example_env_has_no_working_placeholder_credentials():
         assert values[key] == "", f"{key} must be empty in the example, not a guessable value"
 
 
-FAKE_DOCKER = """#!/usr/bin/env bash
+FAKE_DOCKER = r"""#!/usr/bin/env bash
 # Records every call. With FAKE_BROKEN set, "compose up" fails and the api
-# never turns healthy (a broken release and a broken rollback). A snapshot
-# tar leaves an empty file behind.
+# never turns healthy (a broken release and a broken rollback). The helper
+# container's command runs for real, with every mount target replaced by the
+# folder behind it, so a snapshot and a restore work on real files.
 printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$*" in
+"run --rm "*)
+	shift 2
+	mounts=() args=()
+	if [ "$1" = --name ]; then
+		mkdir "$FAKE_LOG.$2" || exit 125 # docker refuses a name in use
+		trap 'rmdir "$FAKE_LOG.'"$2"'"' EXIT
+		shift 2
+	fi
+	while [ "$1" = -v ]; do mounts+=("$2"); shift 2; done
+	shift # the image
+	for arg in "$@"; do
+		for mount in "${mounts[@]}"; do
+			IFS=: read -r from to _ <<<"$mount"
+			arg="$(sed -E "s#(^|[ \"'])$to(/|[ \"']|\$)#\1$from\2#g" <<<"$arg")"
+		done
+		args+=("$arg")
+	done
+	"${args[@]}"
+	exit
+	;;
+*"import stonks.ops.server_backup"*) [ -z "${FAKE_API_DOWN:-}" ] || exit 1 ;;
+*"stonks db init"*) [ -z "${FAKE_DB_INIT:-}" ] || sh -c "$FAKE_DB_INIT" || exit 1 ;;
 *"exec -T api python -m stonks.ops backup"*) [ -z "${FAKE_BACKUP_FAIL:-}" ] || exit 1 ;;
 *"stonks ops drain"*) [ -z "${FAKE_DRAIN_FAIL:-}" ] || { echo "2 approved order ticket(s)" >&2; exit 2; } ;;
 *"'drain'"*) [ -z "${FAKE_NO_DRAIN:-}" ] || exit 1 ;;
@@ -102,10 +125,6 @@ case "$*" in
 	;;
 *" ps -q api"*) echo cid ;;
 inspect*) [ -z "${FAKE_BROKEN:-}" ] || exit 1; echo healthy ;;
-*"tar czf /out/"*)
-	name="${*##*tar czf /out/}"
-	touch "$FAKE_SNAPDIR/${name%% *}"
-	;;
 esac
 exit 0
 """
@@ -122,11 +141,13 @@ def _server(tmp_path: Path, deployed: str, previous: str | None = None) -> Path:
         "curl": '#!/bin/sh\n[ -z "$FAKE_BROKEN" ] || exit 7\n',
         "sleep": "#!/bin/sh\nexit 0\n",
         "crontab": "#!/bin/sh\ncat >/dev/null\n",
+        "chown": "#!/bin/sh\nexit 0\n",  # the tests do not run as root
     }.items():
         (fake_bin / name).write_text(body, encoding="utf-8", newline="\n")
         (fake_bin / name).chmod(0o755)
     data = tmp_path / "srv" / "data"
-    (tmp_path / "srv" / "snapshots").mkdir(parents=True)
+    data.mkdir(parents=True)
+    (tmp_path / "srv" / "snapshots").mkdir()
     (deploy_dir / ".env").write_text(
         f"STONKS_IMAGE=stonks\nSTONKS_IMAGE_TAG={deployed}\nSTONKS_DATA_PATH={data}\n"
         "COMPOSE_PROFILES=scheduler\nSTONKS_API_TOKEN=x\n",
@@ -148,7 +169,6 @@ def _deploy(
         env={
             "PATH": f"{root / 'bin'}:/usr/bin:/bin",
             "FAKE_LOG": str(root / "docker.log"),
-            "FAKE_SNAPDIR": str(root / "srv" / "snapshots"),
             "FAKE_BROKEN": "1" if broken else "",
             "HOME": str(root),
             **fake,
@@ -472,7 +492,6 @@ def _backup(deploy_dir: Path, *, app_backup_fails: bool = False) -> subprocess.C
         env={
             "PATH": f"{root / 'bin'}:/usr/bin:/bin",
             "FAKE_LOG": str(root / "docker.log"),
-            "FAKE_SNAPDIR": str(root / "srv" / "snapshots"),
             "FAKE_BROKEN": "",
             "FAKE_BACKUP_FAIL": "1" if app_backup_fails else "",
             "HOME": str(root),

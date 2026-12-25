@@ -101,6 +101,9 @@ fi
 if [ "$app_backup" = 1 ]; then
 	restic backup "${tags[@]}" --host stonks /data/backups
 else
+	# After a restore that a crash cut short, half the data must not be
+	# copied, nor the app started on it.
+	data_whole || exit 1
 	if [ "$services_stopped" = 0 ]; then
 		stop_writers
 		restarted=1

@@ -20,6 +20,8 @@ snap="${1:-latest}"
 restic() { restic_run "$@"; }
 warn_legacy_backup_env log
 
+data_whole && snapshot_room || exit 1
+
 read -r -p "Replace ALL live data with restic snapshot '$snap'? Type RESTORE: " answer
 [ "$answer" = "RESTORE" ] || {
 	log "aborted"
@@ -27,7 +29,10 @@ read -r -p "Replace ALL live data with restic snapshot '$snap'? Type RESTORE: " 
 }
 
 stop_writers
-snapshot_create "before-restore-$(date -u +%Y%m%dT%H%M%SZ)"
+snapshot_create "before-restore-$(date -u +%Y%m%dT%H%M%SZ)" || {
+	log "no safety copy, so nothing was restored (restart with: docker compose up -d)"
+	exit 1
+}
 
 clear_scratch() {
 	compose --profile backup run --rm -T --entrypoint sh restic -c 'rm -rf /restore/* /restore/.[!.]*'
