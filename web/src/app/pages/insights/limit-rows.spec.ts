@@ -39,6 +39,22 @@ describe('limitRows', () => {
     expect(net.status).toBe('over');
   });
 
+  it('never calls a limit clear when its measure has no reading', () => {
+    const insights = { ...INSIGHTS, risk: { ...INSIGHTS.risk, history: null } };
+    const rows = byKey(limitRows(insights, POLICY));
+    expect(rows['drawdown']).toMatchObject({ now: '–', limit: '20.0%', status: 'unknown' });
+    expect(rows['volatility'].status).toBe('near'); // from the holdings, still read
+    const policy = {
+      ...POLICY,
+      cash_buffer_fraction: 0.05,
+      rules: { net_exposure: { min_net: 0.2 } },
+    };
+    const loading = byKey(limitRows(null, policy));
+    expect(loading['cash'].status).toBe('unknown');
+    expect(loading['net'].status).toBe('unknown');
+    expect(loading['positions'].status).toBe('unknown');
+  });
+
   it('shows no readings while the inputs load', () => {
     const rows = limitRows(null, null);
     expect(rows.every((r) => r.usage === null)).toBe(true);

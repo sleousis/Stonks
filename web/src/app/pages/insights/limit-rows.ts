@@ -2,8 +2,8 @@ import type { InsightsView, RiskPolicy } from '../../api/models';
 import { formatNumber, formatPercent } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 
-/** How close one measure is to its limit. */
-export type LimitStatus = 'ok' | 'near' | 'over' | 'none';
+/** How close one measure is to its limit. `unknown`: there is a limit but no reading. */
+export type LimitStatus = 'ok' | 'near' | 'over' | 'unknown' | 'none';
 
 export interface LimitRow {
   key: string;
@@ -28,7 +28,7 @@ const count: Fmt = (n) => formatNumber(n, { digits: 0 });
 
 function status(now: number | null, limit: number | null): LimitStatus {
   if (limit == null || !(limit > 0)) return 'none';
-  if (now == null) return 'ok';
+  if (now == null) return 'unknown';
   if (now > limit) return 'over';
   return now >= limit * NEAR_SHARE ? 'near' : 'ok';
 }
@@ -149,7 +149,7 @@ export function limitRows(
       now: pct(cash),
       limit: t('at least {share}', { share: pct(cashFloor) }),
       usage: cash == null ? null : below ? 1 : Math.min(1, cashFloor / Math.max(cash, 1e-9)),
-      status: cash == null ? 'ok' : below ? 'over' : 'ok',
+      status: cash == null ? 'unknown' : below ? 'over' : 'ok',
       yours: yours.has('cash_buffer_fraction'),
     });
   }
@@ -183,7 +183,8 @@ export function limitRows(
       low: pct(minNet),
       high: net.status === 'none' ? t('any') : net.limit,
     });
-    if (exposure?.net != null && exposure.net < minNet) net.status = 'over';
+    if (exposure?.net == null) net.status = 'unknown';
+    else if (exposure.net < minNet) net.status = 'over';
     else if (net.status === 'none') net.status = 'ok';
   }
   rows.push(net);
@@ -245,5 +246,6 @@ export const STATUS_TEXT: Record<LimitStatus, string> = {
   ok: msg('Within limit'),
   near: msg('Near the limit'),
   over: msg('Over the limit'),
+  unknown: msg('No reading'),
   none: msg('No limit set'),
 };

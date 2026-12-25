@@ -97,7 +97,8 @@ class AllocationView(BaseModel):
 
 class RiskView(BaseModel):
     history: RiskStats | None = Field(
-        description="From the portfolio's own daily values; null with under three days."
+        description="From the portfolio's own daily values, deposits and withdrawals taken "
+        "out; null with under three days, or while one of those has no FX rate."
     )
     holdings: RiskStats | None = Field(
         description="Today's weights applied to the last year of price returns; null "
@@ -434,8 +435,8 @@ class InsightsService:
         if flow_missing:
             fx_missing = sorted({*fx_missing, flow_missing})
             notes.append(
-                f"Returns are left out until an exchange rate for a {flow_missing} deposit "
-                "or withdrawal is loaded."
+                f"Returns and drawdown are left out until an exchange rate for a {flow_missing} "
+                "deposit or withdrawal is loaded."
             )
         pnl_rows = period_pnl(points, flows, max_gap_days=DEFAULT_MAX_GAP_DAYS)
         headline = DayChangeView.of(daily, old_prices=old_prices)
@@ -474,7 +475,7 @@ class InsightsService:
             pnl=pnl_rows,
             day_change=headline,
             risk=RiskView(
-                history=realized_risk([v for _, v in points]),
+                history=None if flow_missing else realized_risk(points, flows),
                 holdings=self._holdings_risk(book, returns),
                 concentration=concentration(book),
                 returns_as_of=returns_as_of,

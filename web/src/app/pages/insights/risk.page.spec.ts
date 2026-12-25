@@ -155,7 +155,28 @@ describe('RiskPage', () => {
     expect(link?.getAttribute('href')).toBe('/going-live#limits');
   });
 
+  it('says a limit has no reading, never that it is clear', async () => {
+    policy = { ...POLICY, max_weight_per_ticker: 0.9, max_weight_per_asset_class: {} };
+    insights = {
+      ...INSIGHTS,
+      risk: {
+        ...INSIGHTS.risk,
+        history: null,
+        holdings: { ...INSIGHTS.risk.holdings!, volatility: 0.1 },
+      },
+    };
+    const lead = () => el.querySelector('app-page-header')?.textContent ?? '';
+    expect(lead()).not.toContain('limits are clear');
+    await flushAll();
+    const rows = [...el.querySelectorAll<HTMLElement>('.limits li')];
+    const drawdown = rows.find((r) => r.textContent?.includes('Drawdown from the peak'))!;
+    expect(drawdown.querySelector('.limit-status')?.textContent).toBe('No reading');
+    expect(lead()).toContain(`1 of ${rows.length} limits has no reading.`);
+    expect(lead()).not.toContain('limits are clear');
+  });
+
   it('says which holdings the readings leave out (REQ-BOOKS-ST-2)', async () => {
+    policy = { ...POLICY, max_weight_per_ticker: 0.9, max_weight_per_asset_class: {}, rules: {} };
     insights = {
       ...INSIGHTS,
       currency: 'EUR',
@@ -163,6 +184,8 @@ describe('RiskPage', () => {
       unconverted: ['7203.TSE'],
     };
     await flushAll();
+    expect(el.querySelector('.limits')?.textContent).toContain('Within limit');
+    expect(el.querySelector('app-page-header')?.textContent).not.toContain('limits are clear');
     const partial = [...el.querySelectorAll('app-left-out-note')].map((n) => n.textContent);
     expect(partial).toHaveLength(2);
     expect(partial[0]).toContain('2 holdings have no price and are left out: AAA.US, BBB.US.');

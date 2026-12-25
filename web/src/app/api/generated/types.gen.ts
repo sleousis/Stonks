@@ -26628,7 +26628,7 @@ export type RiskSummaryView = {
 export type RiskView = {
     concentration: Concentration;
     /**
-     * From the portfolio's own daily values; null with under three days.
+     * From the portfolio's own daily values, deposits and withdrawals taken out; null with under three days, or while one of those has no FX rate.
      */
     history: RiskStats | null;
     /**

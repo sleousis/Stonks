@@ -7668,6 +7668,8 @@
   "{n} of your own holdings or orders in the account, kept apart.": "{n} δικές σας θέσεις ή εντολές στον λογαριασμό, κρατημένες χωριστά.",
   "{n} of {total}": "{n} από {total}",
   "{n} of {total} limits are near or over.": "{n} από {total} όρια είναι κοντά ή πάνω από το όριο.",
+  "{n} of {total} limits has no reading.": "{n} από τα {total} όρια δεν έχει μέτρηση.",
+  "{n} of {total} limits have no reading.": "{n} από τα {total} όρια δεν έχουν μέτρηση.",
   "{n} of {total} limits is near or over.": "{n} από {total} όρια είναι κοντά ή πάνω από το όριο.",
   "{n} of {total} tuned": "{n} από {total} με ρύθμιση",
   "{n} on trial": "{n} σε δοκιμή",
