@@ -1,6 +1,6 @@
 """A queued lab job shows its place in the queue and why it waits
 (REQ-LAB-PAR-7): behind other jobs, for a lab worker, for one of the
-person's own lab jobs to end, or for a restart."""
+person's own lab jobs to end, for free memory, or for a restart."""
 
 from __future__ import annotations
 
@@ -66,6 +66,25 @@ def test_a_job_the_fairness_cap_holds_waits_for_the_persons_own_jobs(store):
     finally:
         runner.set_start_gate(None)
         hold.set()
+        runner.shutdown(wait=True)
+
+
+def test_a_job_short_memory_holds_says_memory_and_not_the_persons_own_jobs(store):
+    class _Short:
+        def holds_starts(self) -> bool:
+            return True
+
+    runner = JobRunner(store, max_workers=2)
+    runner.gate_retry_seconds = 0.05
+    runner.register("lab_run", lambda p, c: None, cancellable=True, restart="wait")
+    runner._memory_guard = _Short()
+    runner.set_start_gate(lambda kind, owner: True)  # the cap is not the reason
+    try:
+        job = runner.submit("lab_run", {}, owner_id="u1")
+        assert _wait_for(lambda: store.get(job.id).wait_reason == "memory")
+        runner._memory_guard = None
+        assert runner.wait(job.id, timeout=10).status == "succeeded"
+    finally:
         runner.shutdown(wait=True)
 
 

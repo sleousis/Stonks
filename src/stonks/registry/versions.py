@@ -161,6 +161,11 @@ class ModelVersionRegistry:
 
     def get(self, strategy_id: str, version: int) -> ModelVersion:
         self.ensure_baseline(strategy_id)
+        return self._read(strategy_id, version)
+
+    def _read(self, strategy_id: str, version: int) -> ModelVersion:
+        """The stored version, read without recording a baseline: safe
+        inside a write transaction, which must not wait on a file."""
         rows = self._state.sql(
             "SELECT * FROM model_versions WHERE strategy_id = ? AND version = ?",
             [strategy_id, int(version)],
@@ -235,6 +240,8 @@ class ModelVersionRegistry:
         if self._state.sql("SELECT 1 FROM model_versions WHERE strategy_id = ?", [strategy_id]):
             return
         now = self._now_iso()
+        # read before the transaction: it must not wait on a file
+        lineage = self._manifest_lineage(rows[0]["artifact_path"])
         with self._state.transaction():
             if self._state.sql(
                 "SELECT 1 FROM model_versions WHERE strategy_id = ?", [strategy_id]
@@ -248,7 +255,7 @@ class ModelVersionRegistry:
                 created_by=SYSTEM_ACTOR,
                 created_at=rows[0]["created_at"] or now,
                 sha256=rows[0]["artifact_sha256"],
-                lineage=self._manifest_lineage(rows[0]["artifact_path"]),
+                lineage=lineage,
             )
             self._log(
                 strategy_id, 1, "baseline", None, "live", SYSTEM_ACTOR, "registered fit", now=now
@@ -378,14 +385,14 @@ class ModelVersionRegistry:
     ) -> VersionEvent:
         with self._state.transaction():
             self._require_strategy(strategy_id, allow_retired=False)
-            target = self.get(strategy_id, version)
+            target = self._read(strategy_id, version)
             if target.status != "candidate":
                 raise GovernanceError(
                     f"{strategy_id} v{version} is {target.status}, only a candidate can swap in"
                 )
             self._verify(target)  # a changed bundle never goes live, override or not
             reason_, passed = _check_swap(strategy_id, version, reason, check_report, override)
-            current = self.live(strategy_id)
+            current = self._read(strategy_id, self._rows(strategy_id, "live")[0])
             now = self._now_iso()
             report_json = _report_json(check_report)
             self._log(
@@ -420,8 +427,9 @@ class ModelVersionRegistry:
         """Drop a candidate: its model book stops and it can never swap in."""
         actor_ = _require(actor, "an actor")
         reason_ = _require(reason, "a reason")
+        self.ensure_baseline(strategy_id)
         with self._state.transaction():
-            target = self.get(strategy_id, version)
+            target = self._read(strategy_id, version)
             if target.status != "candidate":
                 raise GovernanceError(
                     f"{strategy_id} v{version} is {target.status}, only a candidate can be rejected"
@@ -471,7 +479,7 @@ class ModelVersionRegistry:
     def _rollback(self, strategy_id: str, version: int, actor_: str, reason: str) -> VersionEvent:
         with self._state.transaction():
             self._require_strategy(strategy_id, allow_retired=False)
-            target = self.get(strategy_id, version)
+            target = self._read(strategy_id, version)
             allowed = self.rollback_target(strategy_id)
             if allowed is None:
                 raise GovernanceError(f"{strategy_id} has no archived version to roll back to")
@@ -486,7 +494,7 @@ class ModelVersionRegistry:
                     "archived"
                 )
             self._verify(target)  # a changed bundle never goes live
-            current = self.live(strategy_id)
+            current = self._read(strategy_id, self._rows(strategy_id, "live")[0])
             now = self._now_iso()
             self._log(
                 strategy_id,

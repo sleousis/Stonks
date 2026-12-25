@@ -208,6 +208,13 @@
               </div>
             </section>
 
+            <!-- Your real money next to its test, one record per portfolio (REQ-LEAD-GAP-2). -->
+            @if (records.hasValue()) {
+              @for (b of records.value(); track b.id) {
+                <app-live-record-card [portfolioId]="b.id" [bookName]="b.name" />
+              }
+            }
+
             <div class="cols">
               <section
                 *appSection

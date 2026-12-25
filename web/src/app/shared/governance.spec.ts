@@ -19,6 +19,7 @@ import {
   followerBooks,
   haltLine,
   isGoLiveRefusal,
+  recordBooks,
   promoteThroughGate,
 } from './governance';
 import { StatusChangeDialog } from './ui/status-change-dialog';
@@ -287,6 +288,37 @@ describe('promoteThroughGate ticket (UX-03)', () => {
     expect(rows[1].querySelector('.stamp')!.textContent).toContain('real money');
   });
 
+  it("counts other people's portfolios by stamp and mode, without a name (STRAT-GATE-12)", async () => {
+    const report = {
+      ...goLiveReport('momentum_3fa9c21b', true),
+      real_money_books: 1,
+      other_follows: [
+        { mode: 'auto' as const, live: true, portfolios: 1 },
+        { mode: 'paper' as const, live: false, portfolios: 3 },
+      ],
+    };
+    const { form } = await open(alpaca(true), { golive: () => Promise.resolve(report) });
+    const rows = [...form.querySelectorAll('.ticket-books li')];
+    expect(rows.map((r) => r.querySelector('.book-name')!.textContent)).toEqual([
+      'Main book',
+      '1 portfolio of someone else',
+      '3 portfolios of other people',
+    ]);
+    expect(rows.map((r) => r.querySelector('.book-mode')!.textContent)).toEqual([
+      'Paper',
+      'Automatic',
+      'Paper',
+    ]);
+    expect(rows.map((r) => r.querySelector('.stamp')!.getAttribute('data-mode'))).toEqual([
+      'paper',
+      'live',
+      'paper',
+    ]);
+    expect(form.querySelector('.ticket-books-head')!.textContent).toBe(
+      'Portfolios that will trade it',
+    );
+  });
+
   it('stamps LIVE when a follower is at a real-money stage behind a paper broker', async () => {
     const report = { ...goLiveReport('momentum_3fa9c21b', true), real_money_books: 1 };
     const live = await open(alpaca(true), { golive: () => Promise.resolve(report) });
@@ -420,5 +452,35 @@ describe('haltLine (REQ-STRAT-XA-4)', () => {
     expect(haltLine(report(halt('portfolio'), halt('portfolio')))).toBe(
       'Trading is stopped on 2 portfolios that follow it. Approving does not restart it.',
     );
+  });
+});
+
+describe('recordBooks (REQ-LEAD-GAP-2)', () => {
+  const books = [
+    { id: 'pf_1', name: 'Main', trading: 'paper', live_stage: 'sim_paper' },
+    { id: 'pf_2', name: 'Real', trading: 'live', live_stage: 'live_small' },
+    { id: 'pf_3', name: 'Scale', trading: 'live', live_stage: 'live_scale' },
+    { id: 'pf_4', name: 'Alerts', trading: 'live', live_stage: 'live_small' },
+  ];
+
+  it('lists your real-money portfolios that trade the strategy, once each', () => {
+    const follows = [
+      { strategy_id: 's1', portfolio_id: 'pf_1', mode: 'paper' },
+      { strategy_id: 's1', portfolio_id: 'pf_2', mode: 'auto' },
+      { strategy_id: 's1', portfolio_id: 'pf_2', mode: 'auto' },
+      { strategy_id: 's1', portfolio_id: 'pf_3', mode: 'approve' },
+      { strategy_id: 's1', portfolio_id: 'pf_4', mode: 'notify' },
+      { strategy_id: 's2', portfolio_id: 'pf_3', mode: 'auto' },
+    ];
+    expect(recordBooks('s1', follows, books)).toEqual([
+      { id: 'pf_2', name: 'Real' },
+      { id: 'pf_3', name: 'Scale' },
+    ]);
+  });
+
+  it('is empty when no portfolio of yours trades it with real money', () => {
+    expect(
+      recordBooks('s1', [{ strategy_id: 's1', portfolio_id: 'pf_9', mode: 'auto' }], books),
+    ).toEqual([]);
   });
 });

@@ -77,6 +77,12 @@ class PromotionChecklistView(BaseModel):
     currency: str | None = None
     #: Share of the out-of-sample backtest's orders whole shares skipped.
     lot_skipped_share: FiniteFloat = None
+    #: How the paper result reads against its test, in one phrase: On
+    #: track, Below what its test suggested or Too early to tell, by the
+    #: one rule the real-money record also uses (REQ-LEAD-GAP-3).
+    track: str | None = None
+    #: Why, in one sentence.
+    track_reason: str | None = None
 
 
 class CostComparisonView(BaseModel):
@@ -105,6 +111,16 @@ class OpenHaltView(BaseModel):
     tripped_at: UtcText | None = None
 
 
+class OtherFollowsView(BaseModel):
+    """Other people's portfolios that will trade the strategy, counted by
+    follow mode and stamp. Never whose they are."""
+
+    mode: Literal["paper", "approve", "auto"]
+    #: The portfolio is at a real-money stage.
+    live: bool
+    portfolios: int
+
+
 class GoLiveReport(BaseModel):
     strategy_id: str
     status: str
@@ -125,6 +141,9 @@ class GoLiveReport(BaseModel):
     #: it (the default one too, which follows on approval). Approving shows
     #: them and never lifts them (REQ-STRAT-XA-4).
     open_halts: list[OpenHaltView] = []
+    #: Other people's portfolios that follow the strategy in a mode that
+    #: places orders, counted by mode and stamp (REQ-STRAT-GATE-12).
+    other_follows: list[OtherFollowsView] = []
 
 
 #: Checks whose value is read from the paper P&L.
@@ -144,7 +163,7 @@ class GoLiveService:
         neither an admin nor the default book's owner, the default book's
         figures are hidden (BE-46). ``real_money_books`` counts the followers
         that trade real money once it is approved."""
-        from stonks.production.live.stages import real_money_books
+        from stonks.production.live.stages import other_follows, real_money_books
 
         policy = self._ctx.settings.golive
         with self._ctx.state() as state:
@@ -163,8 +182,16 @@ class GoLiveService:
             hide = report.source == "portfolio" and not _sees_default_book(state, principal)
             real = real_money_books(state, strategy_id)
             halts = open_halts(state, strategy_id, principal)
+            others = other_follows(state, strategy_id, principal.user_id) if principal else []
             view = self._view(report, policy).model_copy(
-                update={"real_money_books": real, "open_halts": halts}
+                update={
+                    "real_money_books": real,
+                    "open_halts": halts,
+                    "other_follows": [
+                        OtherFollowsView(mode=o.mode, live=o.live, portfolios=o.portfolios)  # type: ignore[arg-type]
+                        for o in others
+                    ],
+                }
             )
             if view.checklist.min_capital is not None:
                 view.checklist.currency = model_book_currencies(

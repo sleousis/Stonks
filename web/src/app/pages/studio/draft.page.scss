@@ -51,8 +51,13 @@
 }
 
 // Phones: Rename and Save share one row of the header actions grid, even
-// when Save turns primary.
+// when Save turns primary. Duplicate stays on the drafts list there, so the
+// steps and the test bar still open on the first screen.
 @include bp.phone {
+  .duplicate-btn {
+    display: none;
+  }
+
   .btn.save-btn.btn-primary {
     grid-column: auto;
   }

@@ -1,0 +1,11 @@
+kind = "new"
+link = "/assistant"
+audience = "admins"
+
+[title]
+en = "See how each person uses the assistant"
+el = "Δείτε πώς χρησιμοποιεί ο καθένας τον βοηθό"
+
+[body]
+en = "The assistant quality page now has a table with each person's numbers for the last 30 days: changes made, refused requests, hidden instructions found in data, pauses and answers shared for review. It never shows what anyone wrote."
+el = "Η σελίδα ποιότητας του βοηθού έχει τώρα έναν πίνακα με τους αριθμούς του καθενός για τις τελευταίες 30 ημέρες: αλλαγές που έγιναν, αιτήματα που απορρίφθηκαν, κρυμμένες εντολές που βρέθηκαν σε δεδομένα, παύσεις και απαντήσεις που κοινοποιήθηκαν για έλεγχο. Δεν δείχνει ποτέ τι έγραψε κάποιος."

@@ -81,6 +81,7 @@ from pydantic import Field
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.config import GoLivePolicy
 from stonks.core.protocols import SurvivalReport, needed
+from stonks.insights.track import track_verdict
 from stonks.production.ledger import ledger_filter
 from stonks.production.pnl import PnlRow, daily_pnl, load_pnl
 from stonks.production.tca import cost_comparison
@@ -327,6 +328,10 @@ def load_paper_period(
     )
 
 
+def _has_table(state: SqliteState, name: str) -> bool:
+    return bool(state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [name]))
+
+
 def _report_times(state: SqliteState, strategy_id: str) -> dict[str, str]:
     rows = state.sql(
         "SELECT test_id, MAX(created_at) AS at FROM survival_reports"
@@ -338,6 +343,8 @@ def _report_times(state: SqliteState, strategy_id: str) -> dict[str, str]:
 
 def _live_refit(state: SqliteState, strategy_id: str) -> tuple[int, str] | None:
     """The live model version and its fit time, when it is a refit."""
+    if not _has_table(state, "model_versions"):  # a database from before versions
+        return None
     rows = state.sql(
         "SELECT version, created_at FROM model_versions"
         " WHERE strategy_id = ? AND status = 'live' AND version > 1",
@@ -356,6 +363,8 @@ def _traded_scopes(
     Only the default book and the books of the person who made the strategy
     count. Anybody may follow a strategy, and somebody else's choice of a
     universe must not block its approval."""
+    if not _has_table(state, "subscriptions"):  # a database from before accounts
+        return []
     rows = state.sql(
         "SELECT DISTINCT p.id, p.universe FROM subscriptions s"
         " JOIN portfolios p ON p.id = s.portfolio_id"
@@ -421,12 +430,16 @@ def evaluate_golive(
     period = load_paper_period(
         state, registry, strategy_id, since=since, production_universe=production_universe
     )
+    checks = gate_checks(period, policy)
+    need = next((c.limit for c in checks if c.name == "min_days"), None)
     return GoLiveReport(
         strategy_id=strategy_id,
         status=period.status,
         source=period.source,
-        checks=gate_checks(period, policy),
-        checklist=promotion_checklist(period),
+        checks=checks,
+        checklist=promotion_checklist(
+            period, min_sessions=int(need) if need is not None else policy.min_days
+        ),
         costs=(
             cost_comparison(state, strategy_id, DEFAULT_PORTFOLIO_ID, since=since)
             if period.source == "portfolio"
@@ -461,14 +474,26 @@ def gate_checks(period: PaperPeriod, policy: GoLivePolicy) -> list[GoLiveCheck]:
     return checks
 
 
-def promotion_checklist(period: PaperPeriod) -> dict[str, Any]:
+def promotion_checklist(period: PaperPeriod, *, min_sessions: int = 63) -> dict[str, Any]:
     """What a reviewer reads before promoting: the trial count of the lab
     run's class, deflated Sharpe, PBO, benchmark excess CAGR, premortem,
-    hypothesis, and the minimum capital with the share of orders lot
-    rounding skipped (23.1). ``None`` for anything not recorded."""
+    hypothesis, the minimum capital with the share of orders lot rounding
+    skipped (23.1), and the one phrase of REQ-LEAD-GAP-3 on how the paper
+    result reads against its test, by the rule every report uses.
+    ``None`` for anything not recorded."""
     n_trials = period.meta.get("n_trials_total")
     premortem = period.meta.get("premortem")
+    track = track_verdict(
+        sessions=period.days,
+        min_sessions=min_sessions,
+        result=period.period_return,
+        expected_low=period.metric("mc_trades", "p05_return"),
+        worst_drop=period.max_drawdown,
+        expected_worst_drop=_p95_drawdown(period),
+    )
     return {
+        "track": track.words,
+        "track_reason": track.reason,
         "n_trials_class": (
             n_trials if isinstance(n_trials, int) and not isinstance(n_trials, bool) else None
         ),
@@ -909,6 +934,7 @@ _TEST_NAMES = {
     "pool_correlation": "Adds something new",
     "stress": "Rough conditions",
     "forecast_skill": "Beats simple forecasts",
+    "model_vs_equal_weight": "Beats the plain average of its factors",
     "lookahead": "No peeking ahead",
 }
 

@@ -1,7 +1,7 @@
 """Stored lab verify checks (REQ-LAB-STATE-3, REQ-LAB-REPRO-7).
 
 Every report a verify run produces is kept in ``lab_verify_checks``
-(state migration 131), so the console can show the last check of a run
+(state migration 146), so the console can show the last check of a run
 and label a result stale: a later verify found that its score moved, or
 that the data or the universe under it changed. The latest check decides:
 a newer check that found the same result again clears the label.
@@ -14,6 +14,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+
+from stonks.core.clock import SYSTEM_CLOCK
 
 __all__ = ["VerifyCheck", "VerifyCheckStore"]
 
@@ -63,7 +65,7 @@ class VerifyCheckStore:
         now: datetime | None = None,
     ) -> int:
         """Keep each report (a ``VerifyReport.as_dict()``); the rows written."""
-        at = (now or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds")
+        at = (now or SYSTEM_CLOCK.now()).astimezone(UTC).isoformat(timespec="seconds")
         rows = [
             (
                 str(r["target"]),

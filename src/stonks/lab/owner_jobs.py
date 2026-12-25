@@ -12,9 +12,9 @@ inside its own transaction.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.lab.owner_jobs")
@@ -52,7 +52,7 @@ def cancel_queued_lab_jobs(state: Any, user_id: str, *, actor: str) -> list[str]
         " ORDER BY created_at, id",
         [user_id, *kinds],
     )
-    now = datetime.now(UTC).isoformat(timespec="microseconds")
+    now = SYSTEM_CLOCK.now().isoformat(timespec="microseconds")
     cancelled: list[str] = []
     for row in rows:
         cur = state.execute(

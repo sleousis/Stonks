@@ -21,9 +21,11 @@ from stonks.accounts.models import DEFAULT_OWNER_ID, Role
 from stonks.app.errors import ConflictError
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.principal import ApiScope, Principal
+from stonks.registry.provenance import is_source
 from stonks.registry.store import StrategyRegistry
 
 __all__ = [
+    "ANOTHER_MEMBER",
     "REGISTERED_REASON",
     "approver_id",
     "author_ids",
@@ -33,10 +35,13 @@ __all__ = [
     "record_job_author",
     "refuse_restarting_others",
     "require_manager",
+    "visible_creator",
 ]
 
 #: The reason of the ``config`` row that names a strategy's author.
 REGISTERED_REASON = "Put on trial"
+#: What ``created_by`` says of another person to somebody who is no admin.
+ANOTHER_MEMBER = "member"
 
 
 def record_author(registry: StrategyRegistry, strategy_id: str, owner_id: str | None) -> None:
@@ -86,6 +91,17 @@ def author_ids(state: Any, strategy_ids: Iterable[str]) -> dict[str, str]:
     ):
         recorded.setdefault(str(r["strategy_id"]), str(r["actor"]).removeprefix("user:"))
     return out | recorded
+
+
+def visible_creator(created_by: str | None, principal: Principal | None) -> str | None:
+    """``created_by`` as ``principal`` may read it. A person's id is for that
+    person and the admins; anybody else reads :data:`ANOTHER_MEMBER`, so the
+    strategy list never tells one trader who the others are."""
+    if created_by is None or is_source(created_by) or principal is None:
+        return created_by
+    if principal.role is Role.ADMIN or principal.scope.is_service:
+        return created_by
+    return created_by if created_by == principal.user_id else ANOTHER_MEMBER
 
 
 def manages(state: Any, principal: Principal | None, strategy_id: str) -> bool:

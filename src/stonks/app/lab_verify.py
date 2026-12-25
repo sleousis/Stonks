@@ -24,7 +24,6 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Callable
 from contextlib import nullcontext
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +36,7 @@ from stonks.app.ownership import sees_all
 from stonks.app.serialize import UtcText
 from stonks.app.universe_access import UniverseAccess
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted, step
 from stonks.lab.strategy_snapshots import StrategySnapshots
 from stonks.lab.trials import TrialLedger
@@ -246,7 +246,7 @@ class LabVerifyService:
             except Exception as exc:  # the check still runs
                 _log.error("lab.verify.snapshots_failed", error=str(exc))
         reports: list[VerifyReport] = []
-        checked_at = datetime.now(UTC)
+        checked_at = SYSTEM_CLOCK.now()
         snapshots = self._snapshots() if request.on_snapshot else None
         live = nullcontext(None) if request.on_snapshot else self._ctx.lake()
         with self._ctx.state() as state, live as lake:
@@ -294,7 +294,7 @@ class LabVerifyService:
                         )
                         reports.append(hidden.clean(target, report))
                     verifying.advance()
-            checked_at = datetime.now(UTC)
+            checked_at = SYSTEM_CLOCK.now()
             if snapshots is None:  # a rescore on old data is no check of today's
                 try:
                     VerifyCheckStore(state).record(

@@ -106,13 +106,17 @@ const LANE_WAITS: Readonly<Record<string, string>> = {
 };
 
 /** Why a queued job waits, as the server says it (`Job.wait_reason`, REQ-LAB-PAR-7). */
-export type WaitReason = 'queue' | 'lab_worker' | 'own_limit' | 'restart';
+export type WaitReason = 'queue' | 'lab_worker' | 'own_limit' | 'memory' | 'restart';
 
 const REASON_WAITS: Readonly<Record<string, string>> = {
   lab_worker: msg('Waiting for a lab worker'),
   own_limit: msg('Waiting for one of your lab jobs to end'),
+  memory: msg('Waiting for the server to free memory'),
   restart: msg('Starts after the update'),
 };
+
+/** Reasons a place in line says nothing about. */
+const NO_PLACE: ReadonlySet<string> = new Set(['own_limit', 'memory', 'restart']);
 
 /**
  * The line a queued job shows: why it waits and how many jobs are ahead of
@@ -125,8 +129,8 @@ export function queuedText(
 ): string {
   const why = reason ? REASON_WAITS[reason] : undefined;
   const line = t(why || (lane && LANE_WAITS[lane]) || 'Waiting for a worker');
-  // Waiting for a person's own job or a restart: a place in line says nothing.
-  if (!position || reason === 'own_limit' || reason === 'restart') return line;
+  // Waiting for a person's own job, memory or a restart: a place in line says nothing.
+  if (!position || (reason && NO_PLACE.has(reason))) return line;
   if (position === 1) return t('{line}, next in line', { line });
   const ahead = position - 1;
   return ahead === 1

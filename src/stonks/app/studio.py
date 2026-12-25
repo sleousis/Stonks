@@ -58,6 +58,7 @@ from pathlib import Path
 from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import ValidationError as PydanticValidationError
 
 from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
@@ -77,6 +78,7 @@ from stonks.app.lab import (
     LabService,
     check_embargo,
 )
+from stonks.app.lab_register import registration_reason
 from stonks.app.ownership import check_owner, owner_filter, sees_all
 from stonks.app.pagination import Page
 from stonks.app.plain_errors import plain_code_errors, strategy_failure
@@ -88,12 +90,15 @@ from stonks.app.user_strategies import code_sandbox, load_user_strategy, user_st
 from stonks.auth.principal import Principal
 from stonks.core.interval import Interval
 from stonks.core.params import validate_params
+from stonks.core.protocols import SurvivalReport
 from stonks.core.types import Order, Portfolio
 from stonks.lab.governance import MIN_HYPOTHESIS_CHARS, says_too_little
 from stonks.lab.lineage import LineageStore
+from stonks.lab.runner import ic_meta_of
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 from stonks.production.universe import EmptyUniverseError, production_tickers
+from stonks.sandbox.boundary import code_strategies_blocked, code_strategies_on
 from stonks.sandbox.limits import deadline_passed, run_deadline
 from stonks.sandbox.strategy import SandboxedStrategy
 from stonks.store.pit import PitSession
@@ -132,7 +137,7 @@ _log = get_logger("stonks.app.studio")
 
 
 class CodeStrategiesDisabledError(AppError):
-    """A code-draft operation while ``api.allow_code_strategies`` is off."""
+    """A code-draft operation while Python strategies are off."""
 
     title = "Code strategies disabled"
 
@@ -162,7 +167,8 @@ class RuleStrategySource:
 class StudioCapabilities(BaseModel):
     """What this server lets the Studio do."""
 
-    #: ``[api] allow_code_strategies``: code drafts can be created, tested
+    #: Python strategies are on (``[api] allow_code_strategies``, on Linux
+    #: only): code drafts can be created, tested
     #: and registered (otherwise those operations answer 403).
     code_strategies: bool
 
@@ -464,7 +470,7 @@ class StudioService:
     # ---- reads -------------------------------------------------------------
 
     def capabilities(self) -> StudioCapabilities:
-        return StudioCapabilities(code_strategies=self._ctx.settings.api.allow_code_strategies)
+        return StudioCapabilities(code_strategies=code_strategies_on(self._ctx.settings))
 
     def templates(self) -> list[RuleTemplateView]:
         return [
@@ -1054,19 +1060,82 @@ class StudioService:
     # ---- registration + lifecycle -----------------------------------------
 
     def register_draft(self, draft_id: str, *, actor: str | None = None) -> Draft:
-        """Register the draft's strategy (no survival reports) in ``shadow``
-        — the same registry path a lab run with ``register_strategy`` takes."""
+        """Register the draft's strategy in ``shadow``: the same registry
+        path a lab run with ``register_strategy`` takes. A rule draft takes
+        the robustness reports and provenance of its newest finished lab run
+        when that run passed on the same rules (REQ-FLOW-TEST-11), so the
+        approval check can read them. Otherwise it has no reports."""
         draft = self.get_draft(draft_id)
         if draft.status == "registered":
             raise ConflictError(
                 f"draft {draft_id} is already registered as {draft.registered_strategy_id}"
             )
         if draft.kind == "rule":
-            strategy: Any = RuleStrategy({"spec": self._rules(draft)})
+            rules = self._rules(draft)
+            strategy: Any = RuleStrategy({"spec": rules})
+            tested = self._passed_lab_run(draft.id, rules)
         else:
             strategy = self._checked_code(draft).cls(dict(draft.spec))
-        self._register(draft.id, draft.name, strategy, [], actor=actor)
+            tested = None
+        if tested is None:
+            self._register(draft.id, draft.name, strategy, [], actor=actor)
+        else:
+            reports, meta, run_id = tested
+            self._register(
+                draft.id,
+                draft.name,
+                strategy,
+                reports,
+                meta=meta,
+                reason=registration_reason(run_id),
+                actor=actor,
+            )
         return self.get_draft(draft_id)
+
+    def _passed_lab_run(
+        self, draft_id: str, rules: dict[str, Any]
+    ) -> tuple[list[SurvivalReport], dict[str, Any], str] | None:
+        """The reports, provenance and run id of the draft's newest finished
+        lab run, when it passed on rules that trade like ``rules``. An older
+        passing run never stands in for a newer one that failed. The
+        rules a run tested are the ones it settled on: a tuned value counts
+        as the best one it found (REQ-STRAT-STUDIO-20)."""
+        job = self._runner.store.latest_of_draft(draft_id, (STUDIO_LAB_RUN_JOB,), succeeded=True)
+        if job is None or not isinstance(job.result, dict):
+            return None
+        try:
+            view = LabRunView.model_validate(job.result)
+        except PydanticValidationError:
+            return None
+        if view.verdict != "pass" or not view.run_id:
+            return None
+        winner = view.best_params.get("spec")
+        if _rules_changed(rules, {"spec": winner} if winner else job.params):
+            return None
+        reports = [
+            SurvivalReport(
+                test_id=r.test_id,
+                passed=r.passed,
+                metrics={k: float(v) for k, v in r.metrics.items() if v is not None},
+                notes=r.notes,
+                options=dict(r.options),
+                not_needed=r.not_needed,
+            )
+            for r in view.survival_reports
+        ]
+        with self._ctx.state() as state:
+            run = TrialLedger(state, self._ctx.settings.registry.artifacts_dir).run(view.run_id)
+        if run is None:
+            return None
+        meta: dict[str, Any] = {
+            "lab_run_id": view.run_id,
+            "n_trials_total": view.n_trials_class,
+            "hypothesis": run.get("hypothesis"),
+            "premortem": run.get("premortem"),
+            "manifest": run.get("manifest") or {},
+        }
+        meta.update(ic_meta_of(reports))
+        return reports, meta, view.run_id
 
     def enable(
         self,
@@ -1146,6 +1215,8 @@ class StudioService:
             self._require_code_enabled()
 
     def _require_code_enabled(self) -> None:
+        if why := code_strategies_blocked():
+            raise CodeStrategiesDisabledError(why)
         if not self._ctx.settings.api.allow_code_strategies:
             raise CodeStrategiesDisabledError(
                 "code strategies are disabled; set [api] allow_code_strategies = true to "
@@ -1171,7 +1242,7 @@ class StudioService:
         if sid:
             found = state.sql("SELECT status FROM strategies WHERE id = ?", [sid])
             status = found[0]["status"] if found else None
-        show_source = row["kind"] == "code" and self._ctx.settings.api.allow_code_strategies
+        show_source = row["kind"] == "code" and code_strategies_on(self._ctx.settings)
         return Draft(
             id=row["id"],
             name=row["name"],

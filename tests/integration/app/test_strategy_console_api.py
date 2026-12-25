@@ -61,17 +61,18 @@ def test_an_approval_says_how_many_people_it_told(client, seeded, settings):
 
 
 @pytest.mark.parametrize("move", ["shadow", "retire"])
-def test_stepping_back_counts_the_owner_of_each_paused_follow(client, seeded, settings, move):
-    """A step back or a retirement pauses the running auto follows and tells
-    their owners, so the page must not say that nobody was told."""
+@pytest.mark.parametrize("mode", ["auto", "paper", "notify"])
+def test_stepping_back_counts_every_follower(client, seeded, settings, move, mode):
+    """A step back or a retirement tells every follower, in any mode
+    (REQ-STRAT-XA-3), so the page must not say that nobody was told."""
     sid = seeded["active_id"]
     with SqliteState(settings.state.path) as state:
         state.execute("DELETE FROM subscriptions WHERE strategy_id = ?", [sid])
         state.execute(
             "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode,"
             " created_at, updated_at) VALUES ('sub_auto', 'usr_owner', ?, 'pf_default',"
-            " 'auto', 'now', 'now')",
-            [sid],
+            " ?, 'now', 'now')",
+            [sid, mode],
         )
     resp = client.post(
         f"/api/strategies/{sid}/{move}", json={"reason": "edge decayed"}, headers=AUTH
@@ -80,7 +81,9 @@ def test_stepping_back_counts_the_owner_of_each_paused_follow(client, seeded, se
     assert resp.json()["notified"] == {"people": 1, "you": True}
 
 
-def test_a_change_that_tells_nobody_says_so(client, seeded):
+def test_a_change_that_tells_nobody_says_so(client, seeded, settings):
+    with SqliteState(settings.state.path) as state:
+        state.execute("DELETE FROM subscriptions")
     resp = client.post(
         f"/api/strategies/{seeded['active_id']}/shadow",
         json={"reason": "edge decayed"},

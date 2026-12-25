@@ -44,6 +44,10 @@ COMPOSITE_KEYS: dict[tuple[str, str], str] = {
         "app/studio.py",
         "d.number DESC",
     ): "ROW_NUMBER() over one draft's backtests: one number per backtest",
+    (
+        "app/studio.py",
+        "number DESC",
+    ): "draft_revisions UNIQUE (draft_id, number), one draft per read",
 }
 
 _ID_TAIL = re.compile(r"^(\w+\.)?(id|rowid)(\s+(ASC|DESC))?$", re.I)
@@ -158,6 +162,7 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
     "services.price_alerts.list": ("app/price_alerts.py", "ORDER BY created_at, id"),
     "reports@reconcile": ("production/live/checks.py", "ORDER BY taken_at DESC, rowid DESC"),
     "services.retirement_choices.list_open": ("accounts/retirement.py", "ORDER BY asked_at, id"),
+    "services.ranking.list": ("app/ranking.py", "ORDER BY created_at, id"),
     "services.screener.list": ("app/screener.py", "ORDER BY created_at, id"),
     # One alert per screen: screen_id is the primary key.
     "services.screen_alerts.list": (

@@ -57,6 +57,8 @@ Concurrency model
   memory outside DuckDB's cache passes ``[jobs]`` limit, :meth:`JobRunner.abort_research` stops
   every running cancellable research job the same way; each ends
   ``failed`` with a plain sentence (:meth:`JobContext.request_abort`).
+  While the guard reads memory short, queued research jobs wait in the
+  queue and start once it is not (REQ-LEAD-RANK-20).
 - **Shutdown** cancels queued jobs and asks cancellable running jobs to
   stop; other running jobs finish. See :meth:`JobRunner.shutdown` for why
   ``wait=False`` does not make the process exit earlier.
@@ -124,9 +126,10 @@ RestartPolicy = Literal["wait", "checkpoint", "rerun"]
 #: Why a queued job has not started (REQ-LAB-PAR-7): ``queue``, other jobs
 #: are ahead of it in its lane; ``lab_worker``, it waits for a lab worker
 #: process; ``own_limit``, its owner already runs as many lab jobs as the
-#: fairness cap allows; ``restart``, it was asked for while the app prepared
-#: to restart, or parked for one, and starts after it.
-WaitReason = Literal["queue", "lab_worker", "own_limit", "restart"]
+#: fairness cap allows; ``memory``, the server is short of memory and holds
+#: research back; ``restart``, it was asked for while the app prepared to
+#: restart, or parked for one, and starts after it.
+WaitReason = Literal["queue", "lab_worker", "own_limit", "memory", "restart"]
 RESTART_POLICIES: tuple[str, ...] = ("wait", "checkpoint", "rerun")
 TERMINAL_STATUSES: frozenset[str] = frozenset({"succeeded", "failed", "cancelled", "interrupted"})
 
@@ -539,6 +542,19 @@ class JobStore:
             raise JobAlreadyFinished(job_id, job.status)
         return job
 
+    def interrupt_running(self, why: str) -> int:
+        """End every job this process still runs as ``interrupted`` with
+        ``why`` (Windows ending the session, REQ-OPS-CD-61), so the next
+        start does not take it for a crash. Worker jobs are left alone."""
+        now = _now()
+        with self._state() as s:
+            cur = s.execute(
+                "UPDATE jobs SET status='failed', finished_at=?, interrupted_at=?, error=? "
+                "WHERE status = 'running' AND executor = 'local'",
+                [now, now, why],
+            )
+            return cur.rowcount
+
     def recover_interrupted(self, keep_queued: Callable[[str], bool] | None = None) -> int:
         """Mark jobs left ``running`` by a dead process as ``interrupted`` (a
         real crash). Worker jobs are left alone: a lab worker owns them (it fails
@@ -580,17 +596,24 @@ class JobStore:
         return self._job(rows[0], tree=True)
 
     def latest_of_draft(
-        self, draft_id: str, kinds: Iterable[str], *, owner_id: str | None = None
+        self,
+        draft_id: str,
+        kinds: Iterable[str],
+        *,
+        owner_id: str | None = None,
+        succeeded: bool = False,
     ) -> Job | None:
         """The newest job of ``kinds`` queued for a Studio draft (its params
-        carry the ``draft_id``), whatever its status; ``None`` when there is
-        none or it was pruned. ``owner_id`` keeps to that person's jobs."""
+        carry the ``draft_id``), whatever its status unless ``succeeded``;
+        ``None`` when there is none or it was pruned. ``owner_id`` keeps to
+        that person's jobs."""
         wanted = sorted(set(kinds))
         marks = ", ".join("?" * len(wanted))
         mine, owner = (" AND owner_id = ?", [owner_id]) if owner_id is not None else ("", [])
+        done = " AND status = 'succeeded'" if succeeded else ""
         with self._state() as s:
             rows = s.sql(
-                f"SELECT * FROM jobs WHERE kind IN ({marks}){mine}"
+                f"SELECT * FROM jobs WHERE kind IN ({marks}){mine}{done}"
                 " AND json_extract(params_json, '$.draft_id') = ?"
                 " ORDER BY created_at DESC, rowid DESC LIMIT 1",
                 [*wanted, *owner, draft_id],
@@ -1273,7 +1296,7 @@ class JobRunner:
         self._submit_gate: SubmitGate | None = None
         self._start_lock = threading.Lock()
         #: Jobs the start gate held back, waiting for their next try.
-        self._deferred: set[str] = set()
+        self._deferred: dict[str, WaitReason] = {}
         self.gate_retry_seconds = 2.0
         self.finish_retry_seconds = FINISH_RETRY_SECONDS
         #: Set while the app drains for a restart: new jobs are held.
@@ -1683,12 +1706,11 @@ class JobRunner:
 
     def wait_reason(self, job_id: str) -> WaitReason | None:
         """Why ``job_id`` waits here: ``own_limit`` while the start gate
-        holds it back, ``queue`` while it waits in its lane, else ``None``
+        holds it back, ``memory`` while short memory does, ``queue`` while it waits in its lane, else ``None``
         (REQ-LAB-PAR-7)."""
         with self._guard:
-            if job_id in self._deferred:
-                return "own_limit"
-            return "queue" if job_id in self._queued else None
+            held = self._deferred.get(job_id)
+            return held or ("queue" if job_id in self._queued else None)
 
     def lane_waiting(self, lane: str) -> int:
         """Work queued on ``lane`` that has not started yet: lane jobs and
@@ -1926,25 +1948,46 @@ class JobRunner:
             # It parked after the drain was lifted: go on now.
             self._start_queued(paused_only=True)
 
-    def _gate_holds(self, job_id: str, kind: str) -> bool:
-        """Whether the start gate keeps ``job_id`` waiting now."""
+    def _gate_holds(self, job_id: str, kind: str) -> WaitReason | None:
+        """What keeps ``job_id`` waiting now: the start gate or short memory,
+        else ``None``."""
         gate = self._start_gate
-        if gate is None:
-            return False
+        memory = self._memory_holds(kind)
+        if gate is None and not memory:
+            return None
         try:
             job = self._store.get(job_id)
             if job.status != "queued":  # cancelled while it waited: the claim skips it
-                return False
-            return not gate(kind, job.owner_id)
+                return None
+            if gate is not None and not gate(kind, job.owner_id):
+                return "own_limit"
+            return "memory" if memory else None
         except Exception as exc:  # a broken gate never blocks work
             _log.warning("job.start_gate_failed", job_id=job_id, error=str(exc))
+            return None
+
+    def _memory_holds(self, kind: str) -> bool:
+        """Whether a research ``kind`` (cancellable, not an operator job)
+        waits because the memory guard reads memory short: starting it then
+        would only get it stopped (REQ-LEAD-RANK-20). Operator jobs never
+        wait here, and a failed reading never blocks work."""
+        guard = self._memory_guard
+        reg = self._handlers.get(kind)
+        if guard is None or reg is None or not reg.cancellable or reg.operation:
+            return False
+        try:
+            return bool(guard.holds_starts())
+        except Exception as exc:  # a broken reading never blocks work
+            _log.warning("job.memory_hold_failed", kind=kind, error=str(exc))
             return False
 
-    def _defer(self, job_id: str, kind: str, params: dict[str, Any], ctx: JobContext) -> None:
+    def _defer(
+        self, job_id: str, kind: str, params: dict[str, Any], ctx: JobContext, why: WaitReason
+    ) -> None:
         """Try ``job_id`` again after ``gate_retry_seconds``; it stays
-        queued and its worker is free meanwhile."""
+        queued and its worker is free meanwhile. ``why`` is what it waits for."""
         with self._guard:
-            self._deferred.add(job_id)
+            self._deferred[job_id] = why
             self._contexts[job_id] = ctx
 
         def retry() -> None:
@@ -1952,7 +1995,7 @@ class JobRunner:
             executor = self._executor if reg.lock is None else self._lanes[reg.lock]
             try:
                 with self._guard:
-                    self._deferred.discard(job_id)
+                    self._deferred.pop(job_id, None)
                     if self._stopping.is_set():
                         raise RuntimeError("stopping")
                     future = executor.submit(self._run, job_id, kind, params, ctx)
@@ -2275,9 +2318,9 @@ class JobRunner:
             return
         if not claimed:
             with self._start_lock:  # the gate and the claim together: no race past the cap
-                if self._gate_holds(job_id, kind):
-                    log.debug("job.held", reason="start gate")
-                    self._defer(job_id, kind, params, ctx)
+                if why := self._gate_holds(job_id, kind):
+                    log.debug("job.held", reason=why)
+                    self._defer(job_id, kind, params, ctx, why)
                     return
                 if not self._retrying("claim", job_id, lambda: self._store.claim(job_id)):
                     log.info("job.skipped", reason="not queued (cancelled)")

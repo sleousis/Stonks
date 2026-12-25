@@ -77,3 +77,32 @@ def test_an_accepted_filing_counts_from_its_acceptance(lake):
     # accepted 2026-07-31 10:01 UTC
     assert quarter(PointInTimeLake(lake, datetime(2026, 7, 30))) == []
     assert quarter(PointInTimeLake(lake, datetime(2026, 7, 31))) == [94036000000]
+
+
+def test_an_intraday_decision_sees_a_filing_only_from_its_acceptance_time(lake):
+    """Loaded history read by intraday decisions (REQ-LEAD-HIST-9): the
+    quarter accepted 2026-07-31 10:01:02 is unseen by the minute bar that
+    closes at 10:01 and seen by the one after."""
+    from stonks.core.interval import Interval
+
+    _pipeline(lake).run_filed_facts(["AAPL.US"])
+
+    def quarter(at: datetime) -> list[float]:
+        view = PointInTimeLake(lake, at, decision_interval=Interval.MIN_1)
+        frame = view.get_filed_facts(["AAPL.US"], line_items=["revenue"])
+        return frame.loc[frame["period_end"] == date(2026, 6, 27), "value"].tolist()
+
+    assert quarter(datetime(2026, 7, 31, 10, 0)) == []
+    assert quarter(datetime(2026, 7, 31, 10, 1, 2)) == [94036000000]
+
+
+def test_a_correction_filed_by_date_is_unseen_all_day_by_intraday_decisions(lake):
+    """A correction with only a filing date (2026-06-15) counts from the
+    next day, even for a decision late on the filing day (REQ-LEAD-HIST-9)."""
+    from stonks.core.interval import Interval
+
+    _pipeline(lake).run_filed_facts(["AAPL.US"])
+    late = PointInTimeLake(lake, datetime(2026, 6, 15, 23, 59), decision_interval=Interval.MIN_1)
+    assert _net_income(late) == [24780000000]
+    early = PointInTimeLake(lake, datetime(2026, 6, 16, 0, 1), decision_interval=Interval.MIN_1)
+    assert _net_income(early) == [24680000000]

@@ -13,7 +13,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from stonks.api.deps import PageDep, ScopeDep, ServicesDep, needs
+from stonks.api.deps import SHOWN_ONCE, PageDep, ScopeDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.connections import (
@@ -74,7 +74,7 @@ def connect_with_keys(
     status_code=201,
     response_model=PortalLinkView,
     operation_id="startConnectionPortal",
-    dependencies=needs(Permission.CONNECTION_MANAGE),
+    dependencies=[*needs(Permission.CONNECTION_MANAGE), SHOWN_ONCE],
 )
 def start_portal(
     body: StartPortalRequest, services: ServicesDep, scope: ScopeDep

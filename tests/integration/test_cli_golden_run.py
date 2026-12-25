@@ -186,7 +186,7 @@ def _run_loop(home: Path) -> dict[str, Any]:
 def _compare(actual: Any, expected: Any, path: str = "") -> list[str]:
     if isinstance(expected, dict) and isinstance(actual, dict):
         diffs = [f"{path}.{k}: missing" for k in expected.keys() - actual.keys()]
-        diffs += [f"{path}.{k}: unexpected" for k in actual.keys() - expected.keys()]
+        diffs += [f"{path}.{k}: unexpected {actual[k]!r}" for k in actual.keys() - expected.keys()]
         for key in expected.keys() & actual.keys():
             diffs += _compare(actual[key], expected[key], f"{path}.{key}")
         return diffs

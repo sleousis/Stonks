@@ -286,6 +286,10 @@ class AccountRule(ABC):
     jurisdictions: ClassVar[frozenset[str] | None] = None
     #: ``None``: cash and margin accounts.
     account_types: ClassVar[frozenset[str] | None] = None
+    #: The rule judges the instrument alone, never the account's cash or
+    #: positions, so a buy it drops can be named before any order is
+    #: decided (REQ-LEAD-START-3, :func:`stonks.accounts.rules.buyable.unbuyable`).
+    instrument_only: ClassVar[bool] = False
 
     def applies(self, profile: AccountProfile) -> bool:
         if self.jurisdictions is not None and profile.jurisdiction not in self.jurisdictions:

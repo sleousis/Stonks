@@ -28,9 +28,10 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.lab.offload.snapshot import LAKE_FILE, lake_fingerprint
 from stonks.logging import get_logger
 from stonks.store.lake import DuckDBLake
@@ -75,7 +76,7 @@ class StrategySnapshots:
     ) -> None:
         self.root = Path(root)
         self.max_bytes = int(max_bytes)
-        self._clock = clock or (lambda: datetime.now(UTC))
+        self._clock = clock or SYSTEM_CLOCK.now
         self._lock = threading.Lock()
 
     # ---- reads ---------------------------------------------------------------

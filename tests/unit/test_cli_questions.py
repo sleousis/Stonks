@@ -62,9 +62,9 @@ def test_a_confirmation_needs_yes_without_a_terminal(nobody):
 
 def test_a_confirmation_is_asked_at_a_terminal(monkeypatch):
     monkeypatch.setattr(cli_common, "interactive", lambda: True)
-    monkeypatch.setattr(typer, "confirm", lambda _q: True)
+    monkeypatch.setattr(typer, "confirm", lambda _q, **_kw: True)
     cli_common.confirm("Go on?", yes=False)
-    monkeypatch.setattr(typer, "confirm", lambda _q: False)
+    monkeypatch.setattr(typer, "confirm", lambda _q, **_kw: False)
     with pytest.raises(typer.Abort):
         cli_common.confirm("Go on?", yes=False)
 

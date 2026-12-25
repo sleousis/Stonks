@@ -51,6 +51,7 @@ from stonks.registry.versions import (
     SwapRefused,
     VersionEvent,
 )
+from stonks.sandbox.boundary import code_strategies_on
 
 RETRAIN_JOB = "model_retrain"
 
@@ -581,7 +582,7 @@ def _process_setup(settings: Any) -> Callable[[], object] | None:
     """What a fit's own process runs first: the import hook of the code
     strategies, when the app allows them (their code still runs only in the
     sandbox)."""
-    if not settings.api.allow_code_strategies:
+    if not code_strategies_on(settings):
         return None
     from stonks.app.user_strategies import install_for
 

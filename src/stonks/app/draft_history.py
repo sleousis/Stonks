@@ -9,8 +9,10 @@ row, so saving as you type does not fill the table.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any, Literal
+
+from stonks.core.clock import SYSTEM_CLOCK
 
 RevisionChange = Literal["created", "edited", "renamed", "restored", "duplicated"]
 
@@ -24,7 +26,7 @@ CONTENT = ("name", "spec_json", "source_code", "flow_json", "view_json")
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat()
+    return SYSTEM_CLOCK.now().isoformat()
 
 
 def actor_of(actor: str | None, owner_id: str | None) -> str:

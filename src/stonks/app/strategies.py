@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -33,6 +33,7 @@ from stonks.app.strategy_access import (
     manages,
     refuse_restarting_others,
     require_manager,
+    visible_creator,
 )
 from stonks.app.strategy_figures import StrategyProvenance, load_provenance
 from stonks.app.strategy_names import (
@@ -43,6 +44,7 @@ from stonks.app.strategy_names import (
 )
 from stonks.app.strategy_trials import strategy_trials
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.protocols import Strategy
 from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
@@ -281,8 +283,9 @@ class StrategySummary(BaseModel):
     created_by: str | None = Field(
         default=None,
         description=(
-            "Who made it (REQ-STRAT-REG-16): a user id, or lab, studio, starter or system "
-            "when no person is on record. Null for a strategy registered before it was kept."
+            "Who made it (REQ-STRAT-REG-16): your own user id, member for another person "
+            "(admins read the id), or lab, studio, starter or system when no person is on "
+            "record. Null for a strategy registered before it was kept."
         ),
     )
     code_identity: dict[str, Any] | None = Field(
@@ -312,9 +315,9 @@ class QuitRuleView(BaseModel):
 
 
 class NotifiedView(BaseModel):
-    """Who a status change told (REQ-STRAT-STATE-9): the owners of the
-    follows it paused and of the portfolios asked what to do with its
-    positions. Counted, not named: who follows a strategy is each person's
+    """Who a status change told (REQ-STRAT-STATE-9): everybody who follows
+    the strategy, in any mode, and the owners of the portfolios asked what to
+    do with its positions. Counted, not named: who follows a strategy is each person's
     own business."""
 
     people: int = Field(default=0, description="How many people were told.")
@@ -366,15 +369,19 @@ class StrategyService:
         created_by: str | None = None,
         limit: int,
         offset: int,
+        principal: Principal | None = None,
     ) -> Page[StrategySummary]:
         """``q`` keeps strategies whose id or class path contains it
         (case-insensitive). ``created_by`` keeps those one person or source
-        made (REQ-STRAT-REG-16)."""
+        made (REQ-STRAT-REG-16), as ``principal`` reads the maker: another
+        person is ``member`` to somebody who is no admin."""
         if status is not None and status not in _STATUSES:
             raise ValidationError(f"status must be one of {list(_STATUSES)}, got {status!r}")
         creator = (created_by or "").strip() or None
         with self._ctx.registry() as registry:
-            handles = registry.list_all(status=status, created_by=creator)
+            handles = registry.list_all(status=status)
+        if creator:
+            handles = [h for h in handles if visible_creator(h.created_by, principal) == creator]
         needle = (q or "").strip().lower()
         if needle:
             handles = [
@@ -384,7 +391,7 @@ class StrategyService:
         with self._ctx.state() as state:
             drafts = draft_refs(state, [h.id for h in page])
             reviews = self._reviews(state, [h.id for h in page])
-        items = [self._summary(h, drafts.get(h.id), reviews.get(h.id)) for h in page]
+        items = [self._summary(h, drafts.get(h.id), reviews.get(h.id), principal) for h in page]
         return Page[StrategySummary](items=items, total=len(handles), limit=limit, offset=offset)
 
     def counts(self) -> StrategyStatusCounts:
@@ -414,7 +421,7 @@ class StrategyService:
             names = actor_names(state, (c.actor for c in history))
             n_trials = strategy_trials(state, strategy_id, handle.class_path)
         return StrategyDetail(
-            **self._summary(handle, draft, review).model_dump(),
+            **self._summary(handle, draft, review, principal).model_dump(),
             author=author,
             n_trials=n_trials,
             survival_reports=[
@@ -586,7 +593,7 @@ class StrategyService:
                 strategy_id,
                 details={"reason": text},
             )
-            day = datetime.now(UTC).date().isoformat()
+            day = SYSTEM_CLOCK.now().date().isoformat()
             event = Event(
                 category="system",
                 level="warning",
@@ -608,7 +615,7 @@ class StrategyService:
         return StrategyReportView()
 
     def _reviews(self, state: Any, ids: list[str]) -> dict[str, StrategyReviewView]:
-        today = datetime.now(UTC).date()
+        today = SYSTEM_CLOCK.now().date()
         every = self._ctx.settings.registry.review_days()
         return {
             r.strategy_id: StrategyReviewView.of(r)
@@ -698,6 +705,7 @@ class StrategyService:
         h: StrategyHandle,
         draft: tuple[str, str] | None = None,
         review: StrategyReviewView | None = None,
+        principal: Principal | None = None,
     ) -> StrategySummary:
         from stonks.starter import starter_info
 
@@ -729,7 +737,7 @@ class StrategyService:
             if starter is not None
             else None,
             review=review or StrategyReviewView(),
-            created_by=h.created_by,
+            created_by=visible_creator(h.created_by, principal),
             code_identity=h.code_identity,
         )
 
@@ -781,7 +789,6 @@ def change_status(
                 current = _status_of(state, strategy_id)
                 if status == "active" and current == "retired":
                     refuse_restarting_others(state, strategy_id, approver)
-                running = [] if status == "active" else _live_follows(state, strategy_id)
                 change = registry.set_status(
                     strategy_id,
                     status,
@@ -792,9 +799,9 @@ def change_status(
                 )
                 if change is not None:
                     _audit_status(state, change)
-                    # the registry paused these with the change and told their
-                    # owners (production.auto_pause)
-                    told.extend(_subscription_owners(state, running))
+                    # the registry told every follower once, with the pause of
+                    # their live follows (production.status_notices)
+                    told.extend(_followers(state, strategy_id))
                 if change is not None and status == "active":
                     paused = hold_live_follows(state, strategy_id, str(current))
                     told.extend(_subscription_owners(state, paused))
@@ -809,7 +816,9 @@ def change_status(
             ) from None
         except GovernanceError as exc:
             raise ValidationError(str(exc)) from None
-        if change is not None and status == "retired":
+        if change is not None and (
+            status == "retired" or (status == "shadow" and change.from_status == "active")
+        ):
             # REQ-STRAT-XA-2: each owner holding its positions decides
             from stonks.accounts.retirement import ask_retirement_choices
 
@@ -834,15 +843,13 @@ def change_status(
     return change
 
 
-def _live_follows(state: Any, strategy_id: str) -> list[str]:
-    """The approve and auto follows of ``strategy_id`` that are running now:
-    the ones a step back or a retirement pauses."""
+def _followers(state: Any, strategy_id: str) -> list[str]:
+    """Everybody with a follow of ``strategy_id`` that is on, in any mode."""
     rows = state.sql(
-        "SELECT id FROM subscriptions WHERE strategy_id = ? AND mode IN ('approve', 'auto')"
-        " AND paused_reason IS NULL AND portfolio_id IS NOT NULL",
+        "SELECT DISTINCT user_id FROM subscriptions WHERE strategy_id = ? AND enabled = 1",
         [strategy_id],
     )
-    return [str(r["id"]) for r in rows]
+    return [str(r["user_id"]) for r in rows]
 
 
 def _subscription_owners(state: Any, subscription_ids: list[str]) -> list[str]:

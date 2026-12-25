@@ -29,7 +29,11 @@ def read_new_password() -> str:
     # scheduled run (REQ-API-CLI-17).
     if not at_terminal():
         raise NoTerminalError(f"no terminal to type a password at: set {PASSWORD_ENV}")
-    first = getpass.getpass("New password: ")
-    if getpass.getpass("Repeat it: ") != first:
+    from stonks.cli_progress import quiet
+
+    with quiet():
+        first = getpass.getpass("New password: ")
+        again = getpass.getpass("Repeat it: ")
+    if again != first:
         raise AppError("the passwords differ")
     return first

@@ -60,6 +60,14 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: python3 -m tools.asvs_check --release "$VERSION"
+      # REQ-API-MCP-16: is the MCP protocol revision we offer still the
+      # newest? It asks an outside site, so it warns and never stops a release.
+      - name: MCP protocol revision is current
+        continue-on-error: true
+        run: python3 -m tools.mcp_revision_check
+      # REQ-DATA-LOSS-1: the plan for losing EODHD was read again this year.
+      - name: Vendor loss plan was reviewed
+        run: python3 -m tools.vendor_loss_check --release
       # REQ-QUAL-TEST-11: no flaky test is left in quarantine at a release.
       - name: Flaky test quarantine is empty
         run: python3 -m tools.quarantine check --release
@@ -155,7 +163,7 @@ jobs:
             echo "docker pull ${{ needs.verify.outputs.image }}:${GITHUB_REF_NAME}"
             echo '```'
           } >> RELEASE_NOTES.md
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           body_path: RELEASE_NOTES.md
           prerelease: ${{ contains(github.ref_name, '-') }}

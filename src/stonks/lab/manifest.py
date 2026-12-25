@@ -429,8 +429,12 @@ DATA_TABLES: dict[str, _TableSpec] = {
 }
 
 #: Bookkeeping columns left out of a table's hash: a re-fetch of the same
-#: values rewrites them without changing the data.
-_BOOKKEEPING_COLUMNS = frozenset({"updated_at", "ingested_at", "fetched_at", "created_at"})
+#: values rewrites them without changing the data. ``evidence_grade``
+#: (DuckDB 037) is derived from the dates, and runs made before it existed
+#: must still verify.
+_BOOKKEEPING_COLUMNS = frozenset(
+    {"updated_at", "ingested_at", "fetched_at", "created_at", "evidence_grade"}
+)
 
 
 def strategy_data_tables(strategy: Any, params: Mapping[str, Any] | None = None) -> tuple[str, ...]:
@@ -503,7 +507,9 @@ def data_fingerprint(dataset: Any, tables: Iterable[str] = ()) -> dict[str, Any]
     statement, balance sheet and cash flow rows with a period end up to the
     window end, ``known_at`` included (migration 018). A vendor restatement
     appends a version, so it changes this part even when the point-in-time
-    read at each decision would not see it (roadmap 23.9)."""
+    read at each decision would not see it (roadmap 23.9). The SEC's
+    figures as filed are hashed with them, since a decision reads them in
+    place of the vendor's (REQ-LEAD-HIST-12)."""
     from stonks.lab.dataset import data_tickers
 
     start, end = dataset.full_window
@@ -548,6 +554,37 @@ def backtest_fingerprint(
     except Exception as exc:
         _log.warning("lab.backtest_fingerprint_failed", error=str(exc))
         return None
+
+
+def panel_fingerprint(
+    lake: Any,
+    universe: Iterable[str],
+    references: Iterable[str],
+    interval: str,
+    start: Any,
+    end: Any,
+) -> dict[str, Any]:
+    """The fingerprint of a research run that reads no strategy, such as a
+    rank test (REQ-LEAD-RANK-10): the bars of every name from the first
+    stored one (all look-back history) to ``end``, their corporate actions
+    and the universe's statement versions. :func:`refingerprint` recomputes
+    it."""
+    names = sorted(set(universe))
+    return _fingerprint(
+        lake,
+        names,
+        sorted(set(references) - set(names)),
+        interval,
+        start,
+        end,
+        statements=True,
+        warmup_days=None,
+    )
+
+
+def code_identity() -> dict[str, Any]:
+    """The git sha and source hash :func:`code_identity_changed` compares."""
+    return {**git_info(), "source_hash": _safe_source_hash()}
 
 
 def refingerprint(lake: Any, stored: dict[str, Any]) -> dict[str, Any]:
@@ -728,17 +765,29 @@ _STATEMENT_VERSIONS = (
 def _statement_hashes(lake: Any, universe: list[str], end: date) -> dict[str, str]:
     """Per ticker, a hash of every statement version (all columns and
     ``known_at``) with a period end on or before ``end``. Tickers with none
-    are left out."""
+    are left out. The evidence grade (DuckDB 037) is left out: it is derived
+    from the dates, and runs made before it must still verify. Every SEC
+    figure as filed (``filed_fact_versions``) is hashed with them."""
     if not universe:
         return {}
-    parts = " UNION ALL ".join(
-        f"SELECT ticker, '{i}|' || CAST(v AS VARCHAR) AS row FROM {table} v"
+    selects = [
+        f"SELECT ticker, '{i}|' || CAST(v AS VARCHAR) AS row"
+        f" FROM (SELECT * EXCLUDE (evidence_grade) FROM {table}) v"
         " WHERE ticker = ANY(?) AND period_end <= ?"
         for i, table in enumerate(_STATEMENT_VERSIONS)
-    )
+    ]
+    # The SEC's figures as filed take the vendor's place in a decision's
+    # statement reads (REQ-LEAD-HIST-12), so they are part of the
+    # statements too. A ticker with none hashes as before.
+    if _table_columns(lake, "filed_fact_versions"):
+        selects.append(
+            "SELECT ticker, 'f|' || CAST(v AS VARCHAR) AS row FROM filed_fact_versions v"
+            " WHERE ticker = ANY(?) AND period_end <= ?"
+        )
     df = lake.sql(
-        f"SELECT ticker, md5(string_agg(row, ',' ORDER BY row)) AS h FROM ({parts}) GROUP BY ticker",
-        [arg for _ in _STATEMENT_VERSIONS for arg in (universe, end)],
+        "SELECT ticker, md5(string_agg(row, ',' ORDER BY row)) AS h"
+        f" FROM ({' UNION ALL '.join(selects)}) GROUP BY ticker",
+        [arg for _ in selects for arg in (universe, end)],
     )
     return {str(r.ticker): str(r.h) for r in df.itertuples(index=False)}
 

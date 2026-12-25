@@ -105,11 +105,16 @@ describe('JournalTradePage', () => {
         created_at: '2026-03-06T10:00:00Z',
       },
     ];
+    // Vitest 5.1.2 cannot read a Blob made by jsdom 31.3 (its issue 12288).
+    const url = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:shot');
     create(true);
     await load();
     expect(el.textContent).toContain('Screenshots');
     expect(el.textContent).toContain('1 of 3');
-    expect(el.querySelectorAll('.shots img').length).toBe(1);
+    const shots = [...el.querySelectorAll<HTMLImageElement>('.shots img')];
+    expect(shots.map((shot) => shot.src)).toEqual(['blob:shot']);
+    expect(url).toHaveBeenCalledTimes(1);
+    url.mockRestore();
   });
 
   it('keeps a review holding markup as plain text in the form', async () => {

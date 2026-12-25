@@ -33,6 +33,7 @@ from stonks.factors.settings import FactorSettings
 from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.ensure_settings import EnsureSettings, EodhdCallCosts
+from stonks.ingest.estimates_settings import EstimatesRefreshSettings
 from stonks.ingest.quality_config import (
     AnswerGuardConfig,
     DataQualityConfig,
@@ -64,7 +65,9 @@ from stonks.production.new_strategy_watch_settings import NewStrategyWatchSettin
 from stonks.production.price_check_settings import PriceCheckSettings
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.rules.settings import RuleSettings
+from stonks.production.sample_check_settings import SampleCheckSettings
 from stonks.quotas.settings import QuotaSettings
+from stonks.records.settings import RecordsSettings
 from stonks.retention.settings import RetentionSettings
 from stonks.sandbox.settings import SandboxSettings
 from stonks.scheduling.config import SchedulerConfig
@@ -465,9 +468,21 @@ class HealthConfig(BaseModel):
     # REQ-DATA-FRESH-9: a scheduled data job whose last success is older than
     # this many whole days is a warning.
     max_data_job_age_days: int = Field(default=4, ge=0)
+    # REQ-OPS-ABS-1: while a portfolio trades real money, a deputy who has
+    # not signed in for this many days is a warning, like having none.
+    deputy_sign_in_days: int = Field(default=90, ge=1)
     # REQ-OPS-ABS-4: the report asks again where the keys are kept when the
     # last confirmation is older than this. Always a warning.
     key_location_confirm_days: int = Field(default=365, ge=1)
+    # REQ-OPS-DEP-22: the time server the clock check asks (NTP, UDP 123)
+    # at start and in each health run. Empty turns the check off.
+    clock_server: str = "pool.ntp.org"
+    # The report fails when the server clock is further off than this.
+    max_clock_skew_seconds: float = Field(default=2.0, gt=0)
+    # REQ-OPS-ABS-5: a person away this many days while their own portfolio
+    # trades real money gets a high alert. Only that person, and it never
+    # stops or limits trading (Owner OPS13, S10).
+    trader_away_days: int = Field(default=14, ge=1)
 
 
 class ProductionConfig(BaseModel):
@@ -520,7 +535,11 @@ class ProductionConfig(BaseModel):
     # Worker processes that score strategies opting in with
     # ``parallel_scoring`` (0 = every core, 1 = in the tick's process). A
     # pool starts only for at least ``parallel_min_estimates`` estimates.
-    scoring_workers: int = Field(default=0, ge=0)
+    # 1 by default: the pool copies a lake snapshot every tick and opens a
+    # session per task, which measured slower than serial scoring on the
+    # shared bar cache (performance plan row 10). Raise it only for
+    # strategies with an expensive ``estimate_return``.
+    scoring_workers: int = Field(default=1, ge=0)
     parallel_min_estimates: int = Field(default=2000, ge=1)
     # A tick that runs longer than this sends one admin alert
     # (REQ-PORT-TICK-21). It never stops the tick.
@@ -552,6 +571,9 @@ class ProductionConfig(BaseModel):
     # ``[production.price_check]``: the second-source price check before
     # the tick (roadmap 23.6). Off by default.
     price_check: PriceCheckSettings = PriceCheckSettings()
+    # ``[production.sample_check]``: the monthly sampled check of stored
+    # history against a second source (REQ-LEAD-HIST-13). Off by default.
+    sample_check: SampleCheckSettings = SampleCheckSettings()
     # ``[production.options]``: live options at a real broker (roadmap
     # 17.8). Off by default.
     options: OptionsLiveSettings = OptionsLiveSettings()
@@ -611,6 +633,22 @@ class WebhookConfig(BaseModel):
     timeout_seconds: float = Field(default=5.0, gt=0)
 
 
+class OpsAlertLimitConfig(BaseModel):
+    """Rate limits for ops alerts on the webhook and the admins' outbox
+    (``[notify.ops_limit]``, REQ-OPS-HLT-15). The alerts feed keeps every
+    alert."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    # The same problem goes out at most once in this many minutes per channel.
+    repeat_minutes: int = Field(default=60, ge=1)
+    # More than ``burst_count`` alerts in ``burst_minutes`` on one channel
+    # are folded into one summary alert.
+    burst_count: int = Field(default=10, ge=1)
+    burst_minutes: int = Field(default=10, ge=1)
+
+
 class NotifyConfig(BaseModel):
     """Alert routing (``[notify]``)."""
 
@@ -632,6 +670,7 @@ class NotifyConfig(BaseModel):
     # checked before every pass), "on" always, "off" never. The outbox
     # claim never sends a delivery twice.
     deliver_in_serve: Literal["auto", "on", "off"] = "auto"
+    ops_limit: OpsAlertLimitConfig = OpsAlertLimitConfig()
 
 
 def _api_token_from_env() -> SecretStr | None:
@@ -689,7 +728,9 @@ class ApiConfig(BaseModel):
     ui_dist: Path = Path("web/dist")
     token: SecretStr | None = Field(default_factory=_api_token_from_env)
     # Strategy Studio: allow user Python strategies. Any trader may write
-    # one; each runs in the locked-down sandbox of [sandbox]. Off by default.
+    # one; each runs in the locked-down sandbox of [sandbox]. Off by default,
+    # and on Linux only: ask stonks.sandbox.boundary.code_strategies_on,
+    # never this field.
     allow_code_strategies: bool = False
     # SIGTERM (``docker stop``, a service stop) drains the app first and it
     # leaves once drained, or after this many seconds with the normal
@@ -945,6 +986,9 @@ class IngestConfig(BaseModel):
     requests: IngestRequestLimits = IngestRequestLimits()
     #: ``[ingest.backfill]``: the resumable vendor backfill (docs/backfill.md).
     backfill: BackfillSettings = BackfillSettings()
+    #: ``[ingest.estimates]``: the weekly refresh of analyst estimates
+    #: (REQ-LEAD-HIST-6).
+    estimates: EstimatesRefreshSettings = EstimatesRefreshSettings()
 
 
 class Settings(BaseSettings):
@@ -1016,6 +1060,8 @@ class Settings(BaseSettings):
     streaming: StreamingSettings = Field(default_factory=StreamingSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).
     screener: ScreenerSettings = Field(default_factory=ScreenerSettings)
+    # ``[records]``: outside timestamps of sealed records (REQ-LEAD-SEAL-4).
+    records: RecordsSettings = Field(default_factory=RecordsSettings)
     # ``[calendar_push]``: write calendar events to Google Calendar
     # (REQ-UNIV-CAL-24). The client secret is env only.
     calendar_push: CalendarPushSettings = Field(default_factory=CalendarPushSettings)

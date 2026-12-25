@@ -16,6 +16,10 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from stonks.app.context import AppContext
 from stonks.app.errors import NeedsJobError, NotFoundError, ValidationError
+from stonks.app.evidence_views import (
+    EvidenceView,
+    YearCoverageView,
+)
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.universe_access import UniverseAccess
 from stonks.core.interval import Interval
@@ -35,9 +39,13 @@ from stonks.factors.registry import (
     resolve_factors,
 )
 from stonks.factors.settings import make_panel_cache
+from stonks.factors.sources import statement_tables, value_sources
 from stonks.factors.tearsheet import FactorTearSheet, TearSheetOptions, factor_tearsheet
+from stonks.lab.rank_gap import RankGapComparison
 from stonks.lab.rank_test import RankTestOptions, RankTestResult, rank_test
-from stonks.lab.research_trials import record_factor_tearsheet, record_rank_test
+from stonks.lab.rank_test_verify import MANIFEST_KEY as RANK_TEST_MANIFEST
+from stonks.lab.rank_test_verify import RankTestCheck, compare_figures, rank_test_figures
+from stonks.lab.research_trials import RANK_TEST_CLASS, record_factor_tearsheet, record_rank_test
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 
@@ -83,6 +91,9 @@ class FactorView(BaseModel):
     asset_classes: list[str]
     #: The source paper of a published factor, else ``None``.
     provenance: ProvenanceView | None = None
+    #: The statement tables it reads (``income_statement``, ``balance_sheet``,
+    #: ``cash_flow_statement``), empty for a factor on prices.
+    statements: list[str] = Field(default_factory=list)
 
 
 class FactorSetView(BaseModel):
@@ -141,6 +152,45 @@ class FactorValuesView(BaseModel):
     values: list[FactorValue]
     #: Universe names with no value on the date.
     missing: list[str]
+
+
+class FactorSourcesRequest(BaseModel):
+    #: A library factor id or a formula.
+    factor: str = Field(min_length=1, max_length=2000)
+    ticker: str = Field(min_length=1, max_length=64)
+    as_of: date
+    #: The newest periods of each frequency to list.
+    periods: int = Field(default=2, ge=1, le=12)
+
+
+class ValueSourceView(BaseModel):
+    """One statement value a decision reads and where it came from."""
+
+    statement: str
+    period_end: date
+    #: ``A`` annual or ``Q`` quarterly.
+    frequency: str
+    line_item: str
+    #: ``sec``: the figure as filed with the SEC. ``vendor``: the data
+    #: vendor's value, used where the SEC data has none.
+    source: Literal["sec", "vendor"]
+    #: The SEC filing's accession number, ``None`` for a vendor value.
+    accession_number: str | None = None
+    filing_date: date | None = None
+    #: ``as_filed``, ``seen_live``, ``loaded_later`` or ``date_assumed``.
+    grade: str | None = None
+
+
+class FactorSourcesView(BaseModel):
+    """Where the statement values behind one factor value came from
+    (REQ-LEAD-HIST-12)."""
+
+    factor_id: str
+    ticker: str
+    as_of: str
+    #: The statement tables the factor reads, empty for a factor on prices.
+    statements: list[str]
+    sources: list[ValueSourceView]
 
 
 class FactorTearSheetRequest(_UniverseMixin):
@@ -210,6 +260,32 @@ class FactorBenchRequest(_UniverseMixin):
     def _window(self) -> Self:
         if self.start >= self.end:
             raise ValueError("start must be before end")
+        return self
+
+
+class RankGapRequest(_UniverseMixin):
+    """Trade one factor with and without a separate sell rank
+    (REQ-LEAD-RANK-12)."""
+
+    #: A library factor id or a formula.
+    factor: str = Field(min_length=1, max_length=2000)
+    start: date
+    end: date
+    #: Buy names in this top fraction of the ranked universe.
+    top_pct: float = Field(default=0.2, gt=0.0, le=0.5)
+    #: Sell a held name once it falls out of this top fraction.
+    sell_pct: float = Field(default=0.4, gt=0.0, le=0.8)
+    #: Cost per unit of turnover, in basis points.
+    cost_bps: float = Field(default=10.0, ge=0.0, le=500.0)
+    #: Count both runs in the trial ledger.
+    record: bool = True
+
+    @model_validator(mode="after")
+    def _window(self) -> Self:
+        if self.start >= self.end:
+            raise ValueError("start must be before end")
+        if self.sell_pct <= self.top_pct:
+            raise ValueError("sell_pct must be above top_pct: the sell rank is lower")
         return self
 
 
@@ -322,6 +398,12 @@ class FactorTearSheetView(BaseModel):
     #: The IC per period against the factor's paper (in sample, after the
     #: sample, after publication); empty for a factor without one.
     periods: list[PeriodICView] = Field(default_factory=list)
+    #: The evidence grades of the statements, estimates and sector labels
+    #: read, per year (REQ-LEAD-HIST-2 and -4).
+    evidence: EvidenceView = Field(default_factory=EvidenceView)
+    #: Per year, members with a factor value, active and delisted apart
+    #: (REQ-LEAD-HIST-3).
+    coverage_by_year: list[YearCoverageView] = Field(default_factory=list)
 
 
 # ---- helpers -------------------------------------------------------------------------
@@ -339,7 +421,47 @@ def _set_of() -> dict[str, str]:
 
 
 def factor_view(factor: Factor, set_name: str | None = None) -> FactorView:
-    return FactorView.model_validate(factor.to_dict() | {"set": set_name})
+    return FactorView.model_validate(
+        factor.to_dict() | {"set": set_name, "statements": statement_tables(factor)}
+    )
+
+
+def _rank_test_fingerprint(
+    lake: Any, request: RankTestRequest, universe: Any, benchmark: str | None
+) -> dict[str, Any] | None:
+    """The data a rank test read, for a later rerun (REQ-LEAD-RANK-10).
+    Best effort: a fingerprint that cannot be read never blocks the test."""
+    from stonks.lab.manifest import panel_fingerprint
+
+    references = [benchmark] if benchmark and benchmark.upper() != "EW" else []
+    try:
+        return panel_fingerprint(
+            lake, list(universe), references, request.interval, request.start, request.end
+        )
+    except Exception as exc:
+        _log.warning("factor.rank_test_fingerprint_failed", error=str(exc))
+        return None
+
+
+def _rank_test_manifest(
+    request: RankTestRequest,
+    universe: Any,
+    fingerprint: dict[str, Any] | None,
+    result: RankTestResult,
+) -> dict[str, Any]:
+    """What a rerun of a rank test needs (REQ-LEAD-RANK-10): the request,
+    the names it read, the data fingerprint, the code and the figures."""
+    from stonks.lab.manifest import code_identity
+
+    return {
+        RANK_TEST_MANIFEST: {
+            "request": request.model_dump(mode="json", exclude={"record"}),
+            "tickers": sorted(universe),
+            "fingerprint": fingerprint,
+            "code": code_identity(),
+            "figures": rank_test_figures(result.to_dict()),
+        }
+    }
 
 
 def _resolve(text: str) -> Factor:
@@ -465,6 +587,28 @@ class FactorService:
             missing=[t for t in tickers if t not in got],
         )
 
+    def value_sources(self, request: FactorSourcesRequest) -> FactorSourcesView:
+        """Where the statement values behind ``request.ticker``'s factor
+        value on ``as_of`` came from: per value its source, SEC filing and
+        evidence grade (REQ-LEAD-HIST-12)."""
+        factor = _resolve(request.factor)
+        ticker = request.ticker.strip()
+        with self._ctx.lake() as lake:
+            found = value_sources(lake, factor, ticker, request.as_of, periods=request.periods)
+        rows = [
+            ValueSourceView.model_validate(
+                {k: (None if not isinstance(v, str) and pd.isna(v) else v) for k, v in r.items()}
+            )
+            for r in found.to_dict("records")
+        ]
+        return FactorSourcesView(
+            factor_id=factor.id,
+            ticker=ticker,
+            as_of=request.as_of.isoformat(),
+            statements=statement_tables(factor),
+            sources=rows,
+        )
+
     def submit_values(self, request: FactorValuesRequest, *, owner_id: str | None = None) -> Job:
         """Queue :meth:`values` as a background job."""
         if self._runner is None:  # pragma: no cover - wiring error
@@ -575,6 +719,13 @@ class FactorService:
                 )
             if curve is not None:
                 bench = pd.Series(curve.values, index=panel.closes.index)
+            fingerprint = (
+                _rank_test_fingerprint(
+                    lake, request, panel_request.universe, curve.name if curve else None
+                )
+                if request.record
+                else None
+            )
         with step("simulate", "Simulating the buckets", weight=3):
             result = rank_test(
                 scores.reindex(index=rows, columns=list(panel_request.universe)),
@@ -586,8 +737,50 @@ class FactorService:
                 benchmark_name=curve.name if curve is not None else None,
             )
         if request.record:
-            self._record_rank_test(factor, request, result, len(panel_request.universe), job_id)
+            manifest = _rank_test_manifest(request, panel_request.universe, fingerprint, result)
+            self._record_rank_test(
+                factor, request, result, len(panel_request.universe), job_id, manifest
+            )
         return result
+
+    def verify_rank_test(self, run_id: str, *, tolerance: float = 1e-9) -> RankTestCheck:
+        """Run a stored rank test again on today's lake with the same
+        request (REQ-LEAD-RANK-10): the tickers whose data changed and every
+        figure that moved by more than ``tolerance``. The rerun is not a new
+        trial."""
+        from stonks.lab.manifest import code_identity_changed, fingerprint_changes, refingerprint
+
+        with self._ctx.state() as state:
+            state.migrate()
+            run = TrialLedger(state, self._ctx.settings.registry.artifacts_dir).run(run_id)
+        if run is None:
+            raise NotFoundError(f"no lab run {run_id!r} in the trial ledger")
+        stored = (run.get("manifest") or {}).get(RANK_TEST_MANIFEST)
+        if run.get("strategy_class") != RANK_TEST_CLASS or not stored:
+            raise ValidationError(
+                f"lab run {run_id!r} is not a rank test stored with what a rerun needs"
+            )
+        request = RankTestRequest.model_validate({**stored["request"], "record": False})
+        current = self.rank_test(request)
+        fingerprint = stored.get("fingerprint")
+        changed: list[str] = []
+        if fingerprint:
+            with self._ctx.lake() as lake:
+                changed = fingerprint_changes(fingerprint, refingerprint(lake, fingerprint))
+        return RankTestCheck(
+            run_id=run_id,
+            factor=request.factor,
+            window=(request.start.isoformat(), request.end.isoformat()),
+            tolerance=tolerance,
+            code_changed=code_identity_changed(stored.get("code") or {}),
+            data_changed=bool(changed),
+            changed_tickers=changed,
+            drifts=compare_figures(
+                stored.get("figures") or {},
+                rank_test_figures(current.to_dict()),
+                tolerance=tolerance,
+            ),
+        )
 
     def _record_rank_test(
         self,
@@ -596,6 +789,7 @@ class FactorService:
         result: RankTestResult,
         n_tickers: int,
         job_id: str | None,
+        manifest: dict[str, Any] | None = None,
     ) -> None:
         """A failed ledger write is logged; the result still returns."""
         try:
@@ -610,6 +804,7 @@ class FactorService:
                     n_tickers=n_tickers,
                     every_bars=request.every_bars,
                     job_id=job_id,
+                    manifest=manifest,
                 )
         except Exception as exc:
             _log.warning("factor.rank_test_trial_failed", error=str(exc), job_id=job_id)
@@ -645,6 +840,45 @@ class FactorService:
             state.migrate()  # idempotent: a fresh install may not have the ledger yet
             ledger = TrialLedger(state, self._ctx.settings.registry.artifacts_dir)
             return record_bench(ledger, result)
+
+    # ---- separate sell rank --------------------------------------------------------
+
+    def rank_gap(self, request: RankGapRequest) -> tuple[RankGapComparison, str | None]:
+        """The factor traded monthly with the sell rank and without it, with
+        turnover, cost and return for each, and the ledger run that counts
+        both (``None`` with ``record`` off)."""
+        from stonks.lab.rank_gap import compare_rank_gap, record_rank_gap
+        from stonks.lab.vectorized import load_closes
+        from stonks.strategies.examples.factor_strategy import FactorStrategy
+
+        factor = _resolve(request.factor)
+        with self._ctx.lake() as lake:
+            panel_request = self._panel_request(lake, request, Interval.DAY_1)
+            values = FactorEngine(lake, self.cache).panel(factor, panel_request)
+            closes = load_closes(lake, list(panel_request.universe), request.end)
+        if closes.empty or values.empty:
+            raise ValidationError("no prices or factor values in the window")
+        closes = closes.loc[pd.Timestamp(request.start) : pd.Timestamp(request.end)]
+        result = compare_rank_gap(
+            closes,
+            values * float(factor.direction),
+            buy_pct=request.top_pct,
+            sell_pct=request.sell_pct,
+            cost_bps=request.cost_bps,
+        )
+        if not request.record:
+            return result, None
+        with self._ctx.state() as state:
+            state.migrate()  # idempotent: a fresh install may not have the ledger yet
+            ledger = TrialLedger(state, self._ctx.settings.registry.artifacts_dir)
+            run_id = record_rank_gap(
+                ledger,
+                result,
+                strategy_class=f"{FactorStrategy.__module__}:{FactorStrategy.__name__}",
+                params={"factor": factor.id},
+                universe_id=request.universe_id,
+            )
+        return result, run_id
 
     # ---- datasets ------------------------------------------------------------------
 
@@ -689,6 +923,7 @@ class FactorService:
         request: FactorTearSheetRequest
         | FactorDatasetRequest
         | FactorBenchRequest
+        | RankGapRequest
         | RankTestRequest,
         interval: Interval,
     ) -> PanelRequest:

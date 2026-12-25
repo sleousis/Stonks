@@ -139,6 +139,7 @@ describe('progress words', () => {
     expect(queuedText(null, 3, 'lab_worker')).toBe('Waiting for a lab worker, 2 jobs ahead');
     expect(queuedText(null, 1, 'lab_worker')).toBe('Waiting for a lab worker, next in line');
     expect(queuedText(null, 2, 'own_limit')).toBe('Waiting for one of your lab jobs to end');
+    expect(queuedText(null, 2, 'memory')).toBe('Waiting for the server to free memory');
     expect(queuedText(null, null, 'restart')).toBe('Starts after the update');
   });
 

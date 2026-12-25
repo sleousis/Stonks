@@ -217,6 +217,29 @@ def job_universe(ctx: RunContext, members: MembersResolver | None = None) -> lis
         return []
 
 
+def ingest_universe(
+    ctx: RunContext, members: MembersResolver | None = None, *, watched: bool = False
+) -> list[str]:
+    """What a daily ingest covers: the job's universe, then every ticker
+    held in a portfolio and, with ``watched``, the ones people set a price
+    alert on or keep on a watchlist (at most ``params.max_watched``, see
+    :mod:`stonks.scheduling.followed`). A job with its own
+    ``params.tickers`` covers only those."""
+    from stonks.scheduling.followed import MAX_WATCHED, with_followed
+
+    universe = job_universe(ctx, members)
+    if job_is_scoped(ctx):
+        return universe
+    settings = ctx.settings
+    return with_followed(
+        universe,
+        settings.state.path,
+        ctx.fire.as_of,
+        limit=settings.ingest.requests.max_tickers,
+        max_watched=int(ctx.params.get("max_watched", MAX_WATCHED)) if watched else 0,
+    )
+
+
 def ensure_window(ctx: RunContext) -> tuple[date, date]:
     """The trailing window the ``universes_refresh`` job fills
     (``params.ensure_days``, default 10) up to the fire's date."""
@@ -252,8 +275,28 @@ def fund_lists_body(ctx: RunContext) -> dict[str, Any] | None:
     return {"kind": "funds", "source": source}
 
 
+def estimates_body(ctx: RunContext) -> dict[str, Any] | None:
+    """The ``estimates_refresh`` job's ingest request (REQ-LEAD-HIST-6). It
+    names no ticker: the index stocks due are picked where the ingest runs.
+    ``None`` on the free EODHD plan, which serves no estimates."""
+    source = str(ctx.params.get("source", "eodhd"))
+    if source == "eodhd" and ctx.settings.ensure.plans.get("eodhd", "free") == "free":
+        return None
+    return {"kind": "estimates", "source": source}
+
+
+def no_estimates() -> JobOutcome:
+    return JobOutcome("skipped", {"reason": "plan_has_no_estimates"})
+
+
 def no_fund_lists() -> JobOutcome:
     return JobOutcome("skipped", {"reason": "plan_has_no_fund_lists"})
+
+
+def fx_body(ctx: RunContext) -> dict[str, Any]:
+    """The ``ingest_fx`` job's ingest request (REQ-BOOKS-FX-6). It names no
+    pair: what the portfolios need is found where the ingest runs."""
+    return {"kind": "fx", "source": str(ctx.params.get("source", "eodhd"))}
 
 
 def options_snapshot_body(ctx: RunContext) -> dict[str, Any]:

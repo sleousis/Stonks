@@ -12,7 +12,14 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel
 
-from stonks.api.deps import CursorPageDep, OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import (
+    SHOWN_ONCE,
+    CursorPageDep,
+    OptionalPrincipalDep,
+    PrincipalDep,
+    ServicesDep,
+    needs,
+)
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job, JobProgress, JobStatus, ProgressStep, WaitReason
@@ -119,7 +126,7 @@ class StreamToken(BaseModel):
     "/{job_id}/stream-token",
     response_model=StreamToken,
     operation_id="createStreamToken",
-    dependencies=needs(Permission.READ),
+    dependencies=[*needs(Permission.READ), SHOWN_ONCE],
 )
 def create_stream_token(job_id: str, services: ServicesDep, principal: PrincipalDep) -> StreamToken:
     """A short-lived token (``api.stream_token_ttl_seconds``) that lets a

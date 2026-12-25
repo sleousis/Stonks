@@ -42,9 +42,13 @@ from stonks.scheduling.jobs import (
     briefing_outcome,
     closed_day_outcome,
     ensure_window,
+    estimates_body,
     fund_lists_body,
+    fx_body,
+    ingest_universe,
     job_is_scoped,
     job_universe,
+    no_estimates,
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
@@ -252,7 +256,7 @@ def _run_job(
 @API_ACTIONS.register("ingest_prices")
 def api_ingest_prices(ctx: RunContext) -> JobOutcome:
     ex = _executor(ctx)
-    universe = job_universe(ctx, _members(ex))
+    universe = ingest_universe(ctx, _members(ex), watched=True)
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     closed = closed_day_outcome(ctx, universe, {})
@@ -275,7 +279,7 @@ def api_ingest_prices(ctx: RunContext) -> JobOutcome:
 @API_ACTIONS.register("ingest_metadata")
 def api_ingest_metadata(ctx: RunContext) -> JobOutcome:
     ex = _executor(ctx)
-    universe = job_universe(ctx, _members(ex))
+    universe = ingest_universe(ctx, _members(ex))
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     closed = closed_day_outcome(ctx, universe, {})
@@ -315,6 +319,36 @@ def api_ingest_funds(ctx: RunContext) -> JobOutcome:
     body = fund_lists_body(ctx)
     if body is None:
         return no_fund_lists()
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ingest/runs",
+        _with_reason(ctx, body),
+        "/api/ingest/jobs/{job_id}/result",
+    )
+    return ingest_job_outcome(status, error, result, job_id)
+
+
+@API_ACTIONS.register("ingest_fx")
+def api_ingest_fx(ctx: RunContext) -> JobOutcome:
+    """The exchange rates the portfolios need through the API (a lake
+    writer, REQ-BOOKS-FX-6). The API finds the pairs, this process never
+    asks."""
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ingest/runs",
+        _with_reason(ctx, fx_body(ctx)),
+        "/api/ingest/jobs/{job_id}/result",
+    )
+    return ingest_job_outcome(status, error, result, job_id)
+
+
+@API_ACTIONS.register("estimates_refresh")
+def api_estimates_refresh(ctx: RunContext) -> JobOutcome:
+    """The analyst estimates of the index stocks due this week through the
+    API (a lake writer, REQ-LEAD-HIST-6). The API picks the names."""
+    body = estimates_body(ctx)
+    if body is None:
+        return no_estimates()
     job_id, status, error, result = _run_job(
         _executor(ctx),
         "/api/ingest/runs",
@@ -383,6 +417,14 @@ def api_restore_drill(ctx: RunContext) -> JobOutcome:
     return restore_drill_action(ctx)
 
 
+@API_ACTIONS.register("speed_check")
+def api_speed_check(ctx: RunContext) -> JobOutcome:
+    """The lab worker's newest snapshot: the lake files are the server's."""
+    from stonks.scheduling.local import speed_check_action
+
+    return speed_check_action(ctx)
+
+
 @API_ACTIONS.register("report")
 def api_report(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import report_action
@@ -408,6 +450,15 @@ def api_price_alerts(ctx: RunContext) -> JobOutcome:
     )
     keys = ("rules", "checked", "fired", "published", "skipped_no_price")
     return JobOutcome("succeeded", {k: view.get(k) for k in keys})
+
+
+@API_ACTIONS.register("record_timestamps")
+def api_record_timestamps(ctx: RunContext) -> JobOutcome:
+    """Outside timestamps of sealed records (REQ-LEAD-SEAL-4). State only,
+    so it runs here like in every backend."""
+    from stonks.scheduling.local import record_timestamps_outcome
+
+    return record_timestamps_outcome(ctx.settings)
 
 
 @API_ACTIONS.register("account_cleanup")
@@ -474,6 +525,18 @@ def api_price_check(ctx: RunContext) -> JobOutcome:
         "/api/health/price-check/run", {"as_of": ctx.fire.as_of.isoformat()}
     )
     return price_check_outcome(ctx, view)
+
+
+@API_ACTIONS.register("sample_check")
+def api_sample_check(ctx: RunContext) -> JobOutcome:
+    """The server holds the lake, so it samples
+    (``POST /api/health/sample-check/run``)."""
+    from stonks.scheduling.local import sample_check_outcome
+
+    if not ctx.settings.production.sample_check.enabled:
+        return JobOutcome("skipped", {"reason": "disabled"})
+    view = _executor(ctx).client.post("/api/health/sample-check/run", {"force": False})
+    return sample_check_outcome(ctx, view)
 
 
 @API_ACTIONS.register("briefings")

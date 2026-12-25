@@ -205,6 +205,15 @@ cli = "stonks db info"
 mcp = { limited = "the console's empty pages say when a data plan is missing; MCP reads the data itself" }
 
 [[capability]]
+id = "market.history_coverage"
+domain = "data"
+title = "How far back each market's history goes: prices, delisted names, statements and statements as filed"
+routes = ["GET /api/market/history-coverage"]
+console = "getHistoryCoverage"
+cli = { limited = "a table on the Data page, counted live from the lake" }
+mcp = { limited = "the Data page shows it; MCP reads the data itself" }
+
+[[capability]]
 id = "catalog"
 domain = "data"
 title = "Strategy classes, intervals and asset classes"
@@ -230,6 +239,33 @@ routes = []
 console = { limited = "an operator load check against a downloaded SEC data set" }
 cli = "stonks audit filed-facts"
 mcp = { limited = "an operator load check against a downloaded SEC data set" }
+
+[[capability]]
+id = "history.sample_check"
+domain = "data"
+title = "Compare a random sample of stored prices, splits, dividends and statement values with a second source (REQ-LEAD-HIST-13)"
+routes = ["GET /api/health/sample-check"]
+console = { limited = "an operator check of stored history: the monthly job alerts the admins and the shell shows each miss" }
+cli = "stonks audit sample-check"
+mcp = { limited = "an operator check of stored history: the monthly job alerts the admins and the shell shows each miss" }
+
+[[capability]]
+id = "filed_facts.review"
+domain = "data"
+title = "A person checks stored as-filed figures against the filings, and the share the vendor reports otherwise (REQ-LEAD-HIST-16)"
+routes = []
+console = { limited = "an operator review sheet a person fills in from the filings" }
+cli = ["stonks audit filing-review draw", "stonks audit filing-review score"]
+mcp = { limited = "an operator review sheet a person fills in from the filings" }
+
+[[capability]]
+id = "history.sample_check_run"
+domain = "data"
+title = "Run the monthly sample check of stored history now and store both match rates"
+routes = ["POST /api/health/sample-check/run"]
+console = { limited = "run by the scheduler once a month" }
+cli = { limited = "run by the scheduler once a month, stonks audit sample-check runs it by hand" }
+mcp = { limited = "run by the scheduler once a month" }
 
 [[capability]]
 id = "statements.flags"
@@ -501,6 +537,15 @@ cli = "stonks factors values"
 mcp = "get_factor_values"
 
 [[capability]]
+id = "factors.sources"
+domain = "lab"
+title = "Where the statement values behind a factor value came from: SEC filing or vendor, with the evidence grade"
+routes = ["POST /api/factors/sources"]
+console = ["getFactorValueSources"]
+cli = "stonks factors sources"
+mcp = "get_factor_value_sources"
+
+[[capability]]
 id = "factors.tearsheet"
 domain = "lab"
 title = "Factor tear sheet: IC by horizon, sector, asset class and size, quantile returns, alpha, monthly IC"
@@ -508,6 +553,39 @@ routes = ["POST /api/factors/tearsheets", "GET /api/factors/tearsheets/{job_id}/
 console = ["startFactorTearsheet", "getFactorTearsheetResult"]
 cli = "stonks factors tearsheet"
 mcp = "run_factor_tearsheet"
+
+[[capability]]
+id = "factors.rankings"
+domain = "lab"
+title = "Keep your own ranking systems: weighted trees of up to 50 factors or formulas (REQ-LEAD-RANK-1)"
+routes = [
+  "GET /api/factors/rankings",
+  "POST /api/factors/rankings",
+  "GET /api/factors/rankings/{ranking_id}",
+  "PATCH /api/factors/rankings/{ranking_id}",
+  "DELETE /api/factors/rankings/{ranking_id}",
+]
+console = { limited = "the ranked list page is REQ-LEAD-RANK-17, a later row, so ranking systems are kept from the shell, the API and MCP until then" }
+cli = ["stonks factors ranking list", "stonks factors ranking show", "stonks factors ranking save", "stonks factors ranking delete"]
+mcp = ["list_ranking_systems", "get_ranking_system", "create_ranking_system", "update_ranking_system", "delete_ranking_system"]
+
+[[capability]]
+id = "factors.ranking_scores"
+domain = "lab"
+title = "Score a universe from 0 to 100 with one of your ranking systems on a day"
+routes = ["POST /api/factors/rankings/{ranking_id}/scores"]
+console = { limited = "the ranked list page is REQ-LEAD-RANK-17, a later row" }
+cli = "stonks factors ranking scores"
+mcp = "get_ranking_scores"
+
+[[capability]]
+id = "factors.rank_gap"
+domain = "lab"
+title = "Trade a factor with and without a separate sell rank, compare turnover, cost and return, and count both as trials (REQ-LEAD-RANK-12)"
+routes = []
+console = { limited = "a research comparison run from the shell until the rank test page (REQ-LEAD-RANK-17)" }
+cli = "stonks factors rank-gap"
+mcp = { limited = "a research comparison run from the shell until the rank test page (REQ-LEAD-RANK-17)" }
 
 [[capability]]
 id = "factors.dataset"
@@ -535,6 +613,15 @@ routes = []
 console = { limited = "a research run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
 cli = "stonks factors ranktest"
 mcp = { limited = "a research run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
+
+[[capability]]
+id = "factors.ranktest_verify"
+domain = "lab"
+title = "Run a stored rank test again: the same numbers, or the tickers whose data changed and the size of the drift (REQ-LEAD-RANK-10)"
+routes = []
+console = { limited = "a research check run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
+cli = "stonks factors ranktest-verify"
+mcp = { limited = "a research check run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
 
 [[capability]]
 id = "lab.survival_tests"
@@ -1087,6 +1174,24 @@ cli = { limited = "traders manage their own portfolios in the console" }
 mcp = { limited = "a person sets the limits of their book, an assistant should not" }
 
 [[capability]]
+id = "portfolios.status"
+domain = "portfolio"
+title = "Pause, resume or archive a portfolio, with a reason"
+routes = ["PUT /api/portfolios/{portfolio_id}/status"]
+console = "setPortfolioStatus"
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "pausing a book is a person's choice, never an assistant's" }
+
+[[capability]]
+id = "portfolios.risk_limits"
+domain = "portfolio"
+title = "Set a portfolio's own risk limits, which only tighten, with a reason"
+routes = ["GET /api/portfolios/{portfolio_id}/risk-limits", "PUT /api/portfolios/{portfolio_id}/risk-limits"]
+console = ["getPortfolioRiskLimits", "setPortfolioRiskLimits"]
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "a person sets the limits of their book, an assistant should not" }
+
+[[capability]]
 id = "portfolios.shares"
 domain = "portfolio"
 title = "Let another person read a portfolio's order tickets"
@@ -1123,6 +1228,33 @@ routes = ["GET /api/insights/look-through"]
 console = "getLookThrough"
 cli = { limited = "trader reads live in the console and MCP" }
 mcp = "get_look_through"
+
+[[capability]]
+id = "records.seal"
+domain = "insights"
+title = "Declare a portfolio's record before it starts, seal each session, correct and verify it"
+routes = []
+console = { limited = "declared and checked from the shell until the record page is built (REQ-LEAD-GAP-1)" }
+cli = ["stonks record declare", "stonks record list", "stonks record show", "stonks record seal", "stonks record correct", "stonks record verify"]
+mcp = { limited = "a record is declared by its trader, never from the assistant" }
+
+[[capability]]
+id = "records.timestamps"
+domain = "insights"
+title = "Turn outside timestamps of a record on or off, see their state and stamp now"
+routes = []
+console = { limited = "switched and read from the shell until the record page is built (REQ-LEAD-GAP-1)" }
+cli = ["stonks record timestamps", "stonks record stamp"]
+mcp = { limited = "the record's owner turns it on, never the assistant" }
+
+[[capability]]
+id = "insights.strategy_returns"
+domain = "insights"
+title = "Each strategy's own return, yearly return, Sharpe ratio and worst drop in a portfolio"
+routes = ["GET /api/insights/strategy-returns"]
+console = { limited = "read through the API and MCP until the record page shows it (REQ-LEAD-GAP-7)" }
+cli = { limited = "a trader reads it through the API and MCP" }
+mcp = "get_strategy_returns"
 
 [[capability]]
 id = "insights.period_report"
@@ -1383,6 +1515,15 @@ cli = { limited = "a quarterly admin review signed off in the console" }
 mcp = { limited = "a quarterly admin review signed off in the console" }
 
 [[capability]]
+id = "ops.away"
+domain = "risk"
+title = "List what needs the owner during a planned absence: broker login, waiting tickets, data plan end, reviews due"
+routes = []
+console = { limited = "an owner's planning list read in the shell before a trip (REQ-OPS-ABS-7)" }
+cli = "stonks ops away"
+mcp = { limited = "an owner's planning list read in the shell before a trip (REQ-OPS-ABS-7)" }
+
+[[capability]]
 id = "reconcile.reports"
 domain = "risk"
 title = "Reconciliation reports: each check of a live portfolio against its broker"
@@ -1518,6 +1659,15 @@ routes = ["GET /api/schedule"]
 console = "getSchedule"
 cli = ["stonks schedule next", "stonks schedule runs"]
 mcp = "get_schedule"
+
+[[capability]]
+id = "schedule.job_runs"
+domain = "ops"
+title = "Every recent run of one scheduled job, with its outcome and time taken"
+routes = ["GET /api/schedule/jobs/{job}/runs"]
+console = "getScheduledJobRuns"
+cli = "stonks schedule runs"
+mcp = { limited = "admin run history, get_schedule carries each job's last run" }
 
 [[capability]]
 id = "schedule.run_now"
@@ -2001,8 +2151,17 @@ domain = "accounts"
 title = "Your signed-in sessions: list, sign out one, sign out every other"
 routes = ["GET /api/auth/sessions", "POST /api/auth/sessions/sign-out-others", "DELETE /api/auth/sessions/{session_id}"]
 console = ["listSessions", "signOutOtherSessions", "signOutSession"]
-cli = { limited = "browser sessions belong to the signed-in person" }
+cli = "stonks users sign-out"
 mcp = { limited = "a token must never end browser sessions" }
+
+[[capability]]
+id = "auth.access_end"
+domain = "accounts"
+title = "End your other access after a password change: every API token, the Telegram link or both"
+routes = ["POST /api/auth/access/end"]
+console = "endOtherAccess"
+cli = { limited = "a shell password reset already ends both" }
+mcp = { limited = "step-up: a token cannot pass a second factor" }
 
 [[capability]]
 id = "audit.log"
@@ -2110,6 +2269,15 @@ title = "Create a user, change role or status"
 routes = ["POST /api/auth/users", "PATCH /api/auth/users/{user_id}"]
 console = ["createUser", "updateUser"]
 cli = ["stonks users create", "stonks users set-role", "stonks users disable", "stonks users enable"]
+mcp = { limited = "step-up: user admin is refused over MCP" }
+
+[[capability]]
+id = "users.invite"
+domain = "accounts"
+title = "Invite a person with a one-time link, send a new link, and choose the first password with it"
+routes = ["POST /api/auth/users/invite", "POST /api/auth/users/{user_id}/invite", "POST /api/auth/invite/accept"]
+console = ["inviteUser", "reinviteUser", "acceptInvite"]
+cli = { limited = "the shell adds people with a first password they replace (stonks users create)" }
 mcp = { limited = "step-up: user admin is refused over MCP" }
 
 [[capability]]
@@ -2428,6 +2596,15 @@ routes = ["GET /api/starter", "POST /api/starter/install"]
 console = ["getStarterSet", "installStarterSet"]
 cli = ["stonks starter install", "stonks starter list"]
 mcp = { limited = "an install step for the admin, run once by stonks users bootstrap" }
+
+[[capability]]
+id = "ideas.builtin"
+domain = "strategies"
+title = "Built-in ideas: list them with their stored results, run the build check, rerun their tests"
+routes = []
+console = { limited = "a build and research step; the stored results ship with the release" }
+cli = ["stonks ideas list", "stonks ideas check", "stonks ideas run"]
+mcp = { limited = "a build and research step; the stored results ship with the release" }
 
 [[capability]]
 id = "onboarding.system"
@@ -2829,6 +3006,25 @@ cli = { limited = "the assistant is an in-app chat, the CLI is already a direct 
 mcp = { limited = "the assistant runs the MCP tools itself, an MCP client is already an assistant" }
 
 [[capability]]
+id = "assistant.chat.share"
+domain = "assistant"
+title = "Share a chat with a read-only link, stop sharing, and read a chat someone shared (CHAT-LIST-9)"
+routes = [
+  "POST /api/assistant/conversations/{conversation_id}/share",
+  "GET /api/assistant/conversations/{conversation_id}/share",
+  "DELETE /api/assistant/conversations/{conversation_id}/share",
+  "GET /api/assistant/shared/{token}",
+]
+console = [
+  "shareAssistantConversation",
+  "getAssistantConversationShare",
+  "unshareAssistantConversation",
+  "getSharedAssistantChat",
+]
+cli = { limited = "a share link is opened in the console, the CLI is already a direct tool" }
+mcp = { limited = "an MCP client is already an assistant, and a link is for people" }
+
+[[capability]]
 id = "assistant.chat.events"
 domain = "assistant"
 title = "The chat event stream (AG-UI over SSE)"
@@ -2854,6 +3050,25 @@ routes = ["GET /api/assistant/skills/{skill_id}/versions"]
 console = { limited = "read when a skill edit conflicts" }
 cli = { limited = "the assistant is an in-app chat" }
 mcp = { limited = "an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.memories"
+domain = "assistant"
+title = "Notes the assistant keeps for every chat"
+routes = [
+  "GET /api/assistant/memories",
+  "POST /api/assistant/memories",
+  "PATCH /api/assistant/memories/{memory_id}",
+  "DELETE /api/assistant/memories/{memory_id}",
+]
+console = [
+  "listAssistantMemories",
+  "createAssistantMemory",
+  "updateAssistantMemory",
+  "deleteAssistantMemory",
+]
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client keeps its own memory" }
 
 [[capability]]
 id = "assistant.attachments.content"
@@ -2931,8 +3146,8 @@ mcp = { limited = "an MCP client is already an assistant" }
 id = "tax.settings"
 domain = "portfolio"
 title = "A portfolio's base currency and tax settings"
-routes = ["GET /api/tax/settings", "PUT /api/tax/settings"]
-console = ["getTaxSettings", "updateTaxSettings"]
+routes = ["GET /api/tax/settings", "PUT /api/tax/settings", "GET /api/tax/settings/preview"]
+console = ["getTaxSettings", "updateTaxSettings", "previewTaxSettings"]
 cli = "stonks tax settings"
 mcp = "get_tax_settings"
 
@@ -2958,6 +3173,20 @@ routes = [
 console = ["exportTaxGains", "exportTaxDividends", "exportTaxLots", "exportTaxPack"]
 cli = ["stonks tax gains", "stonks tax dividends", "stonks tax lots", "stonks tax pack"]
 mcp = { limited = "CSV files are downloads for the console and the CLI" }
+
+[[capability]]
+id = "tax.files"
+domain = "portfolio"
+title = "Tax files kept as they were made, and the rebuild of a closed year"
+routes = [
+  "GET /api/tax/files",
+  "GET /api/tax/files/{file_id}",
+  "GET /api/tax/year/data",
+  "POST /api/tax/year/rebuild",
+]
+console = ["listTaxFiles", "downloadTaxFile", "getTaxYearData", "rebuildTaxYear"]
+cli = ["stonks tax files", "stonks tax rebuild"]
+mcp = { limited = "stored files are downloads, and a rebuild is the trader's own choice in the console or the CLI" }
 
 [[capability]]
 id = "tax.estimates"
@@ -3204,6 +3433,24 @@ routes = ["GET /api/portfolios/{portfolio_id}/live/path"]
 console = ["getLivePath"]
 cli = ["stonks live stage path"]
 mcp = "get_live_path"
+
+[[capability]]
+id = "live.path_steps"
+domain = "trading"
+title = "Tick the steps on the path to real money that Stonks cannot see, each stored with its date"
+routes = ["PUT /api/portfolios/{portfolio_id}/live/path/steps/{step}"]
+console = ["tickLivePathStep"]
+cli = { limited = "a tick is the portfolio owner's own word, given in the web app; stonks live stage path lists the steps" }
+mcp = { limited = "a tick is the portfolio owner's own word, given in the web app" }
+
+[[capability]]
+id = "live.record"
+domain = "trading"
+title = "A portfolio's real-money record: three returns per session, the gap, one phrase, proof so far, the frozen expectation and the events"
+routes = ["GET /api/portfolios/{portfolio_id}/live/record"]
+console = ["getLiveRecord"]
+cli = ["stonks live record"]
+mcp = "get_live_record"
 
 [[capability]]
 id = "live.stops"

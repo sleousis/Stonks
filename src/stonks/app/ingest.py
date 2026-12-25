@@ -76,6 +76,7 @@ IngestKind = Literal[
     "aggregate",
     "all_intervals",
     "statement_audit",
+    "estimates",
 ]
 #: Mirrors ``stonks.ingest.sources.registry.SOURCE_IDS`` (a test pins it).
 SourceId = Literal["eodhd", "yahoo", "defillama"]
@@ -103,7 +104,8 @@ class IngestRequest(BaseModel):
     indicators: list[str] = []
     #: Chain names (``tvl`` only), e.g. ``ethereum``.
     chains: list[str] = []
-    #: Currency pairs, base then quote (``fx`` only), e.g. ``EURUSD``.
+    #: Currency pairs, base then quote (``fx`` only), e.g. ``EURUSD``. Empty:
+    #: every pair the portfolios need (the ``ingest_fx`` job).
     pairs: list[str] = []
     #: Managers' numeric CIKs (``holdings`` only).
     filers: list[str] = []
@@ -296,8 +298,8 @@ class IngestService:
     ) -> Job:
         """Queue an ingest on the ``lake_write`` lane and write its
         ``ingest.start`` audit row (P41). ``actor`` defaults to the owner,
-        or the scheduler without one. ``priority`` (the scheduled price
-        ingest a tick depends on) starts before older waiting lake writes
+        or the scheduler without one. ``priority`` (the scheduled split
+        and price ingests a tick depends on) starts before older waiting lake writes
         (REQ-OPS-SCHED-20)."""
         self._validate(request)
         if self._uses_source(request):
@@ -311,8 +313,8 @@ class IngestService:
 
     def submit_as(self, body: IngestStart, principal: Principal) -> Job:
         """Queue an ingest for ``principal``, who says why when they are a
-        person (REQ-QUAL-LIFT-2). The scheduler's price ingest (a service
-        account's) is trading work and goes first in the lane."""
+        person (REQ-QUAL-LIFT-2). The scheduler's split and price ingests
+        (a service account's) are trading work and go first in the lane."""
         reason = person_reason(principal, body.reason)
         request = body.request()
         return self.submit(
@@ -320,7 +322,7 @@ class IngestService:
             reason=reason,
             owner_id=principal.user_id,
             actor=principal.actor,
-            priority=principal.kind == "service" and request.kind == "prices",
+            priority=principal.kind == "service" and request.kind in ("metadata", "prices"),
         )
 
     def run(self, request: IngestRequest, progress: JobContext | None = None) -> IngestResultView:

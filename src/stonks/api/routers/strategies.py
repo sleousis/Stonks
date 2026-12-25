@@ -82,6 +82,7 @@ _CSV_OR_JSON: dict[int | str, dict[str, Any]] = {
 def list_strategies(
     services: ServicesDep,
     page: PageDep,
+    principal: OptionalPrincipalDep,
     status: StrategyStatus | None = None,
     q: Annotated[
         str | None,
@@ -91,12 +92,18 @@ def list_strategies(
         str | None,
         Query(
             max_length=100,
-            description="only strategies this user id, or lab, studio, starter or system, made",
+            description="only strategies your user id, member (other people), lab, studio, "
+            "starter or system made. An admin may give any user id",
         ),
     ] = None,
 ) -> Page[StrategySummary]:
     return services.strategies.list(
-        status=status, q=q, created_by=created_by, limit=page.limit, offset=page.offset
+        status=status,
+        q=q,
+        created_by=created_by,
+        limit=page.limit,
+        offset=page.offset,
+        principal=principal,
     )
 
 
