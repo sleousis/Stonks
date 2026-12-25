@@ -114,7 +114,17 @@ def load_baseline(path: Path = BASELINE_FILE) -> list[dict[str, Any]]:
 
 
 def _latest(entries: list[dict[str, Any]]) -> dict[str, Any] | None:
-    return max(entries, key=lambda e: str(e.get("run_at", ""))) if entries else None
+    """The newest entry of one model. A matrix run records two at the same
+    time, thinking off and on (CHAT-THINK-11): the lower rates count, so
+    neither setting can hide behind the other."""
+    if not entries:
+        return None
+    at = max(str(e.get("run_at", "")) for e in entries)
+    same = [e for e in entries if str(e.get("run_at", "")) == at]
+    lowest = {
+        key: min(float(e.get(key, 0)) for e in same) for key in ("pass_rate", "tool_call_validity")
+    }
+    return {**same[0], **lowest}
 
 
 def _not_lower(mine: dict[str, Any], ref: dict[str, Any]) -> str | None:

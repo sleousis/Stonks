@@ -93,7 +93,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/assistant/conversations/{conversation_id}/share` | Unshare Conversation | `data.read` |  |  |
 | GET | `/api/assistant/conversations/{conversation_id}/suggested-orders` | Suggested Order Statuses | `data.read` |  | list[[SuggestedOrderStatusView](#suggestedorderstatusview)] |
 | POST | `/api/assistant/conversations/{conversation_id}/summarize` | Summarize | `data.read` | [SummarizeRequest](#summarizerequest) \| null |  |
+| POST | `/api/assistant/conversations/{conversation_id}/tool-calls/{tool_call_id}/undo` | Undo Tool Call | `data.read` |  | [ToolUndoView](#toolundoview) |
 | GET | `/api/assistant/conversations/{conversation_id}/turns` | List Turns | sign-in |  | [Page_TurnView_](#page_turnview_) |
+| GET | `/api/assistant/created-objects` | List Created Objects | sign-in |  | list[[CreatedObjectView](#createdobjectview)] |
 | GET | `/api/assistant/export` | Export All | sign-in |  | `application/zip` |
 | DELETE | `/api/assistant/freeze` | Clear Freeze | `killswitch.resume` |  |  |
 | GET | `/api/assistant/memories` | List Memories | sign-in |  | list[[MemoryView](#memoryview)] |
@@ -1187,6 +1189,7 @@ it leaves a `request.refused` row in the audit log.
 |------|--------|---------|------------|
 | `already_answered` | 409 | This question was already answered. | Reload the chat. |
 | `already_finished` | 409 | The job already finished, so there is nothing to cancel. | Reload to see how it ended. |
+| `already_undone` | 409 | This change was already undone. | Reload the chat to see it. |
 | `assistant` | 400 | The assistant could not do this. | Read the detail and try again. |
 | `auto_blocked` | 409 | Auto mode cannot be turned on yet. | Fix each item in blockers, then try again. Audited. |
 | `awaiting_approval` | 403 | Your account waits for an admin to approve it. | Wait for the approval email. |
@@ -1194,6 +1197,7 @@ it leaves a `request.refused` row in the audit log.
 | `bad_request` | 400 | The request is malformed. | Check the request and send it again. |
 | `busy` | 409 | The chat is busy with another turn. | Wait for it to finish, or stop it. |
 | `cannot_remember` | 422 | The assistant cannot remember this. | Rephrase it, or leave it out. |
+| `cannot_undo` | 409 | This change has nothing that undoes it. | Change it on its own page instead. |
 | `captcha_failed` | 403 | The check that you are a person failed. | Try the check again. |
 | `card_expired` | 410 | This card is no longer valid. | Ask the assistant again. |
 | `card_open` | 409 | A card in this chat waits for your answer. | Answer or dismiss the card first. |
@@ -1293,6 +1297,7 @@ it leaves a `request.refused` row in the audit log.
 | `too_many_attempts` | 429 | Too many failed tries. | Wait a few minutes, then try again. |
 | `too_many_streams` | 429 | Too many open live streams for your account. | Close another tab or chat and try again. |
 | `unauthorized` | 401 | The request has no valid sign-in. | Sign in again. |
+| `undo_failed` | 409 | The change could not be undone. | Read the reason, then try again or change it on its own page. |
 | `universe_in_use` | 409 | Something still uses this universe, so it was not deleted. | Point the items listed in used_by at another universe, then delete it. |
 | `unknown_model` | 422 | That model is not one of the assistant's models. | Pick a model from the list. |
 | `unsupported` | 415 | This file type is not accepted. | Attach a supported file type. |
@@ -3250,6 +3255,19 @@ Covered call yield on a portfolio's holdings (REQ-ADV-OPTVIEW-8). Research only:
 | `income` | number | yes |  |
 | `portfolio_id` | string | yes |  |
 | `rows` | list[[CoveredCallRowView](#coveredcallrowview)] | yes |  |
+
+### CreatedObjectView
+
+An object a chat created, and the chat to link back to (CHAT-TOOL-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `conversationId` | string | yes |  |
+| `conversationTitle` | string | yes |  |
+| `createdAt` | string | yes |  |
+| `kind` | "price_alert" \| "strategy_draft" \| "job" \| "watchlist" | yes |  |
+| `objectId` | string | yes |  |
+| `toolCallId` | string | yes |  |
 
 ### CursorPage_AuditEntryView_
 
@@ -13512,6 +13530,16 @@ One use of a token: a request, or a burst of them within a minute.
 | `shownChars` | integer | yes |  |
 | `toolCallId` | string | yes |  |
 | `totalChars` | integer | yes |  |
+
+### ToolUndoView
+
+A change the assistant made, undone by its inverse (CHAT-TOOL-9).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `summary` | string | yes |  |
+| `toolCallId` | string | yes |  |
+| `undone` | boolean | yes |  |
 
 ### ToolView
 

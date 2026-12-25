@@ -158,7 +158,9 @@ export function finishedDuration(row: ToolRow): number | null {
     @if (row().meta?.change; as change) {
       <p class="change">
         {{ change.summary }}
-        @if (change.undo && status() === 'done') {
+        @if (change.undone) {
+          <span class="undone">{{ undoneWord }}</span>
+        } @else if (change.undo && status() === 'done') {
           <button type="button" class="ghost" (click)="undo.emit(row().id)">
             {{ 'Undo' | t }}
           </button>
@@ -371,6 +373,11 @@ export function finishedDuration(row: ToolRow): number | null {
     .reason {
       color: var(--down);
     }
+    .undone {
+      color: var(--muted);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-regular);
+    }
     .external,
     .trim {
       color: var(--muted);
@@ -412,6 +419,7 @@ export class ToolRowView {
   protected readonly fullError = signal(false);
   protected readonly changesWord = COPY['C-TOOL-2'];
   protected readonly externalWord = COPY['C-TOOL-21'];
+  protected readonly undoneWord = COPY['C-TOOL-26'];
   protected readonly showWord = COPY['C-TOOL-24-show'];
   protected readonly hideWord = COPY['C-TOOL-24-hide'];
 

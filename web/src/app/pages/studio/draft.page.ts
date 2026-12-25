@@ -24,6 +24,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { AgoPipe } from '../../shared/format.pipes';
+import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-origin';
 import { JobFailure } from '../../shared/ui/job-failure';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -57,6 +58,7 @@ function isMoved(err: unknown): boolean {
   selector: 'app-draft-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AssistantOrigin,
     GuardedSection,
     RouterLink,
     JobFailure,
@@ -110,6 +112,8 @@ export class DraftPage {
   protected readonly draft = linkedSignal<Draft | null>(() =>
     this.draftRes.hasValue() ? this.draftRes.value() : null,
   );
+  /** Drafts a chat made, for their Created by assistant line (CHAT-TOOL-10). */
+  protected readonly origins = assistantOrigins('strategy_draft');
   protected readonly isCode = computed(() => this.draft()?.kind === 'code');
   protected readonly isRule = computed(() => this.draft()?.kind === 'rule');
 

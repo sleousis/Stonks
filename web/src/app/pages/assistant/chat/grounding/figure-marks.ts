@@ -2,7 +2,7 @@ import type { Figure, Grounding } from '../../../../api/assistant-events';
 import { COPY } from '../copy';
 import { dayMonth } from '../message-time';
 import { wordsLocale } from '../../../../core/format/format';
-import { t } from '../../../../core/i18n/translate';
+import { msg, t } from '../../../../core/i18n/translate';
 
 /** Grounding that has not arrived this long after the text ends marks every figure Unverified (CHAT-GRND, C-GRND-2). */
 export const GROUNDING_WAIT_MS = 2000;
@@ -63,8 +63,33 @@ function syncText(at: number, failed: boolean, timeZone: string, now: number): s
   return failed ? COPY['C-GRND-21'](time, age) : COPY['C-GRND-13'](time, age);
 }
 
+/** The server's reasons in the console language (CHAT-TOOL-17). */
+const REASONS: Readonly<Record<string, string>> = {
+  'timed out': msg('timed out'),
+  timed_out: msg('timed out'), // answers stored before the words
+  failed: msg('failed'),
+  declined: msg('declined'),
+  "uses today's data": msg("uses today's data"),
+};
+
 /**
- * The lines an answer opens with: mostly unchecked numbers (CHAT-GRND-16),
+ * One line naming what could not be checked and why: a tool that failed,
+ * timed out or was declined, or a read that used today's data for a past
+ * day (CHAT-TOOL-17, CHAT-GRND-9). Null when everything was checked.
+ */
+export function notCheckedLine(g: Grounding | null): string | null {
+  const items = g?.notChecked ?? [];
+  if (!items.length) return null;
+  const reason = (r: string) => t(REASONS[r] ?? r);
+  if (items.length === 1) return COPY['C-GRND-5'](items[0].what, reason(items[0].reason));
+  return COPY['C-GRND-5-many'](
+    items.map((n) => COPY['C-GRND-5-item'](n.what, reason(n.reason))).join(', '),
+  );
+}
+
+/**
+ * The lines an answer opens with: what could not be checked (CHAT-TOOL-17),
+ * mostly unchecked numbers (CHAT-GRND-16),
  * the past day the answer is about (CHAT-GRND-9), stale prices or an old or
  * failed broker sync (CHAT-GRND-5, CHAT-GRND-20), and a test that starts
  * before the model's training cutoff (CHAT-GRND-19).
@@ -72,6 +97,8 @@ function syncText(at: number, failed: boolean, timeZone: string, now: number): s
 export function openingLines(g: Grounding | null, timeZone: string, now: number): string[] {
   if (!g) return [];
   const out: string[] = [];
+  const missing = notCheckedLine(g);
+  if (missing) out.push(missing);
   if (g.state === 'checked' && g.mostlyUnverified) out.push(COPY['C-GRND-7']);
   if (g.asKnownOn) out.push(COPY['C-GRND-16'](isoDay(g.asKnownOn)));
   if (g.stale?.kind === 'prices')
