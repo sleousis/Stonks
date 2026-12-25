@@ -44,6 +44,15 @@
             <line class="today" [attr.x1]="dayX()" [attr.x2]="dayX()" y1="0" [attr.y2]="h" />
           }
           <polyline class="before" [attr.points]="before()" />
+          @for (bar of signals(); track bar.x) {
+            <rect
+              class="signal"
+              [attr.x]="bar.x"
+              [attr.y]="h - band"
+              [attr.width]="bar.w"
+              [attr.height]="band"
+            />
+          }
         </svg>
         <figcaption class="axis">
           <span class="fig">{{ first() }}</span>
@@ -51,6 +60,9 @@
             '{low} to {high}' | t: { low: lowWords(), high: highWords() }
           }}</span>
           <span class="fig">{{ last() }}</span>
+          @if (marks(); as words) {
+            <span class="marks">{{ words }}</span>
+          }
         </figcaption>
       </figure>
       <label class="slide">

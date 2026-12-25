@@ -88,6 +88,7 @@ from stonks.app.studio_flow import DraftFormat, FlowError, StudioFlow, Text, is_
 from stonks.app.studio_values import RunNames, StudioValues, pause_reason, sample_names
 from stonks.app.user_strategies import code_sandbox, load_user_strategy, user_strategies_dir
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.core.params import validate_params
 from stonks.core.protocols import SurvivalReport
@@ -774,7 +775,7 @@ class StudioService:
             fair = FairTests(self._ctx.settings, state)
             end = fair.practice_end_of(draft_id) or fair.latest_practice_end()
             lineage = fair.lineage_of(draft_id) or draft_id
-        today = datetime.now(UTC).date()
+        today = SYSTEM_CLOCK.now().date()
         end = min(end, today) if end is not None else today
         start = _years_before(end, limits.quick_years)
         document = self.flow.get(draft_id, principal).document.as_json()
@@ -831,7 +832,7 @@ class StudioService:
             raise ValidationError("Only a strategy made of rules has block values.")
         spec = self._rules(draft)
         settings = self._ctx.settings.studio.values
-        end = request.day or datetime.now(UTC).date()
+        end = request.day or SYSTEM_CLOCK.now().date()
         bars = settings.shown_bars + window_size(validate_spec(spec))
         start = end - timedelta(days=math.ceil(bars * 365 / 252) + 10)
         lab_request = LabRunRequest(

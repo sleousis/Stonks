@@ -41,6 +41,23 @@ describe('LimitLine (REQ-FLOW-LIVE-12)', () => {
     expect(Number(side.getAttribute('height'))).toBeCloseTo(Number(rule.getAttribute('y1')));
   });
 
+  it('has a scale, so the line says how far it can go', () => {
+    const { fixture, el } = make();
+    const scale = () => [...el.querySelectorAll('.scale span')].map((s) => s.textContent?.trim());
+    // Equal decimals, as the step has, so the two ends line up.
+    expect(scale()).toEqual(['50.0', '20.0']);
+    // Big figures stay short, so the chart keeps its width on a phone.
+    fixture.componentRef.setInput('chart', [1_200_000, 61_500_000]);
+    fixture.componentRef.setInput('limit', 20_000_000);
+    fixture.detectChanges();
+    expect(scale()).toEqual(['61.5M', '1.2M']);
+    // One value every day is one figure.
+    fixture.componentRef.setInput('chart', [5, 5]);
+    fixture.componentRef.setInput('limit', 5);
+    fixture.detectChanges();
+    expect(scale()).toEqual(['5']);
+  });
+
   it('says the condition, how often it passes, and marks the passing days', () => {
     const { el } = make();
     expect(el.querySelector('figcaption')?.textContent?.trim()).toBe('RSI is under 30');

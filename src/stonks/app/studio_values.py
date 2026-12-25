@@ -24,7 +24,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
 import numpy as np
@@ -36,6 +36,7 @@ from stonks.app.errors import ValidationError
 from stonks.app.fair_tests import FairTests
 from stonks.app.studio_flow import StudioFlow, Text
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.logging import get_logger
 from stonks.strategies.flow.values import REASONS, ValuesRequest
@@ -339,7 +340,7 @@ class StudioValues:
             revision, flow = self._flow.document(draft_id, principal, state=state)
             fair = FairTests(self._ctx.settings, state)
             end = fair.practice_end_of(draft_id) or fair.latest_practice_end()
-        today = datetime.now(UTC).date()
+        today = SYSTEM_CLOCK.now().date()
         latest = min(end, today) if end is not None else today
         day = min(request.day, latest) if request.day is not None else latest
         document = flow.as_json()

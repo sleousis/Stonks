@@ -218,7 +218,12 @@ export function flowSentences(
     .said-sentence {
       margin-right: 0.5em;
     }
+    /* What the block says on the day, apart from the sentence before it: on
+       its own quiet ground, so "No" is never read as part of the prose. */
     .said-value {
+      padding: 0 var(--space-1);
+      border-radius: var(--radius-xs);
+      background: var(--sunk);
       vertical-align: baseline;
     }
     .sells,

@@ -19,6 +19,8 @@ import { blocksOf, kinds, nameOf, roleOf, say, shortName } from './flow-model';
 const W = 640;
 const H = 120;
 const PAD = 6;
+/** The band at the foot that marks the days the buy rule said yes, as on a limit's chart. */
+const BAND = 6;
 
 /** Words for what a step said, read before its sentence. */
 const SAID: Record<TraceStep['said'], string> = {
@@ -97,7 +99,7 @@ export class FlowDay {
     const s = this.scale();
     if (!s) return '';
     const x = (i: number) => ((offset + i) / (s.count - 1)) * W;
-    const y = (v: number) => PAD + (1 - (v - s.lo) / (s.hi - s.lo)) * (H - 2 * PAD);
+    const y = (v: number) => PAD + (1 - (v - s.lo) / (s.hi - s.lo)) * (H - BAND - 2 * PAD);
     return values
       .map((v, i) => (v == null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`))
       .filter((p): p is string => p !== null)
@@ -116,6 +118,43 @@ export class FlowDay {
     const s = this.scale();
     const n = this.answer()?.prices?.length ?? 0;
     return s && n ? ((n - 1) / (s.count - 1)) * W : W;
+  });
+
+  /**
+   * The days shown on which the buy rule said yes, or null when there is no
+   * chart of it for these days: the days Signal before and Next signal go to.
+   */
+  private readonly yesDays = computed<number[] | null>(() => {
+    const doc = this.editor.document();
+    const buy = blocksOf(doc).find((b) => roleOf(doc, b.id) === 'buy');
+    const chart = (buy && this.live.byId().get(buy.id)?.chart) || [];
+    if (!chart.length || chart.length !== this.days().length) return null;
+    return chart.flatMap((said, i) => (said === true ? [i] : []));
+  });
+  protected readonly band = BAND;
+  /** The marks. Days in a row are one bar, so a rule that is often true stays quiet. */
+  protected readonly signals = computed(() => {
+    const s = this.scale();
+    if (!s) return [];
+    const day = W / (s.count - 1);
+    const mark = Math.max(1, day * 0.75);
+    const bars: { from: number; to: number }[] = [];
+    for (const i of this.yesDays() ?? []) {
+      const last = bars.at(-1);
+      if (last && last.to === i - 1) last.to = i;
+      else bars.push({ from: i, to: i });
+    }
+    return bars.map((b) => ({ x: b.from * day - mark / 2, w: (b.to - b.from) * day + mark }));
+  });
+  /** What the marks are, in words, so they never need a legend. */
+  protected readonly marks = computed(() => {
+    const yes = this.yesDays();
+    if (!yes) return '';
+    const days = this.days().length;
+    if (!yes.length) return t('The buy rule said yes on none of these {days} days.', { days });
+    return yes.length === 1
+      ? t('Marked: the one day of {days} the buy rule said yes.', { days })
+      : t('Marked: the {n} of {days} days the buy rule said yes.', { n: yes.length, days });
   });
 
   protected readonly first = computed(() => formatDate(this.days()[0] ?? null));

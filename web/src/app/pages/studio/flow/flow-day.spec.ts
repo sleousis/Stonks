@@ -145,6 +145,44 @@ describe('FlowDay', () => {
     expect(live$()).toBe('off');
   });
 
+  it('marks the days the buy rule said yes under the price, and says how many (REQ-FLOW-TRACE-4)', async () => {
+    const said = (chart: (boolean | null)[]) => ({
+      blocks: [{ id: 'buy', kind: 'yes_no' as const, current: chart.at(-1), chart }],
+    });
+    await answer({
+      days: ['2026-03-26', '2026-03-27', '2026-03-30'],
+      prices: [149, 150, 152.3],
+      ...said([true, null, true]),
+    });
+    const { fixture, el } = render();
+    expect(el.querySelectorAll('rect.signal')).toHaveLength(2);
+    expect(el.querySelector('.marks')?.textContent).toContain(
+      'Marked: the 2 of 3 days the buy rule said yes.',
+    );
+    // Days in a row are one bar.
+    live.refresh();
+    await answer({
+      days: ['2026-03-26', '2026-03-27', '2026-03-30'],
+      prices: [149, 150, 152.3],
+      ...said([true, true, false]),
+    });
+    fixture.detectChanges();
+    expect(el.querySelectorAll('rect.signal')).toHaveLength(1);
+    expect(el.querySelector('.marks')?.textContent).toContain('the 2 of 3 days');
+    live.refresh();
+    await answer(said([false, false]));
+    fixture.detectChanges();
+    expect(el.querySelectorAll('rect.signal')).toHaveLength(0);
+    expect(el.querySelector('.marks')?.textContent).toContain(
+      'The buy rule said yes on none of these 2 days.',
+    );
+    // A chart for other days marks nothing, so no mark ever stands under a wrong day.
+    live.refresh();
+    await answer(said([true]));
+    fixture.detectChanges();
+    expect(el.querySelector('.marks')).toBeNull();
+  });
+
   it('lights the path on the map only while asked to', async () => {
     await answer();
     expect(live.path()).toBeNull();

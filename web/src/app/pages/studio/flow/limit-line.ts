@@ -21,15 +21,25 @@ export function niceStep(range: number): number {
   return (unit < 1.5 ? 1 : unit < 3.5 ? 2 : unit < 7.5 ? 5 : 10) * power;
 }
 
+/** The decimals a step needs: 0 for 2, 1 for 0.5, 2 for 0.05. */
+function stepDecimals(step: number): number {
+  return Math.max(0, Math.min(8, -Math.floor(Math.log10(Math.abs(step) || 1) + 1e-9)));
+}
+
 /**
  * A limit with no more decimals than its step: 10, 30.5 or 1.25, never
  * 10.00, so the figure on the line, the buttons and the field read alike.
  */
 export function limitFigure(n: number, step: number): string {
-  const ofStep = Math.max(0, Math.min(8, -Math.floor(Math.log10(Math.abs(step) || 1) + 1e-9)));
   // A limit typed off the step keeps its own decimals, so it is never shown rounded.
   const own = (String(Number(n.toFixed(4))).split('.')[1] ?? '').length;
-  return formatNumber(n, { digits: Math.max(ofStep, own) });
+  return formatNumber(n, { digits: Math.max(stepDecimals(step), own) });
+}
+
+/** An end of the scale: both ends as fine as the step, and short from 10,000 on (61.5M). */
+function scaleFigure(n: number, step: number): string {
+  if (Math.abs(n) >= 10_000) return formatNumber(n, { compact: true });
+  return formatNumber(n, { digits: stepDecimals(step), fixed: true });
 }
 
 /**
@@ -47,6 +57,12 @@ export function limitFigure(n: number, step: number): string {
     <figure class="limit">
       <figcaption class="caption">{{ words() }}</figcaption>
       <div class="chart">
+        <!-- How far the line can go. The slider says the same range aloud. -->
+        <div class="scale" aria-hidden="true">
+          @for (figure of scale(); track $index) {
+            <span>{{ figure }}</span>
+          }
+        </div>
         <svg
           class="plot"
           [attr.viewBox]="'0 0 ' + w + ' ' + h"
@@ -130,6 +146,23 @@ export function limitFigure(n: number, step: number): string {
     }
     .chart {
       position: relative;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: var(--space-2);
+    }
+    /* The highest and the lowest value, level with where they are drawn. */
+    .scale {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 2ch;
+      padding-bottom: 6px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: var(--text-2xs);
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      text-align: right;
     }
     .plot {
       display: block;
@@ -288,6 +321,11 @@ export class LimitLine {
   protected readonly lo = computed(() => Math.min(this.current(), ...this.numbers()));
   protected readonly hi = computed(() => Math.max(this.current(), ...this.numbers()));
   private readonly step = computed(() => niceStep(this.hi() - this.lo()));
+  /** The top and the foot of the chart, or one figure when every day is the same. */
+  protected readonly scale = computed(() => {
+    const words = [scaleFigure(this.hi(), this.step()), scaleFigure(this.lo(), this.step())];
+    return words[0] === words[1] ? words.slice(0, 1) : words;
+  });
 
   private y(value: number): number {
     const span = this.hi() - this.lo() || 1;
