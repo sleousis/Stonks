@@ -14,6 +14,8 @@
   get the network back.
 - Flaky tests listed in ``tests/quarantine.toml`` still run, but as
   non-strict ``xfail``, so they cannot fail a run (REQ-QUAL-TEST-11).
+- A finished async test lets go of its event loop and fixtures
+  (``tests/fixtures/closed_loops.py``), so a long run does not grow.
 - CLI output is plain text everywhere. Typer forces colored output when it
   sees ``GITHUB_ACTIONS`` and decides at import time, so colors are turned
   off here, before any test imports the CLI.
@@ -32,6 +34,7 @@ from stonks.ops.disk import DiskSpace
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies._wrapping import TRUSTED_INNER_PREFIXES
+from tests.fixtures.closed_loops import pytest_runtest_teardown  # noqa: F401 (a hook)
 from tests.fixtures.db_templates import copy_migrated_lake, fast_lake_migrate, fast_state_migrate
 from tools import quarantine
 
