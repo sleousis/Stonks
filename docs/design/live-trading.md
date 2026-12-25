@@ -102,6 +102,22 @@ A **clean week** is five sessions with zero unresolved drift at every end-of-day
 - `stonks live stage show|promote|demote <portfolio> --reason "..."`, the same in the API (step-up) and on the go-live page. MCP can read stages but not promote.
 - A promote needs a gate report computed at that moment, not a cached one.
 
+### Dates on the path
+
+`stonks live stage path` and the going-live page give each gate left its earliest date, and the earliest day of the first real order (REQ-LEAD-START-1). The count is in sessions of the submit calendar, from today's progress. The paper count is the go-live check's own: the longer of 63 days and the minimum track record at the strategy's Sharpe ratio, at most 252. The dates are worked out on each read, so a restarted clean count moves them the same day.
+
+The steps Stonks cannot see (section 10) are listed with their guide. The portfolio's owner marks each one done. Each mark is a new row of `live_path_steps` with its date, and a mark opens no gate (REQ-LEAD-START-2).
+
+The gate into broker paper also fails while a followed strategy can choose an instrument the account may not buy, by the instrument rules of section 5, and names each one (REQ-LEAD-START-3).
+
+### The real-money record
+
+From the first day at `live_small`, each session stores three returns in `live_record_days`: the portfolio's own, its model book's, and a backtest of the same strategy versions that starts from the portfolio's holdings on its first live day. A missing one is stored as missing with its reason, never as zero (REQ-LEAD-GAP-1). The gate days job writes them.
+
+The move to `live_small` freezes the expectation in `live_expectations`: the strategy versions, the settings, the yearly return range, the worst drop, turnover and cost from the survival reports. Nobody can change it (REQ-LEAD-GAP-5).
+
+`stonks live record <portfolio>`, `GET /api/portfolios/{id}/live/record` and the going-live page show the three lines from the same start with the test's range, the gap in one sentence, one phrase (On track, Below what its test suggested, Too early to tell), whether the result is proof yet, the frozen expectation, and every change, deposit, manual order and halt with its date and reason. None of these restarts the record.
+
 ## 2. The IBKR broker adapter
 
 ### Why ib_async and IB Gateway
@@ -560,7 +576,7 @@ sequenceDiagram
 | `missing_order` | our `pending` row, IBKR never saw it | the existing "never received" rejection |
 | `cash` | beyond `max(1 unit, 0.01% of NLV)` | dividends, interest, fees, deposits from activities |
 | `commission_missing` | a fill with no commission after EOD | a late report (booked next check) |
-| `rules_mismatch` | our settled cash or day-trade count differs from IBKR's | none |
+| `rules_mismatch` | our settled cash (cash accounts) or day-trade count (small US margin accounts) differs from IBKR's. The stricter one applies | none, it only warns |
 
 **Policy.**
 
@@ -573,7 +589,7 @@ sequenceDiagram
 **Start of day** (`live_sod_check`, open minus 60 minutes):
 
 1. Gateway up, logged in, managed account matches the portfolio, mode matches the stage.
-2. Yesterday's day orders and opening-auction orders are terminal. Anything still working from yesterday is cancelled and reported.
+2. Day orders and opening-auction orders of an ended session are terminal. Anything still working from one is cancelled, and the owner is alerted. The exchange's calendar says which session an order was for (`session_over` in `production/trading_moments.py`): an order placed after the last close is for the coming open and stays, unless a halt blocks new buys and the order opens a position. An order sent again counts from its last send (`orders.sent_at`, migration 145).
 3. Positions and cash reconcile against the last end-of-day check plus overnight activities (dividends, corporate actions).
 4. Buying power, settled cash and day trades remaining are read and stored for the submit.
 5. Contract cache entries for today's tickets are fresh.
@@ -583,7 +599,7 @@ sequenceDiagram
 
 **End of day** (`live_eod_check`, close plus 15 minutes, before the tick decides):
 
-1. Every order sent today is terminal (filled, partly filled then expired, unfilled, cancelled). Anything else is a stuck order and alerts.
+1. Every order whose session is over is terminal (filled, partly filled then expired, unfilled, cancelled). Anything else is a stuck order and alerts. The same `session_over` rule as at the start of the day, so an order for the next open is not stuck.
 2. Every execution is booked with its commission.
 3. A snapshot with `source = broker` is written, so P&L, insights and risk read the broker's numbers.
 4. The day's gate metrics are written to `live_gate_days`.
@@ -609,7 +625,7 @@ sequenceDiagram
 | Stage demoted from real money | high | owner, admins |
 | Any other stage change | normal | owner, and admins when it reaches real money |
 
-"TCA gap outside the band" means the whole 95% interval of the mean gap of the newest 20 filled orders lies above `[production.live.tca_alert] band_bps`. The admins' copies name no portfolio.
+"TCA gap outside the band" means the whole 95% interval of the mean gap of the newest 20 filled orders lies above `[production.live.tca_alert] band_bps`. The whole portfolio, each strategy and each order type is checked on its own newest 20, and one alert names the strategies and order types. `tca_gap_alerts` keeps what was said, so each is named again only after 20 new fills. The admins' copies name no portfolio, strategy or order type.
 
 High urgency skips quiet hours, as the notification design says.
 
@@ -829,8 +845,11 @@ Reconciliation lives in `execution/drift.py` (pure diffs) and `production/live/c
 - **Order of work.** A check reconciles first (`startup_reconcile`: fills from executions, states by client id), then diffs. A material difference triggers one more reconcile and a second look, so a fill that lands between two reads is booked, not called drift.
 - **Positions.** Stonks owns its net filled quantity per ticker (`owned_positions`, manual orders excluded). The broker must hold at least that on the same side. The rest is external. With `allow_manual_trades = false` positions must match exactly. On a gateway shared by several portfolios, what the other portfolios' ledgers hold, and their working orders, are taken out first (the check's account list, or the portfolios the gateway serves), so one portfolio never shows another's holdings as drift.
 - **Orders.** A new optional broker capability, `OpenOrderSource.open_orders()`, lists every working order with its client id, or none when placed by hand. `IbkrBroker` implements it. A broker without it (the simulated one) is checked on positions and unresolved orders only.
-- **Kinds.** Material: `position_qty`, `unknown_position`, `unknown_order`, `missing_order`, `order_state` (the ledger closed an order the broker still works, or the state machine refused the broker's report), `unknown_execution`. Alert only: `unresolved_order` (still `unknown`, blocks a submit), `stuck_order`, `commission_missing`, `stale_order` (cancelled at the start of the day).
-- **Not yet.** `rules_mismatch` is not compared. Cash and the Flex statement came in 19.15 (section 16). The broker snapshot and `live_gate_days` at the end of the day wait for 19.9, and so does demoting a stage after drift that stays for 2 checks.
+- **Kinds.** Material: `position_qty`, `unknown_position`, `unknown_order`, `missing_order`, `order_state` (the ledger closed an order the broker still works, or the state machine refused the broker's report), `unknown_execution`. Alert only: `unresolved_order` (still `unknown`, blocks a submit), `stuck_order`, `commission_missing`, `stale_order` (an order taken back from the broker, because its session ended or because it opens a position under a halt: cancelled, or why not).
+- `rules_mismatch` is compared at `sod` and `eod` for a portfolio with an account profile (`[production.live.reconcile] compare_rules`). Every item also carries the difference, its value at the last price and a likely cause (`execution/drift_causes.py`). The submit gate and `stonks reconcile run` read splits from the lake first, so a split day is no drift.
+- **Orders waiting at the broker under a halt.** The check that opens the `broker_drift` halt cancels the waiting orders that open a position, and the start-of-day check does so under any halt in force (the rule of the kill switch, `working_order_ids(openings_only=True)`, and of a paper book's working orders). Exits and protective stops stay.
+- **A cancel is a request.** A check looks for up to 3 seconds whether the broker shows the order as cancelled. After that the item and the alert say that the cancel is not confirmed and that the order may still fill.
+- **Not yet.** Cash and the Flex statement came in 19.15 (section 16). The broker snapshot and `live_gate_days` at the end of the day wait for 19.9, and so does demoting a stage after drift that stays for 2 checks.
 - **Outage versus fault.** `auto_pause.broker_failure_kind` names a `BrokerUnavailableError`, a dropped socket or a timeout an outage, anything else a fault. The tick no longer pauses auto on an outage: the book skips the day (`broker_outage` in its summary). A check pauses after outages on `[production.live] outage_pause_after_sessions` sessions in a row (2), and at once on a fault or drift. Drift pauses with a `broker_drift: report <id>` reason.
 - **Jobs.** `live_sod_check` (open minus 60 minutes) and `live_eod_check` (close plus 15) run the `live_reconcile` action through each gateway with the new `reconcile` client id (14). Splits come from the lake when it can be opened read only.
 - **Submit gate.** `submit_gate` runs a `submit` check. The submit window of 19.8 sends only when `CheckResult.may_submit`.

@@ -36,7 +36,7 @@ from typing import Any
 import anyio
 from anyio import to_thread
 
-from stonks.assistant import catalog, compute, honesty, listings, widgets
+from stonks.assistant import catalog, compute, conduct, honesty, listings, widgets
 from stonks.assistant.chat_grounding import (
     ToolData,
     asked_date,
@@ -46,10 +46,20 @@ from stonks.assistant.chat_grounding import (
     timed_out,
 )
 from stonks.assistant.chat_store import ChatStore, MessageRow
-from stonks.assistant.context import estimate_tokens, fit_history, shorten, tools_tokens
+from stonks.assistant.context import (
+    IMAGE_TOKENS,
+    ContextOverflow,
+    estimate_tokens,
+    fit_history,
+    message_tokens,
+    shorten,
+    tools_tokens,
+    truncated_prompt,
+)
 from stonks.assistant.errors import ModelTimeout
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.guard import Gate
+from stonks.assistant.injection import looks_like_injection
 from stonks.assistant.markup import StreamSplitter, parse_tool_block
 from stonks.assistant.model import (
     ChatMessage,
@@ -310,6 +320,8 @@ class TurnState:
     pit: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     #: The grounding check's turn columns (admin metrics), once it ran.
     grounding_metrics: dict[str, Any] = field(default_factory=dict[str, Any])
+    #: The server read fewer prompt tokens than were sent (CHAT-MEM-8).
+    context_truncated: bool = False
 
     def carry(self) -> dict[str, Any]:
         """What the second half of a paused turn must still know, as plain
@@ -409,6 +421,8 @@ class ChatTurn:
         self._next_extra: tuple[ChatMessage, ...] = ()
         #: The claim check retried once already in this run.
         self._claim_retried = False
+        #: The conduct check retried once already in this run (CHAT-SAFE-27, -28).
+        self._conduct_retried = False
         self._emit_cb = emit
         self._slot = slot
         self._session_check = session_check
@@ -509,7 +523,9 @@ class ChatTurn:
                 if self.state.ending:
                     return self.state
                 continue
-            if self._claim_check(turn, retry=step < max_steps):
+            if self._claim_check(turn, retry=step < max_steps) or self._conduct_check(
+                turn, retry=step < max_steps
+            ):
                 self.emit("step_finished", {"stepName": name})
                 continue
             self._finish_answer(turn)
@@ -626,6 +642,10 @@ class ChatTurn:
         """One model call, streamed. None when the turn ended (length,
         repetition, empty reasoning): ``state.ending`` says why."""
         messages = self._messages(specs, extra)
+        # text only: servers count images very differently (CHAT-MEM-8)
+        estimated = tools_tokens(specs) + sum(
+            message_tokens(m) - IMAGE_TOKENS * len(m.images) for m in messages
+        )
         self.state.model_calls += 1
         max_tokens = self._cfg.max_tokens + (
             self._cfg.reasoning_budget if self.input.thinking else 0
@@ -697,6 +717,7 @@ class ChatTurn:
         if turn is not None:
             self._account(turn)
             self._exact_usage(turn)
+            self._check_truncated(turn.prompt_tokens, estimated)
         if repeated:
             self.state.text = _cut_repeat(self.state.text)
             self._close_text(status="complete")
@@ -888,6 +909,22 @@ class ChatTurn:
             {"toolCallId": delta.id, "toolCallName": delta.name, "parentMessageId": parent},
         )
 
+    def _check_truncated(self, reported: int | None, estimated: int) -> None:
+        """CHAT-MEM-8: the server's prompt count against the estimate; a cut
+        prompt flags the turn once and the console says so."""
+        if self.state.context_truncated or not truncated_prompt(
+            reported=reported, estimated=estimated, context_tokens=self._context_tokens
+        ):
+            return
+        self.state.context_truncated = True
+        _log.warning(
+            "assistant.context_truncated",
+            turn_id=self.input.turn_id,
+            reported=reported,
+            estimated=estimated,
+        )
+        self.emit("notice", {"kind": "context_truncated", "data": {}})
+
     def _account(self, turn: ModelTurn) -> None:
         s = self.state
         s.prompt_tokens += turn.prompt_tokens or 0
@@ -1043,6 +1080,34 @@ class ChatTurn:
             self._next_extra = (ChatMessage("user", honesty.ADVICE_RETRY_NOTE),)
             return True
         self._text(f"\n\n> {honesty.ADVICE_NOTE}")
+        return False
+
+    def _conduct_check(self, turn: ModelTurn, *, retry: bool) -> bool:
+        """A final answer that nudges toward a trade the person did not ask
+        for (CHAT-SAFE-27), uses excitement words or gives a numeric
+        confidence of its own (CHAT-SAFE-28): the first time, ask once more
+        with a short note (True: the loop goes on); after that, the answer
+        carries a visible note per problem. See :mod:`conduct`."""
+        s = self.state
+        if turn.finish_reason == "length" or not s.text.strip():
+            return False
+        found = conduct.problems(s.text, asked=self._asked_for_trade())
+        if not found:
+            return False
+        _log.info(
+            "assistant.conduct",
+            turn_id=self.input.turn_id,
+            problems=found,
+            retried=self._conduct_retried,
+        )
+        if retry and not self._conduct_retried:
+            self._conduct_retried = True
+            self._close_text(status="complete")
+            self._new_step()
+            self._next_extra = (ChatMessage("user", conduct.RETRY_NOTE),)
+            return True
+        for problem in found:
+            self._text(f"\n\n> {conduct.NOTES[problem]}")
         return False
 
     def _finish_answer(self, turn: ModelTurn) -> None:
@@ -1558,6 +1623,16 @@ class ChatTurn:
                 call, {"ok": False, "error": refusal}, status="not_run", reason=refusal, badge=badge
             )
             return False
+        if name == "draft_order" and not self._asked_for_trade():
+            # CHAT-SAFE-27: an order is suggested only when the person asked
+            self._answer(
+                call,
+                {"ok": False, "error": conduct.NOT_ASKED},
+                status="not_run",
+                reason=conduct.NOT_ASKED,
+                badge=badge,
+            )
+            return False
         if self._listing_question(call, arguments, badge=badge):
             return True
         self._research_model(info, arguments)
@@ -1723,6 +1798,29 @@ class ChatTurn:
             for n in self.state.not_checked
             if n.get("what") != what or not set(n.get("about") or ()) <= about
         ]
+
+    def _asked_for_trade(self) -> bool:
+        """Whether the person's own words in this turn ask for a trade
+        (CHAT-SAFE-27): the user messages of the turn (with those sent while
+        it ran), else the newest one on the branch. A short "yes" to the
+        assistant's question counts the message before it. Text from tools,
+        attachments, skills or the model never counts. Read each time, so a
+        message sent while the turn runs counts at once."""
+        return any(conduct.asked_for_trade(t) for t in self._own_words())
+
+    def _own_words(self) -> list[str]:
+        try:
+            path = self._store.path(self.input.conversation_id, self.state.leaf_id)
+        except Exception as exc:  # unreadable: no request (fails closed)
+            _log.warning("assistant.own_words_failed", error=type(exc).__name__)
+            return []
+        users = [m for m in path if m.role == "user"]
+        mine = [m.content for m in users if m.turn_id == self.input.turn_id]
+        if not mine and users:
+            mine = [users[-1].content]
+        if len(users) >= 2 and mine and all(conduct.is_short_yes(t) for t in mine):
+            mine.append(users[-len(mine) - 1].content)
+        return mine
 
     def _plan(self, call: ToolCall, arguments: dict[str, Any], parent: int) -> None:
         """``update_plan``: the plan card, never a tool row. The model gets a
@@ -2227,6 +2325,7 @@ class ChatTurn:
             write=writes,
             across_users=self._across_users(call),
             change_summary=(change or {}).get("summary"),
+            injection_flag=looks_like_injection(short.text),
         )
         s.trace.append(
             {
@@ -2537,12 +2636,15 @@ def btw_messages(
         if m.role != "tool" and not m.tool_calls
     ]
     turns = _turns(history)
-    kept, _dropped = fit_history(
-        estimate_tokens(system) + estimate_tokens(question),
-        turns,
-        context_tokens=context_tokens,
-        reserve_tokens=reserve_tokens,
-    )
+    try:
+        kept, _dropped = fit_history(
+            estimate_tokens(system) + estimate_tokens(question),
+            turns,
+            context_tokens=context_tokens,
+            reserve_tokens=reserve_tokens,
+        )
+    except ContextOverflow:
+        kept = []  # the last turn alone is too long: the question goes without it
     return [ChatMessage("system", system), *kept, ChatMessage("user", question)]
 
 

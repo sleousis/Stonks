@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "Factor results now count trading costs"
+el = "Τα αποτελέσματα παραγόντων μετρούν πλέον το κόστος συναλλαγών"
+
+[body]
+en = "A factor's results now show what buying the best names and selling the worst would have made after the cost of swapping them. Results by sector use the sector each company had back then. Each chart also comes with a table of its numbers."
+el = "Τα αποτελέσματα ενός παράγοντα δείχνουν πλέον τι θα έβγαζε η αγορά των καλύτερων μετοχών και η πώληση των χειρότερων, μετά το κόστος της αλλαγής τους. Τα αποτελέσματα ανά κλάδο χρησιμοποιούν τον κλάδο που είχε τότε κάθε εταιρεία. Κάθε γράφημα έχει πλέον και πίνακα με τους αριθμούς του."

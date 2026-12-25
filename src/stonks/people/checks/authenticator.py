@@ -35,6 +35,8 @@ class AuthenticatorCheck(PersonCheck):
             )
         }
         for p in people:
+            if p.invited:
+                continue  # the invite comes first, and its own check says so
             if not p.mfa_enrolled:
                 yield Finding(p.id, MISSING)
             elif p.id in locked:

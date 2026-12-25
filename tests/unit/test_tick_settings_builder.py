@@ -43,8 +43,9 @@ def test_build_tick_settings_maps_every_production_field():
         risk=settings.production.risk,
         shadow_enabled=False,
         broker_kind="simulated",
-        scoring_workers=default_max_workers(),  # scoring_workers = 0: every core
+        scoring_workers=1,  # serial by default: the pool cost more than it saved
         paper_fills="next_open",
+        paper_controls=True,
         execution=settings.backtest.execution,
         # production's default keeps a test book for approved strategies (F28)
         model_books="all",
@@ -61,12 +62,32 @@ def test_paper_fills_and_the_execution_settings_reach_the_tick_settings():
     assert built.execution == settings.backtest.execution
 
 
+def test_the_tick_scores_in_its_own_process_by_default():
+    """Performance plan row 10: the pool copied a lake snapshot every tick
+    and ran 10 to 15 percent slower than serial, so it is opt-in."""
+    assert Settings().production.scoring_workers == 1
+    assert build_tick_settings(_settings(), ["A.US"]).scoring_workers == 1
+
+
+def test_scoring_workers_zero_still_means_every_core():
+    settings = _settings()
+    settings.production.scoring_workers = 0
+    assert build_tick_settings(settings, ["A.US"]).scoring_workers == default_max_workers()
+
+
 def test_scoring_workers_reach_the_tick_settings():
     settings = _settings()
     settings.production.scoring_workers = 3
     settings.production.parallel_min_estimates = 50
     built = build_tick_settings(settings, ["A.US"])
     assert (built.scoring_workers, built.parallel_min_estimates) == (3, 50)
+
+
+def test_the_stale_candidate_age_reaches_the_tick_settings():
+    """REQ-STRAT-MODEL-18: the ``stale_candidates`` hook reads it."""
+    settings = _settings()
+    settings.lifecycle.stale_candidate_days = 45
+    assert build_tick_settings(settings, ["A.US"]).stale_candidate_days == 45
 
 
 def test_dividend_withholding_rate_reaches_the_tick_settings():

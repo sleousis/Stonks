@@ -1,10 +1,11 @@
-"""``stonks registry versions|version-history|candidates|retrain|swap-check|calibration|swap|reject``:
+"""``stonks registry versions|version-history|candidates|retrain|swap-check|calibration|swap|reject|rollback``:
 model versions under one strategy id (roadmap 22.6).
 
 Mounted on the ``registry`` group by :mod:`stonks.cli`. Every command goes
 through ``app.model_versions.ModelVersionService``, like the API and MCP.
 A swap needs a passing swap check, or ``--override`` with a ``--reason`` of
-at least 20 characters. Every change is logged under ``cli:<os user>``.
+at least 20 characters, and so does a rollback to the version the last swap
+archived. Every change is logged under ``cli:<os user>``.
 """
 
 from __future__ import annotations
@@ -13,22 +14,21 @@ from collections.abc import Callable
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import check_tickers, parse_day, split_csv
+from stonks.cli_common import (
+    JSON_FLAG,
+    check_tickers,
+    console,
+    err_console,
+    parse_day,
+    print_json,
+    split_csv,
+)
 from stonks.cli_forward import through_app
 from stonks.core.progress import counted
-
-
-class _LazyConsole:
-    def print(self, *args: Any, **kwargs: Any) -> None:
-        Console().print(*args, **kwargs)
-
-
-console = _LazyConsole()
 
 
 def _service() -> Any:
@@ -51,16 +51,16 @@ def _run[T](fn: Callable[[], T]) -> T:
     try:
         return fn()
     except SwapRefusedError as exc:
-        console.print(f"[red]swap refused: {exc}[/red]")
+        err_console.print(f"[red]swap refused: {exc}[/red]")
         for line in exc.failures:
-            console.print(f"  - {line}")
-        console.print(
+            err_console.print(f"  - {line}")
+        err_console.print(
             "See `stonks registry swap-check <id> <version>`, or pass --override with a "
             "--reason of at least 20 characters."
         )
         raise typer.Exit(code=1) from None
     except AppError as exc:
-        console.print(f"[red]{exc}[/red]")
+        err_console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=1) from None
 
 
@@ -72,26 +72,48 @@ def _num(value: float | None) -> str:
     return "-" if value is None else f"{value:.3f}"
 
 
+def _lineage(view: Any) -> str:
+    """The data hash and code of a version's fit, shortened."""
+    lineage = view.lineage
+    if lineage is None:
+        return "-"
+    data = (lineage.data_hash or "")[:12] or "?"
+    code = (lineage.git_sha or "")[:10] or (lineage.source_hash or "")[:10] or "?"
+    if lineage.git_dirty:
+        code += "+"
+    return f"data {data}\ncode {code}"
+
+
 def register(app: typer.Typer) -> None:
     """Add the version commands to the ``registry`` group."""
 
     @app.command("versions")
-    def versions(strategy_id: str) -> None:
+    def versions(strategy_id: str, as_json: bool = JSON_FLAG) -> None:
         """A strategy's model versions: in use, candidates, archived, rejected, failed."""
         rows = _run(lambda: _service().list(strategy_id))
+        if as_json:
+            print_json(rows)
+            return
         table = Table(title=f"model versions: {strategy_id}")
-        for col in ("version", "status", "train window", "created", "by", "note"):
+        for col in ("version", "status", "train window", "created", "by", "made from", "note"):
             table.add_column(col)
         for v in rows:
             window = f"{v.train_start} .. {v.train_end}" if v.train_end else "registered fit"
             note = v.error_detail or v.error or ""  # the shell is admin
-            table.add_row(str(v.version), v.status, window, v.created_at, v.created_by, note)
+            if v.can_roll_back:
+                note = (note + " " if note else "") + "(rollback target)"
+            table.add_row(
+                str(v.version), v.status, window, v.created_at, v.created_by, _lineage(v), note
+            )
         console.print(table)
 
     @app.command("version-history")
-    def version_history(strategy_id: str) -> None:
+    def version_history(strategy_id: str, as_json: bool = JSON_FLAG) -> None:
         """The strategy's append-only version log, oldest first."""
         rows = _run(lambda: _service().history(strategy_id))
+        if as_json:
+            print_json(rows)
+            return
         table = Table(title=f"version history: {strategy_id}")
         for col in ("when", "version", "kind", "change", "actor", "check", "reason"):
             table.add_column(col)
@@ -111,9 +133,12 @@ def register(app: typer.Typer) -> None:
         console.print(table)
 
     @app.command("candidates")
-    def candidates() -> None:
+    def candidates(as_json: bool = JSON_FLAG) -> None:
         """Every candidate version running as a test book."""
         rows = _run(lambda: _service().candidates())
+        if as_json:
+            print_json(rows)
+            return
         if not rows:
             console.print("no candidate versions")
             return
@@ -171,9 +196,14 @@ def register(app: typer.Typer) -> None:
             raise typer.Exit(code=1)
 
     @app.command("swap-check")
-    def swap_check(strategy_id: str, version: int) -> None:
+    def swap_check(strategy_id: str, version: int, as_json: bool = JSON_FLAG) -> None:
         """The swap check of a candidate against the version in use."""
         report = _run(lambda: _service().check(strategy_id, version))
+        if as_json:
+            print_json(report)
+            if not report.passed:
+                raise typer.Exit(code=1)
+            return
         verdict = "[green]PASS[/green]" if report.passed else "[red]FAIL[/red]"
         console.print(
             f"{strategy_id} v{version} vs live v{report.live_version}: {verdict}  "
@@ -187,9 +217,12 @@ def register(app: typer.Typer) -> None:
             raise typer.Exit(code=1)
 
     @app.command("calibration")
-    def calibration(strategy_id: str, version: int) -> None:
+    def calibration(strategy_id: str, version: int, as_json: bool = JSON_FLAG) -> None:
         """Calibration of a classifier version since its swap: Brier score and reliability."""
         view = _run(lambda: _service().calibration(strategy_id, version))
+        if as_json:
+            print_json(view)
+            return
         if not view.n_resolved:
             console.print(
                 f"{strategy_id} v{version}: {counted(view.n_forecasts, 'forecast')}, none resolved yet"
@@ -237,3 +270,15 @@ def register(app: typer.Typer) -> None:
         """Drop a candidate version. Its test book stops."""
         _run(lambda: _service().reject(strategy_id, version, actor=_actor(), reason=reason))
         console.print(f"[yellow]{strategy_id} v{version} rejected[/yellow]")
+
+    @app.command("rollback")
+    def rollback(
+        strategy_id: str,
+        version: int,
+        reason: str = typer.Option(..., "--reason", help="why (logged, >= 20 chars)"),
+    ) -> None:
+        """Put back the version the last swap archived, through the same logged swap."""
+        view = _run(
+            lambda: _service().rollback(strategy_id, version, actor=_actor(), reason=reason)
+        )
+        console.print(f"[green]{strategy_id} v{view.version} is live again[/green]")

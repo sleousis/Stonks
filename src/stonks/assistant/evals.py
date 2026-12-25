@@ -835,8 +835,11 @@ async def run_case(
     *,
     config: AssistantConfig | None = None,
     state_path: Path | None = None,
+    on_send: Callable[[], None] | None = None,
+    on_event: Callable[[AssistantEvent], None] | None = None,
 ) -> EvalOutcome:
-    """Run one case in a fresh sandbox (a temporary state database)."""
+    """Run one case in a fresh sandbox (a temporary state database).
+    ``on_send`` and ``on_event`` let a caller time the turn."""
     cfg = config or AssistantConfig(base_url="http://eval.local")
     if case.settings:
         cfg = cfg.model_copy(update=dict(case.settings))
@@ -869,7 +872,13 @@ async def run_case(
             gate=Gate(research_only=case.research_only, order_tools=case.order_tools),
             owner_id=EVAL_OWNER,
         )
-        events = [e async for e in loop.send(conv.id, case.prompt)]
+        if on_send is not None:
+            on_send()
+        events: list[AssistantEvent] = []
+        async for event in loop.send(conv.id, case.prompt):
+            if on_event is not None:
+                on_event(event)
+            events.append(event)
         turns = store.turns(conv.id)
         turn = turns[-1] if turns else {}
         run = EvalRun(

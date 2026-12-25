@@ -79,6 +79,14 @@ const FIRST_SHOWN = 3;
                     {{ assets(c.applicable_asset_classes) }} ·
                     {{ c.parameters.length }}
                     {{ c.parameters.length === 1 ? ('setting' | t) : ('settings' | t) }}
+                    @if (c.required_history_bars) {
+                      ·
+                      {{
+                        c.required_history_bars === 1
+                          ? ('needs 1 period of history' | t)
+                          : ('needs {n} periods of history' | t: { n: c.required_history_bars })
+                      }}
+                    }
                   </span>
                 </span>
               </label>

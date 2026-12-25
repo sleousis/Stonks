@@ -12,10 +12,17 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel
 
-from stonks.api.deps import CursorPageDep, OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import (
+    SHOWN_ONCE,
+    CursorPageDep,
+    OptionalPrincipalDep,
+    PrincipalDep,
+    ServicesDep,
+    needs,
+)
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
-from stonks.app.jobs import Job, JobProgress, JobStatus, ProgressStep
+from stonks.app.jobs import Job, JobProgress, JobStatus, ProgressStep, WaitReason
 from stonks.app.pagination import CursorPage
 from stonks.app.serialize import UtcDatetime
 from stonks.auth import Permission
@@ -62,6 +69,10 @@ class JobEvent(BaseModel):
     stalled_since: datetime | None = None
     #: The step a stalled job is in, in words.
     stalled_step: str | None = None
+    #: A queued job's place in its queue (1 starts next), see ``Job``.
+    queue_position: int | None = None
+    #: Why a queued job waits (REQ-LAB-PAR-7), see ``Job.wait_reason``.
+    wait_reason: WaitReason | None = None
 
 
 @router.get("", response_model=CursorPage[Job], operation_id="listJobs")
@@ -115,7 +126,7 @@ class StreamToken(BaseModel):
     "/{job_id}/stream-token",
     response_model=StreamToken,
     operation_id="createStreamToken",
-    dependencies=needs(Permission.READ),
+    dependencies=[*needs(Permission.READ), SHOWN_ONCE],
 )
 def create_stream_token(job_id: str, services: ServicesDep, principal: PrincipalDep) -> StreamToken:
     """A short-lived token (``api.stream_token_ttl_seconds``) that lets a
@@ -157,12 +168,17 @@ async def stream_job_events(
     or when no worker in this process tracks the job any more. The stream
     also ends when the client disconnects; the store is polled off the
     event loop.
+
+    A client that reconnects with ``Last-Event-ID`` (REQ-API-JOBS-5) gets
+    ids that carry on after that one, and its first event is always the
+    job's state now (``done`` when it finished meanwhile): every event
+    holds the whole state, so nothing between the two streams is missed.
     """
     poll = float(request.app.state.sse_poll_seconds)
     max_seconds = services.context.settings.api.sse_max_stream_seconds
     deadline = time.monotonic() + max_seconds
     last: tuple | None = None
-    seq = 0
+    seq = _last_event_id(request)
     untracked_polls = 0
     current = job
     while True:
@@ -193,6 +209,19 @@ async def stream_job_events(
         current = await run_in_threadpool(services.jobs.get, current.id)
 
 
+#: Larger ids are not a resume point any client could hold.
+_MAX_EVENT_ID = 2**53
+
+
+def _last_event_id(request: Request) -> int:
+    """The id the client saw last, or 0 when it sent none (or nonsense)."""
+    raw = request.headers.get("last-event-id", "").strip()
+    if not (raw.isascii() and raw.isdigit()):
+        return 0
+    value = int(raw)
+    return value if value < _MAX_EVENT_ID else 0
+
+
 def _snapshot(job: Job) -> tuple[object, ...]:
     """What makes an event: the status, the old bar and message, the
     cancel flag, the tree's last change and, last, the heartbeat."""
@@ -202,6 +231,8 @@ def _snapshot(job: Job) -> tuple[object, ...]:
         job.message,
         job.cancel_requested,
         job.updated_at,
+        job.queue_position,
+        job.wait_reason,
         job.alive_at,
     )
 
@@ -224,6 +255,8 @@ def _event(job: Job, reason: Literal["timeout", "untracked"] | None = None) -> J
         cancel_requested=job.cancel_requested,
         stalled_since=job.stalled_since,
         stalled_step=job.stalled_step,
+        queue_position=job.queue_position,
+        wait_reason=job.wait_reason,
     )
 
 

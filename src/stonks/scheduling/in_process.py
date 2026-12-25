@@ -43,9 +43,13 @@ from stonks.scheduling.jobs import (
     briefing_outcome,
     build_job_specs,
     closed_day_outcome,
+    estimates_body,
     fund_lists_body,
+    fx_body,
+    ingest_universe,
     job_is_scoped,
     job_universe,
+    no_estimates,
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
@@ -118,7 +122,7 @@ def in_process_ingest_prices(ctx: RunContext) -> JobOutcome:
     from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
 
     ex = _executor(ctx)
-    universe = job_universe(ctx, ex.members)
+    universe = ingest_universe(ctx, ex.members, watched=True)
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     closed = closed_day_outcome(ctx, universe, ex.asset_classes(universe))
@@ -144,7 +148,7 @@ def in_process_ingest_metadata(ctx: RunContext) -> JobOutcome:
     from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
 
     ex = _executor(ctx)
-    universe = job_universe(ctx, ex.members)
+    universe = ingest_universe(ctx, ex.members)
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     closed = closed_day_outcome(ctx, universe, ex.asset_classes(universe))
@@ -157,7 +161,9 @@ def in_process_ingest_metadata(ctx: RunContext) -> JobOutcome:
                 "source": str(ctx.params.get("source", "eodhd")),
                 "tickers": universe,
             }
-        )
+        ),
+        # the price ingest and the tick wait for the splits (SCHED-20)
+        priority=True,
     )
     return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
 
@@ -183,6 +189,29 @@ def in_process_ingest_funds(ctx: RunContext) -> JobOutcome:
     body = fund_lists_body(ctx)
     if body is None:
         return no_fund_lists()
+    ex = _executor(ctx)
+    job = ex.services.ingest.submit(IngestRequest.model_validate(body))
+    return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
+
+
+@IN_PROCESS_ACTIONS.register("ingest_fx")
+def in_process_ingest_fx(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action, on the server's ``lake_write`` lane."""
+    from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
+
+    ex = _executor(ctx)
+    job = ex.services.ingest.submit(IngestRequest.model_validate(fx_body(ctx)))
+    return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
+
+
+@IN_PROCESS_ACTIONS.register("estimates_refresh")
+def in_process_estimates_refresh(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action, on the server's ``lake_write`` lane."""
+    from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
+
+    body = estimates_body(ctx)
+    if body is None:
+        return no_estimates()
     ex = _executor(ctx)
     job = ex.services.ingest.submit(IngestRequest.model_validate(body))
     return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
@@ -244,6 +273,15 @@ def in_process_restore_drill(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import restore_drill_action
 
     return restore_drill_action(ctx)
+
+
+@IN_PROCESS_ACTIONS.register("speed_check")
+def in_process_speed_check(ctx: RunContext) -> JobOutcome:
+    """Makes the snapshot fresh through the server's own lake, then times
+    reads on the copy (REQ-OPS-PERF-13)."""
+    from stonks.scheduling.local import speed_check_outcome
+
+    return speed_check_outcome(ctx, _executor(ctx).open_lake)
 
 
 @IN_PROCESS_ACTIONS.register("report")
@@ -370,6 +408,15 @@ def in_process_price_alerts(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", out.as_dict())
 
 
+@IN_PROCESS_ACTIONS.register("record_timestamps")
+def in_process_record_timestamps(ctx: RunContext) -> JobOutcome:
+    """Outside timestamps of sealed records on the server's state file
+    (REQ-LEAD-SEAL-4)."""
+    from stonks.scheduling.local import record_timestamps_outcome
+
+    return record_timestamps_outcome(_executor(ctx).services.context.settings)
+
+
 @IN_PROCESS_ACTIONS.register("account_cleanup")
 def in_process_account_cleanup(ctx: RunContext) -> JobOutcome:
     """Open sign-up housekeeping on the server's state file."""
@@ -420,6 +467,18 @@ def in_process_price_check(ctx: RunContext) -> JobOutcome:
         return JobOutcome("skipped", {"reason": "disabled"})
     view = _executor(ctx).services.price_checks.run(ctx.fire.as_of)
     return price_check_outcome(ctx, view.model_dump(mode="json"))
+
+
+@IN_PROCESS_ACTIONS.register("sample_check")
+def in_process_sample_check(ctx: RunContext) -> JobOutcome:
+    """The monthly sampled check of stored history through the server's
+    own stores (REQ-LEAD-HIST-13)."""
+    from stonks.scheduling.local import sample_check_outcome
+
+    if not ctx.settings.production.sample_check.enabled:
+        return JobOutcome("skipped", {"reason": "disabled"})
+    view = _executor(ctx).services.sample_checks.run(now=ctx.now)
+    return sample_check_outcome(ctx, view.model_dump(mode="json"))
 
 
 @IN_PROCESS_ACTIONS.register("briefings")
@@ -567,6 +626,13 @@ def in_process_backfill_topup(ctx: RunContext) -> JobOutcome:
     )
     status, error, result, job_id = ex.run_job(job, BACKFILL_TOPUP_JOB, BackfillTopupView)
     return backfill_topup_outcome(status, error, result, job_id)
+
+
+@IN_PROCESS_ACTIONS.register("data_plan_reminders")
+def in_process_data_plan_reminders(ctx: RunContext) -> JobOutcome:
+    from stonks.scheduling.local import data_plan_reminders_action
+
+    return data_plan_reminders_action(ctx)
 
 
 @IN_PROCESS_ACTIONS.register("controls_review")

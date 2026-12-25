@@ -50,6 +50,30 @@ interface BookRef {
   live_stage?: string | null;
 }
 
+/** The stages that trade real money, as the record counts them. */
+const REAL_MONEY_STAGES: ReadonlySet<string> = new Set(['live_small', 'live_scale']);
+
+/**
+ * The caller's real-money portfolios that trade `strategyId`, once each:
+ * the strategy page draws each one's record next to its test
+ * (REQ-LEAD-GAP-2). Alerts-only follows and portfolios missing from
+ * `books` are left out.
+ */
+export function recordBooks(
+  strategyId: string,
+  follows: readonly FollowRef[],
+  books: readonly BookRef[],
+): { id: string; name: string }[] {
+  const out: { id: string; name: string }[] = [];
+  for (const f of follows) {
+    if (f.strategy_id !== strategyId || !f.portfolio_id || f.mode === 'notify') continue;
+    if (out.some((b) => b.id === f.portfolio_id)) continue;
+    const p = books.find((b) => b.id === f.portfolio_id);
+    if (p && REAL_MONEY_STAGES.has(p.live_stage ?? '')) out.push({ id: p.id, name: p.name });
+  }
+  return out;
+}
+
 /**
  * The caller's portfolios that trade `strategyId` (alerts-only follows left
  * out), each with its PAPER or LIVE stamp and follow mode (STRAT-GATE-12).
@@ -76,18 +100,34 @@ export function followerBooks(
 }
 
 /**
+ * Other people's portfolios that will trade the strategy, one line per follow
+ * mode and stamp, from the go-live report. Counted, never named: nobody sees
+ * another person's portfolios (API-AUTH-18).
+ */
+export function otherBooks(report: GoLiveReport | null): TicketBook[] {
+  return (report?.other_follows ?? []).map((o) => ({
+    name:
+      o.portfolios === 1
+        ? t('1 portfolio of someone else')
+        : t('{count} portfolios of other people', { count: o.portfolios }),
+    mode: modeLabel(o.mode),
+    live: o.live,
+  }));
+}
+
+/**
  * The go-live ticket (UX-03): the strategy, the portfolios that follow it
  * and the broker. `portfolios` null means the list could not be read, an
  * empty list means only the default portfolio follows it once live. Each
  * of your portfolios is listed with its own stamp and follow mode
- * (STRAT-GATE-12). Other people's portfolios are only counted (admins see
- * totals, never other people's books: API-AUTH-18).
+ * (STRAT-GATE-12), and `others` adds the counted lines of everyone else's.
  */
 export function goLiveTicket(
   name: string,
   portfolios: readonly TicketBook[] | null,
   broker: BrokerInfo | null,
   realMoneyBooks = 0,
+  others: readonly TicketBook[] = [],
 ): StatusChangeTicket {
   return {
     kind: t('Approval ticket'),
@@ -112,7 +152,7 @@ export function goLiveTicket(
         ? [{ label: t('Real-money portfolios'), value: String(realMoneyBooks) }]
         : []),
     ],
-    books: portfolios ?? [],
+    books: [...(portfolios ?? []), ...others],
   };
 }
 
@@ -140,6 +180,22 @@ export function moneyLine(broker: BrokerInfo | null, realMoneyBooks = 0): string
     : t(
         'Portfolios that follow it place paper orders from the next trading run. No real money moves.',
       );
+}
+
+/**
+ * One sentence on halts in force that the approval meets (REQ-STRAT-XA-4):
+ * approving never restarts trading. Empty when nothing is stopped.
+ */
+export function haltLine(report: GoLiveReport | null): string {
+  const halts = report?.open_halts ?? [];
+  if (!halts.length) return '';
+  if (halts.some((h) => h.scope === 'global'))
+    return t('Trading is stopped on every portfolio. Approving does not restart it.');
+  return halts.length === 1
+    ? t('Trading is stopped on a portfolio that follows it. Approving does not restart it.')
+    : t('Trading is stopped on {count} portfolios that follow it. Approving does not restart it.', {
+        count: halts.length,
+      });
 }
 
 export interface PromotionSteps<T> {
@@ -213,14 +269,21 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
     if (steps.broker) {
       broker = brokerRead.status === 'fulfilled' ? brokerRead.value : null;
       const followers = followersRead.status === 'fulfilled' ? followersRead.value : null;
-      ticket = goLiveTicket(name, steps.followers ? followers : [], broker, realBooks(report));
+      ticket = goLiveTicket(
+        name,
+        steps.followers ? followers : [],
+        broker,
+        realBooks(report),
+        otherBooks(report),
+      );
     }
   } finally {
     steps.busy?.(false);
   }
   const realMoney = ticket?.live === true;
   const money = moneyLine(broker, realBooks(report));
-  const message = ticket ? `${steps.message} ${money}` : steps.message;
+  const halted = haltLine(report);
+  const message = [steps.message, ticket ? money : '', halted].filter(Boolean).join(' ');
 
   let refusal: string | null = null;
   if (!steps.overrideFirst) {
@@ -262,6 +325,7 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
       t('Approving anyway lets people follow it without the evidence the check asks for.') +
       ' ' +
       (ticket ? `${money} ` : '') +
+      (halted ? `${halted} ` : '') +
       t('The override and your reason are recorded.'),
     confirmLabel: t('Override and approve'),
     // Red only when real money moves (B2): a paper override is a quiet choice.

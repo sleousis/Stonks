@@ -1,0 +1,11 @@
+kind = "new"
+link = "/admin/users"
+audience = "admins"
+
+[title]
+en = "Name someone who can stop trading for you"
+el = "Ορίστε κάποιον που μπορεί να σταματήσει τις συναλλαγές"
+
+[body]
+en = "On the People page you can now make someone a deputy. They sign in with their own account and see one page, with one button that stops all trading while you are away. They cannot start it again, buy anything or see your portfolios."
+el = "Στη σελίδα Άτομα μπορείτε πλέον να ορίσετε έναν αναπληρωτή. Συνδέεται με τον δικό του λογαριασμό και βλέπει μία σελίδα, με ένα κουμπί που σταματά όλες τις συναλλαγές όσο λείπετε. Δεν μπορεί να τις ξεκινήσει ξανά, να αγοράσει κάτι ή να δει τα χαρτοφυλάκιά σας."

@@ -5,7 +5,7 @@ import { COPY, copy, fileSize } from '../shell/copy';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
 
-/** The plain sentence for a chip's reason code (C-ATT-2 to C-ATT-18). */
+/** The plain sentence for a chip's reason code (C-ATT-2 to C-ATT-20). */
 export function reasonText(reason: string | undefined, chip: AttachmentChip): string {
   // A code may carry one value after a colon: "video_too_long:74".
   const [code, value] = (reason ?? '').split(':');
@@ -22,6 +22,8 @@ export function reasonText(reason: string | undefined, chip: AttachmentChip): st
       return COPY['C-ATT-15'];
     case 'pdf_locked':
       return COPY['C-ATT-19'];
+    case 'bad_encoding':
+      return COPY['C-ATT-20'];
     case 'heic_unsupported':
       return COPY['C-ATT-11'];
     case 'video_unreadable':

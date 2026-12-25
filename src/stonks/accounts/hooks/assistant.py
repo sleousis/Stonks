@@ -1,6 +1,6 @@
 """The assistant: conversations (their turns, messages and queue go with
-them), attachments, skills, preferences, frozen cases, what the assistant created,
-research sessions and order drafts. The tool audit and the purge log stay (append only)."""
+them), share links, attachments, skills, preferences, saved memories, frozen cases,
+what the assistant created, research sessions and order drafts. The tool audit and the purge log stay (append only)."""
 
 from __future__ import annotations
 
@@ -14,10 +14,12 @@ class AssistantHook(AccountDataHook):
     personal: ClassVar[tuple[tuple[str, str], ...]] = (
         ("assistant_queue", "owner_id"),
         ("assistant_turns", "owner_id"),
+        ("assistant_chat_shares", "owner_id"),
         ("assistant_conversations", "owner_id"),
         ("assistant_attachments", "owner_id"),
         ("assistant_skills", "owner_id"),
         ("assistant_prefs", "user_id"),
+        ("assistant_memories", "owner_id"),
         ("assistant_freezes", "user_id"),
         ("assistant_cases", "user_id"),
         ("assistant_created_objects", "user_id"),

@@ -90,7 +90,8 @@ def test_a_failing_lock_never_stops_the_app():
 def test_calendars_come_from_the_scheduled_jobs_and_the_setting():
     config = WakeConfig(calendars=["XLON"])
     names = sorted(c.name for c in wake_calendars(SchedulerConfig(), config))
-    assert names == sorted({"XNYS", "XLON"})
+    # XETR: the submit checks before the Xetra open (REQ-LEAD-START-5)
+    assert names == sorted({"XNYS", "XLON", "XETR"})
 
 
 def test_an_unknown_calendar_is_skipped():

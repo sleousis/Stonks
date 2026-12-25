@@ -32,7 +32,9 @@ from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig
 from stonks.factors.settings import FactorSettings
 from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
+from stonks.ingest.data_dependencies import DataAgeSettings
 from stonks.ingest.ensure_settings import EnsureSettings, EodhdCallCosts
+from stonks.ingest.estimates_settings import EstimatesRefreshSettings
 from stonks.ingest.quality_config import (
     AnswerGuardConfig,
     DataQualityConfig,
@@ -64,7 +66,9 @@ from stonks.production.new_strategy_watch_settings import NewStrategyWatchSettin
 from stonks.production.price_check_settings import PriceCheckSettings
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.rules.settings import RuleSettings
+from stonks.production.sample_check_settings import SampleCheckSettings
 from stonks.quotas.settings import QuotaSettings
+from stonks.records.settings import RecordsSettings
 from stonks.retention.settings import RetentionSettings
 from stonks.sandbox.settings import SandboxSettings
 from stonks.scheduling.config import SchedulerConfig
@@ -114,6 +118,12 @@ class ConfigFileMissing(FileNotFoundError):
 UNIVERSE_ID_PATTERN = r"^[a-z0-9][a-z0-9_.-]{0,63}$"
 
 
+#: What a source's licence allows (REQ-DATA-SRC-11). ``personal``: the
+#: person who holds it, here the people of this one install. ``commercial``:
+#: also other people and paid services.
+SourceLicence = Literal["personal", "commercial"]
+
+
 class EodhdSourceConfig(BaseModel):
     # A raw str assigned later (tests, scripts) still becomes a SecretStr.
     model_config = ConfigDict(validate_assignment=True)
@@ -124,6 +134,8 @@ class EodhdSourceConfig(BaseModel):
     retry_backoff_seconds: float = 1.0
     #: From ``EODHD_API_KEY``; a SecretStr so it never shows in a repr.
     api_key: SecretStr | None = None
+    #: Commercial only with EODHD's commercial plan.
+    licence: SourceLicence = "personal"
     #: API calls per request kind, as EODHD counts them (REQ-DATA-PERF-4).
     call_costs: EodhdCallCosts = Field(default_factory=EodhdCallCosts)
 
@@ -134,6 +146,7 @@ class YahooSourceConfig(BaseModel):
     retry_backoff_seconds: float = 2.0
     # Yahoo rate-limits aggressively; space consecutive requests out.
     min_request_interval_seconds: float = 0.5
+    licence: SourceLicence = "personal"
 
 
 class DefiLlamaSourceConfig(BaseModel):
@@ -145,6 +158,8 @@ class DefiLlamaSourceConfig(BaseModel):
     #: Least time between two requests, so a backfill over every chain
     #: stays polite to the free host.
     min_request_interval_seconds: float = Field(default=0.5, ge=0.0, le=60.0)
+    #: Its terms were not read for other use, so the narrow class holds.
+    licence: SourceLicence = "personal"
 
 
 class IbkrBorrowSourceConfig(BaseModel):
@@ -158,6 +173,7 @@ class IbkrBorrowSourceConfig(BaseModel):
     timeout_seconds: float = 30.0
     #: The markets ``stonks ingest borrow`` pulls when none are named.
     markets: tuple[str, ...] = ("usa",)
+    licence: SourceLicence = "personal"
 
 
 class EdgarSourceConfig(BaseModel):
@@ -180,6 +196,8 @@ class EdgarSourceConfig(BaseModel):
     min_request_interval_seconds: float = Field(default=0.125, ge=0.125)
     #: Forms ``stonks ingest edgar --kinds filings`` keeps.
     forms: tuple[str, ...] = ("8-K", "8-K/A", "10-Q", "10-K", "10-K/A")
+    #: Filings are public records.
+    licence: SourceLicence = "commercial"
 
 
 class SourcesConfig(BaseModel):
@@ -421,8 +439,13 @@ class HealthConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    # Latest daily bar older than this many calendar days is stale. 4 covers
-    # a Monday check against Friday's close plus one day of vendor lag.
+    # Daily prices are stale when more than this many sessions of the
+    # ticker's own exchange should be stored and are not (REQ-DATA-FRESH-4,
+    # ``scheduling/freshness.py``). Holidays and weekends never count.
+    max_missed_sessions: int = Field(default=0, ge=0)
+    # The most calendar days a ticker's latest daily bar may be old. A ticker
+    # with late prices that is also past it stops new buys for everyone (the
+    # operational halt), and an exchange without a calendar is judged by it.
     max_bar_age_days: int = Field(default=4, ge=0)
     stuck_tick_minutes: int = Field(default=60, ge=1)
     stuck_ingest_minutes: int = Field(default=180, ge=1)
@@ -465,9 +488,21 @@ class HealthConfig(BaseModel):
     # REQ-DATA-FRESH-9: a scheduled data job whose last success is older than
     # this many whole days is a warning.
     max_data_job_age_days: int = Field(default=4, ge=0)
+    # REQ-OPS-ABS-1: while a portfolio trades real money, a deputy who has
+    # not signed in for this many days is a warning, like having none.
+    deputy_sign_in_days: int = Field(default=90, ge=1)
     # REQ-OPS-ABS-4: the report asks again where the keys are kept when the
     # last confirmation is older than this. Always a warning.
     key_location_confirm_days: int = Field(default=365, ge=1)
+    # REQ-OPS-ABS-5: a person away this many days while their own portfolio
+    # trades real money gets a high alert. Only that person, and it never
+    # stops or limits trading (Owner OPS13, S10).
+    trader_away_days: int = Field(default=14, ge=1)
+    # REQ-OPS-DEP-22: the time server the clock check asks (NTP, UDP 123)
+    # at start and in each health run. Empty turns the check off.
+    clock_server: str = "pool.ntp.org"
+    # The report fails when the server clock is further off than this.
+    max_clock_skew_seconds: float = Field(default=2.0, gt=0)
 
 
 class ProductionConfig(BaseModel):
@@ -511,6 +546,9 @@ class ProductionConfig(BaseModel):
     # [backtest.execution] and [backtest.costs], as a backtest does.
     # "close" fills at once at the latest close (the old convention).
     paper_fills: Literal["next_open", "close"] = "next_open"
+    # Paper books run the same notional caps, share cap and price band as
+    # books at a broker, so a paper soak tests them (REQ-PORT-PRE-9).
+    paper_controls: bool = True
     # Trade one book per portfolio from its paper/auto subscriptions (and
     # record notify signals). pf_default follows every active strategy: a
     # promotion subscribes it (accounts.default_book), so it trades like
@@ -520,7 +558,11 @@ class ProductionConfig(BaseModel):
     # Worker processes that score strategies opting in with
     # ``parallel_scoring`` (0 = every core, 1 = in the tick's process). A
     # pool starts only for at least ``parallel_min_estimates`` estimates.
-    scoring_workers: int = Field(default=0, ge=0)
+    # 1 by default: the pool copies a lake snapshot every tick and opens a
+    # session per task, which measured slower than serial scoring on the
+    # shared bar cache (performance plan row 10). Raise it only for
+    # strategies with an expensive ``estimate_return``.
+    scoring_workers: int = Field(default=1, ge=0)
     parallel_min_estimates: int = Field(default=2000, ge=1)
     # A tick that runs longer than this sends one admin alert
     # (REQ-PORT-TICK-21). It never stops the tick.
@@ -543,6 +585,10 @@ class ProductionConfig(BaseModel):
     # ``[production.new_strategy_watch]`` (REQ-STRAT-MON-6): the approving
     # admin hears of a new strategy's live fills and rule hits.
     new_strategy_watch: NewStrategyWatchSettings = NewStrategyWatchSettings()
+    # ``[production.data_age]`` (REQ-DATA-LOSS-7): past this age, index
+    # membership, fundamentals or calendars hold the strategies that read
+    # them from opening anything new.
+    data_age: DataAgeSettings = DataAgeSettings()
 
     # ``[production.decisions]``: why a ticker did or did not trade, per
     # tick and book (roadmap 23.7).
@@ -552,6 +598,9 @@ class ProductionConfig(BaseModel):
     # ``[production.price_check]``: the second-source price check before
     # the tick (roadmap 23.6). Off by default.
     price_check: PriceCheckSettings = PriceCheckSettings()
+    # ``[production.sample_check]``: the monthly sampled check of stored
+    # history against a second source (REQ-LEAD-HIST-13). Off by default.
+    sample_check: SampleCheckSettings = SampleCheckSettings()
     # ``[production.options]``: live options at a real broker (roadmap
     # 17.8). Off by default.
     options: OptionsLiveSettings = OptionsLiveSettings()
@@ -611,6 +660,22 @@ class WebhookConfig(BaseModel):
     timeout_seconds: float = Field(default=5.0, gt=0)
 
 
+class OpsAlertLimitConfig(BaseModel):
+    """Rate limits for ops alerts on the webhook and the admins' outbox
+    (``[notify.ops_limit]``, REQ-OPS-HLT-15). The alerts feed keeps every
+    alert."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    # The same problem goes out at most once in this many minutes per channel.
+    repeat_minutes: int = Field(default=60, ge=1)
+    # More than ``burst_count`` alerts in ``burst_minutes`` on one channel
+    # are folded into one summary alert.
+    burst_count: int = Field(default=10, ge=1)
+    burst_minutes: int = Field(default=10, ge=1)
+
+
 class NotifyConfig(BaseModel):
     """Alert routing (``[notify]``)."""
 
@@ -632,6 +697,7 @@ class NotifyConfig(BaseModel):
     # checked before every pass), "on" always, "off" never. The outbox
     # claim never sends a delivery twice.
     deliver_in_serve: Literal["auto", "on", "off"] = "auto"
+    ops_limit: OpsAlertLimitConfig = OpsAlertLimitConfig()
 
 
 def _api_token_from_env() -> SecretStr | None:
@@ -689,7 +755,9 @@ class ApiConfig(BaseModel):
     ui_dist: Path = Path("web/dist")
     token: SecretStr | None = Field(default_factory=_api_token_from_env)
     # Strategy Studio: allow user Python strategies. Any trader may write
-    # one; each runs in the locked-down sandbox of [sandbox]. Off by default.
+    # one; each runs in the locked-down sandbox of [sandbox]. Off by default,
+    # and on Linux only: ask stonks.sandbox.boundary.code_strategies_on,
+    # never this field.
     allow_code_strategies: bool = False
     # SIGTERM (``docker stop``, a service stop) drains the app first and it
     # leaves once drained, or after this many seconds with the normal
@@ -895,6 +963,10 @@ class LabSettings(BaseModel):
     #: warns that the window has become in-sample (REQ-LAB-DATA-13, P7).
     #: 0 turns the warning off.
     window_reuse_limit: int = Field(default=10, ge=0)
+    #: Free (tuned) parameters a run may have before it warns that the
+    #: search can overfit (REQ-LAB-TUNE-9, P4). Pinned ones do not count.
+    #: 0 turns the warning off.
+    free_params_limit: int = Field(default=5, ge=0)
     #: ``[lab.offload]``: run heavy lab jobs in a separate worker process
     #: (roadmap 14.9). Env: ``STONKS_LAB_EXECUTOR``.
     offload: LabOffloadSettings = LabOffloadSettings()
@@ -906,6 +978,10 @@ class LabSettings(BaseModel):
     fairness: LabFairnessSettings = LabFairnessSettings()
     #: ``[lab.lockbox]``: the final holdout window (owner LAB2).
     lockbox: LockboxSettings = LockboxSettings()
+    #: A lab run, sweep, Studio lab run or verify that ran at least this many
+    #: minutes tells the person who started it when it ends (web push or
+    #: Telegram, by their settings; REQ-LAB-PROG-11). 0 turns it off.
+    finish_notice_minutes: float = Field(default=2.0, ge=0, le=1440)
 
 
 class AuditConfig(BaseModel):
@@ -937,6 +1013,9 @@ class IngestConfig(BaseModel):
     requests: IngestRequestLimits = IngestRequestLimits()
     #: ``[ingest.backfill]``: the resumable vendor backfill (docs/backfill.md).
     backfill: BackfillSettings = BackfillSettings()
+    #: ``[ingest.estimates]``: the weekly refresh of analyst estimates
+    #: (REQ-LEAD-HIST-6).
+    estimates: EstimatesRefreshSettings = EstimatesRefreshSettings()
 
 
 class Settings(BaseSettings):
@@ -1008,6 +1087,8 @@ class Settings(BaseSettings):
     streaming: StreamingSettings = Field(default_factory=StreamingSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).
     screener: ScreenerSettings = Field(default_factory=ScreenerSettings)
+    # ``[records]``: outside timestamps of sealed records (REQ-LEAD-SEAL-4).
+    records: RecordsSettings = Field(default_factory=RecordsSettings)
     # ``[calendar_push]``: write calendar events to Google Calendar
     # (REQ-UNIV-CAL-24). The client secret is env only.
     calendar_push: CalendarPushSettings = Field(default_factory=CalendarPushSettings)

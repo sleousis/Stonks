@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import secrets
 import sqlite3
+import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from typing import Any
 
 from stonks.accounts.audit import AuditLog
 from stonks.accounts.credential import Credential
+from stonks.accounts.models import role_of_row
 from stonks.assistant.model import ChatMessage, ToolCall
 from stonks.store.state import SqliteState
 
@@ -45,6 +47,16 @@ def epoch_ms(iso: str | None) -> int | None:
     if not iso:
         return None
     return int(datetime.fromisoformat(iso).timestamp() * 1000)
+
+
+#: The conversation list's order: pinned first, then most recent. ``id`` follows it.
+_LIST_ORDER = "pinned_at IS NULL, pinned_at DESC, updated_at DESC"
+
+
+def fold_title(text: str) -> str:
+    """``text`` without case and accents, so "πτωση" finds "Πτώση"."""
+    plain = unicodedata.normalize("NFD", text)
+    return "".join(c for c in plain if not unicodedata.combining(c)).casefold()
 
 
 def _j(value: Any) -> str:
@@ -94,6 +106,13 @@ class ConversationRow:
     updated_at: str
     #: The stored chat mode; None for a chat from before modes.
     mode_raw: str | None = None
+    #: This chat leaves the person's saved memories out (CHAT-MEM-12).
+    memory_off: bool = False
+    #: Share of the context the last answer used (CHAT-MEM-5).
+    context_pct: float | None = None
+    #: A temporary chat (CHAT-PRIV-9): never listed, searched or exported,
+    #: erased once idle past the reattach window.
+    temporary: bool = False
 
     @property
     def mode(self) -> str:
@@ -102,6 +121,27 @@ class ConversationRow:
         if self.mode_raw in ("ask", "auto", "research"):
             return self.mode_raw
         return "ask" if self.ask_before_change else "auto"
+
+
+@dataclass(frozen=True)
+class MemoryRow:
+    """A note the person asked the assistant to keep (CHAT-MEM-12)."""
+
+    id: str
+    text: str
+    source_conversation_id: str | None
+    created_at: str
+    updated_at: str
+
+
+def _memory(r: Any) -> MemoryRow:
+    return MemoryRow(
+        id=r["id"],
+        text=r["text"],
+        source_conversation_id=r["source_conversation_id"],
+        created_at=r["created_at"],
+        updated_at=r["updated_at"],
+    )
 
 
 @dataclass(frozen=True)
@@ -238,6 +278,9 @@ def _conv(r: Any) -> ConversationRow:
         created_at=r["created_at"],
         updated_at=r["updated_at"],
         mode_raw=r["mode"] if "mode" in r.keys() else None,  # noqa: SIM118 - a sqlite3.Row
+        memory_off=bool(r["memory_off"]) if "memory_off" in r.keys() else False,  # noqa: SIM118
+        context_pct=r["context_pct"] if "context_pct" in r.keys() else None,  # noqa: SIM118
+        temporary=bool(r["temporary"]) if "temporary" in r.keys() else False,  # noqa: SIM118
     )
 
 
@@ -389,6 +432,7 @@ class ChatStore:
         portfolio_id: str | None = None,
         thinking: bool = False,
         source: tuple[str, int] | None = None,
+        temporary: bool = False,
     ) -> ConversationRow:
         cid = f"cnv_{secrets.token_hex(8)}"
         now = now_iso()
@@ -396,7 +440,7 @@ class ChatStore:
             state.execute(
                 "INSERT INTO assistant_conversations (id, owner_id, title, research_only,"
                 " skill_id, portfolio_id, thinking, source_conversation_id, source_message_id,"
-                " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " created_at, updated_at, temporary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     cid,
                     owner_id,
@@ -409,6 +453,7 @@ class ChatStore:
                     source[1] if source else None,
                     now,
                     now,
+                    int(temporary),
                 ],
             )
         return self.get(owner_id, cid)
@@ -453,15 +498,24 @@ class ChatStore:
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[ConversationRow], int]:
-        where = ["owner_id = ?"]
+        # a temporary chat is never listed (CHAT-PRIV-9)
+        where = ["owner_id = ?", "temporary = 0"]
         args: list[Any] = [owner_id]
         where.append("deleted_at IS NOT NULL" if deleted else "deleted_at IS NULL")
         if not deleted:
             where.append("archived_at IS NOT NULL" if archived else "archived_at IS NULL")
-        if q:
-            where.append("title LIKE ? ESCAPE '\\'")
-            args.append("%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
         clause = " AND ".join(where)
+        if needle := fold_title(q or "").strip():
+            # SQLite's LIKE folds the case of ASCII alone, so a Greek title
+            # is matched here, as the console's own filter does.
+            with self._open() as state:
+                rows = state.sql(
+                    f"SELECT * FROM assistant_conversations WHERE {clause}"
+                    f" ORDER BY {_LIST_ORDER}, id DESC",
+                    args,
+                )
+            found = [r for r in rows if needle in fold_title(r["title"])]
+            return [_conv(r) for r in found[offset : offset + limit]], len(found)
         with self._open() as state:
             total = int(
                 state.sql(f"SELECT COUNT(*) FROM assistant_conversations WHERE {clause}", args)[0][
@@ -470,8 +524,7 @@ class ChatStore:
             )
             rows = state.sql(
                 f"SELECT * FROM assistant_conversations WHERE {clause}"
-                " ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, id DESC"
-                " LIMIT ? OFFSET ?",
+                f" ORDER BY {_LIST_ORDER}, id DESC LIMIT ? OFFSET ?",
                 [*args, limit, offset],
             )
         return [_conv(r) for r in rows], total
@@ -1171,13 +1224,14 @@ class ChatStore:
         write: bool,
         across_users: bool = False,
         change_summary: str | None = None,
+        injection_flag: bool = False,
     ) -> None:
         with self._open() as state:
             state.execute(
                 "INSERT INTO assistant_tool_audit (user_id, conversation_id, turn_id,"
                 " tool_call_id, tool, arguments_sha256, status, duration_ms, write,"
-                " across_users, change_summary, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " across_users, change_summary, created_at, injection_flag)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     user_id,
                     conversation_id,
@@ -1191,6 +1245,7 @@ class ChatStore:
                     int(across_users),
                     change_summary,
                     now_iso(),
+                    int(injection_flag),
                 ],
             )
 
@@ -1353,7 +1408,7 @@ class ChatStore:
                 " FROM assistant_messages_fts f JOIN assistant_messages m ON m.id = f.rowid"
                 " JOIN assistant_conversations c ON c.id = m.conversation_id"
                 " WHERE assistant_messages_fts MATCH ? AND c.owner_id = ?"
-                " AND c.deleted_at IS NULL AND m.role IN ('user', 'assistant')"
+                " AND c.deleted_at IS NULL AND c.temporary = 0 AND m.role IN ('user', 'assistant')"
                 f"{extra} ORDER BY m.id DESC LIMIT ?",
                 [*args, limit],
             )
@@ -1383,7 +1438,7 @@ class ChatStore:
                 "SELECT m.content, m.conversation_id, c.title, m.created_at"
                 " FROM assistant_messages m JOIN assistant_conversations c"
                 " ON c.id = m.conversation_id WHERE c.owner_id = ? AND c.deleted_at IS NULL"
-                " AND m.role = 'user' AND TRIM(m.content) != ''"
+                " AND c.temporary = 0 AND m.role = 'user' AND TRIM(m.content) != ''"
                 f"{extra} ORDER BY m.created_at DESC, m.id DESC LIMIT ?",
                 [*args, limit * 2],
             )
@@ -1420,11 +1475,32 @@ class ChatStore:
             rows = state.sql("SELECT status FROM users WHERE id = ?", [user_id])
         return bool(rows) and rows[0]["status"] == "active"
 
+    def credential_active(self, credential_id: str | None) -> bool:
+        """Whether the session or API token a turn came in on is still valid
+        (CHAT-SAFE-24). Only a stored revocation counts: a principal with no
+        credential (the shell, a test) or one not stored here stays valid."""
+        if not credential_id:
+            return True
+        with self._open() as state:
+            for table, key in (("sessions", "id_hash"), ("api_tokens", "id")):
+                exists = state.sql(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]
+                )
+                if not exists:
+                    continue
+                rows = state.sql(
+                    f"SELECT revoked_at FROM {table} WHERE {key} = ?",
+                    [credential_id],
+                )
+                if rows and rows[0]["revoked_at"] is not None:
+                    return False
+        return True
+
     def user_role(self, user_id: str) -> str | None:
         """The person's role as stored now (None: no such user)."""
         with self._open() as state:
-            rows = state.sql("SELECT role FROM users WHERE id = ?", [user_id])
-        return str(rows[0]["role"]) if rows else None
+            rows = state.sql("SELECT role, is_deputy FROM users WHERE id = ?", [user_id])
+        return role_of_row(rows[0]).value if rows else None
 
     # ---- summaries -----------------------------------------------------------------------
 
@@ -1566,8 +1642,63 @@ class ChatStore:
                 "UPDATE assistant_messages SET meta_json = ? WHERE id = ?", [_j(meta), message_id]
             )
 
-    def set_card_status(self, message_id: int, draft_id: str, status: str) -> None:
-        """The new status of one suggested-order card kept on a message."""
+    # ---- memories (CHAT-MEM-12) ----------------------------------------------------------
+
+    def memories(self, owner_id: str) -> list[MemoryRow]:
+        """The person's saved memories, oldest first."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_memories WHERE owner_id = ? ORDER BY created_at, id",
+                [owner_id],
+            )
+        return [_memory(r) for r in rows]
+
+    def add_memory(
+        self, owner_id: str, text: str, *, conversation_id: str | None = None
+    ) -> MemoryRow:
+        mid = f"mem_{secrets.token_hex(8)}"
+        now = now_iso()
+        with self._open() as state:
+            state.execute(
+                "INSERT INTO assistant_memories (id, owner_id, text, source_conversation_id,"
+                " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                [mid, owner_id, text, conversation_id, now, now],
+            )
+        return MemoryRow(mid, text, conversation_id, now, now)
+
+    def update_memory(self, owner_id: str, memory_id: str, text: str) -> MemoryRow | None:
+        """None when the memory is not this person's."""
+        with self._open() as state:
+            cur = state.execute(
+                "UPDATE assistant_memories SET text = ?, updated_at = ? WHERE id = ? AND owner_id = ?",
+                [text, now_iso(), memory_id, owner_id],
+            )
+            if not cur.rowcount:
+                return None
+            rows = state.sql("SELECT * FROM assistant_memories WHERE id = ?", [memory_id])
+        return _memory(rows[0])
+
+    def delete_memory(self, owner_id: str, memory_id: str) -> bool:
+        with self._open() as state:
+            cur = state.execute(
+                "DELETE FROM assistant_memories WHERE id = ? AND owner_id = ?",
+                [memory_id, owner_id],
+            )
+        return bool(cur.rowcount)
+
+    def set_card_status(
+        self,
+        message_id: int,
+        draft_id: str,
+        status: str,
+        *,
+        replaced_by_version: int | None = None,
+    ) -> None:
+        """The new status of one suggested-order card kept on a message, and
+        the version that replaced it (CHAT-QUEUE-13)."""
+        extra: dict[str, Any] = {"status": status}
+        if replaced_by_version is not None:
+            extra["replacedByVersion"] = replaced_by_version
         with self._open() as state, state.transaction():
             row = state.sql("SELECT meta_json FROM assistant_messages WHERE id = ?", [message_id])
             if not row:
@@ -1577,7 +1708,7 @@ class ChatStore:
             if not isinstance(cards, list):
                 return
             meta["suggestedOrders"] = [
-                {**c, "status": status} if c.get("draftId") == draft_id else c for c in cards
+                {**c, **extra} if c.get("draftId") == draft_id else c for c in cards
             ]
             state.execute(
                 "UPDATE assistant_messages SET meta_json = ? WHERE id = ?", [_j(meta), message_id]

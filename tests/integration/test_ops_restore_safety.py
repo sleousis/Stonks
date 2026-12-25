@@ -15,7 +15,13 @@ from stonks.accounts import Role, UserRepository
 from stonks.accounts.erasure import AccountErasure
 from stonks.ops.backup import DataPaths, create_backup
 from stonks.ops.restore import restore_backup
-from stonks.production.halts import list_halts, trip_halt
+from stonks.production.halts import (
+    clear_halt,
+    list_halts,
+    sync_operational_halt,
+    trip_halt,
+)
+from stonks.production.health import HealthCheck, HealthReport
 from stonks.production.restore_halts import (
     RESTORE_ACTOR,
     halt_live_books,
@@ -231,6 +237,28 @@ def test_an_admin_can_confirm_bringing_purged_chats_back(tmp_path):
     assert _chats(dst.state) == {"conv_gone", "conv_kept"}
 
 
+def test_a_restore_closes_every_chat_share_link(tmp_path):
+    """A link stopped after the backup must not open again (CHAT-LIST-9)."""
+    src = _seed(tmp_path / "data")
+    with SqliteState(src.state) as state:
+        owner = _person(state, "chat@example.com")
+        _chat_row(state, "conv_shared", owner)
+        state.execute(
+            "INSERT INTO assistant_chat_shares (id, conversation_id, owner_id, token_hash,"
+            " frozen_json, created_at) VALUES ('share_1', 'conv_shared', ?, 'hash', '{}', ?)",
+            [owner, _iso(T0)],
+        )
+    backup = create_backup(src, tmp_path / "backups")
+    dst = _fresh(tmp_path / "staged")
+
+    result = restore_backup(backup, dst, now=T0, deletions_from=src.state)
+
+    assert result.secured.share_links_closed == 1
+    assert _chats(dst.state) == {"conv_shared"}
+    with SqliteState(dst.state) as state:
+        assert not state.sql("SELECT 1 FROM assistant_chat_shares")
+
+
 # ---- live books (REQ-OPS-BAK-18) ----------------------------------------------------
 
 
@@ -250,7 +278,7 @@ def test_restore_halts_every_book_at_a_broker_and_no_simulated_one(tmp_path):
 
     assert sorted(h.portfolio_id for h in result.secured.halted) == sorted([paper, live])
     with SqliteState(dst.state) as state:
-        halts = {h.portfolio_id: h for h in list_halts(state)}
+        halts = {h.portfolio_id: h for h in list_halts(state) if h.portfolio_id}
     assert set(halts) == {paper, live}
     assert all(h.halt == "all" and h.kind == "broker_drift" for h in halts.values())
     assert sim not in halts
@@ -309,6 +337,56 @@ def test_a_restore_halt_waits_for_a_clean_reconcile_and_old_tickets(tmp_path):
         other, _ = trip_halt(state, "drawdown", reason="dd", actor="t", portfolio_id=pf)
         report("rec_bad", after + timedelta(minutes=2), "drift")
         assert restore_halt_blockers(state, other) == []
+
+
+def test_open_halts_come_back_and_buys_wait_for_a_health_check(tmp_path):
+    """REQ-PORT-CC-10."""
+    src = _seed(tmp_path / "data")
+    with SqliteState(src.state) as state:
+        owner = _person(state, "o@example.com")
+        book = _book(state, owner, "Sim")
+        open_, _ = trip_halt(state, "drawdown", reason="dd", actor="t", portfolio_id=book)
+        kill, _ = trip_halt(
+            state, "kill", reason="away", actor="t", scope="user", user_id=owner, halt="all"
+        )
+    backup = create_backup(src, tmp_path / "backups")
+    with SqliteState(src.state) as state:  # both ended after the backup
+        clear_halt(state, open_.id, actor="t", reason="ok")
+        clear_halt(state, kill.id, actor="t", reason="ok")
+
+    dst = _fresh(tmp_path / "restored")
+    result = restore_backup(backup, dst, now=T0)
+
+    with SqliteState(dst.state) as state:
+        halts = {h.id: h for h in list_halts(state)}
+        assert halts[open_.id] == open_ and halts[kill.id] == kill
+        held = halts.pop(result.secured.health_halt_id)
+        assert set(halts) == {open_.id, kill.id}
+        assert (held.kind, held.scope, held.halt) == ("operational", "global", "buys")
+        # nobody clears it by hand: a health check ends it
+        [problem] = restore_halt_blockers(state, held)
+        assert "health check" in problem
+
+        failing = HealthReport([HealthCheck("freshness:A.US", False, "old")], datetime.now(UTC))
+        assert sync_operational_halt(state, failing) == held
+        passing = HealthReport([HealthCheck("freshness:A.US", True, "ok")], datetime.now(UTC))
+        assert sync_operational_halt(state, passing) is None
+        assert {h.id for h in list_halts(state)} == {open_.id, kill.id}
+
+
+def test_an_operational_halt_in_the_backup_stays_as_it_was(tmp_path):
+    """REQ-PORT-CC-10: not opened twice, and it keeps its own reason."""
+    src = _seed(tmp_path / "data")
+    with SqliteState(src.state) as state:
+        before, _ = trip_halt(
+            state, "operational", reason="health: stuck_ticks", actor="t", scope="global"
+        )
+    backup = create_backup(src, tmp_path / "backups")
+    dst = _fresh(tmp_path / "restored")
+    result = restore_backup(backup, dst, now=T0)
+    with SqliteState(dst.state) as state:
+        assert list_halts(state) == [before]
+    assert result.secured.health_halt_id == before.id
 
 
 # ---- point in time (REQ-OPS-BAK-19) -------------------------------------------------

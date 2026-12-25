@@ -172,3 +172,119 @@ def test_audit_filed_facts_compares_with_the_sec_data_set(tmp_path, monkeypatch)
         ["audit", "filed-facts", "--data-set", str(data_set), "--min-match-rate", "0.6"],
     )
     assert passing.exit_code == 0, passing.output
+
+    # the fixed sample (one active company here) reads its five line items only,
+    # so the EPS miss is left out
+    sampled = CliRunner().invoke(
+        app, ["audit", "filed-facts", "--data-set", str(data_set), "--sample"]
+    )
+    assert "sample: 1 active and 0 delisted (50 delisted short)" in sampled.output
+    assert "EarningsPerShareDiluted" not in sampled.output
+
+
+def test_audit_sample_check_compares_a_sample_with_a_second_source(tmp_path, monkeypatch):
+    """`stonks audit sample-check` (REQ-LEAD-HIST-13): statement values
+    against the SEC's figures and prices against a second source, read
+    only, exit 1 when a half is under its rate."""
+    import json
+    from types import SimpleNamespace
+
+    import pandas as pd
+
+    from stonks.ingest.pipeline import IngestPipeline
+    from stonks.ingest.sources.edgar import EdgarDataSource
+    from tests.unit.test_sec_company_facts import AGENT, _Session
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("STONKS_DATA_DIR", raising=False)
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "default.toml").write_text(CONFIG)
+    (tmp_path / "data").mkdir()
+    lake = DuckDBLake(tmp_path / "data" / "lake.duckdb")
+    lake.migrate()
+    source = EdgarDataSource(user_agent=AGENT, session=_Session(), sleep=lambda s: None)
+    IngestPipeline(source, lake).run_filed_facts(["AAPL.US"])
+    lake.upsert_income_statement(
+        pd.DataFrame(
+            [{"ticker": "AAPL.US", "period_end": date(2025, 9, 27), "frequency": "A",
+              "revenue": 416161000000.0 * 1.03}]
+        )
+    )  # fmt: skip
+    lake.close()
+    monkeypatch.setattr(
+        "stonks.ingest.sources.registry.build_source",
+        lambda name, settings: SimpleNamespace(source_id="stub", fetch_prices=lambda *a, **k: []),
+    )
+    out_json = tmp_path / "check.json"
+    out = CliRunner().invoke(app, ["audit", "sample-check", "--seed", "3", "--json", str(out_json)])
+    assert out.exit_code == 1, out.output
+    assert "statements vs SEC: 0 of 1" in out.output
+    result = json.loads(out_json.read_text())
+    assert result["statements"]["misses"][0]["line_item"] == "revenue"
+    assert result["prices"]["sampled"] == 0  # no bars stored
+
+
+def test_audit_filing_review_draws_a_sheet_and_scores_it(tmp_path, monkeypatch):
+    """`stonks audit filing-review` (REQ-LEAD-HIST-16): a sheet of filings
+    drawn at random, one of them later corrected, the person's readings
+    tallied, and the share of as-filed values the vendor reports otherwise."""
+    import json
+
+    import pandas as pd
+
+    from stonks.ingest.pipeline import IngestPipeline
+    from stonks.ingest.sources.edgar import EdgarDataSource
+    from tests.unit.test_sec_company_facts import AGENT, _Session
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("STONKS_DATA_DIR", raising=False)
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "default.toml").write_text(CONFIG)
+    (tmp_path / "data").mkdir()
+    lake = DuckDBLake(tmp_path / "data" / "lake.duckdb")
+    lake.migrate()
+    source = EdgarDataSource(user_agent=AGENT, session=_Session(), sleep=lambda s: None)
+    IngestPipeline(source, lake).run_filed_facts(["AAPL.US"])
+    versions = lake.get_filed_facts(["AAPL.US"])
+    fixed = versions[versions["version"] == 2].iloc[0]
+    # the vendor reports the corrected figure for that period, not the first
+    lake.upsert_income_statement(
+        pd.DataFrame(
+            [{"ticker": "AAPL.US", "period_end": fixed["period_end"], "frequency": "Q",
+              fixed["line_item"]: float(fixed["value"])}]
+        )
+    )  # fmt: skip
+    lake.close()
+
+    sheet_path = tmp_path / "sheet.csv"
+    drawn = CliRunner().invoke(
+        app,
+        ["audit", "filing-review", "draw", "--out", str(sheet_path), "--filings", "3",
+         "--corrected", "1", "--figures", "2", "--seed", "4"],
+    )  # fmt: skip
+    assert drawn.exit_code == 0, drawn.output
+    sheet = pd.read_csv(sheet_path)
+    assert sheet["accession_number"].nunique() == 3 and sheet["corrected"].sum() >= 1
+    assert sheet["document_value"].isna().all()
+
+    sheet["document_value"] = sheet["value"]
+    sheet.to_csv(sheet_path, index=False)
+    out_json = tmp_path / "review.json"
+    scored = CliRunner().invoke(
+        app,
+        ["audit", "filing-review", "score", str(sheet_path), "--required", str(len(sheet)),
+         "--allowed-misses", "0", "--json", str(out_json)],
+    )  # fmt: skip
+    assert scored.exit_code == 0, scored.output
+    result = json.loads(out_json.read_text())
+    assert result["review"]["passed"] is True
+    assert result["vendor"]["compared"] == 1 and result["vendor"]["differ"] == 1
+
+    sheet.loc[0, "document_value"] = sheet.loc[0, "value"] * 2
+    sheet.to_csv(sheet_path, index=False)
+    failed = CliRunner().invoke(
+        app,
+        ["audit", "filing-review", "score", str(sheet_path), "--required", str(len(sheet)),
+         "--allowed-misses", "0"],
+    )  # fmt: skip
+    assert failed.exit_code == 1, failed.output

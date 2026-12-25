@@ -60,7 +60,9 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic import ValidationError as PydanticValidationError
 
+from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
+from stonks.app.draft_history import RevisionChange, actor_of, put_back, record_revision
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
 from stonks.app.fair_tests import FairTests, FlowChecksView
 from stonks.app.jobs import Job, JobContext, JobRunner
@@ -96,6 +98,7 @@ from stonks.lab.runner import ic_meta_of
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 from stonks.production.universe import EmptyUniverseError, production_tickers
+from stonks.sandbox.boundary import code_strategies_blocked, code_strategies_on
 from stonks.sandbox.limits import deadline_passed, run_deadline
 from stonks.sandbox.strategy import SandboxedStrategy
 from stonks.store.pit import PitSession
@@ -134,7 +137,7 @@ _log = get_logger("stonks.app.studio")
 
 
 class CodeStrategiesDisabledError(AppError):
-    """A code-draft operation while ``api.allow_code_strategies`` is off."""
+    """A code-draft operation while Python strategies are off."""
 
     title = "Code strategies disabled"
 
@@ -164,7 +167,8 @@ class RuleStrategySource:
 class StudioCapabilities(BaseModel):
     """What this server lets the Studio do."""
 
-    #: ``[api] allow_code_strategies``: code drafts can be created, tested
+    #: Python strategies are on (``[api] allow_code_strategies``, on Linux
+    #: only): code drafts can be created, tested
     #: and registered (otherwise those operations answer 403).
     code_strategies: bool
 
@@ -281,6 +285,32 @@ class Draft(BaseModel):
     owner_id: str | None = None
 
 
+class DraftRevision(BaseModel):
+    """One saved state of a draft (REQ-STRAT-STUDIO-18)."""
+
+    number: int = Field(description="1 for the draft as created, then 2, ...")
+    change: RevisionChange = Field(
+        description="What made it: created, edited, renamed, restored or duplicated."
+    )
+    name: str
+    spec: dict[str, Any]
+    #: ``None`` for rule drafts, and for code drafts while code strategies
+    #: are disabled.
+    source_code: str | None
+    #: The revision a restore copied, for ``restored``.
+    restored_from: int | None = None
+    created_at: UtcText
+    #: Later than ``created_at`` when edits joined this revision.
+    updated_at: UtcText
+
+
+class DraftRevisions(Page[DraftRevision]):
+    """A draft's revisions, newest first. ``current`` is the number of the
+    revision the draft holds now."""
+
+    current: int | None = None
+
+
 class ValidationIssue(BaseModel):
     path: str
     message: str
@@ -294,6 +324,11 @@ class SmokeCheck(BaseModel):
     evaluations: int
     signals: int
     errors: list[str]
+    #: Bars of history the strategy needs before it can act (REQ-STRAT-CAT-16).
+    required_history_bars: int = 0
+    #: Plain sentences that do not fail the check: a lake ticker with fewer
+    #: bars than the strategy needs, so a run on it would wait or never act.
+    warnings: list[str] = Field(default_factory=list)
 
 
 class DraftValidation(BaseModel):
@@ -435,7 +470,7 @@ class StudioService:
     # ---- reads -------------------------------------------------------------
 
     def capabilities(self) -> StudioCapabilities:
-        return StudioCapabilities(code_strategies=self._ctx.settings.api.allow_code_strategies)
+        return StudioCapabilities(code_strategies=code_strategies_on(self._ctx.settings))
 
     def templates(self) -> list[RuleTemplateView]:
         return [
@@ -512,10 +547,25 @@ class StudioService:
             check_owner(row["owner_id"], principal, f"no draft with id {draft_id!r}")
             return self._view(state, row)
 
-    def create_draft(self, body: DraftCreate, *, owner_id: str | None = None) -> Draft:
+    def create_draft(
+        self,
+        body: DraftCreate,
+        *,
+        owner_id: str | None = None,
+        actor: str | None = None,
+        copied_from: str | None = None,
+        from_strategy: str | None = None,
+        blocks: tuple[str, str | None] | None = None,
+    ) -> Draft:
+        """A new draft. Its first revision and one ``audit_log`` row (kind
+        and id, never the rules) are written with it (REQ-STRAT-AUD-1).
+        ``from_strategy`` is the registered strategy its rules come from, so
+        a copy of your own goes on counting its checks. ``blocks`` is a stored
+        blocks document and layout to start from, as a copy does."""
         self._guard(body.kind)
         draft_id = f"draft_{uuid.uuid4().hex[:12]}"
         now = _now()
+        who = actor_of(actor, owner_id)
         row: dict[str, Any] = {
             "id": draft_id,
             "name": body.name,
@@ -529,7 +579,9 @@ class StudioService:
         }
         if body.flow is not None:
             row |= self.flow.new(body.flow, name=body.name)
-        with self._ctx.state() as state:
+        if blocks is not None:
+            row |= {"flow_json": blocks[0], "view_json": blocks[1]}
+        with self._ctx.state() as state, state.transaction():
             if body.copy_of is not None:
                 source = self._row(state, body.copy_of)
                 if source["owner_id"] != LineageStore(state).owner(
@@ -544,18 +596,91 @@ class StudioService:
                 list(row.values()),
             )
             if body.kind == "rule":
-                FairTests(self._ctx.settings, state).start_draft(draft_id, copy_of=body.copy_of)
+                FairTests(self._ctx.settings, state).start_draft(
+                    draft_id, copy_of=body.copy_of, strategy_id=from_strategy
+                )
+            change: RevisionChange = "duplicated" if copied_from or body.copy_of else "created"
+            record_revision(state, draft_id, change, actor=who)
+            details: dict[str, Any] = {"kind": body.kind}
+            if copied_from or body.copy_of:
+                details["copied_from"] = copied_from or body.copy_of
+            if body.kind == "code":
+                details["code_sha256"] = _code_digest(body.source_code)
+            _audit(state, who, "studio.draft.created", draft_id, details)
         _log.info("studio.draft_created", draft_id=draft_id, kind=body.kind)
         return self.get_draft(draft_id)
 
-    def update_draft(self, draft_id: str, body: DraftUpdate) -> Draft:
+    def duplicate_draft(
+        self,
+        draft_id: str,
+        *,
+        principal: Principal | None = None,
+        owner_id: str | None = None,
+        actor: str | None = None,
+    ) -> Draft:
+        """A copy of one of your drafts, named "Copy of ..."
+        (REQ-STRAT-STUDIO-19). The copy is a fresh draft: not registered,
+        its own history, and its blocks and their layout as they are. A copy
+        of your own rule draft counts as the same strategy for fair counting,
+        as ``copy_of`` does."""
+        self.get_draft(draft_id, principal)
+        with self._ctx.state() as state:
+            row = self._row(state, draft_id)
+            mine = row["owner_id"] == LineageStore(state).owner(owner_id)
+        body = DraftCreate(
+            name=_copy_name(row["name"]),
+            kind=row["kind"],
+            spec=json.loads(row["spec_json"] or "{}"),
+            source_code=row["source_code"] if row["kind"] == "code" else None,
+            copy_of=draft_id if mine and row["kind"] == "rule" else None,
+        )
+        return self.create_draft(
+            body,
+            owner_id=owner_id,
+            actor=actor,
+            copied_from=draft_id,
+            blocks=(row["flow_json"], row["view_json"]) if row["flow_json"] is not None else None,
+        )
+
+    def draft_from_strategy(
+        self, strategy_id: str, *, owner_id: str | None = None, actor: str | None = None
+    ) -> Draft:
+        """A new draft from a registered rule strategy's rules, named "Copy
+        of ..." (REQ-STRAT-STUDIO-19). Every strategy is readable by every
+        person, so anyone who may build may start from one. A copy of your
+        own strategy goes on counting its checks, and a copy of somebody
+        else's keeps back the months its author's tests keep back."""
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT class_path, params_json FROM strategies WHERE id = ?", [strategy_id]
+            )
+        if not rows:
+            raise NotFoundError(f"no strategy with id {strategy_id!r}")
+        if rows[0]["class_path"] != RULE_STRATEGY_CLASS_PATH:
+            raise ValidationError(
+                "only a strategy built from Studio rules can start a draft; this one is code"
+            )
+        spec = json.loads(rows[0]["params_json"] or "{}").get("spec") or {}
+        label = str(spec.get("name") or "").strip() or strategy_id
+        body = DraftCreate(name=_copy_name(label), kind="rule", spec=spec)
+        return self.create_draft(
+            body,
+            owner_id=owner_id,
+            actor=actor,
+            copied_from=f"strategy:{strategy_id}",
+            from_strategy=strategy_id,
+        )
+
+    def update_draft(self, draft_id: str, body: DraftUpdate, *, actor: str | None = None) -> Draft:
         """Save the fields given. A change that started from an older
         revision is refused (``DraftMovedError``). One that changes nothing
         is accepted and adds no revision, so a save whose answer got lost can
         be sent again. On a draft made of blocks the name and the rules
-        become edits of its document."""
+        become edits of its document. A change is kept in the history, and a
+        rename or a code save writes an ``audit_log`` row (REQ-STRAT-AUD-1)."""
         with self._ctx.state() as state, state.transaction():
             row = self._row(state, draft_id)
+            who = actor_of(actor, row["owner_id"])
             if body.source_code is not None and row["kind"] != "code":
                 raise ValidationError("source_code is only allowed on code drafts")
             new: dict[str, Any] = {}
@@ -591,16 +716,85 @@ class StudioService:
                         " revision = revision + 1 WHERE id = ?",
                         [*new.values(), _now(), draft_id],
                     )
+                renamed = "name" in new and new["name"] != row["name"]
+                content = any(column != "name" and row[column] != v for column, v in new.items())
+                record_revision(state, draft_id, "edited" if content else "renamed", actor=who)
+                if renamed:
+                    _audit(state, who, "studio.draft.renamed", draft_id, {"kind": row["kind"]})
+                if "source_code" in new and new["source_code"] != row["source_code"]:
+                    details = {"kind": "code", "code_sha256": _code_digest(body.source_code)}
+                    _audit(state, who, "studio.draft.code_saved", draft_id, details)
         # Read after the transaction ends, so the answer is what was saved.
         return self.get_draft(draft_id)
 
-    def delete_draft(self, draft_id: str) -> Draft:
-        """Delete the draft; a strategy registered from it stays registered."""
+    def delete_draft(self, draft_id: str, *, actor: str | None = None) -> Draft:
+        """Delete the draft and its history. A strategy registered from it
+        stays registered. One ``audit_log`` row (REQ-STRAT-AUD-1)."""
         draft = self.get_draft(draft_id)
-        with self._ctx.state() as state:
+        who = actor_of(actor, draft.owner_id)
+        with self._ctx.state() as state, state.transaction():
             state.execute("DELETE FROM strategy_drafts WHERE id = ?", [draft_id])
+            _audit(state, who, "studio.draft.deleted", draft_id, {"kind": draft.kind})
         _log.info("studio.draft_deleted", draft_id=draft_id)
         return draft
+
+    # ---- revisions (REQ-STRAT-STUDIO-18) -----------------------------------
+
+    def revisions(
+        self, draft_id: str, *, limit: int, offset: int, principal: Principal | None = None
+    ) -> DraftRevisions:
+        """The draft's revisions, newest first."""
+        self.get_draft(draft_id, principal)
+        show_source = self._ctx.settings.api.allow_code_strategies
+        with self._ctx.state() as state:
+            total = int(
+                state.sql("SELECT COUNT(*) FROM draft_revisions WHERE draft_id = ?", [draft_id])[0][
+                    0
+                ]
+            )
+            rows = state.sql(
+                "SELECT * FROM draft_revisions WHERE draft_id = ? ORDER BY number DESC"
+                " LIMIT ? OFFSET ?",
+                [draft_id, limit, offset],
+            )
+            newest = state.sql(
+                "SELECT MAX(number) FROM draft_revisions WHERE draft_id = ?", [draft_id]
+            )[0][0]
+        return DraftRevisions(
+            items=[_revision(r, show_source) for r in rows],
+            total=total,
+            limit=limit,
+            offset=offset,
+            current=newest,
+        )
+
+    def restore_revision(
+        self,
+        draft_id: str,
+        number: int,
+        *,
+        principal: Principal | None = None,
+        actor: str | None = None,
+    ) -> Draft:
+        """Put an earlier revision back into the draft. The restore is a new
+        revision, so the state before it stays in the history too."""
+        draft = self.get_draft(draft_id, principal)
+        who = actor_of(actor, draft.owner_id)
+        with self._ctx.state() as state, state.transaction():
+            rows = state.sql(
+                "SELECT * FROM draft_revisions WHERE draft_id = ? AND number = ?",
+                [draft_id, number],
+            )
+            if not rows:
+                raise NotFoundError(f"draft {draft_id} has no revision {number}")
+            old = rows[0]
+            put_back(state, draft_id, old)
+            record_revision(state, draft_id, "restored", actor=who, restored_from=number)
+            details: dict[str, Any] = {"kind": draft.kind, "revision": number}
+            if draft.kind == "code":
+                details["code_sha256"] = _code_digest(old["source_code"])
+            _audit(state, who, "studio.draft.restored", draft_id, details)
+        return self.get_draft(draft_id)
 
     # ---- validate ----------------------------------------------------------
 
@@ -865,7 +1059,7 @@ class StudioService:
 
     # ---- registration + lifecycle -----------------------------------------
 
-    def register_draft(self, draft_id: str) -> Draft:
+    def register_draft(self, draft_id: str, *, actor: str | None = None) -> Draft:
         """Register the draft's strategy in ``shadow``: the same registry
         path a lab run with ``register_strategy`` takes. A rule draft takes
         the robustness reports and provenance of its newest finished lab run
@@ -884,7 +1078,7 @@ class StudioService:
             strategy = self._checked_code(draft).cls(dict(draft.spec))
             tested = None
         if tested is None:
-            self._register(draft.id, draft.name, strategy, [])
+            self._register(draft.id, draft.name, strategy, [], actor=actor)
         else:
             reports, meta, run_id = tested
             self._register(
@@ -894,6 +1088,7 @@ class StudioService:
                 reports,
                 meta=meta,
                 reason=registration_reason(run_id),
+                actor=actor,
             )
         return self.get_draft(draft_id)
 
@@ -902,17 +1097,20 @@ class StudioService:
     ) -> tuple[list[SurvivalReport], dict[str, Any], str] | None:
         """The reports, provenance and run id of the draft's newest finished
         lab run, when it passed on rules that trade like ``rules``. An older
-        passing run never stands in for a newer one that failed."""
+        passing run never stands in for a newer one that failed. The
+        rules a run tested are the ones it settled on: a tuned value counts
+        as the best one it found (REQ-STRAT-STUDIO-20)."""
         job = self._runner.store.latest_of_draft(draft_id, (STUDIO_LAB_RUN_JOB,), succeeded=True)
         if job is None or not isinstance(job.result, dict):
-            return None
-        if _rules_changed(rules, job.params):
             return None
         try:
             view = LabRunView.model_validate(job.result)
         except PydanticValidationError:
             return None
         if view.verdict != "pass" or not view.run_id:
+            return None
+        winner = view.best_params.get("spec")
+        if _rules_changed(rules, {"spec": winner} if winner else job.params):
             return None
         reports = [
             SurvivalReport(
@@ -1017,6 +1215,8 @@ class StudioService:
             self._require_code_enabled()
 
     def _require_code_enabled(self) -> None:
+        if why := code_strategies_blocked():
+            raise CodeStrategiesDisabledError(why)
         if not self._ctx.settings.api.allow_code_strategies:
             raise CodeStrategiesDisabledError(
                 "code strategies are disabled; set [api] allow_code_strategies = true to "
@@ -1042,7 +1242,7 @@ class StudioService:
         if sid:
             found = state.sql("SELECT status FROM strategies WHERE id = ?", [sid])
             status = found[0]["status"] if found else None
-        show_source = row["kind"] == "code" and self._ctx.settings.api.allow_code_strategies
+        show_source = row["kind"] == "code" and code_strategies_on(self._ctx.settings)
         return Draft(
             id=row["id"],
             name=row["name"],
@@ -1073,6 +1273,7 @@ class StudioService:
         *,
         meta: Mapping[str, Any] | None = None,
         reason: str | None = None,
+        actor: str | None = None,
     ) -> str:
         """Claim the draft and register its strategy. A lab run passes its
         provenance (``meta``) and a ``reason`` naming the run, logged as the
@@ -1100,8 +1301,18 @@ class StudioService:
                         meta=meta,
                         actor=LAB_ACTOR if reason is not None else None,
                         reason=reason,
+                        created_by="studio",
                     )
-                    record_author(registry, sid, owner[0]["owner_id"] if owner else None)
+                    owner_id = owner[0]["owner_id"] if owner else None
+                    record_author(registry, sid, owner_id)
+                    # REQ-STRAT-AUD-1: putting the draft on trial
+                    _audit(
+                        state,
+                        actor_of(actor, owner_id),
+                        "studio.draft.trial",
+                        draft_id,
+                        {"strategy_id": sid},
+                    )
             except BaseException:
                 state.execute(
                     "UPDATE strategy_drafts SET status = 'draft', registered_strategy_id = NULL "
@@ -1157,6 +1368,7 @@ class StudioService:
         self, factory: Callable[[], Any], request: ValidateRequest
     ) -> tuple[SmokeCheck, str | None]:
         errors: list[str] = []
+        warnings: list[str] = []
         details: list[str] = []
         evaluations = signals = 0
         try:
@@ -1165,6 +1377,7 @@ class StudioService:
             return _failed_smoke("lake", list(request.tickers), exc)
         interval = Interval.parse(strategy.spec.interval)
         end = request.as_of or date(2200, 1, 1)
+        needed = _required_history(strategy)
         with self._ctx.lake() as lake:
             # the same point-in-time view the backtest and the tick use (P12)
             session = PitSession(lake)
@@ -1173,6 +1386,12 @@ class StudioService:
                 if bars is None or bars.empty:
                     errors.append(f"{ticker}: no {interval.code} bars in the lake")
                     continue
+                if len(bars) < needed:
+                    warnings.append(
+                        f"{ticker} has {len(bars)} {interval.code} bars, and these rules need "
+                        f"{needed} before they can act. Load more history or use shorter "
+                        "indicators."
+                    )
                 for ts in bars["timestamp"].iloc[-request.bars :]:
                     try:
                         at = _as_datetime(ts)
@@ -1192,6 +1411,8 @@ class StudioService:
             evaluations=evaluations,
             signals=signals,
             errors=errors,
+            required_history_bars=needed,
+            warnings=warnings,
         )
         return check, "; ".join(details) or None
 
@@ -1316,6 +1537,14 @@ def _smoke_sample(
                 picks.append((float(r), ticker))
         if errors:
             break
+    needed = _required_history(strategy)
+    warnings: list[str] = []
+    if needed > _SAMPLE_BARS:  # REQ-STRAT-CAT-16: say why the check gives no signals
+        warnings.append(
+            f"The sample data has {_SAMPLE_BARS} bars, and these rules need {needed} before "
+            "they can act, so this check gives no signals. Check them on tickers with more "
+            "history."
+        )
     if not errors:
         prices = {t: float(f["close"].iloc[-1]) for t, f in frames.items()}
         try:
@@ -1335,8 +1564,17 @@ def _smoke_sample(
         evaluations=evaluations,
         signals=signals,
         errors=errors,
+        required_history_bars=needed,
+        warnings=warnings,
     )
     return check, detail
+
+
+def _required_history(strategy: Any) -> int:
+    try:
+        return max(0, int(getattr(strategy, "required_history_bars", 0) or 0))
+    except (TypeError, ValueError):
+        return 0
 
 
 def _failed_smoke(
@@ -1381,6 +1619,34 @@ def _backtest_row(row: Any) -> DraftBacktestRow:
         max_drawdown=row["max_drawdown"],
         trade_count=row["trade_count"],
     )
+
+
+def _revision(row: Any, show_source: bool) -> DraftRevision:
+    return DraftRevision(
+        number=row["number"],
+        change=row["change"],
+        name=row["name"],
+        spec=json.loads(row["spec_json"] or "{}"),
+        source_code=row["source_code"] if show_source else None,
+        restored_from=row["restored_from"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+    )
+
+
+def _audit(state: Any, actor: str, action: str, draft_id: str, details: dict[str, Any]) -> None:
+    """One ``audit_log`` row for a draft action, in the caller's
+    transaction. It names the draft and what happened, never the rules or
+    the code (only a code fingerprint), and never the draft's name."""
+    AuditLog(state).record(actor, action, "strategy_draft", draft_id, details=details)
+
+
+def _code_digest(source: str | None) -> str:
+    return hashlib.sha256((source or "").encode("utf-8")).hexdigest()[:16]
+
+
+def _copy_name(name: str) -> str:
+    return f"Copy of {name}"[:100].rstrip()
 
 
 def _issues(exc: RuleSpecError) -> list[ValidationIssue]:

@@ -103,17 +103,30 @@ def collar_price(reference: float, side: str, collar_bps: float, tick: float) ->
 INTRADAY_TIFS: frozenset[TimeInForce] = frozenset({"day", "ioc"})
 
 
+def default_time_in_force(
+    order_type: str, *, day_only: bool, settings: IbkrOrderSettings
+) -> TimeInForce:
+    """What an order that names no time in force goes out with: the setting
+    (the opening auction as shipped), and a day order for a stop and for
+    what IBKR takes as day orders only (``day_only``: an option, an algo,
+    an intraday book)."""
+    if day_only or order_type in ("stop", "stop_limit"):
+        return "day"
+    return settings.default_time_in_force
+
+
 def _time_in_force(
     order: Order, is_stop: bool, settings: IbkrOrderSettings, *, intraday: bool = False
 ) -> TimeInForce:
+    default = default_time_in_force(order.order_type, day_only=intraday, settings=settings)
     if intraday:
-        tif = order.time_in_force or "day"
+        tif = order.time_in_force or default
         if tif not in INTRADAY_TIFS:
             raise OrderRejectedError(
                 f"{order.client_id}: an intraday book sends day orders only, not {tif}"
             )
         return tif
-    tif = order.time_in_force or ("day" if is_stop else settings.default_time_in_force)
+    tif = order.time_in_force or default
     if tif == "gtc" and not is_stop:
         raise OrderRejectedError(f"{order.client_id}: good-till-cancelled is only for stop orders")
     if tif == "opg" and is_stop:

@@ -38,6 +38,7 @@ import numpy as np
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
 from stonks.core.progress import counted
 from stonks.logging import get_logger
+from stonks.production.live.amount_costs import amount_checks
 from stonks.production.live.paper_limits import (
     PAPER_SIMULATOR_LIMITS,
     PAPER_STAGE,
@@ -607,6 +608,44 @@ def _gate_gateway_readonly(g: GateInput) -> list[GateCheck]:
     ]
 
 
+def buyable_check(found: Mapping[str, Sequence[Any]] | None) -> GateCheck:
+    """REQ-LEAD-START-3: no strategy the portfolio follows can choose an
+    instrument the account may not buy. ``found`` maps each strategy to
+    the :class:`~stonks.accounts.rules.buyable.Unbuyable` instruments it
+    can choose (``None``: there is no account profile to ask, which its own
+    check already blocks). The report names each instrument, the
+    strategies that can choose it and why the account may not buy it."""
+    if found is None:
+        return GateCheck(
+            "instruments_buyable", None, "set the account profile to check what it may buy"
+        )
+    by_ticker: dict[str, tuple[list[str], str]] = {}
+    for strategy_id in sorted(found):
+        for item in found[strategy_id]:
+            ids, _ = by_ticker.setdefault(item.ticker, ([], item.reason))
+            ids.append(strategy_id)
+    if not by_ticker:
+        return GateCheck(
+            "instruments_buyable",
+            True,
+            "the account may buy every instrument the strategies can choose",
+            value=0,
+            required=0,
+        )
+    named = [
+        f"{ticker} ({', '.join(ids)}): {reason}"
+        for ticker, (ids, reason) in sorted(by_ticker.items())
+    ]
+    return GateCheck(
+        "instruments_buyable",
+        False,
+        f"the account may not buy {counted(len(by_ticker), 'instrument')} the strategies can"
+        f" choose: {'; '.join(named)}",
+        value=sorted(by_ticker),
+        required=0,
+    )
+
+
 def _gate_broker_paper(g: GateInput) -> list[GateCheck]:
     """Gate 2 (gateway_readonly to broker_paper, REQ-EXEC-STAGE-14): the
     gateway was connected for enough sessions, every one reconciled
@@ -752,6 +791,13 @@ def _gate_live_small(g: GateInput) -> list[GateCheck]:
         _drill(g.state, g.portfolio_id, g.today, settings.drill_max_age_days),
         _uptime(metrics, settings),
         _tracking(metrics, settings),
+        *amount_checks(
+            g.state,
+            g.portfolio_id,
+            since=stage_since(g.state, g.portfolio_id),
+            sessions=int(metrics["sessions"]),
+            settings=settings,
+        ),
     ]
 
 
@@ -1014,19 +1060,43 @@ def _book_return(
     return now / before - 1.0 if before > 0 else None
 
 
-def tca_gaps(state: SqliteState, portfolio_id: str, start: date, end: date) -> list[float]:
+@dataclass(frozen=True)
+class OrderGap:
+    """One filled order's realised cost over the estimate."""
+
+    gap_bps: float
+    strategy_id: str | None
+    #: The kind of order, an algo by name (``production.order_kinds``).
+    kind: str
+
+
+def order_gaps(
+    state: SqliteState,
+    portfolio_id: str,
+    start: date,
+    end: date,
+    *,
+    default_broker: str = "simulated",
+) -> list[OrderGap]:
     """Realised shortfall minus the estimate, per filled order decided in
-    ``[start, end]``, in bps."""
+    ``[start, end]``, in bps, oldest first."""
     from stonks.production.tca import load_order_tca
 
-    out: list[float] = []
-    for row in load_order_tca(state, portfolio_id, since=start, until=end):
+    out: list[OrderGap] = []
+    for row in load_order_tca(
+        state, portfolio_id, since=start, until=end, default_broker=default_broker
+    ):
         realised, expected = row.shortfall.total_bps, row.shortfall.expected_bps
         if realised is None or expected is None or row.shortfall.filled_notional <= 0:
             continue
         if math.isfinite(realised - expected):
-            out.append(realised - expected)
+            out.append(OrderGap(realised - expected, row.strategy_id, row.kind_key))
     return out
+
+
+def tca_gaps(state: SqliteState, portfolio_id: str, start: date, end: date) -> list[float]:
+    """The :func:`order_gaps` as plain numbers."""
+    return [g.gap_bps for g in order_gaps(state, portfolio_id, start, end)]
 
 
 def mean_ci(values: Sequence[float]) -> tuple[float | None, float | None]:

@@ -40,7 +40,10 @@ Its defaults are 63 days and 20 trades, and it adds:
   max drawdown (``max_drawdown_oos``), or the Monte Carlo 95th percentile
   when that is tighter;
 - the promotion checklist: ``promotion_preset`` (every registered test of
-  the preset has a stored report), ``nonzero_costs`` (the lab manifest
+  the preset has a stored report that matches what trades: a report
+  older than the strategy's live model version, or a lab run on another
+  universe or interval than a subscribed book trades, does not count,
+  REQ-LAB-SURV-17), ``nonzero_costs`` (the lab manifest
   recorded a non-zero cost model), ``hypothesis_recorded`` and
   ``backtest_min_trades`` (the ``oos`` or ``mc_trades`` trade count).
 
@@ -69,7 +72,7 @@ import json
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -78,6 +81,7 @@ from pydantic import Field
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.config import GoLivePolicy
 from stonks.core.protocols import SurvivalReport, needed
+from stonks.insights.track import track_verdict
 from stonks.production.ledger import ledger_filter
 from stonks.production.pnl import PnlRow, daily_pnl, load_pnl
 from stonks.production.tca import cost_comparison
@@ -133,6 +137,22 @@ def incubation_policy(policy: Any) -> IncubationPolicy | None:
     return IncubationPolicy(**fields)
 
 
+#: The bar interval the daily tick trades on.
+TICK_INTERVAL = "1d"
+
+
+@dataclass(frozen=True)
+class TradedScope:
+    """What one subscribed book trades the strategy on: a stored universe
+    (``universe_id``) or a ticker list (``tickers``), at ``interval``.
+    Both ``None``: not known (the book follows a universe nobody set)."""
+
+    portfolio_id: str
+    universe_id: str | None = None
+    tickers: tuple[str, ...] | None = None
+    interval: str = TICK_INTERVAL
+
+
 @dataclass(frozen=True)
 class PaperPeriod:
     strategy_id: str
@@ -149,6 +169,13 @@ class PaperPeriod:
     strategy_hypothesis: str = ""
     #: The artifact's ``params.json``; ``{}`` when missing.
     params: dict[str, Any] = field(default_factory=dict)
+    #: When each test's latest report was stored (ISO), by test id.
+    report_times: dict[str, str] = field(default_factory=dict)
+    #: The live model version when it is a refit (version 2 and up) and
+    #: when it was fitted: reports stored before it describe an older model.
+    live_version: tuple[int, str] | None = None
+    #: What the subscribed books trade (REQ-LAB-SURV-17).
+    traded: list[TradedScope] = field(default_factory=list)
 
     @property
     def shorts(self) -> bool:
@@ -255,8 +282,12 @@ def load_paper_period(
     registry: StrategyRegistry,
     strategy_id: str,
     since: date | None = None,
+    *,
+    production_universe: Sequence[str] | str | None = None,
 ) -> PaperPeriod:
-    """The strategy's paper period. Raises ``KeyError`` for an unknown id."""
+    """The strategy's paper period. Raises ``KeyError`` for an unknown id.
+    ``production_universe`` (``[production].universe``) is what a book
+    without its own universe trades."""
     handle = next((h for h in registry.list_all() if h.id == strategy_id), None)
     if handle is None:
         raise KeyError(strategy_id)
@@ -291,7 +322,100 @@ def load_paper_period(
         meta=_artifact_meta(handle.artifact_path),
         strategy_hypothesis=_strategy_hypothesis(handle.class_path, handle.params),
         params=_artifact_json(handle.artifact_path, "params.json"),
+        report_times=_report_times(state, strategy_id),
+        live_version=_live_refit(state, strategy_id),
+        traded=_traded_scopes(state, strategy_id, production_universe),
     )
+
+
+def _has_table(state: SqliteState, name: str) -> bool:
+    return bool(state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [name]))
+
+
+def _report_times(state: SqliteState, strategy_id: str) -> dict[str, str]:
+    rows = state.sql(
+        "SELECT test_id, MAX(created_at) AS at FROM survival_reports"
+        " WHERE strategy_id = ? GROUP BY test_id",
+        [strategy_id],
+    )
+    return {str(r["test_id"]): str(r["at"]) for r in rows if r["at"]}
+
+
+def _live_refit(state: SqliteState, strategy_id: str) -> tuple[int, str] | None:
+    """The live model version and its fit time, when it is a refit."""
+    if not _has_table(state, "model_versions"):  # a database from before versions
+        return None
+    rows = state.sql(
+        "SELECT version, created_at FROM model_versions"
+        " WHERE strategy_id = ? AND status = 'live' AND version > 1",
+        [strategy_id],
+    )
+    return (int(rows[0]["version"]), str(rows[0]["created_at"])) if rows else None
+
+
+def _traded_scopes(
+    state: SqliteState, strategy_id: str, production_universe: Sequence[str] | str | None
+) -> list[TradedScope]:
+    """What each enabled book that holds the strategy (paper, approve or
+    auto) trades. A book without its own universe trades
+    ``production_universe``.
+
+    Only the default book and the books of the person who made the strategy
+    count. Anybody may follow a strategy, and somebody else's choice of a
+    universe must not block its approval."""
+    if not _has_table(state, "subscriptions"):  # a database from before accounts
+        return []
+    rows = state.sql(
+        "SELECT DISTINCT p.id, p.universe FROM subscriptions s"
+        " JOIN portfolios p ON p.id = s.portfolio_id"
+        " JOIN strategies g ON g.id = s.strategy_id"
+        " WHERE s.strategy_id = ? AND s.enabled = 1 AND s.mode IN ('paper', 'approve', 'auto')"
+        " AND (p.id = ? OR p.owner_id = g.created_by)"
+        " ORDER BY p.id",
+        [strategy_id, DEFAULT_PORTFOLIO_ID],
+    )
+    scopes: list[TradedScope] = []
+    for row in rows:
+        own = json.loads(row["universe"]) if row["universe"] is not None else None
+        universe: Any = own if own is not None else production_universe
+        if isinstance(universe, str):
+            scopes.append(TradedScope(str(row["id"]), universe_id=universe))
+        elif universe:
+            scopes.append(TradedScope(str(row["id"]), tickers=tuple(str(t) for t in universe)))
+        else:
+            scopes.append(TradedScope(str(row["id"])))
+    return scopes
+
+
+def scope_problems(period: PaperPeriod) -> list[str]:
+    """Why the lab run behind the reports does not describe what trades
+    (REQ-LAB-SURV-17): another interval, or another universe, than a
+    subscribed book trades. Unknown on either side is not a problem.
+
+    Everybody who may see the strategy reads these sentences, so they never
+    name a portfolio, a universe or a ticker."""
+    manifest = period.meta.get("manifest")
+    dataset = manifest.get("dataset") if isinstance(manifest, dict) else None
+    if not isinstance(dataset, dict):
+        return []
+    tested_id = dataset.get("universe_id")
+    tested = {str(t) for t in dataset.get("universe") or []}
+    interval = str(dataset.get("interval") or "")
+    problems: list[str] = []
+    for scope in period.traded:
+        default = scope.portfolio_id == DEFAULT_PORTFOLIO_ID
+        book = "the default book" if default else "a book of the person who made it"
+        if interval and interval != scope.interval:
+            problems.append(f"the lab run used {interval} bars and {book} trades {scope.interval}")
+        if scope.universe_id is not None and isinstance(tested_id, str):
+            if scope.universe_id != tested_id:
+                problems.append(f"{book} trades another universe than the lab run tested")
+        elif scope.tickers is not None and tested and tested_id is None:
+            extra = len(set(scope.tickers) - tested)
+            if extra:
+                names = "1 ticker" if extra == 1 else f"{extra} tickers"
+                problems.append(f"{book} trades {names} the lab run never tested")
+    return list(dict.fromkeys(problems))
 
 
 def evaluate_golive(
@@ -300,14 +424,22 @@ def evaluate_golive(
     strategy_id: str,
     policy: GoLivePolicy,
     since: date | None = None,
+    *,
+    production_universe: Sequence[str] | str | None = None,
 ) -> GoLiveReport:
-    period = load_paper_period(state, registry, strategy_id, since=since)
+    period = load_paper_period(
+        state, registry, strategy_id, since=since, production_universe=production_universe
+    )
+    checks = gate_checks(period, policy)
+    need = next((c.limit for c in checks if c.name == "min_days"), None)
     return GoLiveReport(
         strategy_id=strategy_id,
         status=period.status,
         source=period.source,
-        checks=gate_checks(period, policy),
-        checklist=promotion_checklist(period),
+        checks=checks,
+        checklist=promotion_checklist(
+            period, min_sessions=int(need) if need is not None else policy.min_days
+        ),
         costs=(
             cost_comparison(state, strategy_id, DEFAULT_PORTFOLIO_ID, since=since)
             if period.source == "portfolio"
@@ -342,14 +474,26 @@ def gate_checks(period: PaperPeriod, policy: GoLivePolicy) -> list[GoLiveCheck]:
     return checks
 
 
-def promotion_checklist(period: PaperPeriod) -> dict[str, Any]:
+def promotion_checklist(period: PaperPeriod, *, min_sessions: int = 63) -> dict[str, Any]:
     """What a reviewer reads before promoting: the trial count of the lab
     run's class, deflated Sharpe, PBO, benchmark excess CAGR, premortem,
-    hypothesis, and the minimum capital with the share of orders lot
-    rounding skipped (23.1). ``None`` for anything not recorded."""
+    hypothesis, the minimum capital with the share of orders lot rounding
+    skipped (23.1), and the one phrase of REQ-LEAD-GAP-3 on how the paper
+    result reads against its test, by the rule every report uses.
+    ``None`` for anything not recorded."""
     n_trials = period.meta.get("n_trials_total")
     premortem = period.meta.get("premortem")
+    track = track_verdict(
+        sessions=period.days,
+        min_sessions=min_sessions,
+        result=period.period_return,
+        expected_low=period.metric("mc_trades", "p05_return"),
+        worst_drop=period.max_drawdown,
+        expected_worst_drop=_p95_drawdown(period),
+    )
     return {
+        "track": track.words,
+        "track_reason": track.reason,
         "n_trials_class": (
             n_trials if isinstance(n_trials, int) and not isinstance(n_trials, bool) else None
         ),
@@ -578,22 +722,54 @@ def _promotion_preset_check(period: PaperPeriod, inc: IncubationPolicy) -> GoLiv
     except ValueError as exc:
         return GoLiveCheck(name=name, passed=False, value=None, limit=None, detail=str(exc))
     stored = {r.test_id for r in period.reports}
+    # a report from before the live refit describes an older model (REQ-LAB-SURV-17)
+    older = (
+        [
+            t
+            for t in required
+            if t in stored and _before(period.report_times.get(t), period.live_version[1])
+        ]
+        if period.live_version is not None
+        else []
+    )
     missing = [t for t in required if t not in stored]
-    covered = len(required) - len(missing)
+    covered = len(required) - len(missing) - len(older)
     suite = _suite_name(inc.promotion_preset)
+    problems = scope_problems(period)
     if not required:
         detail = f"The {suite} has no tests"
     else:
         detail = f"{covered} of {len(required)} tests of the {suite} on record"
         if missing:
             detail += f", missing: {', '.join(_test_name(t) for t in missing)}"
+        if older and period.live_version is not None:
+            detail += (
+                f", older than model version {period.live_version[0]}:"
+                f" {', '.join(_test_name(t) for t in older)}"
+            )
+        if problems:
+            detail += f". They do not count: {'; '.join(problems)}"
     return GoLiveCheck(
         name=name,
-        passed=bool(required) and not missing,
-        value=covered,
+        passed=bool(required) and not missing and not older and not problems,
+        value=covered if not problems else 0,
         limit=len(required),
         detail=detail,
     )
+
+
+def _before(when: str | None, limit: str) -> bool:
+    """``when`` is earlier than ``limit`` (ISO times, a missing one is
+    earlier). Naive times are UTC."""
+    if not when:
+        return True
+    try:
+        a, b = (datetime.fromisoformat(x.replace("Z", "+00:00")) for x in (when, limit))
+    except ValueError:
+        return when < limit
+    a = a if a.tzinfo else a.replace(tzinfo=UTC)
+    b = b if b.tzinfo else b.replace(tzinfo=UTC)
+    return a < b
 
 
 def _nonzero_costs_check(period: PaperPeriod) -> GoLiveCheck:
@@ -758,6 +934,7 @@ _TEST_NAMES = {
     "pool_correlation": "Adds something new",
     "stress": "Rough conditions",
     "forecast_skill": "Beats simple forecasts",
+    "model_vs_equal_weight": "Beats the plain average of its factors",
     "lookahead": "No peeking ahead",
 }
 

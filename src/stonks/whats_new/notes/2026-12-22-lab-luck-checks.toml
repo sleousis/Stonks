@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "The Lab is more honest about luck"
+el = "Το Εργαστήριο λέει πιο τίμια τι οφείλεται στην τύχη"
+
+[body]
+en = "A test result now shows its Sharpe ratio next to a smaller one that allows for every setting tried, since a good result found among many tries is more likely luck. The Lab also warns you before a test when a strategy has many settings to tune, for the same reason."
+el = "Ένα αποτέλεσμα δοκιμής δείχνει πλέον τον δείκτη Sharpe δίπλα σε έναν μικρότερο, που λαμβάνει υπόψη κάθε ρύθμιση που δοκιμάστηκε, γιατί ένα καλό αποτέλεσμα ανάμεσα σε πολλές δοκιμές είναι πιο πιθανό να οφείλεται στην τύχη. Για τον ίδιο λόγο, το Εργαστήριο σας προειδοποιεί πριν από μια δοκιμή όταν μια στρατηγική έχει πολλές ρυθμίσεις για συντονισμό."

@@ -29,12 +29,15 @@ notification router, which dedupes by key and applies quiet hours and
 channel preferences (push, email, Telegram, webhook). The payload names the
 ticker, the condition, the price and the day of the close, nothing about
 holdings.
+
+An alert on a ticker with no close in the last :data:`STALE_AFTER_DAYS` days
+cannot fire, so its owner is told, at most once a week.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
@@ -56,6 +59,11 @@ Condition = Literal["crosses_above", "crosses_below", "moves_pct"]
 TriggerMode = Literal["once", "every"]
 #: Extra calendar days of history loaded beyond the longest window.
 _HISTORY_PAD_DAYS = 10
+#: A latest close older than this many calendar days is stale, like the
+#: tick's ``[production] max_price_staleness_days``.
+STALE_AFTER_DAYS = 7
+#: Tickers named in a stale price notice; the rest are counted.
+_STALE_NAMED = 5
 
 
 @dataclass(frozen=True)
@@ -104,6 +112,8 @@ class RunSummary:
     cooled_down: int = 0
     #: Rules that passed their end date and were turned off by this run.
     expired: int = 0
+    #: Tickers with an alert and no recent close.
+    stale: int = 0
     firings: tuple[Firing, ...] = field(default_factory=tuple)
 
     def as_dict(self) -> dict[str, Any]:
@@ -115,6 +125,7 @@ class RunSummary:
             "skipped_no_price": self.skipped_no_price,
             "cooled_down": self.cooled_down,
             "expired": self.expired,
+            "stale": self.stale,
         }
 
 
@@ -289,9 +300,12 @@ def run_price_alerts(
     seen = _last_seen(state)
     checked = fired = published = no_price = cooled = 0
     firings: list[Firing] = []
+    stale: dict[str, set[str]] = {}
     for rule in rules:
         for ticker in rule.tickers:
             bars = history.get(ticker)
+            if not bars or (as_of - bars[-1][0]).days > STALE_AFTER_DAYS:
+                stale.setdefault(rule.owner_id, set()).add(ticker)
             if not bars:
                 no_price += 1
                 continue
@@ -319,9 +333,11 @@ def run_price_alerts(
                     firings.append(firing)
                     if rule.trigger == "once":
                         _switch_off(state, rule.id, now)
-                    if _publish(publish, firing, event_id):
+                    if _publish(publish, firing_event(firing, event_id), rule_id=firing.rule_id):
                         published += 1
                 _remember(state, rule.id, observation)
+    for owner_id, names in stale.items():
+        _publish(publish, stale_event(owner_id, names, as_of), owner_id=owner_id)
     summary = RunSummary(
         rules=len(rules),
         checked=checked,
@@ -330,6 +346,7 @@ def run_price_alerts(
         skipped_no_price=no_price,
         cooled_down=cooled,
         expired=expired,
+        stale=len(set().union(*stale.values())),
         firings=tuple(firings),
     )
     _log.info("price_alerts.run", as_of=as_of.isoformat(), **summary.as_dict())
@@ -421,10 +438,29 @@ def firing_event(firing: Firing, event_id: int) -> Event:
     )
 
 
-def _publish(publish: Publish, firing: Firing, event_id: int) -> bool:
+def stale_event(owner_id: str, tickers: Collection[str], as_of: date) -> Event:
+    """The notice that a person's alerts wait for a price, deduped by week:
+    one message for all their tickers, repeated while it lasts."""
+    names = sorted(tickers)
+    shown = ", ".join(names[:_STALE_NAMED])
+    if len(names) > _STALE_NAMED:
+        shown += f" and {len(names) - _STALE_NAMED} more"
+    year, week, _ = as_of.isocalendar()
+    what = names[0] if len(names) == 1 else f"{len(names)} tickers with a price alert"
+    return Event(
+        category="price_alert",
+        title=f"No recent price for {what}",
+        body=f"Your price alerts on {shown} cannot fire until a new price arrives.",
+        audience=Audience.users(owner_id),
+        dedupe_key=f"price-stale:{owner_id}:{year}-W{week:02d}",
+        deep_link="/notifications/price-alerts",
+    )
+
+
+def _publish(publish: Publish, event: Event, **about: str) -> bool:
     try:
-        publish(firing_event(firing, event_id))
+        publish(event)
     except Exception as exc:  # alerting is a side channel
-        _log.error("price_alerts.publish_failed", rule_id=firing.rule_id, error=str(exc))
+        _log.error("price_alerts.publish_failed", **about, error=str(exc))
         return False
     return True

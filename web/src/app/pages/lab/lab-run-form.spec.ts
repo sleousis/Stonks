@@ -169,12 +169,12 @@ describe('LabRunFormView', () => {
     );
   });
 
-  it('offers all 25 robustness tests for a custom suite, each with what it guards against', async () => {
+  it('offers all 26 robustness tests for a custom suite, each with what it guards against', async () => {
     await create();
     el.querySelector<HTMLInputElement>('input[name="lr-suite"][value="custom"]')!.click();
     fixture.detectChanges();
     const items = [...el.querySelectorAll('ul.tests > li')];
-    expect(items).toHaveLength(25);
+    expect(items).toHaveLength(26);
     for (const li of items)
       expect(li.querySelector('.check-hint')!.textContent).toMatch(
         /Guards against|For information/,
@@ -186,6 +186,7 @@ describe('LabRunFormView', () => {
       'After each signal',
       'Adds something new',
       'No peeking ahead',
+      'Beats the plain average of its factors',
     ])
       expect(text).toContain(name);
     // No code ids anywhere.
@@ -224,6 +225,30 @@ describe('LabRunFormView', () => {
     const note = text.indexOf('Every trader here can read this run in the Lab history');
     expect(note).toBeGreaterThan(-1);
     expect(note).toBeLessThan(text.indexOf('Hypothesis'));
+  });
+
+  it('warns when the strategy tunes more settings than the limit (REQ-LAB-TUNE-9)', async () => {
+    const knobs = Array.from({ length: 6 }, (_, i) => ({
+      name: `knob_${i}`,
+      kind: 'float' as const,
+      default: 0.5,
+      bounds: [0, 1],
+      tunable: true,
+      description: '',
+    }));
+    const many = { ...MOMENTUM, class_path: 'x.many:Many', title: 'Many', parameters: knobs };
+    await create();
+    fixture.componentRef.setInput('classes', [...CATALOG, many]);
+    fixture.detectChanges();
+    el.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.free-params')).toBeNull(); // three tuned: within the limit
+    // the picker lists a few strategies first: pick it as a search would
+    fixture.componentInstance['patch']({ classPath: 'x.many:Many' });
+    fixture.detectChanges();
+    const note = el.querySelector('.free-params');
+    expect(note?.getAttribute('role')).toBe('note');
+    expect(note?.textContent).toContain('This strategy tunes 6 settings, more than 5.');
   });
 
   it('points to the Universes page when none is stored', async () => {
@@ -382,6 +407,24 @@ describe('LabRunFormView', () => {
     ).toBe(true);
     submit();
     expect(emitted[0]).toMatchObject({ universe: ['NVDA.US'], preset: 'promotion' });
+  });
+
+  it('says before the start when a run will be long, with a rough length (REQ-LAB-UI-8)', async () => {
+    await create();
+    fillBasics();
+    expect(el.querySelector('#lr-long-run')).toBeNull();
+    el.querySelector<HTMLInputElement>('input[name="lr-suite"][value="promotion"]')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('#lr-long-run')!.textContent).toContain('A long run: the Full tests.');
+    expect(el.querySelector('#lr-long-run')!.textContent).toContain(
+      'A rough guess is about 4 minutes.',
+    );
+    type('#lr-budget', '200');
+    expect(el.querySelector('#lr-long-run')!.textContent).toContain(
+      'A long run: the Full tests, more than 100 settings to try.',
+    );
+    // The hint sits with the start button, never in place of it.
+    expect(submitButton(el)).not.toBeNull();
   });
 
   it('shows a note instead of Start to someone without lab access', async () => {

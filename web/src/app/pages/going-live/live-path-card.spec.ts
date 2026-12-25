@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import type { RealMoneyPathView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
-import { LivePathCard, pathLink, pathTitle, pathTone } from './live-path-card';
+import { LivePathCard, guideUrl, pathLink, pathTitle, pathTone, stepWords } from './live-path-card';
 
 const PATH: RealMoneyPathView = {
   portfolio_id: 'pf_b',
@@ -69,6 +69,19 @@ describe('path helpers', () => {
     expect(pathTitle({ key: 'new_gate', title: 'A new gate' })).toBe('A new gate');
   });
 
+  it('names a broker step in console words, and an unknown one by the server words', () => {
+    expect(stepWords({ key: 'phone_approval', title: 'x', detail: 'y' }).title).toBe(
+      'Login approval on your phone',
+    );
+    expect(stepWords({ key: 'new_step', title: 'A new step', detail: 'Do it.' })).toEqual({
+      title: 'A new step',
+      detail: 'Do it.',
+    });
+    expect(guideUrl('deploy/ibkr/README.md#market-data')).toBe(
+      'https://github.com/sleousis/Stonks/blob/main/deploy/ibkr/README.md#market-data',
+    );
+  });
+
   it('gives each state its tone', () => {
     expect(pathTone('done')).toBe('positive');
     expect(pathTone('todo')).toBe('warn');
@@ -125,5 +138,50 @@ describe('LivePathCard', () => {
     const el = await render({ ...PATH, ready: true, next_key: null, items: done });
     expect(el.querySelector('.panel-head')!.textContent).toContain('Every gate passed');
     expect(el.querySelector('[aria-current]')).toBeNull();
+  });
+
+  it('shows the earliest date of each gate left and of the first real order', async () => {
+    const items = PATH.items.map((i) => (i.key === 'paper_days' ? { ...i, due: '2027-03-19' } : i));
+    const el = await render({
+      ...PATH,
+      items,
+      first_real_order: '2027-04-01',
+      first_real_order_sessions: 72,
+      calendar: 'XNYS',
+    });
+    expect(el.querySelector('[data-testid="gate-paper_days"] .due')).toBeTruthy();
+    expect(el.querySelector('[data-testid="gate-broker"] .due')).toBeNull();
+    expect(el.querySelector('[data-testid="first-real-order"]')!.textContent).toContain('72');
+  });
+
+  it('ticks a broker step and shows the stored answer', async () => {
+    const steps = [
+      {
+        key: 'phone_approval',
+        title: 'Login approval',
+        detail: 'Approve it.',
+        guide: 'deploy/ibkr/README.md#login',
+        done: false,
+        at: null,
+      },
+    ];
+    const el = await render({ ...PATH, owner_steps: steps });
+    const box = el.querySelector<HTMLInputElement>('[data-testid="step-phone_approval"] input')!;
+    expect(box.checked).toBe(false);
+    box.click();
+    const req = await nextRequest(
+      http,
+      '/api/portfolios/pf_b/live/path/steps/phone_approval',
+      'PUT',
+    );
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ done: true });
+    req.flush({ ...PATH, owner_steps: [{ ...steps[0], done: true, at: '2026-12-19T10:00:00Z' }] });
+    await tick();
+    fixture.detectChanges();
+    const li = el.querySelector('[data-testid="step-phone_approval"]')!;
+    expect(li.getAttribute('data-done')).toBe('true');
+    expect(li.textContent).toContain('Marked done');
+    expect(el.querySelector('.steps-head')!.textContent).toContain('1/1');
   });
 });

@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/going-live"
+
+[title]
+en = "Broker alerts open a page you can use"
+el = "Οι ειδοποιήσεις του χρηματιστή ανοίγουν δική σας σελίδα"
+
+[body]
+en = "An alert about your broker or a stuck order used to open a page only admins can see. It now opens what to do, with a button to your order, your orders or your portfolio's Going live page. An alert about risk opens your Risk page."
+el = "Μια ειδοποίηση για τον χρηματιστή σας ή για μια εντολή που κόλλησε άνοιγε μια σελίδα που βλέπουν μόνο οι διαχειριστές. Τώρα ανοίγει τα βήματα που χρειάζονται, με ένα κουμπί για την εντολή, τις εντολές σας ή τη σελίδα «Προς πραγματικά χρήματα» του χαρτοφυλακίου σας. Μια ειδοποίηση για τον κίνδυνο ανοίγει τη σελίδα «Κίνδυνος»."

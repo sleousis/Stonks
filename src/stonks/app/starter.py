@@ -11,7 +11,7 @@ from stonks.app.context import AppContext
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, allowed, require
 from stonks.auth.principal import Principal
-from stonks.starter import STARTER_UNIVERSE, STARTERS, install_starters
+from stonks.starter import STARTER_SETS, StarterSetId, install_starters
 
 Who = Principal | Scope
 
@@ -25,10 +25,20 @@ class StarterStrategyView(BaseModel):
     )
 
 
+class StarterSetView(BaseModel):
+    id: StarterSetId
+    title: str
+    universe: list[str]
+
+
 class StarterView(BaseModel):
+    #: The set this view reads (``us`` unless asked).
+    set: StarterSetId = "us"
     strategies: list[StarterStrategyView]
     universe: list[str] = Field(description="The starter trading universe.")
     installed: bool = Field(description="Every starter is registered (in any status).")
+    #: The sets a new install chooses from (REQ-LEAD-START-4).
+    sets: list[StarterSetView] = Field(default_factory=list)
 
 
 class StarterInstallView(BaseModel):
@@ -44,26 +54,33 @@ class StarterService:
     def __init__(self, context: AppContext) -> None:
         self._ctx = context
 
-    def status(self, principal: Principal) -> StarterView:
+    def status(self, principal: Principal, starter_set: StarterSetId = "us") -> StarterView:
         require(principal, Permission.READ)
+        chosen = STARTER_SETS[starter_set]
+        starters = chosen.starters
         with self._ctx.state() as state:
             rows = state.sql(
-                f"SELECT id, status FROM strategies WHERE id IN ({', '.join('?' for _ in STARTERS)})",
-                [s.id for s in STARTERS],
+                f"SELECT id, status FROM strategies WHERE id IN ({', '.join('?' for _ in starters)})",
+                [s.id for s in starters],
             )
         found = {r["id"]: r["status"] for r in rows}
         return StarterView(
+            set=chosen.id,
             strategies=[
                 StarterStrategyView(
                     id=s.id, title=s.title, summary=s.summary, status=found.get(s.id)
                 )
-                for s in STARTERS
+                for s in starters
             ],
-            universe=list(STARTER_UNIVERSE),
-            installed=len(found) == len(STARTERS),
+            universe=list(chosen.universe),
+            installed=len(found) == len(starters),
+            sets=[
+                StarterSetView(id=st.id, title=st.title, universe=list(st.universe))
+                for st in STARTER_SETS.values()
+            ],
         )
 
-    def install(self, who: Who) -> StarterInstallView:
+    def install(self, who: Who, starter_set: StarterSetId = "us") -> StarterInstallView:
         """Register the missing starters On trial (never approved), which any
         trader may do. An admin's install also sets the trading universe when
         none is configured: that is a setting of the whole server, so a
@@ -83,6 +100,7 @@ class StarterService:
                 actor=actor,
                 current_universe=self._ctx.settings.production.universe,
                 set_universe=set_universe,
+                starter_set=starter_set,
             )
         self._ctx.invalidate_settings()
         steps = []

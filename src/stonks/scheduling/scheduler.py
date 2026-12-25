@@ -19,8 +19,8 @@ One process runs every enabled :class:`JobSpec` on its trigger:
   latest fire. Missed-run storms can't happen.
 - **Lanes.** Jobs run one at a time in fire order on their lane (the lake
   has a single writer; the tick must follow the ingest). Trading jobs
-  (``[scheduler].trading_actions``: ``ingest_prices``, ``tick``,
-  ``live_submit``) run on the ``trading`` lane, its own thread, so a long
+  (``[scheduler].trading_actions``: splits and prices in, the checks on
+  them, ``tick``, ``live_submit``) run on the ``trading`` lane, its own thread, so a long
   backup, backfill top-up or lab job on the ``general`` lane never delays
   them (REQ-OPS-SCHED-20). The ``local`` backend writes the lake from this
   process with nothing else to serialize the writes, so there the lanes
@@ -36,7 +36,8 @@ One process runs every enabled :class:`JobSpec` on its trigger:
   after a failure, waiting ``retry_backoff_seconds`` between tries, while
   another try can still finish before its deadline. One run row, one
   alert after the last try (REQ-OPS-SCHED-18). An action that alerted
-  itself is not retried.
+  itself is not retried. A run that passed on a retry is a log line and a
+  metric, never an alert (REQ-OPS-HLT-13).
 - **Injected time.** ``clock``, ``wait`` and ``sleep`` are parameters, so
   tests drive the loop without sleeping.
 
@@ -416,6 +417,11 @@ class Scheduler:
         error = outcome.detail.get("error") if outcome.status == "failed" else None
         self._finish(run_id, outcome, error)
         log.info("scheduler.run_finished", status=outcome.status)
+        if outcome.status == "succeeded" and attempts > 1:
+            # A fault that cleared on a retry: a log line and a metric
+            # (``stonks_scheduled_job_recovered_runs_total``), never an alert
+            # (REQ-OPS-HLT-13).
+            log.info("scheduler.run_recovered", attempts=attempts)
         if spec.ping_url:
             event = "fail" if outcome.status == "failed" else "success"
             self.pinger.ping(spec.ping_url, event, run_id=run_id, body=str(outcome.detail))
