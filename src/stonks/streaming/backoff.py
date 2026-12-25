@@ -19,8 +19,11 @@ class Backoff:
 
     def next_delay(self) -> float:
         s = self.settings
-        base = min(s.max_seconds, s.initial_seconds * s.multiplier**self._attempt)
-        self._attempt += 1
+        base = s.initial_seconds * s.multiplier**self._attempt
+        if base < s.max_seconds:
+            self._attempt += 1
+        else:  # stop counting here: the power would overflow after days of failures
+            base = s.max_seconds
         if s.jitter:
             base *= 1.0 + self._rng.uniform(-s.jitter, s.jitter)
         return base

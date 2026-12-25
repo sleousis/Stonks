@@ -14,9 +14,10 @@ import pytest
 from stonks.core.clock import FakeClock
 from stonks.core.interval import Interval
 from stonks.core.stream import StreamBar, StreamEvent, TradeTick
+from stonks.streaming.backoff import Backoff
 from stonks.streaming.lane import LaneBackfiller, LaneBarSink
 from stonks.streaming.runner import StreamRunner
-from stonks.streaming.settings import StreamingSettings
+from stonks.streaming.settings import StreamBackoffSettings, StreamingSettings
 from stonks.streaming.writer import BarWriter
 from tests.unit.streaming.test_runner import FakeSource
 
@@ -91,6 +92,14 @@ def test_the_wait_starts_over_once_a_write_worked():
     writer.add([bar(1)])
     failed = _looks(writer, 170, 200)
     assert round(failed[1] - failed[0]) == 5
+
+
+def test_the_wait_stays_at_its_longest_however_many_tries_fail():
+    wait = Backoff(StreamBackoffSettings(initial_seconds=5, max_seconds=60, jitter=0))
+    waits = [wait.next_delay() for _ in range(5000)]  # days of failures
+    assert waits[:5] == [5, 10, 20, 40, 60] and set(waits[4:]) == {60}
+    wait.reset()
+    assert wait.next_delay() == 5
 
 
 def test_a_batch_the_checks_cannot_read_waits_like_a_failed_write():
