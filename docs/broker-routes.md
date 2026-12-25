@@ -2,7 +2,7 @@
 
 This page lists each way Stonks can reach a broker, with the facts that decide what it may do there. Each fact carries the date it was last checked on the broker's own pages or in the design notes named below. A test (`tests/unit/test_broker_routes_doc.py`) fails when a checked date is older than 180 days, so the facts get checked again. A cell that says "Not checked" is a known gap, not a fact.
 
-Which routes may be added is decided in LEAD6 of [decisions.md](requirements/decisions.md). Routes Stonks refuses live in `src/stonks/connections/route_policy.py`. Every route that can place orders also has to pass the broker checks (`tests/integration/brokers`) in the installed version, or it only reads.
+Which routes may be added is decided in LEAD6 of [decisions.md](requirements/decisions.md). Routes Stonks refuses live in `src/stonks/connections/route_policy.py`. Every route that can place orders also has to pass the broker checks (`tests/integration/brokers`) in the installed version, or it only reads. A route that never places orders has one row that says so.
 
 ## The routes
 
@@ -30,8 +30,11 @@ Which routes may be added is decided in LEAD6 of [decisions.md](requirements/dec
 | Alpaca | Fees | No commission in general. FINRA fees are passed on, one on sells and one on every trade | 2026-12-23 | [Alpaca client summary](https://files.alpaca.markets/disclosures/library/FormCRS.pdf), [Alpaca regulatory fees](https://docs.alpaca.markets/us/docs/regulatory-fees) |
 | Alpaca | Smallest order | 1 US dollar for a fractional order, else one share | 2026-12-23 | [Alpaca fractional trading](https://docs.alpaca.markets/docs/fractional-trading) |
 | Trading 212 | Automatic trading | Refused. Its API terms (sections 4.2(a), 6.2 and 6.3) forbid algorithmic trading | 2026-12-14 | [beyond-competitors.md](design/beyond-competitors.md#9-choices-and-why) |
+| SnapTrade | Trading | None. It links accounts at many brokers, and Stonks asks it for a connection that only reads | 2026-12-25 | [SnapTrade connection types](https://docs.snaptrade.com/reference/Authentication/Authentication_loginSnapTradeUser) |
 | DEGIRO | Trading | None. Stonks reads its CSV exports only | 2026-09-29 | [degiro.md](design/degiro.md) |
 
 ## Keeping it current
 
 When a fact is checked again, change its value if it moved and put the new date in its row. A fact that cannot be confirmed becomes "Not checked" rather than keeping an old date.
+
+After a change to a broker's adapter run `uv run python -m tools.broker_conformance`. It runs the broker checks and, when they all pass, writes the new record (`src/stonks/execution/brokers/conformance.json`). Commit that file with the change. Without it the route only reads, and `tests/integration/brokers/test_broker_conformance.py` fails.

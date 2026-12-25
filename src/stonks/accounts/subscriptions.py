@@ -413,11 +413,12 @@ def _offered(cls: Any) -> frozenset[Any]:
     from stonks.execution.brokers.conformance import provider_gate
 
     try:
-        # transaction-io: one small local settings file, never the network
+        # transaction-io: the settings and the broker check record, small local files
         return route_offered(cls, ConnectionsConfig.load())
     except Exception:
         # a route that has not passed the broker checks never trades
         # (REQ-LEAD-BRK-5), whatever the settings say
+        # transaction-io: the broker check record, small local files read once
         if provider_gate(cls.provider).may_trade:
             return cls.capabilities
         return cls.capabilities - {Capability.TRADE}
