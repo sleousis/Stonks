@@ -22,6 +22,8 @@ from stonks.app.strategies import (
     StatusChangeRequest,
     StatusChangeView,
     StrategyDetail,
+    StrategyReportRequest,
+    StrategyReportView,
     StrategyStatus,
     StrategyStatusCounts,
     StrategySummary,
@@ -80,13 +82,29 @@ _CSV_OR_JSON: dict[int | str, dict[str, Any]] = {
 def list_strategies(
     services: ServicesDep,
     page: PageDep,
+    principal: OptionalPrincipalDep,
     status: StrategyStatus | None = None,
     q: Annotated[
         str | None,
         Query(max_length=200, description="case-insensitive substring of the id or class path"),
     ] = None,
+    created_by: Annotated[
+        str | None,
+        Query(
+            max_length=100,
+            description="only strategies your user id, member (other people), lab, studio, "
+            "starter or system made. An admin may give any user id",
+        ),
+    ] = None,
 ) -> Page[StrategySummary]:
-    return services.strategies.list(status=status, q=q, limit=page.limit, offset=page.offset)
+    return services.strategies.list(
+        status=status,
+        q=q,
+        created_by=created_by,
+        limit=page.limit,
+        offset=page.offset,
+        principal=principal,
+    )
 
 
 @router.get("/summary", response_model=StrategyStatusCounts, operation_id="getStrategySummary")
@@ -270,8 +288,34 @@ def mark_reviewed(
     """Record the periodic review of an approved strategy by its author or
     an admin (REQ-STRAT-MON-4): the next review is due after the days of its
     materiality tier (``[registry] review_every_days*``), from today. 409
-    for a strategy that is not approved."""
-    notes = body.notes if body is not None else ""
+    for a strategy that is not approved. The ``outcome`` (passed, watch,
+    retire) is logged as an intervention, and ``retire`` also retires it
+    (REQ-STRAT-MON-5). 422 for watch or retire without a reason in ``notes``."""
+    request = body if body is not None else ReviewRequest()
     return services.strategies.mark_reviewed(
-        strategy_id, actor=principal.actor, notes=notes, principal=principal
+        strategy_id,
+        actor=principal.actor,
+        notes=request.notes,
+        outcome=request.outcome,
+        principal=principal,
     )
+
+
+@router.post(
+    "/{strategy_id}/report",
+    response_model=StrategyReportView,
+    operation_id="reportStrategy",
+    status_code=202,
+    dependencies=[Depends(require_permission(Permission.READ))],
+)
+def report_strategy(
+    strategy_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    body: StrategyReportRequest,
+) -> StrategyReportView:
+    """Report a registered strategy to the admins (REQ-STRAT-SEC-10): its
+    name or description is abusive, misleading or not what it says. Anyone
+    signed in may, viewers too. The report is in the audit trail and the
+    admins get an alert. Nothing about the strategy changes."""
+    return services.strategies.report(strategy_id, principal=principal, reason=body.reason)
