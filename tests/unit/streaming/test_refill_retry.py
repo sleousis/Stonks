@@ -219,3 +219,15 @@ def test_open_gaps_survive_the_status_row():
     back = StreamHealth.from_snapshot(health.snapshot())
     assert back.snapshot() == health.snapshot()
     assert back.gaps_open == 1 and back.gaps[0].tickers == ("A.US",)
+
+
+def test_an_open_gap_stays_in_the_status_when_many_later_ones_were_filled():
+    from stonks.streaming.health import Gap
+
+    health = StreamHealth(source="eodhd")
+    missing = Gap(at(0), at(60), "disconnect", backfilled=False)
+    health.add_gap(missing)
+    for i in range(1, 100):
+        health.add_gap(Gap(at(300 * i), at(300 * i + 60), "delayed", backfilled=True))
+    assert health.gaps_open == 1 and health.gaps[0] is missing
+    assert len(health.gaps) == health.gaps.maxlen and health.gaps[-1].start == at(300 * 99)

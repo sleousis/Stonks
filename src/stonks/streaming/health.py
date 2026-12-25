@@ -141,6 +141,13 @@ class StreamHealth:
         return sum(1 for gap in self.gaps if gap.backfilled is False)
 
     def add_gap(self, gap: Gap) -> None:
+        """Keep ``gap``. A full list drops the oldest one that is not open, so
+        later gaps never hide one that still misses its bars."""
+        if len(self.gaps) == self.gaps.maxlen:
+            for i, old in enumerate(self.gaps):
+                if old.backfilled is not False:
+                    del self.gaps[i]
+                    break
         self.gaps.append(gap)
         self.gaps_total[gap.reason] = self.gaps_total.get(gap.reason, 0) + 1
 
