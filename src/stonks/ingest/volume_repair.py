@@ -243,7 +243,8 @@ def correct_volume(lake: DuckDBLake, ticker: str, rows: Iterable[RawPriceBar]) -
         volumes = new[wrong].astype("int64")
         path = _write_backup(backup_dir(lake), bars, volumes)
         lake.upsert_bars(bars.assign(volume=volumes), interval=Interval.DAY_1, log_revisions=False)
-        _rebuild_derived(lake, ticker)
+    # also when no daily bar differs: the run before may have stopped here
+    _rebuild_derived(lake, ticker)
     if unmatched == 0:
         lake.label_volume_basis(ticker, Interval.DAY_1, "as_traded")
     return Correction(int(wrong.sum()), unmatched, path)
@@ -287,8 +288,10 @@ def _rebuild_derived(lake: DuckDBLake, ticker: str) -> None:
 
 def restore_volume(lake: DuckDBLake, tickers: Collection[str] | None = None) -> dict[str, int]:
     """Put backed up volumes back, the newest backup first. A bar that holds
-    another volume than the correction wrote is left alone. Bars restored per
-    ticker. Their basis is unknown again."""
+    another volume than the correction wrote is left alone. The bars put back
+    per ticker with a backup, whose basis is then unknown again. Zero for one
+    an earlier call already restored: its longer bars are built again, in case
+    that call stopped before them."""
     wanted = None if tickers is None else set(tickers)
     restored: dict[str, int] = {}
     for path in sorted(backup_dir(lake).glob("*.parquet"), reverse=True):
@@ -296,11 +299,10 @@ def restore_volume(lake: DuckDBLake, tickers: Collection[str] | None = None) -> 
             ticker = str(name)
             if wanted is not None and ticker not in wanted:
                 continue
-            count = _restore(lake, ticker, group)
-            if count:
-                restored[ticker] = restored.get(ticker, 0) + count
-    for ticker in restored:
-        lake.label_volume_basis(ticker, Interval.DAY_1, None)
+            restored[ticker] = restored.get(ticker, 0) + _restore(lake, ticker, group)
+    for ticker, count in restored.items():
+        if count:
+            lake.label_volume_basis(ticker, Interval.DAY_1, None)
         _rebuild_derived(lake, ticker)
     _log.info("volume_repair.restored", tickers=len(restored), bars=sum(restored.values()))
     return restored
@@ -359,7 +361,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         restored = restore_volume(lake, tickers)
     if args.lake is None:  # a copy of the lake has no backfill of its own
         _reopen_units(settings.state.path, restored)
-    print(f"put back the volume of {sum(restored.values()):,} bars of {len(restored):,} tickers")
+    changed = [count for count in restored.values() if count]
+    print(f"put back the volume of {sum(changed):,} bars of {len(changed):,} tickers")
     return 0
 
 

@@ -17,6 +17,7 @@ import stonks.store
 from stonks.app.market import MarketDataService
 from stonks.app.market_breadth import index_closes
 from stonks.core.interval import Interval
+from stonks.ingest import volume_repair
 from stonks.ingest.backfill.base import BackfillContext
 from stonks.ingest.backfill.phases.daily_volume import DailyVolumePhase
 from stonks.ingest.backfill.settings import BackfillSettings
@@ -410,6 +411,35 @@ def test_weekly_bars_built_from_the_daily_ones_follow(lake):
     assert int(weekly["volume"].sum()) == sum(TRADED.values())
 
 
+def test_a_stop_before_the_weekly_bars_is_made_good_by_the_next_run(lake, monkeypatch):
+    _seed_old(lake)
+    lake.aggregate_bars("A.US", Interval.DAY_1, Interval.WEEK_1)
+    old_week = _weekly_volume(lake)
+
+    def stop(*_args: object) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(volume_repair, "_rebuild_derived", stop)
+        with pytest.raises(KeyboardInterrupt):
+            correct_volume(lake, "A.US", _as_traded())
+    assert _unknown(lake) == ["A.US"]
+    assert correct_volume(lake, "A.US", _as_traded()).changed == 0
+    assert _weekly_volume(lake) == sum(TRADED.values()) and _unknown(lake) == []
+
+    with monkeypatch.context() as patch:
+        patch.setattr(volume_repair, "_rebuild_derived", stop)
+        with pytest.raises(KeyboardInterrupt):
+            restore_volume(lake)
+    assert _unknown(lake) == ["A.US"]
+    restore_volume(lake)
+    assert _weekly_volume(lake) == old_week
+
+
+def _weekly_volume(lake: DuckDBLake) -> int:
+    return int(lake.get_bars("A.US", Interval.WEEK_1, DAYS[0], DAYS[-1])["volume"].sum())
+
+
 def test_a_restore_puts_the_old_volumes_back(lake):
     _seed_old(lake)
     correct_volume(lake, "A.US", _as_traded())
@@ -423,7 +453,7 @@ def test_a_restore_puts_the_old_volumes_back(lake):
     want = {d: _old_volume(d) for d in DAYS} | {DAYS[0]: 77}
     assert _volumes(lake) == want
     assert _unknown(lake) == ["A.US"]
-    assert restore_volume(lake) == {}
+    assert restore_volume(lake) == {"A.US": 0}
 
 
 # ---- the backfill phase ------------------------------------------------------------------------------
