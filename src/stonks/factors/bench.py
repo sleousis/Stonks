@@ -39,6 +39,7 @@ from stonks.factors.tearsheet import (
     _horizon_summary,
     _label_panels,
     _periods,
+    data_evidence,
 )
 from stonks.lab.signal_eval import MIN_UNIVERSE
 from stonks.lab.trials import LabRunSpec, TrialLedger, TrialRecord
@@ -69,6 +70,9 @@ class BenchRow:
     label: Label
     #: Mean IC after publication, for a factor with a source paper.
     post_publication_ic: float | None = None
+    #: Years in which delisted names had a value more than 10 points less
+    #: often than active ones (REQ-LEAD-HIST-3).
+    delisted_gap_years: list[int] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -88,6 +92,9 @@ class BenchResult:
     run_id: str | None = None
     #: Factors benched in every run so far, this one included.
     n_trials_family: int = 0
+    #: How point in time the statements and estimates the factors read are,
+    #: per year (REQ-LEAD-HIST-2 and -4, ``EvidenceReport.to_dict``).
+    evidence: dict[str, Any] = field(default_factory=dict)
 
     def counts(self) -> dict[str, int]:
         out = {"alive": 0, "reversed": 0, "dead": 0, "n/a": 0}
@@ -175,10 +182,15 @@ def factor_bench(
     fwd = labels[horizon].reindex(sampled)
     lags = _hac_lags(horizon, every_bars)
     stats: list[tuple[Factor, int, float, float, float | None]] = []
+    gaps: dict[str, list[int]] = {}
     for factor in factors:
         scores = engine.panel(factor, request, dates=sampled).reindex(
             index=sampled, columns=list(request.universe)
         )
+        _, by_year = data_evidence(
+            factor, lake, request, scores, sectors=False, report=False, present=fwd.notna()
+        )
+        gaps[factor.id] = [int(c["year"]) for c in by_year if c.get("warn")]
         summary, ic = _horizon_summary(horizon, scores, fwd, opts)
         post = next(
             (
@@ -190,7 +202,23 @@ def factor_bench(
         )
         stats.append((factor, summary.n_dates, summary.mean_ic, summary.t_stat_hac, post))
         _log.debug("factor.bench.scored", factor=factor.id, ic=summary.mean_ic)
-    return BenchResult(**base, rows=label_rows(stats, q))
+    rows = [replace(r, delisted_gap_years=gaps.get(r.factor_id, [])) for r in label_rows(stats, q)]
+    return BenchResult(**base, rows=rows, evidence=_bench_evidence(factors, lake, request))
+
+
+def _bench_evidence(factors: Sequence[Factor], lake: Any, request: PanelRequest) -> dict[str, Any]:
+    """One evidence report over every table the benched factors read."""
+    from stonks.lab.evidence import evidence_report, reads_evidence
+
+    tables = sorted({t for f in factors for t in (getattr(f, "tables", ()) or ())})
+    if not reads_evidence(tables):
+        return {}
+    try:
+        report = evidence_report(lake, request.universe, request.start, request.end, tables=tables)
+    except Exception as exc:  # a lake without these tables
+        _log.warning("factor.bench.evidence_failed", error=str(exc))
+        return {}
+    return report.to_dict()
 
 
 def record_bench(ledger: TrialLedger, result: BenchResult) -> BenchResult:

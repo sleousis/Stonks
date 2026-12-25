@@ -59,6 +59,29 @@ def test_pinned_chats_lead_and_archived_ones_are_still_found_by_search(app, clie
     assert {h["conversationId"] for h in hits} == {old}
 
 
+def test_a_title_search_ignores_case_and_accents_and_reaches_archived_chats(client, people):
+    alice = people["alice"]["headers"]
+
+    def made(title: str) -> str:
+        return client.post(API, json={"title": title}, headers=alice).json()["id"]
+
+    greek, english, percent = made("Πτώση στο Main"), made("Drawdown in Main"), made("Up 100% now")
+    assert client.patch(f"{API}/{greek}", json={"archived": True}, headers=alice).status_code == 200
+
+    def found(q: str, **query: str) -> list[str]:
+        page = client.get(API, params={"q": q, **query}, headers=alice).json()
+        assert page["total"] == len(page["items"])
+        return [c["id"] for c in page["items"]]
+
+    assert found("πτωση") == []  # archived chats are asked for by name
+    assert found("ΠΤΩΣΗ", archived="true") == [greek]
+    assert found("DRAWDOWN") == [english]
+    assert found("0%") == [percent]
+    # The page is cut after the match, so the total counts matches only.
+    page = client.get(API, params={"q": "n", "limit": 1, "offset": 1}, headers=alice).json()
+    assert page["total"] == 2 and len(page["items"]) == 1
+
+
 # ---- CHAT-LIST-8 --------------------------------------------------------------------------
 
 

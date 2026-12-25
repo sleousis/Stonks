@@ -33,6 +33,7 @@ from stonks.factors.settings import FactorSettings
 from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.ensure_settings import EnsureSettings, EodhdCallCosts
+from stonks.ingest.estimates_settings import EstimatesRefreshSettings
 from stonks.ingest.quality_config import (
     AnswerGuardConfig,
     DataQualityConfig,
@@ -705,7 +706,9 @@ class ApiConfig(BaseModel):
     ui_dist: Path = Path("web/dist")
     token: SecretStr | None = Field(default_factory=_api_token_from_env)
     # Strategy Studio: allow user Python strategies. Any trader may write
-    # one; each runs in the locked-down sandbox of [sandbox]. Off by default.
+    # one; each runs in the locked-down sandbox of [sandbox]. Off by default,
+    # and on Linux only: ask stonks.sandbox.boundary.code_strategies_on,
+    # never this field.
     allow_code_strategies: bool = False
     # SIGTERM (``docker stop``, a service stop) drains the app first and it
     # leaves once drained, or after this many seconds with the normal
@@ -953,6 +956,9 @@ class IngestConfig(BaseModel):
     requests: IngestRequestLimits = IngestRequestLimits()
     #: ``[ingest.backfill]``: the resumable vendor backfill (docs/backfill.md).
     backfill: BackfillSettings = BackfillSettings()
+    #: ``[ingest.estimates]``: the weekly refresh of analyst estimates
+    #: (REQ-LEAD-HIST-6).
+    estimates: EstimatesRefreshSettings = EstimatesRefreshSettings()
 
 
 class Settings(BaseSettings):

@@ -88,6 +88,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/assistant/conversations/{conversation_id}/queue/{item_id}/hold` | Release Queue Item | `data.read` |  |  |
 | POST | `/api/assistant/conversations/{conversation_id}/restore` | Restore Conversation | `data.read` |  | [ConversationView](#conversationview) |
 | PUT | `/api/assistant/conversations/{conversation_id}/seen` | Mark Seen | `data.read` | [SeenSet](#seenset) |  |
+| GET | `/api/assistant/conversations/{conversation_id}/share` | Conversation Share | `data.read` |  | [ChatShareView](#chatshareview) \| null |
+| POST | `/api/assistant/conversations/{conversation_id}/share` | Share Conversation | `data.read` | [ChatShareCreate](#chatsharecreate) | [ChatShareCreated](#chatsharecreated) |
+| DELETE | `/api/assistant/conversations/{conversation_id}/share` | Unshare Conversation | `data.read` |  |  |
 | GET | `/api/assistant/conversations/{conversation_id}/suggested-orders` | Suggested Order Statuses | `data.read` |  | list[[SuggestedOrderStatusView](#suggestedorderstatusview)] |
 | POST | `/api/assistant/conversations/{conversation_id}/summarize` | Summarize | `data.read` | [SummarizeRequest](#summarizerequest) \| null |  |
 | GET | `/api/assistant/conversations/{conversation_id}/turns` | List Turns | sign-in |  | [Page_TurnView_](#page_turnview_) |
@@ -119,6 +122,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/assistant/research` | Start Research | `lab.run` | [ResearchStart](#researchstart) | [Job](#job) |
 | GET | `/api/assistant/research/{session_id}` | Get Research | sign-in |  | [ResearchSessionDetailView](#researchsessiondetailview) |
 | GET | `/api/assistant/search` | Search Messages | sign-in |  | [SearchPage](#searchpage) |
+| GET | `/api/assistant/shared/{token}` | Shared Chat | `data.read` |  | [SharedChatView](#sharedchatview) |
 | GET | `/api/assistant/skills` | List Skills | sign-in |  | list[[SkillView](#skillview)] |
 | POST | `/api/assistant/skills` | Create Skill | `data.read` | [SkillWrite](#skillwrite) | [SkillView](#skillview) |
 | POST | `/api/assistant/skills/dry-run` | Dry Run Skill | `data.read` | [SkillDryRun](#skilldryrun) | [SkillDryRunView](#skilldryrunview) |
@@ -159,11 +163,13 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| POST | `/api/auth/access/end` | End Other Access | `access.end` | [AccessEndRequest](#accessendrequest) | [AccessEndedView](#accessendedview) |
 | POST | `/api/auth/alert-email/confirm` | Confirm Alert Email | `public` | [TokenRequest](#tokenrequest) |  |
 | GET | `/api/auth/check` | Check Auth | sign-in |  | [AuthCheck](#authcheck) |
 | GET | `/api/auth/consents` | List Consents | `account.self` |  | list[[ConsentView](#consentview)] |
 | POST | `/api/auth/consents` | Accept Consents | `account.self` | [ConsentAcceptRequest](#consentacceptrequest) | list[[ConsentView](#consentview)] |
 | GET | `/api/auth/contact` | Contact | none |  | [ContactView](#contactview) |
+| POST | `/api/auth/invite/accept` | Accept Invite | `public` | [InviteAcceptRequest](#inviteacceptrequest) |  |
 | GET | `/api/auth/legal/{kind}` | Legal Document | none |  | [LegalDocumentView](#legaldocumentview) |
 | POST | `/api/auth/login` | Login | `auth.sign_in` | [LoginRequest](#loginrequest) | [LoginView](#loginview) |
 | POST | `/api/auth/logout` | Logout | `auth.sign_in` |  |  |
@@ -191,8 +197,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/password/reset/lost-factor` | Request Mfa Recovery By Link | `public` | [TokenRequest](#tokenrequest) | [AcceptedView](#acceptedview) |
 | POST | `/api/auth/recovery-codes` | Regenerate Recovery Codes | `mfa.recovery_codes` |  | [RecoveryCodesView](#recoverycodesview) |
 | GET | `/api/auth/sessions` | List Sessions | `account.self` |  | [Page_SessionView_](#page_sessionview_) |
-| POST | `/api/auth/sessions/sign-out-others` | Sign Out Other Sessions | `account.self` |  | [SessionsRevokedView](#sessionsrevokedview) |
-| DELETE | `/api/auth/sessions/{session_id}` | Sign Out Session | `account.self` |  |  |
+| POST | `/api/auth/sessions/sign-out-others` | Sign Out Other Sessions | `access.end` |  | [SessionsRevokedView](#sessionsrevokedview) |
+| DELETE | `/api/auth/sessions/{session_id}` | Sign Out Session | `access.end` |  |  |
 | GET | `/api/auth/signup` | Signup Config | none |  | [SignupConfigView](#signupconfigview) |
 | POST | `/api/auth/signup` | Sign Up | `public` | [SignupRequest](#signuprequest) | [SignupAcceptedView](#signupacceptedview) |
 | POST | `/api/auth/signup/resend` | Resend Link | `public` | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
@@ -205,10 +211,12 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/auth/toolsets` | List Toolsets | sign-in |  | [Page_ToolsetView_](#page_toolsetview_) |
 | GET | `/api/auth/users` | List Users | `users.read` |  | [Page_UserView_](#page_userview_) |
 | POST | `/api/auth/users` | Create User | `users.manage` | [UserCreateRequest](#usercreaterequest) | [UserView](#userview) |
+| POST | `/api/auth/users/invite` | Invite User | `users.manage` | [InviteRequest](#inviterequest) | [InviteView](#inviteview) |
 | PATCH | `/api/auth/users/{user_id}` | Update User | `users.manage` | [UserUpdateRequest](#userupdaterequest) | [UserView](#userview) |
 | DELETE | `/api/auth/users/{user_id}` | Delete User | `users.manage` |  | [UserDeletedView](#userdeletedview) |
 | POST | `/api/auth/users/{user_id}/approve` | Approve User | `users.manage` |  | [UserView](#userview) |
 | PUT | `/api/auth/users/{user_id}/email` | Change User Email | `users.manage` | [EmailChangeRequest](#emailchangerequest) | [UserView](#userview) |
+| POST | `/api/auth/users/{user_id}/invite` | Reinvite User | `users.manage` |  | [InviteView](#inviteview) |
 | DELETE | `/api/auth/users/{user_id}/mfa` | Reset User Mfa | `users.manage` |  |  |
 | POST | `/api/auth/users/{user_id}/password` | Reset User Password | `users.manage` | [PasswordResetRequest](#passwordresetrequest) |  |
 | GET | `/api/auth/users/{user_id}/quotas` | Get User Quotas | `users.read` |  | [QuotaOverridesView](#quotaoverridesview) |
@@ -406,6 +414,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | PATCH | `/api/factors/rankings/{ranking_id}` | Update Ranking | `lab.run` | [RankingSystemUpdate](#rankingsystemupdate) | [RankingSystemView](#rankingsystemview) |
 | DELETE | `/api/factors/rankings/{ranking_id}` | Delete Ranking | `lab.run` |  |  |
 | POST | `/api/factors/rankings/{ranking_id}/scores` | Ranking Scores | `data.read` | [RankingScoresRequest](#rankingscoresrequest) | [RankingScoresView](#rankingscoresview) |
+| POST | `/api/factors/sources` | Factor Value Sources | `data.read` | [FactorSourcesRequest](#factorsourcesrequest) | [FactorSourcesView](#factorsourcesview) |
 | POST | `/api/factors/tearsheets` | Start Tearsheet | `lab.run` | [FactorTearSheetRequest](#factortearsheetrequest) | [Job](#job) |
 | GET | `/api/factors/tearsheets/{job_id}/result` | Get Tearsheet Result | sign-in |  | [FactorTearSheetView](#factortearsheetview) |
 | POST | `/api/factors/values` | Factor Values | `data.read` | [FactorValuesRequest](#factorvaluesrequest) | [FactorValuesView](#factorvaluesview) |
@@ -613,6 +622,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/market/breadth` | Get Breadth | `data.read` |  | [BreadthView](#breadthview) |
 | GET | `/api/market/coverage` | List Coverage | sign-in |  | [Page_CoverageRow_](#page_coveragerow_) |
 | GET | `/api/market/data-coverage` | Get Data Coverage | sign-in |  | [DataCoverage](#datacoverage) |
+| GET | `/api/market/history-coverage` | Get History Coverage | sign-in |  | [HistoryCoverage](#historycoverage) |
 | GET | `/api/market/indices` | List Indices | sign-in |  | list[[IndexView](#indexview)] |
 | POST | `/api/market/indices/{index_id}/fetch` | Start Index Fetch | `lab.run` |  | [Job](#job) |
 | GET | `/api/market/indices/{index_id}/members` | Get Index Members | sign-in |  | [IndexMembersView](#indexmembersview) |
@@ -782,9 +792,12 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/portfolios/{portfolio_id}/cash-flows` | List Cash Flows | sign-in |  | [Page_CashFlowView_](#page_cashflowview_) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows` | Record Cash Flow | `portfolio.manage` | [CashFlowCreate](#cashflowcreate) | [CashFlowView](#cashflowview) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` | Reverse Cash Flow | `portfolio.manage` | [CashFlowReverse](#cashflowreverse) | [CashFlowView](#cashflowview) |
+| GET | `/api/portfolios/{portfolio_id}/risk-limits` | Get Portfolio Risk Limits | `data.read` |  | [PortfolioLimitsView](#portfoliolimitsview) |
+| PUT | `/api/portfolios/{portfolio_id}/risk-limits` | Set Portfolio Risk Limits | `paper.manage` | [PortfolioLimitsUpdate](#portfoliolimitsupdate) | [PortfolioLimitsView](#portfoliolimitsview) |
 | GET | `/api/portfolios/{portfolio_id}/shares` | List Shares | `data.read` |  | [Page_PortfolioShareView_](#page_portfolioshareview_) |
 | POST | `/api/portfolios/{portfolio_id}/shares` | Share Portfolio | `paper.manage` | [PortfolioShareCreate](#portfoliosharecreate) | [PortfolioShareView](#portfolioshareview) |
 | DELETE | `/api/portfolios/{portfolio_id}/shares/{share_id}` | Unshare Portfolio | `paper.manage` |  |  |
+| PUT | `/api/portfolios/{portfolio_id}/status` | Set Portfolio Status | `paper.manage` | [PortfolioStatusUpdate](#portfoliostatusupdate) | [PortfolioSummaryView](#portfoliosummaryview) |
 | GET | `/api/portfolios/{portfolio_id}/trading-scope` | Get Trading Scope | `data.read` |  | [TradingScopeView](#tradingscopeview) |
 | PUT | `/api/portfolios/{portfolio_id}/trading-scope` | Set Trading Scope | `paper.manage` | [TradingScopeUpdate](#tradingscopeupdate) | [TradingScopeView](#tradingscopeview) |
 
@@ -1053,12 +1066,17 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/tax/exports/gains` | Realized gains per lot as CSV | sign-in |  | `text/csv` |
 | GET | `/api/tax/exports/lots` | Open tax lots as CSV | sign-in |  | `text/csv` |
 | GET | `/api/tax/exports/pack` | The year's tax pack as a ZIP | sign-in |  | `application/zip` |
+| GET | `/api/tax/files` | List Tax Files | sign-in |  | [Page_TaxFileView_](#page_taxfileview_) |
+| GET | `/api/tax/files/{file_id}` | An earlier tax file as CSV | sign-in |  | `text/csv` |
 | GET | `/api/tax/lots/picks` | List Tax Lot Picks | sign-in |  | [Page_LotPickView_](#page_lotpickview_) |
 | PUT | `/api/tax/lots/picks` | Set Tax Lot Picks | `portfolio.manage` | [LotPicksUpdate](#lotpicksupdate) | list[[LotPickView](#lotpickview)] |
 | GET | `/api/tax/preview` | Preview Trade Tax | sign-in |  | [TaxPreviewView](#taxpreviewview) |
 | GET | `/api/tax/settings` | Get Tax Settings | sign-in |  | [TaxSettingsView](#taxsettingsview) |
 | PUT | `/api/tax/settings` | Update Tax Settings | `portfolio.manage` | [TaxSettingsUpdate](#taxsettingsupdate) | [TaxSettingsView](#taxsettingsview) |
+| GET | `/api/tax/settings/preview` | Preview Tax Settings | `portfolio.manage` |  | [TaxSettingsChangeView](#taxsettingschangeview) |
 | GET | `/api/tax/year` | Get Tax Year | sign-in |  | [TaxYearView](#taxyearview) |
+| GET | `/api/tax/year/data` | Get Tax Year Data | sign-in |  | [TaxYearDataView](#taxyeardataview) |
+| POST | `/api/tax/year/rebuild` | Rebuild Tax Year | `portfolio.manage` |  | [TaxYearDataView](#taxyeardataview) |
 
 ## tca endpoints
 
@@ -1174,6 +1192,7 @@ it leaves a `request.refused` row in the audit log.
 | `email_unavailable` | 409 | The server cannot send email now. | Ask your admin to set up email. |
 | `email_unverified` | 403 | Your email address is not confirmed yet. | Use the link in the email we sent you. |
 | `empty` | 422 | The message or file is empty. | Add some content and send it again. |
+| `empty_chat` | 409 | There is nothing in this chat to share yet. | Send a message first, then share the chat. |
 | `error` | 400 | The request failed for a reason with no code of its own. | Read the detail, fix the request and try again. |
 | `eval_gate` | 409 | The model did not pass the assistant's evaluation. | Pick a model that passed, or run the evaluation again. |
 | `flow_refused` | 422 | The strategy's blocks do not fit together, so nothing was saved. | Read the problems in errors. Each names the block, the field and one fix. |
@@ -1219,6 +1238,8 @@ it leaves a `request.refused` row in the audit log.
 | `ocr_failed` | 422 | Reading the text from a scanned page failed. | Try again, or attach a text copy. |
 | `order_held` | 409 | Stonks is updating, so the order was not sent. | Confirm it again in Approvals after the update. |
 | `order_refused` | 409 | The order was refused by a halt, a risk rule or the live stage. | Read the detail and the halt or risk_adjustments fields, then change the order. Audited. |
+| `password_change_required` | 403 | You still use the first password an admin set. | Choose your own password, then try again. Audited. |
+| `password_unchanged` | 422 | The new password is the one you already have. | Choose a different password. |
 | `pdf_locked` | 422 | The PDF is password protected. | Attach a copy without a password. |
 | `portfolio_name_mismatch` | 422 | The name you typed is not this portfolio's name. | Type the name exactly as shown. |
 | `portfolio_name_required` | 422 | Approve and auto need the portfolio's name typed. | Type the portfolio's name to confirm. |
@@ -1278,6 +1299,20 @@ it leaves a `request.refused` row in the audit log.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `accepted` | true | no |  |
+
+### AccessEndRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `api_tokens` | boolean | no |  |
+| `telegram` | boolean | no |  |
+
+### AccessEndedView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `api_tokens` | integer | yes |  |
+| `telegram` | boolean | yes |  |
 
 ### AccessRequestView
 
@@ -1891,6 +1926,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `end` | date | yes |  |
 | `equity` | list[[EquityPoint](#equitypoint)] | yes |  |
 | `es_95` | number \| null | no |  |
+| `evidence` | [EvidenceView](#evidenceview) \| null | no |  |
 | `final_return` | number \| null | yes |  |
 | `fitness` | number \| null | no |  |
 | `interval` | string | yes |  |
@@ -2187,7 +2223,7 @@ One value of an entry.
 | `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_last_day` | date \| null | no | The newest one. |
 | `fx_missing` | list[string] | yes |  |
-| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `groups` | list[[GroupStatsView](#groupstatsview)] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `since` | date \| null | yes |  |
@@ -2637,6 +2673,34 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 | `ticker` | string | yes |  |
 | `truncated` | boolean | yes |  |
 
+### ChatShareCreate
+
+Make a read-only link to one chat (CHAT-LIST-9).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `showToolData` | boolean | no | Include tool arguments and results, masked. Tool names show either way. |
+
+### ChatShareCreated
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `createdAt` | date-time | yes |  |
+| `messages` | integer | yes | Messages the link shows. |
+| `path` | string | yes | The console path that opens the link. |
+| `showToolData` | boolean | yes |  |
+| `token` | string | yes |  |
+
+### ChatShareView
+
+The chat's share link, without its token: the token is shown once.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `createdAt` | date-time | yes |  |
+| `messages` | integer | yes | Messages the link shows. |
+| `showToolData` | boolean | yes |  |
+
 ### ChoiceOption
 
 | Field | Type | Required | Description |
@@ -3075,6 +3139,18 @@ Settings for ``AssetClassCostModel``. Zero costs by default; ``CostModelSettings
 | `spread_window` | integer | no |  |
 | `vol_window` | integer | no |  |
 
+### CountryWithholdingView
+
+The year's dividends from one source country, in the base currency.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `country` | string \| null | yes | ISO code; null when the country is not known. |
+| `dividends` | integer | yes |  |
+| `gross` | number | yes |  |
+| `unconverted` | integer | yes | Dividends left out for want of an FX rate. |
+| `withholding` | number | yes | Tax withheld there. A treaty may give a credit. |
+
 ### CoverageRow
 
 | Field | Type | Required | Description |
@@ -3304,6 +3380,17 @@ What stops the account being deleted now (empty and false: nothing) and what a d
 | `last_admin` | boolean | yes |  |
 | `portfolios` | list[[PortfolioBlockerView](#portfolioblockerview)] | yes |  |
 | `stays_at_broker` | list[[StayingPositionView](#stayingpositionview)] | yes |  |
+
+### DelistedMatchRow
+
+US stocks delisted in one year (REQ-LEAD-HIST-11).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `delisted` | integer | yes |  |
+| `loaded` | integer | yes |  |
+| `matched` | integer | yes |  |
+| `year` | integer | yes |  |
 
 ### DemoPointView
 
@@ -3539,6 +3626,7 @@ Take a connection off.
 | `gross` | number | yes |  |
 | `gross_base` | number \| null | yes | Null when no FX rate converts it. |
 | `net` | number | yes |  |
+| `source_country` | string \| null | no | ISO code of the country that withheld the tax; null when it is not known. |
 | `ticker` | string | yes |  |
 | `withholding` | number | yes |  |
 
@@ -3551,11 +3639,13 @@ Dividends with an ex-date in ``year`` and what they owe beyond the withholding, 
 | `base_currency` | string | yes |  |
 | `contribution` | number | yes |  |
 | `contribution_rate` | number | yes | The SDC rate of this year (0 when none). |
+| `countries` | list[[CountryWithholdingView](#countrywithholdingview)] | no | The tax withheld per source country, the unknown country last. |
+| `data_known_at` | date-time \| null | no | A closed year uses the exchange rates and corporate actions known then, like its files. Null: the newest. |
 | `dividends` | list[[DividendLineView](#dividendlineview)] | yes |  |
 | `domicile` | "domiciled" \| "non_domiciled" | yes |  |
 | `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_last_day` | date \| null | no | The newest one. |
-| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `gross` | number | yes |  |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `net` | number | yes |  |
@@ -4196,6 +4286,20 @@ A model with a recorded eval (CHAT-OBS-8), best passing first.
 | `label` | string | yes |  |
 | `topic` | string | yes |  |
 
+### EvidenceView
+
+How point in time the data behind a result is, per year (REQ-LEAD-HIST-2 to -4, :mod:`stonks.lab.evidence`).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `by_table` | dict[str, list[[YearCoverageView](#yearcoverageview)]] | no |  |
+| `coverage` | list[[YearCoverageView](#yearcoverageview)] | no |  |
+| `estimates` | list[[YearGradesView](#yeargradesview)] | no |  |
+| `non_us` | [NonUsNoteView](#nonusnoteview) \| null | no |  |
+| `sectors` | list[[YearGradesView](#yeargradesview)] | no |  |
+| `sentence` | string | no |  |
+| `statements` | list[[YearGradesView](#yeargradesview)] | no |  |
+
 ### ExchangeView
 
 An exchange our instruments name, for the exchange picker.
@@ -4305,6 +4409,27 @@ The owner's own holdings and hand-placed orders: never drift.
 | `count` | integer | yes |  |
 | `name` | string | yes |  |
 
+### FactorSourcesRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `factor` | string | yes |  |
+| `periods` | integer | no |  |
+| `ticker` | string | yes |  |
+
+### FactorSourcesView
+
+Where the statement values behind one factor value came from (REQ-LEAD-HIST-12).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | string | yes |  |
+| `factor_id` | string | yes |  |
+| `sources` | list[[ValueSourceView](#valuesourceview)] | yes |  |
+| `statements` | list[string] | yes |  |
+| `ticker` | string | yes |  |
+
 ### FactorTearSheetRequest
 
 | Field | Type | Required | Description |
@@ -4328,7 +4453,9 @@ The owner's own holdings and hand-placed orders: never drift.
 |-------|------|----------|-------------|
 | `alpha_beta` | [AlphaBetaView](#alphabetaview) | no |  |
 | `coverage` | number \| null | no |  |
+| `coverage_by_year` | list[[YearCoverageView](#yearcoverageview)] | no |  |
 | `every_bars` | integer | yes |  |
+| `evidence` | [EvidenceView](#evidenceview) | no |  |
 | `factor` | [FactorView](#factorview) | yes |  |
 | `horizons` | list[[HorizonSummaryView](#horizonsummaryview)] | no |  |
 | `ic_by_group` | dict[str, list[[GroupICView](#groupicview)]] | no |  |
@@ -4391,6 +4518,7 @@ The owner's own holdings and hand-placed orders: never drift.
 | `lookback_bars` | integer | yes |  |
 | `provenance` | [ProvenanceView](#provenanceview) \| null | no |  |
 | `set` | string \| null | no |  |
+| `statements` | list[string] | no |  |
 
 ### FailedDeliveryView
 
@@ -4738,6 +4866,8 @@ How a conversion before a buy is sized and costed.
 | `day` | date | yes |  |
 | `quote_currency` | string | yes |  |
 | `rate` | number \| null | yes |  |
+| `rate_day` | date \| null | no |  |
+| `stale` | boolean | no |  |
 
 ### GateCheckView
 
@@ -5048,6 +5178,14 @@ A ticker the reader's portfolios hold.
 | `live` | boolean | yes | At least one of the portfolios trades real money. |
 | `ticker` | string | yes |  |
 
+### HistoryCoverage
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `delisted_us` | list[[DelistedMatchRow](#delistedmatchrow)] | no |  |
+| `first_estimate_day` | date \| null | no |  |
+| `markets` | list[[MarketHistoryRow](#markethistoryrow)] | no |  |
+
 ### HistoryRecord
 
 One line of ``history.jsonl`` per finished deploy attempt (CD-25).
@@ -5268,7 +5406,7 @@ A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what
 | `indicators` | list[string] | no |  |
 | `interval` | string \| null | no |  |
 | `intraday_since` | date \| null | no |  |
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" \| "estimates" | yes |  |
 | `markets` | list[string] | no |  |
 | `pairs` | list[string] | no |  |
 | `reason` | string \| null | no | Why, kept in the audit log. Required when a person asks, 422 without it. |
@@ -5289,6 +5427,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `exposure` | [Exposure](#exposure) | yes |  |
 | `fx_date` | date \| null | no |  |
 | `fx_missing` | list[string] | no |  |
+| `fx_stale_day` | date \| null | no |  |
 | `live` | [TotalsSplitView](#totalssplitview) | no |  |
 | `owners` | integer | yes |  |
 | `paper` | [TotalsSplitView](#totalssplitview) | no |  |
@@ -5310,7 +5449,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `exposure` | [Exposure](#exposure) | yes |  |
 | `fx_as_of` | date \| null | no | The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_missing` | list[string] | no | Held currencies with no FX rate to the base currency. |
-| `fx_stale_day` | date \| null | no | fx_as_of when that rate is more than 7 days old; null when it is fresh (REQ-BOOKS-ST-3). |
+| `fx_stale_day` | date \| null | no | fx_as_of when that rate is more than 5 business days old; null when it is fresh (REQ-BOOKS-ST-3). |
 | `monthly_returns` | list[[MonthlyReturn](#monthlyreturn)] | no | Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate. |
 | `mwr` | number \| null | no | Money-weighted return since inception (XIRR of the start value, deposits, withdrawals and the latest value). Per year over a year or more, else the plain rate over the range (REQ-BOOKS-PNL-8). |
 | `mwr_annualized` | boolean \| null | no | True when mwr is a rate per year (a range of 365 days or more), false when it is the plain rate over a shorter range, null without a return. |
@@ -5470,6 +5609,30 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `max_bar_age_seconds` | integer \| null | no |  |
+
+### InviteAcceptRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `password` | string | yes |  |
+| `token` | string | yes |  |
+
+### InviteRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `display_name` | string | yes |  |
+| `email` | string | yes |  |
+| `role` | [Role](#role) | yes |  |
+
+### InviteView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `emailed` | boolean | yes |  |
+| `expires_at` | string | yes |  |
+| `link` | string \| null | yes |  |
+| `user` | [UserView](#userview) | yes |  |
 
 ### Job
 
@@ -6602,6 +6765,21 @@ The margin and buying power the order would use, from the broker's what-if.
 | `next_open` | date-time | yes |  |
 | `timestamp` | date-time | yes |  |
 
+### MarketHistoryRow
+
+The history the lake holds for one market.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `delisted_names` | integer | no |  |
+| `first_as_filed_year` | integer \| null | no |  |
+| `first_delisted_year` | integer \| null | no |  |
+| `first_live_statement_year` | integer \| null | no |  |
+| `first_price_year` | integer \| null | no |  |
+| `first_statement_year` | integer \| null | no |  |
+| `market` | string | yes |  |
+| `names` | integer | no |  |
+
 ### MarketSessionsView
 
 | Field | Type | Required | Description |
@@ -6655,6 +6833,7 @@ Monte-Carlo permutation test settings (survival test ``permutation``).
 | `mfa_enrolled` | boolean | yes |  |
 | `mfa_fresh` | boolean | yes |  |
 | `passkeys` | integer | no |  |
+| `password_change_due` | boolean | no |  |
 | `role` | [Role](#role) | yes |  |
 | `scopes` | list[[ApiScope](#apiscope)] | yes |  |
 | `timezone` | string \| null | no |  |
@@ -7000,6 +7179,16 @@ Why a backtest traded nothing (``stonks.backtest.no_trades``).
 | `code` | "not_fitted" \| "outside_universe" \| "no_bars" \| "short_history" \| "missing_data" \| "no_earnings" \| "earnings_unranked" \| "no_signals" \| "no_orders" \| "no_fills" | yes |  |
 | `message` | string | yes |  |
 | `params` | dict[str, string \| integer] | no |  |
+
+### NonUsNoteView
+
+Statements of non-US names are point in time only from ``first_live`` (null: never stored live), REQ-LEAD-HIST-4.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `first_live` | string \| null | no |  |
+| `sentence` | string | no |  |
+| `tickers` | list[string] | no |  |
 
 ### NotLookedThroughView
 
@@ -8046,6 +8235,15 @@ A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_TaxFileView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[TaxFileView](#taxfileview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_TickRun_
 
 | Field | Type | Required | Description |
@@ -8412,7 +8610,7 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `fx_first_day` | date \| null | yes | The oldest exchange rate day used, null when none was needed. |
 | `fx_last_day` | date \| null | yes | The newest one. |
 | `fx_missing` | list[string] | no |  |
-| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `kind` | "month" \| "quarter" \| "year" | yes |  |
 | `largest_drawdown` | number \| null | yes | The worst fall from a peak inside the period, <= 0, deposits and withdrawals taken out. |
 | `last_day` | date \| null | yes | The day of the closing value. |
@@ -8434,7 +8632,7 @@ An earlier return series of the portfolio, kept readable after a move between pa
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `action` | "enable" \| "approve" \| "resend_confirmation" \| "unlock" \| "send_test" \| null | yes |  |
+| `action` | "enable" \| "approve" \| "resend_confirmation" \| "resend_invite" \| "unlock" \| "send_test" \| null | yes |  |
 | `code` | string | yes |  |
 | `fix` | string | yes |  |
 | `level` | "blocked" \| "warning" \| "note" | yes |  |
@@ -8731,7 +8929,7 @@ Realised P&L of closed legs by exit day, ISO week and month.
 | `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_last_day` | date \| null | no | The newest one. |
 | `fx_missing` | list[string] | yes |  |
-| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `months` | list[[CalendarBucketView](#calendarbucketview)] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `since` | date \| null | yes |  |
@@ -8794,6 +8992,7 @@ One row per day. ``strategy_id`` is ``None`` for the real portfolio and a shadow
 | `day_change` | [DayChangeView](#daychangeview) \| null | no |  |
 | `fx_as_of` | date \| null | no |  |
 | `fx_missing` | list[string] | no |  |
+| `fx_stale_day` | date \| null | no |  |
 | `live` | boolean \| null | no |  |
 | `mwr` | number \| null | no |  |
 | `mwr_annualized` | boolean \| null | no |  |
@@ -8848,6 +9047,26 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `unknown` | list[string] | yes | Positions left out: no price, no quote, no usable vol or no FX rate. |
 | `vega` | number | yes | Gain when implied vol rises by one point. |
 
+### PortfolioLimitsUpdate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `limits` | object | yes |  |
+| `reason` | string | yes | Why, kept in the audit log. |
+
+### PortfolioLimitsView
+
+One portfolio's own limits (REQ-ACCT-PF-6).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `effective` | [RiskPolicy](#riskpolicy) | yes |  |
+| `ignored` | list[string] | yes |  |
+| `mine` | object | yes |  |
+| `owner` | object | yes |  |
+| `portfolio_id` | string | yes |  |
+| `system` | [RiskPolicy](#riskpolicy) | yes |  |
+
 ### PortfolioNotes
 
 | Field | Type | Required | Description |
@@ -8884,6 +9103,15 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `created_at` | date-time | yes |  |
 | `email` | string | yes |  |
 | `id` | string | yes |  |
+
+### PortfolioStatusUpdate
+
+Pause, resume or archive one of your portfolios (REQ-ACCT-PF-5).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes | Why, kept in the audit log. |
+| `status` | "active" \| "paused" \| "archived" | yes | active: trades. paused: trades nothing, syncs and values go on. archived: as paused, and read-only until it is active again. |
 
 ### PortfolioSubmitView
 
@@ -8945,6 +9173,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 | `currency` | string | no | The currency of every sum. |
 | `fx_date` | date \| null | no | The day the FX rates were read for: each book is converted at the latest rate on or before it (REQ-PORT-PNL-18). |
 | `fx_missing` | list[string] | no | Book currencies with no FX rate to the totals currency: left out. |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the sums that is more than 5 business days old; null when every rate is fresh (REQ-BOOKS-FX-9). |
 | `last_run` | [LastRunTotalsView](#lastruntotalsview) \| null | no | The latest finished trading run's order and fill counts across every book (null before the first run). Traders see only their own books' counts on the runs list; this is the one place with the whole run. |
 | `live` | [TotalsSplitView](#totalssplitview) | no | Real-money books only. |
 | `owners` | integer | yes | People who own those portfolios. |
@@ -8962,6 +9191,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 | `currency` | string | no | Reporting currency: the currency every held instrument shares, else the portfolio's base currency (also for an empty book; an instrument with an unknown currency counts as the base currency). Amounts are not FX-converted. |
 | `data_as_of` | date \| null | yes | The latest price day behind the positions; null when none is priced (REQ-API-CORE-18). |
 | `fx_missing` | list[string] | no | Held currencies with no stored FX rate to the base currency. |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the base amounts that is more than 5 business days older than the price it converts; null when every rate is fresh (REQ-BOOKS-FX-9). |
 | `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `positions` | list[[PositionView](#positionview)] | yes |  |
@@ -9066,6 +9296,7 @@ The BL-37 data preflight of a lab run. A run only starts with no errors, so a re
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `evidence` | [EvidenceView](#evidenceview) \| null | no |  |
 | `issues` | list[[PreflightIssueView](#preflightissueview)] | yes |  |
 | `ok` | boolean | yes |  |
 | `skipped` | boolean | yes |  |
@@ -11006,6 +11237,34 @@ How one shadow strategy was evaluated during the tick.
 | `strategy_name` | string \| null | no | The strategy's plain title (a starter's), or null: the console names it from the id. |
 | `total_value` | number \| null | yes |  |
 
+### SharedChatView
+
+A shared chat as it was when the link was made, read only.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `messages` | list[[SharedMessageView](#sharedmessageview)] | yes |  |
+| `sharedAt` | date-time | yes |  |
+| `showToolData` | boolean | yes |  |
+| `title` | string | yes |  |
+
+### SharedMessageView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `content` | string | yes |  |
+| `createdAt` | date-time | yes |  |
+| `role` | "user" \| "assistant" \| "tool" | yes |  |
+| `toolCalls` | list[[SharedToolCallView](#sharedtoolcallview)] | no |  |
+| `toolName` | string \| null | no |  |
+
+### SharedToolCallView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `arguments` | object \| null | no | Masked arguments, or null when tool data is hidden. |
+| `name` | string | yes |  |
+
 ### ShortCapsSettings
 
 | Field | Type | Required | Description |
@@ -12236,6 +12495,37 @@ Map an instrument no ticker was found for to a ticker, by hand.
 |-------|------|----------|-------------|
 | `items` | list[[SystemSettingView](#systemsettingview)] | yes |  |
 
+### TaxActionView
+
+A corporate action a year's files leave out, or took in on a rebuild.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `applied_at` | date-time | yes | When it reached the portfolio. |
+| `ex_date` | date | yes |  |
+| `kind` | "split" \| "dividend" | yes |  |
+| `per_share` | number | yes | New shares per old share for a split, cash per share in the instrument's currency for a dividend. |
+| `ticker` | string | yes |  |
+
+### TaxFileView
+
+A tax file as it was made.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `base_currency` | string | yes |  |
+| `data_known_at` | date-time | yes |  |
+| `domicile` | string | yes |  |
+| `id` | integer | yes |  |
+| `jurisdiction` | string | yes |  |
+| `kind` | "gains" \| "dividends" \| "open_lots" \| "fees" \| "interest" | yes |  |
+| `lot_method` | string | yes |  |
+| `made_at` | date-time | yes |  |
+| `name` | string | yes | For example gains-2025.csv. |
+| `sha256` | string | yes | SHA-256 of the file. |
+| `wash_sales` | boolean | yes |  |
+| `year` | integer | yes |  |
+
 ### TaxPreviewView
 
 What a trade would realise now, before it is placed. An estimate at your configured rates, not tax advice.
@@ -12272,6 +12562,40 @@ What a trade would realise now, before it is placed. An estimate at your configu
 | `long_term` | number | yes | Rate on gains held more than one year. |
 | `short_term` | number | yes | Rate on gains held one year or less. |
 
+### TaxSaleChangeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `after` | [TaxSaleFigures](#taxsalefigures) | yes |  |
+| `before` | [TaxSaleFigures](#taxsalefigures) | yes |  |
+| `day` | date | yes |  |
+| `quantity` | number | yes |  |
+| `ticker` | string | yes |  |
+
+### TaxSaleFigures
+
+One ticker's sales of a day under one set of settings.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string | yes | The base currency of these figures. |
+| `gain` | number \| null | yes | In the base currency; null when no FX rate is stored or the cost of the shares is unknown. |
+| `long_term_gain` | number \| null | yes |  |
+| `wash_sale_disallowed` | number \| null | yes |  |
+
+### TaxSettingsChangeView
+
+What a change of the tax settings does to past sales, before it is saved. Nothing is written.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `after_currency` | string | yes |  |
+| `before_currency` | string | yes | The base currency of every before figure. |
+| `changed` | integer | yes | Past sales computed anew, one per ticker and day. |
+| `portfolio_id` | string | yes |  |
+| `sales` | list[[TaxSaleChangeView](#taxsalechangeview)] | yes | The newest 100 of them, newest first. |
+| `years` | list[[TaxYearChangeView](#taxyearchangeview)] | yes | Each year with sales whose sales or estimated tax change, newest first. |
+
 ### TaxSettingsUpdate
 
 | Field | Type | Required | Description |
@@ -12301,6 +12625,27 @@ What a trade would realise now, before it is placed. An estimate at your configu
 | `updated_at` | date-time \| null | no |  |
 | `wash_sales` | boolean | yes | US wash sale adjustment (us jurisdiction only). |
 
+### TaxYearChangeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `after_tax` | number | yes |  |
+| `before_tax` | number | yes | The year's estimated tax as set now, crypto included. |
+| `sales` | integer | yes | How many of the year's sales the change computes anew. |
+| `year` | integer | yes |  |
+
+### TaxYearDataView
+
+Which market data a year's tax files use.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `closed` | boolean | yes | The year is over, so its files stay as they were made. |
+| `data_known_at` | date-time \| null | no | The exchange rates and corporate actions used are those known then. Null until the first file of a closed year, and while the year runs: then the newest. |
+| `new_actions` | list[[TaxActionView](#taxactionview)] | no | Corporate actions that came later and are left out until you rebuild: the year's dividends, and splits up to its end. |
+| `portfolio_id` | string | yes |  |
+| `year` | integer | yes |  |
+
 ### TaxYearView
 
 Gains realised this year and the estimated tax on them, in the base currency. Short and long term losses offset gains first.
@@ -12310,13 +12655,19 @@ Gains realised this year and the estimated tax on them, in the base currency. Sh
 | `adviser_note` | string \| null | no |  |
 | `base_currency` | string | yes |  |
 | `cost_unknown` | integer | no | Disposals left out because their cost is unknown: the shares came from a holdings export and no purchase trade of them is imported. |
+| `crypto_disposals` | integer | no |  |
+| `crypto_gain` | number | no | Gains less losses on crypto sold this year. In none of the figures above, 0 while crypto_rate is null. |
+| `crypto_rate` | number \| null | no | The flat rate on gains from crypto sold this year, where the jurisdiction taxes crypto apart (cy from 2026). Null where it does not. |
+| `crypto_rule` | string \| null | no | The rule behind crypto_rate. |
+| `crypto_tax` | number | no | The estimated tax on crypto_gain, apart from estimated_tax. |
+| `data_known_at` | date-time \| null | no | A closed year uses the exchange rates and corporate actions known then, like its files. Null: the newest. |
 | `disposals` | integer | yes |  |
 | `estimated_tax` | number | yes |  |
 | `exempt` | boolean | no | The jurisdiction exempts these gains: the estimate is 0. |
 | `exemption` | string \| null | no | The rule behind the exemption. |
 | `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_last_day` | date \| null | no | The newest one. |
-| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `long_term_gain` | number | yes |  |
 | `notice` | string | no | Says this is an estimate, not a tax filing and not tax advice. |
@@ -12366,7 +12717,7 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 | `base_currency` | string \| null | no |  |
 | `by` | "all" \| "strategy" \| "ticker" \| "portfolio" \| "algo" \| "day" \| "week" \| "month" | yes |  |
 | `fx_missing` | list[string] | no |  |
-| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the base amounts that is more than 7 days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3). |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the base amounts that is more than 5 business days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `groups` | list[[TcaGroupView](#tcagroupview)] | yes |  |
 | `groups_base` | list[[TcaMoneyView](#tcamoneyview)] | no |  |
 | `orders_without_decision` | integer | no |  |
@@ -13230,6 +13581,7 @@ Identity and status only. Admins never see holdings here.
 | `email` | string \| null | yes |  |
 | `email_verified_at` | string \| null | no |  |
 | `id` | string | yes |  |
+| `invited` | boolean | no |  |
 | `last_login_at` | string \| null | yes |  |
 | `last_token_used_at` | string \| null | no |  |
 | `mfa_enrolled` | boolean | yes |  |
@@ -13256,6 +13608,21 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 |-------|------|----------|-------------|
 | `message` | string | yes |  |
 | `path` | string | yes |  |
+
+### ValueSourceView
+
+One statement value a decision reads and where it came from.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `accession_number` | string \| null | no |  |
+| `filing_date` | date \| null | no |  |
+| `frequency` | string | yes |  |
+| `grade` | string \| null | no |  |
+| `line_item` | string | yes |  |
+| `period_end` | date | yes |  |
+| `source` | "sec" \| "vendor" | yes |  |
+| `statement` | string | yes |  |
 
 ### VapidKeyView
 
@@ -13546,6 +13913,31 @@ The server's ``[lab.offload]`` timing, which the worker follows.
 | `summary` | string | yes |  |
 | `tool` | string | yes |  |
 | `toolCallId` | string | yes |  |
+
+### YearCoverageView
+
+Members with a value in one year, active and since-delisted apart.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `active` | integer | yes |  |
+| `active_covered` | integer | yes |  |
+| `delisted` | integer | yes |  |
+| `delisted_covered` | integer | yes |  |
+| `gap_points` | number \| null | no |  |
+| `warn` | boolean | no |  |
+| `year` | integer | yes |  |
+
+### YearGradesView
+
+The values a result could read in one year, per evidence grade (``as_filed``, ``seen_live``, ``loaded_later``, ``date_assumed``).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `counts` | dict[str, integer] | no |  |
+| `point_in_time` | boolean | no |  |
+| `total` | integer | no |  |
+| `year` | integer | yes |  |
 
 ### stonks__api__routers__auth__VerifyView
 

@@ -70,6 +70,66 @@ export function blockerDetail(sub: SubscriptionView): string | null {
   return reasons.length ? reasons.join(' ') : null;
 }
 
+/**
+ * Why a running Approve each trade or Automatic follow stopped, and how it
+ * starts again, in plain words, or null while it runs. The server keeps a
+ * code and a detail ("portfolio_paused: away for a week",
+ * `production/auto_pause.py`), which nobody should have to read.
+ */
+export function pausedNote(sub: SubscriptionView): string | null {
+  const raw = sub.paused_reason?.trim();
+  if (!raw) return null;
+  const mode =
+    sub.mode === 'approve' ? t('Approve each trade is paused.') : t('Automatic is paused.');
+  return `${mode} ${pausedBecause(raw)}`;
+}
+
+function pausedBecause(raw: string): string {
+  const cut = raw.indexOf(':');
+  const code = cut < 0 ? raw : raw.slice(0, cut);
+  const detail = cut < 0 ? '' : raw.slice(cut + 1).trim();
+  const again = t('To start it again, turn this follow off and on.');
+  const afterResume = t('Once the portfolio runs again, turn this follow off and on to start it.');
+  switch (code) {
+    case 'portfolio_paused':
+      return `${
+        detail
+          ? t('You paused its portfolio: “{reason}”.', { reason: detail })
+          : t('You paused its portfolio.')
+      } ${afterResume}`;
+    case 'portfolio_archived':
+      return `${
+        detail
+          ? t('You put its portfolio in the archive: “{reason}”.', { reason: detail })
+          : t('You put its portfolio in the archive.')
+      } ${afterResume}`;
+    case 'strategy_not_active':
+      return `${
+        detail === 'shadow'
+          ? t('The strategy went back on trial.')
+          : detail === 'retired'
+            ? t('The strategy was stopped.')
+            : t('The strategy is not approved.')
+      } ${t('It can start again once the strategy is approved.')}`;
+    case 'user_viewer':
+      return `${t('Your account could no longer trade.')} ${again}`;
+    case 'user_disabled':
+      return `${t('Your account was turned off.')} ${again}`;
+    case 'connection_removed':
+      return `${t('Its broker connection was removed.')} ${again}`;
+    case 'broker_drift':
+      return `${t('The holdings at the broker do not match the ones in Stonks.')} ${again}`;
+    case 'broker_error':
+      return `${
+        detail
+          ? sentence(t('The broker gave an error: {detail}', { detail }))
+          : t('The broker gave an error.')
+      } ${again}`;
+    default:
+      return `${sentence(toTraderWords(raw))} ${again}`;
+  }
+}
+
 function sentence(text: string): string {
   const s = text.trim();
   const capital = s.charAt(0).toUpperCase() + s.slice(1);
