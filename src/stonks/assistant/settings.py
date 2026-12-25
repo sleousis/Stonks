@@ -135,6 +135,7 @@ CUTOFF_SAFE_TESTS: frozenset[str] = frozenset(
         "perturbation",
         "runs_test",
         "forecast_skill",
+        "lookahead",
     }
 )
 
@@ -231,7 +232,7 @@ class AssistantResearch(BaseModel):
     max_budget_per_proposal: int = Field(default=50, ge=1, le=1_000)
     #: The survival suite of every research lab run (see CUTOFF_SAFE_TESTS).
     survival_tests: list[str] = Field(
-        default_factory=lambda: ["oos", "deflated_sharpe", "pbo"], min_length=1
+        default_factory=lambda: ["oos", "lookahead", "deflated_sharpe", "pbo"], min_length=1
     )
     #: Shortest hypothesis and premortem a proposal may state (P1).
     min_hypothesis_chars: int = Field(default=40, ge=1, le=2_000)

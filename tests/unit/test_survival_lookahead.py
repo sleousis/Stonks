@@ -3,7 +3,8 @@
 It reruns a strategy's signals with the data after each cut point removed
 and compares them with the signals on the whole lake. Honest strategies,
 Studio rules among them, give the same scores. A strategy that reads past
-its decision, however it got hold of the raw lake, does not.
+its decision, however it got hold of the raw lake, does not, and neither
+does one whose answers are random.
 """
 
 from __future__ import annotations
@@ -11,10 +12,12 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from stonks.core.interval import Interval
+from stonks.lab.survival import lookahead
 from stonks.lab.survival.lookahead import _cut, _lake_copy
 from stonks.lab.survival.registry import build_survival_test, survival_test_names
 from stonks.strategies.rule_based import RuleStrategy
@@ -233,3 +236,243 @@ def test_cut_keeps_first_versions_the_view_shows():
             assert list(kept["sector"]) == ["Tech"]
     finally:
         source.close()
+
+
+# ---- the repeat check ---------------------------------------------------------
+
+
+class CoinFlip(_LakeBars):
+    """Draws a new number each time it is asked: the same decision gives
+    another answer."""
+
+    id = "coin_flip_fake"
+
+    def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+        return float(np.random.default_rng().normal())
+
+
+class LearnedScale(_LakeBars):
+    """Learns one number in ``fit`` from the train window (honest)."""
+
+    id = "learned_scale_fake"
+    fits = 0
+    seeded = True
+
+    def fit(self, dataset: Any) -> None:
+        type(self).fits += 1
+        end = dataset.train_window[1]
+        self._scale = 0.0
+        for ticker in dataset.universe:
+            frame = self.bars(ticker, dataset.lake)
+            train = frame[frame.index <= end]["close"]
+            self._scale += float(train.std())
+        if not self.seeded:
+            self._scale *= float(np.random.default_rng().uniform(0.5, 1.5))
+
+    def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+        frame, i = self.position(ticker, as_of, lake)
+        if i is None or i < 1:
+            return None
+        closes = frame["close"].to_numpy()
+        return float(closes[i] / closes[i - 1] - 1.0) * self._scale
+
+
+class UnseededModel(LearnedScale):
+    """The same model trained without a seed: every fit differs."""
+
+    id = "unseeded_model_fake"
+    seeded = False
+
+
+@pytest.mark.parametrize("cls", [CoinFlip, UnseededModel])
+def test_random_results_fail_and_are_named_random(lake, cls):
+    ds = dataset_for(lake, TICKERS)
+    strategy = cls({})
+    strategy.fit(ds)
+    report = _test().run(strategy, ds)
+    assert not report.passed
+    assert report.metrics["random_signals"] > 0
+    assert report.notes.startswith("Random results")
+
+
+def test_look_ahead_is_not_called_random(lake):
+    report = _test().run(FutureReturnSignal({"horizon": 3}), dataset_for(lake, TICKERS))
+    assert report.metrics["random_signals"] == 0
+    assert report.notes.startswith("Look-ahead found")
+
+
+# ---- learned models -----------------------------------------------------------
+
+
+def test_an_honest_learned_model_passes_with_few_fits(lake):
+    ds = dataset_for(lake, TICKERS)
+    LearnedScale.fits = 0
+    report = _test(n_cuts=6, fitted_cuts=2).run(LearnedScale({}), ds)
+    assert report.passed, report.notes
+    assert report.metrics["cuts"] == 2
+    assert LearnedScale.fits == 4  # each day once on all data, once on the cut data
+
+
+def test_a_fit_that_breaks_without_later_data_is_look_ahead(lake):
+    last = lake.sql("SELECT MAX(timestamp) AS t FROM bars").iloc[0]["t"]
+
+    class NeedsTheEnd(LearnedScale):
+        id = "needs_the_end_fake"
+
+        def fit(self, dataset: Any) -> None:
+            super().fit(dataset)
+            seen = dataset.lake.sql("SELECT MAX(timestamp) AS t FROM bars").iloc[0]["t"]
+            if seen < last:
+                raise ValueError("the last bar is missing")
+
+    ds = dataset_for(lake, TICKERS)
+    report = _test(n_cuts=3).run(NeedsTheEnd({}), ds)
+    assert not report.passed
+    assert report.metrics["lookahead_mismatches"] > 0
+
+
+# ---- the days it checks -------------------------------------------------------
+
+
+class RareSignal(_LakeBars):
+    """Answers on one day of the window only, honestly."""
+
+    id = "rare_signal_fake"
+
+    def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+        frame, i = self.position(ticker, as_of, lake)
+        return 0.01 if i == 233 else None
+
+
+class RarePeek(RareSignal):
+    """The same one day, scored by tomorrow's close."""
+
+    id = "rare_peek_fake"
+
+    def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+        frame, i = self.position(ticker, as_of, lake)
+        if i != 233 or i + 1 >= len(frame):
+            return None
+        return float(frame["close"].iloc[i + 1] / frame["close"].iloc[i])
+
+
+def test_a_rare_signal_is_found_and_checked(lake):
+    ds = dataset_for(lake, TICKERS)
+    report = _test(n_cuts=3).run(RareSignal({}), ds)
+    assert report.passed, report.notes
+    assert report.metrics["signals_checked"] == len(TICKERS)
+    assert not _test(n_cuts=3).run(RarePeek({}), ds).passed
+
+
+def test_a_strategy_that_only_raises_gives_no_signal(lake):
+    class Broken(_LakeBars):
+        id = "broken_fake"
+
+        def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+            raise RuntimeError("no")
+
+    report = _test(n_cuts=2).run(Broken({}), dataset_for(lake, TICKERS))
+    assert not report.passed
+    assert report.metrics["signals_checked"] == 0
+
+
+# ---- what it copies -----------------------------------------------------------
+
+
+class HourlyClose(_LakeBars):
+    """A daily strategy that scores by the last hourly bar of the day, read
+    honestly through the decision's view."""
+
+    id = "hourly_close_fake"
+
+    def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+        bars = lake.get_bars(ticker, Interval.HOUR_1, pd.Timestamp("1900-01-01"), "2200-01-01")
+        return None if bars.empty else float(bars["close"].iloc[-1])
+
+
+@pytest.fixture(scope="module")
+def hourly_lake():
+    lake = signal_lake(":memory:", TICKERS[:2], periods=260, seed=5)
+    daily = lake.sql("SELECT ticker, timestamp, close FROM bars")
+    frame = pd.concat(
+        [
+            pd.DataFrame(
+                {
+                    "ticker": daily["ticker"],
+                    "timestamp": daily["timestamp"] + pd.Timedelta(hours=h),
+                    **dict.fromkeys(("open", "high", "low", "close"), daily["close"] + h),
+                    "adj_close": daily["close"] + h,
+                    "volume": 1000,
+                }
+            )
+            for h in (14, 15)
+        ]
+    )
+    lake.upsert_bars(frame, interval=Interval.HOUR_1)
+    yield lake
+    lake.close()
+
+
+def _copied(monkeypatch) -> list[set[str]]:
+    seen: list[set[str]] = []
+    real = lookahead._bars_up_to
+
+    def spy(*args: Any, **kwargs: Any) -> pd.DataFrame:
+        frame = real(*args, **kwargs)
+        seen.append(set(frame["interval"]))
+        return frame
+
+    monkeypatch.setattr(lookahead, "_bars_up_to", spy)
+    return seen
+
+
+def test_finer_bars_are_not_copied_when_the_strategy_does_not_need_them(hourly_lake, monkeypatch):
+    seen = _copied(monkeypatch)
+    report = _test(n_cuts=2).run(NoiseSignal({}), dataset_for(hourly_lake, TICKERS[:2]))
+    assert report.passed, report.notes
+    assert seen == [{"1d"}]
+
+
+def test_a_strategy_that_reads_finer_bars_is_judged_on_all_of_them(hourly_lake, monkeypatch):
+    seen = _copied(monkeypatch)
+    report = _test(n_cuts=2).run(HourlyClose({}), dataset_for(hourly_lake, TICKERS[:2]))
+    assert report.passed, report.notes
+    assert report.metrics["signals_checked"] == 4
+    assert seen == [{"1d"}, {"1d", "1h"}]
+
+
+# ---- warm-up ------------------------------------------------------------------
+
+
+def test_warm_up_never_drops_history_the_strategy_asks_for(lake):
+    class LongAnchor(FirstBarAnchor):
+        """Reads 200 bars back and says so."""
+
+        id = "long_anchor_fake"
+        required_history_bars = 200
+
+        def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+            bars = lake.get_bars(ticker, Interval.DAY_1, pd.Timestamp("1900-01-01"), as_of)
+            closes = bars["close"].to_numpy()[-200:]
+            return None if len(closes) < 200 else float(closes[-1] / closes.mean() - 1.0)
+
+    report = _test(warmup_bars=60).run(LongAnchor({}), dataset_for(lake, TICKERS))
+    assert report.metrics["warmup_bars"] == 200
+    assert report.metrics["warmup_checked"] > 0
+    assert report.metrics["warmup_mismatches"] == 0
+
+
+def test_a_tiny_warm_up_change_is_not_reported(lake):
+    class Average(_LakeBars):
+        """An average that forgets old bars bit by bit."""
+
+        id = "average_fake"
+
+        def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+            bars = lake.get_bars(ticker, Interval.DAY_1, pd.Timestamp("1900-01-01"), as_of)
+            return float(bars["close"].ewm(span=20, adjust=False).mean().iloc[-1])
+
+    ds = dataset_for(lake, TICKERS)
+    assert _test(warmup_bars=120).run(Average({}), ds).metrics["warmup_mismatches"] == 0
+    strict = _test(warmup_bars=120, warmup_tolerance=0.0)
+    assert strict.run(Average({}), ds).metrics["warmup_mismatches"] > 0

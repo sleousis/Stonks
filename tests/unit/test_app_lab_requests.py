@@ -25,7 +25,7 @@ def _req(**extra) -> LabRunRequest:
 
 
 def test_default_suite_is_the_quick_preset():
-    assert _req().suite() == ["oos", "period_stability"]
+    assert _req().suite() == ["oos", "lookahead", "period_stability"]
 
 
 def test_registering_defaults_to_the_promotion_preset():

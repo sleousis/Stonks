@@ -55,16 +55,19 @@ _log = get_logger("stonks.lab.survival.registry")
 
 _SKIPPED_MODULES = frozenset({"base", "registry"})
 
-#: Named suites. ``quick`` is the everyday check; ``standard`` adds
+#: Named suites. Every one runs ``lookahead`` (P12, REQ-LAB-SURV-18), because
+#: a result without it looks the same as one that passed. ``quick`` is the
+#: everyday check; ``standard`` adds
 #: robustness, the deflated Sharpe, cost stress and the (informational)
 #: signal IC; ``promotion`` (with the event study and the vs-random gate,
 #: P5/P6) is what a
 #: strategy should survive before it is registered (the default suite of
 #: registering lab runs).
 SUITE_PRESETS: dict[str, tuple[str, ...]] = {
-    "quick": ("oos", "period_stability"),
+    "quick": ("oos", "lookahead", "period_stability"),
     "standard": (
         "oos",
+        "lookahead",
         "period_stability",
         "perturbation",
         "walk_forward",
@@ -74,6 +77,7 @@ SUITE_PRESETS: dict[str, tuple[str, ...]] = {
     ),
     "promotion": (
         "oos",
+        "lookahead",
         "walk_forward",
         "deflated_sharpe",
         "pbo",
@@ -94,13 +98,20 @@ SUITE_PRESETS: dict[str, tuple[str, ...]] = {
     ),
 }
 
+#: The look-ahead check on a sample of the decision days, so it stays a small
+#: part of the shortest run. A strategy that learns is trained twice per day.
+_SAMPLED_LOOKAHEAD: dict[str, Any] = {"n_cuts": 3, "fitted_cuts": 2}
+
 #: Options a preset gives its tests (``test id -> options``); a request's
 #: own options for a test are applied over them. The promotion MCPT runs
 #: 200 permutations and re-tunes only strategies with a non-trivial fit.
 #: Its cross-instrument test adds held-out tickers from the lake so a small
 #: universe still has enough names to be judged (RS-24).
 PRESET_OPTIONS: dict[str, dict[str, dict[str, Any]]] = {
+    "quick": {"lookahead": _SAMPLED_LOOKAHEAD},
+    "standard": {"lookahead": _SAMPLED_LOOKAHEAD},
     "promotion": {
+        "lookahead": _SAMPLED_LOOKAHEAD,
         "mcpt": {"n_permutations": 200, "retune": "auto"},
         "cross_instrument": {"held_out_auto": 3},
         "cpcv": {"n_groups": 6, "n_test_groups": 2},
