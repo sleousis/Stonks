@@ -16,6 +16,7 @@ import { HealthPage } from './health.page';
 const REPORT: HealthReportView = {
   checked_at: '2026-09-26T12:00:00Z',
   thresholds: {
+    max_missed_sessions: 0,
     max_bar_age_days: 4,
     stuck_tick_minutes: 30,
     stuck_ingest_minutes: 120,
