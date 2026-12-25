@@ -101,9 +101,16 @@ def reconcile_cmd(
 ) -> None:
     """Sync a portfolio's open orders and fills with its broker now, as the
     submit job does before it sends. Reads the broker, never sends."""
+    from rich.markup import escape
+
     from stonks.app.drills import reconcile_portfolio
 
-    out = reconcile_portfolio(_settings(), portfolio_id=portfolio)
+    settings = _settings()
+    try:
+        out = reconcile_portfolio(settings, portfolio_id=portfolio)
+    except Exception as exc:
+        console.print(f"[red]{portfolio} was not reconciled[/red]: {escape(str(exc))}")
+        raise typer.Exit(code=1) from None
     if out is None:
         console.print(f"{portfolio} trades at no external broker: nothing to reconcile")
         return

@@ -97,13 +97,24 @@ T = TypeVar("T")
 
 
 class _Borrowed:
-    """A shared ``IbClient`` a broker may use but never close."""
+    """A shared ``IbClient`` a broker may use but never close. It connects
+    within the deadline its own borrower asked for, whoever opened the
+    session first: the kill switch tries a dead gateway once, a scheduled
+    job waits for it to come back."""
 
-    def __init__(self, client: IbClient) -> None:
+    def __init__(self, client: IbClient, deadline: float) -> None:
         self._client = client
+        self._deadline = deadline
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._client, name)
+
+    def connect(self) -> None:
+        within = getattr(self._client, "connect_within", None)
+        if callable(within):
+            within(self._deadline)
+        else:
+            self._client.connect()
 
     def close(self) -> None:
         """The session outlives the broker: nothing to do."""
@@ -121,7 +132,7 @@ def _shared(factory: ClientFactory) -> ClientFactory:
             if client is None:
                 client = factory(endpoint)
                 _SESSIONS[key] = client
-        return _Borrowed(client)  # type: ignore[return-value]
+        return _Borrowed(client, endpoint.reconnect_deadline)  # type: ignore[return-value]
 
     return build
 

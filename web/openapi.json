@@ -18279,6 +18279,11 @@
             "title": "Cancels Pending",
             "type": "array"
           },
+          "cancels_pending_elsewhere": {
+            "default": 0,
+            "title": "Cancels Pending Elsewhere",
+            "type": "integer"
+          },
           "clear_reason": {
             "anyOf": [
               {

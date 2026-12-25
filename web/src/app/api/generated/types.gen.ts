@@ -10007,6 +10007,10 @@ export type HaltView = {
      */
     cancels_pending?: Array<string>;
     /**
+     * Cancels Pending Elsewhere
+     */
+    cancels_pending_elsewhere?: number;
+    /**
      * Clear Reason
      */
     clear_reason: string | null;

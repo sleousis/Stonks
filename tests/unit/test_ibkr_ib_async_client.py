@@ -226,6 +226,14 @@ def test_connect_gives_up_at_the_deadline():
         c.close()
 
 
+def test_a_caller_that_cannot_wait_tries_once(pair):
+    c, ib = pair
+    ib.refuse = 10_000
+    with pytest.raises(IbConnectionError):
+        c.connect_within(0.0)
+    assert ib.connect_calls == 1
+
+
 def test_calls_need_a_connection(pair):
     c, _ = pair
     with pytest.raises(IbConnectionError):

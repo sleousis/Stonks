@@ -60,13 +60,25 @@ def pending_cancels(
     return out
 
 
-def pending_for(state: SqliteState, halt: Halt, *, on: date | None = None) -> list[str]:
-    """The cancels still to send for one halt, across its portfolios."""
+def pending_for(
+    state: SqliteState,
+    halt: Halt,
+    *,
+    on: date | None = None,
+    portfolios: set[str] | None = None,
+) -> list[str]:
+    """The cancels still to send for one halt, across its portfolios (only
+    ``portfolios`` when given)."""
     day = on or datetime.now(UTC).date()
     if halt.kind != "kill" or not halt.active_on(day):
         return []
     found = pending_cancels(state, halt_id=halt.id, on=day)
-    return [cid for (_, _pid), ids in sorted(found.items()) for cid in ids]
+    return [
+        cid
+        for (_, pid), ids in sorted(found.items())
+        if portfolios is None or pid in portfolios
+        for cid in ids
+    ]
 
 
 @dataclass(frozen=True)

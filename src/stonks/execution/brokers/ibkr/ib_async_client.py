@@ -151,10 +151,15 @@ class IbAsyncClient:
         return bool(self._thread.call(self.ib.isConnected, self.endpoint.request_timeout))
 
     def connect(self) -> None:
+        self.connect_within(self.endpoint.reconnect_deadline)
+
+    def connect_within(self, deadline: float) -> None:
+        """Connect, trying again with backoff for up to ``deadline`` seconds
+        (0: one try)."""
         if self._connected():
             return
         kwargs: dict[str, Any] = {
-            "deadline_seconds": self.endpoint.reconnect_deadline,
+            "deadline_seconds": deadline,
             "retry_on": (IbConnectionError,),
             "on_retry": _log_retry,
         }

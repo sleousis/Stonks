@@ -4904,6 +4904,7 @@ Results of one group of closed legs, money in the base currency.
 |-------|------|----------|-------------|
 | `active` | boolean | yes |  |
 | `cancels_pending` | list[string] | no |  |
+| `cancels_pending_elsewhere` | integer | no |  |
 | `clear_reason` | string \| null | yes |  |
 | `cleared_at` | string \| null | yes |  |
 | `cleared_by` | string \| null | yes |  |

@@ -57,7 +57,7 @@ import json
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -93,6 +93,9 @@ from stonks.production.strategy_stops import (
     stop_strategy,
 )
 from stonks.store.state import SqliteState
+
+if TYPE_CHECKING:
+    from stonks.production.resume_checks import ResumeCheck
 
 _log = get_logger("stonks.app.halts")
 
@@ -208,9 +211,13 @@ class HaltView(BaseModel):
     source: HaltSource | None = None
     #: Where it was resumed or cleared, once it was.
     cleared_source: HaltSource | None = None
-    #: Orders whose cancel could not be sent (the gateway was down). Stonks
-    #: sends them when the gateway answers again. Empty once the halt ends.
+    #: Your orders at a broker whose cancel could not be sent (the gateway
+    #: was down). Stonks sends them when the gateway answers again. Empty
+    #: once the halt ends.
     cancels_pending: list[str] = Field(default_factory=list)
+    #: How many more there are in other people's portfolios, for someone who
+    #: can stop them all. A number only: their orders are private.
+    cancels_pending_elsewhere: int = 0
 
     @classmethod
     def of(
@@ -222,6 +229,7 @@ class HaltView(BaseModel):
         source: HaltSource | None = None,
         cleared_source: HaltSource | None = None,
         cancels_pending: list[str] | None = None,
+        cancels_pending_elsewhere: int = 0,
     ) -> HaltView:
         return cls(
             id=h.id,
@@ -242,6 +250,20 @@ class HaltView(BaseModel):
             source=source,
             cleared_source=cleared_source,
             cancels_pending=list(cancels_pending or []),
+            cancels_pending_elsewhere=cancels_pending_elsewhere,
+        )
+
+    def not_cancelled(self) -> str:
+        """What Stop trading could not cancel at a broker, in a sentence for
+        a plain-text reply (the command line, Telegram). Empty: nothing."""
+        n = len(self.cancels_pending) + self.cancels_pending_elsewhere
+        if not n:
+            return ""
+        one = n == 1
+        return (
+            f"{n} order{'' if one else 's'} at a broker {'is' if one else 'are'} NOT cancelled."
+            " Stonks tries again every few minutes. To be sure now, cancel"
+            f" {'it' if one else 'them'} at the broker."
         )
 
 
@@ -350,19 +372,16 @@ BrokerLookup = Callable[[str], object | None]
 
 
 def settings_brokers(context: AppContext) -> BrokerLookup:
-    """Today only the default portfolio trades at an external broker
-    (``[brokers].kind``). At IBKR it uses the API's own client id, so it
-    connects while a tick holds the tick's (roadmap 19.17)."""
+    """The broker of each portfolio as manual orders open it
+    (:func:`~stonks.production.portfolio_broker.open_api_broker`): the
+    system broker of the default portfolio, or the linked account. A gateway
+    that is down is tried once, so a dead one never holds the press, nor the
+    cancels of the next portfolio. The ``halt_cancels`` job tries it again."""
 
     def lookup(portfolio_id: str) -> object | None:
-        from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
-        from stonks.core.types import Portfolio
-        from stonks.execution.brokers import make_broker
+        from stonks.production.portfolio_broker import open_api_broker
 
-        settings = context.settings
-        if portfolio_id != DEFAULT_PORTFOLIO_ID or settings.brokers.kind == "simulated":
-            return None
-        return make_broker(settings, Portfolio(cash=0.0), ibkr_role="api")
+        return open_api_broker(context.settings, portfolio_id, one_try=True)
 
     return lookup
 
@@ -408,12 +427,14 @@ class HaltService:
         today = _today()
         with self._state() as state:
             halts = list_halts(state, include_cleared=include_cleared, on=today)
-            return [self._view(state, h, today) for h in halts if self._visible(state, scope, h)]
+            return [
+                self._view(state, h, today, scope) for h in halts if self._visible(state, scope, h)
+            ]
 
     def get(self, who: Who, halt_id: int) -> HaltView:
         scope = _scope(who)
         with self._state() as state:
-            return self._view(state, self._load(state, scope, halt_id), _today())
+            return self._view(state, self._load(state, scope, halt_id), _today(), scope)
 
     # ---- the kill switch ---------------------------------------------------------------
 
@@ -500,7 +521,7 @@ class HaltService:
             self._cancel_working(state, scope, halt, ip)
             # Pending order drafts are held, not cancelled: they cannot be
             # approved and do not expire while this halt is on (REQ-UX-SAFE-4).
-            return self._view(state, halt, _today())
+            return self._view(state, halt, _today(), scope)
 
     @_logged_run
     def resume_kill(
@@ -533,7 +554,7 @@ class HaltService:
                     raise ValidationError(
                         f"this covers real money: type {RESUME_PHRASE!r} to resume trading"
                     )
-            checks = self._resume_checks(state, halt)
+            checks = self._resume_checks(state, halt, scope)
             failed = [c for c in checks if c.passed is False]
             if failed and not request.override_checks:
                 # Read by people in the console, so no field names: an API
@@ -562,36 +583,66 @@ class HaltService:
             halt = self._load(state, scope, halt_id)
             if halt.kind != "kill":
                 raise ValidationError(f"halt {halt_id} is a {halt.kind} halt; clear it instead")
-            checks = self._resume_checks(state, halt)
+            checks = self._resume_checks(state, halt, scope)
         return ResumeChecksView(
             halt_id=halt.id,
             passed=all(c.passed is not False for c in checks),
             checks=checks,
         )
 
-    def _resume_checks(self, state: SqliteState, halt: Halt) -> list[ResumeCheckView]:
+    def _resume_checks(self, state: SqliteState, halt: Halt, scope: Scope) -> list[ResumeCheckView]:
         """Per covered portfolio, :func:`portfolio_resume_checks` through its
-        broker. A broker that cannot be built fails ``gateway_up``."""
+        broker. A broker that cannot be opened fails ``gateway_up``.
+
+        Balances and holdings are private, so a person sees the checks of
+        their own portfolios. An admin, who lifts a global halt, gets one
+        line for everyone else's: how many failed."""
+        mine = None if scope.is_service else _portfolios_of(state, scope.user_id)
+        out: list[ResumeCheckView] = []
+        others: list[bool] = []
+        for portfolio_id in _covered_portfolios(state, halt):
+            own = mine is None or portfolio_id in mine
+            if not own and not _is_admin(scope):
+                continue
+            found = self._checks_of(state, portfolio_id)
+            if own:
+                out.extend(ResumeCheckView(**c.__dict__) for c in found)
+            elif found:
+                others.append(all(c.passed is not False for c in found))
+        if others:
+            failed = others.count(False)
+            out.append(
+                ResumeCheckView(
+                    name="other_portfolios",
+                    passed=not failed,
+                    detail=f"{failed} of {len(others)} at a broker failed a check",
+                )
+            )
+        return out
+
+    def _checks_of(self, state: SqliteState, portfolio_id: str) -> list[ResumeCheck]:
+        """The resume checks of one portfolio, none when it trades at no
+        broker or its connection does not trade (it only reads the account, or
+        its provider is switched off): a resume sends nothing there."""
+        from stonks.connections.base import CapabilityMissing, ProviderDisabled
         from stonks.execution.brokers.base import close_broker
+        from stonks.execution.cancel import working_order_ids
         from stonks.production.resume_checks import ResumeCheck, portfolio_resume_checks
 
-        settings = self._context.settings.production.live.resume
-        out: list[ResumeCheckView] = []
-        for portfolio_id in _covered_portfolios(state, halt):
-            broker: object | None = None
-            try:
-                try:
-                    broker = self._brokers(portfolio_id)
-                except Exception as exc:
-                    found = [ResumeCheck("gateway_up", False, f"no broker: {exc}", portfolio_id)]
-                else:
-                    if broker is None:
-                        continue
-                    found = portfolio_resume_checks(state, portfolio_id, broker, settings=settings)
-            finally:
-                close_broker(broker)
-            out.extend(ResumeCheckView(**c.__dict__) for c in found)
-        return out
+        broker: object | None = None
+        try:
+            broker = self._brokers(portfolio_id)
+            if broker is None:
+                return []
+            settings = self._context.settings.production.live.resume
+            return portfolio_resume_checks(state, portfolio_id, broker, settings=settings)
+        except Exception as exc:
+            reads_only = isinstance(exc, CapabilityMissing | ProviderDisabled)
+            if reads_only and not working_order_ids(state, portfolio_id):
+                return []
+            return [ResumeCheck("gateway_up", False, f"no broker: {exc}", portfolio_id)]
+        finally:
+            close_broker(broker)
 
     # ---- other halts -------------------------------------------------------------------
 
@@ -696,10 +747,12 @@ class HaltService:
         no further opening slice goes out. Never raises: the stop stands,
         and the ``algo_slices`` job stops them on its next pass anyway."""
         from stonks.execution.brokers.base import close_broker
-        from stonks.production.algo_slices import stop_strategy_parents
+        from stonks.production.algo_slices import has_working_parents, stop_strategy_parents
 
         broker: object | None = None
         try:
+            if not has_working_parents(state, portfolio_id):
+                return  # nothing is sliced there, so no broker is opened
             try:
                 broker = self._brokers(portfolio_id)
             except Exception as exc:
@@ -774,11 +827,13 @@ class HaltService:
         covers (only opening orders for a reduce-only ``buys`` halt: buys and
         short sales, never covers, BE-12), and stop its sliced parents.
         Runs on every engage, so pressing again retries a cancel that
-        failed. A broker that cannot be reached queues every working order
-        of that portfolio for the ``halt_cancels`` job (REQ-EXEC-HALT-10).
-        A portfolio with a send in flight comes last, so waiting for it
-        never delays another one's cancels (REQ-EXEC-HALT-12).
-        Never raises."""
+        failed. A broker that cannot be reached, or cannot cancel, queues
+        every working order of that portfolio for the ``halt_cancels`` job
+        (REQ-EXEC-HALT-10), so nothing left working goes unsaid.
+        A portfolio with nothing working and no send in flight needs no
+        broker, so none is opened for it. One with a send in flight comes
+        last, so waiting for it never delays another one's cancels
+        (REQ-EXEC-HALT-12). Never raises."""
         from stonks.execution.brokers.base import close_broker
         from stonks.execution.cancel import (
             cancel_working_orders,
@@ -792,14 +847,23 @@ class HaltService:
         covered.sort(key=lambda pid: sending_elsewhere(state, pid))
         for portfolio_id in covered:
             broker: object | None = None
+            cancelled: Sequence[str] = ()
+            failed: Sequence[str] = ()
+            left = functools.partial(
+                working_order_ids, state, portfolio_id, openings_only=reduce_only
+            )
             try:
+                # the halt is on, so a send that starts now stops itself
+                if not left() and not sending_elsewhere(state, portfolio_id):
+                    _stop_parents(state, None, portfolio_id, halt)
+                    continue
                 try:
                     broker = self._brokers(portfolio_id)
                 except Exception as exc:
                     _log.error(
                         "kill_switch.broker_unavailable", portfolio_id=portfolio_id, error=str(exc)
                     )
-                    failed = working_order_ids(state, portfolio_id, openings_only=reduce_only)
+                    failed = left()
                     _stop_parents(state, None, portfolio_id, halt)
                     self._record_cancels(state, scope, halt, portfolio_id, [], failed, ip)
                     continue
@@ -813,6 +877,7 @@ class HaltService:
                     openings_only=reduce_only,
                     global_fallback=fallback,
                 )
+                cancelled = summary.cancelled  # on record even if the next sweep breaks
                 _stop_parents(state, broker, portfolio_id, halt)
                 if not summary.unsupported:
                     # a send in flight during the press: wait for it, sweep again
@@ -826,14 +891,14 @@ class HaltService:
                     )
                     # a parent that send started while the press waited
                     _stop_parents(state, broker, portfolio_id, halt)
+                cancelled = summary.cancelled
+                failed = left() if summary.unsupported else summary.failed
             except Exception as exc:
                 _log.error("kill_switch.cancel_failed", portfolio_id=portfolio_id, error=str(exc))
-                continue
+                failed = left()
             finally:
                 close_broker(broker)
-            self._record_cancels(
-                state, scope, halt, portfolio_id, summary.cancelled, summary.failed, ip
-            )
+            self._record_cancels(state, scope, halt, portfolio_id, cancelled, failed, ip)
 
     def _record_cancels(
         self,
@@ -900,18 +965,25 @@ class HaltService:
                 )
         except HaltError as exc:
             raise ValidationError(str(exc)) from exc
-        return self._view(state, cleared, _today())
+        return self._view(state, cleared, _today(), scope)
 
     def _real_money(self, state: SqliteState, halt: Halt) -> bool:
         """The halt covers a portfolio that trades real money."""
         return any_real_money(state, self._context.settings, _covered_portfolios(state, halt))
 
-    def _view(self, state: SqliteState, halt: Halt, today: date) -> HaltView:
+    def _view(self, state: SqliteState, halt: Halt, today: date, scope: Scope) -> HaltView:
         live = halt.active_on(today) and self._real_money(state, halt)
         on, off = _sources(state, halt)
+        # A global halt shows to everyone, an order only to its owner. Who can
+        # stop every portfolio gets the number of the others.
+        mine = None if scope.is_service else _portfolios_of(state, scope.user_id)
+        pending = pending_for(state, halt, on=today, portfolios=mine)
+        elsewhere = 0
+        if mine is not None and Role(scope.role).can_stop_all:
+            elsewhere = len(pending_for(state, halt, on=today)) - len(pending)
         return HaltView.of(
             halt, today, real_money=live, source=on, cleared_source=off,
-            cancels_pending=pending_for(state, halt, on=today),
+            cancels_pending=pending, cancels_pending_elsewhere=elsewhere,
         )  # fmt: skip
 
     def _owned(self, state: SqliteState, scope: Scope, portfolio_id: str) -> str:
@@ -950,6 +1022,11 @@ class HaltService:
         if halt is None or not self._visible(state, scope, halt):
             raise NotFoundError(f"halt {halt_id} not found")
         return halt
+
+
+def _portfolios_of(state: SqliteState, user_id: str) -> set[str]:
+    rows = state.sql("SELECT id FROM portfolios WHERE owner_id = ?", [user_id])
+    return {str(r["id"]) for r in rows}
 
 
 def _may_cancel_all(halt: Halt, covered: list[str], broker: object) -> bool:

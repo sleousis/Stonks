@@ -410,7 +410,8 @@ export class KillSheet {
   /**
    * What the stop did, in plain words, for the rail (REQ-UX-SAFE-11):
    * "Trading stopped for Main. 2 orders waiting for approval are held. 1
-   * working order is cancelled at your broker."
+   * order at your broker is NOT cancelled. Stonks tries again every few
+   * minutes. To be sure now, cancel it at your broker."
    */
   private receipt(scope: KillScope, buysOnly: boolean, halt: HaltView): string {
     const who =
@@ -427,12 +428,31 @@ export class KillSheet {
     const held = this.heldCount(scope);
     if (held === 1) parts.push(t('1 order waiting for approval is held.'));
     else if (held) parts.push(t('{n} orders waiting for approval are held.', { n: held }));
-    const cancels = halt.cancels_pending?.length ?? 0;
-    if (cancels === 1) parts.push(t('1 working order is cancelled at your broker.'));
-    else if (cancels) {
-      parts.push(t('{n} working orders are cancelled at your broker.', { n: cancels }));
-    }
+    parts.push(...this.notCancelled(halt));
     return parts.join(' ');
+  }
+
+  /** The orders whose cancel did not reach the broker, and what happens next. */
+  private notCancelled(halt: HaltView): string[] {
+    const mine = halt.cancels_pending?.length ?? 0;
+    const others = halt.cancels_pending_elsewhere ?? 0;
+    const parts: string[] = [];
+    if (mine === 1) parts.push(t('1 order at your broker is NOT cancelled.'));
+    else if (mine) parts.push(t('{n} orders at your broker are NOT cancelled.', { n: mine }));
+    if (others === 1) parts.push(t("1 order in another person's portfolio is NOT cancelled."));
+    else if (others) {
+      parts.push(t("{n} orders in other people's portfolios are NOT cancelled.", { n: others }));
+    }
+    if (mine === 1) {
+      parts.push(
+        t('Stonks tries again every few minutes. To be sure now, cancel it at your broker.'),
+      );
+    } else if (mine) {
+      parts.push(
+        t('Stonks tries again every few minutes. To be sure now, cancel them at your broker.'),
+      );
+    } else if (others) parts.push(t('Stonks tries again every few minutes.'));
+    return parts;
   }
 
   /** The kill call, or {@link NoAnswer} once the wait runs out. A late answer still lands. */

@@ -3,7 +3,7 @@ import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { HaltsService } from '../../api/halts.service';
-import type { OrderDraftView } from '../../api/models';
+import type { HaltView, OrderDraftView } from '../../api/models';
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { ToastService } from '../../core/notify/toast.service';
@@ -98,6 +98,7 @@ describe('KillSheet', () => {
       books?: ReturnType<typeof book>[];
       drafts?: OrderDraftView[];
       admin?: boolean;
+      left?: Partial<HaltView>;
     }) {
       const options = signal(
         opts.books ?? [
@@ -109,7 +110,7 @@ describe('KillSheet', () => {
         id: 5,
         kind: 'kill',
         active: true,
-        cancels_pending: ['o1', 'o2'],
+        ...opts.left,
       });
       const success = vi.fn();
       const add = vi.fn();
@@ -205,7 +206,38 @@ describe('KillSheet', () => {
       await fixture.whenStable();
       expect(add).toHaveBeenCalledWith(
         expect.objectContaining({ id: 5 }),
-        'Trading stopped for Main. 2 orders waiting for approval are held. 2 working orders are cancelled at your broker.',
+        'Trading stopped for Main. 2 orders waiting for approval are held.',
+      );
+    });
+
+    it.each<[string, Partial<HaltView>, string]>([
+      [
+        'one of yours',
+        { cancels_pending: ['o1'] },
+        '1 order at your broker is NOT cancelled. Stonks tries again every few minutes. To be sure now, cancel it at your broker.',
+      ],
+      [
+        'several of yours',
+        { cancels_pending: ['o1', 'o2'] },
+        '2 orders at your broker are NOT cancelled. Stonks tries again every few minutes. To be sure now, cancel them at your broker.',
+      ],
+      [
+        'one of yours and more elsewhere',
+        { cancels_pending: ['o1'], cancels_pending_elsewhere: 3 },
+        "1 order at your broker is NOT cancelled. 3 orders in other people's portfolios are NOT cancelled. Stonks tries again every few minutes. To be sure now, cancel it at your broker.",
+      ],
+      [
+        'only one elsewhere',
+        { cancels_pending: [], cancels_pending_elsewhere: 1 },
+        "1 order in another person's portfolio is NOT cancelled. Stonks tries again every few minutes.",
+      ],
+    ])('says which orders are still at a broker: %s', async (_name, left, text) => {
+      const { fixture, el, add } = await open({ left });
+      el.querySelector<HTMLFormElement>('.kill-form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      expect(add).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 5 }),
+        `Trading stopped for Main. ${text}`,
       );
     });
 
