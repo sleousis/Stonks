@@ -13,10 +13,10 @@ from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, Field
 
-from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.serialize import UtcDatetime, UtcText
 from stonks.config import Settings
 from stonks.execution.order_state import unknown_orders
+from stonks.production.portfolio_broker import trades_at_broker
 from stonks.store.state import SqliteState
 
 #: A book at a broker not heard from for this long is stale (REQ-EXEC-ORD-13).
@@ -53,7 +53,7 @@ class OrderSyncView(BaseModel):
 def order_sync_view(
     state: SqliteState, settings: Settings, portfolio_id: str, now: datetime
 ) -> OrderSyncView:
-    at_broker = _at_broker(state, settings, portfolio_id)
+    at_broker = trades_at_broker(state, settings, portfolio_id)
     last = _last_sync(state, portfolio_id) if at_broker else None
     return OrderSyncView(
         portfolio_id=portfolio_id,
@@ -62,15 +62,6 @@ def order_sync_view(
         stale=at_broker and (last is None or now - last > STALE_AFTER),
         unknown=_unknown(state, portfolio_id),
     )
-
-
-def _at_broker(state: SqliteState, settings: Settings, portfolio_id: str) -> bool:
-    if portfolio_id == DEFAULT_PORTFOLIO_ID and settings.brokers.kind != "simulated":
-        return True
-    from stonks.app.manual_orders import imported_only
-
-    rows = state.sql("SELECT kind FROM portfolios WHERE id = ?", [portfolio_id])
-    return bool(rows) and rows[0]["kind"] == "broker" and not imported_only(state, portfolio_id)
 
 
 def _last_sync(state: SqliteState, portfolio_id: str) -> datetime | None:

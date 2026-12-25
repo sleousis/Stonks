@@ -212,11 +212,12 @@ class SandboxedStrategy(BaseStrategy):
         prices: Mapping[str, float],
         as_of: date,
     ) -> list[Order]:
+        entries = None if portfolio.entries is None else dict(portfolio.entries)
         raw = self._call(
             "decide",
             {
                 "picks": [(float(s), str(t)) for s, t in my_picks],
-                "portfolio": Portfolio(cash=portfolio.cash, positions=dict(portfolio.positions)),
+                "portfolio": Portfolio(portfolio.cash, dict(portfolio.positions), entries),
                 "prices": {str(k): float(v) for k, v in prices.items()},
                 "as_of": as_of,
             },

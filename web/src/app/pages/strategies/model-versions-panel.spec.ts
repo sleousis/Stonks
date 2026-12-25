@@ -67,6 +67,7 @@ describe('ModelVersionsPanel', () => {
           kind: 'candidate',
           to_status: 'candidate',
           actor: 'service:scheduler',
+          reason: 'scheduled retrain',
           created_at: '2026-09-20T06:00:00Z',
         }),
       ]),
@@ -222,6 +223,47 @@ describe('ModelVersionsPanel', () => {
     post.flush({ ...CANDIDATE_V2, status: 'rejected' });
     await reloads([LIVE_V1, { ...CANDIDATE_V2, status: 'rejected' }]);
     await settle();
+  });
+
+  it('lists each log entry with who did it and why, newest first (REQ-STRAT-AUD-4)', async () => {
+    await render([LIVE_V1]);
+    const [newest, oldest] = [...el.querySelectorAll('.timeline li')];
+    expect(newest.textContent).toContain('By service:scheduler');
+    expect(newest.querySelector('.reason')?.textContent).toContain('scheduled retrain');
+    expect(oldest.textContent).toContain('By service:model_versions');
+  });
+
+  it('lets an admin roll back to the model the last swap took out of use', async () => {
+    const swappedIn = { ...CANDIDATE_V2, status: 'live' };
+    await render([{ ...modelArchived(), can_roll_back: true }, swappedIn]);
+    const success = vi.spyOn(TestBed.inject(ToastService), 'success');
+    expect(el.querySelector('.rollback h3')?.textContent).toContain('Roll back to v1');
+    button('Roll back…').click();
+    fixture.detectChanges();
+    const form = dialogForm(el)!;
+    expect(form.textContent).toContain('Model rollback');
+    expect(form.textContent).toContain('In use v2');
+    expect(fillDialog(fixture, { reason: 'too short' }).disabled).toBe(true);
+    answerDialog(fixture, { reason: 'the new model trades badly since the swap' });
+    const post = await nextRequest(http, `${BASE}/1/rollback`, 'POST');
+    expect(ensure).toHaveBeenCalledWith(expect.stringContaining('to model v1'));
+    expect(post.request.body).toEqual({ reason: 'the new model trades badly since the swap' });
+    post.flush(LIVE_V1);
+    await reloads([LIVE_V1, { ...swappedIn, status: 'archived' }]);
+    await settle();
+    expect(success).toHaveBeenCalledWith(expect.stringContaining('in use again'));
+  });
+
+  it('keeps the rollback for admins', async () => {
+    await render(
+      [
+        { ...modelArchived(), can_roll_back: true },
+        { ...CANDIDATE_V2, status: 'live' },
+      ],
+      null,
+      TRADER,
+    );
+    expect(el.querySelector('.rollback')).toBeNull();
   });
 
   it('shows the check to everyone but leaves the swap to its author and admins', async () => {

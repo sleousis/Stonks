@@ -444,6 +444,9 @@ class BenchmarkedReport(BacktestReport):
     none). Every consumer reads ``getattr(report, "benchmark", None)``."""
 
     benchmark: BenchmarkResult | None = None
+    #: The equal-weight universe as a second yardstick when ``benchmark``
+    #: is a single ticker (REQ-STRAT-STUDIO-24); ``None`` otherwise.
+    equal_weight: BenchmarkResult | None = None
 
 
 def compare(report: BacktestReport, curve: BenchmarkCurve) -> BenchmarkResult:
@@ -461,8 +464,14 @@ def compare(report: BacktestReport, curve: BenchmarkCurve) -> BenchmarkResult:
     return BenchmarkResult(curve=curve, stats=stats)
 
 
-def with_benchmark(report: BacktestReport, curve: BenchmarkCurve | None) -> BenchmarkedReport:
-    """``report`` as a :class:`BenchmarkedReport` carrying ``curve``'s stats."""
+def with_benchmark(
+    report: BacktestReport,
+    curve: BenchmarkCurve | None,
+    equal_weight: BenchmarkCurve | None = None,
+) -> BenchmarkedReport:
+    """``report`` as a :class:`BenchmarkedReport` carrying ``curve``'s stats
+    and, when given, the equal-weight universe's."""
     result = compare(report, curve) if curve is not None else None
+    ew = compare(report, equal_weight) if equal_weight is not None else None
     values = {f.name: getattr(report, f.name) for f in fields(BacktestReport)}
-    return BenchmarkedReport(**values, benchmark=result)
+    return BenchmarkedReport(**values, benchmark=result, equal_weight=ew)
