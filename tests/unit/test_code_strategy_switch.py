@@ -46,3 +46,39 @@ def test_the_override_keeps_the_api_token(base):
 def test_no_other_api_key_becomes_editable(base):
     for key in ("api.token", "api.host", "api.ui_dist", "api.allowed_hosts"):
         assert find_setting(base, key) is None
+
+
+def test_turning_the_switch_logs_a_config_intervention_with_the_reason(tmp_path):
+    """REQ-STRAT-CODE-8: on, off and back to the default each write a
+    ``config`` row in the intervention log, with who and why."""
+    from stonks.config_overrides import OverrideStore
+    from stonks.store.state import SqliteState
+
+    with SqliteState(tmp_path / "state.sqlite") as state:
+        state.migrate()
+        store = OverrideStore(state)
+        store.set(KEY, True, actor="user:ada", reason="our quants need it")
+        store.set(KEY, False, actor="user:ada", reason="audit next week")
+        store.reset(KEY, actor="user:ada", reason="use the file")
+        store.set("lab.max_trials", 10, actor="user:ada", reason="not a switch")
+        rows = state.sql("SELECT kind, actor, reason, strategy_id FROM status_changes ORDER BY id")
+    assert [dict(r) for r in rows] == [
+        {
+            "kind": "config",
+            "actor": "user:ada",
+            "reason": "Python strategies turned on: our quants need it",
+            "strategy_id": None,
+        },
+        {
+            "kind": "config",
+            "actor": "user:ada",
+            "reason": "Python strategies turned off: audit next week",
+            "strategy_id": None,
+        },
+        {
+            "kind": "config",
+            "actor": "user:ada",
+            "reason": "Python strategies back to the default: use the file",
+            "strategy_id": None,
+        },
+    ]

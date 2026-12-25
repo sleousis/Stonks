@@ -43,6 +43,9 @@ class RetentionSettings(BaseModel):
     option_quote_days: int = Field(default=0, ge=0, le=36500)
     #: Days of API availability readings kept (docs/slo.md).
     slo_sample_days: int = Field(default=400, ge=100, le=3650)
+    #: Days a finished lab job (its stored result and progress tree) is kept
+    #: after it ends (REQ-LAB-PERF-6). The trial ledger is never pruned.
+    lab_job_days: int = Field(default=180, ge=30, le=36500)
     #: Months without a sign-in before an account counts as dormant.
     dormant_months: int = Field(default=24, ge=6, le=240)
     #: Days between the dormant warning and the erasure.

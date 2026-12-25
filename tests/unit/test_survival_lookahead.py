@@ -18,7 +18,7 @@ from stonks.core.interval import Interval
 from stonks.lab.survival.lookahead import _cut, _lake_copy
 from stonks.lab.survival.registry import build_survival_test, survival_test_names
 from stonks.strategies.rule_based import RuleStrategy
-from stonks.strategies.rules.templates import RIDE_THE_TREND
+from stonks.strategies.rules.templates.sma_trend_following import TEMPLATE as RIDE_THE_TREND
 from tests.fixtures.signal_research import (
     FutureReturnSignal,
     NextGapSignal,
