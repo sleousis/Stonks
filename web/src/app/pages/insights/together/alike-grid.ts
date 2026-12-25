@@ -42,7 +42,7 @@ import { alikeText, gridRows, pairWord } from './together-model';
           </p>
         </div>
         <p class="say">
-          {{ word(p) }}. <span class="num-text">{{ range(p) }}.</span>
+          {{ word(p) }}, <span class="num-text">{{ range(p) }}.</span>
           @if (same(p); as s) {
             <span class="num-text">{{ s }}.</span>
           }
@@ -142,6 +142,8 @@ import { alikeText, gridRows, pairWord } from './together-model';
     }
     table {
       border-collapse: collapse;
+      /* The last name stands past the last column. */
+      margin-right: 3rem;
     }
     .cell {
       width: 48px;
@@ -191,12 +193,16 @@ import { alikeText, gridRows, pairWord } from './together-model';
       width: 48px;
       min-width: 48px;
       height: 34px;
-      padding: 0 0 0 var(--space-2);
-      white-space: nowrap;
-      text-align: left;
+      padding: 0;
     }
+    /* Out of the flow, so a long name never widens its column. */
     .step .ticker {
+      position: absolute;
+      inset: 0 auto 0 var(--space-2);
+      display: flex;
+      align-items: center;
       font-size: var(--text-xs);
+      white-space: nowrap;
     }
     @include bp.coarse {
       .cell,

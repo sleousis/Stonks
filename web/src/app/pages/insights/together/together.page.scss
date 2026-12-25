@@ -97,8 +97,11 @@
   }
 }
 
-.not-advice {
+.facts + .not-advice {
   margin-top: var(--space-3);
+}
+
+.not-advice {
   color: var(--muted);
   font-size: var(--text-sm);
   max-width: 68ch;

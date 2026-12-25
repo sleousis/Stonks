@@ -131,7 +131,7 @@ export class CompanyRiskTable {
       priority: 1,
       mobile: 'figure',
     },
-    { key: 'funds', label: msg('How it is held'), hoist: 'never', value: companyVia },
+    { key: 'funds', label: msg('How it is held'), hoist: 'never', wrap: true, value: companyVia },
   ];
 
   protected day(value: string): string {

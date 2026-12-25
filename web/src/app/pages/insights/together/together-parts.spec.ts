@@ -66,6 +66,13 @@ describe('RiskLedger', () => {
     expect(out).toContain('14 days of returns in this period, 40 are needed.');
   });
 
+  it('shows only the reasons when nothing could be measured', () => {
+    const el = show(RiskLedger, { ...TOGETHER, holdings: [], groups: [] })
+      .nativeElement as HTMLElement;
+    expect(el.querySelector('table')).toBeNull();
+    expect(text(el.querySelector('.out'))).toContain('NEW.US');
+  });
+
   it('shows a dash, never a zero, for a holding with no share of the risk', () => {
     const [first, ...rest] = TOGETHER.holdings;
     const el = show(RiskLedger, {
@@ -90,7 +97,7 @@ describe('AlikeGrid', () => {
     expect(el.querySelectorAll('.cell')).toHaveLength(10);
     expect(text(el.querySelector('.readout'))).toContain('AMD.US and NVDA.US');
     expect(text(el.querySelector('.readout .figure'))).toBe('0.82');
-    expect(text(el.querySelector('.say'))).toBe('Very alike. 0.77 to 0.87 is likely.');
+    expect(text(el.querySelector('.say'))).toBe('Very alike, 0.77 to 0.87 is likely.');
     // one stop in the tab order
     expect(el.querySelectorAll('.cell[tabindex="0"]')).toHaveLength(1);
   });
@@ -216,9 +223,11 @@ describe('BasketTry', () => {
     req.flush(BASKET);
     await tick();
     fixture.detectChanges();
-    const rows = [...el.querySelectorAll('.changes tbody tr')].map(text);
-    expect(rows[0]).toContain('2.4 2.7');
-    expect(rows[3]).toContain('$10,000.00 $5,000.00');
+    const rows = [...el.querySelectorAll('.changes tbody tr')].map((r) =>
+      [...r.querySelectorAll('td')].map(text),
+    );
+    expect(rows[0]).toEqual(['2.4', '2.7']);
+    expect(rows[3]).toEqual(['$10,000.00', '$5,000.00']);
     // only the basket's own names, not what is held already
     const bought = [...el.querySelectorAll('.bought li')].map(text);
     expect(bought).toHaveLength(1);

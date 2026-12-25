@@ -6,7 +6,7 @@ import { Router, provideRouter } from '@angular/router';
 import type { TogetherView } from '../../../api/models';
 import { provideApi } from '../../../api/provide-api';
 import { PortfolioContextService } from '../../../core/portfolio/portfolio-context.service';
-import { nextRequest, tick } from '../../../../testing/http';
+import { nextRequest, page as paged, tick } from '../../../../testing/http';
 import { TOGETHER } from './together.fixtures';
 import { TogetherPage } from './together.page';
 
@@ -114,11 +114,17 @@ describe('TogetherPage', () => {
   it('reads a watchlist, the first with names unless one is picked', async () => {
     fixture.componentRef.setInput('of', 'watchlist');
     fixture.detectChanges();
-    (await nextRequest(http, '/api/watchlists')).flush([
-      { id: 'wl_0', name: 'Empty', tickers: [], created_at: '', updated_at: '' },
-      { id: 'wl_1', name: 'Chips', tickers: ['NVDA.US', 'AMD.US'], created_at: '', updated_at: '' },
-    ]);
-    await tick();
+    const list = (id: string, name: string, tickers: string[]) => ({
+      id,
+      name,
+      tickers,
+      created_at: '',
+      updated_at: '',
+    });
+    (await nextRequest(http, '/api/watchlists')).flush(
+      paged([list('wl_0', 'Empty', []), list('wl_1', 'Chips', ['NVDA.US', 'AMD.US'])]),
+    );
+    await tick(5);
     const body = await answer({ ...TOGETHER, source: 'watchlist', cash: null, title: 'Chips' });
     expect(body).toMatchObject({ source: 'watchlist', watchlist_id: 'wl_1' });
     expect(body.portfolio_id).toBeUndefined();
@@ -198,7 +204,7 @@ describe('TogetherPage', () => {
       { detail: 'busy' },
       { status: 500, statusText: 'Server Error' },
     );
-    await tick();
+    await tick(5);
     fixture.detectChanges();
     expect(text(el)).toContain('Could not compare these');
   });

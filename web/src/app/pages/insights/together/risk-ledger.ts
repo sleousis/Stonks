@@ -64,78 +64,80 @@ interface Line {
         <span class="num">{{ b.risk.text }}</span>
       </td>
     </ng-template>
-    <table class="ledger">
-      <caption class="visually-hidden">
-        {{
-          'Each holding with its share of the money, its share of the risk and what it moves most like'
-            | t
-        }}
-      </caption>
-      <thead>
-        <tr>
-          <th scope="col">{{ 'Holding' | t }}</th>
-          <th scope="col" class="end">{{ 'Share of the money' | t }}</th>
-          <th scope="col">{{ 'Share of the risk' | t }} <app-help-tip term="risk_share" /></th>
-          <th scope="col" class="like">{{ 'Moves most like' | t }}</th>
-        </tr>
-      </thead>
-      @for (block of blocks(); track block.key) {
-        <tbody [class.group]="block.sum">
-          @if (block.sum; as s) {
-            <tr class="sum">
-              <th scope="rowgroup" class="who">
-                <span class="together">{{ s.label }}</span>
-                <span class="sub">{{ s.note }}</span>
-              </th>
-              <ng-container
-                [ngTemplateOutlet]="bars"
-                [ngTemplateOutletContext]="{ $implicit: s }"
-              />
-              <td class="like"></td>
-            </tr>
-          }
-          @for (r of block.rows; track r.key) {
-            <tr>
-              <th scope="row" class="who">
-                @if (r.ticker) {
-                  <a
-                    class="ticker ticker-link"
-                    [routerLink]="['/charts', r.ticker]"
-                    [attr.aria-label]="'Chart of {ticker}' | t: { ticker: r.ticker }"
-                    >{{ r.ticker }}</a
-                  >
-                } @else {
-                  <span>{{ r.label }}</span>
-                }
-                <span class="sub">
-                  @if (r.name) {
-                    <span class="name">{{ r.name }}</span>
+    @if (view().holdings.length) {
+      <table class="ledger">
+        <caption class="visually-hidden">
+          {{
+            'Each holding with its share of the money, its share of the risk and what it moves most like'
+              | t
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ 'Holding' | t }}</th>
+            <th scope="col" class="end">{{ 'Share of the money' | t }}</th>
+            <th scope="col">{{ 'Share of the risk' | t }} <app-help-tip term="risk_share" /></th>
+            <th scope="col" class="like">{{ 'Moves most like' | t }}</th>
+          </tr>
+        </thead>
+        @for (block of blocks(); track block.key) {
+          <tbody [class.group]="block.sum">
+            @if (block.sum; as s) {
+              <tr class="sum">
+                <th scope="rowgroup" class="who">
+                  <span class="together">{{ s.label }}</span>
+                  <span class="sub">{{ s.note }}</span>
+                </th>
+                <ng-container
+                  [ngTemplateOutlet]="bars"
+                  [ngTemplateOutletContext]="{ $implicit: s }"
+                />
+                <td class="like"></td>
+              </tr>
+            }
+            @for (r of block.rows; track r.key) {
+              <tr>
+                <th scope="row" class="who">
+                  @if (r.ticker) {
+                    <a
+                      class="ticker ticker-link"
+                      [routerLink]="['/charts', r.ticker]"
+                      [attr.aria-label]="'Chart of {ticker}' | t: { ticker: r.ticker }"
+                      >{{ r.ticker }}</a
+                    >
+                  } @else {
+                    <span>{{ r.label }}</span>
                   }
-                  @if (r.value) {
-                    <span class="num value">{{ r.value }}</span>
+                  <span class="sub">
+                    @if (r.name) {
+                      <span class="name">{{ r.name }}</span>
+                    }
+                    @if (r.value) {
+                      <span class="num value">{{ r.value }}</span>
+                    }
+                    @if (r.note) {
+                      <span>{{ r.note }}</span>
+                    }
+                  </span>
+                </th>
+                <ng-container
+                  [ngTemplateOutlet]="bars"
+                  [ngTemplateOutletContext]="{ $implicit: r }"
+                />
+                <td class="like" [attr.data-label]="'Moves most like' | t">
+                  @if (r.closest; as c) {
+                    <span class="near"
+                      ><span class="ticker">{{ c.ticker }}</span>
+                      <span class="num">{{ c.alike }}</span></span
+                    >
                   }
-                  @if (r.note) {
-                    <span>{{ r.note }}</span>
-                  }
-                </span>
-              </th>
-              <ng-container
-                [ngTemplateOutlet]="bars"
-                [ngTemplateOutletContext]="{ $implicit: r }"
-              />
-              <td class="like" [attr.data-label]="'Moves most like' | t">
-                @if (r.closest; as c) {
-                  <span class="near"
-                    ><span class="ticker">{{ c.ticker }}</span>
-                    <span class="num">{{ c.alike }}</span></span
-                  >
-                }
-              </td>
-            </tr>
-          }
-        </tbody>
-      }
-    </table>
+                </td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+    }
 
     @if (leftOut().length) {
       <div class="out">
@@ -145,7 +147,7 @@ interface Line {
             <li>
               <span class="ticker">{{ o.ticker }}</span>
               @if (o.money) {
-                <span class="num share">{{ o.money }}</span>
+                <span class="num-text share">{{ o.money }}</span>
               }
               <span class="why">{{ o.why }}</span>
             </li>
@@ -177,21 +179,21 @@ interface Line {
       text-align: left;
       white-space: nowrap;
     }
-    thead th:first-child,
-    .who {
+    thead th:first-child {
       padding-left: 0;
     }
     thead .end {
       text-align: right;
     }
-    /* The spine: money on its left, risk on its right. */
+    /* The spine: money on its left, risk on its right, in columns of one
+       width so that both sides share a scale. */
     .money,
     thead .end {
-      width: 29%;
+      width: 25%;
       border-right: 1px solid var(--rule-strong);
     }
     .risk {
-      width: 29%;
+      width: 25%;
     }
     tbody th,
     tbody td {
@@ -203,8 +205,9 @@ interface Line {
     tbody {
       border-bottom: 1px solid var(--rule);
     }
-    .who {
+    tbody .who {
       max-width: 0;
+      padding-left: 0;
       font-weight: var(--weight-regular);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -225,13 +228,16 @@ interface Line {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .money,
-    .risk {
+    tbody .money,
+    tbody .risk {
       padding-block: 0;
-    }
-    td.money,
-    td.risk {
       white-space: nowrap;
+    }
+    tbody .money {
+      padding-right: 0;
+    }
+    tbody .risk {
+      padding-left: 0;
     }
     .money .num,
     .risk .num {
@@ -249,12 +255,6 @@ interface Line {
       display: inline-flex;
       width: calc(100% - 4.5rem);
       vertical-align: middle;
-    }
-    .money {
-      padding-right: 0;
-    }
-    .risk {
-      padding-left: 0;
     }
     .money .track {
       justify-content: flex-end;
@@ -285,7 +285,7 @@ interface Line {
       height: 44px;
     }
     .like {
-      width: 22%;
+      width: 19%;
     }
     .near {
       display: inline-flex;
@@ -360,6 +360,9 @@ interface Line {
       .group tr:not(.sum) {
         padding-left: var(--space-4);
       }
+      .group tr:not(.sum) .who {
+        padding-left: 0;
+      }
       .ticker-link {
         display: inline-flex;
         align-items: center;
@@ -379,13 +382,14 @@ interface Line {
         color: var(--muted);
         font-size: var(--text-xs);
       }
-      td .num {
+      td.money .num,
+      td.risk .num {
         order: 1;
         width: auto;
         padding-right: var(--space-2);
         text-align: right;
       }
-      td .track {
+      .ledger .track {
         order: 2;
         width: 100%;
       }
@@ -400,12 +404,9 @@ interface Line {
         font-size: var(--text-sm);
       }
       td.like:has(.near)::before {
-        content: attr(data-label) ' ';
+        content: attr(data-label);
+        margin-right: var(--space-2);
         font-size: var(--text-xs);
-      }
-      .near .num {
-        order: 0;
-        padding: 0;
       }
     }
   `,

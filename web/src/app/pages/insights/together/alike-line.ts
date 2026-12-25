@@ -14,7 +14,7 @@ import type { PairLikeness } from '../../../api/models';
   template: `
     <span class="zero"></span>
     <span
-      class="band"
+      class="span"
       [class.opposite]="pair().alike < 0"
       [style.left.%]="low()"
       [style.width.%]="width()"
@@ -44,14 +44,14 @@ import type { PairLikeness } from '../../../api/models';
       width: 1px;
       background: var(--rule-control);
     }
-    .band {
+    .span {
       position: absolute;
       top: 3px;
       bottom: 3px;
       min-width: 2px;
       background: color-mix(in srgb, var(--ink) 34%, var(--bg));
     }
-    .band.opposite {
+    .span.opposite {
       background: color-mix(in srgb, var(--chart-violet) 45%, var(--bg));
     }
     .mark {
