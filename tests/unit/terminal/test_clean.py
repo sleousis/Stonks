@@ -26,7 +26,9 @@ NASTY = [
     ("backspaces that rewrite a price", "10\x08\x08900", "10900"),
     ("bell, delete, null", "a\x07b\x7fc\x00d", "abcd"),
     ("direction override", "a\u202eb\u2066c\u2069d", "abcd"),
+    ("direction marks", "a\u200eb\u200fc\u061cd", "abcd"),
     ("zero width and byte order mark", "a\u200bb\ufeffc", "abc"),
+    ("joiners and hyphens nobody sees", "a\u2060b\u2063c\u00add", "abcd"),
     ("hidden tag letters", "a\U000e0041\U000e0042b", "ab"),
     ("lone surrogate", "a\ud800b", "a\ufffdb"),
 ]

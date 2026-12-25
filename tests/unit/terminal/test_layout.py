@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from stonks.terminal.layout import Line, cells, pad, plain, wrap
+from stonks.terminal.layout import Line, cells, cut_line, pad, plain, wrap
 from stonks.terminal.markdown import Markdown, render
 
 REPORT = """## Your paper book
@@ -53,6 +53,13 @@ def test_cells_count_what_the_terminal_draws() -> None:
     assert cells("e\u0301") == 1
     assert pad("日本", 6) == "日本  "
     assert pad("12", 5, right=True) == "   12"
+
+
+def test_a_line_is_cut_and_keeps_its_styles() -> None:
+    line: Line = [("dim", "Κύριο "), ("live", "LIVE"), ("dim", " | How is it?")]
+    assert cut_line(line, 40) == line
+    assert cut_line(line, 14) == [("dim", "Κύριο "), ("live", "LIVE"), ("dim", " |…")]
+    assert cut_line(line, 9) == [("dim", "Κύριο "), ("live", "LI…")]
 
 
 def test_wrap_keeps_styles_and_a_hanging_indent() -> None:

@@ -37,12 +37,16 @@ ORDER = Order(
     quantity="10",
     ticker="AAPL.US",
     name="Apple Inc",
+    kind="limit",
     limit="190.50 USD",
+    last_close="191.20 USD",
     value="1,905.00 USD",
     portfolio="Paper book",
     expires_at=1765086400000,
     status="pending",
-    halted=False,
+    halt="none",
+    passed=True,
+    failed=(),
 )
 CONFIRM = Card("int_1", "trn_1", "confirm", "Price alert", (("When", "above 200.00 USD"),))
 QUESTION = Card(
@@ -93,13 +97,27 @@ def test_an_order_is_a_ticket_that_says_it_is_not_placed() -> None:
         "┌──────────────────────────────────────────────────────┐",
         "│ Buy 10 AAPL.US                                 PAPER │",
         "├──────────────────────────────────────────────────────┤",
-        "│ Name       Apple Inc                                 │",
-        "│ Limit      190.50 USD                                │",
-        "│ Value      about 1,905.00 USD                        │",
-        "│ Portfolio  Paper book                                │",
+        "│ Name         Apple Inc                               │",
+        "│ Order        Limit 190.50 USD                        │",
+        "│ Last close   191.20 USD                              │",
+        "│ Value        about 1,905.00 USD                      │",
+        "│ Portfolio    Paper book                              │",
+        "│ Risk checks  passed                                  │",
         "└──────────────────────────────────────────────────────┘",
         f"  Not placed. Decide in the console: {BASE}/orders/approvals",
     ]
+
+
+def test_a_ticket_never_guesses() -> None:
+    def ticket(**values: object) -> str:
+        return " ".join(texts(cards.order_lines(replace(ORDER, **values), 80, BASE)))  # type: ignore[arg-type]
+
+    assert "Market" in ticket(kind="market", limit="")
+    assert "Trading" not in ticket()
+    assert "Trading      halted" in ticket(halt="halted")
+    assert "halt status unknown" in ticket(halt="unknown")
+    assert "failed: over the daily limit" in ticket(passed=False, failed=("over the daily limit",))
+    assert "Risk checks" not in ticket(passed=None)
 
 
 @pytest.mark.parametrize("width", [20, 43, 80])

@@ -25,6 +25,7 @@ _TICKET = 56
 _EDGES = ("┌─┐", "├─┤", "└─┘", "│")
 _PLAIN_EDGES = ("+-+", "+-+", "+-+", "|")
 _STATUS = {"timed_out": "timed out", "not_run": "not run"}
+_HALT = {"halted": "halted", "unknown": "halt status unknown"}
 
 
 def chat_page(chat_id: str) -> str:
@@ -114,13 +115,17 @@ def order_lines(order: Order, width: int, base: str, *, blocks: bool = True) -> 
     """A suggested order as the console's ticket: what and the mode stamp
     over a rule, then its terms. The edge has the money color for real money
     only. Under it stands that nothing was placed, and where to decide."""
+    terms = " ".join(filter(None, [order.kind.capitalize(), order.limit]))
+    checks = "passed" if order.passed else f"failed: {', '.join(order.failed) or 'no reason given'}"
     pairs = [
         ("Name", order.name),
-        ("Limit", order.limit),
+        ("Order", terms),
+        ("Last close", order.last_close),
         ("Value", f"about {order.value}" if order.value else ""),
         ("Portfolio", order.portfolio),
+        ("Risk checks", "" if order.passed is None else checks),
+        ("Trading", _HALT.get(order.halt, "")),
         ("Expires", _when(order.expires_at)),
-        ("Trading", "stopped for this portfolio" if order.halted else ""),
     ]
     inner = max(16, min(_TICKET, width) - 4)
     ink: Role = "live" if order.stamp == "LIVE" else "dim"

@@ -29,7 +29,7 @@ from prompt_toolkit.styles import Style
 from prompt_toolkit.utils import is_dumb_terminal
 
 from stonks.terminal.chat import Chat
-from stonks.terminal.layout import Line, Role, cells, cut, plain
+from stonks.terminal.layout import Line, Role, cells, cut, cut_line, plain
 from stonks.terminal.screen import NoTerminal
 
 #: Longer rows are hard to read, however wide the window is.
@@ -241,7 +241,7 @@ class ChatPrompt:
             complete_while_typing=slash,
             history=InMemoryHistory(list(before)),
             key_bindings=self._keys(),
-            bottom_toolbar=self.status,
+            bottom_toolbar=lambda: FormattedText(_fragments(self.status())),
             style=_STYLE,
             include_default_pygments_style=False,
             erase_when_done=True,
@@ -292,11 +292,11 @@ class ChatPrompt:
                 rows += [*_fragments(line), ("", "\n")]
         return FormattedText([*rows, ("class:accent", "> ")])
 
-    def status(self) -> str:
+    def status(self) -> Line:
         """The line under the prompt."""
         if time.monotonic() - self._pressed < _TWICE:
-            return "Press Ctrl+C again to leave"
-        return cut(self._chat.about(), self.width()) if self._chat is not None else ""
+            return [("dim", "Press Ctrl+C again to leave")]
+        return cut_line(self._chat.about(), self.width()) if self._chat is not None else []
 
     def _keys(self) -> KeyBindings:
         keys = KeyBindings()

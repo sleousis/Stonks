@@ -26,6 +26,7 @@ from stonks.terminal.events import (
     Order,
     Person,
     Queue,
+    Reset,
     Said,
     SaidEnd,
     Started,
@@ -316,6 +317,8 @@ class Asking:
                         self._mine = item.client_id == self._message
                     case Queue() if not self._mine:
                         await self._wait(item)
+                    case Reset("deleted"):
+                        raise ApiError("This chat was deleted.")
                     case Ended() if self._mine and item.state != "paused":
                         self._end(item)
                         return

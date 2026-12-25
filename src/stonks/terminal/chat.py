@@ -35,6 +35,7 @@ from stonks.terminal.commands import (
 )
 from stonks.terminal.events import (
     Card,
+    Changed,
     Ended,
     Item,
     Order,
@@ -49,8 +50,9 @@ from stonks.terminal.events import (
     card_of,
     count,
     queue_of,
+    stamp_of,
 )
-from stonks.terminal.layout import Line, cut
+from stonks.terminal.layout import Line, Role, add, cut
 from stonks.terminal.screen import Progress
 from stonks.terminal.transcript import Transcript
 
@@ -110,6 +112,8 @@ class Chat:
         self.title = ""
         self.model = ""
         self.skill = ""
+        #: The portfolio of this chat and its PAPER or LIVE stamp.
+        self.portfolio = ("", "")
 
     # ---- what the screen draws ----------------------------------------------------------
 
@@ -125,10 +129,19 @@ class Chat:
         below = [gone or self._progress.line(width), cards.queue_line(self._queue, width)]
         return [*self._page.live(), [], *(line for line in below if line)]
 
-    def about(self) -> str:
-        """The line under the prompt: this chat, its model and its skill."""
+    def about(self) -> Line:
+        """The line under the prompt: the portfolio with its stamp, so real
+        money is never cut off, then this chat, its model and its skill."""
         parts = [self.title or "New chat", self.model, self.skill and f"skill {self.skill}"]
-        return " | ".join(filter(None, parts))
+        rest = " | ".join(filter(None, parts))
+        name, stamp = self.portfolio
+        if not name:
+            return [("dim", rest)]
+        ink: Role = "live" if stamp == "LIVE" else "dim"
+        line: Line = []
+        for role, text in (("dim", f"{name} "), (ink, stamp), ("dim", f" | {rest}")):
+            add(line, role, text)
+        return line
 
     @property
     def page(self) -> str:
@@ -209,11 +222,24 @@ class Chat:
             self._page.show(SaidEnd())
 
     def _settings(self, view: dict[str, Any]) -> None:
-        if model := view.get("model"):
-            known = pick(self.offers.models, str(model))
-            self.model = known.name if known else clean_line(model, 60)
+        model = str(view.get("model") or self._usual.get("model") or "")
+        known = pick(self.offers.models, model)
+        self.model = known.name if known else clean_line(model, 60)
         skill = view.get("skill") or {}
         self.skill = clean_line(skill.get("name"), 64)
+        book = view.get("portfolio") or {}
+        stamp = "" if book.get("gone") else stamp_of(book.get("stamp"))
+        self.portfolio = (clean_line(book.get("name"), 30), stamp) if stamp else ("", "")
+
+    def _fresh(self) -> None:
+        """No chat is open. The next message makes one."""
+        self.id, self.title, self._picked = None, "", {}
+        self._settings(self._usual)
+
+    async def _read_again(self) -> None:
+        """Another device changed what this chat runs with."""
+        with contextlib.suppress(ApiError):  # the answer matters more than this line
+            self._settings(await self._api.open(self.id or "", limit=1))
 
     async def _let_go(self) -> None:
         """Stop following the open chat. An answer that runs goes on in the app."""
@@ -272,7 +298,7 @@ class Chat:
         self._following = None
         if reset == "deleted":
             await self._let_go()
-            self.id, self.title = None, ""
+            self._fresh()
             self._page.say("This chat was deleted. The next message starts a new one.")
         else:  # away for so long that the app no longer keeps the part in between
             await self._guard(lambda: self._open(chat))
@@ -286,6 +312,8 @@ class Chat:
                 self._page.show(item, here=here)
             case Titled(title):
                 self.title = title
+            case Changed():
+                await self._read_again()
             case Queue():
                 self._queue = item
                 if item.hold not in ("card", "question"):
@@ -365,7 +393,6 @@ class Chat:
         made = self.id is None
         if made:
             chat = await self._api.create(**self._picked)
-            self._picked = {}
             self.id = str(chat["id"])
             self._follow(0)
         elif self._following is None:
@@ -379,6 +406,7 @@ class Chat:
                 await self._let_go()
                 self.id = None
             raise
+        self._picked = {}  # the chat has them now
 
     async def _choose(self, card: Card, words: str) -> None:
         by_number = words.isdecimal() and 0 < int(words) <= len(card.choices)
@@ -454,8 +482,7 @@ class Chat:
 
     async def _new(self, _: str) -> None:
         await self._let_go()
-        self.id, self.title, self._picked = None, "", {}
-        self._settings(self._usual)
+        self._fresh()
         self._page.say("New chat. The one before stays in /chats.")
 
     async def _chats(self, words: str) -> None:

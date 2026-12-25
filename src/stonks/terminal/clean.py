@@ -21,7 +21,8 @@ from stonks.core.text import capped, one_line
 
 #: The first character of anything that is not plain text.
 _ODD = re.compile(
-    "[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b\u2028-\u202e\u2066-\u2069\ufeff\ud800-\udfff"
+    "[\x00-\x08\x0b-\x1f\x7f-\x9f\xad\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f"
+    "\ufeff\ud800-\udfff"
     "\U000e0000-\U000e007f]"
 )
 _ESC = "\x1b"

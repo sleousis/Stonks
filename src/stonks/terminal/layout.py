@@ -50,6 +50,22 @@ def cut(text: str, width: int) -> str:
     return out.rstrip() + "…"
 
 
+def cut_line(line: Line, width: int) -> Line:
+    """:func:`cut` for a line, which keeps its styles."""
+    whole = plain(line)
+    short = cut(whole, width)
+    if short == whole:
+        return line
+    out: Line = []
+    left = len(short) - 1
+    for role, text in line:
+        kept = text[:left]
+        left -= len(kept)
+        add(out, role, kept)
+    add(out, out[-1][0] if out else "", short[-1])
+    return out
+
+
 def add(line: Line, role: Role, text: str) -> None:
     """Append ``text``, joined to the last span when the role is the same."""
     if not text:

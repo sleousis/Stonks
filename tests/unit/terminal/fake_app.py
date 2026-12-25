@@ -2,8 +2,8 @@
 
 It keeps what the real routes keep: numbered events that replay after
 ``after``, one turn at a time, a queue with a hold, and cards. What a turn
-streams is scripted. ``tests/integration/app/test_terminal_chat.py`` runs
-the same commands against the real app.
+streams is scripted. ``tests/integration/app/multiuser/test_terminal_chat.py``
+runs the same commands against the real app.
 """
 
 from __future__ import annotations
@@ -271,6 +271,7 @@ class FakeApp:
             "running": chat.running is not None,
             "model": model,
             "skill": {"id": skill, "name": "portfolio-review"} if skill else None,
+            "portfolio": chat.settings.get("portfolio"),
             "waitingCard": chat.card is not None,
             "pendingOrders": 0,
             "lastSeq": len(chat.log),

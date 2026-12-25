@@ -12,6 +12,7 @@ import pytest
 
 from stonks.terminal.events import (
     Card,
+    Changed,
     Ended,
     Found,
     Item,
@@ -24,6 +25,7 @@ from stonks.terminal.events import (
     Said,
     SaidEnd,
     Step,
+    Titled,
     TurnReader,
 )
 
@@ -128,8 +130,37 @@ def test_a_suggested_order_is_never_called_placed() -> None:
         "10",
         "AAPL.US",
     )
-    assert order.limit == "190.50 USD"
+    assert (order.kind, order.limit) == ("limit", "190.50 USD")
     assert order.status == "pending"
+
+
+def test_an_order_keeps_what_the_console_ticket_says() -> None:
+    [order] = read(*wire("suggested_order"))
+    assert isinstance(order, Order)
+    assert order.last_close == "191.20 USD"
+    assert order.value == "1,905.00 USD (1,752.60 EUR)"
+    assert (order.passed, order.failed) == (True, ())
+    assert order.halt == "none"
+    risk = {"passed": False, "checks": [{"name": "a", "ok": True}, {"name": "b", "ok": False}]}
+    raw = {"draftId": "d", "orderType": "market", "limit": None, "haltStatus": "unknown"}
+    [order] = read(custom("suggested_order", {**raw, "risk": risk}))
+    assert isinstance(order, Order)
+    assert (order.kind, order.limit, order.halt) == ("market", "", "unknown")
+    assert (order.passed, order.failed) == (False, ("b",))
+    [order] = read(custom("suggested_order", {"draftId": "d"}))
+    assert isinstance(order, Order)
+    assert (order.kind, order.passed, order.halt) == ("", None, "unknown")
+
+
+def test_a_setting_changed_elsewhere_is_said() -> None:
+    assert read(custom("conversation", {"title": "Risk"})) == [Titled("Risk")]
+    assert read(custom("conversation", {"thinking": True})) == []
+    assert read(custom("conversation", {"model": None})) == [Changed()]
+    switched = {"kind": "portfolio_changed", "data": {"portfolio": "Main", "stamp": "LIVE"}}
+    assert read(custom("notice", switched)) == [
+        Note("Portfolio changed to Main LIVE."),
+        Changed(),
+    ]
 
 
 def test_an_order_status_that_moves() -> None:
@@ -210,6 +241,11 @@ def test_notices_are_plain_sentences() -> None:
     assert read(claim) == [
         Note("No order was placed. The assistant cannot place orders.", strong=True)
     ]
+    assert read(*wire("notice_standing_changes")) == [
+        Note("2 changes from the earlier version still stand.")
+    ]
+    saved = custom("notice", {"kind": "memory_saved", "data": {"id": 1}})
+    assert read(saved) == [Note("Saved to memory.")]
     assert read(custom("notice", {"kind": "from_the_future", "data": {}})) == []
 
 

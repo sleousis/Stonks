@@ -78,12 +78,19 @@ class Order:
     quantity: str
     ticker: str
     name: str
+    #: ``limit`` or ``market``. Empty when the app did not say.
+    kind: str
     limit: str
+    last_close: str
     value: str
     portfolio: str
     expires_at: int | None
     status: str
-    halted: bool
+    #: ``none``, ``halted``, or ``unknown`` when no feed answered.
+    halt: str
+    #: The checks before the trade. ``None`` when the app sent none.
+    passed: bool | None
+    failed: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -175,6 +182,11 @@ class Titled:
 
 
 @dataclass(frozen=True)
+class Changed:
+    """The chat's model, skill or portfolio was changed. Read it again."""
+
+
+@dataclass(frozen=True)
 class Reset:
     """The missed part is no longer kept, or the chat was deleted."""
 
@@ -194,9 +206,12 @@ Item = (
     | Ended
     | Queue
     | Titled
+    | Changed
     | Reset
 )
 
+#: What :class:`Changed` stands for in a ``stonks.conversation``.
+_SETTINGS = frozenset({"model", "skill", "portfolio"})
 _OVER = frozenset({"done", "failed", "timed_out", "cancelled", "not_run"})
 
 #: Endings that are not a full answer, in the console's own words.
@@ -217,7 +232,7 @@ _NOTICES: dict[str, Callable[[Mapping[str, Any]], str]] = {
     "disclaimer": lambda d: "This is not financial advice. You approve every order yourself.",
     "order_claim": lambda d: "No order was placed. The assistant cannot place orders.",
     "portfolio_changed": lambda d: (
-        f"Portfolio changed to {_line(d, 'portfolio')} {_line(d, 'stamp') or 'PAPER'}."
+        f"Portfolio changed to {_line(d, 'portfolio')} {_line(d, 'stamp')}".rstrip() + "."
     ),
     "skill_deleted": lambda d: "Skill deleted. This chat now runs without a skill.",
     "model_fallback": lambda d: (
@@ -226,6 +241,10 @@ _NOTICES: dict[str, Callable[[Mapping[str, Any]], str]] = {
     "across_users": lambda d: (
         f"Acting across users: {_line(d, 'name')}'s data. This is recorded in the audit log."
     ),
+    "standing_changes": lambda d: (
+        f"{count(_int(d.get('count')) or 0, 'change')} from the earlier version still stand."
+    ),
+    "memory_saved": lambda d: "Saved to memory.",
     "tools_trimmed": lambda d: "Some tool groups were turned off to keep the request small.",
     "after_cutoff": lambda d: (
         f"This test uses data after the model's training cutoff ({_line(d, 'date')})."
@@ -407,7 +426,7 @@ class TurnReader:
                 kind=kind,
                 markdown=clean(v.get("fallbackMarkdown") or ""),
                 link=link_of(page) if isinstance(page, Mapping) else "",
-                stamp=_stamp(v.get("mode")),
+                stamp=stamp_of(v.get("mode")),
                 total=_int(v.get("totalRows")),
                 shown=_int(v.get("shownRows")),
                 title=" ".join(w for w in words if w),
@@ -445,7 +464,8 @@ class TurnReader:
         if words is None:
             return []
         text = words(data if isinstance(data, Mapping) else {})
-        return [Note(text, strong=kind == "order_claim")]
+        note = Note(text, strong=kind == "order_claim")
+        return [note, Changed()] if kind == "portfolio_changed" else [note]
 
     # ---- orders, messages, the queue --------------------------------------------------
 
@@ -471,7 +491,8 @@ class TurnReader:
         return [queue_of(v)]
 
     def _conversation(self, v: Mapping[str, Any], _: Mapping[str, Any]) -> list[Item]:
-        return [Titled(_line(v, "title", 80))] if v.get("title") else []
+        titled: list[Item] = [Titled(_line(v, "title", 80))] if v.get("title") else []
+        return [*titled, Changed()] if _SETTINGS & v.keys() else titled
 
     def _reset(self, v: Mapping[str, Any], _: Mapping[str, Any]) -> list[Item]:
         return [Reset(_line(v, "reason", 40))]
@@ -539,7 +560,7 @@ def _stale(value: Any) -> str:
     return f"Prices as of {day} close" + (f", {count(old, 'session')} old." if old else ".")
 
 
-def _stamp(value: Any) -> str:
+def stamp_of(value: Any) -> str:
     stamp = str(value or "").upper()
     return stamp if stamp in ("PAPER", "LIVE") else ""
 
@@ -557,20 +578,29 @@ def link_of(page: Mapping[str, Any]) -> str:
 
 def order_of(v: Mapping[str, Any]) -> Order:
     currency = _line(v, "instrumentCurrency", 8)
-    quantity = v.get("quantity")
+    base = _line(v, "baseCurrency", 8)
+    quantity, risk = v.get("quantity"), v.get("risk")
+    value = amount(v.get("notional"), currency)
+    if base != currency and (own := amount(v.get("convertedNotional"), base)):
+        value = f"{value} ({own})"
+    checks = _maps(risk.get("checks")) if isinstance(risk, Mapping) else []
     return Order(
         draft_id=clean_line(v["draftId"], 80),
-        stamp=_stamp(v.get("stamp")),
+        stamp=stamp_of(v.get("stamp")),
         side="sell" if v.get("side") == "sell" else "buy",
         quantity=f"{quantity:,.10g}" if isinstance(quantity, int | float) else "",
         ticker=_line(v, "ticker", 40),
         name=_line(v, "instrumentName", 80),
+        kind=_line(v, "orderType", 20),
         limit=amount(v.get("limit"), currency),
-        value=amount(v.get("notional"), currency),
+        last_close=amount(v.get("lastClose"), currency),
+        value=value,
         portfolio=_line(v, "portfolioName", 80),
         expires_at=_int(v.get("expiresAt")),
         status=_line(v, "status", 40),
-        halted=v.get("haltStatus") not in (None, "none"),
+        halt=_line(v, "haltStatus", 20) or "unknown",
+        passed=bool(risk.get("passed")) if isinstance(risk, Mapping) else None,
+        failed=tuple(_line(c, "reason") or _line(c, "name") for c in checks if not c.get("ok")),
     )
 
 

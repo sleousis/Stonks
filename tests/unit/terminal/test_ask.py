@@ -255,6 +255,19 @@ def test_a_stopped_app_and_a_missing_model_are_said() -> None:
     assert not app.sent("POST", CREATE.split()[1])
 
 
+def test_a_chat_deleted_under_the_question_is_said() -> None:
+    async def go() -> None:
+        app = FakeApp(Turn([*said("Half")[:1], finished()], asyncio.Event()))
+        pipes = Pipes(app)
+        task = asyncio.ensure_future(pipes.go())
+        await until(lambda: "Half" in pipes.out.getvalue())
+        app.emit(app.chats["cnv_1"], custom("reset", {"reason": "deleted"}))
+        with pytest.raises(ApiError, match="This chat was deleted"):
+            await task
+
+    run(go)
+
+
 def test_a_cut_connection_loses_nothing() -> None:
     app = FakeApp(Turn([*said("One ", "two ", "three"), finished()]))
     app.cut_after = 5

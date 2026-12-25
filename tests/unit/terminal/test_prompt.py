@@ -15,6 +15,7 @@ from prompt_toolkit.output import ColorDepth
 from prompt_toolkit.output.vt100 import Vt100_Output
 
 from stonks.terminal.chat import Chat
+from stonks.terminal.layout import plain
 from stonks.terminal.prompt import MAX_WIDTH, ChatPrompt, TtyPane
 from tests.unit.terminal.fake_app import FakeApp, Turn, finished, said, until
 
@@ -95,7 +96,7 @@ def test_ctrl_c_stops_an_answer_then_clears_then_leaves() -> None:
         seat.keys.send_text("\x03")
         await asyncio.sleep(0.05)
         seat.keys.send_text("\x03")
-        await seat.until(lambda: seat.prompt.status() == "Press Ctrl+C again to leave")
+        await seat.until(lambda: plain(seat.prompt.status()) == "Press Ctrl+C again to leave")
         seat.keys.send_text("\x03")
 
     seat = sit(FakeApp(Turn([*said("Half")[:1], finished()], asyncio.Event())), work)

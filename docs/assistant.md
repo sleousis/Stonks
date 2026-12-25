@@ -86,7 +86,7 @@ uv run stonks ask "How is my portfolio?" # one question, one answer
 - `--read-only` offers the assistant nothing that changes anything.
 - It ends with 0 when it answered, 1 when it did not, 2 for a wrong call and 4 when the answer waits for you ([exit codes](operations.md#exit-codes)).
 
-No yes is ever given in a terminal. A change that needs one, and every suggested order, is shown with the console page that takes it. You can say no with `/stop`, and answer a question with its number. The order ticket carries the PAPER or LIVE stamp.
+No yes is ever given in a terminal. A change that needs one, and every suggested order, is shown with the console page that takes it. You can say no with `/stop`, and answer a question with its number. The order ticket carries the PAPER or LIVE stamp, the order type, the last close and the risk checks. When a chat is about one portfolio, the line under the prompt names it with its stamp. Pick the portfolio in the console.
 
 It works in Windows Terminal, the old Windows console and Linux, in English and Greek, and keeps to `NO_COLOR`. Control codes in an answer, a news text or a file name are removed, so nothing the model reads can move your cursor or change your window.
 

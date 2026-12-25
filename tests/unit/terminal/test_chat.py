@@ -103,7 +103,7 @@ def test_a_question_makes_the_chat_and_the_answer_scrolls_by() -> None:
         "",
         "It is fine.",
     ]
-    assert d.chat.about() == "How is my book? | Qwen3 14B"
+    assert plain(d.chat.about()) == "How is my book? | Qwen3 14B"
     assert d.app.sent("PUT", "/seen")
 
 
@@ -245,7 +245,7 @@ def test_chats_are_listed_searched_and_opened_by_number() -> None:
         assert "  2  Dividends" in d.text
         await d.chat.enter("/search risk")
         await d.chat.enter("/chats 1")
-        assert d.chat.about().startswith("Risk of my book")
+        assert plain(d.chat.about()).startswith("Risk of my book")
         await d.chat.enter("/chats 9")
         assert "No chat found." in d.text
         await d.chat.enter("/new")
@@ -258,15 +258,34 @@ def test_the_model_and_the_skill_are_kept_for_the_first_message() -> None:
         await d.chat.enter("/model gem")
         await d.chat.enter("/portfolio_review How is it?")
         await d.until("Fine.")
-        assert d.chat.about() == "How is it? | Gemma | skill portfolio-review"
+        assert plain(d.chat.about()) == "How is it? | Gemma | skill portfolio-review"
         await d.chat.enter("/skills none")
         await d.chat.enter("/model nope")
         assert "No model nope." in d.text
         await d.chat.enter("/new")
-        assert d.chat.about() == "New chat | Qwen3 14B"
+        assert plain(d.chat.about()) == "New chat | Qwen3 14B"
 
     assert d.app.sent("POST", "/conversations") == [{"model": "gemma", "skillId": "sk_1"}]
     assert d.app.sent("PATCH", "cnv_1") == [{"clearSkill": True}]
+
+
+def test_the_line_below_names_the_portfolio_and_its_real_money() -> None:
+    app = FakeApp()
+    live = {"id": "pf_1", "name": "Main book", "stamp": "LIVE", "gone": False}
+    main = app.chat("Risk", settings={"model": "gemma", "portfolio": live})
+    app.chat("Dividends")
+
+    @desk(app=app, chat=main.id)
+    async def d(d: Desk) -> None:
+        assert plain(d.chat.about()) == "Main book LIVE | Risk | Gemma"
+        assert ("live", "LIVE") in d.chat.about()
+        # another device picks the paper book and the usual model
+        main.settings = {"portfolio": {**live, "name": "Paper book", "stamp": "PAPER"}}
+        app.emit(main, custom("conversation", {"model": None}))
+        await d.until(lambda: plain(d.chat.about()) == "Paper book PAPER | Risk | Qwen3 14B")
+        await d.chat.enter("/chats dividends")
+        await d.chat.enter("/chats 1")
+        assert plain(d.chat.about()) == "Dividends | Qwen3 14B"
 
 
 def test_a_wrong_command_is_not_sent_to_the_model() -> None:
@@ -307,6 +326,20 @@ def test_a_refusal_keeps_the_chat_open_and_the_words() -> None:
         await d.until("Fine.")
 
 
+def test_what_was_picked_outlives_a_refused_first_message() -> None:
+    @desk()
+    async def d(d: Desk) -> None:
+        path = "POST /api/assistant/conversations/cnv_1/messages"
+        d.app.refuse[path] = (503, {"detail": "The assistant is busy."})
+        await d.chat.enter("/model gemma")
+        await d.chat.enter("How is it?")
+        assert d.app.chats == {}
+        await d.chat.enter("How is it?")
+        await d.until("Fine.")
+
+    assert d.app.sent("POST", "/conversations") == [{"model": "gemma"}] * 2
+
+
 def test_an_empty_line_sends_what_a_stop_held() -> None:
     @desk()
     async def d(d: Desk) -> None:
@@ -321,7 +354,7 @@ def test_an_empty_line_sends_what_a_stop_held() -> None:
 
 
 def test_a_chat_deleted_elsewhere_or_away_for_long_goes_on() -> None:
-    @desk()
+    @desk(model="gemma")
     async def d(d: Desk) -> None:
         await d.chat.enter("first")
         await d.until("Fine.")
@@ -331,6 +364,7 @@ def test_a_chat_deleted_elsewhere_or_away_for_long_goes_on() -> None:
         d.app.emit(chat, custom("reset", {"reason": "deleted"}))
         await d.until("This chat was deleted.")
         assert d.chat.id is None
+        assert plain(d.chat.about()) == "New chat | Qwen3 14B"
 
 
 def test_a_card_answered_in_the_console_is_gone_here() -> None:
