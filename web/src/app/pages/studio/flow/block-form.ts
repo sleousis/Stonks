@@ -40,7 +40,7 @@ import {
 import { FlowLive } from './flow-live';
 import { FlowRows, type SideOption } from './flow-rows';
 import { LimitLine } from './limit-line';
-import { countText, limitAt, rowOfLimit, sameRow, setLimitAt } from './value-words';
+import { barsPerYear, countText, limitAt, rowOfLimit, sameRow, setLimitAt } from './value-words';
 
 /**
  * The settings of one block: what it reads, its settings and, for a rule,
@@ -92,8 +92,11 @@ export class BlockForm {
   protected readonly state = computed(() => stateOf(this.editor.check(), this.blockId()));
   protected readonly stateWords = computed(() => stateName(this.catalogue(), this.state()));
   /** The unit of a length: days on a daily strategy, candles on any other. */
-  protected readonly unit = computed(() =>
-    (this.doc()?.decides?.interval ?? '1d') === '1d' ? t('days') : t('candles'),
+  protected readonly unit = computed(() => (this.daily() ? t('days') : t('candles')));
+  protected readonly daily = computed(() => (this.doc()?.decides?.interval ?? '1d') === '1d');
+  /** Candles in a year on the chart of a limit. */
+  protected readonly perYear = computed(() =>
+    barsPerYear(this.live?.answer()?.days ?? [], this.daily()),
   );
   protected readonly problems = computed(() => problemsOf(this.editor.check(), this.blockId()));
   protected readonly isRule = computed(() => this.block()?.kind === 'decide.when');

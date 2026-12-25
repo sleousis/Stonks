@@ -9928,11 +9928,11 @@ export type FlowTrace = {
     /**
      * Decision
      */
-    decision: 'bought' | 'held' | 'sold' | 'waiting' | 'not_bought' | 'no_price';
+    decision: 'bought' | 'held' | 'sold' | 'waiting' | 'not_bought' | 'no_price' | 'not_member';
     /**
      * First No
      *
-     * Not bought: the first block that said no or did not know.
+     * Not bought: the first block that said no or did not know. The names block when the stock is not one the strategy could choose.
      */
     first_no?: string | null;
     /**
@@ -10011,6 +10011,12 @@ export type FlowValues = {
      */
     names?: Array<ValueName>;
     /**
+     * Next Day
+     *
+     * The next day the stock has a price, up to the practice end: where one trading day forward goes.
+     */
+    next_day?: string | null;
+    /**
      * Next Signal
      *
      * The next day the stock says buy, up to the practice end.
@@ -10061,7 +10067,7 @@ export type FlowValues = {
      */
     test_names?: number | null;
     /**
-     * Said when the rules changed since that test.
+     * Said when the rules changed since that test, or when its trade filled after the practice end.
      */
     test_note?: Text | null;
     /**
@@ -10085,7 +10091,7 @@ export type FlowValuesRequest = {
     /**
      * Bought
      *
-     * With `test`: the day a trade of `ticker` filled. The values show the decision the day before, which it filled after.
+     * With `test`: when a trade of `ticker` filled, as the test lists it, or its day alone. The values show the decision it filled after: the candle before it.
      */
     bought?: string | null;
     /**
@@ -24116,6 +24122,12 @@ export type ProblemDetails = {
     risk_adjustments?: Array<{
         [key: string]: unknown;
     }> | null;
+    /**
+     * Said
+     */
+    said?: {
+        [key: string]: string;
+    } | null;
     /**
      * Status
      */

@@ -122,7 +122,11 @@ class NameBars:
         )
 
     def count_upto(self, day: str) -> int:
-        """How many bars fall on or before the ISO ``day``."""
+        """How many bars fall on or before the ISO ``day``, or start by it
+        when it names a time: one candle of a day of many."""
+        if len(day) > 10:
+            stamp = np.datetime64(day, "us")
+            return int(np.searchsorted(self.timestamps, stamp, side="right"))
         cutoff = np.datetime64(day[:10], "D") + np.timedelta64(1, "D")
         return int(np.searchsorted(self.timestamps, cutoff.astype("datetime64[us]"), side="left"))
 

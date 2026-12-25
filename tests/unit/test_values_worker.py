@@ -15,12 +15,23 @@ class FakeChild:
     """Runs each request in a thread: ``request`` is ``(seconds, value)``.
     A stop flag ends it early unless ``stubborn``."""
 
-    def __init__(self, settings: ValuesSettings, log: list[Any], stubborn: bool = False) -> None:
+    def __init__(
+        self,
+        settings: ValuesSettings,
+        log: list[Any],
+        stubborn: bool = False,
+        starts_in: float = 0.0,
+    ) -> None:
+        self._ready_at = time.monotonic() + starts_in
         self._out: queue.Queue[tuple[str, int, Any]] = queue.Queue()
         self._stop = 0
         self._alive = True
         self._log = log
         self._stubborn = stubborn
+
+    def ready(self, timeout: float) -> bool:
+        time.sleep(max(0.0, min(timeout, self._ready_at - time.monotonic())))
+        return time.monotonic() >= self._ready_at
 
     def send(self, ticket_id: int, request: Any) -> None:
         self._stop = 0
@@ -57,12 +68,17 @@ class FakeChild:
 
 
 def _worker(
-    log: list[Any], *, stubborn: bool = False, paused: Any = None, **settings: Any
+    log: list[Any],
+    *,
+    stubborn: bool = False,
+    starts_in: float = 0.0,
+    paused: Any = None,
+    **settings: Any,
 ) -> ValuesWorker:
     return ValuesWorker(
         ValuesSettings(**settings),
         paused=paused or (lambda: None),
-        child=lambda s: FakeChild(s, log, stubborn),
+        child=lambda s: FakeChild(s, log, stubborn, starts_in),
     )
 
 
@@ -139,6 +155,43 @@ def test_every_preview_has_a_hard_limit() -> None:
         assert ticket.wait(2.0)
         assert ticket.state == "failed"
         assert ticket.error and "time limit" in ticket.error
+    finally:
+        worker.close()
+
+
+def test_a_worker_that_starts_slowly_is_no_preview_over_its_limit() -> None:
+    """On a busy PC the first start takes longer than a preview may: it was
+    stopped in the middle of its start, and every Retry started it again."""
+    worker = _worker([], starts_in=0.6, hard_limit_seconds=0.3)
+    try:
+        ticket = worker.submit("ann", "d1", "a", (0.0, 1))
+        assert ticket.wait(5)
+        assert ticket.state == "done", ticket.error
+        assert worker.restarts == 0
+    finally:
+        worker.close()
+
+
+def test_an_edit_while_the_worker_starts_keeps_the_worker() -> None:
+    worker = _worker([], starts_in=0.8, cancel_seconds=0.1)
+    try:
+        old = worker.submit("ann", "d1", "a", (0.0, "old"))
+        time.sleep(0.1)
+        new = worker.submit("ann", "d1", "b", (0.0, "new"))
+        assert old.wait(0.5) and old.state == "replaced"
+        assert new.wait(5) and new.result == {"value": "new"}
+        assert worker.restarts == 0
+    finally:
+        worker.close()
+
+
+def test_a_worker_that_never_starts_is_given_up() -> None:
+    worker = _worker([], starts_in=60.0, start_seconds=0.3)
+    try:
+        ticket = worker.submit("ann", "d1", "a", (0.0, 1))
+        assert ticket.wait(5)
+        assert ticket.state == "failed" and ticket.error
+        assert worker.restarts == 1
     finally:
         worker.close()
 

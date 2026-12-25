@@ -74,13 +74,13 @@ export class FlowDay {
   protected readonly days = computed(() => this.answer()?.days ?? []);
   /** The slider's days: the days shown, then the days after when shown. */
   protected readonly slideDays = computed(() => [
-    ...this.days(),
-    ...(this.answer()?.later?.days ?? []),
+    // A day of many candles is one stop.
+    ...new Set([...this.days(), ...(this.answer()?.later?.days ?? [])]),
   ]);
   protected readonly index = computed(() => {
-    const a = this.answer();
-    const days = this.days();
-    return a?.day ? Math.max(0, days.indexOf(a.day)) : days.length - 1;
+    const day = this.answer()?.day;
+    const days = this.slideDays();
+    return day ? Math.max(0, days.indexOf(day)) : days.length - 1;
   });
   protected readonly later = computed(() => this.answer()?.later ?? null);
 
@@ -152,6 +152,12 @@ export class FlowDay {
     const yes = this.yesDays();
     if (!yes) return '';
     const days = this.days().length;
+    if ((this.editor.document()?.decides?.interval ?? '1d') !== '1d') {
+      if (!yes.length) return t('The buy rule said yes on none of these {days} candles.', { days });
+      return yes.length === 1
+        ? t('Marked: the one candle of {days} the buy rule said yes.', { days })
+        : t('Marked: the {n} of {days} candles the buy rule said yes.', { n: yes.length, days });
+    }
     if (!yes.length) return t('The buy rule said yes on none of these {days} days.', { days });
     return yes.length === 1
       ? t('Marked: the one day of {days} the buy rule said yes.', { days })

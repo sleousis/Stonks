@@ -24,7 +24,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Any, Literal
 
 import numpy as np
@@ -34,6 +34,7 @@ from pydantic import BaseModel, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.fair_tests import FairTests
+from stonks.app.serialize import UtcInput
 from stonks.app.studio_flow import StudioFlow, Text, roles_of
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
@@ -46,6 +47,7 @@ from stonks.strategies.flow.words import Words
 from stonks.strategies.rules.company import CompanyReports
 from stonks.strategies.rules.series import NameBars
 from stonks.values import Ticket, ValuesSettings, ValuesWorker
+from stonks.values.worker import FAILURES
 
 _log = get_logger(__name__)
 
@@ -84,6 +86,12 @@ TRADE_CHANGED = Words(
     "Οι κανόνες άλλαξαν από αυτή τη δοκιμή. Ο λόγος παρακάτω είναι από τους κανόνες που έτρεξε. "
     "Τα σημάδια στο γράφημα και η στρατηγική παραπάνω δείχνουν τους κανόνες όπως είναι τώρα.",
 )
+TRADE_PAST_END = Words(
+    "This trade filled after the practice end, so Stonks does not show the decision behind it. "
+    "These are the values on the last practice day.",
+    "Αυτή η συναλλαγή έγινε μετά το τέλος της εξάσκησης, οπότε το Stonks δεν δείχνει την απόφαση "
+    "πίσω της. Αυτές είναι οι τιμές την τελευταία ημέρα της εξάσκησης.",
+)
 _JOB_ID = r"^[A-Za-z0-9_\-]{1,64}$"
 
 
@@ -97,11 +105,19 @@ class RunNames:
     #: The rules the test ran.
     rules: Mapping[str, Any] | None = None
     #: What it held at the decision of each trade it lists, by stock and the
-    #: day the buy filled. ``None`` for a test that kept no book.
-    trades: Mapping[tuple[str, date], TradeBook | None] = field(default_factory=dict)
+    #: time the buy filled (naive UTC). ``None`` for a test that kept no book.
+    trades: Mapping[tuple[str, datetime], TradeBook | None] = field(default_factory=dict)
+
+    def filled(self, ticker: str, asked: datetime) -> datetime:
+        """The fill ``asked`` means: a day without a time is the first buy of
+        ``ticker`` on that day."""
+        if (ticker, asked) in self.trades or asked.time() != datetime.min.time():
+            return asked
+        that_day = [at for t, at in self.trades if t == ticker and at.date() == asked.date()]
+        return min(that_day, default=asked)
 
     def trade(
-        self, ticker: str, filled: date, flow: FlowDocument, *, whole: bool
+        self, ticker: str, filled: datetime, flow: FlowDocument, *, whole: bool
     ) -> TradeOfTest | None:
         """The trade to explain, or ``None`` when the test lists no such buy.
         When the draft changed since, it brings the rules the test ran, as
@@ -141,10 +157,10 @@ class FlowValuesRequest(BaseModel):
         description="A backtest job of this draft: the values read its names, and the prices "
         "after the day come with them (Why did it buy this?).",
     )
-    bought: date | None = Field(
+    bought: UtcInput | None = Field(
         default=None,
-        description="With `test`: the day a trade of `ticker` filled. The values show the "
-        "decision the day before, which it filled after.",
+        description="With `test`: when a trade of `ticker` filled, as the test lists it, or its "
+        "day alone. The values show the decision it filled after: the candle before it.",
     )
 
 
@@ -247,12 +263,15 @@ class FlowTrace(BaseModel):
     """The path to the decision about the stock shown on the day, in order,
     and the decision in one sentence (Why did it buy this?)."""
 
-    decision: Literal["bought", "held", "sold", "waiting", "not_bought", "no_price"]
+    decision: Literal["bought", "held", "sold", "waiting", "not_bought", "no_price", "not_member"]
     path: list[str] = Field(description="Block ids from the names to the result, in order.")
     steps: list[TraceStep]
     sentence: Text
     first_no: str | None = Field(
-        default=None, description="Not bought: the first block that said no or did not know."
+        default=None,
+        description="Not bought: the first block that said no or did not know. The names block "
+        "when the stock is not one the strategy could choose, and the sell rule or the number it "
+        "ranks by when that kept it out although the buy rule said yes.",
     )
 
 
@@ -296,6 +315,11 @@ class FlowValues(BaseModel):
         default=None,
         description="The next day the stock says buy, up to the practice end.",
     )
+    next_day: date | None = Field(
+        default=None,
+        description="The next day the stock has a price, up to the practice end: where one "
+        "trading day forward goes.",
+    )
     trace: FlowTrace | None = None
     stopped_by: StoppedBy | None = None
     test: str | None = Field(default=None, description="The test whose names the values read.")
@@ -304,7 +328,9 @@ class FlowValues(BaseModel):
         description="How many names that test had. Past `trace_names` the values read some of them.",
     )
     test_note: Text | None = Field(
-        default=None, description="Said when the rules changed since that test."
+        default=None,
+        description="Said when the rules changed since that test, or when its trade filled after "
+        "the practice end.",
     )
 
 
@@ -404,11 +430,19 @@ class StudioValues:
                 chosen.append(ticker)
             present = [b for b in bars.values() if b is not None]
             trade: TradeOfTest | None = None
+            until = day.isoformat()
+            past_end = False
             if tested is not None and request.bought is not None and ticker is not None:
-                decided = _decided(bars.get(ticker), request.bought)
-                if decided is not None:
-                    day = decided
-                    trade = tested.trade(ticker, request.bought, flow, whole=whole)
+                filled = tested.filled(ticker, naive_utc(request.bought))
+                decided = _decided(bars.get(ticker), filled)
+                if filled.date() > latest:
+                    # A test from before the practice end was kept: the bars
+                    # stop there, so its own decision day may not be among them.
+                    past_end = True
+                elif decided is not None:
+                    day = decided.date()
+                    until = decided.isoformat() if decided.time() != _MIDNIGHT else day.isoformat()
+                    trade = tested.trade(ticker, filled, flow, whole=whole)
             ran = trade.document if trade is not None else None
             reports: dict[str, CompanyReports] = {}
             if _reads_figures(document) or (ran is not None and _reads_figures(ran)):
@@ -421,6 +455,9 @@ class StudioValues:
             )
             for t in [*sample, *chosen]
         ]
+        note = TRADE_PAST_END if past_end else None
+        if note is None and tested is not None and tested.changed:
+            note = TEST_CHANGED if ran is None else TRADE_CHANGED
         base = FlowValues(
             status="waiting",
             revision=revision,
@@ -432,9 +469,7 @@ class StudioValues:
             missing=[n.ticker for n in names if not n.has_bars],
             test=request.test if tested is not None else None,
             test_names=len(tested.names) if tested is not None else None,
-            test_note=Text.of(TEST_CHANGED if ran is None else TRADE_CHANGED)
-            if tested is not None and tested.changed
-            else None,
+            test_note=Text.of(note) if note is not None else None,
         )
         if ticker is None:
             return base.model_copy(update={"status": "ready", "day": day})
@@ -443,7 +478,7 @@ class StudioValues:
             present,
             ticker,
             settings.shown_bars,
-            day=day.isoformat(),
+            day=until,
             members=frozenset(universe) if universe and tested is None else None,
             reports=reports,
             later=request.later or tested is not None,
@@ -456,7 +491,7 @@ class StudioValues:
             _fingerprint(
                 revision,
                 ticker,
-                day,
+                until,
                 names,
                 present,
                 reports,
@@ -673,15 +708,23 @@ def _has_upto(bars: NameBars | None, day: date) -> bool:
     return bars is not None and bars.count_upto(day.isoformat()) > 0
 
 
-def _decided(bars: NameBars | None, filled: date) -> date | None:
-    """The day of the decision a trade that filled on ``filled`` came from:
-    the last bar before it, since a test fills at the next open."""
+_MIDNIGHT = datetime.min.time()
+
+
+def naive_utc(at: datetime) -> datetime:
+    """``at`` as the bars write their times: UTC without an offset."""
+    return at if at.tzinfo is None else at.astimezone(UTC).replace(tzinfo=None)
+
+
+def _decided(bars: NameBars | None, filled: datetime) -> datetime | None:
+    """The candle of the decision a trade that filled at ``filled`` came
+    from: the last one before it, since a test fills at the next open."""
     if bars is None:
         return None
-    before = bars.count_upto((filled - timedelta(days=1)).isoformat())
+    before = int(np.searchsorted(bars.timestamps, np.datetime64(filled, "us"), side="left"))
     if before == 0:
         return None
-    return date.fromisoformat(str(bars.timestamps[before - 1])[:10])
+    return pd.Timestamp(bars.timestamps[before - 1]).to_pydatetime()
 
 
 def _reads_figures(document: Mapping[str, Any]) -> bool:
@@ -714,7 +757,7 @@ def sample_names(universe: list[str], seed: str, most: int) -> list[str]:
 def _fingerprint(
     revision: str,
     ticker: str,
-    day: date,
+    until: str,
     names: list[ValueName],
     bars: list[NameBars],
     reports: Mapping[str, CompanyReports],
@@ -725,7 +768,7 @@ def _fingerprint(
     a new one."""
     seen = [[b.ticker, len(b), str(b.timestamps[-1])] for b in bars if len(b)]
     filed = [[t, r.fingerprint] for t, r in reports.items()]
-    asked = [revision, ticker, day.isoformat(), [n.ticker for n in names], later, trade]
+    asked = [revision, ticker, until, [n.ticker for n in names], later, trade]
     raw = json.dumps([*asked, seen, filed])
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
@@ -735,7 +778,8 @@ def _answer(base: FlowValues, ticket: Ticket, wait: float) -> FlowValues:
     if ticket.state == "done" and ticket.result is not None:
         return _ready(base, ticket.result)
     if ticket.state == "failed":
-        message = Words(ticket.error or "", ticket.error or "")
+        said = ticket.error or ""
+        message = Words(said, FAILURES.get(said, said))
         return base.model_copy(update={"status": "failed", "message": Text.of(message)})
     # queued, running, paused or replaced by a newer edit: ask again
     return base.model_copy(update={"message": Text.of(_waiting_words(ticket.paused))})
@@ -788,6 +832,7 @@ def _ready(base: FlowValues, result: dict[str, Any]) -> FlowValues:
             ),
             "previous_signal": on(result.get("previous_signal")),
             "next_signal": on(result.get("next_signal")),
+            "next_day": on(result.get("next_day")),
             "trace": None
             if trace is None
             else FlowTrace(
@@ -836,6 +881,7 @@ __all__ = [
     "FlowValuesRequest",
     "RunNames",
     "StudioValues",
+    "naive_utc",
     "pause_reason",
     "sample_names",
 ]

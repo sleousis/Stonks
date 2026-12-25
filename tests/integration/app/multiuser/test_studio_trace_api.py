@@ -4,11 +4,13 @@ REQ-FLOW-TRACE-1, -2, -5)."""
 from __future__ import annotations
 
 import time
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
 
+from stonks.app.fair_tests import FairTests
+from stonks.app.studio_values import ChoosableNames
 from tests.integration.app.multiuser.test_studio_flow_api import DRAFTS, _Caller
 from tests.integration.app.multiuser.test_studio_values_api import _values
 
@@ -95,7 +97,7 @@ def test_every_trade_a_test_lists_is_explained_as_bought(alice):
     for trade in trades[:12]:
         assert trade["ticker"] not in trade["book"]["held"]
         answer = _values(
-            alice, draft_id, ticker=trade["ticker"], test=job["id"], bought=trade["bought"][:10]
+            alice, draft_id, ticker=trade["ticker"], test=job["id"], bought=trade["bought"]
         )
         assert answer["status"] == "ready", answer.get("message")
         said = answer["trace"]["sentence"]["en"]
@@ -157,6 +159,37 @@ def test_the_values_stop_at_the_day_until_later_is_asked(alice):
     shown = _values(alice, draft_id, ticker="UP.US", own=["UP.US"], day="2026-01-15", later=True)
     assert shown["later"]["days"][0] > shown["day"]
     assert shown["prices"] == plain["prices"]
+
+
+def test_a_step_forward_goes_to_the_next_day_with_a_price(alice):
+    draft_id = alice.draft()
+    friday = _values(alice, draft_id, ticker="UP.US", day="2026-01-16")
+    assert friday["day"] == "2026-01-16" and friday["next_day"] == "2026-01-19"
+    sunday = _values(alice, draft_id, ticker="UP.US", day="2026-01-18")
+    assert (sunday["day"], sunday["next_day"]) == ("2026-01-16", "2026-01-19")
+    last = _values(alice, draft_id, ticker="UP.US")
+    assert last["next_day"] is None, "never past the practice end"
+
+
+def test_a_stock_the_strategy_cannot_choose_says_so(alice, monkeypatch):
+    monkeypatch.setattr(ChoosableNames, "on", lambda self, day, lake: ["DOWN.US"])
+    answer = _values(alice, alice.draft(), ticker="UP.US", own=["UP.US"], day="2026-01-15")
+    assert answer["trace"]["decision"] == "not_member"
+    assert "not on the list" in answer["trace"]["sentence"]["en"]
+
+
+def test_a_trade_past_the_practice_end_gets_no_made_up_reason(alice, monkeypatch):
+    """A test of before the practice end was kept: its last trades filled
+    after it, and the bars a preview reads stop there."""
+    draft_id = alice.draft()
+    job = _finished(alice, _quick(alice, draft_id, own=["UP.US"]))
+    trade = next(t for t in job["result"]["summary"]["trades"] if t["ticker"] == "UP.US")
+    end = date.fromisoformat(trade["bought"][:10]) - timedelta(days=10)
+    monkeypatch.setattr(FairTests, "practice_end_of", lambda self, _id: end)
+    answer = _values(alice, draft_id, ticker="UP.US", test=job["id"], bought=trade["bought"])
+    assert answer["day"] <= end.isoformat()
+    assert "filled after the practice end" in answer["test_note"]["en"]
+    assert answer["test_note"]["el"] != answer["test_note"]["en"]
 
 
 def test_a_test_of_another_draft_is_not_found(alice):

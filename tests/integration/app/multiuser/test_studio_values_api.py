@@ -215,7 +215,8 @@ def test_a_test_over_its_cost_is_refused_with_fewer_names_or_a_lab_job(alice, se
     assert estimate["over"] is True and estimate["names_that_fit"] == 1
     assert "lab" in estimate["message"]["en"]
     refused = alice.send("POST", f"{DRAFTS}/{draft_id}/backtests", 422, **WINDOW)
-    assert "Test at most 1 name over the same years" in str(refused)
+    assert "Test at most 1 name over the same years" in refused["detail"]
+    assert refused["said"] == estimate["message"]
 
 
 def test_fetch_data_is_one_lab_data_job_for_the_missing_names(alice, bob):

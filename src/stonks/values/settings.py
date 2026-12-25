@@ -13,6 +13,9 @@ class ValuesSettings(BaseModel):
     #: The worker's memory cap. Past it the OS stops the worker, the preview
     #: in flight says so, and the next one starts a fresh worker.
     memory_mb: int = Field(default=1536, ge=256, le=65536)
+    #: The worker may take this long to start. A preview waits for it, and its
+    #: own time limit starts after it.
+    start_seconds: float = Field(default=60.0, gt=0, le=600)
     #: Every preview ends within this many seconds, finished or not.
     hard_limit_seconds: float = Field(default=10.0, gt=0, le=120)
     #: A replaced preview that has not stopped by then has its worker stopped.

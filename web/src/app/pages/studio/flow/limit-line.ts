@@ -302,6 +302,10 @@ export class LimitLine {
   readonly locked = input(false);
   /** A newer count is on its way: this one steps back, and the line still moves. */
   readonly stale = input(false);
+  /** One value is one day. On a strategy of other candles the words say candles. */
+  readonly daily = input(true);
+  /** Candles in a year, for "times a year", or null when it cannot be said. */
+  readonly perYear = input<number | null>(252);
   /** How many of the names shown say yes on the day: "Yes for 7 of 20 stocks". */
   readonly count = input('');
   /** A new limit; `final` is false while keys are still being pressed. */
@@ -356,7 +360,9 @@ export class LimitLine {
       (v) => this.y(v),
     );
   });
-  private readonly passes = computed(() => passing(this.chart(), this.row().op, this.shown()));
+  private readonly passes = computed(() =>
+    passing(this.chart(), this.row().op, this.shown(), this.perYear() ?? undefined),
+  );
   protected readonly passX = computed(() =>
     this.passes().days.flatMap((p, i) => (p ? [i * this.dayW()] : [])),
   );
@@ -366,12 +372,21 @@ export class LimitLine {
   protected readonly sentence = computed(() => {
     const p = this.passes();
     const pct = Math.round(p.share * 100);
+    if (!this.daily()) return this.candleSentence(pct, p.perYear);
     if (p.perYear === 0)
       return t('True on {pct}% of the days shown, less than once a year.', { pct });
     return p.perYear === 1
       ? t('True on {pct}% of the days shown, about one time a year.', { pct })
       : t('True on {pct}% of the days shown, about {n} times a year.', { pct, n: p.perYear });
   });
+
+  private candleSentence(pct: number, n: number): string {
+    if (this.perYear() === null) return t('True on {pct}% of the candles shown.', { pct });
+    if (n === 0) return t('True on {pct}% of the candles shown, less than once a year.', { pct });
+    return n === 1
+      ? t('True on {pct}% of the candles shown, about one time a year.', { pct })
+      : t('True on {pct}% of the candles shown, about {n} times a year.', { pct, n });
+  }
 
   protected figureOf(n: number): string {
     return limitFigure(n, this.step());

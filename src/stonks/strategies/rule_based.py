@@ -363,7 +363,7 @@ class RuleStrategy(BaseStrategy):
         Company figures need the reports as known at each decision, so a
         rule that reads them asks a point-in-time view, and only on a bar of
         its own: on a day without one the reports may be newer than the bar."""
-        n = cache.visible_count(ticker, self._interval, as_of)
+        n = cache.bar_count(ticker, self._interval, as_of)
         if n == 0:
             return None
         figures = self.spec.uses_fundamentals

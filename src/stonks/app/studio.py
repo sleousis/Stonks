@@ -61,7 +61,13 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic import ValidationError as PydanticValidationError
 
 from stonks.app.context import AppContext
-from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
+from stonks.app.errors import (
+    AppError,
+    ConflictError,
+    NotFoundError,
+    SaidError,
+    ValidationError,
+)
 from stonks.app.fair_tests import FairTests, FlowChecksView
 from stonks.app.flow_result import FlowTrade
 from stonks.app.jobs import Job, JobContext, JobRunner
@@ -86,7 +92,13 @@ from stonks.app.serialize import UtcDatetime, UtcText, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyStatus, change_status
 from stonks.app.strategy_access import record_author, require_manager
 from stonks.app.studio_flow import DraftFormat, FlowError, StudioFlow, Text, is_blocks
-from stonks.app.studio_values import RunNames, StudioValues, pause_reason, sample_names
+from stonks.app.studio_values import (
+    RunNames,
+    StudioValues,
+    naive_utc,
+    pause_reason,
+    sample_names,
+)
 from stonks.app.user_strategies import code_sandbox, load_user_strategy, user_strategies_dir
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
@@ -724,7 +736,7 @@ class StudioService:
             spec = self._rules(draft)
             cost = self._cost(spec, request)
             if cost.over:
-                raise ValidationError(cost.message.en)
+                raise SaidError(cost.message.en, cost.message.el)
             ref = StrategyRef(class_path=RULE_STRATEGY_CLASS_PATH, params={"spec": spec})
             job = self._lab.submit_backtest(
                 BacktestRequest(strategy=ref, **request.model_dump()),
@@ -819,12 +831,12 @@ class StudioService:
         sent = job.params.get("request", job.params)
         names = [str(t) for t in sent.get("universe") or []]
         summary = (job.result if isinstance(job.result, dict) else {}).get("summary") or {}
-        trades: dict[tuple[str, date], TradeBook | None] = {}
+        trades: dict[tuple[str, datetime], TradeBook | None] = {}
         for raw in summary.get("trades") or []:
             trade = FlowTrade.model_validate(raw)
             kept = trade.book
             book = TradeBook(tuple(kept.held), tuple(kept.sold)) if kept is not None else None
-            trades[(trade.ticker, trade.bought.date())] = book
+            trades[(trade.ticker, naive_utc(trade.bought))] = book
         return RunNames(
             names=names,
             changed=_rules_changed(draft.spec, job.params),

@@ -6,7 +6,7 @@ import { provideApi } from '../../../api/provide-api';
 import { CATALOGUE, dipFlow } from '../../../../testing/block-fixtures';
 import { nextRequest, tick } from '../../../../testing/http';
 import { FlowEditor } from './flow-editor';
-import { FlowLive, SETTLE_MS, STEP_SETTLE_MS, WAIT_AGAIN_MS } from './flow-live';
+import { FETCH_POLL_MS, FlowLive, SETTLE_MS, STEP_SETTLE_MS, WAIT_AGAIN_MS } from './flow-live';
 
 const DRAFT = 'draft_abc123';
 const FLOW_URL = `/api/studio/drafts/${DRAFT}/flow`;
@@ -115,6 +115,7 @@ describe('FlowLive', () => {
     await tick();
     live.addOwn('a.us, b.us c.us;d.us e.us f.us');
     expect(live.own()).toEqual(['A.US', 'B.US', 'C.US', 'D.US', 'E.US']);
+    expect(live.leftOut()).toBe('The list is full. Left out: F.US.');
     TestBed.tick();
     const req = await ask();
     expect(req.request.body.own).toHaveLength(5);
@@ -139,9 +140,33 @@ describe('FlowLive', () => {
     });
     await tick();
     expect(live.fetching()).toBe(false);
-    expect(live.fetched()).toContain('prices are in');
     (await nextRequest(controller, VALUES_URL, 'POST')).flush(values('rev1'));
     await tick();
+    expect(live.fetched()).toContain('prices are in');
+  });
+
+  it('never says the prices are in for a name the download found nothing for', async () => {
+    (await ask()).flush(values('rev1', { missing: ['NEW.US', 'NOPE.US'] }));
+    await tick();
+    const fetching = live.fetchMissing();
+    (await nextRequest(controller, `${VALUES_URL}/fetch`, 'POST')).flush({
+      id: 'job1',
+      kind: 'lab_ensure',
+      status: 'queued',
+    });
+    await fetching;
+    await tick(FETCH_POLL_MS + 5);
+    (await nextRequest(controller, '/api/jobs/job1')).flush({
+      id: 'job1',
+      kind: 'lab_ensure',
+      status: 'succeeded',
+    });
+    await tick();
+    (await ask()).flush(values('rev1', { missing: ['NOPE.US'] }));
+    await tick();
+    expect(live.fetched()).toBe(
+      'No prices came for NOPE.US. Check the spelling, or pick a later day.',
+    );
   });
 
   it('marks only the blocks whose value changed once values settle (REQ-FLOW-MAP-7)', async () => {
@@ -218,6 +243,7 @@ describe('FlowLive', () => {
         day: '2026-03-30',
         days: ['2026-03-26', '2026-03-27', '2026-03-30'],
         practice_end: '2026-03-31',
+        next_day: '2026-03-31',
       }),
     );
     await tick();
@@ -230,6 +256,7 @@ describe('FlowLive', () => {
         day: '2026-03-27',
         days: ['2026-03-26', '2026-03-27'],
         practice_end: '2026-03-31',
+        next_day: '2026-03-30',
       }),
     );
     await tick();
@@ -242,6 +269,61 @@ describe('FlowLive', () => {
     );
     await tick();
     expect(live.canStepForward()).toBe(false);
+  });
+
+  it('steps over a holiday to the next day with a price, also while an answer is on its way', async () => {
+    (await ask()).flush(
+      values('rev1', {
+        day: '2026-04-02',
+        days: ['2026-04-01', '2026-04-02'],
+        practice_end: '2026-04-30',
+        next_day: '2026-04-07',
+      }),
+    );
+    await tick();
+    // Good Friday and Easter Monday: a weekday with no candle would answer with Thursday again.
+    live.stepDay(1);
+    expect(live.day()).toBe('2026-04-07');
+    TestBed.tick();
+    // Pressed again before the answer: past the days known, the next weekday.
+    expect(live.canStepForward()).toBe(true);
+    live.stepDay(1);
+    expect(live.day()).toBe('2026-04-08');
+    TestBed.tick();
+    (await ask()).flush(
+      values('rev1', { day: '2026-04-08', days: ['2026-04-07', '2026-04-08'], next_day: null }),
+    );
+    await tick();
+    expect(live.canStepForward()).toBe(false);
+  });
+
+  it('gives Fetch data back when its job is gone, and after a break only once it lasts', async () => {
+    (await ask()).flush(values('rev1', { missing: ['NOPE.US'] }));
+    await tick();
+    const fetching = live.fetchMissing();
+    (await nextRequest(controller, `${VALUES_URL}/fetch`, 'POST')).flush({
+      id: 'job1',
+      kind: 'lab_ensure',
+      status: 'queued',
+    });
+    await fetching;
+    await tick(FETCH_POLL_MS + 5);
+    (await nextRequest(controller, '/api/jobs/job1')).flush(null, {
+      status: 503,
+      statusText: 'Unavailable',
+    });
+    await tick();
+    expect(live.fetching()).toBe(true);
+    await tick(FETCH_POLL_MS + 5);
+    (await nextRequest(controller, '/api/jobs/job1')).flush(
+      { title: 'Not found', status: 404, detail: 'no job', code: 'not_found' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    await tick();
+    expect(live.fetching()).toBe(false);
+    expect(live.fetched()).toContain('lost sight of this download');
+    (await ask()).flush(values('rev1'));
+    await tick();
   });
 
   it('asks for a new day at once, and one question for a run of quick steps (REQ-FLOW-TRACE-4)', async () => {

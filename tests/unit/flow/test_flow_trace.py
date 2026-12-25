@@ -9,7 +9,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from stonks.strategies.flow.trace import number
+from stonks.strategies.flow.trace import apart, number
 from stonks.strategies.flow.values import (
     SeriesCache,
     TradeBook,
@@ -453,3 +453,149 @@ def test_every_step_of_the_path_says_its_name() -> None:
     names = {s["id"]: s["name"] for s in _values(BUYS, day=day, ticker=ticker)["trace"]["steps"]}
     assert names["rsi"]["en"] == "How hard it fell or rose"
     assert all(n["en"] and n["el"] for n in names.values())
+
+
+# ---- a stock outside the strategy's list -------------------------------------------------
+
+
+def test_a_stock_the_strategy_cannot_choose_is_never_bought() -> None:
+    """A stock of your own that is not on the list: its rule may say yes, and
+    the strategy still cannot buy it (REQ-FLOW-TIME-4, REQ-FLOW-TRACE-3)."""
+    day, ticker = _a_buy()
+    members = frozenset(n.ticker for n in NAMES if n.ticker != ticker)
+    request = ValuesRequest(BUYS, NAMES, ticker, day=day, members=members)
+    answer = block_values(request, cache=CACHE)
+    trace = answer["trace"]
+    assert trace["decision"] == "not_member"
+    assert trace["sentence"]["en"] == (
+        "Not bought: this stock is not on the list the strategy chose from on this day."
+    )
+    assert trace["sentence"]["el"].startswith("Δεν αγοράστηκε")
+    assert trace["first_no"] == "names" and trace["steps"][0]["said"] == "no"
+    holdings = _block(answer, "hold")["holdings"]
+    assert ticker not in holdings["held"] + holdings["bought"] + holdings["waiting"]
+    # it takes no place from a stock the strategy can choose either
+    without = block_values(
+        ValuesRequest(BUYS, [n for n in NAMES if n.ticker in members], min(members), day=day),
+        cache=CACHE,
+    )
+    assert holdings["held"] == _block(without, "hold")["holdings"]["held"]
+
+
+# ---- the buy rule said yes and it still did not buy -----------------------------------
+
+
+def test_a_sell_rule_that_says_yes_too_is_the_reason_it_did_not_buy() -> None:
+    """The strategy never buys what it would sell at once. "The buy rule said
+    no" is wrong there: the path shows it said yes (REQ-FLOW-TRACE-3)."""
+    day, ticker = _a_buy()
+    doc = _buys()
+    block(doc, "sell")["set"] = {"all": [["a", "<", 40]]}
+    trace = _values(doc, day=day, ticker=ticker)["trace"]
+    assert trace["decision"] == "not_bought"
+    en, el = trace["sentence"]["en"], trace["sentence"]["el"]
+    assert en.startswith("Not bought: the buy rule said yes, and so did the sell rule, because RSI")
+    assert "under your limit of 40" in en
+    assert "ο κανόνας αγοράς είπε ναι" in el and "κανόνας πώλησης" in el
+    said = {s["id"]: s["said"] for s in trace["steps"]}
+    assert said["buy"] == said["sell"] == "yes"
+    assert trace["first_no"] == "sell"
+
+
+def test_a_number_to_rank_by_with_no_value_is_the_reason_it_did_not_buy() -> None:
+    """A name with nothing to rank it by is never a candidate."""
+    day, ticker = _a_buy()
+    doc = _buys()
+    doc["blocks"].insert(
+        1,
+        {"id": "roe", "kind": "measure.roe", "v": 1, "set": {}, "in": {"prices": "names"}},
+    )
+    block(doc, "hold")["in"]["rank"] = "roe"
+    trace = _values(doc, day=day, ticker=ticker)["trace"]
+    assert trace["decision"] == "not_bought"
+    assert trace["sentence"]["en"].startswith("Not bought: the buy rule said yes, but ")
+    assert "had no value to rank it by" in trace["sentence"]["en"]
+    assert trace["sentence"]["el"] != trace["sentence"]["en"]
+    assert trace["first_no"] == "roe"
+    assert "roe" in trace["path"]
+
+
+# ---- the next day with a price -----------------------------------------------------------
+
+
+def test_the_next_day_is_the_next_one_with_a_price() -> None:
+    """A step forward crosses a weekend or a holiday: asking for a day with
+    no candle answers with the day before it, and would never move on."""
+    stamps = [pd.Timestamp(t) for t in NAMES[0].timestamps]
+    friday = next(i for i, t in enumerate(stamps) if i > 300 and t.weekday() == 4)
+    answer = _values(day=_day(friday))
+    assert answer["next_day"] == _day(friday + 1)
+    assert (stamps[friday + 1] - stamps[friday]).days == 3
+    assert _values()["next_day"] is None, "the last day has no next one"
+
+
+# ---- candles of an hour ------------------------------------------------------------------
+
+
+def _hourly(ticker: str, seed: int, days: int = 90) -> NameBars:
+    frame = synthetic_bars(days * 7, seed=seed, start="2022-01-03")
+    opens = pd.bdate_range("2024-01-02", periods=days)
+    frame["timestamp"] = [d + pd.Timedelta(hours=14 + h) for d in opens for h in range(7)]
+    return NameBars.of(ticker, frame)
+
+
+def test_a_trade_of_hourly_candles_is_explained_by_the_candle_before_it() -> None:
+    doc = _buys()
+    doc["decides"] = {"interval": "1h"}
+    names = [_hourly(f"N{i}.US", seed=i + 1) for i in range(5)]
+    found = None
+    for bars in names:
+        for i in range(len(bars) - 2, 300, -1):
+            stamp = pd.Timestamp(bars.timestamps[i])
+            same_day = pd.Timestamp(bars.timestamps[i + 1]).date() == stamp.date()
+            answer = block_values(
+                ValuesRequest(doc, names, bars.ticker, day=stamp.isoformat()), cache=CACHE
+            )
+            if same_day and answer["trace"]["decision"] == "bought":
+                found = (bars, i, answer)
+                break
+        if found:
+            break
+    assert found, "no buy in the synthetic candles"
+    bars, i, answer = found
+    alone = [b.upto(int((b.timestamps <= bars.timestamps[i]).sum())) for b in names]
+    cut = block_values(ValuesRequest(doc, alone, bars.ticker), cache=SeriesCache())
+    assert answer["trace"] == cut["trace"]
+    assert answer["day"] == str(bars.timestamps[i])[:10]
+
+
+def test_hourly_candles_are_never_called_days() -> None:
+    doc = _buys()
+    doc["decides"] = {"interval": "1h"}
+    block(doc, "buy")["set"] = {"all": [["a", "<", 1]]}
+    names = [_hourly(f"N{i}.US", seed=i + 1) for i in range(3)]
+    stopped = block_values(ValuesRequest(doc, names, "N0.US"), cache=CACHE)["stopped_by"]
+    assert stopped["text"]["en"].startswith("In the 500 candles shown")
+    assert "κεριά" in stopped["text"]["el"]
+
+
+# ---- numbers that differ read as different -----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "said"),
+    [
+        (151.23, 151.18, ("151.23", "151.18")),
+        (30.04, 30.0, ("30.04", "30.00")),
+        (1000.4, 1000.1, ("1,000.4", "1,000.1")),
+        (27.4, 30.0, ("27.4", "30")),
+        (50.0, 50.0, ("50", "50")),
+    ],
+)
+def test_the_two_sides_of_a_comparison_read_apart(
+    a: float, b: float, said: tuple[str, str]
+) -> None:
+    """ "151.2, over the average at 151.2" reads as a mistake."""
+    left, right = apart(a, b)
+    assert (left.en, right.en) == said
+    assert left.el == left.en.replace(",", "_").replace(".", ",").replace("_", ".")

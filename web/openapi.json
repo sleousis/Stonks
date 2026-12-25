@@ -18107,7 +18107,8 @@
               "sold",
               "waiting",
               "not_bought",
-              "no_price"
+              "no_price",
+              "not_member"
             ],
             "title": "Decision",
             "type": "string"
@@ -18121,7 +18122,7 @@
                 "type": "null"
               }
             ],
-            "description": "Not bought: the first block that said no or did not know.",
+            "description": "Not bought: the first block that said no or did not know. The names block when the stock is not one the strategy could choose.",
             "title": "First No"
           },
           "path": {
@@ -18274,6 +18275,19 @@
             "title": "Names",
             "type": "array"
           },
+          "next_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The next day the stock has a price, up to the practice end: where one trading day forward goes.",
+            "title": "Next Day"
+          },
           "next_signal": {
             "anyOf": [
               {
@@ -18399,7 +18413,7 @@
                 "type": "null"
               }
             ],
-            "description": "Said when the rules changed since that test."
+            "description": "Said when the rules changed since that test, or when its trade filled after the practice end."
           },
           "ticker": {
             "anyOf": [
@@ -18444,14 +18458,14 @@
           "bought": {
             "anyOf": [
               {
-                "format": "date",
+                "format": "date-time",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "With `test`: the day a trade of `ticker` filled. The values show the decision the day before, which it filled after.",
+            "description": "With `test`: when a trade of `ticker` filled, as the test lists it, or its day alone. The values show the decision it filled after: the candle before it.",
             "title": "Bought"
           },
           "day": {
@@ -43618,6 +43632,20 @@
               }
             ],
             "title": "Risk Adjustments"
+          },
+          "said": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Said"
           },
           "status": {
             "title": "Status",

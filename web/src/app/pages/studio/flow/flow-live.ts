@@ -3,7 +3,7 @@ import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } f
 import type { BlockValue, FlowTrace, FlowValues, FlowValuesRequest } from '../../../api/models';
 import { JobsApiService } from '../../../api/jobs-api.service';
 import { StudioService } from '../../../api/studio.service';
-import { errorMessage } from '../../../core/http/api-error';
+import { ApiError, errorMessage } from '../../../core/http/api-error';
 import { t } from '../../../core/i18n/translate';
 import { FlowEditor } from './flow-editor';
 import { say } from './flow-model';
@@ -19,7 +19,9 @@ export const STEP_SETTLE_MS = 60;
 /** How long to wait before asking again when the server is busy. */
 export const WAIT_AGAIN_MS = 1500;
 /** How often a Fetch data job is checked until it ends. */
-const FETCH_POLL_MS = 2000;
+export const FETCH_POLL_MS = 2000;
+/** Failed checks in a row before a job counts as lost: about a minute. */
+const FETCH_LOST_POLLS = 30;
 /** Names a person may add to the values, as the server allows. */
 export const OWN_NAMES = 5;
 /** How long a saved change waits for its values before it is said alone. */
@@ -52,7 +54,7 @@ export interface TradeToExplain {
   test: string;
   /** Null asks for the test's first name, as for a test with no trades. */
   ticker: string | null;
-  /** The ISO day the trade filled; null shows the practice end. */
+  /** When the trade filled, as the test lists it; null shows the practice end. */
   bought: string | null;
 }
 
@@ -83,7 +85,7 @@ export class FlowLive {
   readonly own = signal<string[]>([]);
   /** A test whose names the values read, while one of its trades is explained. */
   readonly test = signal<string | null>(null);
-  /** The day that trade filled: the values show the decision before it. */
+  /** When that trade filled: the values show the decision before it. */
   readonly bought = signal<string | null>(null);
   /** "Show what happened next": the prices after the day (REQ-FLOW-TRACE-5). */
   readonly later = signal(false);
@@ -98,6 +100,8 @@ export class FlowLive {
   /** A Fetch data job on its way, and what it said when it ended. */
   readonly fetching = signal(false);
   readonly fetched = signal('');
+  /** Which names of your own found no place, said by their field. */
+  readonly leftOut = signal('');
   /** The blocks whose value changed in the newest answer (REQ-FLOW-MAP-7). */
   readonly changed = signal<ReadonlySet<string>>(new Set());
   /** Counts the answers that changed a value, so views flash once per answer. */
@@ -116,6 +120,8 @@ export class FlowLive {
   private settle: ReturnType<typeof setTimeout> | null = null;
   private again: ReturnType<typeof setTimeout> | null = null;
   private poll: ReturnType<typeof setTimeout> | null = null;
+  /** Names a finished Fetch data job asked for: the next answer says which came. */
+  private asked: string[] = [];
   /** A saved change whose words wait for its values. */
   private sayAlone: ReturnType<typeof setTimeout> | null = null;
   private waitingToSay = false;
@@ -153,11 +159,21 @@ export class FlowLive {
     const day = this.shownDay();
     return !!day && (this.answer()?.days ?? []).some((d) => d < day);
   });
-  readonly canStepForward = computed(() => {
+  /**
+   * The day one step forward goes to: the next one with a price, as the
+   * server knows it, across a weekend or a holiday. While a newer answer is
+   * on its way the days already listed say it, and past them the weekday.
+   */
+  private readonly dayAfter = computed(() => {
+    const a = this.answer();
     const day = this.shownDay();
-    const end = this.answer()?.practice_end;
-    return !!day && (!end || nextWeekday(day) <= end);
+    if (!a || !day) return null;
+    if (!this.stale()) return a.next_day ?? null;
+    const known = [...(a.days ?? []), ...(a.later?.days ?? []), a.next_day];
+    const next = known.find((d) => !!d && d > day) ?? nextWeekday(day);
+    return a.practice_end && next > a.practice_end ? null : next;
   });
+  readonly canStepForward = computed(() => this.dayAfter() !== null);
 
   /** "Updating", said beside the values with the reason they are grey. A failure says its own. */
   readonly staleWords = computed(() => {
@@ -188,8 +204,8 @@ export class FlowLive {
   }
 
   /**
-   * One trading day back, as the values listed it, or one weekday forward,
-   * never past the practice end (REQ-FLOW-PHONE-3).
+   * One trading day back, as the values listed it, or one forward, never
+   * past the practice end (REQ-FLOW-PHONE-3).
    */
   stepDay(step: -1 | 1): void {
     const day = this.shownDay();
@@ -199,10 +215,8 @@ export class FlowLive {
       if (before) this.goToDay(before);
       return;
     }
-    if (this.canStepForward()) {
-      const after = this.answer()?.later?.days?.[0];
-      this.goToDay(after ?? nextWeekday(day));
-    }
+    const after = this.dayAfter();
+    if (after) this.goToDay(after);
   }
 
   /** The day before or after this one the stock said buy (REQ-FLOW-TRACE-4). */
@@ -317,10 +331,16 @@ export class FlowLive {
       .map((x) => x.trim().toUpperCase())
       .filter(Boolean);
     if (!names.length) return;
-    this.own.update((now) => [...new Set([...now, ...names])].slice(0, OWN_NAMES));
+    const all = [...new Set([...this.own(), ...names])];
+    const out = all.slice(OWN_NAMES);
+    this.own.set(all.slice(0, OWN_NAMES));
+    this.leftOut.set(
+      out.length ? t('The list is full. Left out: {names}.', { names: out.join(', ') }) : '',
+    );
   }
 
   removeOwn(name: string): void {
+    this.leftOut.set('');
     this.own.update((now) => now.filter((x) => x !== name));
   }
 
@@ -332,36 +352,60 @@ export class FlowLive {
     this.fetching.set(true);
     this.fetched.set('');
     try {
-      const job = await this.studio.fetchNames(id, {
-        tickers: missing.slice(0, 25),
-        day: this.answer()?.day ?? null,
-      });
-      this.watch(job.id);
+      const tickers = missing.slice(0, 25);
+      const job = await this.studio.fetchNames(id, { tickers, day: this.answer()?.day ?? null });
+      this.watch(job.id, tickers);
     } catch (err) {
       this.fetching.set(false);
       this.fetched.set(errorMessage(err));
     }
   }
 
-  private watch(jobId: string): void {
+  private watch(jobId: string, tickers: string[], lost = 0): void {
     this.poll = setTimeout(async () => {
       try {
         const job = await this.jobs.get(jobId, true);
         if (!['succeeded', 'failed', 'cancelled', 'interrupted'].includes(job.status)) {
-          this.watch(jobId);
+          this.watch(jobId, tickers);
+          return;
+        }
+        this.fetching.set(false);
+        if (job.status === 'succeeded') {
+          // A job that ran well may still have found nothing for a name.
+          this.asked = tickers;
+          this.refresh();
+        } else {
+          this.fetched.set(job.error || t('The prices could not be fetched.'));
+        }
+      } catch (err) {
+        // A short break in the connection is waited out. A job that is gone,
+        // or one that cannot be read for a minute, gives the button back.
+        const gone = err instanceof ApiError && err.status === 404;
+        if (!gone && lost + 1 < FETCH_LOST_POLLS) {
+          this.watch(jobId, tickers, lost + 1);
           return;
         }
         this.fetching.set(false);
         this.fetched.set(
-          job.status === 'succeeded'
-            ? t('The prices are in. The values now include them.')
-            : job.error || t('The prices could not be fetched.'),
+          t('Stonks lost sight of this download. Press Fetch data again if prices are missing.'),
         );
-        if (job.status === 'succeeded') this.refresh();
-      } catch {
-        this.watch(jobId);
+        this.refresh();
       }
     }, FETCH_POLL_MS);
+  }
+
+  /** What a Fetch data job brought, once the values have read it. */
+  private sayFetched(answer: FlowValues): void {
+    if (!this.asked.length) return;
+    const left = this.asked.filter((name) => (answer.missing ?? []).includes(name));
+    this.asked = [];
+    this.fetched.set(
+      left.length
+        ? t('No prices came for {names}. Check the spelling, or pick a later day.', {
+            names: left.join(', '),
+          })
+        : t('The prices are in. The values now include them.'),
+    );
   }
 
   private schedule(id: string, body: FlowValuesRequest, wait = SETTLE_MS): void {
@@ -398,6 +442,7 @@ export class FlowLive {
       this.sayNow('');
       return;
     }
+    this.sayFetched(answer);
     const before = this.answer();
     this.afterEdit.set(this.waitingToSay);
     this.mark(before, answer);

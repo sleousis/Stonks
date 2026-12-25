@@ -185,7 +185,6 @@ export class DraftPage {
   protected readonly renaming = signal(false);
   protected readonly nameDraft = signal('');
 
-  /** Problems that stop a test of the blocks. */
   /**
    * Blocks that do not reach Holdings, named before a test so nothing is
    * left out in silence (REQ-FLOW-WIRE-5).

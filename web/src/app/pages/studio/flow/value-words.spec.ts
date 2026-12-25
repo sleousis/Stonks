@@ -1,5 +1,6 @@
 import type { BlockValue } from '../../../api/models';
 import {
+  barsPerYear,
   figure,
   limitAt,
   passing,
@@ -40,6 +41,17 @@ describe('value words', () => {
     expect(p.share).toBeCloseTo(4 / 7);
     // It starts to pass 3 times in 8 bars, a year of 8 bars here.
     expect(p.perYear).toBe(3);
+  });
+
+  it('counts the candles of a year from the days a chart covers', () => {
+    expect(barsPerYear(['2025-01-02', '2025-01-03'], true)).toBe(252);
+    const weeks = Array.from({ length: 105 }, (_, i) =>
+      new Date(Date.UTC(2023, 0, 2 + 7 * i)).toISOString().slice(0, 10),
+    );
+    expect(Math.round(barsPerYear(weeks, false)!)).toBe(52);
+    // A week of short candles says nothing about a year.
+    expect(barsPerYear(['2025-01-02', '2025-01-02', '2025-01-08'], false)).toBeNull();
+    expect(barsPerYear([], false)).toBeNull();
   });
 
   it('moves the limit of one condition and keeps every other one', () => {

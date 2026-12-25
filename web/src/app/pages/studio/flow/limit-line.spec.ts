@@ -65,6 +65,18 @@ describe('LimitLine (REQ-FLOW-LIVE-12)', () => {
     expect(el.querySelectorAll('rect.pass')).toHaveLength(4);
   });
 
+  it('says candles on a strategy of other candles, and a year only when the chart shows enough', () => {
+    const { fixture, el } = make();
+    const say = () => el.querySelector('.say')?.textContent?.trim();
+    fixture.componentRef.setInput('daily', false);
+    fixture.componentRef.setInput('perYear', 8);
+    fixture.detectChanges();
+    expect(say()).toBe('True on 50% of the candles shown, about 3 times a year.');
+    fixture.componentRef.setInput('perYear', null);
+    fixture.detectChanges();
+    expect(say()).toBe('True on 50% of the candles shown.');
+  });
+
   it('moves with the arrow keys and Page Up, as a slider', () => {
     const { el, moves } = make();
     const handle = el.querySelector<HTMLElement>('[role="slider"]')!;

@@ -30,11 +30,15 @@ from stonks.strategies.flow import conditions
 from stonks.strategies.flow.base import Node
 from stonks.strategies.flow.words import Words, listed
 
-Decision = Literal["bought", "held", "sold", "waiting", "not_bought", "no_price"]
+Decision = Literal["bought", "held", "sold", "waiting", "not_bought", "no_price", "not_member"]
 Said = Literal["yes", "no", "unknown", "value"]
 
 #: Why a held name was sold, as the holdings replay knows it.
 SoldWhy = Literal["rule", "entry_false", "stop_loss", "take_profit", "trail"]
+
+#: Why a name whose buy rule said yes was no candidate: the sell rule said yes
+#: too, or the number the candidates are ranked by had no value.
+Blocked = Literal["sell_rule", "no_rank"]
 
 
 @dataclass(frozen=True)
@@ -49,6 +53,8 @@ class Day:
     #: Places free before the day's buys, or ``None`` when not known.
     slots: int | None
     sold_why: SoldWhy | None = None
+    #: Not bought although the buy rule said yes.
+    blocked: Blocked | None = None
     #: A test bought it, but on today's prices and reports the rule says no.
     data_changed: bool = False
 
@@ -138,8 +144,33 @@ def number(value: float) -> Words:
         en = f"{value:.1f}".removesuffix(".0") if size >= 100 else f"{value:.1f}"
     else:
         en = f"{value:.3g}"
-    el = en.replace(",", "\u0000").replace(".", ",").replace("\u0000", ".")
-    return Words(en, el)
+    return Words(en, _greek_number(en))
+
+
+def apart(a: float, b: float) -> tuple[Words, Words]:
+    """The two sides of a comparison, with as many decimals as it takes to
+    read apart: "151.2, over the average at 151.2" reads as a mistake."""
+    left, right = number(a), number(b)
+    if a == b or not (math.isfinite(a) and math.isfinite(b)):
+        return left, right
+    for digits in range(1, 9):
+        if _read(left) != _read(right):
+            break
+        left, right = _decimals(a, digits), _decimals(b, digits)
+    return left, right
+
+
+def _read(words: Words) -> float:
+    return float(words.en.replace(",", ""))
+
+
+def _decimals(value: float, digits: int) -> Words:
+    en = f"{value:,.{digits}f}"
+    return Words(en, _greek_number(en))
+
+
+def _greek_number(en: str) -> str:
+    return en.replace(",", "\u0000").replace(".", ",").replace("\u0000", ".")
 
 
 def _pct(share: float) -> Words:
@@ -285,7 +316,9 @@ class Tracer:
         *,
         ticker: str,
         n_names: int,
+        daily: bool = True,
     ) -> None:
+        self.daily = daily
         self.nodes = nodes
         self.values = values
         self.pairs = pairs
@@ -340,8 +373,10 @@ class Tracer:
             lead = ([names.id] if names is not None else []) + before
         else:
             lead = self._ancestors(hold.inputs.get("buy"))
-            if day.decision in ("bought", "waiting"):
+            if day.decision in ("bought", "waiting") or day.blocked == "no_rank":
                 lead += self._ancestors(hold.inputs.get("rank"))
+            if day.blocked == "sell_rule":
+                lead += self._ancestors(hold.inputs.get("sell"))
             names = hold.inputs.get("names")
             if names is not None:
                 lead = [names.id, *lead]
@@ -375,28 +410,33 @@ class Tracer:
             return Words("{s} was {v}", "{s} ήταν {v}").fill(s=subject, v=number(value))
         if right_id is None:
             assert right is not None
+            v, limit = apart(value, right)
             return Words(
                 "{s} was {v}, {rel} your limit of {limit}",
                 "{s} ήταν {v}, {rel} το όριό σας, το {limit}",
-            ).fill(s=subject, v=number(value), rel=relation, limit=number(right))
+            ).fill(s=subject, v=v, rel=relation, limit=limit)
         other = self._subject(right_id)
         if right is None:
             return Words(
                 "{s} was {v}, and {o} had no value", "{s} ήταν {v}, και {o} δεν είχε τιμή"
             ).fill(s=subject, v=number(value), o=_lower(other))
         name = self.nodes[right_id].block.name
+        v, w = apart(value, right)
         return Words(
             "{s} was {v}, {rel} {o} at {w}",
             "{s} ήταν {v}, {rel} το {w} του «{name}»",
-        ).fill(
-            s=subject, v=number(value), rel=relation, o=_lower(other), w=number(right), name=name
-        )
+        ).fill(s=subject, v=v, rel=relation, o=_lower(other), w=w, name=name)
 
     def _step(self, block_id: str, day: Day) -> Words:
         node = self.nodes[block_id]
         value = self.values.get(block_id, {})
         outputs = set(node.block.outputs)
         if "names" in outputs:
+            if day.decision == "not_member":
+                return Words(
+                    "{t} is not on the list the strategy chose from on this day.",
+                    "Η {t} δεν είναι στη λίστα από την οποία διάλεξε η στρατηγική αυτή την ημέρα.",
+                ).fill(t=self.ticker)
             return Words(
                 "{t} was one of the {n} stocks shown.",
                 "Η {t} ήταν μία από τις {n} μετοχές που φαίνονται.",
@@ -576,12 +616,49 @@ class Tracer:
             )
         if day.decision == "sold":
             return self._sold_words(day)
+        if day.decision == "not_member":
+            return Words(
+                "Not bought: this stock is not on the list the strategy chose from on this day.",
+                "Δεν αγοράστηκε: αυτή η μετοχή δεν είναι στη λίστα από την οποία διάλεξε η "
+                "στρατηγική αυτή την ημέρα.",
+            )
         if day.decision == "no_price":
             return Words(
                 "Not bought: it said buy, but it had no price on this day.",
                 "Δεν αγοράστηκε: είπε αγορά, αλλά δεν είχε τιμή αυτή την ημέρα.",
             )
+        if day.blocked is not None:
+            return self._blocked_words(day.blocked)
         return self._not_bought(first_no)
+
+    def _blocker(self, blocked: Blocked) -> Node | None:
+        """The block that kept a name out although the buy rule said yes."""
+        if self.hold is None:
+            return None
+        return self.hold.inputs.get("sell" if blocked == "sell_rule" else "rank")
+
+    def _blocked_words(self, blocked: Blocked) -> Words:
+        node = self._blocker(blocked)
+        if blocked == "no_rank":
+            subject = (
+                _lower(node.block.subject) if node is not None else Words("the rank", "η σειρά")
+            )
+            return Words(
+                "Not bought: the buy rule said yes, but {s} had no value to rank it by on this day.",
+                "Δεν αγοράστηκε: ο κανόνας αγοράς είπε ναι, αλλά {s} δεν είχε τιμή για να μπει σε "
+                "σειρά αυτή την ημέρα.",
+            ).fill(s=subject)
+        parts = self._why(node, True) if node is not None else []
+        if not parts:
+            return Words(
+                "Not bought: the buy rule said yes, and so did the sell rule.",
+                "Δεν αγοράστηκε: ο κανόνας αγοράς είπε ναι, αλλά το ίδιο και ο κανόνας πώλησης.",
+            )
+        return Words(
+            "Not bought: the buy rule said yes, and so did the sell rule, because {why}.",
+            "Δεν αγοράστηκε: ο κανόνας αγοράς είπε ναι, αλλά το ίδιο και ο κανόνας πώλησης, επειδή "
+            "{why}.",
+        ).fill(why=listed([_lower(p) for p in parts]))
 
     def _not_bought(self, first_no: str | None) -> Words:
         if first_no is None:
@@ -614,11 +691,19 @@ class Tracer:
             return None
         path = self.path(day)
         first_no = self.first_no(path) if day.decision == "not_bought" else None
+        if day.decision == "not_member":
+            names = self.hold.inputs.get("names")
+            first_no = names.id if names is not None else None
+        elif day.blocked is not None:
+            blocker = self._blocker(day.blocked)
+            first_no = blocker.id if blocker is not None else None
         steps = [
             {
                 "id": block_id,
                 "name": self.nodes[block_id].block.name.__dict__,
-                "said": self._said(block_id),
+                "said": "no"
+                if day.decision == "not_member" and block_id == first_no
+                else self._said(block_id),
                 "text": self._step(block_id, day).__dict__,
             }
             for block_id in path
@@ -648,11 +733,15 @@ class Tracer:
             per_name = truths.get(block_id)
             if per_name is None or any(bool(np.any(t == 1.0)) for t in per_name.values()):
                 continue
+            shown = (
+                Words("In the {d} days shown", "Στις {d} ημέρες που φαίνονται")
+                if self.daily
+                else Words("In the {d} candles shown", "Στα {d} κεριά που φαίνονται")
+            )
             text = Words(
-                "In the {d} days shown, this never said yes for any of these {n} stocks.",
-                "Στις {d} ημέρες που φαίνονται, αυτό δεν είπε ποτέ ναι για καμία από αυτές τις "
-                "{n} μετοχές.",
-            ).fill(d=n_days, n=len(per_name))
+                "{shown}, this never said yes for any of these {n} stocks.",
+                "{shown}, αυτό δεν είπε ποτέ ναι για καμία από αυτές τις {n} μετοχές.",
+            ).fill(shown=shown.fill(d=n_days), n=len(per_name))
             row = self._never_row(self.nodes[block_id], measures)
             if row is not None:
                 text = Words("{a} {b}", "{a} {b}").fill(a=text, b=row)
@@ -691,4 +780,4 @@ class Tracer:
         return None
 
 
-__all__ = ["Day", "Decision", "Pairs", "SoldWhy", "Tracer", "number"]
+__all__ = ["Blocked", "Day", "Decision", "Pairs", "SoldWhy", "Tracer", "apart", "number"]

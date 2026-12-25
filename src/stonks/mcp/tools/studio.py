@@ -11,6 +11,7 @@ and MCP cannot change that setting. A draft's source goes in through
 # No ``from __future__ import annotations`` (see common.py).
 
 import asyncio
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -192,7 +193,9 @@ def register(t: ToolContext) -> None:
         day: IsoDate | None = None,
         own: Annotated[list[str] | None, Field(max_length=5)] = None,
         test: Annotated[str | None, Field(max_length=64)] = None,
-        bought: IsoDate | None = None,
+        bought: Annotated[
+            datetime | None, Field(description="when the trade filled, or its day alone")
+        ] = None,
         later: bool = False,
     ) -> dict[str, Any]:
         """What every block of a rule draft says for one stock up to one day
@@ -203,15 +206,16 @@ def register(t: ToolContext) -> None:
         `trace` says why it bought or did not buy the stock that day, block by
         block, and `stopped_by` names a block that said yes for no name. To
         explain a trade of a test, give its job id as `test`, the ticker and
-        the day it filled as `bought`. `later` adds the prices after the day,
-        and `next_signal` is the next day the stock says buy."""
+        its `bought` time. `later` adds the prices after the day, `next_day`
+        is the next day with a price and `next_signal` the next day the
+        stock says buy."""
         body = drop_none(
             {
                 "ticker": ticker,
                 "day": iso(day) if day else None,
                 "own": own,
                 "test": test,
-                "bought": iso(bought) if bought else None,
+                "bought": bought.isoformat() if bought else None,
                 "later": later or None,
             }
         )

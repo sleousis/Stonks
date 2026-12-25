@@ -4,7 +4,19 @@ import { t } from '../../../core/i18n/translate';
 import { isRow, say } from './flow-model';
 
 /** Trading days in a year: how a daily chart turns into "times a year". */
-export const BARS_PER_YEAR = 252;
+const BARS_PER_YEAR = 252;
+const YEAR_MS = 365.25 * 24 * 3600 * 1000;
+
+/**
+ * Candles in a year, for "times a year": trading days on a daily strategy,
+ * else counted from the days the chart covers. Null when they cover under a
+ * month, which says nothing about a year.
+ */
+export function barsPerYear(days: readonly string[], daily: boolean): number | null {
+  if (daily) return BARS_PER_YEAR;
+  const span = Date.parse(days.at(-1) ?? '') - Date.parse(days[0] ?? '');
+  return span >= YEAR_MS / 12 ? (days.length - 1) / (span / YEAR_MS) : null;
+}
 
 /**
  * A block's number the way a trader reads it: two decimals, none past
@@ -86,7 +98,7 @@ export function passing(
   chart: readonly (number | boolean | null)[],
   op: string,
   limit: number,
-  barsPerYear = BARS_PER_YEAR,
+  perYear = BARS_PER_YEAR,
 ): Passing {
   const days = chart.map((v) => typeof v === 'number' && passes(v, op, limit));
   const known = chart.filter((v) => typeof v === 'number').length;
@@ -95,7 +107,7 @@ export function passing(
   return {
     days,
     share: known ? days.filter(Boolean).length / known : 0,
-    perYear: chart.length ? Math.round((starts * barsPerYear) / chart.length) : 0,
+    perYear: chart.length ? Math.round((starts * perYear) / chart.length) : 0,
   };
 }
 

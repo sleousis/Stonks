@@ -212,6 +212,23 @@ describe('FlowDay', () => {
     expect(el.querySelector('.marks')).toBeNull();
   });
 
+  it('gives a day of many candles one stop on the slider', async () => {
+    await answer({
+      day: '2026-03-30',
+      days: ['2026-03-27', '2026-03-27', '2026-03-30', '2026-03-30'],
+      prices: [149, 150, 151, 152.3],
+      later: { days: ['2026-03-30', '2026-03-31'], prices: [153, 154] },
+    });
+    const { el } = render();
+    const slider = el.querySelector<HTMLInputElement>('input[type="range"]')!;
+    expect([slider.max, slider.value]).toEqual(['2', '1']);
+    slider.value = '0';
+    slider.dispatchEvent(new Event('change'));
+    expect(live.day()).toBe('2026-03-27');
+    TestBed.tick();
+    await answer();
+  });
+
   it('lights the path on the map only while asked to', async () => {
     await answer();
     expect(live.path()).toBeNull();

@@ -24,6 +24,7 @@ const VERDICTS: Record<FlowTrace['decision'], string> = {
   waiting: msg('No free place for {ticker}'),
   not_bought: msg('{ticker} was not bought'),
   no_price: msg('No price for {ticker}'),
+  not_member: msg('{ticker} is not on the list'),
 };
 
 /**

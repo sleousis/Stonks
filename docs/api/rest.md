@@ -4925,8 +4925,8 @@ The path to the decision about the stock shown on the day, in order, and the dec
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `decision` | "bought" \| "held" \| "sold" \| "waiting" \| "not_bought" \| "no_price" | yes |  |
-| `first_no` | string \| null | no | Not bought: the first block that said no or did not know. |
+| `decision` | "bought" \| "held" \| "sold" \| "waiting" \| "not_bought" \| "no_price" \| "not_member" | yes |  |
+| `first_no` | string \| null | no | Not bought: the first block that said no or did not know. The names block when the stock is not one the strategy could choose. |
 | `path` | list[string] | yes | Block ids from the names to the result, in order. |
 | `sentence` | [Text](#text) | yes |  |
 | `steps` | list[[TraceStep](#tracestep)] | yes |  |
@@ -4954,6 +4954,7 @@ Block values for one stock and day. `waiting` comes back again with the values o
 | `message` | [Text](#text) \| null | no |  |
 | `missing` | list[string] | no | Names with no bars up to the day. Nothing is fetched. |
 | `names` | list[[ValueName](#valuename)] | no |  |
+| `next_day` | date \| null | no | The next day the stock has a price, up to the practice end: where one trading day forward goes. |
 | `next_signal` | date \| null | no | The next day the stock says buy, up to the practice end. |
 | `practice_end` | date \| null | no |  |
 | `previous_signal` | date \| null | no | The last day before this one the stock said buy. |
@@ -4965,7 +4966,7 @@ Block values for one stock and day. `waiting` comes back again with the values o
 | `summary` | [ValuesSummary](#valuessummary) \| null | no |  |
 | `test` | string \| null | no | The test whose names the values read. |
 | `test_names` | integer \| null | no | How many names that test had. Past `trace_names` the values read some of them. |
-| `test_note` | [Text](#text) \| null | no | Said when the rules changed since that test. |
+| `test_note` | [Text](#text) \| null | no | Said when the rules changed since that test, or when its trade filled after the practice end. |
 | `ticker` | string \| null | no |  |
 | `total` | integer | no | Names the strategy could choose that day. |
 | `trace` | [FlowTrace](#flowtrace) \| null | no |  |
@@ -4975,7 +4976,7 @@ Block values for one stock and day. `waiting` comes back again with the values o
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `bought` | date \| null | no | With `test`: the day a trade of `ticker` filled. The values show the decision the day before, which it filled after. |
+| `bought` | date-time \| null | no | With `test`: when a trade of `ticker` filled, as the test lists it, or its day alone. The values show the decision it filled after: the candle before it. |
 | `day` | date \| null | no | The last day shown. Default and latest: the practice end, or today. |
 | `later` | boolean | no | Also give the prices after the day, up to the practice end (Show what happened next). Free: they are never a check. |
 | `own` | list[string] | no | Names you add to the counts, at most `own_names` (5). |
@@ -9902,6 +9903,7 @@ Hide money amounts in what web push, Telegram, email and the webhook send you (R
 | `next_step` | string \| null | no |  |
 | `provider` | string \| null | no |  |
 | `risk_adjustments` | list[object] \| null | no |  |
+| `said` | dict[str, string] \| null | no |  |
 | `status` | integer | yes |  |
 | `title` | string | yes |  |
 | `type` | string | no |  |

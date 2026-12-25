@@ -91,6 +91,8 @@
           [locked]="l.locked"
           [stale]="live?.stale() ?? false"
           [count]="yesCount()"
+          [daily]="daily()"
+          [perYear]="perYear()"
           (moved)="moveLimit(l.row.path, !!l.row.flipped, $event.limit, $event.final)"
         />
       }

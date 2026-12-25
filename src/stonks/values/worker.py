@@ -12,6 +12,8 @@ Parent side (:class:`ValuesWorker`), in the app:
 - A replaced preview that has not stopped within ``cancel_seconds`` has its
   worker stopped, and every preview ends within ``hard_limit_seconds``
   (REQ-FLOW-LIVE-6). A stopped worker starts again with the next request.
+  The time a worker takes to start is not the preview's: on a busy PC it
+  would be stopped in the middle of its start, and again at every retry.
 
 Child side (:func:`serve`): caps its own memory with the OS (the sandbox's
 job object or rlimits), keeps a series cache between previews, checks the
@@ -75,6 +77,7 @@ class Ticket:
 class Child(Protocol):
     """The worker as the dispatcher sees it."""
 
+    def ready(self, timeout: float) -> bool: ...
     def send(self, ticket_id: int, request: Any) -> None: ...
     def poll(self, timeout: float) -> tuple[str, int, Any] | None: ...
     def stop_ticket(self, ticket_id: int) -> None: ...
@@ -138,7 +141,7 @@ class ValuesWorker:
             self._lock.notify_all()
             for queue in self._queues.values():
                 for ticket in queue:
-                    self._end(ticket, "failed", error="The server is stopping.")
+                    self._end(ticket, "failed", error=_CLOSING)
             self._queues.clear()
         if self._thread is not None:
             self._thread.join(timeout=5)
@@ -201,6 +204,8 @@ class ValuesWorker:
     def _run(self, ticket: Ticket) -> None:
         settings = self._settings()
         child = self._ensure_child(settings)
+        if not self._started(child, ticket, settings):
+            return
         child.send(ticket.id, ticket.request)
         deadline = time.monotonic() + settings.hard_limit_seconds
         while True:
@@ -233,6 +238,28 @@ class ValuesWorker:
                 self._kill_child()
                 self._end(ticket, "failed", error=_TOO_LONG)
                 return
+
+    def _started(self, child: Child, ticket: Ticket, settings: ValuesSettings) -> bool:
+        """Wait until the worker has started. False when the ticket ended
+        meanwhile: replaced, or the worker never came up."""
+        deadline = time.monotonic() + settings.start_seconds
+        while True:
+            try:
+                if child.ready(_POLL_SECONDS):
+                    return True
+            except (EOFError, OSError):
+                _log.warning("values.worker_stopped", ticket=ticket.id)
+                self._kill_child()
+                self._end(ticket, "failed", error=_STOPPED)
+                return False
+            if ticket.stop_asked is not None:  # the next preview waits for the same start
+                self._end(ticket, "replaced")
+                return False
+            if self._closed or time.monotonic() > deadline:
+                _log.warning("values.worker_not_started", ticket=ticket.id)
+                self._kill_child()
+                self._end(ticket, "failed", error=_FAILED)
+                return False
 
     def _ensure_child(self, settings: ValuesSettings) -> Child:
         if self._child is None or not self._child.alive():
@@ -286,6 +313,17 @@ class ValuesWorker:
 _FAILED = "Stonks could not work out the values this time."
 _STOPPED = "The values worker stopped, most likely at its memory limit. Try fewer names."
 _TOO_LONG = "The values took longer than their time limit. Try fewer names."
+_CLOSING = "The server is stopping."
+
+#: What a preview that failed says, in Greek too.
+FAILURES: dict[str, str] = {
+    _FAILED: "Το Stonks δεν μπόρεσε να υπολογίσει τις τιμές αυτή τη φορά.",
+    _STOPPED: "Ο υπολογισμός των τιμών σταμάτησε, μάλλον επειδή έφτασε το όριο μνήμης του. "
+    "Δοκιμάστε λιγότερους τίτλους.",
+    _TOO_LONG: "Οι τιμές χρειάστηκαν περισσότερο από το όριο χρόνου τους. Δοκιμάστε λιγότερους "
+    "τίτλους.",
+    _CLOSING: "Ο διακομιστής σταματά.",
+}
 
 
 # ---- the worker process ----------------------------------------------------------------
@@ -308,10 +346,17 @@ class ProcessChild:
             self._process.start()
         there.close()
         self._conn: Connection = here
+        self._ready = False
 
     @property
     def pid(self) -> int | None:
         return self._process.pid
+
+    def ready(self, timeout: float) -> bool:
+        """True once the worker has started and waits for its first request."""
+        if not self._ready:
+            self.poll(timeout)
+        return self._ready
 
     def send(self, ticket_id: int, request: Any) -> None:
         self._stop.value = 0
@@ -322,7 +367,11 @@ class ProcessChild:
             if not self._process.is_alive():
                 raise EOFError("the worker stopped")
             return None
-        return self._conn.recv()
+        reply = self._conn.recv()
+        if reply[0] == "ready":
+            self._ready = True
+            return None
+        return reply
 
     def stop_ticket(self, ticket_id: int) -> None:
         self._stop.value = ticket_id
@@ -366,6 +415,7 @@ def serve(conn: Connection, stop: Any, memory_mb: int) -> None:
     except Exception as exc:  # the cap is best effort, the hard time limit is not
         _log.warning("values.no_memory_cap", error=str(exc))
     cache = SeriesCache()
+    conn.send(("ready", 0, None))
     while True:
         try:
             message = conn.recv()

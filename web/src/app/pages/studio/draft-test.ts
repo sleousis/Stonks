@@ -215,6 +215,8 @@ export class DraftTest {
       const id = this.draftId();
       const canLab = this.canLab();
       untracked(() => {
+        this.quick.clear();
+        this.quickInfo.set(null);
         this.backtest.clear();
         this.labRun.clear();
         if (canLab) void this.restore(id);
@@ -468,7 +470,7 @@ export class DraftTest {
   protected explain(trade: FlowTrade, run: DraftRun<unknown, unknown>): void {
     const test = run.handle()?.jobId;
     if (!test || !this.flowWhy) return;
-    this.flowWhy.ask({ test, ticker: trade.ticker, bought: trade.bought.slice(0, 10) });
+    this.flowWhy.ask({ test, ticker: trade.ticker, bought: trade.bought });
     this.goTo.emit('build');
   }
 

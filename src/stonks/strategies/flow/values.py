@@ -34,7 +34,7 @@ from stonks.core.interval import Interval
 from stonks.strategies.flow.base import Node
 from stonks.strategies.flow.checking import Check, check
 from stonks.strategies.flow.rules_v1 import nodes_of
-from stonks.strategies.flow.trace import Day, Decision, Pairs, SoldWhy, Tracer
+from stonks.strategies.flow.trace import Blocked, Day, Decision, Pairs, SoldWhy, Tracer
 from stonks.strategies.flow.words import Words
 from stonks.strategies.rules.company import CompanyFigures, CompanyReports
 from stonks.strategies.rules.indicators import required_bars
@@ -162,7 +162,8 @@ class ValuesRequest:
     names: Sequence[NameBars]
     ticker: str
     shown_bars: int = SHOWN_BARS
-    #: The day asked for, ISO. A last bar more than ``STALE_DAYS`` before it is stale.
+    #: The day asked for, ISO, or the start of its last candle when a candle is
+    #: shorter than a day. A last bar more than ``STALE_DAYS`` before it is stale.
     day: str | None = None
     #: The names the strategy could choose on the day, or ``None`` when not known.
     members: frozenset[str] | None = None
@@ -542,7 +543,8 @@ class _Work:
         tested = self.request.tested
         if tested is not None and tested.document is not None:
             tested = None  # the trade of other rules than these
-        found = _replay(rules, self.names, series, days, self.request.ticker, tested)
+        members = self.request.members
+        found = _replay(rules, self.names, series, days, self.request.ticker, tested, members)
         self.day = found.pop("_day")
         return found
 
@@ -598,6 +600,17 @@ class _Work:
                 after = None
         return before, after
 
+    def _next_day(self) -> str | None:
+        """The next day the stock shown has a price, up to the last day a
+        preview may read: a day without a candle answers with the day before
+        it, so a step forward has to know where it goes."""
+        whole = self.full.get(self.request.ticker)
+        if whole is None:
+            return None
+        shown = self.chosen
+        at = 0 if shown is None else whole.count_upto(str(shown.timestamps[-1])[:10])
+        return str(whole.timestamps[at])[:10] if at < len(whole) else None
+
     def _pairs(self) -> Pairs:
         ticker = self.request.ticker
         previous: dict[str, float | None] = {}
@@ -610,6 +623,10 @@ class _Work:
             previous[block_id] = _number(float(pair.previous[-1]))
         return Pairs(previous, current)
 
+    def _daily(self) -> bool:
+        document = self.result.document
+        return document is None or document.decides.interval == "1d"
+
     def _trace(self, days: list[str]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         if not self.nodes or self.day is None:
             return None, None
@@ -620,6 +637,7 @@ class _Work:
                 self._pairs(),
                 ticker=self.request.ticker,
                 n_names=len(self.names),
+                daily=self._daily(),
             )
             return tracer.trace(self.day), tracer.stopped_by(self.truths, self.measures, len(days))
         except Cancelled:
@@ -652,6 +670,7 @@ class _Work:
             "later": later,
             "previous_signal": before,
             "next_signal": after,
+            "next_day": self._next_day(),
             "trace": trace,
             "stopped_by": stopped,
             "summary": None
@@ -671,10 +690,13 @@ def _replay(
     days: np.ndarray,
     ticker: str,
     tested: TradeOfTest | None = None,
+    members: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     """Equal places as ``RuleStrategy.decide`` fills them, on the closes.
     With ``tested`` the last day is a day a test bought ``ticker``: it starts
-    from what the test held, and the buy is a fact."""
+    from what the test held, and the buy is a fact. A name that is not among
+    ``members`` counts among the ones that say buy and is never bought, so it
+    takes no place from the others."""
     sizing, risk = rules.sizing, rules.risk
     by_day: dict[str, dict[np.datetime64, int]] = {}
     closes: dict[str, np.ndarray] = {}
@@ -761,7 +783,11 @@ def _replay(
             slots = min(slots, sizing.top_k)
         # A name sold today is not bought back today, as the engine decides.
         taken = {*held, *sold}
-        fresh = [t for _, t in sorted(picks, reverse=True) if t not in taken and t in prices]
+        fresh = [
+            t
+            for _, t in sorted(picks, reverse=True)
+            if t not in taken and t in prices and (members is None or t in members)
+        ]
         slots_free = slots
         candidates = len(fresh)
         bought = fresh[:slots]
@@ -782,7 +808,10 @@ def _replay(
         elif not tested.whole or not fits:
             order = ()
     decision: Decision
-    if ticker in bought:
+    blocked: Blocked | None = None
+    if tested is None and members is not None and ticker not in members:
+        decision = "not_member"
+    elif ticker in bought:
         decision = "bought"
     elif ticker in sold:
         decision = "sold"
@@ -794,6 +823,7 @@ def _replay(
         decision = "no_price"
     else:
         decision = "not_bought"
+        blocked = _blocked(series.get(ticker), by_day.get(ticker, {}), days, rules.rank.by)
     span_days = (days[-1] - days[0]).astype("timedelta64[D]").astype(int) if len(days) > 1 else 0
     years = max(span_days / 365.25, 1 / 365.25)
     return {
@@ -817,9 +847,23 @@ def _replay(
             order=order,
             slots=places,
             sold_why=why.get(ticker),
+            blocked=blocked,
             data_changed=tested is not None and not says,
         ),
     }
+
+
+def _blocked(
+    mine: Any, by_day: Mapping[np.datetime64, int], days: np.ndarray, rank_by: str
+) -> Blocked | None:
+    """Why the stock shown was no candidate on the last day although its buy
+    rule said yes, as ``RuleStrategy.estimate_return`` leaves it out."""
+    k = by_day.get(days[-1]) if len(days) else None
+    if mine is None or k is None or mine.entry[k] != 1.0:
+        return None
+    if mine.exit is not None and mine.exit[k] == 1.0:
+        return "sell_rule"
+    return "no_rank" if math.isnan(mine.values[rank_by].current[k]) else None
 
 
 def _trail_widths(rules: RuleSpec, bars: NameBars, start: int) -> np.ndarray | None:
