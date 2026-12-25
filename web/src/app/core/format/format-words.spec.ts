@@ -2,6 +2,8 @@ import { sessionLabel } from './day-change';
 import {
   activeFormat,
   browserFormat,
+  MISSING,
+  formatCountry,
   formatDate,
   formatLongDay,
   formatNumber,
@@ -55,5 +57,21 @@ describe('date words follow the console language', () => {
     activeFormat.set({ locale: 'el-GR', timeZone: 'UTC', dateStyle: 'iso' });
     uiLanguage.set('el');
     expect(formatWeekday('2026-12-07T14:30:00Z')).toBe('Δευ');
+  });
+});
+
+// REQ-ACCT-REG-14: the sign-ups list names the country of the sign-up IP.
+describe('formatCountry', () => {
+  afterEach(() => uiLanguage.set('en'));
+
+  it('names a country in the console language', () => {
+    expect(formatCountry('GR')).toBe('Greece');
+    uiLanguage.set('el');
+    expect(formatCountry('GR')).toBe('Ελλάδα');
+  });
+
+  it('shows a dash for no code and the code when it cannot be named', () => {
+    expect(formatCountry(null)).toBe(MISSING);
+    expect(formatCountry('not a code')).toBe('not a code');
   });
 });

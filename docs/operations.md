@@ -449,7 +449,7 @@ Every answer carries an `X-Request-Id` header. The log line `api.request` has th
 
 ### Intraday engine monitoring
 
-The intraday engine runs in its own process. Its monitor writes one `engine_status` row (SQLite migration 044) every `publish_seconds` (15) and when it stops. `GET /metrics` renders it, labelled by `engine` and `source`, never by key or account:
+The intraday engine runs in its own process, or inside `stonks serve` with `[engine] run_in_app`. Its monitor writes one `engine_status` row (SQLite migration 044) every `publish_seconds` (15) and when it stops. `GET /metrics` renders it, labelled by `engine` and `source`, never by key or account:
 
 | Metric | What it tells |
 |---|---|
@@ -2137,6 +2137,8 @@ uv run stonks options chain AAPL.US --as-of 2025-06-02                          
 uv run stonks options backtest vertical_spread --underlyings AAPL.US --start 2025-01-01 --end 2025-12-31
 ```
 
+Each backtest is a trial in the lab's trial ledger and prints its run id. `uv run stonks lab verify <run id>` backtests it again from its manifest and says whether the chains, the bars or the score changed. The result also shows buy and hold of the underlyings over the same days.
+
 EODHD serves US options as a separate Marketplace subscription (not part of All-In-One). `ingest` keeps strikes within 30% of spot and expiries within a year by default (`--strike-band`, `--max-expiry-days`). Each run writes one `ingest_runs` row of kind `options`, and a failed underlying is a soft fail.
 
 ## Live options
@@ -2155,6 +2157,14 @@ Live options at IBKR (roadmap 17.8) are built and off. Turn them on only after l
 | `naked` | plus uncovered short puts. Naked short calls stay refused. |
 
 Keep the level at or below what IBKR granted the account. A close never needs the three conditions: a book can always wind down.
+
+Once the add-on is bought, check it with the live contract test before you turn the switch on. It needs IB Gateway logged in to the paper account and US market hours. It reads a chain, quotes and Greeks, and IBKR's margin preview of one call spread. It never sends an order.
+
+```bash
+STONKS_RUN_LIVE_TESTS=1 STONKS_IBKR_OPTIONS_DATA=1 uv run pytest -m live tests/integration/live/test_ibkr_options_live.py
+```
+
+It uses the same `STONKS_IBKR_HOST`, `STONKS_IBKR_PORT` and `STONKS_IBKR_ACCOUNT` as the stock live tests. A failure names its cause, for example quotes that are still delayed.
 
 ```toml
 [production.options]

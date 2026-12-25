@@ -7,7 +7,9 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   resource,
+  type Resource,
   signal,
   untracked,
   viewChild,
@@ -18,6 +20,7 @@ import { RouterLink } from '@angular/router';
 import type {
   MetricView,
   SavedScreenView,
+  ScreenPresetView,
   ScreenResult,
   ScreenRow,
   ScreenRunRequest,
@@ -60,6 +63,7 @@ import {
   fromSpec,
   toSpec,
 } from './screen-form';
+import { presetDescription, presetName } from './screen-presets';
 import { msg, t } from '../../core/i18n/translate';
 import { DataUpdates } from '../../shared/ui/data-updates';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -68,6 +72,11 @@ const ORDER: SegmentOption<'desc' | 'asc'>[] = [
   { value: 'desc', label: msg('Highest first') },
   { value: 'asc', label: msg('Lowest first') },
 ];
+
+/** A first read that has come back, with a value or an error. */
+function answered(res: Resource<unknown>): boolean {
+  return res.hasValue() || res.error() !== undefined;
+}
 
 /** The screen that is open: saved (with its id) or new. */
 interface OpenScreen {
@@ -148,6 +157,21 @@ export class ScreenerPage {
 
   protected readonly metrics = resource({ loader: () => this.api.metrics() });
   protected readonly screens = resource({ loader: () => this.api.list() });
+  /** Named starting screens (REQ-UNIV-SCR-21): first for someone with none saved. */
+  protected readonly presets = resource({ loader: () => this.api.presets() });
+  /**
+   * Your screens and the presets have both answered, or failed. The builder
+   * waits for this: a preset list that came later pushed it off a phone's
+   * screen. A later reload never takes the builder away again.
+   */
+  protected readonly savedSettled = linkedSignal<boolean, boolean>({
+    source: () => answered(this.screens) && answered(this.presets),
+    computation: (now, before) => now || before?.value === true,
+  });
+  protected readonly presetName = presetName;
+  protected readonly presetDescription = presetDescription;
+  /** The preset the form was filled from, until the person opens or starts another. */
+  protected readonly fromPreset = signal<string | null>(null);
   protected readonly universes = resource({ loader: () => this.universesApi.list() });
   /** Your watchlists, for adding matches in one action. Silent: the picker shows its own state. */
   protected readonly watchlists = resource({ loader: () => this.watchlistsApi.list(true) });
@@ -380,6 +404,7 @@ export class ScreenerPage {
   protected startOver(): void {
     this.form.set(emptyForm());
     this.open.set(null);
+    this.fromPreset.set(null);
     this.screenName.set('');
     this.tried.set(false);
     this.result.set(null);
@@ -529,9 +554,31 @@ export class ScreenerPage {
     }
   }
 
+  /**
+   * Fill the form from a preset as a new screen: run it as it is, change
+   * it, or name it and save it as your own. Nothing is saved until then.
+   */
+  openPreset(p: ScreenPresetView): void {
+    if (!this.metrics.hasValue()) return;
+    this.form.set(fromSpec(p.spec, this.metricList()));
+    this.open.set(null);
+    this.fromPreset.set(p.id);
+    this.screenName.set(this.presetName(p));
+    this.tried.set(false);
+    this.result.set(null);
+    this.savedUniverse.set(null);
+    this.size.set(null);
+    this.toasts.info(
+      t('Opened the {name} preset. Run it, change it, or save it as your own.', {
+        name: this.presetName(p),
+      }),
+    );
+  }
+
   private load(s: SavedScreenView): void {
     const form = fromSpec(s.spec, this.metricList());
     this.form.set(form);
+    this.fromPreset.set(null);
     this.screenName.set(s.name);
     this.tried.set(false);
     // Compare against the spec as this form would send it.

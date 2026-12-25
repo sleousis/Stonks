@@ -132,6 +132,91 @@
   }
 }
 
+// Preset screens (REQ-UNIV-SCR-21). With nothing saved they are the first
+// thing to pick: a ruled list of name and what each looks for. With saved
+// screens they step back to a quiet second row of pills.
+.presets {
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 0 var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    border-top: 1px solid var(--rule);
+  }
+}
+
+.preset {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 44px;
+  padding: var(--space-3) var(--space-2);
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+
+  &:hover:not(:disabled) {
+    background: var(--raise);
+
+    .preset-name {
+      color: var(--accent);
+    }
+  }
+
+  &.current .preset-name {
+    color: var(--accent);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+}
+
+.preset-name {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.preset-what {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.preset-line {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.screen-pill.preset-pill {
+  border-style: dashed;
+
+  .pill-open {
+    padding: 0 var(--space-3);
+    border-radius: var(--r-pill);
+  }
+
+  &.current {
+    border-style: solid;
+  }
+}
+
 // The builder in a 320px column on the left, the matches on the right.
 // One column below 1100px, the builder first.
 .layout {

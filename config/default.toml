@@ -750,6 +750,7 @@ retain_days = 30          # remove day folders older than this (0 keeps all)
 # the engine is turned on and when it starts.
 # The switch is also an admin setting in the console (Intraday and options).
 enabled = false
+run_in_app = false                 # run inside `stonks serve`: reads the lake through the app, writes bars through the lake_write lane
 halt_feed = true                   # live books read exchange halts from the broker (ADV8)
 interval = "1m"
 calendar = "XNYS"
@@ -1065,6 +1066,12 @@ passkey_origins = []              # empty: the request's own origin on that site
 # The shared STONKS_API_TOKEN works up to this version and stops after it
 # (owner decision ACCT3). Use a personal API token (stk_...) instead.
 legacy_token_last_version = "1.0.0"
+# argon2id cost of a password hash (REQ-ACCT-OPS-3): one hash takes 0.2 to
+# 0.5 s on the reference PC. Stored hashes are rehashed at the next sign-in.
+# `uv run python -m tools.benchmark password` times it on this machine.
+password_time_cost = 8
+password_memory_kib = 65536       # 64 MiB per sign-in in flight
+password_parallelism = 1          # one core per sign-in, so many at once do not queue
 
 [accounts]
 # Admin totals convert every book to this currency and show paper and
