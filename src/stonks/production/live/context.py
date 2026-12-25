@@ -22,6 +22,7 @@ from stonks.execution.brokers.base import (
     MarketOrdersOnly,
     Quote,
     QuoteSource,
+    refuses_stops,
 )
 from stonks.fx import FxRates
 from stonks.logging import get_logger
@@ -74,6 +75,10 @@ class LiveContext:
     #: The broker rests no limit or stop order (``MarketOrdersOnly``): the
     #: price band keeps orders market (REQ-PORT-PRE-4).
     market_orders_only: bool = False
+    #: The broker says it cannot hold a protective stop, so stops that are
+    #: on do not act there and a losing exit is the only stop-out a book
+    #: can have (REQ-EXEC-DOWN-10).
+    refuses_stops: bool = False
 
     def room_left(self, cap: float | None, sent: float) -> float | None:
         """What is left of a daily ``cap`` after ``sent`` (``None``: no cap)."""
@@ -400,4 +405,5 @@ def build_live_context(
         account_rules=inputs,
         closed_trades=tuple(closed_trades(state, portfolio_id, as_of)),
         market_orders_only=isinstance(broker, MarketOrdersOnly) and broker.market_orders_only,
+        refuses_stops=refuses_stops(broker) is not None,
     )
