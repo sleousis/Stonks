@@ -11,7 +11,9 @@ engine), so a stop counts from the same price wherever a strategy runs
 - one that closes it forgets both, so the next buy starts afresh, and one
   that crosses zero opens the other side at its own price;
 - a split divides the price by its ratio, so the price stays in the shares
-  the market quotes now. A dividend changes nothing: this is the price paid.
+  the market quotes now. A dividend changes nothing: this is the price paid;
+- a fill booked without a price (a broker can report the shares first) leaves
+  the position's price unknown. Zero is never what a share cost.
 
 Fees are left out, because a stop compares prices. Times are naive UTC, like
 the bars. The result travels to the strategy on ``Portfolio.entries``.
@@ -19,6 +21,7 @@ the bars. The result travels to the strategy on ``Portfolio.entries``.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
@@ -86,6 +89,8 @@ class OpenLots:
         """Book one fill of ``quantity`` shares (signed)."""
         if quantity == 0:
             return
+        if not price > 0:
+            price = math.nan  # unknown, and so is any average with it
         lot = self._lots.get(ticker)
         if lot is None:
             self._lots[ticker] = _Lot(quantity, price, at)
@@ -129,8 +134,8 @@ class OpenLots:
         self, positions: Mapping[str, float], units: Mapping[str, float] | None = None
     ) -> dict[str, PositionEntry]:
         """The entry of every open position in ``positions`` (signed shares).
-        One these fills do not explain (no fill, or the other side) has no
-        price: it is held, but nobody knows what it cost."""
+        One these fills do not explain (no fill, the other side, or a fill
+        with no price) has none: it is held, but nobody knows what it cost."""
         out: dict[str, PositionEntry] = {}
         for ticker, quantity in positions.items():
             if quantity == 0:
@@ -139,7 +144,7 @@ class OpenLots:
             lot = self._lots.get(ticker)
             out[ticker] = (
                 PositionEntry(lot.price, lot.opened_at, unit)
-                if lot is not None and lot.quantity * quantity > 0
+                if lot is not None and lot.quantity * quantity > 0 and lot.price > 0
                 else PositionEntry(unit=unit)
             )
         return out

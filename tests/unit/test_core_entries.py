@@ -79,6 +79,19 @@ def test_a_position_the_fills_do_not_explain_has_no_price() -> None:
     assert entries == {"A": PositionEntry(), "B": PositionEntry(unit=0.01)}
 
 
+@pytest.mark.parametrize("missing", [0.0, float("nan")])
+def test_a_fill_booked_without_a_price_leaves_the_price_unknown(missing) -> None:
+    """A broker can report the shares before their price. Zero is not what
+    they cost: a rise from it would sell the position at once."""
+    assert _entry([_fill(10, missing, 2)]) == PositionEntry()
+    # nor is the average over the shares whose price is known
+    assert _entry([_fill(10, 100.0, 2), _fill(10, missing, 3)]) == PositionEntry()
+    assert _entry([_fill(10, missing, 2), _fill(-4, 90.0, 3)]) == PositionEntry()
+    # a later buy from flat starts afresh
+    fills = [_fill(10, missing, 2), _fill(-10, 90.0, 4), _fill(10, 80.0, 6)]
+    assert _entry(fills) == PositionEntry(80.0, _at(6))
+
+
 def test_shares_bought_by_hand_are_not_the_strategys() -> None:
     fills = [_fill(10, 100.0, 2), _fill(10, 40.0, 3, by_hand=True), _fill(5, 130.0, 4)]
     assert _entry(fills) == PositionEntry(110.0, _at(2))
