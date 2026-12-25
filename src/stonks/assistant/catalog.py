@@ -1138,13 +1138,13 @@ def why_not_offered(
     can_use = category is not None or name in DEFAULT_TOOLS or name in ORDER_TOOLS
     if can_use and skill_tools is not None and name not in set(skill_tools):
         return f"the tool {name!r} is not one the picked skill names. {_SKILL_KEEPS}"
-    if category is not None and category not in on:
+    if research_only and not read_only:
+        return f"the tool {name!r} changes something, and this chat is research only."
+    if category is not None and category not in on and name not in skill_opens(skill_tools or ()):
         return (
             f"the tool {name!r} is in the {category} category, which is off in this chat."
             f" Turn it on with enable_tool_category({category!r})."
         )
-    if research_only and not read_only:
-        return f"the tool {name!r} changes something, and this chat is research only."
     if not can_use:
         return f"the tool {name!r} is not one the assistant can use."
     if not known:

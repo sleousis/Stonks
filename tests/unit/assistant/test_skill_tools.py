@@ -111,6 +111,18 @@ def test_a_tool_outside_the_picked_skill_is_refused_with_that_reason():
     assert "not one the assistant can use" in unknown
 
 
+def test_the_reason_never_points_at_a_category_that_would_not_help():
+    """The skill opens create_price_alert by itself, so its category is not why
+    it is missing: the chat is research only, or the account lacks the tool."""
+    skill = {"order_tools": False, "skill_tools": ("create_price_alert",)}
+    research = catalog.why_not_offered(
+        "create_price_alert", [], research_only=True, read_only=False, **skill
+    )
+    assert "research only" in research and "enable_tool_category" not in research
+    lacking = catalog.why_not_offered("create_price_alert", [], known=False, **skill)
+    assert "not available to your account" in lacking
+
+
 # ---- other lists of tool names --------------------------------------------------------
 
 

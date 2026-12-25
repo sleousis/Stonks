@@ -131,10 +131,11 @@ def _why_out(
     category = catalog.category_of(name)
     if not known and category is None and name not in catalog.DEFAULT_TOOLS:
         return "unknown", None
-    if category is not None and category not in categories:
-        return "category_off", category
     if research_only and not read_only:
         return "research_only", None
+    # the skill opens most tools by itself: only one that asks every time needs its category
+    if category is not None and category not in categories and not catalog.skill_opens((name,)):
+        return "category_off", category
     return "not_available", None
 
 
