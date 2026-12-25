@@ -527,12 +527,15 @@ class PointInTimeLake:
             return rows
         merged, _ = overlay_sec_figures(rows, figures, with_sources=False)
         if "available_date" in merged.columns:
-            missing = pd.Series(merged["available_date"]).isna()
+            # as objects: with no vendor row at all, the empty column is a float
+            available = pd.Series(merged["available_date"]).astype(object)
+            missing = available.isna()
             if bool(missing.any()):
                 filed = pd.to_datetime(merged.loc[missing, "filing_date"]) + pd.Timedelta(days=1)
-                merged.loc[missing, "available_date"] = [d.date() for d in filed]
+                available.loc[missing] = [d.date() for d in filed]
+                merged["available_date"] = available
         if "statement" in merged.columns:
-            merged["statement"] = merged["statement"].fillna(table)
+            merged["statement"] = merged["statement"].astype(object).fillna(table)
         return merged
 
     def _sec_facts(self, ticker: str) -> _KnownFacts | None:

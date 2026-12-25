@@ -12,10 +12,13 @@ Per bar:
 - ``estimate_return(ticker)`` reads the last bars with ``timestamp <=
   as_of`` (through the shared, look-ahead-safe :class:`BarCache`),
   evaluates entry and exit, and returns a positive, rank-preserving score
-  when entry holds and exit doesn't (``None`` otherwise). The price
-  indicators come from an :class:`~stonks.strategies.rules.memo.IndicatorMemo`
-  kept per run, which works out many bars' windows at once and answers bit
-  for bit what working out this bar's window alone would.
+  when entry holds and exit doesn't (``None`` otherwise). A run reads the
+  rule from its whole series (:mod:`stonks.strategies.rules.series`), worked
+  out once per ticker. The replay of a held position, and a rule with an
+  indicator that has no whole series, read an
+  :class:`~stonks.strategies.rules.memo.IndicatorMemo`, which works out many
+  bars' windows at once. Both answer bit for bit what working out this
+  bar's window alone would.
 - ``decide`` first sells held tickers whose exit condition was true on
   this bar, that no longer pass entry (when ``exit_when_entry_false``) or
   that hit a stop-loss / take-profit, then buys the best-ranked picks into
@@ -84,6 +87,7 @@ from stonks.features.regime_conditions import ConditionContext, build_condition
 from stonks.features.volatility import periods_per_year
 from stonks.logging import get_logger
 from stonks.store.corporate_actions import LakeCorporateActions
+from stonks.store.pit import PointInTimeLake
 from stonks.strategies._common import (
     LakeBarCaches,
     as_datetime,
@@ -97,6 +101,8 @@ from stonks.strategies._fundamentals import (
     FundamentalsReader,
 )
 from stonks.strategies.base import BaseStrategy
+from stonks.strategies.rules.company import CompanyFigures, CompanyReports
+from stonks.strategies.rules.gate import showing
 from stonks.strategies.rules.interpreter import (
     FundamentalLookup,
     evaluate,
@@ -106,6 +112,7 @@ from stonks.strategies.rules.interpreter import (
     window_size,
 )
 from stonks.strategies.rules.memo import MISSING, IndicatorMemo
+from stonks.strategies.rules.series import NameBars, RuleSeries, has_whole_series, rule_series
 from stonks.strategies.rules.spec import RuleSpec, apply_tunables, read_path, validate_spec
 from stonks.strategies.rules.templates.sma_trend_following import TEMPLATE as RIDE_THE_TREND
 from stonks.strategies.soft_fail import PRICE_EXIT
@@ -196,6 +203,11 @@ class RuleStrategy(BaseStrategy):
     applicable_asset_classes: ClassVar[tuple[AssetClass, ...]] = _ALL_ASSET_CLASSES
     #: Spec used when ``params`` has none; :meth:`bind` overrides it.
     default_spec: ClassVar[Mapping[str, Any]] = RIDE_THE_TREND.spec
+    #: Read indicators from their whole-series forms, worked out once per
+    #: ticker and run (REQ-FLOW-SPEED-3). They equal the bar by bar values
+    #: bit for bit (``tests/unit/test_rule_series.py``), so this only changes
+    #: speed. Off: the windows come from the indicator memo.
+    use_whole_series: ClassVar[bool] = True
 
     @classmethod
     def parameter_spec(cls) -> ParamSpace:
@@ -255,6 +267,14 @@ class RuleStrategy(BaseStrategy):
         self._unexplained: set[str] = set()
         #: The last lake ``estimate_return`` read (``decide`` gets none).
         self._last_lake: weakref.ref | None = None
+        self._whole_series = self.use_whole_series and all(
+            has_whole_series(ind) for ind in self.spec.indicators
+        )
+        #: bar cache of a run -> ticker -> the rule at every bar from the
+        #: run's second decision on it, or the bar of its first decision
+        self._series: weakref.WeakKeyDictionary[Any, dict[str, RuleSeries | int]] = (
+            weakref.WeakKeyDictionary()
+        )
         #: REQ-STRAT-STUDIO-21: the regime gate's signs, from the registry
         #: the regime wrappers use.
         self._regime = (
@@ -327,8 +347,7 @@ class RuleStrategy(BaseStrategy):
         # one answer per lake and day, kept with the lake it was read from
         key = ("regime_shut", self._key(as_of))
         if key not in ctx.memo:
-            hits = sum(bool(cond.triggered(as_of, ctx)) for cond in self._regime)
-            ctx.memo[key] = hits >= self.spec.regime.k
+            ctx.memo[key] = len(showing(self._regime, as_of, ctx)) >= self.spec.regime.k
         return ctx.memo[key]
 
     @classmethod
@@ -350,18 +369,22 @@ class RuleStrategy(BaseStrategy):
         if not self._in_universe(ticker, lake):
             return None
         cache = self._bar_caches.for_lake(lake)
+        if self._whole_series:
+            found = self._series_at(cache, ticker, as_of, lake)
+            if found is not None:
+                return self._estimate_from_series(ticker, as_of, lake, cache, *found)
+        # A rule with a whole series reads a window here only for a name's
+        # first decision or a day the series does not cover, so the memo,
+        # which works the next windows out as well, would do it for nothing.
         prices = (
             MISSING
-            if self._memo is None
+            if self._memo is None or self._whole_series
             else self._memo.values(cache, lake, ticker, self._interval, as_of)
         )
         bars: Any = None
         if prices is MISSING or self.spec.risk.has_trailing_stop or self.spec.uses_fundamentals:
             bars = cache.last_n_bars(ticker, self._interval, as_of, self._window)
-        width = None
-        if self.spec.risk.has_trailing_stop:
-            per_year = periods_per_year(self._asset_class(ticker, lake), self._interval)  # type: ignore[arg-type]
-            width = stop_width(self.spec.risk, bars, per_year)
+        width = self._stop_width(ticker, lake, bars)
         if isinstance(prices, dict):
             figures = self._figures(ticker, as_of, lake, bars)
             values = {**prices, **figure_values(self.spec, self._window, figures)}
@@ -451,6 +474,83 @@ class RuleStrategy(BaseStrategy):
         return orders
 
     # ---- internals ---------------------------------------------------------
+
+    def _stop_width(self, ticker: str, lake: Any, bars: Any) -> float | None:
+        if not self.spec.risk.has_trailing_stop:
+            return None
+        per_year = periods_per_year(self._asset_class(ticker, lake), self._interval)  # type: ignore[arg-type]
+        return stop_width(self.spec.risk, bars, per_year)
+
+    def _estimate_from_series(
+        self, ticker: str, as_of: Any, lake: Any, cache: Any, series: RuleSeries, i: int
+    ) -> float | None:
+        """:meth:`estimate_return` read from the whole-series form at its
+        position ``i``: the same values, worked out once per ticker and run."""
+        width = None
+        if self.spec.risk.has_trailing_stop:
+            bars = cache.last_n_bars(ticker, self._interval, as_of, self._window)
+            width = self._stop_width(ticker, lake, bars)
+        if not series.ready[i]:
+            if width is not None:
+                self._remember(as_of, ticker, _Evaluation(False, False, width))
+            return None
+        ev = _Evaluation(
+            entry=bool(series.entry[i] == 1.0),
+            exit=series.exit is not None and bool(series.exit[i] == 1.0),
+            stop_width=width,
+        )
+        self._remember(as_of, ticker, ev)
+        rank = float(series.values[self.spec.rank.by].current[i])
+        if not ev.entry or ev.exit or math.isnan(rank):
+            return None
+        return _rank_score(rank, self.spec.rank.order)
+
+    def _series_at(
+        self, cache: Any, ticker: str, as_of: Any, lake: Any
+    ) -> tuple[RuleSeries, int] | None:
+        """The whole series of ``ticker`` and the position of the last bar a
+        decision on ``as_of`` reads, or ``None`` to read the window instead.
+
+        The first decision on a name in a run reads its window: the trading
+        run decides once per name, and working out every bar for one would
+        cost hundreds of times more. The second builds the series from the
+        first decision's bar to the end of the history, so a backtest never
+        works out the bars before it starts. A day before that bar reads
+        its window too. Both ways give the same values bit for bit.
+
+        Company figures need the reports as known at each decision, so a
+        rule that reads them asks a point-in-time view, and only on a bar of
+        its own: on a day without one the reports may be newer than the bar."""
+        n = cache.bar_count(ticker, self._interval, as_of)
+        if n == 0:
+            return None
+        figures = self.spec.uses_fundamentals
+        if figures:
+            stamp = cache.unclamped.history(ticker, self._interval)[0]["timestamp"].iloc[n - 1]
+            if not isinstance(lake, PointInTimeLake) or as_datetime(stamp) != as_datetime(as_of):
+                return None
+        root = cache.unclamped
+        try:
+            memo = self._series.setdefault(root, {})
+        except TypeError:
+            return None
+        found = memo.get(ticker)
+        if found is None:
+            memo[ticker] = n - 1
+            return None
+        if isinstance(found, int):
+            frame, adjustment = root.history(ticker, self._interval)
+            bars = NameBars.of_parts(ticker, frame, adjustment)
+            company = None
+            if figures:
+                reports = CompanyReports.read(lake.pit_session.lake, ticker)
+                company = CompanyFigures(reports, lake.decision_interval)
+            found = rule_series(self.spec, bars, start=min(found, n - 1), company=company)
+            memo[ticker] = found
+        i = n - 1 - found.start
+        if i < 0 or i >= len(found.ready):
+            return None
+        return found, i
 
     @staticmethod
     def _key(as_of: Any) -> str:

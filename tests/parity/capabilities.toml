@@ -972,6 +972,33 @@ cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = ["get_block_catalogue", "get_draft_flow", "edit_draft_flow"]
 
 [[capability]]
+id = "studio.flow_values"
+domain = "studio"
+title = "Block values as you edit: what each block says for one stock up to one day"
+routes = ["POST /api/studio/drafts/{draft_id}/flow/values", "POST /api/studio/drafts/{draft_id}/flow/values/fetch"]
+console = ["getFlowValues", "fetchFlowValueNames"]
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = ["get_flow_values", "fetch_flow_value_names"]
+
+[[capability]]
+id = "studio.quick_test"
+domain = "studio"
+title = "A quick test: the real backtest over up to 20 names from the lineage and 5 years"
+routes = ["POST /api/studio/drafts/{draft_id}/quick-test"]
+console = "quickTestDraft"
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = "quick_test_draft"
+
+[[capability]]
+id = "studio.test_cost"
+domain = "studio"
+title = "What a test of a draft would cost before it starts"
+routes = ["POST /api/studio/drafts/{draft_id}/estimate"]
+console = "estimateDraftTest"
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = "estimate_draft_test"
+
+[[capability]]
 id = "studio.flow_reads"
 domain = "studio"
 title = "A strategy as blocks: its schema, a check without saving, a registered strategy"

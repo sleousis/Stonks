@@ -12,9 +12,14 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from stonks.store.lake import DuckDBLake
+from stonks.store.lake import STATEMENT_COLUMNS, DuckDBLake
 from stonks.store.pit import PointInTimeLake
-from stonks.store.statement_sources import overlay_sec_figures, sec_figures, sec_figures_sql
+from stonks.store.statement_sources import (
+    overlay_sec_figures,
+    sec_figures,
+    sec_figures_sql,
+    sec_line_items,
+)
 
 _N = iter(range(10_000))
 
@@ -458,6 +463,29 @@ def test_the_sql_and_the_frame_pick_the_same_figures(lake):
 
         assert shown(found) == shown(frame), table
         assert not found.duplicated(key).any()
+
+
+def test_a_company_with_no_vendor_statement_reads_its_filings(lake):
+    """Not one row from the vendor: every period comes from the SEC, with
+    the day it could first be used."""
+    _fact(lake, value=100.0)
+    before = PointInTimeLake(lake, datetime(2023, 2, 19))
+    assert before.get_statement_history("income_statement", "A.US").empty
+    pit = PointInTimeLake(lake, datetime(2024, 1, 2))
+    for rows in (
+        pit.get_statement_history("income_statement", "A.US"),
+        pit.get_statements_as_of("income_statement", "A.US", datetime(2024, 1, 2)),
+    ):
+        assert list(rows["revenue"]) == [100.0]
+        assert list(rows["period_end"]) == [date(2022, 12, 31)]
+        assert list(rows["available_date"]) == [date(2023, 2, 21)]
+
+
+def test_the_known_columns_are_those_of_the_tables(lake):
+    """The preview fills in the line items a view would overlay from them."""
+    for table, columns in STATEMENT_COLUMNS.items():
+        stored = lake.get_statement_versions(table, "A.US").columns
+        assert sec_line_items(columns) == sec_line_items(stored)
 
 
 def test_a_decision_with_nothing_new_reuses_the_merged_statement(lake, monkeypatch):

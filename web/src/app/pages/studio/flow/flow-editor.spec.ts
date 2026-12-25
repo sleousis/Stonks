@@ -84,6 +84,33 @@ describe('FlowEditor', () => {
     expect(editor.canRedo()).toBe(false);
   });
 
+  it('sends only the newest of a run of changes to one thing, as when an arrow key is held', async () => {
+    const set = (period: number): FlowEdit => ({ op: 'set_fields', id: 'rsi14', set: { period } });
+    const move = (period: number) =>
+      editor.apply([set(period)], { label: 'length', join: 'rsi14.period' });
+    const shown = () => editor.document()?.blocks?.find((b) => b.id === 'rsi14')?.set?.['period'];
+    const first = move(11);
+    await tick();
+    // The first is on its way. The next two wait, and the page shows the newest at once.
+    const later = [move(12), move(13)];
+    expect(shown()).toBe(13);
+    expect((await answer([BACK])).edits).toEqual([set(11)]);
+    expect(shown()).toBe(13);
+    expect((await answer([set(11)])).edits).toEqual([set(13)]);
+    expect(await Promise.all([first, ...later])).toEqual([true, true, true]);
+    expect(editor.undoDepth()).toBe(1);
+  });
+
+  it('keeps the order when an undo comes between two changes of one thing', async () => {
+    const set = (period: number): FlowEdit => ({ op: 'set_fields', id: 'rsi14', set: { period } });
+    void editor.apply([set(20)], { join: 'rsi14.period' });
+    void editor.undo();
+    void editor.apply([set(22)], { join: 'rsi14.period' });
+    expect((await answer([BACK])).edits).toEqual([set(20)]);
+    expect((await answer([set(20)])).edits).toEqual([BACK]);
+    expect((await answer([BACK])).edits).toEqual([set(22)]);
+  });
+
   it('joins a run of changes to one thing into one undo step', async () => {
     void editor.apply([SET], { label: 'length', join: 'rsi14.period' });
     await answer([BACK]);

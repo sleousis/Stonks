@@ -59,6 +59,7 @@ __all__ = [
     "PERIOD_REACH_DAYS",
     "SOURCES_COLUMNS",
     "foreign_currency",
+    "in_other_currency",
     "overlay_sec_figures",
     "sec_figures",
     "sec_figures_sql",
@@ -237,13 +238,19 @@ def sec_figures_sql(
                    ORDER BY CASE f.concept {ranks} ELSE 0 END, f.filing_date, f.period_start) = 1"""
 
 
+def in_other_currency(stated: pd.Series) -> pd.Series:
+    """Which of the ``stated`` currencies is another one than the dollar. A
+    row that names none counts as dollars."""
+    codes = stated.map(lambda c: c.strip().upper() if isinstance(c, str) else "")
+    return ~codes.isin(["", "USD"])
+
+
 def foreign_currency(rows: pd.DataFrame) -> set[str]:
     """The tickers of statement ``rows`` that report in a currency other
     than the dollar. The SEC's dollar figures are not read for them."""
     if rows.empty or "currency" not in rows.columns:
         return set()
-    stated = rows["currency"].map(lambda c: c.strip().upper() if isinstance(c, str) else "")
-    return {str(t) for t in rows.loc[~stated.isin(["", "USD"]), "ticker"]}
+    return {str(t) for t in rows.loc[in_other_currency(pd.Series(rows["currency"])), "ticker"]}
 
 
 def _row_periods(rows: pd.DataFrame, keys: pd.DataFrame) -> pd.Series:

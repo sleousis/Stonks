@@ -1034,11 +1034,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/duplicate` | Duplicate Draft | `lab.run` |  | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
+| POST | `/api/studio/drafts/{draft_id}/estimate` | Estimate Draft Test | `lab.run` | [DraftBacktestRequest](#draftbacktestrequest) | [CostEstimate](#costestimate) |
 | GET | `/api/studio/drafts/{draft_id}/flow` | Get Draft Flow | sign-in |  | [DraftFlow](#draftflow) |
 | POST | `/api/studio/drafts/{draft_id}/flow/edits` | Edit Draft Flow | `lab.run` | [FlowEditRequest](#floweditrequest) | [SavedFlow](#savedflow) |
+| POST | `/api/studio/drafts/{draft_id}/flow/values` | Flow Values | `lab.run` | [FlowValuesRequest](#flowvaluesrequest) \| null | [FlowValues](#flowvalues) |
+| POST | `/api/studio/drafts/{draft_id}/flow/values/fetch` | Fetch Flow Value Names | `lab.run` | [FetchNamesRequest](#fetchnamesrequest) | [Job](#job) |
 | GET | `/api/studio/drafts/{draft_id}/jobs` | Get Draft Jobs | sign-in |  | [DraftJobs](#draftjobs) |
 | POST | `/api/studio/drafts/{draft_id}/lab-runs` | Start Lab Run | `lab.run` | [DraftLabRunRequest](#draftlabrunrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/practice-end` | Move Draft Practice End | `lab.run` | [PracticeEndUpdate](#practiceendupdate) | [FlowChecksView](#flowchecksview) |
+| POST | `/api/studio/drafts/{draft_id}/quick-test` | Quick Test Draft | `lab.run` | [QuickTestRequest](#quicktestrequest) \| null | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
 | GET | `/api/studio/drafts/{draft_id}/revisions` | List Draft Revisions | sign-in |  | [DraftRevisions](#draftrevisions) |
 | POST | `/api/studio/drafts/{draft_id}/revisions/{number}/restore` | Restore Draft Revision | `lab.run` |  | [Draft](#draft) |
@@ -2120,6 +2124,22 @@ Everything a client needs to draw, label and check blocks.
 | `states` | list[[CatalogueState](#cataloguestate)] | yes | In order: the first that applies is shown. |
 | `types` | list[[CatalogueType](#cataloguetype)] | yes |  |
 
+### BlockValue
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `chart` | list[number \| boolean \| null] \| null | no | One value per day of `days`, for the chosen stock. |
+| `count` | [ValueCount](#valuecount) \| null | no |  |
+| `current` | number \| boolean \| null | no | What the block says on the day: a number or yes and no. Never money: a measure of price is in the stock's own units. |
+| `holdings` | [HoldingsValue](#holdingsvalue) \| null | no |  |
+| `id` | string | yes |  |
+| `kind` | "number" \| "yes_no" \| "picks" \| "holdings" \| "names" \| null | no |  |
+| `not_used` | boolean | no |  |
+| `reason` | string \| null | no | Why there is no value. About the stock and the day: warming_up, not_published, stale, missing, not_member. About the flow: unfinished, upstream or error. |
+| `reason_text` | [Text](#text) \| null | no |  |
+| `rows` | list[[LimitRow](#limitrow)] \| null | no |  |
+| `scope` | [Text](#text) \| null | no | Said with a value that compares the names shown. |
+
 ### BlockView
 
 Where a block sits on the map and how it looks there.
@@ -3169,6 +3189,22 @@ Live shortfall of the strategy's real orders against the cost model's estimate (
 | `modelled_bps` | number \| null | no |  |
 | `orders` | integer | no |  |
 
+### CostEstimate
+
+What a test would cost before it starts (REQ-FLOW-LIMIT-2). Over the limit the test does not start: the message offers fewer names or a lab job, and the window is never shortened.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bars` | integer | yes |  |
+| `blocks` | integer | yes |  |
+| `limit_seconds` | number | yes |  |
+| `message` | [Text](#text) | yes |  |
+| `names` | integer | yes |  |
+| `names_that_fit` | integer | yes | Most names that fit the limit over the same window. |
+| `over` | boolean | yes |  |
+| `seconds` | number | yes | About how long the test would take. |
+| `window` | integer | yes | Bars the longest measure reads. |
+
 ### CostModelPreset
 
 | Field | Type | Required | Description |
@@ -3841,6 +3877,7 @@ A draft as blocks.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `check` | [FlowCheck](#flowcheck) | yes |  |
+| `clock` | [Text](#text) | yes | When it decides and when it trades, the same in a test and the daily run. |
 | `document` | [FlowDocument](#flowdocument) | yes |  |
 | `draft_id` | string | yes |  |
 | `format` | "rules" \| "blocks" | yes | `rules` until the first change, then `blocks` for good. |
@@ -3856,6 +3893,7 @@ A draft's background job and the request it ran, so a client can show the job ag
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `job` | [Job](#job) | yes |  |
+| `quick` | [QuickTest](#quicktest) \| null | no | Set when the backtest was a quick test. |
 | `request` | object | yes |  |
 | `rules_changed` | boolean | no | The draft's rules trade differently now than when this ran, so its result is not about the rules as they are. |
 
@@ -4730,6 +4768,15 @@ One go-live check that failed (``GoLiveCheck`` without ``passed``).
 | `rating` | "up" \| "down" \| null | yes |  |
 | `shareForReview` | boolean | no |  |
 
+### FetchNamesRequest
+
+Names the block values lack bars for, to fetch (REQ-FLOW-LIVE-8).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date \| null | no | The last day the values show. |
+| `tickers` | list[string] | yes |  |
+
 ### FilingEvent
 
 A current report (8-K) a company filed (roadmap 23.13).
@@ -4930,14 +4977,69 @@ The one next step, and why.
 | `worst_drop` | number \| null | yes |  |
 | `yearly` | number \| null | yes | Null when it has too few trades to judge. |
 
+### FlowTrace
+
+The path to the decision about the stock shown on the day, in order, and the decision in one sentence (Why did it buy this?).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `decision` | "bought" \| "held" \| "sold" \| "waiting" \| "not_bought" \| "no_price" \| "not_member" | yes |  |
+| `first_no` | string \| null | no | Not bought: the first block that said no or did not know. The names block when the stock is not one the strategy could choose, and the sell rule, the number it ranks by or the block with the market filter when that kept it out although the buy rule said yes. |
+| `path` | list[string] | yes | Block ids from the names to the result, in order. |
+| `sentence` | [Text](#text) | yes |  |
+| `steps` | list[[TraceStep](#tracestep)] | yes |  |
+
 ### FlowTrade
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `book` | [TradeBookView](#tradebookview) \| null | no | What it held when it decided to buy this. Null in a result made before Stonks kept it. |
 | `bought` | date-time | yes |  |
 | `return_pct` | number \| null | yes |  |
 | `sold` | date-time \| null | yes | Null while it is still held. |
 | `ticker` | string | yes |  |
+
+### FlowValues
+
+Block values for one stock and day. `waiting` comes back again with the values once the server has a free moment: ask again.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blocks` | list[[BlockValue](#blockvalue)] | no |  |
+| `day` | date \| null | no |  |
+| `days` | list[date] | no |  |
+| `later` | [LaterPrices](#laterprices) \| null | no | With `later` or `test`: the closes after the day. |
+| `message` | [Text](#text) \| null | no |  |
+| `missing` | list[string] | no | Names with no bars up to the day. Nothing is fetched. |
+| `names` | list[[ValueName](#valuename)] | no |  |
+| `next_day` | date \| null | no | The next day the stock has a price, up to the practice end: where one trading day forward goes. |
+| `next_signal` | date \| null | no | The next day the stock says buy, up to the practice end. |
+| `practice_end` | date \| null | no |  |
+| `previous_signal` | date \| null | no | The last day before this one the stock said buy. |
+| `prices` | list[number \| null] | no | The close of the stock shown on each of `days`. |
+| `revision` | string | yes |  |
+| `shown` | integer | no | Names the counts cover. |
+| `status` | "ready" \| "waiting" \| "failed" | yes |  |
+| `stopped_by` | [StoppedBy](#stoppedby) \| null | no |  |
+| `summary` | [ValuesSummary](#valuessummary) \| null | no |  |
+| `test` | string \| null | no | The test whose names the values read. |
+| `test_names` | integer \| null | no | How many names that test had. Past `trace_names` the values read some of them. |
+| `test_note` | [Text](#text) \| null | no | Said when the rules changed since that test, or when its trade filled after the practice end. |
+| `ticker` | string \| null | no |  |
+| `total` | integer | no | Names the strategy could choose that day. |
+| `trace` | [FlowTrace](#flowtrace) \| null | no |  |
+| `you_chose` | [Text](#text) | no |  |
+
+### FlowValuesRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bought` | date-time \| null | no | With `test`: when a trade of `ticker` filled, as the test lists it, or its day alone. The values show the decision it filled after: the candle before it. |
+| `day` | date \| null | no | The last day shown. Default and latest: the practice end, or today. |
+| `later` | boolean | no | Also give the prices after the day, up to the practice end (Show what happened next). Free: they are never a check. |
+| `own` | list[string] | no | Names you add to the counts, at most `own_names` (5). |
+| `test` | string \| null | no | A backtest job of this draft: the values read its names, and the prices after the day come with them (Why did it buy this?). |
+| `ticker` | string \| null | no | The stock the values are for. |
 
 ### FlowVerdict
 
@@ -5429,6 +5531,26 @@ One of the reader's portfolios, PAPER or LIVE.
 | `side` | "long" \| "short" | yes |  |
 | `symbol` | string | yes |  |
 | `ticker` | string \| null | yes |  |
+
+### HoldingsValue
+
+What would be held among the names shown, on the day. An estimate, never the strategy's own decision (REQ-FLOW-LIVE-11).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bought` | list[string] | yes |  |
+| `candidates` | integer | yes |  |
+| `free` | integer | yes |  |
+| `held` | list[string] | yes |  |
+| `holds_ticker` | boolean | yes |  |
+| `places` | integer | yes |  |
+| `signals` | integer | yes |  |
+| `sold` | list[string] | yes |  |
+| `ticker_says_buy` | boolean | yes |  |
+| `trades_per_year` | number | yes |  |
+| `unpriced` | list[string] | no | Held names with no price on the day. They stay held and their stops stay armed. |
+| `waiting` | list[string] | yes |  |
+| `weight` | number | yes |  |
 
 ### HorizonICView
 
@@ -6346,6 +6468,15 @@ Counts of one trading run over every book, for admins only.
 | `p50_seconds` | number \| null | yes |  |
 | `p95_seconds` | number \| null | yes |  |
 
+### LaterPrices
+
+The closes of the stock shown after the day, up to the practice end.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `days` | list[date] | yes |  |
+| `prices` | list[number \| null] | yes |  |
+
 ### LeaderboardRow
 
 | Field | Type | Required | Description |
@@ -6492,6 +6623,18 @@ One recorded lab run: what was tested, why, and how it came out.
 | `updated_at` | string \| null | no |  |
 | `updated_by` | string \| null | no |  |
 | `value` | any | yes |  |
+
+### LimitRow
+
+A condition row that compares a measure with a number: the limit line on that measure's chart.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `flipped` | boolean | no |  |
+| `limit` | number | yes |  |
+| `op` | string | yes |  |
+| `path` | string | yes |  |
+| `reads` | string | yes |  |
 
 ### LimitsView
 
@@ -9953,6 +10096,7 @@ Hide money amounts in what web push, Telegram, email and the webhook send you (R
 | `next_step` | string \| null | no |  |
 | `provider` | string \| null | no |  |
 | `risk_adjustments` | list[object] \| null | no |  |
+| `said` | dict[str, string] \| null | no |  |
 | `status` | integer | yes |  |
 | `title` | string | yes |  |
 | `type` | string | no |  |
@@ -10271,6 +10415,24 @@ How one kind of order was filled, weighted by value in the base currency.
 | `conversationId` | string | yes |  |
 | `hold` | "card" \| "question" \| "stopped" \| "error" \| "suggested_order" \| null | no |  |
 | `items` | list[[QueueItemView](#queueitemview)] | no |  |
+
+### QuickTest
+
+What made a backtest a quick test. It counts as one check, and never stands for a lab run, a trial or a go-live check.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `names` | integer | yes | How many names it covered. |
+| `own` | list[string] | no | The names you chose. |
+| `years` | integer | yes |  |
+
+### QuickTestRequest
+
+A quick test (REQ-FLOW-TEST-1): Stonks picks the names from the strategy's lineage, so a copy gets the same ones, and the years up to the practice end. Names of your own are marked as yours.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `own` | list[string] | no | Names you add, at most `own_names` (5). They replace names Stonks picks. |
 
 ### QuietHoursUpdate
 
@@ -11216,6 +11378,7 @@ A starting point, titled by its idea (REQ-FLOW-START-2).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `check` | [FlowCheck](#flowcheck) | yes |  |
+| `clock` | [Text](#text) | yes | When it decides and when it trades, the same in a test and the daily run. |
 | `document` | [FlowDocument](#flowdocument) | yes |  |
 | `draft_id` | string | yes |  |
 | `format` | "rules" \| "blocks" | yes | `rules` until the first change, then `blocks` for good. |
@@ -12379,6 +12542,15 @@ A position at a broker, as of the last sync.
 | `max_stops` | integer \| null | no |  |
 | `window_days` | integer | no |  |
 
+### StoppedBy
+
+Over the days shown, the block that said yes for none of the names.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `text` | [Text](#text) | yes |  |
+
 ### StrategyClassInfo
 
 | Field | Type | Required | Description |
@@ -12451,6 +12623,7 @@ A registered rule strategy as blocks, to read only.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `check` | [FlowCheck](#flowcheck) | yes |  |
+| `clock` | [Text](#text) | yes | When it decides and when it trades, the same in a test and the daily run. |
 | `document` | [FlowDocument](#flowdocument) | yes |  |
 | `notes` | list[[FlowNote](#flownote)] | yes | Show these with the block and beside every result. |
 | `strategy_id` | string | yes |  |
@@ -13702,6 +13875,15 @@ Paper books or real-money books alone, in the totals currency.
 | `portfolios` | integer | yes | Books in this group (with a rate to convert). |
 | `total_value` | number | yes |  |
 
+### TraceStep
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `name` | [Text](#text) | yes | The block's name. A block of the rules a test ran may be gone from the draft. |
+| `said` | "yes" \| "no" \| "unknown" \| "value" | yes |  |
+| `text` | [Text](#text) | yes |  |
+
 ### TraceStepView
 
 | Field | Type | Required | Description |
@@ -13717,6 +13899,15 @@ Paper books or real-money books alone, in the totals currency.
 |-------|------|----------|-------------|
 | `asset_classes` | list["equity" \| "crypto" \| "commodity" \| "bond"] \| null | no |  |
 | `markets` | list[string] \| null | no |  |
+
+### TradeBookView
+
+What the test held when it decided to buy: the places the buy had.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `held` | list[string] | yes | The names held as that day began, the ones sold on it included. |
+| `sold` | list[string] | yes | Of those, the ones the same decision sold. |
 
 ### TradeDecisionView
 
@@ -14228,6 +14419,22 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `message` | string | yes |  |
 | `path` | string | yes |  |
 
+### ValueCount
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `of` | integer | yes |  |
+| `unknown` | integer | no |  |
+| `yes` | integer | yes |  |
+
+### ValueName
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `chosen_by` | "stonks" \| "you" | yes |  |
+| `has_bars` | boolean | yes |  |
+| `ticker` | string | yes |  |
+
 ### ValueSourceView
 
 One statement value a decision reads and where it came from.
@@ -14242,6 +14449,14 @@ One statement value a decision reads and where it came from.
 | `period_end` | date | yes |  |
 | `source` | "sec" \| "vendor" | yes |  |
 | `statement` | string | yes |  |
+
+### ValuesSummary
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `buy` | integer | yes |  |
+| `of` | integer | yes |  |
+| `ticker_says_buy` | boolean | yes |  |
 
 ### VapidKeyView
 
