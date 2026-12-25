@@ -10629,7 +10629,7 @@
   "Swing in a year": "Διακύμανση σε έναν χρόνο",
   "Carries the most risk": "Έχει τον περισσότερο κίνδυνο",
   "{money} of the money, {risk} of the risk": "{money} των χρημάτων, {risk} του κινδύνου",
-  "{word} to {ticker} ({alike})": "{word} με {ticker} ({alike})",
+  "Moves most like {ticker} ({alike})": "Μοιάζει πιο πολύ με {ticker} ({alike})",
   "Names to try": "Τίτλοι για δοκιμή",
   "It only compares. Nothing is ordered.": "Κάνει μόνο σύγκριση. Δεν δίνεται καμία εντολή.",
   "Could not compare the basket": "Δεν έγινε η σύγκριση του καλαθιού",

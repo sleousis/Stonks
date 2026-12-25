@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   input,
+  linkedSignal,
   output,
   signal,
   viewChild,
@@ -100,6 +101,9 @@ export class AmountLines {
 
   private readonly field = viewChild(TickerInput);
   protected readonly unknown = signal<string[]>([]);
+  /** The names as last edited. The input catches up only at the next render, so
+   * two quick edits that both started from it would lose the first one. */
+  private readonly current = linkedSignal(() => this.names());
 
   protected readonly tickers = computed(() => this.names().map((n) => n.ticker));
 
@@ -120,16 +124,21 @@ export class AmountLines {
   }
 
   protected setTickers(tickers: string[]): void {
-    const known = new Map(this.names().map((n) => [n.ticker, n]));
-    this.namesChange.emit(tickers.map((ticker) => known.get(ticker) ?? { ticker }));
+    const known = new Map(this.current().map((n) => [n.ticker, n]));
+    this.edit(tickers.map((ticker) => known.get(ticker) ?? { ticker }));
   }
 
   protected setAmount(ticker: string, raw: string): void {
     const amount = Number(raw);
-    this.namesChange.emit(
-      this.names().map((n) =>
+    this.edit(
+      this.current().map((n) =>
         n.ticker !== ticker ? n : amount > 0 ? { ticker, amount } : { ticker },
       ),
     );
+  }
+
+  private edit(names: TypedName[]): void {
+    this.current.set(names);
+    this.namesChange.emit(names);
   }
 }

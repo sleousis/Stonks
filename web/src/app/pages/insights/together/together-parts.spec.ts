@@ -9,11 +9,13 @@ import { provideApi } from '../../../api/provide-api';
 import { PortfolioContextService } from '../../../core/portfolio/portfolio-context.service';
 import { nextRequest, tick } from '../../../../testing/http';
 import { AlikeGrid } from './alike-grid';
+import { AmountLines } from './amount-lines';
 import { BasketTry } from './basket-try';
 import { CompanyRiskTable } from './company-risk';
 import { PairList } from './pair-list';
 import { RiskLedger, listed } from './risk-ledger';
 import { BASKET, TOGETHER } from './together.fixtures';
+import type { TypedName } from './together-model';
 
 const text = (el: Element | null | undefined) =>
   (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -25,6 +27,37 @@ function show<T>(type: Type<T>, view: TogetherView): ComponentFixture<T> {
   fixture.detectChanges();
   return fixture;
 }
+
+describe('AmountLines', () => {
+  it('keeps both amounts when they come before the page draws again', () => {
+    TestBed.configureTestingModule({
+      imports: [AmountLines],
+      providers: [
+        ...provideApi(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: PortfolioContextService, useValue: { selectedId: signal(null) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(AmountLines);
+    fixture.componentRef.setInput('names', [{ ticker: 'NVDA.US' }, { ticker: 'KO.US' }]);
+    fixture.componentRef.setInput('label', 'Names');
+    fixture.componentRef.setInput('idPrefix', 'x');
+    fixture.detectChanges();
+    let last: TypedName[] = [];
+    fixture.componentInstance.namesChange.subscribe((names) => (last = names));
+    const el = fixture.nativeElement as HTMLElement;
+    ['5000', '4000'].forEach((value, i) => {
+      const field = el.querySelector<HTMLInputElement>(`#x-amount-${i}`)!;
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+    });
+    expect(last).toEqual([
+      { ticker: 'NVDA.US', amount: 5000 },
+      { ticker: 'KO.US', amount: 4000 },
+    ]);
+  });
+});
 
 describe('RiskLedger', () => {
   it('puts the group that acts like one first, with its sum, then its holdings', () => {
@@ -232,7 +265,7 @@ describe('BasketTry', () => {
     const bought = [...el.querySelectorAll('.bought li')].map(text);
     expect(bought).toHaveLength(1);
     expect(bought[0]).toContain('DUK.US 5.0% of the money, 3.0% of the risk');
-    expect(bought[0]).toContain('Alike to XEL.US (0.74)');
+    expect(bought[0]).toContain('Moves most like XEL.US (0.74)');
     expect(bought[0]).toContain('0.4% of your money is already in it through SPY.US');
     // the days can be fewer than the page's own, so they stand with the figures
     expect(text(el)).toMatch(/Both sides use the same days: 250, from .+ to .+\./);

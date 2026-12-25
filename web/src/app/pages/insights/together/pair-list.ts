@@ -72,6 +72,7 @@ export function sameText(pair: Pick<PairLikeness, 'same_companies'>): string | n
     li {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
+      align-items: baseline;
       gap: 2px var(--space-3);
       padding: var(--space-3) 0;
       border-bottom: 1px solid var(--rule);

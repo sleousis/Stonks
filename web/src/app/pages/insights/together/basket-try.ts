@@ -20,7 +20,7 @@ import { ErrorState, LoadingState } from '../../../shared/ui/states';
 import { AmountLines } from './amount-lines';
 import { sameText } from './pair-list';
 import { listed } from './risk-ledger';
-import { type TypedName, alikeText, alikeWord, betsText, noFigureText } from './together-model';
+import { type TypedName, alikeText, betsText, noFigureText } from './together-model';
 
 /** What the page asks for: the portfolio and the days. The basket is added here. */
 export type Span = Pick<TogetherRequest, 'period' | 'start' | 'as_of'>;
@@ -221,6 +221,33 @@ export function changesOf(b: BasketView, currency: string): Change[] {
     .after {
       font-weight: var(--weight-semibold);
     }
+    /* On a phone the figure takes a line of its own, with now and after under
+       it, so a long name or amount never pushes the table past the edge. */
+    @include bp.phone {
+      .changes tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .changes th:first-child {
+        grid-column: 1 / -1;
+        border-bottom: 0;
+      }
+      .changes tbody th[scope='row'] {
+        padding-bottom: 0;
+      }
+      .changes thead th:first-child {
+        display: none;
+      }
+      .changes tbody .end {
+        padding-top: var(--space-1);
+      }
+      .changes .end {
+        padding-left: 0;
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+    }
     .bought {
       margin: 0;
       padding: 0;
@@ -316,8 +343,7 @@ export class BasketTry {
         }),
         notes: [
           r.closest
-            ? t('{word} to {ticker} ({alike})', {
-                word: t(alikeWord(r.closest_alike ?? 0)),
+            ? t('Moves most like {ticker} ({alike})', {
                 ticker: r.closest,
                 alike: alikeText(r.closest_alike),
               })
