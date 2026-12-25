@@ -20978,6 +20978,14 @@
       },
       "IngestResultView": {
         "properties": {
+          "events_unread": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Events Unread",
+            "type": "array"
+          },
           "kind": {
             "title": "Kind",
             "type": "string"

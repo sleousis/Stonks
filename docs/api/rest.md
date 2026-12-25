@@ -5506,6 +5506,7 @@ A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `events_unread` | list[string] | no |  |
 | `kind` | string | yes |  |
 | `quality` | [IngestQualityView](#ingestqualityview) \| null | no |  |
 | `run_id` | integer | yes |  |

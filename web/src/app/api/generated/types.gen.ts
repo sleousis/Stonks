@@ -11552,6 +11552,10 @@ export type IngestQualityView = {
  */
 export type IngestResultView = {
     /**
+     * Events Unread
+     */
+    events_unread?: Array<string>;
+    /**
      * Kind
      */
     kind: string;
