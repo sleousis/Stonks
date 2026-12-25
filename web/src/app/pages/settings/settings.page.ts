@@ -191,6 +191,11 @@ export class SettingsPage {
     params: this.systemParams,
     loader: () => this.ingestApi.sources(),
   });
+  protected readonly licenceText = LICENCE_TEXT;
+  /** A source here is for personal use only: say who that covers (owner decision S4). */
+  protected readonly personalSource = computed(
+    () => this.sources.hasValue() && this.sources.value().some((x) => x.licence === 'personal'),
+  );
   protected readonly costModels = resource({
     params: this.systemParams,
     loader: () => this.labApi.costModels(),
@@ -307,6 +312,12 @@ const SOURCE_NAMES: Record<string, string> = {
   eodhd: 'EODHD',
   yahoo: 'Yahoo Finance',
   defillama: 'DefiLlama',
+};
+
+/** What a source's licence allows, as the server's settings record it (REQ-DATA-SRC-11). */
+const LICENCE_TEXT: Record<'personal' | 'commercial', string> = {
+  personal: msg('Personal plan'),
+  commercial: msg('Commercial plan'),
 };
 
 function costRow(scope: string, c: AssetClassCosts | undefined): CostRow {

@@ -209,6 +209,16 @@ def test_everyone_signed_in_reads_the_version(client, people):
     assert client.get(f"{URL}/version").status_code == 401
 
 
+def test_only_admins_read_the_data_folder(client, people, settings):
+    """REQ-OPS-DEP-19: the data folder names a path on the server."""
+    from pathlib import Path
+
+    vic = client.get(f"{URL}/version", headers=people["vic"]["headers"]).json()
+    assert vic["data_folder"] is None
+    ada = client.get(f"{URL}/version", headers=people["ada"]["headers"]).json()
+    assert ada["data_folder"] == str(Path(settings.lake.path).resolve().parent)
+
+
 @pytest.fixture
 def agent(settings, auth) -> dict[str, str]:
     uid = add_user(settings.state.path, "deployer@example.com", Role.ADMIN)
@@ -440,3 +450,29 @@ def test_only_an_admin_drains_past_hard_blockers(client, people, agent, settings
     ok = client.post("/api/ops/drain", json=body, headers=people["ada"]["headers"])
     assert ok.status_code == 200, ok.text
     client.post("/api/ops/drain/cancel", json={"reason": "done"}, headers=people["ada"]["headers"])
+
+
+def test_everyone_signed_in_sees_the_update_banner_until_the_drain_lifts(client, people, agent):
+    """REQ-OPS-CD-30: the deployer's banner reaches every signed-in person,
+    moves the console's update topic, and goes when an update is put off."""
+    viewer = people["vic"]["headers"]
+    assert client.get("/api/deploys/banner", headers=viewer).json() is None
+    before = app_versions(client)
+    shown = client.post("/api/deploy/banner", json={"eta_seconds": 60}, headers=agent)
+    assert shown.status_code == 200, shown.text
+    banner = client.get("/api/deploys/banner", headers=viewer).json()
+    assert banner is not None and banner["eta_seconds"] == 60
+    assert app_versions(client)["update"] != before["update"]
+    body = {"origin": "deploy", "reason": "deploy abc1234"}
+    assert client.post("/api/ops/drain", json=body, headers=agent).status_code == 200
+    cancelled = client.post("/api/ops/drain/cancel", json={"reason": "put off"}, headers=agent)
+    assert cancelled.status_code == 200, cancelled.text
+    assert client.get("/api/deploys/banner", headers=viewer).json() is None
+
+
+def app_versions(client) -> dict[str, str]:
+    from stonks.app.console_events import read_versions
+
+    services = client.app.state.services
+    with services.context.state() as state:
+        return read_versions(state, update=services.deploys.banner_version())

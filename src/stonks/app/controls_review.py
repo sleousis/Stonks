@@ -55,6 +55,28 @@ class DrillLineView(BaseModel):
     passed: bool
 
 
+class RestoreLineView(BaseModel):
+    """The newest restore test (REQ-OPS-XC-11, REQ-OPS-BAK-12)."""
+
+    ran_at: UtcText
+    ok: bool
+    source: str = Field(description="offsite (the bucket) or local (the newest local backup)")
+    duration_seconds: float
+    within_rto: bool
+
+
+class SoakLineView(BaseModel):
+    """One real-money portfolio's soak summary over the quarter."""
+
+    portfolio_id: str
+    name: str
+    days_observed: int
+    orders: int
+    rejected: int
+    unknown: int
+    findings: list[str]
+
+
 class SignOffView(BaseModel):
     id: int
     quarter: str
@@ -76,6 +98,13 @@ class ControlsReviewView(BaseModel):
     drill_current: bool = Field(
         description="A kill switch drill passed within about a quarter of the quarter's end."
     )
+    last_restore: RestoreLineView | None = None
+    restore_current: bool = Field(
+        description="A restore test passed within about a quarter of the quarter's end."
+    )
+    live_books: list[SoakLineView] = Field(
+        description="The soak summary of each portfolio that trades real money."
+    )
     signed_off: SignOffView | None = None
     #: The quarter is over or under way and not signed off. Nothing blocks.
     due: bool
@@ -91,6 +120,9 @@ class ControlsReviewView(BaseModel):
             trips=[TripLineView(**vars(x)) for x in c.trips],
             last_drill=DrillLineView(**vars(c.last_drill)) if c.last_drill else None,
             drill_current=c.drill_current,
+            last_restore=RestoreLineView(**vars(c.last_restore)) if c.last_restore else None,
+            restore_current=c.restore_current,
+            live_books=[SoakLineView(**vars(x)) for x in c.live_books],
             signed_off=SignOffView(**vars(c.signed_off)) if c.signed_off else None,
             due=c.signed_off is None and c.starts <= today,
         )

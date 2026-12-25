@@ -333,6 +333,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/data/holds` | Get Holds | `data.read` |  | [DataHoldsView](#dataholdsview) |
 | GET | `/api/data/jobs` | List Data Jobs | `data.read` |  | list[[DataJobView](#datajobview)] |
+| GET | `/api/data/quality/days` | List Quality Days | `data.read` |  | list[[QualityDayView](#qualitydayview)] |
 | GET | `/api/data/quarantine` | List Quarantined Bars | `data.read` |  | [Page_QuarantinedBarView_](#page_quarantinedbarview_) |
 | POST | `/api/data/quarantine/{bar_id}/release` | Release Quarantined Bar | `operations.run` | [QuarantineReleaseRequest](#quarantinereleaserequest) | [QuarantinedBarView](#quarantinedbarview) |
 | GET | `/api/ops/retention` | Get Retention Table | `settings.read` |  | list[[RetentionTableRow](#retentiontablerow)] |
@@ -629,6 +630,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/market/instruments` | List Instruments | sign-in |  | [Page_InstrumentView_](#page_instrumentview_) |
 | GET | `/api/market/instruments/{ticker}` | Get Instrument Overview | sign-in |  | [InstrumentOverview](#instrumentoverview) |
 | GET | `/api/market/listings` | List Listings | sign-in |  | [ListingsPage](#listingspage) |
+| GET | `/api/market/price-freshness` | Get Price Freshness | sign-in |  | [PriceFreshness](#pricefreshness) |
 
 ## model-versions endpoints
 
@@ -874,6 +876,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/schedule` | Get Schedule | sign-in |  | [ScheduleView](#scheduleview) |
+| GET | `/api/schedule/jobs/{job}/runs` | Get Job Runs | sign-in |  | [JobRunsView](#jobrunsview) |
 | GET | `/api/schedule/market` | Market Hours | none |  | [MarketSessionsView](#marketsessionsview) |
 | POST | `/api/schedule/{job}/run-now` | Run Now | `operations.run` | [RunNowRequest](#runnowrequest) | [RunNowView](#runnowview) |
 
@@ -953,6 +956,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/statements/flags` | List Statement Flags | sign-in |  | [Page_StatementFlagView_](#page_statementflagview_) |
+| POST | `/api/statements/flags/review` | Review Statement Flag | `operations.run` | [StatementFlagReviewRequest](#statementflagreviewrequest) | [StatementFlagView](#statementflagview) |
 
 ## status endpoints
 
@@ -1130,6 +1134,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/universes/{universe_id}` | Get Universe | sign-in |  | [UniverseView](#universeview) |
 | PUT | `/api/universes/{universe_id}` | Update Universe | `lab.run` | [UniverseUpdate](#universeupdate) | [UniverseView](#universeview) |
 | DELETE | `/api/universes/{universe_id}` | Delete Universe | `universe.admin` |  | [UniverseView](#universeview) |
+| GET | `/api/universes/{universe_id}/coverage` | Get Coverage | sign-in |  | [UniverseCoverage](#universecoverage) |
 | POST | `/api/universes/{universe_id}/ensure` | Ensure Data | `lab.run` | [EnsureDataRequest](#ensuredatarequest) | [Job](#job) |
 | GET | `/api/universes/{universe_id}/history` | Get History | sign-in |  | [Page_MembershipSpanView_](#page_membershipspanview_) |
 | GET | `/api/universes/{universe_id}/members` | Get Members | sign-in |  | [UniverseMembers](#universemembers) |
@@ -1147,6 +1152,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/watchlists/{watchlist_id}` | Get Watchlist | sign-in |  | [WatchlistView](#watchlistview) |
 | PATCH | `/api/watchlists/{watchlist_id}` | Update Watchlist | `portfolio.manage` | [WatchlistUpdate](#watchlistupdate) | [WatchlistView](#watchlistview) |
 | DELETE | `/api/watchlists/{watchlist_id}` | Delete Watchlist | `portfolio.manage` |  |  |
+| POST | `/api/watchlists/{watchlist_id}/tickers` | Add Watchlist Tickers | `portfolio.manage` | [WatchlistAdd](#watchlistadd) | [WatchlistAdded](#watchlistadded) |
 
 ## whats-new endpoints
 
@@ -1255,6 +1261,7 @@ it leaves a `request.refused` row in the audit log.
 | `reason_required` | 422 | Approve and auto need a reason, kept in the audit log. | Say why you switch, then try again. |
 | `remote_model` | 409 | This does not work with a remote model. | Pick a local model. |
 | `scan_unreadable` | 422 | No text could be read from this file. | Attach a clearer scan or a text copy. |
+| `screen_failed` | 500 | A screen stopped on an error reading the market data. | Try again. If it fails again, an admin reads error_detail for the cause. |
 | `second_factor_required` | 401 | This account also needs a code to reset the password. | Enter a code from your authenticator app or a recovery code. |
 | `session_closed` | 409 | A market close passed since the draft was made. | Check the price again, then approve or make a new draft. |
 | `signup_closed` | 403 | Sign-up is closed on this server. | Ask the admin for an account. |
@@ -1982,10 +1989,12 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 
 ### BannerView
 
-A short notice for every signed-in user, until ``until``.
+A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30). The console words it itself from ``eta_seconds``; ``text`` is the deployer's English sentence for other readers.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `eta_seconds` | integer | yes |  |
+| `since` | date-time | yes |  |
 | `text` | string | yes |  |
 | `until` | date-time | yes |  |
 
@@ -2413,7 +2422,10 @@ A side answer from the chat's context, with no tools, never saved.
 | `economic` | list[[EconomicEvent](#economicevent)] | yes |  |
 | `end` | date | yes |  |
 | `filings` | list[[FilingEvent](#filingevent)] | no |  |
+| `held_in` | dict[str, list[[HeldIn](#heldin)]] | no |  |
+| `refreshed_at` | date-time \| null | no |  |
 | `scope` | "all" \| "holdings" \| "watchlists" \| "tickers" | yes |  |
+| `stale` | boolean | no |  |
 | `start` | date | yes |  |
 | `tickers` | list[string] \| null | yes |  |
 | `truncated` | boolean | no |  |
@@ -2968,8 +2980,11 @@ One quarter's controls review: what to check and whether it was signed off.
 | `due` | boolean | yes |  |
 | `ends` | date | yes |  |
 | `last_drill` | [DrillLineView](#drilllineview) \| null | no |  |
+| `last_restore` | [RestoreLineView](#restorelineview) \| null | no |  |
 | `limits` | list[[LimitLineView](#limitlineview)] | yes |  |
+| `live_books` | list[[SoakLineView](#soaklineview)] | yes | The soak summary of each portfolio that trades real money. |
 | `quarter` | string | yes | e.g. 2026-Q4 |
+| `restore_current` | boolean | yes | A restore test passed within about a quarter of the quarter's end. |
 | `risk_enabled` | boolean | yes |  |
 | `signed_off` | [SignOffView](#signoffview) \| null | no |  |
 | `starts` | date | yes |  |
@@ -3156,8 +3171,10 @@ The year's dividends from one source country, in the base currency.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `first_bar` | date-time | yes |  |
+| `freshness` | "fresh" \| "stale" \| "old" | yes |  |
 | `interval` | string | yes |  |
 | `last_bar` | date-time | yes |  |
+| `missed_sessions` | integer \| null | no |  |
 | `rows` | integer | yes |  |
 | `run_id` | integer \| null | no |  |
 | `source` | string \| null | no |  |
@@ -3302,6 +3319,18 @@ One scheduled job that fills the lake, and its last success.
 | `detail` | string \| null | no |  |
 | `error_detail` | string \| null | no |  |
 | `id` | "eodhd" \| "yahoo" \| "defillama" | yes |  |
+| `licence` | "personal" \| "commercial" \| null | no |  |
+
+### DataUpdate
+
+When one kind of data a strategy, screen or universe reads last arrived, and whether it is past its set age.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kind` | "index_membership" \| "fundamentals" \| "calendars" | yes |  |
+| `last_update_at` | date-time \| null | no |  |
+| `max_age_days` | integer | yes |  |
+| `stale` | boolean | no |  |
 
 ### DayChangeView
 
@@ -3955,6 +3984,7 @@ Where rows a preview calls duplicates were imported before.
 |-------|------|----------|-------------|
 | `before_after_market` | "before" \| "during" \| "after" \| null | no |  |
 | `currency` | string \| null | no |  |
+| `date_status` | "confirmed" \| "estimated" \| null | no |  |
 | `eps_actual` | number \| null | no |  |
 | `eps_difference` | number \| null | no |  |
 | `eps_estimate` | number \| null | no |  |
@@ -4471,6 +4501,7 @@ Where the statement values behind one factor value came from (REQ-LEAD-HIST-12).
 | `quantile_curves` | [QuantileCurvesView](#quantilecurvesview) | no |  |
 | `score_turnover` | number \| null | no |  |
 | `size_basis` | string | no |  |
+| `spread_after_costs` | [SpreadAfterCostsView](#spreadaftercostsview) \| null | no |  |
 | `status` | string | yes |  |
 | `top_quantile_turnover` | number \| null | no |  |
 | `universe_id` | string \| null | no |  |
@@ -4623,6 +4654,15 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `side` | string \| null | no |  |
 | `tick_id` | string \| null | yes |  |
 | `ticker` | string | yes |  |
+
+### FilterDrop
+
+How many candidates one metric filter removes on its own.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `metric` | string | yes |  |
+| `removed` | integer | yes |  |
 
 ### FirstVisit
 
@@ -5076,6 +5116,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `clock_server` | string | no |  |
 | `delivery_waiting_minutes` | integer | no |  |
 | `deputy_sign_in_days` | integer | no |  |
 | `expect_power_backup` | boolean | no |  |
@@ -5085,7 +5126,9 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | `late_fire_lookback_hours` | integer | no |  |
 | `late_fire_minutes` | integer | no |  |
 | `max_bar_age_days` | integer | no |  |
+| `max_clock_skew_seconds` | number | no |  |
 | `max_data_job_age_days` | integer | no |  |
+| `max_missed_sessions` | integer | no |  |
 | `min_free_disk_gb` | number | no |  |
 | `min_free_disk_pct` | number | no |  |
 | `scheduler_heartbeat_minutes` | integer | no |  |
@@ -5155,6 +5198,16 @@ Scores over ``y_values`` (rows) by ``x_values`` (columns), ``None`` for a cell t
 | `x_values` | list[any] | yes |  |
 | `y` | string | yes |  |
 | `y_values` | list[any] | yes |  |
+
+### HeldIn
+
+A portfolio of the caller that holds a ticker (REQ-UNIV-CAL-9).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `name` | string | yes |  |
+| `portfolio_id` | string | yes |  |
+| `trading` | "paper" \| "live" | yes |  |
 
 ### HeldOrderView
 
@@ -5717,6 +5770,16 @@ A job's progress tree (docs/design/live-progress.md, section 2.1).
 | `root` | [ProgressNode-Output](#progressnode-output) | yes |  |
 | `updated_at` | date-time \| null | no |  |
 | `version` | integer | no |  |
+
+### JobRunsView
+
+One job's last runs, newest first (REQ-OPS-SCHED-23).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | string | yes |  |
+| `job` | string | yes |  |
+| `runs` | list[[ScheduledRunView](#scheduledrunview)] | yes |  |
 
 ### JournalEntryView
 
@@ -6840,6 +6903,18 @@ Monte-Carlo permutation test settings (survival test ``permutation``).
 | `toolsets` | list[string] \| null | no |  |
 | `user_id` | string | yes |  |
 | `via` | "session" \| "token" \| "legacy" \| "cli" \| "scheduler" \| "assistant" \| "telegram" | yes |  |
+
+### MembersInYear
+
+How many members the history names on one day of a year.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `members` | integer | yes |  |
+| `share` | number \| null | no |  |
+| `thin` | boolean | no |  |
+| `year` | integer | yes |  |
 
 ### MembershipSpanView
 
@@ -9523,6 +9598,19 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `tickers_checked` | integer | yes |  |
 | `tickers_compared` | integer | yes |  |
 
+### PriceFreshness
+
+How current the stored daily prices are, for the Data page's first sentence. Names that left their exchange are not counted: they trade no more, so nothing is late.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `behind` | integer | yes |  |
+| `fresh` | integer | yes |  |
+| `fresh_to` | date \| null | yes |  |
+| `oldest` | date \| null | yes |  |
+| `stored` | integer | yes |  |
+| `tickers` | integer | yes |  |
+
 ### PrivacyUpdate
 
 Hide money amounts in what web push, Telegram, email and the webhook send you (REQ-BOOKS-INT-5).
@@ -9771,6 +9859,18 @@ The browser's ``PushSubscription.toJSON()`` plus its user agent.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `endpoint` | string | yes |  |
+
+### QualityDayView
+
+What the price checks found on one day (UTC).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `reasons` | dict[str, integer] | no |  |
+| `set_aside` | integer | no |  |
+| `warning_codes` | dict[str, integer] | no |  |
+| `warnings` | integer | no |  |
 
 ### QuantileCurvesView
 
@@ -10252,6 +10352,18 @@ A research session: what to look for, on which universe, and budgets that may on
 |-------|------|----------|-------------|
 | `deliveries` | integer | yes |  |
 
+### RestoreLineView
+
+The newest restore test (REQ-OPS-XC-11, REQ-OPS-BAK-12).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `duration_seconds` | number | yes |  |
+| `ok` | boolean | yes |  |
+| `ran_at` | string | yes |  |
+| `source` | string | yes | offsite (the bucket) or local (the newest local backup) |
+| `within_rto` | boolean | yes |  |
+
 ### RestoreRequest
 
 | Field | Type | Required | Description |
@@ -10265,6 +10377,7 @@ A research session: what to look for, on which universe, and budgets that may on
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `backup_id` | string | yes |  |
+| `copy_gap_minutes` | integer \| null | no |  |
 | `data_dir` | string | yes |  |
 | `deletions_replayed` | integer | no |  |
 | `halted_portfolios` | list[string] | no |  |
@@ -10276,6 +10389,7 @@ A research session: what to look for, on which universe, and budgets that may on
 | `state_migrations_applied` | list[integer] | yes |  |
 | `tokens_revoked` | integer | no |  |
 | `tokens_working` | integer | no |  |
+| `warnings` | list[string] | no |  |
 
 ### ResumeCheckView
 
@@ -10852,10 +10966,14 @@ Rename, replace the spec, or both. Unset fields stay.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `action` | string | yes |  |
+| `actor` | "scheduler" \| "admin" \| "outside" | no |  |
+| `actor_name` | string \| null | no |  |
 | `as_of` | string \| null | yes |  |
 | `catch_up` | boolean | yes |  |
 | `detail` | object \| null | yes |  |
+| `duration_seconds` | number \| null | no |  |
 | `error` | string \| null | yes |  |
+| `error_detail` | string \| null | no |  |
 | `finished_at` | date-time \| null | yes |  |
 | `id` | string | yes |  |
 | `job_name` | string | yes |  |
@@ -10936,11 +11054,18 @@ Turn an alert on for one of your saved screens, or change it.
 | `base_currency` | string \| null | no |  |
 | `cached` | boolean | no |  |
 | `candidates` | integer | yes |  |
+| `data_updates` | list[[DataUpdate](#dataupdate)] | no |  |
+| `filter_drops` | list[[FilterDrop](#filterdrop)] | no |  |
 | `fx_missing` | list[string] | no |  |
+| `last_bar_date` | date \| null | no |  |
+| `last_session` | date \| null | no |  |
+| `last_statement_date` | date \| null | no |  |
 | `matched` | integer | yes |  |
 | `metrics` | list[string] | yes |  |
 | `rows` | list[[ScreenRow](#screenrow)] | yes |  |
+| `stale` | list["bars" \| "statements"] | no |  |
 | `truncated` | boolean | yes |  |
+| `warnings` | list[string] | no |  |
 
 ### ScreenRow
 
@@ -10983,6 +11108,7 @@ How big a screen is before any metric is read, and how to run it.
 | `adv_window_bars` | integer | no |  |
 | `asset_classes` | list["equity" \| "crypto" \| "commodity" \| "bond"] \| null | no |  |
 | `base_currency` | string \| null | no |  |
+| `beta_benchmark` | string | no |  |
 | `columns` | list[string] | no |  |
 | `descending` | boolean | no |  |
 | `exchanges` | list[string] \| null | no |  |
@@ -11537,11 +11663,44 @@ A lake snapshot by folder name; fetch it from ``GET /api/lab/worker/snapshots/{n
 | `tick_id` | string \| null | yes |  |
 | `total_value` | number | yes |  |
 
+### SoakLineView
+
+One real-money portfolio's soak summary over the quarter.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `days_observed` | integer | yes |  |
+| `findings` | list[string] | yes |  |
+| `name` | string | yes |  |
+| `orders` | integer | yes |  |
+| `portfolio_id` | string | yes |  |
+| `rejected` | integer | yes |  |
+| `unknown` | integer | yes |  |
+
 ### SpecValidateRequest
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `spec` | object | yes |  |
+
+### SpreadAfterCostsView
+
+The long-short book per holding period before and after the cost model's estimate for its turnover (REQ-UNIV-FAC-9).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_class` | string | yes |  |
+| `costs_mean` | number \| null | no |  |
+| `gross_mean` | number \| null | no |  |
+| `long_turnover` | number \| null | no |  |
+| `n_periods` | integer | no |  |
+| `net_annual` | number \| null | no |  |
+| `net_mean` | number \| null | no |  |
+| `net_t` | number \| null | no |  |
+| `one_way_bps` | number \| null | no |  |
+| `period_bars` | integer | yes |  |
+| `periods_per_year` | number \| null | no |  |
+| `short_turnover` | number \| null | no |  |
 
 ### SqueezeGuardSettings
 
@@ -11628,6 +11787,18 @@ Set on a strategy of the starter set (``stonks starter install``): a simple refe
 | `summary` | string | yes |  |
 | `title` | string | yes |  |
 
+### StatementFlagReviewRequest
+
+One flag by its key, and why it needs nothing more.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `check_id` | string | yes |  |
+| `frequency` | string | yes |  |
+| `period_end` | date | yes |  |
+| `reason` | string | yes |  |
+| `ticker` | string | yes |  |
+
 ### StatementFlagView
 
 | Field | Type | Required | Description |
@@ -11637,6 +11808,8 @@ Set on a strategy of the starter set (``stonks starter install``): a simple refe
 | `flagged_at` | date-time | yes |  |
 | `frequency` | string | yes |  |
 | `period_end` | date | yes |  |
+| `review_reason` | string \| null | no |  |
+| `reviewed_at` | date-time \| null | no |  |
 | `severity` | "error" \| "warning" | yes |  |
 | `ticker` | string | yes |  |
 
@@ -11861,6 +12034,7 @@ A position at a broker, as of the last sync.
 | `can_manage` | boolean | no |  |
 | `class_path` | string | yes |  |
 | `created_at` | string | yes |  |
+| `data_updates` | list[[DataUpdate](#dataupdate)] | no |  |
 | `draft_id` | string \| null | no |  |
 | `id` | string | yes |  |
 | `in_words` | string | no |  |
@@ -12478,7 +12652,7 @@ Map an instrument no ticker was found for to a ticker, by hand.
 | `applies` | "next_run" \| "restart" | yes | next_run: the next trading run or job uses it. restart: the scheduler picks it up when it restarts. |
 | `choices` | list[string] \| null | no | The allowed values for a choice field (null: free input). For production.universe, the ids of the stored universes; a ticker list is also accepted. |
 | `default` | any | yes | The value from the TOML config and environment. |
-| `group` | "risk" \| "trading" \| "notifications" \| "schedule" \| "accounts" \| "assistant" \| "intraday" \| "studio" | yes |  |
+| `group` | "risk" \| "trading" \| "notifications" \| "schedule" \| "accounts" \| "assistant" \| "intraday" \| "studio" \| "data" | yes |  |
 | `help` | string | yes |  |
 | `key` | string | yes | Dotted path in the config, e.g. production.risk.max_weight_per_ticker. |
 | `label` | string | yes |  |
@@ -12494,6 +12668,7 @@ Map an instrument no ticker was found for to a ticker, by hand.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[SystemSettingView](#systemsettingview)] | yes |  |
+| `licence_warning` | list[string] | no | REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning. |
 
 ### TaxActionView
 
@@ -13404,6 +13579,18 @@ Something besides the import's own rows that an undo changes.
 | `message` | string | yes |  |
 | `rows` | integer | yes |  |
 
+### UniverseCoverage
+
+Members per year against the expected count (REQ-UNIV-SET-20).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `expected` | integer \| null | no |  |
+| `thin_until` | integer \| null | no |  |
+| `universe_id` | string | yes |  |
+| `warning` | string \| null | no |  |
+| `years` | list[[MembersInYear](#membersinyear)] | no |  |
+
 ### UniverseCreate
 
 | Field | Type | Required | Description |
@@ -13428,6 +13615,7 @@ Something besides the import's own rows that an undo changes.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
+| `as_of_default` | boolean | no |  |
 | `count` | integer | yes |  |
 | `tickers` | list[string] | yes |  |
 | `universe_id` | string | yes |  |
@@ -13484,6 +13672,7 @@ One thing that uses a universe, in a refused delete (409 ``universe_in_use``).
 | `changed_at` | date-time \| null | no |  |
 | `changed_by` | string \| null | no |  |
 | `created_at` | date-time \| null | no |  |
+| `data_updates` | list[[DataUpdate](#dataupdate)] | no |  |
 | `description` | string \| null | no |  |
 | `id` | string | yes |  |
 | `kind` | "list" \| "exchange" \| "rule" \| "index" | yes |  |
@@ -13498,6 +13687,8 @@ One thing that uses a universe, in a refused delete (409 ``universe_in_use``).
 | `refreshed_at` | date-time \| null | no |  |
 | `shared` | boolean | no |  |
 | `spec` | object | yes |  |
+| `stale` | boolean | no |  |
+| `stale_reason` | string \| null | no |  |
 | `trading` | boolean | no |  |
 | `updated_at` | date-time \| null | no |  |
 
@@ -13716,6 +13907,7 @@ What the app runs: the package version and, when known, the commit.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `built_at` | string \| null | no |  |
+| `data_folder` | string \| null | no | The folder that holds the market data file. Admins only (REQ-OPS-DEP-19), null for everyone else. |
 | `pr` | integer \| null | no |  |
 | `sha` | string \| null | no |  |
 | `short_sha` | string \| null | no |  |
@@ -13754,6 +13946,21 @@ Walk-forward settings. ``test_days=None`` splits the dataset's validation window
 | `seed` | integer \| null | no |  |
 | `test_days` | integer \| null | no |  |
 | `train_days` | integer \| null | no |  |
+
+### WatchlistAdd
+
+Tickers to add to a list in one action, for example a screen's rows (REQ-UNIV-SCR-19). Ones already on it stay where they are.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `tickers` | list[string] | yes |  |
+
+### WatchlistAdded
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `added` | integer | yes |  |
+| `watchlist` | [WatchlistView](#watchlistview) | yes |  |
 
 ### WatchlistCreate
 

@@ -9,16 +9,23 @@ console then (``/api/universes``).
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Any, cast
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
-from stonks.cli_common import audit_shell, check_tickers, json_object
+from stonks.cli_common import (
+    JSON_FLAG,
+    audit_shell,
+    check_tickers,
+    console,
+    err_console,
+    json_object,
+    print_json,
+)
 from stonks.cli_forward import through_app
 from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.core.interval import Interval
@@ -30,7 +37,6 @@ from stonks.ingest.sources.registry import (
 )
 
 app = typer.Typer(help="Stored universes and on-demand data", no_args_is_help=True)
-console = Console()
 
 _KINDS = ("list", "exchange", "rule", "index")
 _CSV = typer.Option(
@@ -63,7 +69,7 @@ def _date(value: str | None, flag: str) -> date | None:
 
 
 def _fail(message: str) -> None:
-    console.print(f"[red]{message}[/red]")
+    err_console.print(f"[red]{message}[/red]")
     raise typer.Exit(code=1)
 
 
@@ -150,13 +156,16 @@ def _definition(
 
 
 @app.command("list")
-def list_universes() -> None:
+def list_universes(as_json: bool = JSON_FLAG) -> None:
     """Every stored universe with its kind, member count and last refresh."""
     from stonks.universes import UniverseStore
 
     settings = _settings()
     with _lake(settings) as lake:
         definitions = UniverseStore(lake).list()
+    if as_json:
+        print_json(definitions)
+        return
     table = Table(title=f"{len(definitions)} universes")
     for col in ("id", "kind", "name", "members", "refreshed"):
         table.add_column(col)
@@ -172,8 +181,11 @@ def list_universes() -> None:
 
 
 @app.command("show")
-def show(universe_id: str = typer.Argument(..., help="universe id")) -> None:
-    """A universe's definition as JSON."""
+def show(
+    universe_id: str = typer.Argument(..., help="universe id"),
+    as_json: bool = JSON_FLAG,
+) -> None:
+    """A universe's definition, always as JSON."""
     from stonks.universes import UniverseStore
 
     settings = _settings()
@@ -182,7 +194,7 @@ def show(universe_id: str = typer.Argument(..., help="universe id")) -> None:
             definition = UniverseStore(lake).get(universe_id)
         except KeyError:
             _fail(f"no universe {universe_id!r}")
-    console.print_json(definition.model_dump_json())
+    print_json(definition)
 
 
 @app.command("create")
@@ -276,6 +288,7 @@ def history(
     universe_id: str = typer.Argument(..., help="universe id"),
     ticker: str | None = typer.Option(None, "--ticker", help="tickers containing this"),
     limit: int = typer.Option(100, "--limit", min=1, help="rows to show"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Membership spans, latest change first: who joined and left, when."""
     from stonks.universes import UniverseStore
@@ -287,6 +300,9 @@ def history(
         if not store.exists(universe_id):
             _fail(f"no universe {universe_id!r}")
         spans, total = store.membership_history(universe_id, ticker=ticker, limit=limit)
+    if as_json:
+        print_json({"total": total, "spans": spans})
+        return
     table = Table(title=f"{universe_id}: {total} spans")
     for col in ("ticker", "joined", "left"):
         table.add_column(col)
@@ -372,6 +388,7 @@ def refresh(
 def listed(
     exchange: str | None = typer.Argument(None, help="venue (NYSE) or exchange code (US)"),
     as_of: str = typer.Option(..., "--as-of", help="YYYY-MM-DD, the day to answer for"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """What was listed on one past day, names delisted since included."""
     from stonks.store.listings import listed_on
@@ -380,6 +397,9 @@ def listed(
     assert day is not None  # the option is required
     with _lake(_settings()) as lake:
         frame, total = listed_on(lake, day, exchange=exchange)
+    if as_json:
+        print_json({"day": day, "total": total, "instruments": frame.to_dict(orient="records")})
+        return
     for row in frame.to_dict(orient="records"):
         since = row["listed_from"] or "unknown"
         until = f" until {row['listed_until']}" if row["listed_until"] else ""
@@ -391,16 +411,56 @@ def listed(
 def members(
     universe_id: str = typer.Argument(..., help="universe id"),
     as_of: str | None = typer.Option(None, "--as-of", help="YYYY-MM-DD (default today)"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
-    """Members on one day, one per line."""
-    day = _date(as_of, "--as-of") or datetime.now(UTC).date()
+    """Members on one day, one per line. The count and the date go to
+    stderr; without --as-of the date is today's in UTC, and it says so
+    (REQ-UNIV-SET-14)."""
+    asked = _date(as_of, "--as-of")
+    day = asked or today(SYSTEM_CLOCK)
     settings = _settings()
     with _lake(settings) as lake:
         if universe_id not in lake.universe_ids():
             _fail(f"universe {universe_id!r} has no members: create and refresh it first")
         tickers = lake.members_as_of(universe_id, day)
+    if as_json:
+        print_json(tickers)
+        return
     for ticker in tickers:
         console.print(ticker)
+    label = f"{day} (today in UTC)" if asked is None else str(day)
+    typer.echo(f"{len(tickers)} members on {label}", err=True)
+
+
+@app.command("coverage")
+def coverage(
+    universe_id: str = typer.Argument(..., help="universe id"), as_json: bool = JSON_FLAG
+) -> None:
+    """Members per year (on 30 June) against today's count, with a warning
+    when the history thins out going back (REQ-UNIV-SET-20)."""
+    from stonks.app.universes import coverage_days, coverage_of
+    from stonks.universes import UniverseStore
+
+    with _lake(_settings()) as lake:
+        store = UniverseStore(lake)
+        if not store.exists(universe_id):
+            _fail(f"no universe {universe_id!r}")
+        days = coverage_days(store.first_dated_change(universe_id), today(SYSTEM_CLOCK))
+        report = coverage_of(universe_id, store.members_on_days(universe_id, days))
+    if as_json:
+        print_json(report.model_dump(mode="json"))
+        return
+    table = Table(title=f"{universe_id}: members per year against {report.expected or 0} today")
+    for col in ("year", "on", "members", "share"):
+        table.add_column(col)
+    for y in report.years:
+        share = "" if y.share is None else f"{y.share:.0%}"
+        table.add_row(
+            str(y.year), y.as_of.isoformat(), str(y.members), share + (" thin" if y.thin else "")
+        )
+    console.print(table)
+    if report.warning:
+        console.print(f"[yellow]{report.warning}[/yellow]")
 
 
 @app.command("ensure")
