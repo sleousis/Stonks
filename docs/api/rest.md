@@ -5181,6 +5181,7 @@ What became of one broker order Stop trading set out to cancel.
 |-------|------|----------|-------------|
 | `active` | boolean | yes |  |
 | `cancels` | list[[HaltCancelView](#haltcancelview)] | no |  |
+| `cancels_failed_elsewhere` | integer | no |  |
 | `cancels_pending` | list[string] | no |  |
 | `clear_reason` | string \| null | yes |  |
 | `cleared_at` | string \| null | yes |  |

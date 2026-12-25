@@ -92,6 +92,7 @@ from stonks.execution.brokers.base import (
     MarginPreviewer,
     OrderRejectedError,
     OrderStateSource,
+    close_broker,
 )
 from stonks.execution.brokers.simulated import SimulatedCosts
 from stonks.execution.fee_fx import lake_rates, stamp_fee_rates
@@ -641,6 +642,7 @@ def _run_tick(
 
     _insert_tick_row(state, tick_id, started, settings)
     _RUNNING.add(tick_id)
+    opened: list[object] = []
 
     # Any failure past this point closes the tick as 'error' so the ledger
     # never keeps a row stuck at 'running'; the exception still propagates.
@@ -659,8 +661,8 @@ def _run_tick(
                 tick_id=tick_id,
                 log=log,
                 notifier=notifier,
-                broker_factory=broker_factory,
-                plan=plan,
+                broker_factory=_noted(broker_factory, opened),
+                plan=replace(plan, traders=_noted(plan.traders, opened)),
                 order_sink=order_sink if dry_run else None,
             )
     except (Exception, KeyboardInterrupt) as exc:  # Ctrl+C in the shell closes it too
@@ -691,6 +693,10 @@ def _run_tick(
         raise
     finally:
         _RUNNING.discard(tick_id)
+        # IBKR lets one session hold an API client id. Kept open here, the
+        # submit, stop and cancel jobs of another process could not connect.
+        for broker in reversed(opened):
+            close_broker(broker)
     if result.status == "partial":
         _safe_notify(notifier, _partial_notification(result, as_of), log)
     if not dry_run:
@@ -707,6 +713,21 @@ def _run_tick(
                 log,
             )
     return result
+
+
+def _noted[**P, B](
+    open_broker: Callable[P, B] | None, opened: list[object]
+) -> Callable[P, B] | None:
+    """``open_broker`` that keeps what it opens in ``opened``, to be closed."""
+    if open_broker is None:
+        return None
+
+    def opener(*args: P.args, **kwargs: P.kwargs) -> B:
+        broker = open_broker(*args, **kwargs)
+        opened.append(broker)
+        return broker
+
+    return opener
 
 
 def _insert_tick_row(
