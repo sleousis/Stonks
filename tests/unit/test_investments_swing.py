@@ -497,7 +497,7 @@ def test_earnings_blackout_blocks_new_entries(make_lake, regime):
     lake = make_lake(_series("BRK.US", _breakout_bars()))
     frame = pd.DataFrame([_report("BRK.US", END + timedelta(days=2))])
     lake.con.register("_e", frame)
-    lake.con.execute("INSERT INTO earnings_calendar SELECT * FROM _e")
+    lake.con.execute("INSERT INTO earnings_calendar BY NAME SELECT * FROM _e")
     lake.con.unregister("_e")
     s = _strategy(universe=_universe("BRK.US"), vix_ticker="")
     assert s.estimate_return("BRK.US", END, lake) is None

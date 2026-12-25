@@ -45,6 +45,7 @@ def test_the_catalog_covers_risk_schedule_and_notification_defaults(base):
         "assistant",
         "studio",
         "intraday",
+        "data",
     }
     assert {"assistant.thinking_default", "assistant.lock_to_default"} <= keys
 

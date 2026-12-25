@@ -602,6 +602,49 @@ describe('SystemSettings', () => {
         'This server cannot send email',
       );
     });
+
+    it('shows no licence warning when the server sends none', async () => {
+      await renderAccounts(true);
+      expect(el.querySelector('.licence-warning')).toBeNull();
+    });
+
+    it('warns in sign-up and the data plan about a personal plan (REQ-DATA-GOV-4)', async () => {
+      const LICENCE = item({
+        key: 'sources.eodhd.licence',
+        group: 'data' as SystemSettingView['group'],
+        label: 'EODHD licence',
+        value: 'personal',
+        default: 'personal',
+        choices: ['personal', 'commercial'],
+      });
+      TestBed.configureTestingModule({ providers: [...provideApi(), provideHttpClientTesting()] });
+      http = TestBed.inject(HttpTestingController);
+      fixture = TestBed.createComponent(SystemSettings);
+      el = fixture.nativeElement;
+      fixture.detectChanges();
+      (await nextRequest(http, '/api/settings/system')).flush({
+        items: [MODE, LAB, LICENCE],
+        licence_warning: ['EODHD'],
+      });
+      await settle();
+      (await nextRequest(http, '/api/auth/signup')).flush({
+        mode: 'open',
+        email_available: true,
+        captcha: { provider: 'none', site_key: '' },
+        versions: { terms: 1, privacy: 1, risk: 1 },
+        password: { min: 12, max: 256 },
+      });
+      await settle();
+      const warnings = [...el.querySelectorAll('.licence-warning')];
+      expect(warnings.length).toBe(2);
+      expect(warnings[0].textContent).toContain('your EODHD plan is a personal plan');
+      const titles = [...el.querySelectorAll('.group-title')].map((t) => t.textContent?.trim());
+      expect(titles).toContain('Data plan');
+      const options = [...input('sources.eodhd.licence').querySelectorAll('option')].map((o) =>
+        o.textContent?.trim(),
+      );
+      expect(options).toEqual(['Personal: your family only', 'Commercial: may serve other people']);
+    });
   });
 
   it('shows the intraday and real-money options switches in their own group (ADV11)', async () => {

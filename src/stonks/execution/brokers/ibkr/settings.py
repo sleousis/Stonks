@@ -84,11 +84,29 @@ class IbkrGatewayConfig(BaseModel):
     #: container per login, REQ-EXEC-CONN-10). When set, the gateway serves
     #: only that person's portfolios. ``None``: the admin's shared gateway.
     owner: str | None = Field(default=None, min_length=1)
+    #: A gateway set up for a person's own login and waiting for them
+    #: (REQ-EXEC-CONN-10). Whoever takes it in the console becomes its owner
+    #: (``connections/gateway_claims.py``). Until then it serves nobody.
+    claimable: bool = False
+
+    @property
+    def spare(self) -> bool:
+        """Waiting for a person: never probed, offered or traded through."""
+        return self.claimable and self.owner is None
 
     @model_validator(mode="before")
     @classmethod
     def _no_secrets(cls, data: Any) -> Any:
         return _refuse_secrets(data, "brokers.ibkr.gateways.<name>")
+
+    @model_validator(mode="after")
+    def _a_claim_names_the_person(self) -> IbkrGatewayConfig:
+        if self.claimable and (self.owner or self.account_id or self.portfolios):
+            raise ValueError(
+                "a claimable gateway names no owner, account_id or portfolios: "
+                "the person who takes it brings them"
+            )
+        return self
 
     @model_validator(mode="after")
     def _account_matches_mode(self) -> IbkrGatewayConfig:

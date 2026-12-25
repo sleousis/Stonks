@@ -102,6 +102,15 @@ def _fast_migrations(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyP
 
 
 @pytest.fixture(autouse=True)
+def _code_strategies_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Python strategies can be turned on only on Linux
+    (``stonks.sandbox.boundary``). Their tests run on every machine."""
+    from stonks.sandbox import boundary
+
+    monkeypatch.setattr(boundary, "PLATFORM", "linux")
+
+
+@pytest.fixture(autouse=True)
 def _forget_log_secrets() -> Iterator[None]:
     """A test that configures logging with its settings' secrets (some are
     short words such as ``test``) must not scrub them from the next test's
@@ -170,6 +179,10 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     # ``stonks serve`` delivers alerts on its own thread by default. API
     # tests keep the deliveries they queued unless they ask for it.
     monkeypatch.setattr("stonks.scheduling.delivery.SERVE_DELIVERY_ENABLED", False)
+    # A command run in process scrubs its configured secrets from every log
+    # line from then on. Each test starts with none, so a short test token
+    # ("test") never masks the next test's own log lines.
+    monkeypatch.setattr("stonks.logging._SECRETS", ())
     # The lockbox (REQ-LAB-DATA-12) keeps the last 12 months before today
     # from lab runs; most test windows are recent. It is off unless a test
     # is marked ``lockbox``.
@@ -179,6 +192,10 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     # (REQ-OPS-HLT-9) and the backup's space check (REQ-OPS-BAK-21) see a
     # roomy disk unless a test sets its own.
     monkeypatch.setattr("stonks.ops.disk.disk_space", _roomy_disk)
+    # The clock check (REQ-OPS-DEP-22) never asks a real time server: the
+    # clock is right unless a test injects its own source.
+    monkeypatch.setattr("stonks.ops.clock_check.clock_offset", lambda server: 0.0)
+    monkeypatch.setattr("stonks.ops.clock_check._cache", {})
 
 
 def _roomy_disk(path: object) -> DiskSpace:

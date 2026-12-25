@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Any
 
 import typer
-from rich.console import Console
+
+from stonks.cli_common import JSON_FLAG, console, err_console, print_json
 
 app = typer.Typer(help="Tax settings and yearly tax exports", no_args_is_help=True)
 
@@ -57,7 +58,7 @@ def _emit(text: str, out: Path | None) -> None:
         typer.echo(text, nl=False)
         return
     out.write_text(text, encoding="utf-8")
-    Console(stderr=True).print(f"wrote {out}")
+    err_console.print(f"wrote {out}")
 
 
 @app.command("gains")
@@ -66,10 +67,14 @@ def gains(
     portfolio: str | None = _PORTFOLIO,
     user: str | None = _USER,
     out: Path | None = _OUT,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Realized gains per lot disposed in the year, as CSV."""
     context, service = _service()
     scope, pf = _target(context, user, portfolio)
+    if as_json:
+        print_json(_call(lambda: service.gains_list(pf, year)))
+        return
     _emit(_call(lambda: service.gains_csv(pf, year, who=scope)), out)
 
 
@@ -79,10 +84,14 @@ def dividends(
     portfolio: str | None = _PORTFOLIO,
     user: str | None = _USER,
     out: Path | None = _OUT,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Dividends and withholding with an ex-date in the year, as CSV."""
     context, service = _service()
     scope, pf = _target(context, user, portfolio)
+    if as_json:
+        print_json(_call(lambda: service.dividends_list(pf, year)))
+        return
     _emit(_call(lambda: service.dividends_csv(pf, year, who=scope)), out)
 
 
@@ -94,6 +103,7 @@ def lots(
     portfolio: str | None = _PORTFOLIO,
     user: str | None = _USER,
     out: Path | None = _OUT,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Open lots with cost basis and holding period on a day, as CSV."""
     from datetime import date
@@ -104,6 +114,9 @@ def lots(
         raise typer.BadParameter("use YYYY-MM-DD", param_hint="--as-of") from None
     context, service = _service()
     scope, pf = _target(context, user, portfolio)
+    if as_json:
+        print_json(_call(lambda: service.open_lots_list(pf, day)))
+        return
     _emit(_call(lambda: service.open_lots_csv(pf, day, who=scope)), out)
 
 
@@ -120,7 +133,7 @@ def pack(
     body = _call(lambda: service.pack(pf, year, who=scope))
     target = out or Path(f"tax-pack-{pf}-{year}.zip")
     target.write_bytes(body)
-    Console(stderr=True).print(f"wrote {target}")
+    err_console.print(f"wrote {target}")
 
 
 @app.command("rebuild")
@@ -136,7 +149,7 @@ def rebuild(
     late = _call(lambda: service.year_data(pf, year)).new_actions
     _call(lambda: service.rebuild_year(scope, pf, year))
     names = "; ".join(a.words() for a in late) or "none"
-    Console().print(f"{pf}: {year} rebuilt. New corporate actions: {names}")
+    console.print(f"{pf}: {year} rebuilt. New corporate actions: {names}")
 
 
 @app.command("files")
@@ -147,14 +160,22 @@ def files(
     portfolio: str | None = _PORTFOLIO,
     user: str | None = _USER,
     out: Path | None = _OUT,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """The tax files made so far, or one of them byte for byte."""
     context, service = _service()
     _, pf = _target(context, user, portfolio)
     if file_id is not None:
-        _emit(_call(lambda: service.file(pf, file_id))[1], out)
+        name, content = _call(lambda: service.file(pf, file_id))
+        if as_json:
+            print_json({"name": name, "content": content})
+            return
+        _emit(content, out)
         return
     page = _call(lambda: service.files(pf, year, limit=limit))
+    if as_json:
+        print_json(page)
+        return
     for f in page.items:
         typer.echo(
             f"{f.id}  {f.name}  made {f.made_at:%Y-%m-%d %H:%M} UTC  {f.base_currency}, "
@@ -176,6 +197,7 @@ def settings(
     domicile: str | None = typer.Option(
         None, "--domicile", help="cy only: domiciled | non_domiciled (SDC on dividends)"
     ),
+    as_json: bool = JSON_FLAG,
     preview: bool = typer.Option(
         False, "--preview", help="only show the past sales the change computes anew"
     ),
@@ -200,22 +222,29 @@ def settings(
         except PydanticError as exc:
             raise typer.BadParameter(str(exc)) from None
         if preview:
-            _print_change(_call(lambda: service.preview_settings(scope, pf, body)))
+            change = _call(lambda: service.preview_settings(scope, pf, body))
+            if as_json:
+                print_json(change)
+            else:
+                _print_change(change)
             return
         view = _call(lambda: service.update_settings(scope, pf, body))
     else:
         view = _call(lambda: service.settings(pf))
-    Console().print(
+    if as_json:
+        print_json(view)
+        return
+    console.print(
         f"{view.portfolio_id}: base {view.base_currency}, {view.jurisdiction}, "
         f"lots {view.lot_method}, wash sales {'on' if view.wash_sales else 'off'}"
         + (f", {view.domicile.replace('_', '-')}" if view.jurisdiction == "cy" else "")
     )
     if view.exemption:
-        Console().print(view.exemption)
+        console.print(view.exemption)
     if view.adviser_note:
-        Console().print(view.adviser_note)
+        console.print(view.adviser_note)
     if view.matching_rule:
-        Console().print(view.matching_rule)
+        console.print(view.matching_rule)
 
 
 def _print_change(change: Any) -> None:

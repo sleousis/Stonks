@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import sys
+from dataclasses import dataclass
 
 import structlog
 
@@ -54,9 +55,17 @@ def api_client(settings: Settings) -> ApiClient:
         raise McpConfigError(str(exc)) from None
 
 
-def resolve_toolsets(api: ApiClient) -> frozenset[str] | None:
-    """The MCP tool groups the token may use, from ``GET /api/auth/me``
-    (roadmap 23.8). None: every group. When the API cannot say (down, or
+@dataclass(frozen=True)
+class TokenOwner:
+    """Who the token acts as, and the tool groups it may use (None: all)."""
+
+    user_id: str | None
+    toolsets: frozenset[str] | None
+
+
+def resolve_owner(api: ApiClient) -> TokenOwner:
+    """The token's user and the MCP tool groups it may use, from ``GET /api/auth/me``
+    (roadmap 23.8). When the API cannot say (down, or
     the token is refused), only ``whoami`` stays: a limited token never
     gets more tools by accident. Closes ``api`` (a client of its own)."""
     import anyio
@@ -71,9 +80,13 @@ def resolve_toolsets(api: ApiClient) -> frozenset[str] | None:
         me = anyio.run(ask)
     except Exception as exc:
         get_logger("stonks.mcp").warning("mcp.toolsets_unknown", error=type(exc).__name__)
-        return frozenset()
-    groups = me.get("toolsets") if isinstance(me, dict) else None
-    return None if groups is None else frozenset(str(g) for g in groups)
+        return TokenOwner(None, frozenset())
+    data = me if isinstance(me, dict) else {}
+    groups, user_id = data.get("toolsets"), data.get("user_id")
+    return TokenOwner(
+        str(user_id) if user_id else None,
+        None if groups is None else frozenset(str(g) for g in groups),
+    )
 
 
 def run(settings: Settings) -> None:
@@ -87,7 +100,8 @@ def run(settings: Settings) -> None:
             hint="the shared STONKS_API_TOKEN acts as the bootstrap admin; set "
             "STONKS_MCP_TOKEN to a personal token so every tool acts as you",
         )
-    toolsets = resolve_toolsets(api_client(settings))
+    owner = resolve_owner(api_client(settings))
+    toolsets = owner.toolsets
     log.info(
         "mcp.started",
         api_url=api.base_url,
@@ -96,7 +110,12 @@ def run(settings: Settings) -> None:
     )
     from stonks.mcp.server import run_stdio
 
-    run_stdio(api, max_wait_seconds=settings.mcp.max_wait_seconds, toolsets=toolsets)
+    run_stdio(
+        api,
+        max_wait_seconds=settings.mcp.max_wait_seconds,
+        toolsets=toolsets,
+        user_id=owner.user_id,
+    )
 
 
 def run_remote(settings: Settings) -> None:

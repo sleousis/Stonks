@@ -12,8 +12,9 @@ from __future__ import annotations
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
+
+from stonks.cli_common import console
 
 app = typer.Typer(help="The in-app AI assistant", no_args_is_help=True)
 
@@ -110,7 +111,7 @@ def evaluate(
             ", ".join(o.tool_calls) or "-",
             o.reason or "",
         )
-    Console().print(table)
+    console.print(table)
     if record:
         from stonks.assistant.evals import record_baseline
 
@@ -120,7 +121,7 @@ def evaluate(
             source="live" if base_url else "fake",
             digest=_digest(base_url, model) if base_url else None,
         )
-        Console().print(
+        console.print(
             f"recorded {entry['model']} {entry['prompt_version']}: pass rate"
             f" {entry['pass_rate']:.0%}, tool calls valid {entry['tool_call_validity']:.0%}"
         )
@@ -181,7 +182,6 @@ def _evaluate_building(
             "-" if o.first_draft is None else f"{o.first_draft:.1f} s",
             o.reason or "",
         )
-    console = Console()
     console.print(table)
     result = b.summary(outcomes)
     for x in b.LANGUAGES:
@@ -273,7 +273,7 @@ def _run_matrix(base_url: str | None, case: list[str], record: bool) -> None:
             ", ".join(o.tool_calls) or "-",
             o.reason or "",
         )
-    Console().print(table)
+    console.print(table)
     if record:
         for spec in config.models:
             for think in (False, True):
@@ -286,7 +286,7 @@ def _run_matrix(base_url: str | None, case: list[str], record: bool) -> None:
                     source="live" if base_url else "fake",
                     thinking=think,
                 )
-                Console().print(
+                console.print(
                     f"recorded {entry['model']} thinking {'on' if think else 'off'}:"
                     f" pass rate {entry['pass_rate']:.0%}"
                 )

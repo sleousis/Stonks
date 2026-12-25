@@ -1,4 +1,4 @@
-"""Notional caps for live books (roadmap 19.6).
+"""Notional caps (roadmap 19.6).
 
 Opening orders are clipped, in the order given, so that:
 
@@ -7,15 +7,17 @@ Opening orders are clipped, in the order given, so that:
 - every portfolio of the owner stays within ``max_user_day_notional``;
 - everyone together stays within ``max_global_day_notional``.
 
-What was already sent today comes from ``ctx.live`` (read from ``orders``).
+What was already sent today comes from ``ctx.controls`` (read from ``orders``).
 An order is valued at its limit price when it has one, else at the
 reference price (``production.live.quotes``). An opening order with no
 price at all is dropped. Every cap is in the portfolio's currency: with
 the book's FX view (``ctx.fx``, REQ-PORT-PRE-15) prices and limits are
 already converted at the rate known at the decision, a live quote is
 converted by :func:`~stonks.production.live.quotes.reference_price`, and an
-opening order whose currency has no rate is dropped. Closing orders are never touched (P28). Acts only
-on live books. The per-order (5,000) and per-day (25,000) caps are finite
+opening order whose currency has no rate, or only one more than a trading
+day old (REQ-EXEC-SAFE-14), is dropped with the pair named. Closing orders
+are never touched (P28). Acts on live and paper books (``ctx.controls``,
+REQ-PORT-PRE-9), never on a backtest. The per-order (5,000) and per-day (25,000) caps are finite
 by default (REQ-PORT-PRE-4, owner decision PORT1); the owner and global
 caps are off (``None``). Portfolio and owner overrides can only tighten
 them.
@@ -23,6 +25,7 @@ them.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
@@ -86,23 +89,30 @@ class LiveNotionalCaps(RiskRule):
         self, orders: Sequence[Order], ctx: RiskContext
     ) -> tuple[list[Order], list[RiskAdjustment]]:
         settings: LiveNotionalCapsSettings | None = settings_of(ctx.policy, self.name)
-        live = ctx.live
+        live = ctx.controls
         if settings is None or not settings.active or live is None:
             return list(orders), []
-        budgets = [
-            live.room_left(settings.max_day_notional, live.sent_today),
-            live.room_left(settings.max_user_day_notional, live.sent_today_user),
-            live.room_left(settings.max_global_day_notional, live.sent_today_global),
-        ]
+        sent = (
+            (settings.max_day_notional, live.sent_today),
+            (settings.max_user_day_notional, live.sent_today_user),
+            (settings.max_global_day_notional, live.sent_today_global),
+        )
+        # what was sent today has no value in the book's currency
+        unknown = any(cap is not None and math.isinf(used) for cap, used in sent)
+        budgets = [live.room_left(cap, used) for cap, used in sent]
         kept: list[Order] = []
         adjustments: list[RiskAdjustment] = []
         for order in orders:
             if not is_opening_order(order, ctx):
                 kept.append(order)
                 continue
-            if ctx.fx is not None and ctx.fx.rate(order.ticker) is None:
-                # REQ-PORT-PRE-15: no rate, no value in the portfolio currency
-                adjustments.append(adjustment(order, self.name, 0.0, ctx.fx.reason(order.ticker)))
+            problem = ctx.fx.problem(order.ticker) if ctx.fx is not None else None
+            if problem is None and unknown:
+                problem = f"today's orders cannot be valued: {live.sent_problem or 'no FX rate'}"
+            if problem is not None:
+                # REQ-PORT-PRE-15, REQ-EXEC-SAFE-14: no fresh rate, no value
+                # in the portfolio currency
+                adjustments.append(adjustment(order, self.name, 0.0, problem))
                 continue
             px = order_price(order, ctx)
             if px is None:

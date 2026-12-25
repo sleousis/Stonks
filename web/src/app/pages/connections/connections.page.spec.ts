@@ -128,6 +128,9 @@ describe('ConnectionsPage', () => {
       gateways: ['live', 'paper'],
     };
     await setUp({ providers: [ibkr] });
+    // The panel for your own login reads its own list, empty here.
+    (await nextRequest(http, '/api/connections/gateways')).flush([]);
+    await settle();
     const card = el.querySelector('.provider')!;
     expect(card.textContent).toContain('Runs through an IB Gateway on the server.');
     expect(card.textContent).not.toContain('API keys');
@@ -209,6 +212,45 @@ describe('ConnectionsPage', () => {
     expect(row.textContent).not.toContain('CSV statements');
     expect(row.textContent).toContain('Last import');
     expect(row.textContent).not.toContain('Last sync');
+  });
+
+  it('says paper trading needs no broker when none is connected (REQ-EXEC-CONN-14)', async () => {
+    await setUp();
+    const empty = el.querySelector('app-empty-state')!;
+    expect(empty.textContent).toContain('every portfolio can trade on paper without a broker');
+    expect(empty.querySelector('a')?.getAttribute('href')).toContain('#providers-title');
+    expect(el.querySelector('#providers-title')).not.toBeNull();
+    expect(el.querySelector('app-error-state')).toBeNull();
+  });
+
+  it('shows each sync state, and why a failed one failed (REQ-EXEC-CONN-12)', async () => {
+    const at = '2026-09-25T14:00:00Z';
+    await setUp({
+      connections: [
+        connection({ id: 'a' }),
+        connection({ id: 'b', sync_state: 'synced', last_sync_at: at }),
+        connection({ id: 'c', sync_state: 'stale', last_sync_at: at }),
+        connection({
+          id: 'd',
+          sync_state: 'error',
+          last_sync_at: at,
+          last_error: 'the broker is busy',
+          next_sync_at: '2026-09-25T15:00:00Z',
+        }),
+      ],
+    });
+    const rows = [...el.querySelectorAll('.connection-list li')];
+    const states = rows.map((r) => r.querySelector('[data-testid="sync-state"]')?.textContent);
+    expect(states[0]).toContain('Never synced');
+    expect(states[1]).toContain('Synced');
+    expect(states[2]).toContain('Out of date');
+    expect(states[3]).toContain('Sync failed');
+    expect(rows[1].querySelector('.note')).toBeNull();
+    expect(rows[2].querySelector('.note')?.textContent).toContain('overdue');
+    const failed = rows[3].querySelector('.note')!;
+    expect(failed.textContent).toContain('the broker is busy');
+    expect(failed.textContent).toContain('tries again at');
+    expect(failed.querySelector('button')?.textContent?.trim()).toBe('Try again now');
   });
 
   it('lists connections with status, last sync and account count', async () => {

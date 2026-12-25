@@ -87,6 +87,27 @@ def test_a_path_the_reader_cannot_follow_fails_instead_of_being_left_out(tmp_pat
         tool_route_calls([odd_tools])
 
 
+def test_the_reader_parses_each_tool_module_once(monkeypatch):
+    """The in-app assistant builds its MCP server on a chat's first turn, so
+    reading the tools' calls stays quick: a module a helper lives in is not
+    parsed again for every call to that helper."""
+    import ast
+
+    from stonks.mcp import tool_routes
+    from stonks.mcp.tools import MODULES
+
+    parsed: list[int] = []
+    real = ast.parse
+
+    def counting(*args, **kwargs):
+        parsed.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(tool_routes.ast, "parse", counting)
+    tool_routes.tool_route_calls()
+    assert len(parsed) <= len(MODULES) + 5
+
+
 def test_it_prints_as_a_table_and_as_json(monkeypatch):
     # The module's own stdout, not capsys: the process's stdout also takes the
     # log lines of threads an earlier test left behind, and one slow query

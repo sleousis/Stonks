@@ -27,11 +27,9 @@
       <button type="button" class="btn btn-compact" (click)="goToRuns()">
         {{ 'See the updates' | t }}
       </button>
-      @if (session.can('operations.run')) {
-        <a class="btn btn-ghost btn-compact" routerLink="/ops/data-quality">{{
-          'Data quality' | t
-        }}</a>
-      }
+      <a class="btn btn-ghost btn-compact" routerLink="/ops/data-quality">{{
+        'Data quality' | t
+      }}</a>
     </div>
   </div>
 }

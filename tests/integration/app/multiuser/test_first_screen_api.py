@@ -43,6 +43,8 @@ def test_each_read_is_the_ordinary_route_for_that_person(client, people):
         # every path gets exactly one outcome
         assert sorted(d["path"] for _, d in rest) == sorted(start["paths"])
         reads = {d["path"]: d["body"] for n, d in rest if n == "read"}
+        # the update banner is null most of the time, and that is an answer too
+        assert reads["/api/deploys/banner"] is None
         for path in ("/api/auth/me", "/api/portfolios?limit=500&offset=0", "/api/portfolio"):
             assert reads[path] == client.get(path, headers=headers).json(), path
         # a skipped path is one the route itself does not answer with a 200

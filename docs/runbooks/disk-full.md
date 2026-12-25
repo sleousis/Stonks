@@ -25,6 +25,8 @@ Everything lives in the data folder (`STONKS_DATA_DIR`, `/data` in the container
 | `state.sqlite` (and `-wal`, `-shm`) | Orders, fills, snapshots, users. | Slowly. | No. Data. |
 | `artifacts/` | Strategy bundles. | Each registered strategy and model version. | No. |
 | `backups/` (or `[backup].dir`) | Local backups, each a full copy of the lake and state. Parquet bars are hard links. | Retention keeps up to 7 daily, 4 weekly and 12 monthly backups. | Yes, with `stonks backup prune` or a tighter retention. |
+| `pre-restore-<time>/`, `*.pre-restore-<time>` | The data a restore replaced, a full copy. | One for each restore, also when a failed deploy puts its snapshot back. | Yes, once the restored data is right and nothing in the old copy is missed. |
+| `../snapshots/` (next to the data folder) | A server deploy's snapshots, `pre-<tag>-<time>.tar.gz`, and the safety copies `before-...` of a rollback or restore. | The last 5 `pre-` ones are kept. The `before-` ones stay. | Yes, the older ones. Keep the newest `pre-` one: a rollback with data needs it. |
 | `lab_snapshots/` | Read-only lake copies for lab workers. | The newest two are kept. | Stonks prunes them. Leave them alone. |
 | `lab_tmp/` | Lab worker pool files (Compose sets `TMPDIR` there). | Large lab runs. | Only while no lab worker runs. |
 | `reports/`, `engine/`, `broker_journal/` | The daily report, engine control files, the IBKR event journal. | Slowly. | No. |
@@ -104,7 +106,7 @@ Free a little room first. SQLite and DuckDB need some space just to roll back or
 
 6. **Lab temp files.** With no lab worker and no lab run going, files left in `lab_tmp/` by a crashed run can go. Stop the `lab-worker` service first.
 
-7. **Grow the volume** when the data itself is the size. Keep it under 70 % full, since backups and lab snapshots need room. On the cloud VM, raise `volume_size_gb` (or resize in the provider console), then `sudo resize2fs /dev/disk/by-label/stonks-data`. See [deploy.md](../deploy.md).
+7. **Grow the volume** when the data itself is the size. Keep it under 70 % full, since backups and lab snapshots need room. A server deploy also wants twice the size of the data free (without `backups/`), and refuses to start without it. On the cloud VM, raise `volume_size_gb` (or resize in the provider console), then `sudo resize2fs /dev/disk/by-label/stonks-data`. See [deploy.md](../deploy.md).
 
 ## Pause while you work
 

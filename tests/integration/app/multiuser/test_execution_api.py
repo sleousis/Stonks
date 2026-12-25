@@ -9,6 +9,7 @@ import json
 import pytest
 
 from stonks.accounts import PortfolioRepository, Scope
+from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.store.state import SqliteState
 
 
@@ -133,7 +134,9 @@ def test_confirm_runs_the_books_risk_rules(client, settings, people):
     r = client.post("/api/planner/confirm", json=body, headers=alice)
     assert r.status_code == 200, r.text
     [ticket] = client.get(f"/api/tickets?portfolio_id={pf}", headers=alice).json()["items"]
-    assert ticket["notional"] <= 0.1 * 10_000.0 + 1e-6
+    # a ticket is worth its size at its limit, and the price band puts the
+    # limit 1% over the close (REQ-PORT-PRE-9)
+    assert ticket["notional"] <= 0.1 * 10_000.0 * 1.01 + 1e-6
     assert ticket["rules"], "the rule that cut the order is on the ticket"
     assert any("risk" in n for n in r.json()["plan"]["notes"])
 
@@ -163,9 +166,8 @@ def test_a_broker_portfolio_is_sized_from_the_broker_account(client, settings, p
 
 def _euro_book_holding_dollars(settings, people, rate: float | None) -> str:
     """A EUR portfolio at a broker; UP.US is quoted in USD. ``rate``: USD
-    per EUR known in the lake, ``None`` for no rate at all."""
-    from datetime import date
-
+    per EUR known in the lake today (the order controls refuse an old rate),
+    ``None`` for no rate at all."""
     import pandas as pd
 
     from stonks.store.lake import DuckDBLake
@@ -175,7 +177,7 @@ def _euro_book_holding_dollars(settings, people, rate: float | None) -> str:
     if rate is not None:
         lake.upsert_fx_rates(pd.DataFrame([{
             "base_currency": "EUR", "quote_currency": "USD",
-            "observation_date": date(2026, 1, 2), "rate": rate, "source": "fake",
+            "observation_date": today(SYSTEM_CLOCK), "rate": rate, "source": "fake",
         }]))  # fmt: skip
     lake.close()
     with SqliteState(settings.state.path) as state:

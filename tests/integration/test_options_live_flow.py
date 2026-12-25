@@ -17,6 +17,7 @@ from stonks.options.live.expiry import weekday_sessions
 from stonks.options.live.gate import gate_lookup
 from stonks.options.live.run import option_portfolios, run_options_live
 from stonks.options.live.settings import ExpirySettings, OptionsLiveSettings
+from stonks.production.decisions import load_decisions
 from stonks.production.submit import submit_tickets
 from stonks.production.tickets import decide_tickets, list_tickets
 from tests.fakes.ib_gateway import AAPL, FakeIbGateway, option
@@ -208,6 +209,28 @@ def test_the_default_max_loss_drops_a_roll_into_a_big_cash_secured_put(live_book
     settings = ON.model_copy(update={"expiry": ExpirySettings(action="roll")})
     [pf] = run(live_book, gw, settings=settings).portfolios
     assert pf.tickets == 0 and "max loss" in next(iter(pf.dropped.values()))
+    # REQ-ADV-OPTRISK-7: the decision names the rule, the reason and the legs
+    [row] = load_decisions(live_book, portfolio_id=PID)
+    assert (row.decision.ticker, row.decision.step, row.decision.outcome) == (
+        "AAPL.US",
+        "risk_rule",
+        "kept_out",
+    )
+    assert row.tick_id == f"options:{AS_OF.isoformat()}"
+    assert row.decision.detail["rule"] == "option_max_loss"
+    [combo] = row.decision.detail["combos"]
+    assert combo["rule"] == "option_max_loss" and "max loss" in combo["reason"]
+    assert set(combo["legs"]) == {PUT_190, PUT_190_NOV}
+    assert "option order left out" in row.decision.summary()
+    # the same run again replaces its rows
+    run(live_book, gw, settings=settings)
+    assert len(load_decisions(live_book, portfolio_id=PID)) == 1
+
+
+def test_a_run_that_drops_nothing_writes_no_decision(live_book, gw):
+    gw.set_position(P190, -1)
+    run(live_book, gw)
+    assert load_decisions(live_book, portfolio_id=PID) == []
 
 
 def test_a_roll_is_one_combo_of_two_held_legs_sent_as_one_bag(live_book, gw):

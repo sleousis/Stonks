@@ -345,3 +345,24 @@ def test_delete_is_409_while_a_linked_portfolio_is_above_sim_paper(client, setti
     assert resp.status_code == 409, resp.text
     assert name in resp.text and "demote it to sim_paper" in resp.text
     assert client.get(f"/api/connections/{conn['id']}", headers=AUTH).status_code == 200
+
+
+def test_a_failed_sync_shows_on_the_connection_and_its_portfolio(client, services):
+    """REQ-EXEC-CONN-12: the same verdict in both places, with the reason
+    and the next try."""
+    body = _connect(client)
+    assert body["sync_state"] == "never_synced"
+    with services.context.state() as state:
+        state.execute(
+            "UPDATE broker_connections SET last_sync_status = 'error', last_error = 'busy',"
+            " next_sync_at = '2026-01-02T00:00:00+00:00' WHERE id = ?",
+            [body["id"]],
+        )
+    shown = client.get(f"/api/connections/{body['id']}", headers=AUTH).json()
+    assert (shown["sync_state"], shown["last_error"]) == ("error", "busy")
+    books = client.get("/api/portfolios", headers=AUTH).json()["items"]
+    [linked] = [p for p in books if p["broker_connection_id"] == body["id"]]
+    sync = linked["broker_sync"]
+    assert (sync["state"], sync["reason"]) == ("error", "busy")
+    assert sync["next_sync_at"] == shown["next_sync_at"]
+    assert all(p["broker_sync"] is None for p in books if not p["broker_connection_id"])

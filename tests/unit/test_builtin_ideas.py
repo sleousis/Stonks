@@ -8,6 +8,7 @@ refuses a stored result that hides a failed test."""
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime
 
 import pytest
@@ -236,6 +237,10 @@ def test_the_list_shows_each_idea_with_its_standing(tmp_path, monkeypatch):
     assert "failed: Walk-forward test" in out
     assert "No result yet" in out  # the others stay listed
     assert f"fails in: {idea.fails_in}" in out
+    rows = json.loads(CliRunner().invoke(cli_ideas.app, ["list", "--json"]).stdout)
+    assert [r["id"] for r in rows] == [i.id for i in builtin_ideas()]
+    assert (rows[0]["state"], rows[0]["failed"]) == ("did_not_hold_up", ["Walk-forward test"])
+    assert (rows[0]["checked_on"], rows[1]["state"]) == ("2026-12-15", "no_result")
 
 
 def test_the_check_tool_fails_on_a_hidden_failure(tmp_path, monkeypatch):

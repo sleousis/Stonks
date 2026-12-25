@@ -1,0 +1,10 @@
+kind = "better"
+audience = "admins"
+
+[title]
+en = "Clearer messages when you run Stonks from a terminal"
+el = "Πιο καθαρά μηνύματα όταν τρέχετε το Stonks από τερματικό"
+
+[body]
+en = "Long jobs started from a terminal now say every few seconds that they are still working. If you stop one, it tells you what was kept and how to carry on. Lists can be saved in a form other programs read, and results never rely on color alone."
+el = "Οι μεγάλες εργασίες που ξεκινάτε από τερματικό λένε πλέον κάθε λίγα δευτερόλεπτα ότι συνεχίζουν. Αν σταματήσετε μία, σας λέει τι κρατήθηκε και πώς να συνεχίσετε. Οι λίστες μπορούν να αποθηκευτούν σε μορφή που διαβάζουν άλλα προγράμματα, και τα αποτελέσματα δεν βασίζονται ποτέ μόνο στο χρώμα."
