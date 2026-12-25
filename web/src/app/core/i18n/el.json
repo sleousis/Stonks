@@ -10522,7 +10522,7 @@
   "a later date was worked, and two dates are never bought at once": "εκτελέστηκε μια επόμενη ημερομηνία, και δεν γίνονται ποτέ αγορές για δύο ημερομηνίες μαζί",
   "the order was refused": "η εντολή απορρίφθηκε",
   "nothing was bought, so the money is carried to the next date": "δεν αγοράστηκε τίποτα, οπότε τα χρήματα μεταφέρονται στην επόμενη ημερομηνία",
-  "Stonks was off for {n} trading days after the date, more than {max}, so nothing was bought": "το Stonks ήταν κλειστό για {n} ημέρες συναλλαγών μετά την ημερομηνία, πάνω από {max}, οπότε δεν αγοράστηκε τίποτα",
+  "Stonks was off for {n} trading days after the date, more than {max}, so nothing was bought": "Το Stonks ήταν κλειστό για {n} ημέρες συναλλαγών μετά την ημερομηνία, πάνω από {max}, οπότε δεν αγοράστηκε τίποτα",
   "the date could not be worked for {n} trading days, more than {max}, so nothing was bought": "η ημερομηνία δεν μπόρεσε να εκτελεστεί για {n} ημέρες συναλλαγών, πάνω από {max}, οπότε δεν αγοράστηκε τίποτα",
   "the money went in for {strategy} to invest at its next run": "τα χρήματα μπήκαν για να τα επενδύσει η στρατηγική {strategy} στην επόμενη εκτέλεσή της",
   "carried to the next date. {lines}": "μεταφέρονται στην επόμενη ημερομηνία. {lines}",

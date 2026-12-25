@@ -99,105 +99,107 @@ interface Marking {
           <h2 id="next-title">{{ 'Next date' | t }}</h2>
           <app-mode-stamp [live]="p.money === 'real'" />
         </header>
-        <p class="money">{{ money(p) }}</p>
-        @if (p.status !== 'active') {
-          <p class="state">
-            {{
-              p.status === 'paused'
-                ? ('This plan is paused. Nothing is bought until you resume it.' | t)
-                : ('This plan has ended.' | t)
-            }}
-          </p>
-        }
-        @if (p.next; as n) {
-          <dl class="facts">
-            <div>
-              <dt>{{ 'When' | t }}</dt>
-              <dd class="num">
-                {{ date(n.due_date) }}
-                @if (n.trade_date !== n.due_date) {
-                  <span class="muted">{{
-                    t('worked on {date}, the next open day', { date: date(n.trade_date) })
-                  }}</span>
-                }
-                @if (n.skipped) {
-                  <span class="muted">{{ 'You skipped this date.' | t }}</span>
-                }
-              </dd>
-            </div>
-            <div>
-              <dt>{{ 'What it costs' | t }}</dt>
-              <dd class="num">
-                {{ cash(n.amount, p) }}
-                @if (n.estimated_fees !== null && n.estimated_fees !== undefined) {
-                  <span class="muted">{{
-                    t('plus about {fees} in fees ({share} of the amount)', {
-                      fees: cash(n.estimated_fees, p),
-                      share: pct(n.fee_share),
-                    })
-                  }}</span>
-                }
-                @if (n.fee_warning) {
-                  <span class="warn" role="note">{{
-                    'Fees are above 1% of the amount. Fewer tickers or a larger amount would cost less.'
-                      | t
-                  }}</span>
-                }
-              </dd>
-            </div>
-            <div>
-              <dt>{{ 'Carried over' | t }}</dt>
-              <dd class="num">
-                {{ cash(n.carried, p) }}
-                <span class="muted">{{
-                  'Money earlier dates did not spend. It is added to this date.' | t
-                }}</span>
-              </dd>
-            </div>
-          </dl>
-          @if (n.lines?.length) {
-            <h3 class="sub">{{ 'What it will buy' | t }}</h3>
-            <table class="lines">
-              <caption class="visually-hidden">
-                {{
-                  'What the next date will buy' | t
-                }}
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">{{ 'Ticker' | t }}</th>
-                  <th scope="col" class="num">{{ 'About' | t }}</th>
-                  <th scope="col" class="num">{{ 'Price' | t }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (line of n.lines ?? []; track line.ticker) {
-                  <tr>
-                    <th scope="row">{{ line.ticker }}</th>
-                    <td class="num">
-                      @if (line.shares > 0) {
-                        {{ shares(line.shares) }}
-                      } @else {
-                        <span class="muted words">{{ reason(line.reason) }}</span>
-                      }
-                    </td>
-                    <td class="num">
-                      {{ price(line.price, p) }}
-                      @if (line.price_date) {
-                        <span class="muted">{{
-                          t('on {date}', { date: date(line.price_date) })
-                        }}</span>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-            <p class="hint">
-              {{ 'Worked out with the last prices. The real list is made on the date.' | t }}
+        <div class="section-body">
+          <p class="money">{{ money(p) }}</p>
+          @if (p.status !== 'active') {
+            <p class="state">
+              {{
+                p.status === 'paused'
+                  ? ('This plan is paused. Nothing is bought until you resume it.' | t)
+                  : ('This plan has ended.' | t)
+              }}
             </p>
           }
-        }
+          @if (p.next; as n) {
+            <dl class="facts">
+              <div>
+                <dt>{{ 'When' | t }}</dt>
+                <dd class="num">
+                  {{ date(n.due_date) }}
+                  @if (n.trade_date !== n.due_date) {
+                    <span class="muted">{{
+                      t('worked on {date}, the next open day', { date: date(n.trade_date) })
+                    }}</span>
+                  }
+                  @if (n.skipped) {
+                    <span class="muted">{{ 'You skipped this date.' | t }}</span>
+                  }
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'What it costs' | t }}</dt>
+                <dd class="num">
+                  {{ cash(n.amount, p) }}
+                  @if (n.estimated_fees !== null && n.estimated_fees !== undefined) {
+                    <span class="muted">{{
+                      t('plus about {fees} in fees ({share} of the amount)', {
+                        fees: cash(n.estimated_fees, p),
+                        share: pct(n.fee_share),
+                      })
+                    }}</span>
+                  }
+                  @if (n.fee_warning) {
+                    <span class="warn" role="note">{{
+                      'Fees are above 1% of the amount. Fewer tickers or a larger amount would cost less.'
+                        | t
+                    }}</span>
+                  }
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'Carried over' | t }}</dt>
+                <dd class="num">
+                  {{ cash(n.carried, p) }}
+                  <span class="muted">{{
+                    'Money earlier dates did not spend. It is added to this date.' | t
+                  }}</span>
+                </dd>
+              </div>
+            </dl>
+            @if (n.lines?.length) {
+              <h3 class="sub">{{ 'What it will buy' | t }}</h3>
+              <table class="lines">
+                <caption class="visually-hidden">
+                  {{
+                    'What the next date will buy' | t
+                  }}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'Ticker' | t }}</th>
+                    <th scope="col" class="num">{{ 'Quantity' | t }}</th>
+                    <th scope="col" class="num">{{ 'Price' | t }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (line of n.lines ?? []; track line.ticker) {
+                    <tr>
+                      <th scope="row">{{ line.ticker }}</th>
+                      <td class="num">
+                        @if (line.shares > 0) {
+                          {{ shares(line.shares) }}
+                        } @else {
+                          <span class="muted words">{{ reason(line.reason) }}</span>
+                        }
+                      </td>
+                      <td class="num">
+                        {{ price(line.price, p) }}
+                        @if (line.price_date) {
+                          <span class="muted">{{
+                            t('on {date}', { date: date(line.price_date) })
+                          }}</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+              <p class="hint">
+                {{ 'Worked out with the last prices. The real list is made on the date.' | t }}
+              </p>
+            }
+          }
+        </div>
       </section>
 
       @if (p.status !== 'ended') {
@@ -205,90 +207,92 @@ interface Marking {
           <header class="section-head">
             <h2 id="actions-title">{{ 'Change the plan' | t }}</h2>
           </header>
-          <div class="actions">
-            @if (p.status === 'active') {
+          <div class="section-body">
+            <div class="actions">
+              @if (p.status === 'active') {
+                <button
+                  type="button"
+                  class="btn"
+                  [disabled]="busy() || !canManage()"
+                  (click)="act(p, 'pause')"
+                >
+                  {{ 'Pause' | t }}
+                </button>
+                <button
+                  type="button"
+                  class="btn"
+                  [disabled]="busy() || !canManage() || !p.next || p.next.skipped"
+                  (click)="act(p, 'skip')"
+                >
+                  {{ 'Skip the next date' | t }}
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  [disabled]="busy() || !canManage()"
+                  (click)="act(p, 'resume')"
+                >
+                  {{ 'Resume' | t }}
+                </button>
+              }
               <button
                 type="button"
                 class="btn"
                 [disabled]="busy() || !canManage()"
-                (click)="act(p, 'pause')"
+                (click)="startChange(p)"
               >
-                {{ 'Pause' | t }}
+                {{ 'Change amount or timing' | t }}
               </button>
               <button
                 type="button"
-                class="btn"
-                [disabled]="busy() || !canManage() || !p.next || p.next.skipped"
-                (click)="act(p, 'skip')"
-              >
-                {{ 'Skip the next date' | t }}
-              </button>
-            } @else {
-              <button
-                type="button"
-                class="btn btn-primary"
+                class="btn btn-danger"
                 [disabled]="busy() || !canManage()"
-                (click)="act(p, 'resume')"
+                (click)="act(p, 'end')"
               >
-                {{ 'Resume' | t }}
+                {{ 'End' | t }}
               </button>
-            }
-            <button
-              type="button"
-              class="btn"
-              [disabled]="busy() || !canManage()"
-              (click)="startChange(p)"
-            >
-              {{ 'Change amount or timing' | t }}
-            </button>
-            <button
-              type="button"
-              class="btn btn-danger"
-              [disabled]="busy() || !canManage()"
-              (click)="act(p, 'end')"
-            >
-              {{ 'End' | t }}
-            </button>
-            <app-permission-note permission="portfolio.manage" />
-          </div>
-          @if (changing()) {
-            <form class="change" novalidate (submit)="$event.preventDefault(); saveChange(p)">
-              <div class="field">
-                <label for="plan-change-amount">{{
-                  t('Amount each time, in {currency}', { currency: p.terms.currency })
-                }}</label>
-                <input
-                  id="plan-change-amount"
-                  class="input num"
-                  type="number"
-                  inputmode="decimal"
-                  min="0"
-                  step="any"
-                  [value]="newAmount()"
-                  (input)="newAmount.set($any($event.target).value)"
+              <app-permission-note permission="portfolio.manage" />
+            </div>
+            @if (changing()) {
+              <form class="change" novalidate (submit)="$event.preventDefault(); saveChange(p)">
+                <div class="field">
+                  <label for="plan-change-amount">{{
+                    t('Amount each time, in {currency}', { currency: p.terms.currency })
+                  }}</label>
+                  <input
+                    id="plan-change-amount"
+                    class="input num"
+                    type="number"
+                    inputmode="decimal"
+                    min="0"
+                    step="any"
+                    [value]="newAmount()"
+                    (input)="newAmount.set($any($event.target).value)"
+                  />
+                </div>
+                <app-segmented
+                  [label]="'How often' | t"
+                  [options]="cadences"
+                  [(value)]="newCadence"
                 />
-              </div>
-              <app-segmented
-                [label]="'How often' | t"
-                [options]="cadences"
-                [(value)]="newCadence"
-              />
-              <p class="hint">
-                {{
-                  'The change starts with the next date. Dates already worked keep what they were.'
-                    | t
-                }}
-              </p>
-              <div class="actions">
-                <button type="button" class="btn" (click)="changing.set(false)">
-                  {{ 'Cancel' | t }}
-                </button>
-                <button type="submit" class="btn btn-primary" [disabled]="busy()">
-                  {{ 'Save the change' | t }}
-                </button>
-              </div>
-            </form>
-          }
+                <p class="hint">
+                  {{
+                    'The change starts with the next date. Dates already worked keep what they were.'
+                      | t
+                  }}
+                </p>
+                <div class="actions">
+                  <button type="button" class="btn" (click)="changing.set(false)">
+                    {{ 'Cancel' | t }}
+                  </button>
+                  <button type="submit" class="btn btn-primary" [disabled]="busy()">
+                    {{ 'Save the change' | t }}
+                  </button>
+                </div>
+              </form>
+            }
+          </div>
         </section>
       }
 
@@ -296,161 +300,163 @@ interface Marking {
         <header class="section-head">
           <h2 id="dates-title">{{ 'Dates so far' | t }}</h2>
         </header>
-        @if (dates.error(); as err) {
-          <app-error-state
-            [title]="'Could not load the dates' | t"
-            [error]="err"
-            (retry)="dates.reload()"
-          />
-        } @else if (!dates.hasValue()) {
-          <app-loading-state [label]="'Loading the dates' | t" [rows]="2" />
-        } @else if (dates.value().length === 0) {
-          <p class="muted">{{ 'No date has come yet.' | t }}</p>
-        } @else {
-          <ol class="dates" role="list">
-            @for (d of dates.value(); track d.due_date) {
-              <li class="date" [attr.data-state]="d.state">
-                <div class="date-head">
-                  <span class="num date-day">{{ date(d.due_date) }}</span>
-                  <span class="date-state">{{ stateWord(d) }}</span>
-                  @if (d.late_days) {
-                    <span class="muted">{{ late(d.late_days ?? 0) }}</span>
+        <div class="section-body">
+          @if (dates.error(); as err) {
+            <app-error-state
+              [title]="'Could not load the dates' | t"
+              [error]="err"
+              (retry)="dates.reload()"
+            />
+          } @else if (!dates.hasValue()) {
+            <app-loading-state [label]="'Loading the dates' | t" [rows]="2" />
+          } @else if (dates.value().length === 0) {
+            <p class="muted">{{ 'No date has come yet.' | t }}</p>
+          } @else {
+            <ol class="dates" role="list">
+              @for (d of dates.value(); track d.due_date) {
+                <li class="date" [attr.data-state]="d.state">
+                  <div class="date-head">
+                    <span class="num date-day">{{ date(d.due_date) }}</span>
+                    <span class="date-state">{{ stateWord(d) }}</span>
+                    @if (d.late_days) {
+                      <span class="muted">{{ late(d.late_days ?? 0) }}</span>
+                    }
+                  </div>
+                  @if (d.reason) {
+                    <p class="reason">{{ reason(d.reason) }}</p>
                   }
-                </div>
-                @if (d.reason) {
-                  <p class="reason">{{ reason(d.reason) }}</p>
-                }
-                @if (d.state === 'missed' && p.status !== 'ended') {
-                  <button
-                    type="button"
-                    class="btn"
-                    [disabled]="busy() || !canManage()"
-                    (click)="catchUp(p, d)"
-                  >
-                    {{ 'Buy this date after all' | t }}
-                  </button>
-                }
-                @if (d.lines?.length) {
-                  <ul class="date-lines" role="list">
-                    @for (line of d.lines ?? []; track line.ticker) {
-                      <li class="line">
-                        <span class="line-ticker">{{ line.ticker }}</span>
-                        <span class="num">{{ lineText(line, p) }}</span>
-                        @if (line.entered_by_you) {
-                          <span class="entered">{{ 'Entered by you' | t }}</span>
-                        }
-                        @if (line.status === 'open' && p.money === 'real') {
-                          <span class="line-actions">
-                            <button
-                              type="button"
-                              class="btn btn-compact"
-                              [disabled]="busy() || !canManage()"
-                              (click)="startMark(d, line, 'done')"
-                            >
-                              {{ 'Done' | t }}
-                            </button>
-                            <button
-                              type="button"
-                              class="btn btn-compact"
-                              [disabled]="busy() || !canManage()"
-                              (click)="startMark(d, line, 'changed')"
-                            >
-                              {{ 'Changed' | t }}
-                            </button>
-                            <button
-                              type="button"
-                              class="btn btn-compact"
-                              [disabled]="busy() || !canManage()"
-                              (click)="skipLine(p, d, line)"
-                            >
-                              {{ 'Skipped' | t }}
-                            </button>
-                          </span>
-                        }
-                        @if (marking(); as m) {
-                          @if (m.date === d.due_date && m.ticker === line.ticker) {
-                            <form
-                              class="mark"
-                              novalidate
-                              (submit)="$event.preventDefault(); saveMark(p)"
-                            >
-                              @if (m.mark === 'changed') {
+                  @if (d.state === 'missed' && p.status !== 'ended') {
+                    <button
+                      type="button"
+                      class="btn"
+                      [disabled]="busy() || !canManage()"
+                      (click)="catchUp(p, d)"
+                    >
+                      {{ 'Buy this date after all' | t }}
+                    </button>
+                  }
+                  @if (d.lines?.length) {
+                    <ul class="date-lines" role="list">
+                      @for (line of d.lines ?? []; track line.ticker) {
+                        <li class="line">
+                          <span class="line-ticker">{{ line.ticker }}</span>
+                          <span class="num">{{ lineText(line, p) }}</span>
+                          @if (line.entered_by_you) {
+                            <span class="entered">{{ 'Entered by you' | t }}</span>
+                          }
+                          @if (line.status === 'open' && p.money === 'real') {
+                            <span class="line-actions">
+                              <button
+                                type="button"
+                                class="btn btn-compact"
+                                [disabled]="busy() || !canManage()"
+                                (click)="startMark(d, line, 'done')"
+                              >
+                                {{ 'Done' | t }}
+                              </button>
+                              <button
+                                type="button"
+                                class="btn btn-compact"
+                                [disabled]="busy() || !canManage()"
+                                (click)="startMark(d, line, 'changed')"
+                              >
+                                {{ 'Changed' | t }}
+                              </button>
+                              <button
+                                type="button"
+                                class="btn btn-compact"
+                                [disabled]="busy() || !canManage()"
+                                (click)="skipLine(p, d, line)"
+                              >
+                                {{ 'Skipped' | t }}
+                              </button>
+                            </span>
+                          }
+                          @if (marking(); as m) {
+                            @if (m.date === d.due_date && m.ticker === line.ticker) {
+                              <form
+                                class="mark"
+                                novalidate
+                                (submit)="$event.preventDefault(); saveMark(p)"
+                              >
+                                @if (m.mark === 'changed') {
+                                  <div class="field">
+                                    <label [for]="'mark-shares-' + line.ticker">{{
+                                      'Shares you bought' | t
+                                    }}</label>
+                                    <input
+                                      [id]="'mark-shares-' + line.ticker"
+                                      class="input num"
+                                      type="number"
+                                      inputmode="decimal"
+                                      min="0"
+                                      step="any"
+                                      [value]="m.shares"
+                                      (input)="patchMark('shares', $any($event.target).value)"
+                                    />
+                                  </div>
+                                }
                                 <div class="field">
-                                  <label [for]="'mark-shares-' + line.ticker">{{
-                                    'Shares you bought' | t
+                                  <label [for]="'mark-price-' + line.ticker">{{
+                                    'Price you paid' | t
                                   }}</label>
                                   <input
-                                    [id]="'mark-shares-' + line.ticker"
+                                    [id]="'mark-price-' + line.ticker"
                                     class="input num"
                                     type="number"
                                     inputmode="decimal"
                                     min="0"
                                     step="any"
-                                    [value]="m.shares"
-                                    (input)="patchMark('shares', $any($event.target).value)"
+                                    [value]="m.price"
+                                    (input)="patchMark('price', $any($event.target).value)"
                                   />
                                 </div>
-                              }
-                              <div class="field">
-                                <label [for]="'mark-price-' + line.ticker">{{
-                                  'Price you paid' | t
-                                }}</label>
-                                <input
-                                  [id]="'mark-price-' + line.ticker"
-                                  class="input num"
-                                  type="number"
-                                  inputmode="decimal"
-                                  min="0"
-                                  step="any"
-                                  [value]="m.price"
-                                  (input)="patchMark('price', $any($event.target).value)"
-                                />
-                              </div>
-                              <div class="field">
-                                <label [for]="'mark-fee-' + line.ticker"
-                                  >{{ 'Fee' | t }}
-                                  <span class="muted">{{ '(optional)' | t }}</span></label
-                                >
-                                <input
-                                  [id]="'mark-fee-' + line.ticker"
-                                  class="input num"
-                                  type="number"
-                                  inputmode="decimal"
-                                  min="0"
-                                  step="any"
-                                  [value]="m.fee"
-                                  (input)="patchMark('fee', $any($event.target).value)"
-                                />
-                              </div>
-                              @if (markError(); as e) {
-                                <span class="hint error">{{ e }}</span>
-                              }
-                              <div class="actions">
-                                <button type="button" class="btn" (click)="marking.set(null)">
-                                  {{ 'Cancel' | t }}
-                                </button>
-                                <button type="submit" class="btn btn-primary" [disabled]="busy()">
-                                  {{ 'Save' | t }}
-                                </button>
-                              </div>
-                            </form>
+                                <div class="field">
+                                  <label [for]="'mark-fee-' + line.ticker"
+                                    >{{ 'Fee' | t }}
+                                    <span class="muted">{{ '(optional)' | t }}</span></label
+                                  >
+                                  <input
+                                    [id]="'mark-fee-' + line.ticker"
+                                    class="input num"
+                                    type="number"
+                                    inputmode="decimal"
+                                    min="0"
+                                    step="any"
+                                    [value]="m.fee"
+                                    (input)="patchMark('fee', $any($event.target).value)"
+                                  />
+                                </div>
+                                @if (markError(); as e) {
+                                  <span class="hint error">{{ e }}</span>
+                                }
+                                <div class="actions">
+                                  <button type="button" class="btn" (click)="marking.set(null)">
+                                    {{ 'Cancel' | t }}
+                                  </button>
+                                  <button type="submit" class="btn btn-primary" [disabled]="busy()">
+                                    {{ 'Save' | t }}
+                                  </button>
+                                </div>
+                              </form>
+                            }
                           }
-                        }
-                      </li>
-                    }
-                  </ul>
-                }
-                @if (d.carried_out !== null && d.carried_out !== undefined) {
-                  <p class="hint num">
-                    {{
-                      t('Carried to the next date: {amount}', { amount: cash(d.carried_out, p) })
-                    }}
-                  </p>
-                }
-              </li>
-            }
-          </ol>
-        }
+                        </li>
+                      }
+                    </ul>
+                  }
+                  @if (d.carried_out !== null && d.carried_out !== undefined) {
+                    <p class="hint num">
+                      {{
+                        t('Carried to the next date: {amount}', { amount: cash(d.carried_out, p) })
+                      }}
+                    </p>
+                  }
+                </li>
+              }
+            </ol>
+          }
+        </div>
       </section>
     }
   `,
@@ -475,11 +481,13 @@ interface Marking {
     }
     .facts {
       display: grid;
-      gap: var(--space-4);
+      grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+      gap: var(--space-4) var(--space-6);
       margin: var(--space-4) 0 0;
     }
     .facts > div {
       display: grid;
+      align-content: start;
       gap: var(--space-1);
     }
     .facts dt {
@@ -496,6 +504,16 @@ interface Marking {
     .facts dd .warn {
       font-family: var(--font-sans);
       font-size: var(--text-sm);
+    }
+    /* A figure stays on one line, a sentence beside it wraps. */
+    .facts dd,
+    .lines td .muted,
+    .line > .num,
+    .hint.num {
+      white-space: normal;
+    }
+    .lines + .hint {
+      margin-top: var(--space-2);
     }
     .warn {
       color: var(--warn);
@@ -550,6 +568,12 @@ interface Marking {
       gap: var(--space-2);
       padding: var(--space-4) 0;
       border-bottom: 1px solid var(--rule);
+    }
+    .date:first-child {
+      padding-top: 0;
+    }
+    .date > .btn {
+      justify-self: start;
     }
     .date-head {
       display: flex;
