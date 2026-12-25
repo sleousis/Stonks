@@ -12,7 +12,8 @@ and they reuse the same queue logic (:class:`~stonks.lab.offload.queue.LabQueue`
    out with the current snapshot name and the research seed;
 3. ``snapshot_archive``: stream that snapshot (the worker caches it);
 4. ``heartbeat``: keep the lease, store progress, report a cancel;
-5. ``complete``: import the research rows the job wrote, store its result;
+5. ``complete``: check and import the research rows the job wrote, store its
+   result;
 6. ``release``: a stopping worker hands its job back to the queue;
 7. ``stop``: mark the worker stopped.
 
@@ -28,19 +29,38 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from stonks.app.context import AppContext
-from stonks.app.errors import ConflictError, NotFoundError
+from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobProgress, JobRunner
+from stonks.app.lab import LAB_RUN_JOB, job_started_by
 from stonks.app.serialize import UtcDatetime
 from stonks.app.strategy_access import record_job_author
 from stonks.auth import Permission, Principal, require
 from stonks.ingest.redact import redact_secrets
-from stonks.lab.offload.queue import LabQueue
-from stonks.lab.offload.research_sync import ResearchRows, apply_rows, build_seed
+from stonks.lab.offload.queue import REMOTE_HOST, LabQueue
+from stonks.lab.offload.research_sync import (
+    AppliedRows,
+    ResearchRows,
+    WorkerUpload,
+    apply_rows,
+    build_seed,
+    check_classes,
+)
 from stonks.lab.offload.snapshot import LakeSnapshots
 from stonks.lab.offload.transfer import REMOTE_KINDS, iter_snapshot_tar
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.app.lab_workers")
+
+#: What a job says when the worker's upload was refused.
+REFUSED_UPLOAD = (
+    "The lab worker sent a result this server cannot use, so none of it was kept. Check that "
+    "both run the same Stonks version, then run it again."
+)
+#: What a passing run says when its strategy stayed on the worker.
+MODEL_LEFT_OUT = (
+    "The model was trained on another computer, and only that computer can load it, so the "
+    "strategy did not go on trial. Run it again on the server to put it on trial."
+)
 
 WORKER_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
 
@@ -128,6 +148,18 @@ class WorkerOutcome(BaseModel):
     research: ResearchRows = Field(default_factory=ResearchRows)
 
 
+def _model_file_classes() -> list[str]:
+    """Class paths of the strategies that save a model only the machine that
+    fitted it loads (``BaseStrategy.saves_model_file``)."""
+    from stonks.lab.catalog import strategy_catalog
+
+    return [
+        f"{cls.__module__}:{cls.__name__}"
+        for cls in strategy_catalog().values()
+        if cls.saves_model_file
+    ]
+
+
 class LabWorkerService:
     def __init__(self, context: AppContext, runner: JobRunner) -> None:
         self._ctx = context
@@ -161,7 +193,7 @@ class LabWorkerService:
     def register(self, principal: Principal, hello: WorkerHello) -> WorkerConfig:
         require(principal, Permission.LAB_WORKER)
         self._queue().register_worker(
-            hello.worker_id, host=f"remote:{hello.host}", pid=hello.pid, cpus=hello.cpus
+            hello.worker_id, host=f"{REMOTE_HOST}{hello.host}", pid=hello.pid, cpus=hello.cpus
         )
         _log.info("lab_worker.remote_registered", worker_id=hello.worker_id, actor=principal.actor)
         return self.config()
@@ -187,6 +219,8 @@ class LabWorkerService:
             worker_id,
             kinds,
             portable_only=True,
+            server_first=_model_file_classes(),
+            lease_seconds=offload.lease_seconds,
             max_running_per_owner=self._ctx.settings.lab.fairness.max_running,
         )
         if job_id is None:
@@ -242,21 +276,29 @@ class LabWorkerService:
     def complete(self, principal: Principal, job_id: str, outcome: WorkerOutcome) -> Job:
         """Import what the job wrote, then store its final status. A job that
         is no longer this worker's running job is a :class:`ConflictError`,
-        and nothing is written."""
+        and nothing is written. An upload the server refuses (a class it does
+        not know, an id that is taken) fails the job, so it never waits for a
+        worker that will not come back."""
         require(principal, Permission.LAB_WORKER)
         queue = self._queue()
         if not queue.is_running_on(job_id, outcome.worker_id):
             raise ConflictError(f"job {job_id} is not running on worker {outcome.worker_id}")
-        with self._ctx.state() as state:
-            applied = apply_rows(state, self._ctx.settings.registry.artifacts_dir, outcome.research)
-            record_job_author(state, self._ctx.registry_on(state), job_id, applied.strategies)
+        kind = self._runner.store.get(job_id).kind
+        try:
+            applied, result = self._take(job_id, kind, outcome)
+        except (ValidationError, ConflictError) as exc:
+            self._runner.store.finish(job_id, "failed", error=REFUSED_UPLOAD, error_detail=str(exc))
+            queue.worker_done(outcome.worker_id, "failed")
+            _log.warning("lab_worker.upload_refused", job_id=job_id, worker_id=outcome.worker_id)
+            raise
         secrets = self._runner.secrets()
         error, detail = (
             None if text is None else redact_secrets(text, secrets)
             for text in (outcome.error, outcome.error_detail)
         )
         status = outcome.status
-        result = outcome.result  # a cancelled sweep keeps the rows that finished
+        if applied.left_out and isinstance(result, dict) and result.get("verdict") == "pass":
+            self._runner.store.set_progress(job_id, 1.0, MODEL_LEFT_OUT)
         self._runner.store.finish(job_id, status, result=result, error=error, error_detail=detail)
         queue.worker_done(outcome.worker_id, status)
         _log.info(
@@ -268,6 +310,36 @@ class LabWorkerService:
             strategies=applied.strategies,
         )
         return self._runner.store.get(job_id)
+
+    def _take(self, job_id: str, kind: str, outcome: WorkerOutcome) -> tuple[AppliedRows, Any]:
+        """Check and store what the job wrote. What was written, and the
+        job's result as this server knows it (a cancelled sweep keeps the
+        rows that finished)."""
+        result = outcome.result
+        run = result if kind == LAB_RUN_JOB and isinstance(result, dict) else None
+        if run and run.get("class_path") is not None:
+            check_classes([run["class_path"]])
+        with self._ctx.state() as state:
+            applied = apply_rows(
+                state,
+                self._ctx.settings.registry.artifacts_dir,
+                outcome.research,
+                upload=WorkerUpload(job_id=job_id, started_by=job_started_by(state, job_id)),
+            )
+            record_job_author(state, self._ctx.registry_on(state), job_id, applied.strategies)
+            own_runs = {
+                str(r["id"])
+                for r in state.sql("SELECT id FROM lab_runs WHERE job_id = ?", [job_id])
+            }
+        if not run:
+            return applied, result
+        # the result names only what this job brought and the server took
+        sent = {str(s.get("id")) for s in outcome.research.strategies}
+        if run.get("registered_strategy_id") not in sent - applied.left_out:
+            run = {**run, "registered_strategy_id": None}
+        if run.get("run_id") not in own_runs - applied.left_out:
+            run = {**run, "fitted_sha256": None}
+        return applied, run
 
     def release(self, principal: Principal, job_id: str, worker_id: str) -> Job:
         """Put a stopping worker's running job back in the queue. A job a

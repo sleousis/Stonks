@@ -27,11 +27,9 @@
       <button type="button" class="btn btn-compact" (click)="goToRuns()">
         {{ 'See the updates' | t }}
       </button>
-      @if (session.can('operations.run')) {
-        <a class="btn btn-ghost btn-compact" routerLink="/ops/data-quality">{{
-          'Data quality' | t
-        }}</a>
-      }
+      <a class="btn btn-ghost btn-compact" routerLink="/ops/data-quality">{{
+        'Data quality' | t
+      }}</a>
     </div>
   </div>
 }
@@ -83,6 +81,8 @@
   <app-ingest-panel *appSection class="ingest" [intervals]="intervals()" (finished)="refresh()" />
   <app-data-jobs-panel *appSection class="jobs" [refresh]="refreshKey()" />
 </div>
+
+<app-history-panel *appSection />
 
 @if (session.can('operations.run')) {
   <app-option-storage-panel *appSection />

@@ -72,9 +72,24 @@ class EventVerdict:
     cancel_working: bool = False
 
 
-def _owner(state: SqliteState, portfolio_id: str) -> str | None:
-    rows = state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [portfolio_id])
-    return rows[0]["owner_id"] if rows else None
+def _book_row(state: SqliteState, portfolio_id: str) -> tuple[str | None, str | None]:
+    """``(owner id, why the book is stopped)``. A book is stopped while its
+    portfolio is paused or archived (REQ-ACCT-PF-5) or its owner is
+    disabled, as in the daily run. A portfolio Stonks does not know (a
+    replay on a scratch state) is running."""
+    rows = state.sql(
+        "SELECT p.owner_id, p.status, u.status AS owner_status FROM portfolios p"
+        " LEFT JOIN users u ON u.id = p.owner_id WHERE p.id = ?",
+        [portfolio_id],
+    )
+    if not rows:
+        return None, None
+    row = rows[0]
+    if row["status"] != "active":
+        return row["owner_id"], f"the portfolio is {row['status']}"
+    if row["owner_status"] not in (None, "active"):
+        return row["owner_id"], "the portfolio's owner is disabled"
+    return row["owner_id"], None
 
 
 def event_verdict(
@@ -85,13 +100,18 @@ def event_verdict(
     owner_id: str | None = None,
     parent_portfolio_id: str | None = None,
 ) -> EventVerdict:
-    """The halts in force for ``portfolio_id`` at ``now``. Cheap enough to
-    run on every event: two indexed reads. Without the halt table (an old
-    state file) nothing is in force."""
+    """The halts in force for ``portfolio_id`` at ``now``, and whether the
+    portfolio (or its parent) is paused, which stops every order the same
+    way. Cheap enough to run on every event: a few indexed reads. Without
+    the halt table (an old state file) nothing is in force."""
     if not halts_enabled(state):
         return EventVerdict()
     day = now.date()
-    owner = owner_id or _owner(state, portfolio_id)
+    found_owner, why = _book_row(state, portfolio_id)
+    if why is None and parent_portfolio_id is not None:
+        why = _book_row(state, parent_portfolio_id)[1]
+    stopped = (why,) if why else ()
+    owner = owner_id or found_owner
     halts = active_halts(state, day, portfolio_id=portfolio_id, user_id=owner)
     if parent_portfolio_id is not None:
         seen = {h.id for h in halts}
@@ -100,12 +120,12 @@ def event_verdict(
             for h in active_halts(state, day, portfolio_id=parent_portfolio_id)
             if h.id not in seen
         ]
-    if not halts:
+    if not halts and not stopped:
         return EventVerdict()
-    mode: HaltMode = "all" if any(h.halt == "all" for h in halts) else "buys"
+    mode: HaltMode = "all" if stopped or any(h.halt == "all" for h in halts) else "buys"
     return EventVerdict(
         mode=mode,
-        reasons=tuple(f"{h.kind} ({h.target}): {h.reason}" for h in halts),
+        reasons=(*stopped, *(f"{h.kind} ({h.target}): {h.reason}" for h in halts)),
         halt_ids=tuple(h.id for h in halts),
         cancel_working=any(h.kind == "kill" and h.halt == "all" for h in halts),
     )

@@ -188,6 +188,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  empty_chat: {
+    status: 409,
+    meaning: 'There is nothing in this chat to share yet.',
+    action: 'Send a message first, then share the chat.',
+    refusal: false,
+    generic: false,
+  },
   error: {
     status: 400,
     meaning: 'The request failed for a reason with no code of its own.',
@@ -503,6 +510,20 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: true,
     generic: false,
   },
+  password_change_required: {
+    status: 403,
+    meaning: 'You still use the first password an admin set.',
+    action: 'Choose your own password, then try again.',
+    refusal: true,
+    generic: false,
+  },
+  password_unchanged: {
+    status: 422,
+    meaning: 'The new password is the one you already have.',
+    action: 'Choose a different password.',
+    refusal: false,
+    generic: false,
+  },
   pdf_locked: {
     status: 422,
     meaning: 'The PDF is password protected.',
@@ -605,6 +626,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     status: 422,
     meaning: 'No text could be read from this file.',
     action: 'Attach a clearer scan or a text copy.',
+    refusal: false,
+    generic: false,
+  },
+  screen_failed: {
+    status: 500,
+    meaning: 'A screen stopped on an error reading the market data.',
+    action: 'Try again. If it fails again, an admin reads error_detail for the cause.',
     refusal: false,
     generic: false,
   },

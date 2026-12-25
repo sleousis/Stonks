@@ -19,7 +19,7 @@ when the caller's transaction rolls back. On the DuckDB table it is written
 in the caller's transaction, with the bars.
 
 A writer that knows its bars hold volume as traded says so in the tag
-(migration 036). The row takes the label only from a write that covers every
+(migration 040). The row takes the label only from a write that covers every
 bar it has to speak for: the bars of the row, and for a new row the bars the
 series held before. So a top-up never vouches for the older bars behind it.
 """

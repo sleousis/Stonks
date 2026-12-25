@@ -1,6 +1,6 @@
 """Find and correct stored daily bars whose volume is not as traded.
 
-Until migration 036 the EODHD bars went into the lake with the vendor's
+Until migration 040 the EODHD bars went into the lake with the vendor's
 volume, restated for every split up to the moment of the fetch. Before a ten
 for one split it is ten times the shares that traded, so close times volume
 is ten times the money. A series topped up over the years mixes both.
@@ -135,7 +135,7 @@ def _split_series(lake: DuckDBLake, tickers: Collection[str] | None, today: date
 
 def _known_from(lake: DuckDBLake, tickers: list[str]) -> dict[str, datetime]:
     """The first bar of each daily series all of whose writers stored volume
-    as traded. A lake before migration 036 knows none."""
+    as traded. A lake before migration 040 knows none."""
     columns = {r[0] for r in lake.con.execute("DESCRIBE bar_series_writes").fetchall()}
     if "volume_basis" not in columns:
         return {}

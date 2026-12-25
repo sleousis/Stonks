@@ -17,6 +17,8 @@ uv run python -m tools.benchmark memory               # the API idle and with a 
 uv run python -m tools.load_target                    # the load target
 uv run python -m tools.benchmark all --out benchmark.json   # everything
 uv run python -m tools.benchmark ingest --count 5000  # daily prices ingest
+uv run python -m tools.benchmark ingest --backend parquet   # the same on the Parquet store
+uv run python -m tools.benchmark ingest-history       # 27 years of 20 new tickers, Parquet store
 uv run python -m tools.benchmark bars                 # bar reads, alone and during an ingest
 uv run python -m tools.benchmark risk --positions 100 # risk step, every rule on
 uv run python -m tools.benchmark tickets --batch 50   # ticket approval
@@ -153,6 +155,9 @@ Measured on the same PC, best of several runs.
 | Case | Size | Result | Target |
 |------|------|--------|--------|
 | Daily prices ingest | 200 tickers, a year of history each | 9.1 s, 45 ms a ticker | 5,000 tickers in under 10 min (REQ-DATA-STORE-16) |
+| Daily prices ingest | 5,000 tickers, 260 days of history each, 3 days | median 395 s, slowest 431 s, 79 ms a ticker (2026-12-19, about 6 GB free memory) | 5,000 tickers in under 10 min (REQ-DATA-STORE-16) |
+| Daily prices ingest, Parquet store | 100 tickers, a year of history each | 7.6 s, 76 ms a ticker (2026-12-21) | the same |
+| Whole-history ingest, Parquet store | 5 new tickers, 27 years each | 4.3 s, 0.86 s a ticker (2026-12-21) | none yet: performance plan row 28 aims under 0.1 s a ticker |
 | Bar read, `GET /api/market/bars` | 1 ticker, 20 years of daily bars, Parquet store | p95 67 ms alone, 132 ms during an ingest | p95 under 0.5 s in both cases (REQ-DATA-STORE-15, REQ-DATA-PERF-3) |
 | Risk step, every rule on | 1 book, 100 positions, 100 orders, 40 rules | 0.15 s | under 1 s (REQ-PORT-RULE-23) |
 | Ticket approval | 50 tickets a batch, 1,000 already decided | p95 6 ms | p95 under 2 s, broker time excluded (REQ-EXEC-TKT-17) |
@@ -166,11 +171,11 @@ Measured on the same PC, best of several runs.
 - **Rule backtests.** Each decision has its own view of the lake, and a rule strategy asked the lake for every ticker's asset class again in each view. It now asks once per run. Old and new code were timed in turns on the same PC on 2026-12-14, each the best of three, while other work ran. The orders are the same.
 - **Rule indicators.** A rule strategy used to work out every indicator again over the whole window on every bar. It now works out 256 windows at once, one window per column of a pandas frame, and keeps them for the run (`strategies/rules/memo.py`). Each entry is keyed by ticker, interval, the window's last bar and its price and volume adjustment factors, so the values are bit for bit the old ones, also across splits and dividends. Measured on 2026-12-21 with the `rules` case's lake, the old and new path in turns in one process, four runs each: trend template 0.98 to 1.07 s down to 0.21 to 0.22 s, RSI template 1.99 to 2.06 s down to 0.41 to 0.45 s. The reports were identical.
 - **Permutation samples.** Each MCPT, vs_random and stress sample used to build a new migrated lake, about 1 s of each 1.1 s sample. A worker now builds one scratch lake and swaps only the bars for each sample (`lab/scratch_lake.py`). Old and new code were timed in turns on the same PC on 2026-12-21, 20 samples each, twice. The first sample of a worker still builds the lake (0.5 s). The scores are the same on fixed seeds (`tests/integration/test_lab_scratch_lake.py`).
-- **Ingest.** At 45 ms a ticker, 5,000 tickers take about 4 minutes (estimate, linear). Most of the time is one DuckDB upsert per ticker. Skipping the instrument insert for tickers the lake already knows made the run 40% faster.
+- **Ingest.** The full 5,000-ticker run took 6.6 minutes (median of 3 days, slowest 7.2 minutes) on the owner PC, under the 10-minute limit. That is 79 ms a ticker, not the 45 ms the 200-ticker run gave, so the cost grows a little with the lake. The PC had other work and about 6 GB free memory during the run. Most of the time is one DuckDB upsert per ticker. Skipping the instrument insert for tickers the lake already knows made the run 40% faster.
 - **Risk step.** The portfolio volatility rule took 1.5 s of a 1.55 s step before this change: pandas worked out the covariance of every pair at every bar. It now computes only the last one, with the same numbers. The slowest rule is now style exposure, about 0.1 s.
 - **Bar reads.** A read never waits for a writer: readers take no lock, and a writer moves whole files into place. During an ingest in the same process the p95 grows because both share the processor, and it stays under the same 0.5 s limit. `tests/integration/app/test_reads_during_writes.py` fails when either p95 passes it.
 - **Slow rules.** The risk step times every rule. A rule over 0.1 s for one book logs `risk.rule_slow` with its name and seconds, and a step over 1 s logs `risk.step_slow` with its slowest rule.
-- **Not yet measured.** The full 5,000-ticker ingest and the 10,000 by 100 registry on the owner PC. Run the commands above to fill them in.
+- **Not yet measured.** The 10,000 by 100 registry on the owner PC. Run the command above to fill it in.
 
 ### Start-up
 
@@ -229,6 +234,9 @@ Measured by the slowdown gate on a GitHub Linux runner (2026-12-14), one run. Th
 | tick_20_portfolios | 5 strategies, 20 portfolios, 30 tickers, best of 4 ticks | 1.25x baseline, warns over 5 s | CI fails (REQ-OPS-PERF-2) |
 | tick_full | 20 strategies, 50 portfolios, 500 tickers, best of 2 ticks | 1.5x baseline or over 5 min | warning (REQ-QUAL-PERF-5) |
 | ingest | daily prices for 300 tickers, best of 3 days | 1.5x baseline | CI fails (REQ-DATA-STORE-16) |
+| screener | every screen metric on 5,000 synthetic tickers with 300 days of bars, best of 3 | 1.5x baseline, warns over 2 s (about 36 s today, see docs/universes.md) | CI fails (REQ-UNIV-SCR-12) |
+| ingest_parquet | daily prices for 100 tickers on the Parquet store, best of 3 days | 1.5x baseline | CI fails (REQ-DATA-STORE-16) |
+| ingest_history | 27 years of 5 new tickers on the Parquet store, best of 2 runs | 1.5x baseline | CI fails (REQ-DATA-STORE-16) |
 | risk | one book, 100 positions, every rule on | 1.5x baseline or over 1 s | warning |
 | tickets | p95 of 20 approvals of 50 tickets | 1.5x baseline or over 2 s | warning |
 | registry | slowest read with 2,000 strategies and 20 versions each | 1.5x baseline or over 1 s | warning |
@@ -251,8 +259,18 @@ Measured by the slowdown gate on a GitHub Linux runner (2026-12-14), one run. Th
 - **Calibrated.** Every time is divided by a fixed calibration run (Python, numpy, pandas and SQLite work) on the same machine. A slower runner does not read as a slower Stonks.
 - **Per machine.** The baseline keeps one entry per machine: `ci-linux` for the GitHub runner (stored from the first CI run) and `local-windows` for a PC (not stored yet). A machine without an entry passes with a notice.
 - **Noise.** A case that would fail CI is measured once more and keeps its better time. A slowdown under 5 ms is ignored.
-- **Warn, never block.** Everything except tick and ingest only warns, as the owner decided (EXEC11, QUAL11). A warning case that cannot run is reported as a warning too.
+- **Warn, never block.** Everything except the tick and ingest cases only warns, as the owner decided (EXEC11, QUAL11). A warning case that cannot run is reported as a warning too.
 - **New baseline.** After a change that is meant to be slower, or on a new machine, run `uv run python -m tools.benchmark_gate --update` there and commit the file. For CI, the `benchmark-gate` artifact of each run holds its entry, ready to paste under `machines`. GitHub hands out faster and slower runners, and the calibration does not cancel all of the difference: the tick reads up to 1.4 times higher on a fast one. Take the entry from a run with a `calibration` under 0.04 s, or a blocking case can fail on a fast runner with no change in the code. A new case needs its entry before its pull request can pass.
+
+## Weekly speed check
+
+The benchmarks above run on small, made-up lakes. The weekly speed check times the reads Stonks does most on the real, full-size lake, so a slowdown that only shows at full size is seen within a week (REQ-OPS-PERF-13).
+
+- **Off by default.** The `speed_check` job ships off. An admin turns it on under Schedule. It then runs on Sunday at 07:00 UTC. Once it is on, Run now on the Schedule page (or `uv run stonks schedule run-now speed_check --reason "..."`) runs it at once.
+- **Never the live lake.** It reads a read-only snapshot made through the lab worker's snapshot path (`src/stonks/lab/offload/snapshot.py`). Inside the app the snapshot is made fresh through the app's own lake connection, reusing one from the last day. Without the app (the `local` and `api` scheduler backends) it reads the newest existing snapshot and skips when none is from the last week. With the Parquet bar store a snapshot is the small tables plus hard links to the bar files. With the DuckDB bar table it is a full copy, so check the free disk first.
+- **What it times.** The same 50 daily series every week (chosen by a hash of the ticker): opening the snapshot, each ticker's whole daily history (p50, p95 and the slowest), and the last year of all 50 in one read.
+- **Where the results go.** One JSON line a run in `speed_checks.jsonl` next to the lake, and the same figures in the job run's detail on the Schedule page.
+- Set `params.tickers` on the job to sample more or fewer series.
 
 ## Recommended sizes
 

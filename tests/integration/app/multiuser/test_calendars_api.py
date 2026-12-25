@@ -241,3 +241,38 @@ def test_earnings_warnings_and_alert_kinds(client, people, books):
         "ex_dividend_upcoming",
     ]
     assert [k["topic"] for k in kinds] == ["earnings", "economic", "dividends"]
+
+
+def test_holdings_name_the_portfolios_with_their_stamp(client, people, books):
+    """REQ-UNIV-CAL-9: each held ticker names the portfolios holding it,
+    PAPER or LIVE. Other scopes carry no holdings."""
+    _refresh(client, people["ada"]["headers"])
+    alice = people["alice"]["headers"]
+    mine = client.get("/api/calendars", headers=alice).json()
+    assert mine["held_in"] == {
+        "UP.US": [{"portfolio_id": books["portfolio_id"], "name": "Main", "trading": "paper"}]
+    }
+    one = client.get(
+        "/api/calendars", params={"portfolio_id": books["portfolio_id"]}, headers=alice
+    ).json()
+    assert list(one["held_in"]) == ["UP.US"]
+    picked = client.get(
+        "/api/calendars", params={"scope": "tickers", "tickers": "UP.US"}, headers=alice
+    ).json()
+    assert picked["held_in"] == {}
+    # bob holds nothing: the holdings scope is empty and says so by its tickers
+    empty = client.get("/api/calendars", headers=people["bob"]["headers"]).json()
+    assert empty["tickers"] == [] and empty["held_in"] == {}
+
+
+def test_the_calendar_says_when_it_was_last_refreshed(client, people, books):
+    """REQ-UNIV-CAL-21: never refreshed reads as stale, a refresh just now
+    as fresh, with its time."""
+    alice = people["alice"]["headers"]
+    before = client.get("/api/calendars", headers=alice).json()
+    assert before["refreshed_at"] is None and before["stale"] is True
+    _refresh(client, people["ada"]["headers"])
+    after = client.get("/api/calendars", headers=alice).json()
+    assert after["stale"] is False
+    stamp = datetime.fromisoformat(after["refreshed_at"].replace("Z", "+00:00"))
+    assert abs(datetime.now(UTC) - stamp) < timedelta(minutes=5)

@@ -127,7 +127,9 @@ def test_one_reminder_after_three_days(state, people):
     assert send_reminders(state, day + timedelta(days=2)) == []
     assert send_reminders(state, day + timedelta(days=3)) == [asked.id]
     assert send_reminders(state, day + timedelta(days=4)) == []
-    assert state.sql("SELECT COUNT(*) FROM notification_outbox")[0][0] == 2
+    # the question and one reminder, next to the notices of the status change
+    sent = "SELECT COUNT(*) FROM notification_outbox WHERE dedupe_key LIKE 'retirement_choice:%'"
+    assert state.sql(sent)[0][0] == 2
     answer_choice(state, alice, asked.id, "keep")
     assert choice_for(state, books["A"], "s1") == "keep"
 

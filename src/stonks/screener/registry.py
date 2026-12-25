@@ -1,7 +1,11 @@
 """The screen metric registry: every concrete
 :class:`~stonks.screener.metrics.base.ScreenMetric` subclass with an ``id``
 in a :mod:`stonks.screener.metrics` module. Adding one is one new class;
-no list is edited. Modules starting with ``_`` and ``base`` are skipped."""
+no list is edited. Modules starting with ``_`` and ``base`` are skipped.
+
+Any factor of the factor library is a metric too, as ``factor:<id>``
+(:mod:`stonks.screener.factor_metric`, REQ-UNIV-SCR-6). Those are not
+listed by :func:`metric_ids`, which names the built-in metrics."""
 
 from __future__ import annotations
 
@@ -27,8 +31,22 @@ def all_metrics() -> list[ScreenMetric]:
     return list(_metrics().values())
 
 
+def is_known(metric_id: str) -> bool:
+    """A built-in metric, or ``factor:<id>`` of a library factor."""
+    from stonks.screener.factor_metric import is_factor_metric
+
+    return metric_id in _metrics() or is_factor_metric(metric_id)
+
+
 def metric_for(metric_id: str) -> ScreenMetric:
+    found = _metrics().get(metric_id)
+    if found is not None:
+        return found
+    from stonks.screener.factor_metric import factor_metric
+
     try:
-        return _metrics()[metric_id]
+        return factor_metric(metric_id)
     except KeyError:
-        raise KeyError(f"unknown metric {metric_id!r}; choose one of {metric_ids()}") from None
+        raise KeyError(
+            f"unknown metric {metric_id!r}; choose one of {metric_ids()} or factor:<factor id>"
+        ) from None

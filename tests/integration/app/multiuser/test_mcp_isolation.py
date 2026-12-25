@@ -10,9 +10,12 @@ the two per-tool sweeps in different shards.
 
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
+from mcp import Client
+from mcp.shared.exceptions import MCPError
 
 from tests.integration.app.isolation import changes, rows_naming
 from tests.integration.app.multiuser import test_mcp_permissions as parity
@@ -77,6 +80,22 @@ async def test_mcp_tools_never_show_or_change_another_users_rows(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("caller", ["alice", "ada"])
+async def test_portfolio_resources_show_only_the_callers_books(caller, tc, servers, people):
+    """REQ-API-MCP-17: every book of the caller's, and nobody else's."""
+    other = people["bob"].ids["portfolio"]
+    async with Client(servers[caller]) as client:
+        read = await client.read_resource("stonks://portfolios")
+        items = json.loads(read.contents[0].text)["items"]
+        assert items and other not in [i["portfolio_id"] for i in items]
+        for item in items:
+            one = json.loads((await client.read_resource(item["uri"])).contents[0].text)
+            assert one["trading"] == item["trading"]
+        with pytest.raises(MCPError, match=r"(?i)not found"):
+            await client.read_resource(f"stonks://portfolios/{other}/summary")
+
+
+@pytest.mark.anyio
 async def test_tokens_act_as_their_owner(tc, bridge, servers, people):
     alice, bob = people["alice"], people["bob"]
     for who in ("alice", "ada"):
@@ -105,6 +124,7 @@ async def test_mcp_tools_never_open_another_persons_private_universe(tc, bridge,
         ("get_universe", named),
         ("get_universe_members", named),
         ("get_universe_history", named),
+        ("get_universe_coverage", named),
         ("refresh_universe", named | {"confirm": True}),
         ("get_factor_values", named | {"factor": "KMID", "as_of": "2026-03-31"}),
         ("run_factor_tearsheet", named | {"factor": "KMID"} | window),

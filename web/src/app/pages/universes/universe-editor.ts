@@ -96,6 +96,8 @@ export class UniverseEditor {
    * JSON) and the choice of data source. Everyone else gets the plain form.
    */
   readonly advanced = input(false);
+  /** A new universe starts as this kind (the empty page's first steps). */
+  readonly startKind = input<UniverseKind | null>(null);
   readonly saved = output<UniverseView>();
   readonly cancelled = output<void>();
 
@@ -181,6 +183,10 @@ export class UniverseEditor {
   private readonly indexFormat = signal<IndexHistoryImport['format']>('csv');
 
   constructor() {
+    effect(() => {
+      const kind = this.startKind();
+      if (this.mode() === 'create' && kind) untracked(() => this.patch({ kind }));
+    });
     effect(() => {
       const u = this.universe();
       if (this.mode() !== 'edit' || !u || untracked(this.loaded)) return;

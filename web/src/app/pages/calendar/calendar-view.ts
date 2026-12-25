@@ -3,6 +3,7 @@ import type {
   EarningsEvent,
   EconomicEvent,
   FilingEvent,
+  HeldIn,
   SentimentDay,
 } from '../../api/models';
 import { msg, t } from '../../core/i18n/translate';
@@ -11,6 +12,7 @@ import {
   formatDate,
   formatMoney,
   formatNumber,
+  formatAgo,
   formatTime,
   marketTime,
   isoDay,
@@ -268,6 +270,10 @@ export interface AgendaItem {
   /** Filings: the document on the SEC site (http(s) only). */
   url?: string | null;
   form?: string;
+  /** Earnings: the company has not confirmed the date (REQ-UNIV-CAL-5). */
+  estimated?: boolean;
+  /** Your holdings: the portfolios that hold the ticker (REQ-UNIV-CAL-9). */
+  holders?: HeldIn[];
 }
 
 /** A day of the agenda: its date and the events on it. */
@@ -329,7 +335,61 @@ export function earningsItem(e: EarningsEvent): AgendaItem {
     title: e.ticker,
     meta: [e.name, reportTiming(e), quarter].filter(Boolean).join(', '),
     figures,
+    estimated: isEstimated(e),
   };
+}
+
+/** The company has not confirmed this report date (REQ-UNIV-CAL-5). */
+export function isEstimated(e: EarningsEvent): boolean {
+  return e.date_status === 'estimated';
+}
+
+/** "After the close, 22:00, estimated date" for the table view. */
+export function reportWhen(e: EarningsEvent): string {
+  const when = reportTiming(e);
+  return isEstimated(e) ? t('{when}, estimated date', { when }) : when;
+}
+
+/**
+ * The agenda items with the portfolios that hold each ticker, for the
+ * holdings scope (REQ-UNIV-CAL-9). Items without a holder stay as they are.
+ */
+export function withHolders(
+  items: AgendaItem[],
+  heldIn: Record<string, HeldIn[]> | null | undefined,
+): AgendaItem[] {
+  if (!heldIn) return items;
+  return items.map((item) => {
+    const holders = item.ticker ? heldIn[item.ticker] : undefined;
+    return holders?.length ? { ...item, holders } : item;
+  });
+}
+
+/** How fresh the stored calendars are (REQ-UNIV-CAL-21). */
+export interface Freshness {
+  tone: 'ok' | 'stale' | 'never';
+  text: string;
+}
+
+export function calendarFreshness(
+  refreshedAt: string | null | undefined,
+  stale: boolean | null | undefined,
+  now: Date = new Date(),
+): Freshness {
+  if (!refreshedAt) {
+    return { tone: 'never', text: t('The calendars have not been updated yet.') };
+  }
+  const when = formatAgo(refreshedAt, now);
+  if (stale) {
+    return {
+      tone: 'stale',
+      text: t(
+        'The calendars were last updated {when}. The morning update has not run since, so events may be missing or out of date.',
+        { when },
+      ),
+    };
+  }
+  return { tone: 'ok', text: t('Calendars updated {when}.', { when }) };
 }
 
 export function dividendItem(d: DividendEvent): AgendaItem {
