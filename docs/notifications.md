@@ -138,6 +138,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `production/hooks/stale_universe.py` | a trading universe is out of date | system | warning | default | admins | `universe_stale:{universe}:{as of}` |
 | `production/live/alerts.py` | a live stage moved, or trading costs run high | risk | info, warning | normal, high | owner, admins | `live_stage:{change id}`, `tca_gap:{portfolio}:{count}` |
 | `production/live/checks.py` | broker and ledger disagree | risk | error, warning | high, normal | owner | `reconcile_outage:{portfolio}:{day}`, `reconcile_warn:{portfolio}:{kind}:{day}` |
+| `production/live/downtime.py` | new buys wait after Stonks was off | risk | warning | high | owner | `downtime:{hold}` |
 | `production/live/gates.py` | the weekly live stage report | risk | warning | normal | owner | `live_week:{portfolio}:{week}` |
 | `production/live/margin.py` | margin is low | risk | warning, error | normal, high | owner | `margin:{portfolio}:{level}:{day}` |
 | `production/live/unprotected.py` | a position at a broker has no confirmed stop | risk | warning | high | owner | `stop_missing:{hash of portfolio, entry and stop}` |

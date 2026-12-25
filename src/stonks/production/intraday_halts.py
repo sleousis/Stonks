@@ -5,9 +5,10 @@ An intraday book must see them on every event, so a kill switch pressed at
 10:31 stops the next order, not tomorrow's. The event driver calls:
 
 - :func:`event_verdict` on every event: the halts in force for the
-  portfolio (global, its owner's, its own and its parent's) and the
-  strictest mode. ``cancel_working`` says a stop-all kill switch is in
-  force, so the driver also cancels working orders at the broker;
+  portfolio (global, its owner's, its own and its parent's), the hold on
+  new entries after time off (REQ-EXEC-DOWN-6) and the strictest mode.
+  ``cancel_working`` says a stop-all kill switch is in force, so the driver
+  also cancels working orders at the broker;
 - :func:`gate_event_orders` on the orders the rules let through: ``buys``
   drops opening orders and keeps closes, ``all`` places nothing;
 - :func:`trip_intraday_loss` after each mark: opens (or escalates) the
@@ -37,6 +38,7 @@ from stonks.production.halts import (
     notify_trip,
     trip_halt,
 )
+from stonks.production.live.downtime import hold_reason, real_money_hold
 from stonks.production.rules import RiskAdjustment, RiskContext
 from stonks.production.rules._common import is_opening
 from stonks.production.rules.intraday_loss import loss_breach
@@ -120,15 +122,28 @@ def event_verdict(
             for h in active_halts(state, day, portfolio_id=parent_portfolio_id)
             if h.id not in seen
         ]
-    if not halts and not stopped:
+    waiting = _after_time_off(state, portfolio_id)
+    if not halts and not stopped and waiting is None:
         return EventVerdict()
     mode: HaltMode = "all" if stopped or any(h.halt == "all" for h in halts) else "buys"
+    reasons = [f"{h.kind} ({h.target}): {h.reason}" for h in halts]
     return EventVerdict(
         mode=mode,
-        reasons=(*stopped, *(f"{h.kind} ({h.target}): {h.reason}" for h in halts)),
+        reasons=(*stopped, *reasons, *([waiting] if waiting else [])),
         halt_ids=tuple(h.id for h in halts),
         cancel_working=any(h.kind == "kill" and h.halt == "all" for h in halts),
     )
+
+
+def _after_time_off(state: SqliteState, portfolio_id: str) -> str | None:
+    """Why new entries wait after time off, or ``None``. When it cannot be
+    read, new entries wait too: closed on new risk, open on exits."""
+    try:
+        hold = real_money_hold(state, portfolio_id)
+    except Exception as exc:
+        _log.error("intraday.downtime_unread", portfolio_id=portfolio_id, error=str(exc))
+        return "the time off could not be checked"
+    return hold_reason(hold) if hold is not None else None
 
 
 def gate_event_orders(

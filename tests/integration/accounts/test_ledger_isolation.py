@@ -35,6 +35,7 @@ from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.buy_and_hold import BuyAndHold
 from tests.fixtures.governance import seed_status
+from tests.paper_seed import seed_sleeve
 
 D1, D2, D3 = date(2026, 3, 16), date(2026, 3, 17), date(2026, 3, 18)
 
@@ -136,9 +137,13 @@ def test_report_and_golive_read_the_default_portfolio(two_books):
     assert {o["ticker"] for o in report.orders} == {"UP.US"}
     assert {f["ticker"] for f in report.fills} == {"UP.US"}
     assert [r.total_value for r in report.portfolio] == [10_000.0, 10_100.0]
+    # the approval check reads bh's own part of pf_default (REQ-STRAT-GATE-17),
+    # never its part of somebody else's portfolio
+    seed_sleeve(state, "bh", [(D1, 1_000.0), (D2, 1_010.0)])
+    seed_sleeve(state, "bh", [(D2, 500.0), (D3, 100.0)], portfolio_id=other)
     period = load_paper_period(state, registry, "bh")
     assert period.trades == 1
-    assert [r.total_value for r in period.rows] == [10_000.0, 10_100.0]
+    assert [round(r.total_value, 6) for r in period.rows] == [1_000.0, 1_010.0]
     mine = build_report(
         state,
         registry,

@@ -391,14 +391,17 @@ def _record_refusals(run: _Run, pid: str, refusals: Sequence[ComboRefusal]) -> N
 def _halt_refusal(state: SqliteState, pid: str, as_of: date) -> str | None:
     """Why no option may open in ``pid`` now: a global, owner or portfolio
     halt in force (kill switch, circuit breaker, operational, drift), or
-    ``None`` (owner decision ADV9, REQ-ADV-OPTLIVE-15)."""
+    time off its owner has not confirmed (REQ-EXEC-DOWN-6). ``None`` when
+    nothing holds it (owner decision ADV9, REQ-ADV-OPTLIVE-15)."""
     from stonks.production.halts import active_halts
+    from stonks.production.live.downtime import hold_reason, real_money_hold
 
     rows = state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [pid])
     halts = active_halts(state, as_of, portfolio_id=pid, user_id=rows[0][0] if rows else None)
-    if not halts:
-        return None
-    return f"trading is stopped ({halts[0].kind}): no option opens"
+    if halts:
+        return f"trading is stopped ({halts[0].kind}): no option opens"
+    hold = real_money_hold(state, pid)
+    return hold_reason(hold) if hold is not None else None
 
 
 def _write_tickets(

@@ -12583,6 +12583,169 @@
         "title": "DoraView",
         "type": "object"
       },
+      "DowntimeChangeView": {
+        "description": "One thing that changed while Stonks was off.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "fill",
+              "stop_ended"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "protective": {
+            "default": false,
+            "title": "Protective",
+            "type": "boolean"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ticker",
+          "side",
+          "quantity",
+          "at"
+        ],
+        "title": "DowntimeChangeView",
+        "type": "object"
+      },
+      "DowntimeHoldView": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/DowntimeChangeView"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "confirmed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed By"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "off_from": {
+            "description": "The last sign of life before the time off.",
+            "format": "date-time",
+            "title": "Off From",
+            "type": "string"
+          },
+          "off_until": {
+            "description": "When Stonks started again.",
+            "format": "date-time",
+            "title": "Off Until",
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "sessions": {
+            "description": "Full trading sessions missed.",
+            "title": "Sessions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "off_from",
+          "off_until",
+          "sessions",
+          "changes",
+          "opened_at",
+          "confirmed_at",
+          "confirmed_by"
+        ],
+        "title": "DowntimeHoldView",
+        "type": "object"
+      },
+      "DowntimeView": {
+        "properties": {
+          "holding": {
+            "title": "Holding",
+            "type": "boolean"
+          },
+          "holds": {
+            "items": {
+              "$ref": "#/components/schemas/DowntimeHoldView"
+            },
+            "title": "Holds",
+            "type": "array"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "holding",
+          "holds"
+        ],
+        "title": "DowntimeView",
+        "type": "object"
+      },
       "Draft": {
         "properties": {
           "created_at": {
@@ -19725,12 +19888,14 @@
               "max_drift",
               "min_trades",
               "survival",
+              "short_borrow_costs",
               "within_mc_band",
               "quit_rule",
               "promotion_preset",
               "nonzero_costs",
               "hypothesis_recorded",
-              "backtest_min_trades"
+              "backtest_min_trades",
+              "crisis_window"
             ],
             "title": "Name",
             "type": "string"
@@ -19905,6 +20070,7 @@
           "source": {
             "enum": [
               "shadow",
+              "sleeve",
               "portfolio",
               "none"
             ],
@@ -48052,6 +48218,156 @@
           "clientMessageId"
         ],
         "title": "RegenerateRequest",
+        "type": "object"
+      },
+      "RehearsalBody": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "reauth",
+              "gateway_restart",
+              "forced_disconnect",
+              "broker_outage",
+              "downtime"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "RehearsalBody",
+        "type": "object"
+      },
+      "RehearsalCheckView": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "ok",
+          "detail"
+        ],
+        "title": "RehearsalCheckView",
+        "type": "object"
+      },
+      "RehearsalView": {
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/RehearsalCheckView"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "reauth",
+              "gateway_restart",
+              "forced_disconnect",
+              "broker_outage",
+              "downtime"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "ran_at": {
+            "format": "date-time",
+            "title": "Ran At",
+            "type": "string"
+          },
+          "ran_by": {
+            "title": "Ran By",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "ran_at",
+          "ran_by",
+          "stage",
+          "passed",
+          "checks",
+          "note"
+        ],
+        "title": "RehearsalView",
+        "type": "object"
+      },
+      "RehearsalsView": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RehearsalView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "items"
+        ],
+        "title": "RehearsalsView",
         "type": "object"
       },
       "ReleaseRef": {
@@ -116649,6 +116965,196 @@
         "x-permission": "data.read"
       }
     },
+    "/api/portfolios/{portfolio_id}/live/downtime": {
+      "get": {
+        "description": "The times Stonks was off for a full trading session while this\nportfolio traded real money, with what changed meanwhile. While one is\nnot confirmed, sales still go out and new buys wait for the owner.",
+        "operationId": "getLiveDowntime",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DowntimeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Live Downtime",
+        "tags": [
+          "live"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/portfolios/{portfolio_id}/live/downtime/{hold_id}/confirm": {
+      "post": {
+        "description": "The owner read what changed while Stonks was off: new buys may go\nout again from the next run. The owner's own step, audited.",
+        "operationId": "confirmLiveDowntime",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "hold_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Hold Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DowntimeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Live Downtime",
+        "tags": [
+          "live"
+        ],
+        "x-permission": "portfolio.trade"
+      }
+    },
     "/api/portfolios/{portfolio_id}/live/gate-report": {
       "get": {
         "description": "What a promotion to the next stage needs, checked now. A check with\n``passed: null`` has no data yet and does not block.",
@@ -117397,6 +117903,194 @@
           "live"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/portfolios/{portfolio_id}/live/rehearsals": {
+      "get": {
+        "description": "The rehearsals recorded for this portfolio, newest first. The gate\nto real money reads them.",
+        "operationId": "getLiveRehearsals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RehearsalsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Live Rehearsals",
+        "tags": [
+          "live"
+        ],
+        "x-permission": "data.read"
+      },
+      "post": {
+        "description": "After a rehearsal (gateway restart, forced disconnect, weekly\nre-authentication, broker outage, a full session with the PC off),\ncheck its outcome at the broker now and record it, passed or failed.\nReads the broker and never sends an order.",
+        "operationId": "recordLiveRehearsal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RehearsalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RehearsalView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Record Live Rehearsal",
+        "tags": [
+          "live"
+        ],
+        "x-permission": "portfolio.trade"
       }
     },
     "/api/portfolios/{portfolio_id}/live/rules": {

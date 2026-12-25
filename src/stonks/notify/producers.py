@@ -458,6 +458,15 @@ PRODUCERS: tuple[Producer, ...] = (
         "`reconcile_outage:{portfolio}:{day}`, `reconcile_warn:{portfolio}:{kind}:{day}`",
     ),
     _p(
+        "production/live/downtime.py",
+        "new buys wait after Stonks was off",
+        "risk",
+        "warning",
+        "high",
+        "owner",
+        "`downtime:{hold}`",
+    ),
+    _p(
         "production/live/gates.py",
         "the weekly live stage report",
         "risk",

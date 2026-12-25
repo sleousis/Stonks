@@ -1,0 +1,10 @@
+kind = "new"
+link = "/strategies"
+
+[title]
+en = "See what a strategy is not built for"
+el = "Δείτε για τι δεν φτιάχτηκε μια στρατηγική"
+
+[body]
+en = "Each strategy page now lists its known limits under Details: what it trades, how long it holds, where it can fail and the smallest amount it needs. When nothing is on record, it says so."
+el = "Κάθε σελίδα στρατηγικής δείχνει πλέον τα γνωστά της όρια στις Λεπτομέρειες: σε τι συναλλάσσεται, πόσο κρατά τις θέσεις, πού μπορεί να αποτύχει και το μικρότερο ποσό που χρειάζεται. Όταν δεν έχει καταγραφεί τίποτα, το λέει."
