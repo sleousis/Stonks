@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -27,7 +27,9 @@ from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.engine.sessions import SessionRules
+from stonks.engine.settings import EngineBookSettings
 from stonks.engine.stored_books import StoredBook, StoredBooks
 from stonks.production.live.intraday_gate import intraday_checks
 from stonks.store.state import SqliteState
@@ -55,6 +57,11 @@ _NO_PRICES: dict[str, str] = {
 _NOT_YOURS = (
     "The real-time prices of this install are for the holder of its data key only, so you cannot"
     " trade on them yet."
+)
+_TOO_SMALL = (
+    "This portfolio is set up as a margin account with too little money to trade during the day"
+    " under the old pattern day trader rule. Make it a cash account in its account profile, or use"
+    " another portfolio."
 )
 _TRADING_NOW = (
     "This portfolio is trading now. Change it after the close, or use Stop trading to stop it"
@@ -151,7 +158,7 @@ class IntradaySetupService:
         self._ctx = context
         #: What the app's real-time prices do now (``StreamHostService.state``).
         self._live_prices = live_prices
-        self._now = now or (lambda: datetime.now(UTC))
+        self._now = now or SYSTEM_CLOCK.now
 
     def get(self, principal: Principal, portfolio_id: str) -> IntradaySetupView:
         require(principal, Permission.READ)
@@ -277,7 +284,26 @@ class IntradaySetupService:
             return no_prices
         if not may_use_live(state, principal.scope.user_id):
             return _NOT_YOURS
+        if self._too_small_to_day_trade(state, book):
+            return _TOO_SMALL
         return None
+
+    def _too_small_to_day_trade(self, state: SqliteState, book: Portfolio) -> bool:
+        """The engine refuses such a book at its start (REQ-LEAD-INTRA-6), so
+        the person reads it here first."""
+        from stonks.engine.book_checks import EngineBookError, check_day_trading
+
+        stored = StoredBooks(state).get(book.id)
+        cash = stored.initial_cash if stored is not None else book.initial_cash or DEFAULT_CASH
+        paper = EngineBookSettings(
+            id="intraday", portfolio_id=book.id, strategies=["intraday"], initial_cash=cash
+        )
+        rules = self._ctx.settings.production.risk.rules.account_rules
+        try:
+            check_day_trading(state, [paper], rules, on=self._now().date())
+        except EngineBookError:
+            return True
+        return False
 
     def _strategies(self, state: SqliteState) -> list[tuple[IntradayStrategyView, type]]:
         """The intraday strategies: the built-in ones, then the registered

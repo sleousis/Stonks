@@ -17,12 +17,12 @@ import json
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.engine.sessions import SessionRules
 from stonks.engine.settings import EngineBookSettings
 from stonks.logging import get_logger
@@ -140,7 +140,7 @@ class StoredBooks:
     def set_enabled(self, portfolio_id: str, enabled: bool) -> bool:
         cur = self._state.execute(
             "UPDATE intraday_books SET enabled = ?, updated_at = ? WHERE portfolio_id = ?",
-            [int(enabled), datetime.now(UTC).isoformat(), portfolio_id],
+            [int(enabled), SYSTEM_CLOCK.now().isoformat(), portfolio_id],
         )
         return bool(cur.rowcount)
 
@@ -154,7 +154,7 @@ def load_stored_books(state_path: Path | str) -> list[EngineBookSettings]:
     with SqliteState(path) as state:
         try:
             stored = StoredBooks(state).running()
-        except sqlite3.OperationalError:  # before migration 137
+        except sqlite3.OperationalError:  # before migration 138
             return []
     out: list[EngineBookSettings] = []
     for book in stored:

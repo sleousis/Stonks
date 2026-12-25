@@ -8,6 +8,8 @@ from datetime import UTC, datetime
 import pytest
 
 from stonks.accounts import PortfolioRepository, Scope
+from stonks.accounts.rules import AccountProfile
+from stonks.accounts.rules.profiles import set_profile
 from stonks.engine.status import EngineStatusStore
 from stonks.store.state import SqliteState
 
@@ -122,6 +124,25 @@ def test_an_install_without_live_prices_says_so(client, app, book, key_holder):
     app.state.services.stream_host.state = "no_key"
     view = client.get(_url(book), headers=key_holder["headers"]).json()
     assert "no key for real-time prices" in view["blocked"]
+
+
+def test_a_small_margin_account_reads_which_day_trading_rule_stops_it(
+    client, settings, book, key_holder
+):
+    """The engine refuses such a portfolio at its start, so it is not turned
+    on first and silent later (REQ-LEAD-INTRA-6)."""
+    headers = key_holder["headers"]
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE portfolios SET initial_cash = 10000 WHERE id = ?", [book])
+        set_profile(state, AccountProfile(book, "us", "margin"), actor="u")
+    assert (
+        "old pattern day trader rule" in client.get(_url(book), headers=headers).json()["blocked"]
+    )
+    refused = client.put(_url(book), json=PLAN, headers=headers)
+    assert refused.status_code == 409 and "old pattern day trader rule" in refused.text
+    with SqliteState(settings.state.path) as state:
+        set_profile(state, AccountProfile(book, "us", "cash"), actor="u")
+    assert client.put(_url(book), json=PLAN, headers=headers).status_code == 200
 
 
 def test_a_portfolio_that_trades_now_is_not_changed(client, settings, book, key_holder):

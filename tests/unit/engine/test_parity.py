@@ -9,9 +9,16 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
-from stonks.engine.parity import bars_ready, check_day, record_sessions, replay_run
+from stonks.engine.parity import (
+    bars_ready,
+    check_day,
+    ledger_differences,
+    record_sessions,
+    replay_run,
+)
 from stonks.engine.session_log import SessionLog, prune_logs, read_log
 from stonks.engine.sessions import SessionRules
+from stonks.execution.brokers.base import OrderRejectedError
 from tests.unit.engine.engine_fixtures import book, day_frame, record, replay_process
 from tests.unit.engine.minute_lake import DAYS, MinuteMomentum, minute_frame, minute_lake
 
@@ -128,6 +135,30 @@ def test_an_order_the_ledger_does_not_have_is_a_difference(log, lake, state):
     assert json.loads(row(state)["check_json"]) == [
         "order lost-order was sent and is not in the ledger"
     ]
+
+
+def test_an_order_the_broker_refused_is_no_difference(lake, state, recording, tmp_path):
+    process = replay_process(lake, state, recording, [book(PF, sessions=RULES)])
+    path = tmp_path / "sessions" / f"{DAY.isoformat()}.jsonl"
+    SessionLog(path).attach(process)
+    process.start()
+    broker = process.broker(process.books[0].id)
+    place, asked = broker.place_order, []
+
+    def refuse_the_first(order):
+        asked.append(order.client_id)
+        if len(asked) == 1:
+            raise OrderRejectedError("no shares to borrow")
+        if len(asked) == 2:
+            raise TimeoutError("no answer")
+        return place(order)
+
+    broker.place_order = refuse_the_first
+    process.run()
+    runs = read_log(path)
+    record_sessions(state, runs, DAY, WINDOW)
+    assert frozenset().union(*(d.refused for d in runs[0].decisions)) == set(asked[:2])
+    assert ledger_differences(state, runs, PF, DAY) == []
 
 
 def test_a_day_cut_short_is_not_a_finished_session(log, state):

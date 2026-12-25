@@ -38,6 +38,7 @@ flowchart LR
   and `[engine] on_stop_orders` says what a stop during the day does.
 - The day trading check follows the rule your broker applies to the account.
   See below.
+- If Stonks goes down during the day, it goes on with the day when it is back.
 - A refused order shows why in plain words, and its owner gets a notice.
 - Stop trading and every halt apply on each bar, as they do daily.
 

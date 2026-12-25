@@ -19,6 +19,7 @@ from stonks.core.clock import FakeClock
 from stonks.core.interval import Interval
 from stonks.core.stream import Heartbeat, StreamBar, TradeTick
 from stonks.engine.control import EngineControl, SubprocessLauncher, current_launcher
+from stonks.engine.recovery import EngineRuns
 from stonks.engine.sessions import SessionRules
 from stonks.engine.settings import control_dir_for
 from stonks.engine.stored_books import StoredBook, StoredBooks
@@ -258,6 +259,56 @@ def test_a_second_launch_joins_the_running_engine(day, ctx, portfolio):
     day.started()
     day.launch()
     assert len(day.built) == 1
+
+
+def earlier_run(ctx, day, *, stopped_by: str | None = None) -> str:
+    """A run of today: one the app fell out of, or one ``stopped_by`` ended."""
+    with ctx.state() as state:
+        runs = EngineRuns(state, clock=day.clock)
+        run_id = runs.start(DAY, "live", pid=1)
+        if stopped_by is not None:
+            runs.finish(run_id, "stopped", summary={"stopped_by": stopped_by})
+    return run_id
+
+
+@pytest.mark.parametrize("stopped_by", [None, "service:system"])
+def test_a_session_the_app_fell_out_of_goes_on(day, ctx, portfolio, stopped_by):
+    """A crash or a forced restart in the session must not leave what the
+    portfolio holds without its exits until the next day."""
+    first = earlier_run(ctx, day, stopped_by=stopped_by)
+    day.clock.set(OPEN + timedelta(minutes=40))
+    assert day.host.resume()
+    day.started()
+    ended, running = rows(ctx, "SELECT * FROM engine_runs ORDER BY rowid")
+    assert ended["id"] == first and ended["status"] != "running"
+    assert running["status"] == "running" and running["session_date"] == "2026-09-25"
+    [start] = rows(ctx, "SELECT * FROM engine_events WHERE kind = 'start'")
+    assert start["actor"] == "service:system"
+
+
+def test_only_an_interrupted_session_goes_on(day, ctx, portfolio):
+    day.clock.set(OPEN + timedelta(minutes=40))
+    assert not day.host.resume()  # nothing ran today: engine_start's own job
+    earlier_run(ctx, day, stopped_by="user:ada")
+    assert not day.host.resume()  # a person stopped it
+    earlier_run(ctx, day)
+    day.clock.set(OPEN + timedelta(minutes=390))
+    assert not day.host.resume()  # the market is closed
+    day.clock.set(OPEN + timedelta(minutes=40))
+    ctx.settings.engine.enabled = False
+    assert not day.host.resume()  # an admin switched it off
+    assert day.built == [] and not day.host.running()
+
+
+def test_the_start_of_the_app_asks_for_an_interrupted_session():
+    from types import SimpleNamespace
+
+    from stonks.app.drain_participants import engine
+
+    asked = []
+    host = SimpleNamespace(resume=lambda: asked.append(True))
+    engine.build(SimpleNamespace(engine_host=host)).resume()
+    assert asked == [True]
 
 
 def test_the_app_takes_the_starts_over_and_gives_them_back(day):

@@ -4,8 +4,9 @@ One JSON lines file per day under the engine's control folder
 (``sessions/<day>.jsonl``). A ``start`` line holds the books and settings a
 run began with, then every decision of a book is one line: what it held
 and which strategy owned its exit, its intraday risk state, the tickers
-that missed minutes, the orders it decided and those it sent. After the close :mod:`stonks.engine.parity`
-replays the day against it.
+that missed minutes, the orders it decided, those it sent and those the
+broker refused. After the close :mod:`stonks.engine.parity` replays the day
+against it.
 
 Writing never stops the engine. A log that fails is a day that cannot be
 checked, and the check says so.
@@ -62,6 +63,9 @@ class LoggedDecision:
     marked: frozenset[str]
     orders: tuple[LoggedOrder, ...]
     sent: frozenset[str]
+    #: Decided orders the broker refused or gave no answer to. They have a
+    #: row in the ledger too.
+    refused: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -145,6 +149,7 @@ class SessionLog:
             "marked": sorted(process.marked_tickers()),
             "orders": [_order_out(o) for o in d.orders],
             "sent": [a.client_id for a in routed.acks if a.status == "sent"],
+            "refused": [a.client_id for a in routed.acks if a.status in ("rejected", "unknown")],
         }
 
 
@@ -222,6 +227,7 @@ def read_log(path: Path) -> list[LoggedRun]:
                 marked=frozenset(raw["marked"]),
                 orders=tuple(LoggedOrder(o[0], o[1], o[2], float(o[3])) for o in raw["orders"]),
                 sent=frozenset(raw["sent"]),
+                refused=frozenset(raw.get("refused") or ()),
             )
         )
     return runs

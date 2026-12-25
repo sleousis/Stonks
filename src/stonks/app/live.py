@@ -57,6 +57,7 @@ from stonks.app.portfolio import PortfolioView
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.core.types import Portfolio as Book
 from stonks.execution.brokers.base import AccountReader, LiveAccountState
@@ -839,7 +840,7 @@ class LiveService:
                 reported_type=account.reported_type,
                 day_trades_remaining=account.day_trades_remaining,
             )
-        rule = day_trading_rule(profile, datetime.now(UTC).date())
+        rule = day_trading_rule(profile, SYSTEM_CLOCK.now().date())
         return MarginView(
             portfolio_id=portfolio_id,
             profile_type=None if profile is None else profile.account_type,

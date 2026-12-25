@@ -18,7 +18,9 @@ could not share the vendor's one connection.
   same way. ``python -m stonks.engine run`` still runs it as a process on an
   install without ``stonks serve``.
 
-A failure ends the engine's run, never the app.
+A failure ends the engine's run, never the app. When the app itself went
+down in the session, its next start goes on with the day
+(:meth:`EngineHostService.resume`).
 
 After the close the day is replayed against what the engine decided
 (:mod:`stonks.engine.after_close`, REQ-LEAD-INTRA-5).
@@ -42,6 +44,7 @@ from stonks.engine.control import (
     LaunchResult,
     use_launcher,
 )
+from stonks.engine.settings import control_dir_for
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 from stonks.streaming.feed import EngineFeed, LiveFeed
@@ -114,6 +117,48 @@ class EngineHostService(EngineLauncher):
                 thread.join(timeout)
                 if thread.is_alive():
                     _log.warning("engine_host.stop_timeout", thread=thread.name, seconds=timeout)
+
+    def resume(self) -> bool:
+        """Start today's engine again when the app went down in the middle of
+        the session, so what a portfolio holds keeps its exits. A run that a
+        person stopped or that ended by itself stays ended, and an app that
+        crashes again and again meets the engine's crash limit."""
+        from stonks.engine.book_checks import config_problem
+        from stonks.engine.history import EngineHistory
+        from stonks.engine.process import session_window
+        from stonks.engine.recovery import EngineRuns
+
+        settings = self._ctx.settings
+        cfg = settings.engine
+        if not (cfg.enabled and cfg.books and settings.streaming.enabled):
+            return False
+        now = self._clock.now()
+        session = now.date()
+        window = session_window(cfg.calendar, session)
+        if window is None or not window[0] <= now < window[1]:
+            return False
+        control = EngineControl(control_dir_for(cfg, settings.state.path))
+        if control.running():
+            return False
+        reason = "the app went down in the session and is back"
+        with self._ctx.state() as state:
+            last = EngineRuns(state).latest(session)
+            if last is None or not (
+                last.status == "running"
+                or (last.status == "stopped" and last.stopped_by == APP_ACTOR)
+            ):
+                return False
+            if problem := config_problem(settings, state):
+                self.error = problem
+                _log.error("engine_host.not_resumed", problem=problem)
+                return False
+            EngineHistory(state, clock=self._clock).record(
+                "start_request", actor=APP_ACTOR, reason=reason
+            )
+        control.request_start(reason, actor=APP_ACTOR)
+        self.launch(control, session)
+        _log.warning("engine_host.resumed", session=session.isoformat(), after=last.id)
+        return True
 
     def running(self) -> bool:
         thread = self._thread

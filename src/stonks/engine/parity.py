@@ -184,18 +184,23 @@ def replay_run(
 def ledger_differences(
     state: SqliteState, runs: Sequence[LoggedRun], portfolio_id: str, day: date
 ) -> list[str]:
-    """The day's engine orders in the ledger against those the log sent."""
+    """The day's engine orders in the ledger against those the log sent. An
+    order the broker refused was decided too, so its row is no difference."""
     from stonks.production.intraday_tca import is_intraday_order
 
     books = {b.id for r in runs for b in r.books if b.portfolio_id == portfolio_id}
-    sent = {c for r in runs for d in r.decisions if d.book_id in books for c in d.sent}
+    mine = [d for r in runs for d in r.decisions if d.book_id in books]
+    sent = {c for d in mine for c in d.sent}
+    refused = {c for d in mine for c in d.refused}
     rows = state.sql(
         "SELECT * FROM orders WHERE portfolio_id = ? AND substr(decided_at, 1, 10) = ?",
         [portfolio_id, day.isoformat()],
     )
     known = {str(r["client_id"]) for r in rows if is_intraday_order(dict(r))}
     out = [f"order {c} was sent and is not in the ledger" for c in sorted(sent - known)]
-    out += [f"order {c} is in the ledger and in no decision" for c in sorted(known - sent)]
+    out += [
+        f"order {c} is in the ledger and in no decision" for c in sorted(known - sent - refused)
+    ]
     return out
 
 

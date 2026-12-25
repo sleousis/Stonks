@@ -18,12 +18,13 @@ from __future__ import annotations
 
 import time
 from collections.abc import Iterable
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Any
 
 import duckdb
 import pandas as pd
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.store.bar_writes import STREAM_SOURCE, WriteTag
 from stonks.store.duck import registered
 
@@ -86,7 +87,7 @@ def _write(con: duckdb.DuckDBPyConnection, keys: pd.DataFrame, streamed: bool) -
                 " ticker, interval, timestamp, coverage, ? FROM _stream_bars_in"
                 " ON CONFLICT (ticker, interval, timestamp) DO UPDATE SET"
                 " coverage = EXCLUDED.coverage, written_at = EXCLUDED.written_at",
-                [datetime.now(UTC).replace(tzinfo=None)],
+                [SYSTEM_CLOCK.now().replace(tzinfo=None)],
             )
         else:
             con.execute(

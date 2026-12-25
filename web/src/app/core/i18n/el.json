@@ -10483,6 +10483,7 @@
   "The data plan of this install has no real-time prices, so nothing can trade during the day.": "Το πρόγραμμα δεδομένων αυτής της εγκατάστασης δεν έχει τιμές σε πραγματικό χρόνο, οπότε τίποτα δεν κάνει συναλλαγές μέσα στην ημέρα.",
   "The real-time prices of this install are for the holder of its data key only, so you cannot trade on them yet.": "Οι τιμές σε πραγματικό χρόνο αυτής της εγκατάστασης είναι μόνο για τον κάτοχο του κλειδιού δεδομένων της, οπότε δεν μπορείτε να κάνετε ακόμη συναλλαγές με αυτές.",
   "Only a paper portfolio can trade during the day for now.": "Προς το παρόν μόνο ένα εικονικό χαρτοφυλάκιο μπορεί να κάνει συναλλαγές μέσα στην ημέρα.",
+  "This portfolio is set up as a margin account with too little money to trade during the day under the old pattern day trader rule. Make it a cash account in its account profile, or use another portfolio.": "Αυτό το χαρτοφυλάκιο έχει οριστεί ως λογαριασμός περιθωρίου με πολύ λίγα χρήματα για συναλλαγές μέσα στην ημέρα, με τον παλιό κανόνα ενδοημερήσιων συναλλαγών (pattern day trader). Κάντε το λογαριασμό μετρητών στο προφίλ λογαριασμού του ή χρησιμοποιήστε άλλο χαρτοφυλάκιο.",
   "This portfolio is not active.": "Αυτό το χαρτοφυλάκιο δεν είναι ενεργό.",
   "This portfolio already trades during the day, set up in the server's file.": "Αυτό το χαρτοφυλάκιο κάνει ήδη συναλλαγές μέσα στην ημέρα, με ρύθμιση στο αρχείο του διακομιστή.",
   "Intraday trading is turned off for this install.": "Οι ενδοημερήσιες συναλλαγές είναι κλειστές σε αυτή την εγκατάσταση.",

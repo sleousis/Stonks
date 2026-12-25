@@ -32,6 +32,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.core.stream import StreamBar
 from stonks.core.types import Order
@@ -286,7 +287,7 @@ class StateGapStore:
                     gap.first.isoformat(),
                     gap.last.isoformat(),
                     gap.reason,
-                    datetime.now(UTC).isoformat(),
+                    SYSTEM_CLOCK.now().isoformat(),
                 ],
             )
 

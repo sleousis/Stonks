@@ -7,10 +7,10 @@ runs them as the same job as the rest (``POST /api/ingest/runs``), so
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from stonks.app.errors import ValidationError
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
 from stonks.ingest.wiring import build_ingest_pipeline
@@ -146,7 +146,7 @@ def _stream_final(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> 
     (REQ-LEAD-LIVE-11), one closing row that adds up the runs it made."""
     from stonks.streaming.final_bars import finalize
 
-    results = finalize(_source_pipeline(ctx, request, lake), lake, datetime.now(UTC))
+    results = finalize(_source_pipeline(ctx, request, lake), lake, SYSTEM_CLOCK.now())
     ok = sum(r.tickers_ok for r in results)
     return _lake_run(lake, "stream_final", ok, sum(r.tickers_failed for r in results))
 
