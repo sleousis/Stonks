@@ -37,7 +37,9 @@ describe('reasonText', () => {
       expect(text, reason).not.toMatch(/share|bought|carried|refused|invest/);
     }
     expect(reasonText(STORED.find((r) => r.startsWith('Stonks was off'))!)).toContain('8 ημέρες');
-    expect(reasonText(STORED.at(-1)!)).toContain('AAA.XETRA: μία μετοχή');
+    expect(reasonText(STORED.find((r) => r.startsWith('carried'))!)).toContain(
+      'AAA.XETRA: μία μετοχή',
+    );
   });
 
   it('shows a sentence it does not know as it came', () => {
