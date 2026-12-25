@@ -139,6 +139,27 @@ ROUTES: dict[str, tuple[str, ...]] = {
     "ops cancel": ("POST /api/ops/drain/cancel",),
     "retention run": ("POST /api/ops/retention",),
     "data quarantine release": ("POST /api/data/quarantine/{bar_id}/release",),
+    "ask": (
+        "POST /api/assistant/conversations",
+        "PATCH /api/assistant/conversations/{conversation_id}",
+        "DELETE /api/assistant/conversations/{conversation_id}",
+        "PUT /api/assistant/conversations/{conversation_id}/seen",
+        "POST /api/assistant/conversations/{conversation_id}/messages",
+        "DELETE /api/assistant/conversations/{conversation_id}/queue/{item_id}",
+        "POST /api/assistant/turns/{turn_id}/stop",
+    ),
+    "chat": (
+        "POST /api/assistant/conversations",
+        "PATCH /api/assistant/conversations/{conversation_id}",
+        "DELETE /api/assistant/conversations/{conversation_id}",
+        "PUT /api/assistant/conversations/{conversation_id}/seen",
+        "POST /api/assistant/conversations/{conversation_id}/messages",
+        "POST /api/assistant/conversations/{conversation_id}/queue/return",
+        "POST /api/assistant/conversations/{conversation_id}/queue/release",
+        "DELETE /api/assistant/conversations/{conversation_id}/queue/{item_id}",
+        "POST /api/assistant/turns/{turn_id}/stop",
+        "POST /api/assistant/turns/{turn_id}/resume",
+    ),
 }
 
 #: Commands that change something and have no route on purpose.

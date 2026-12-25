@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import typer
 
-from stonks.cli_common import ExitCode, app_client
+from stonks.cli_common import JSON_FLAG, ExitCode, app_client
 from stonks.terminal.screen import NoTerminal, PlainPane, is_terminal, read_pipe, use_utf8
 
 if TYPE_CHECKING:
@@ -67,7 +67,7 @@ def ask(
     read_only: bool = typer.Option(
         False, "--read-only", help="offer the assistant nothing that changes anything"
     ),
-    as_json: bool = typer.Option(False, "--json", help="print one JSON object, nothing else"),
+    as_json: bool = JSON_FLAG,
     server: str | None = _SERVER,
 ) -> None:
     """Ask the assistant one question and print the answer.
