@@ -181,6 +181,22 @@ def test_annotate_orders_records_the_decision():
     assert y.decision_price == 50.0
 
 
+def test_an_order_of_several_strategies_records_their_shares():
+    orders = [
+        Order(client_id=t, ticker=t, side="buy", quantity=1.0, strategy_id="mom") for t in "XY"
+    ]
+    out = annotate_orders(
+        orders,
+        decided_at=datetime(2026, 3, 20, tzinfo=UTC),
+        prices={"X": 10.0, "Y": 10.0},
+        signals={},
+        attribution={"X": {"mom": 0.75, "value": 0.25}, "Y": {"mom": 1.0}},
+    )
+    x, y = out
+    assert x.decision_context["shares"] == {"mom": 0.75, "value": 0.25}
+    assert "shares" not in y.decision_context
+
+
 def test_annotate_marks_exits_without_picks():
     [o] = annotate_orders(
         [Order(client_id="c", ticker="X", side="sell", quantity=1.0, strategy_id="mom")],

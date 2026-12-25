@@ -76,6 +76,27 @@ def test_some_errors_do_not_block(lake):
     assert report.strategies[0].errors == 2
 
 
+def test_a_worker_that_stops_blocks_whatever_it_decided_before(lake):
+    """The tick could not score a strategy whose worker dies, so the replay
+    does not pass on the calls before it, and does not wait for the rest."""
+    from stonks.sandbox import SandboxCrashed
+
+    seed(lake)
+    seen: list = []
+
+    class Dies(Scores):
+        def estimate_return(self, ticker, as_of, lake):
+            seen.append(ticker)
+            if len(seen) == 3:
+                raise SandboxCrashed("the worker ran out of memory")
+            return 0.1
+
+    report = replay_strategies(lake, {"dies": Dies}, ["A.US", "B.US"], AS_OF, sessions=5)
+    assert report.passed is False
+    assert "ran out of memory" in report.blockers()[0]
+    assert len(seen) == 3
+
+
 def test_a_strategy_that_fails_to_load_blocks(lake):
     seed(lake)
 
