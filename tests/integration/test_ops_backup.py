@@ -70,7 +70,9 @@ def _seed(root: Path, *, backend="duckdb") -> DataPaths:
 def _names(root: Path) -> list[str]:
     """What lies in a backups folder, without the work lock and the links
     kept for the next backup."""
-    return sorted(p.name for p in root.iterdir() if p.name not in (".backup.lock", "bars.spare"))
+    return sorted(
+        p.name for p in root.iterdir() if p.name not in (".backup.lock", ".ops.lock", "bars.spare")
+    )
 
 
 def _fresh(root: Path) -> DataPaths:

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/health"
+
+[title]
+en = "The system overview tells you when it is out of date"
+el = "Η επισκόπηση του συστήματος σας λέει πότε δεν είναι επίκαιρη"
+
+[body]
+en = "If the overview is more than 10 minutes old, or Stonks cannot be reached, it says so and offers Refresh now. On a brand new setup it shows what to do first instead of a page of red. Stonks now also checks that the computer's clock is right, so scheduled runs start on time."
+el = "Αν η επισκόπηση είναι παλαιότερη από 10 λεπτά ή το Stonks δεν απαντά, το λέει και σας προσφέρει Ανανέωση τώρα. Σε μια ολοκαίνουργια εγκατάσταση δείχνει τι να κάνετε πρώτα αντί για μια σελίδα γεμάτη κόκκινο. Το Stonks ελέγχει πλέον και ότι το ρολόι του υπολογιστή είναι σωστό, ώστε οι προγραμματισμένες εκτελέσεις να ξεκινούν στην ώρα τους."

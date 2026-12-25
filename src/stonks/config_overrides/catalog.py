@@ -12,8 +12,11 @@ quotas, read on every request, and the assistant, read on every message),
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
+
+from stonks.sandbox.boundary import code_strategies_blocked
 
 Group = Literal[
     "risk",
@@ -36,6 +39,8 @@ class EditableSetting:
     label: str
     help: str
     applies: Applies = "next_run"
+    #: Why this machine cannot take a value, in plain words, or ``None``.
+    refuses: Callable[[Any], str | None] | None = None
 
 
 _RISK = "production.risk"
@@ -512,7 +517,9 @@ _STUDIO: tuple[EditableSetting, ...] = (
         "Python strategies on",
         "Lets traders and the assistant write strategies in Python. The code runs in a "
         "locked-down sandbox without the server's keys, the network or the data. "
+        "Works only when Stonks runs on Linux, as in its Docker image. "
         "A code strategy already loaded stays loaded until the next restart.",
+        refuses=lambda value: code_strategies_blocked() if value else None,
     ),
 )
 

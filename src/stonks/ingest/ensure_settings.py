@@ -89,9 +89,11 @@ class EnsureSettings(BaseModel):
     #: Data plan per source id (see :func:`stonks.ingest.ensure.vendor_limits`).
     #: EODHD defaults to the free tier, the safe assumption.
     plans: dict[str, str] = Field(default_factory=lambda: {"eodhd": "free"})
-    #: The day each source's paid plan ends (REQ-DATA-LOSS-5), ``None`` when
-    #: not recorded. The ``data_plan_reminders`` job tells the admins 30, 7
-    #: and 1 days before. Editable in the console (Settings, Data plan).
+    #: The day each source's paid plan ends, by source id, ``None`` when not
+    #: recorded. The ``data_plan_reminders`` job tells the admins 30, 7 and 1
+    #: days before (REQ-DATA-LOSS-5), and the absence list shows it when it
+    #: falls in the dates (REQ-OPS-ABS-7). Editable in the console (Settings,
+    #: Data plan).
     plan_ends: dict[str, date | None] = Field(default_factory=lambda: {"eodhd": None})
     #: Days of daily history each data plan serves, by source id and plan
     #: (``0``: no limit). EODHD's free tier serves one year (REQ-DATA-PERF-4).
