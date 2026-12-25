@@ -39,7 +39,7 @@ import pandas as pd
 from stonks.core.interval import Interval
 from stonks.factors.base import ExpressionFactor
 from stonks.factors.engine import PanelRequest, membership_spans
-from stonks.factors.groups import day_index, sector_labels, sectors_of
+from stonks.factors.groups import day_index, sector_labels, sectors_of, sectors_on
 from stonks.factors.registry import get_factor
 from stonks.logging import get_logger
 from stonks.portfolio.factor_model import (
@@ -55,6 +55,7 @@ __all__ = [
     "safe_style_exposures",
     "sector_labels",
     "sectors_of",
+    "sectors_on",
     "style_exposures",
     "style_factor_returns",
     "uses_style_model",

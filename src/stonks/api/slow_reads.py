@@ -31,6 +31,7 @@ SLOW_READ_ROUTES: tuple[str, ...] = (
     "getHealthReport",
     "getLiveMargin",
     "getLiveRisk",
+    "getPriceFreshness",
     "getStrategySummary",
     "getTcaSummary",
     "listCoverage",

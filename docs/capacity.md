@@ -155,6 +155,7 @@ Measured on the same PC, best of several runs.
 | Case | Size | Result | Target |
 |------|------|--------|--------|
 | Daily prices ingest | 200 tickers, a year of history each | 9.1 s, 45 ms a ticker | 5,000 tickers in under 10 min (REQ-DATA-STORE-16) |
+| Daily prices ingest | 5,000 tickers, 260 days of history each, 3 days | median 395 s, slowest 431 s, 79 ms a ticker (2026-12-19, about 6 GB free memory) | 5,000 tickers in under 10 min (REQ-DATA-STORE-16) |
 | Daily prices ingest, Parquet store | 100 tickers, a year of history each | 7.6 s, 76 ms a ticker (2026-12-21) | the same |
 | Whole-history ingest, Parquet store | 5 new tickers, 27 years each | 4.3 s, 0.86 s a ticker (2026-12-21) | none yet: performance plan row 28 aims under 0.1 s a ticker |
 | Bar read, `GET /api/market/bars` | 1 ticker, 20 years of daily bars, Parquet store | p95 67 ms alone, 132 ms during an ingest | p95 under 0.5 s in both cases (REQ-DATA-STORE-15, REQ-DATA-PERF-3) |
@@ -184,11 +185,11 @@ Measured on the same PC, best of several runs.
 - **A day step in the app.** `bench_flow_day_step_app` in `tools/benchmark.py` asks the app for the day before, 30 times, on a seeded lake of 500 names. A step reads the names and their bars from memory and opens no lake. It turns off the pause for low memory, which is its own rule. Measured twice on 2026-12-22 with the processor 57% busy with other work.
 - **Previews under load.** `bench_flow_load` in `tools/benchmark.py` runs tick jobs and `/api/health` in one app, in turns alone and while people change previews as fast as the console asks. Previews pause while a tick job runs, a paused request reads nothing, and the worker runs below normal priority. Run alone against itself, the same benchmark moves ticks by up to 4% and the health p95 by up to 2.5%. A preview shares the app process with the health check, so it does little there: one read of the state, no lake once the names and bars are in memory, and no check of the flow, which the worker does. Before that the health p95 grew 13% to 18%. Measured three times on 2026-12-22 with the processor 50% busy with other work and free memory under 8 GB.
 - **Opening a big flow.** `tests/e2e/test_journeys_studio_open_speed.py` opens a 40-block draft and times it to the frame after its first block can be opened, measured three times on 2026-12-22. CI runs it too and only warns over the budget.
-- **Ingest.** At 45 ms a ticker, 5,000 tickers take about 4 minutes (estimate, linear). Most of the time is one DuckDB upsert per ticker. Skipping the instrument insert for tickers the lake already knows made the run 40% faster.
+- **Ingest.** The full 5,000-ticker run took 6.6 minutes (median of 3 days, slowest 7.2 minutes) on the owner PC, under the 10-minute limit. That is 79 ms a ticker, not the 45 ms the 200-ticker run gave, so the cost grows a little with the lake. The PC had other work and about 6 GB free memory during the run. Most of the time is one DuckDB upsert per ticker. Skipping the instrument insert for tickers the lake already knows made the run 40% faster.
 - **Risk step.** The portfolio volatility rule took 1.5 s of a 1.55 s step before this change: pandas worked out the covariance of every pair at every bar. It now computes only the last one, with the same numbers. The slowest rule is now style exposure, about 0.1 s.
 - **Bar reads.** A read never waits for a writer: readers take no lock, and a writer moves whole files into place. During an ingest in the same process the p95 grows because both share the processor, and it stays under the same 0.5 s limit. `tests/integration/app/test_reads_during_writes.py` fails when either p95 passes it.
 - **Slow rules.** The risk step times every rule. A rule over 0.1 s for one book logs `risk.rule_slow` with its name and seconds, and a step over 1 s logs `risk.step_slow` with its slowest rule.
-- **Not yet measured.** The full 5,000-ticker ingest and the 10,000 by 100 registry on the owner PC. Run the commands above to fill them in.
+- **Not yet measured.** The 10,000 by 100 registry on the owner PC. Run the command above to fill it in.
 
 ### Start-up
 
@@ -247,6 +248,7 @@ Measured by the slowdown gate on a GitHub Linux runner (2026-12-14), one run. Th
 | tick_20_portfolios | 5 strategies, 20 portfolios, 30 tickers, best of 4 ticks | 1.25x baseline, warns over 5 s | CI fails (REQ-OPS-PERF-2) |
 | tick_full | 20 strategies, 50 portfolios, 500 tickers, best of 2 ticks | 1.5x baseline or over 5 min | warning (REQ-QUAL-PERF-5) |
 | ingest | daily prices for 300 tickers, best of 3 days | 1.5x baseline | CI fails (REQ-DATA-STORE-16) |
+| screener | every screen metric on 5,000 synthetic tickers with 300 days of bars, best of 3 | 1.5x baseline, warns over 2 s (about 36 s today, see docs/universes.md) | CI fails (REQ-UNIV-SCR-12) |
 | ingest_parquet | daily prices for 100 tickers on the Parquet store, best of 3 days | 1.5x baseline | CI fails (REQ-DATA-STORE-16) |
 | ingest_history | 27 years of 5 new tickers on the Parquet store, best of 2 runs | 1.5x baseline | CI fails (REQ-DATA-STORE-16) |
 | risk | one book, 100 positions, every rule on | 1.5x baseline or over 1 s | warning |

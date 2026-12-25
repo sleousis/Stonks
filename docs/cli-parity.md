@@ -414,6 +414,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/statement-imports/preview` | - |
 | `POST /api/statement-imports/symbols` | `stonks imports map` |
 | `POST /api/statement-imports/{import_id}/undo` | `stonks imports undo` |
+| `POST /api/statements/flags/review` | - |
 | `POST /api/strategies/{strategy_id}/promote` | `stonks registry promote` |
 | `POST /api/strategies/{strategy_id}/retire` | `stonks registry retire` |
 | `POST /api/strategies/{strategy_id}/review` | - |
@@ -429,9 +430,13 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/studio/drafts/{draft_id}/backtests` | - |
 | `POST /api/studio/drafts/{draft_id}/disable` | - |
 | `POST /api/studio/drafts/{draft_id}/enable` | - |
+| `POST /api/studio/drafts/{draft_id}/estimate` | - |
 | `POST /api/studio/drafts/{draft_id}/flow/edits` | - |
+| `POST /api/studio/drafts/{draft_id}/flow/values` | - |
+| `POST /api/studio/drafts/{draft_id}/flow/values/fetch` | - |
 | `POST /api/studio/drafts/{draft_id}/lab-runs` | - |
 | `POST /api/studio/drafts/{draft_id}/practice-end` | - |
+| `POST /api/studio/drafts/{draft_id}/quick-test` | - |
 | `POST /api/studio/drafts/{draft_id}/register` | - |
 | `POST /api/studio/drafts/{draft_id}/validate` | - |
 | `POST /api/studio/first-visit` | - |
@@ -463,4 +468,5 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/watchlists` | - |
 | `DELETE /api/watchlists/{watchlist_id}` | - |
 | `PATCH /api/watchlists/{watchlist_id}` | - |
+| `POST /api/watchlists/{watchlist_id}/tickers` | - |
 | `POST /api/whats-new/seen` | - |

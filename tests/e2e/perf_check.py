@@ -53,6 +53,7 @@ from tests.e2e.web_vitals import (
     PHONE,
     TAILSCALE_4G,
     Link,
+    filled_script,
     layout_shift,
     percentile_75,
     slowest_interaction,
@@ -89,11 +90,13 @@ LOADS = 5
 INP_BUDGET_MS = 200.0
 
 #: What a load reports -> (label, unit). ``content`` is when the page's own
-#: heading shows, not the frame around it.
+#: heading shows, not the frame around it. ``filled`` is when a page's
+#: ``filled`` test holds: its first view shows data, not a skeleton.
 LOAD_METRICS: dict[str, tuple[str, str]] = {
     "lcp": ("LCP", "ms"),
     "cls": ("CLS", ""),
     "content": ("First content", "ms"),
+    "filled": ("First view filled", "ms"),
 }
 
 
@@ -105,9 +108,19 @@ class VitalsPage:
     budgets: Mapping[str, float]
     person: Literal["trader", "admin"] = "trader"
     link: Link = FAST_4G
+    #: JavaScript that is true once the first view shows its data.
+    filled: str | None = None
 
 
 _GOOD = {"lcp": 2500.0, "cls": 0.1}
+
+#: The Data page's first view: the freshness sentence, the coverage rows and
+#: the last update (REQ-DATA-PERF-1).
+_DATA_FILLED = (
+    "document.querySelector('app-page-header')?.textContent.includes('daily prices')"
+    " && document.querySelector('app-coverage-panel tbody tr')"
+    " && document.querySelector('.summary-strip')"
+)
 
 #: Page name -> how its loads are measured.
 VITALS: dict[str, VitalsPage] = {
@@ -117,6 +130,7 @@ VITALS: dict[str, VitalsPage] = {
     "Health": VitalsPage("/health", {"content": 2000.0}, "admin", TAILSCALE_4G),
     "Schedule": VitalsPage("/ops/schedule", {"content": 2000.0}, "admin", TAILSCALE_4G),
     "Halts": VitalsPage("/ops/halts/all", {"content": 2000.0}, "admin", TAILSCALE_4G),
+    "Data": VitalsPage("/data", {"filled": 2000.0}, "admin", FAST_4G, _DATA_FILLED),
 }
 
 #: Lighthouse audit id -> (label, budget, unit). Over budget is a warning.
@@ -402,6 +416,8 @@ def _cold_load(context: Any, page_spec: VitalsPage) -> dict[str, float]:
     page = context.new_page()
     try:
         page.add_init_script(OBSERVER)
+        if page_spec.filled:
+            page.add_init_script(filled_script(page_spec.filled))
         cdp = throttle(page, page_spec.link)
         cdp.send("Network.clearBrowserCache")
         page.goto(page_spec.path)
@@ -413,7 +429,7 @@ def _cold_load(context: Any, page_spec: VitalsPage) -> dict[str, float]:
     finally:
         page.close()
     out = {"cls": layout_shift(seen["shifts"])}
-    out |= {m: float(seen[m]) for m in ("lcp", "content") if seen[m] is not None}
+    out |= {m: float(seen[m]) for m in ("lcp", "content", "filled") if seen.get(m) is not None}
     return out
 
 

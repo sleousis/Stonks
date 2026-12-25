@@ -154,6 +154,27 @@ def test_strategy_detail_has_params_and_reports(services, seeded):
     assert detail.survival_reports[0].metrics == {"sharpe_oos": 1.5}
 
 
+def test_strategy_detail_shows_when_the_data_it_reads_last_updated(services, seeded, monkeypatch):
+    """REQ-DATA-LOSS-7: a strategy that reads fundamentals names their last
+    update and whether it is past the set age."""
+    import stonks.app.strategies as strategies_mod
+
+    plain = services.strategies.get(seeded["active_id"])
+    assert plain.data_updates == []  # buy and hold reads no fundamentals
+
+    monkeypatch.setattr(strategies_mod, "kinds_for_strategy", lambda *_a, **_k: ("fundamentals",))
+    with services.context.lake() as lake:
+        lake.con.execute(
+            "INSERT INTO ingest_runs (source, kind, started_at, finished_at, status)"
+            " VALUES ('eodhd', 'fundamentals', '2020-01-02 08:00:00', '2020-01-02 08:00:00', 'ok')"
+        )
+    [update] = services.strategies.get(seeded["active_id"]).data_updates
+    assert update.kind == "fundamentals"
+    assert update.last_update_at is not None and update.last_update_at.year == 2020
+    assert update.max_age_days == 120
+    assert update.stale is True
+
+
 def test_strategy_status_changes(services, seeded):
     sid = seeded["shadow_id"]
     override = "test override: no paper period in this fixture"
