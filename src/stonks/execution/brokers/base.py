@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
-from stonks.core.types import Fill, Order, OrderSide, OrderStatus
+from stonks.core.types import Fill, Order, OrderSide, OrderStatus, TimeInForce
 
 if TYPE_CHECKING:
     from stonks.execution.borrow import BorrowSource
@@ -198,6 +198,18 @@ class OrderCanceller(Protocol):
     tick queued at the broker don't fill after trading was stopped."""
 
     def cancel_order(self, client_id: str) -> bool: ...
+
+
+@runtime_checkable
+class DefaultTimeInForce(Protocol):
+    """Optional capability: what an order of ``ticker`` that names no time
+    in force goes out with (IBKR: the opening auction, or a day order).
+    ``algo`` is the execution algo it is worked with, if any. A broker
+    without it sends day orders."""
+
+    def default_time_in_force(
+        self, ticker: str, order_type: str, algo: str | None = None
+    ) -> TimeInForce: ...
 
 
 @runtime_checkable
