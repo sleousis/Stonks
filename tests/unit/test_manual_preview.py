@@ -208,6 +208,7 @@ def test_a_waiting_stop_is_not_priced_from_the_book_of_now(lake):  # noqa: F811
 
 
 def test_the_view_carries_the_book_in_the_ticker_s_currency(lake):  # noqa: F811
+    lake.con.execute("UPDATE instruments SET currency = 'USD' WHERE id = 'UP.US'")
     view = broker_preview_view(_preview(DepthBroker(_book()), lake))
     assert view.depth is not None
     assert (view.depth.currency, view.depth.levels, view.depth.beyond) == ("USD", 2, 0)

@@ -154,6 +154,7 @@ _FREE_TIER_MARKERS: tuple[str, ...] = (
     "only eod data allowed",
     "demo api",
     "this api endpoint is paid only",
+    "paid plan",
 )
 _FREE_TIER_WARNING_KEY = "warning"
 #: Words in a 403 body that mean the key itself was refused, not the plan.

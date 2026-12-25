@@ -190,11 +190,11 @@ describe('RawTradesPanel', () => {
 
   it('shows why the server refused the check', async () => {
     await render();
-    api.plan.mockRejectedValue(new ApiError({ status: 422, message: 'US listings only' } as never));
+    api.plan.mockRejectedValue(new ApiError(422, 'Not possible', 'US listings only'));
     pickRange();
     button('Check size and time')!.click();
     await settle();
-    expect(el.querySelector('.fetch .callout')).not.toBeNull();
+    expect(el.querySelector('.fetch .callout')!.textContent).toContain('US listings only');
     expect(button('Fetch these trades')).toBeUndefined();
   });
 

@@ -91,7 +91,7 @@ import { SecondsChart } from './seconds-chart';
             'Change it in System settings' | t
           }}</a>
         </p>
-        @if (v.not_streamed.length) {
+        @if (v.not_streamed?.length) {
           <p class="callout" data-tone="warn" role="status">
             {{
               'The price stream does not follow {tickers}, so nothing is kept for them.'

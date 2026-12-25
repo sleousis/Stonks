@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import ContextDecorator, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, fields
@@ -140,7 +140,7 @@ def _current() -> RunClock | None:
 
 
 @contextmanager
-def measure() -> Iterator[RunClock]:
+def measure() -> Generator[RunClock]:
     """Time the block as one run. Its split is final when the block ends, and
     is then added to the run around it, if any."""
     outer = _current()
@@ -200,7 +200,7 @@ class timed(ContextDecorator):
 
 
 @contextmanager
-def waiting() -> Iterator[None]:
+def waiting() -> Generator[None]:
     """Leave the block out of the run's split: the run waits for work that
     is measured where it happens."""
     clock = _current()
