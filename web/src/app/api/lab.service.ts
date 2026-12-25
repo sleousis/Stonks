@@ -9,17 +9,20 @@ import {
   getLabRunPartial,
   getLabRunResult,
   getLabRunTrials,
+  getLabVerifyResult,
   getLedgerRun,
   getSweepResult,
   listCostModels,
   listLabObjectives,
   listLabTuners,
+  listLabVerifyChecks,
   listLedgerRuns,
   listSurvivalPresets,
   listSurvivalTests,
   registerLabRun,
   startBacktest,
   startLabRun,
+  startLabVerify,
   startSweep,
 } from './generated/sdk.gen';
 import type {
@@ -29,6 +32,7 @@ import type {
   LabTrialView,
   ListLedgerRunsData,
   SweepRequest,
+  VerifyRequest,
 } from './models';
 
 /** The trials a lab run recorded so far, always with a list (`GET /api/lab/runs/{job_id}/trials`). */
@@ -129,5 +133,20 @@ export class LabService {
   /** One recorded lab run with every trial and its class's trial count. */
   ledgerRun(runId: string) {
     return unwrap(getLedgerRun({ path: { run_id: runId } }));
+  }
+
+  /** Queue a rerun of lab runs or strategies from their stored manifests. */
+  startVerify(body: VerifyRequest) {
+    return unwrap(startLabVerify({ body }));
+  }
+
+  /** A succeeded verify job's reports. */
+  verifyResult(jobId: string) {
+    return unwrap(getLabVerifyResult({ path: { job_id: jobId } }));
+  }
+
+  /** Stored verify checks, newest first, of one run or strategy when given. */
+  verifyChecks(target?: string | null, limit = 20) {
+    return unwrap(listLabVerifyChecks({ query: { target: target || undefined, limit } }));
   }
 }

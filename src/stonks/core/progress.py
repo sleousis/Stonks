@@ -1111,7 +1111,9 @@ class WorkerReporter(ProgressTracker):
     named ``task-{i}`` are tasks; whatever happens under them is sent to the
     parent as :class:`WorkerMessage` batches through ``send`` (a process
     queue's ``put``), at most once per ``min_interval`` seconds, and at once
-    when a task ends, so the parent always gets a task's final state. A task
+    when a task ends, so the parent always gets a task's final state. A
+    change held back by the interval goes out when the interval ends, even
+    when nothing else moves (REQ-LAB-PERF-3). A task
     that reports nothing inside itself (no children, count or detail) sends
     nothing. ``send`` failures are swallowed: progress never fails a task."""
 
@@ -1128,6 +1130,8 @@ class WorkerReporter(ProgressTracker):
         self._dirty: dict[int, _Node] = {}
         self._urgent = False
         self._last_flush: datetime | None = None
+        #: Sends held-back changes once the interval ends.
+        self._trailing: threading.Timer | None = None
         self.start()
 
     def _changed(self, node: _Node) -> None:
@@ -1148,14 +1152,33 @@ class WorkerReporter(ProgressTracker):
                 or (now - self._last_flush).total_seconds() >= self._min_interval
             )
             if not due:
+                self._arm(now)
                 return
             batch = self._collect()
             self._dirty.clear()
             self._urgent = False
             self._last_flush = now
+            if self._trailing is not None:
+                self._trailing.cancel()
+                self._trailing = None
         if batch:
             with suppress(Exception):  # never fail the task over progress
                 self._send(batch)
+
+    def _arm(self, now: datetime) -> None:
+        """Send the held-back changes when the interval ends (under the lock)."""
+        if self._trailing is not None or self._last_flush is None:
+            return
+        wait = self._min_interval - (now - self._last_flush).total_seconds()
+        timer = threading.Timer(max(0.0, wait), self._send_held)
+        timer.daemon = True
+        self._trailing = timer
+        timer.start()
+
+    def _send_held(self) -> None:
+        with self._lock:
+            self._trailing = None
+        self._after()
 
     def flush(self) -> None:
         """Send whatever changed since the last batch now."""

@@ -123,10 +123,11 @@ def test_code_source_never_reaches_logs_or_notifications(app, client, people):
     assert MARK not in repr(logs)
     assert "class AlwaysUp" not in repr(logs)
     with app.state.services.context.state() as state:
+        # the draft and its earlier versions hold the code, both read by its owner only
         tables = [
             r[0]
             for r in state.sql("SELECT name FROM sqlite_master WHERE type = 'table'")
-            if r[0] != "strategy_drafts"
+            if r[0] not in ("strategy_drafts", "draft_revisions")
         ]
         holding = [t for t in tables if any(MARK in repr(tuple(r)) for r in state.sql(
             f'SELECT * FROM "{t}"'))]  # fmt: skip
