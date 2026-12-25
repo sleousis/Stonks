@@ -621,7 +621,9 @@ def _eod_comparisons(
     notes: dict[str, Any] = {}
     items: list[DriftItem] = []
     read: list[BrokerStatement] = []
-    if account.statements is not None and (rs.compare_statement or rs.compare_cash):
+    if account.statements is not None and (
+        rs.compare_statement or rs.compare_cash or rs.monthly_check
+    ):
         try:
             read = [
                 s
@@ -640,7 +642,49 @@ def _eod_comparisons(
             state, broker, portfolio_id, rs, clock, day, actions, account, read
         )
         items += cash_items
+    if rs.monthly_check and read:
+        notes["months"] = _month_marks(state, portfolio_id, read, rs, clock, day)
     return items, notes
+
+
+def _month_marks(
+    state: SqliteState,
+    portfolio_id: str,
+    statements: Sequence[BrokerStatement],
+    rs: ReconcileSettings,
+    clock: Clock,
+    day: date,
+) -> dict[str, Any]:
+    """Mark each month that ended against the statement (REQ-LEAD-SEAL-7).
+    A failure here never fails the check: it is noted and logged."""
+    from stonks.production.live.broker_month import (
+        MonthTolerances,
+        check_closed_months,
+        month_label,
+    )
+
+    tolerances = MonthTolerances(
+        fee=rs.commission_tolerance,
+        price=rs.price_tolerance,
+        amount=rs.amount_tolerance,
+        dividend_lag_days=rs.dividend_lag_days,
+        flow_lag_days=rs.flow_lag_days,
+    )
+    try:
+        checks = check_closed_months(
+            state,
+            portfolio_id,
+            statements,
+            tolerances,
+            day=day,
+            lookback_months=rs.monthly_lookback_months,
+            clock=clock,
+        )
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"[:300]
+        _log.warning("reconcile.month_check_failed", portfolio_id=portfolio_id, error=error)
+        return {"status": "failed", "error": error}
+    return {"status": "ok", "months": {c.month: month_label(c) for c in checks}}
 
 
 def _order_refs(state: SqliteState, portfolio_ids: Sequence[str]) -> set[str]:

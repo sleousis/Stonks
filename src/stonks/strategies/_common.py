@@ -331,6 +331,13 @@ class BarCache:
         its own stamp (see :func:`memo_scope`)."""
         return self if self._root is None else self._root
 
+    def history(self, ticker: str, interval: Interval) -> tuple[pd.DataFrame, SeriesAdjustment]:
+        """The whole cached series, raw and oldest first, with its adjustment
+        factors. It holds bars after any cutoff: index it only below
+        :meth:`bar_count`."""
+        series = self._get(ticker, interval)
+        return series.frame, series.adjustment
+
     def price_factor(self, ticker: str, interval: Interval, as_of: Any) -> float:
         """The back-adjustment factor of the last bar an adjusted read at
         ``as_of`` returns (1.0 without one). Adjusted rows are the raw rows
@@ -431,6 +438,25 @@ class BarCache:
                 series = _Series(df, _ticker_events(lake, ticker), interval)
             self._series[key] = series
         return series
+
+    def close_history(self, ticker: str, interval: Interval) -> np.ndarray:
+        """Every close this cache may show, oldest first, adjusted as of
+        the last one (a copy). Block scoring (``strategies/block.py``) reads
+        it once per ticker and slices it with :meth:`visible_ends`. A ratio
+        of two closes is the same in this basis as in a read at any earlier
+        cutoff, up to rounding, because the two bases differ by one factor."""
+        series = self._get(ticker, interval)
+        end = self._limit(series, len(series.timestamps))
+        return series.close_slice(0, end, "adjusted")
+
+    def visible_ends(self, ticker: str, interval: Interval, cutoffs: np.ndarray) -> np.ndarray:
+        """For each bar stamp in ``cutoffs`` (``datetime64[us]``, sorted),
+        the number of bars with a stamp at or before it, within this
+        cache's limit: row ``i`` of a block sees closes ``[:ends[i]]``."""
+        series = self._get(ticker, interval)
+        ends = np.searchsorted(series.timestamps, cutoffs, side="right")
+        limit = self._limit(series, len(series.timestamps))
+        return np.minimum(ends, limit).astype(np.int64)
 
     def last_n_bars(
         self,

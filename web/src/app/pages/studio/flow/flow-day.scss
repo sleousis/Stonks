@@ -1,0 +1,308 @@
+@use 'breakpoints' as bp;
+
+// The day view: the price line stops at the day, the path to the decision is
+// an ordered list of blocks. A tape, not a card: hairlines, mono figures.
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.day {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+// "Show what happened next" and "Light the path" stay on until pressed again,
+// so they show it, as a pressed chip does.
+.btn[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.title {
+  margin-right: auto;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.moves {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.btn-compact {
+  min-height: var(--touch-min);
+}
+
+.chart {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.plot {
+  display: block;
+  width: 100%;
+  height: 120px;
+  overflow: visible;
+  // The foot the marks of the buy rule stand on, as on a limit's chart.
+  border-bottom: 1px solid var(--rule);
+
+  polyline {
+    fill: none;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .before {
+    stroke: var(--ink);
+  }
+
+  // What happened next is read, not decided on: muted and dashed.
+  .after {
+    stroke: var(--muted);
+    stroke-dasharray: 4 3;
+  }
+
+  .signal {
+    fill: var(--ink-2);
+  }
+
+  .today {
+    stroke: var(--accent);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+.axis {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+
+  .range {
+    color: var(--muted);
+  }
+
+  // Its own row, under the days.
+  .marks {
+    flex: 1 1 100%;
+  }
+}
+
+.fig {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+// A hairline over the days with a cobalt thumb: the day is the current position
+// (the One Cobalt Rule). The line reaches half a thumb past the chart on both
+// sides, so the thumb stands right under the day it is on.
+.slide {
+  --thumb: 20px;
+
+  display: block;
+  margin-inline: calc(var(--thumb) / -2);
+}
+
+@mixin track {
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--rule-control);
+}
+
+@mixin thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 3px solid var(--bg);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.slide input {
+  display: block;
+  width: 100%;
+  min-height: var(--touch-min);
+  margin: 0;
+  background: none;
+  cursor: pointer;
+
+  // Windows high contrast keeps the browser's own slider.
+  @media (forced-colors: none) {
+    appearance: none;
+
+    // Each engine drops a rule that names a part it does not know.
+    &::-webkit-slider-runnable-track {
+      @include track;
+    }
+
+    &::-moz-range-track {
+      @include track;
+    }
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      margin-top: calc((var(--thumb) - 2px) / -2);
+
+      @include thumb;
+    }
+
+    &::-moz-range-thumb {
+      @include thumb;
+    }
+
+    &:focus-visible {
+      outline: none;
+    }
+
+    &:focus-visible::-webkit-slider-thumb {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    &:focus-visible::-moz-range-thumb {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+  }
+}
+
+.from-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.why {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.sentence {
+  max-width: 70ch;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: 1.45;
+}
+
+.path {
+  display: grid;
+  width: 100%;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  border-top: 1px solid var(--rule);
+
+  &.first-no .step-row {
+    background: var(--warn-soft);
+    box-shadow: inset 0 0 0 1px var(--warn);
+  }
+}
+
+.step-row {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) 6rem minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: var(--space-2);
+
+  @include bp.phone {
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    .step-text {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+.step-open {
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+}
+
+.step-name {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.step-said {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+
+  [data-said='no'] & {
+    color: var(--warn);
+  }
+}
+
+.step-text {
+  grid-column: -2 / -1;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.stopped {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+
+  p {
+    flex: 1 1 20rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .step-open {
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+}

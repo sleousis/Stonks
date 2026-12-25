@@ -1,5 +1,6 @@
 // Spec for the design token check (REQ-UX-DS-1, REQ-UX-DS-5). Run by `npm run lint`.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { scaleProblems, styleProblems } from './check-tokens.mjs';
@@ -48,6 +49,31 @@ test('a relative size that can shrink below the floor is held up by it', () => {
   assert.deepEqual(ids('.a { font-size: 70%; }'), ['floor']);
   assert.deepEqual(ids('.a { font-size: max(var(--text-2xs), 0.6em); }'), []);
   assert.deepEqual(ids('.a { font-size: 0.92em; }'), []);
+});
+
+test('flags the condensed face anywhere but the headline figure', () => {
+  const css = '.a { font-family: var(--font-figure); }';
+  assert.deepEqual(ids(css), ['condensed']);
+  assert.deepEqual(ids(css, 'src/app/shared/ui/flap-figure.ts'), []);
+  assert.deepEqual(ids('.a { font-family: var(--font-mono); }'), []);
+});
+
+test('bold text stays bold in Greek, which the local fallback faces draw', () => {
+  const styles = readFileSync(new URL('../src/styles.scss', import.meta.url), 'utf8');
+  for (const [family, bold] of [
+    ['Archivo Fallback', 'Arial Bold'],
+    ['Martian Mono Fallback', 'Consolas Bold'],
+    ['Martian Mono Fallback Menlo', 'Menlo Bold'],
+  ]) {
+    const faces = [...styles.matchAll(/@font-face\s*\{([^}]*)\}/g)]
+      .map((m) => m[1])
+      .filter((f) => f.includes(`font-family: '${family}';`));
+    // One regular file over the whole range would draw 600 and up as regular.
+    const heavy = faces.filter((f) => /font-weight: [\d ]*(6|7)00;/.test(f));
+    assert.equal(heavy.length, 1, family);
+    assert.match(heavy[0], new RegExp(`local\\('${bold}'\\)`));
+    assert.match(heavy[0], /font-weight: 600 700;/);
+  }
 });
 
 test('flags a raw z-index', () => {

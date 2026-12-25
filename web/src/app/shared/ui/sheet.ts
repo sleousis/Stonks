@@ -109,8 +109,10 @@ import { FocusReturn } from './focus-return';
       app-sheet .sheet.sheet-wide {
         width: 100vw;
         max-width: 100vw;
-        height: 100dvh;
-        max-height: 100dvh;
+        /* A page that follows the keyboard (KeyboardViewport) sets --kb-inset:
+           the sheet ends above the keyboard and scrolls on its own. */
+        height: calc(100dvh - var(--kb-inset, 0px));
+        max-height: calc(100dvh - var(--kb-inset, 0px));
         margin: 0;
         border: 0;
         border-radius: 0;

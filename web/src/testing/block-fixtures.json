@@ -2240,6 +2240,10 @@
    },
    "unused": []
   },
+  "clock": {
+   "el": "Αποφασίζει μετά το κλείσιμο, συναλλάσσεται στο επόμενο άνοιγμα.",
+   "en": "Decides after the close, trades at the next open."
+  },
   "document": {
    "blocks": [
     {

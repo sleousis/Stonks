@@ -14,6 +14,7 @@ import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { INTERVALS, intervalWord } from '../rule-spec';
 import { FlowEditor } from './flow-editor';
+import { say } from './flow-model';
 
 /**
  * What a strategy says about itself above the map and the step list: how
@@ -25,7 +26,7 @@ import { FlowEditor } from './flow-editor';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TranslatePipe],
   template: `
-    <div class="field">
+    <div class="candle">
       <label for="flow-interval">{{ 'Each candle is' | t }}</label>
       <select
         id="flow-interval"
@@ -41,6 +42,16 @@ import { FlowEditor } from './flow-editor';
         }
       </select>
     </div>
+    @if (clock(); as c) {
+      <!-- When it decides and when it trades, the same in a test and the daily run (REQ-FLOW-TIME-5). -->
+      <p class="clock">
+        <svg class="clock-mark" viewBox="0 0 12 12" aria-hidden="true">
+          <circle cx="6" cy="6" r="4.75" />
+          <path d="M6 3.25V6l1.9 1.2" />
+        </svg>
+        <span>{{ c }}</span>
+      </p>
+    }
     @if (describing() || doc()?.description) {
       <div class="field">
         <label for="flow-description">
@@ -65,18 +76,58 @@ import { FlowEditor } from './flow-editor';
   `,
   styles: `
     @use 'breakpoints' as bp;
+    /* One control row beside the views: the candle, when it trades, and a place
+       to say it in your own words, which takes a row of its own once used. */
     :host {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-3);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2) var(--space-5);
       min-width: 0;
-      @include bp.from-tablet {
-        grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
-        align-items: end;
+    }
+    .candle {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-width: 0;
+      label {
+        color: var(--ink-2);
+        font-size: var(--text-sm);
+        white-space: nowrap;
+      }
+      select {
+        width: auto;
+        min-width: 8rem;
+      }
+      @include bp.phone {
+        flex: 1 1 100%;
+        select {
+          flex: 1;
+        }
       }
     }
+    .field:has(textarea) {
+      flex: 1 1 100%;
+    }
+    .clock {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
+    /* Its words, not its padding, line up with the row above on a row of its own. */
     .describe {
-      justify-self: start;
+      margin-left: calc(-10px - var(--border-rule));
+    }
+    .clock-mark {
+      flex: none;
+      width: 14px;
+      height: 14px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.25;
+      stroke-linecap: round;
     }
     textarea {
       min-height: var(--input-h);
@@ -101,6 +152,8 @@ export class FlowHead {
   protected readonly intervals: readonly string[] = INTERVALS;
   protected readonly intervalWord = intervalWord;
   protected readonly interval = computed(() => this.doc()?.decides?.interval ?? '1d');
+  /** "Decides after the close, trades at the next open.", from the server. */
+  protected readonly clock = computed(() => say(this.editor.flow()?.clock));
   /** The description field shows once there is one, or a person asks for it. */
   protected readonly describing = signal(false);
 

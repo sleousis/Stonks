@@ -22,11 +22,24 @@ from typing import Any, cast
 
 import numpy as np
 import pandas as pd
+from numpy.lib.stride_tricks import sliding_window_view
 
 from stonks.core.params import ParameterSpec
 from stonks.strategies._common import BarCache
 from stonks.strategies._vectorized import single_ticker_weights
 from stonks.strategies.examples._nt888_base import SingleTickerLongFlat, common_specs
+
+#: Two averages closer than this share of the slow one are equal. On a flat
+#: price the mean of 5 equal closes and of 30 can differ in the last bit, and
+#: which one is larger changes with the price basis (a later dividend scales
+#: every close). A real crossing is never this small.
+_TIE = 1e-12
+
+
+def _above(fast_ma: Any, slow_ma: Any) -> Any:
+    """Whether the fast average is above the slow one, more than rounding.
+    Floats, arrays or series."""
+    return fast_ma > slow_ma * (1.0 + _TIE)
 
 
 class MACrossoverStrategy(SingleTickerLongFlat):
@@ -85,7 +98,7 @@ class MACrossoverStrategy(SingleTickerLongFlat):
             return None
         fast_ma = float(closes[-fast:].mean())
         slow_ma = float(closes.mean())
-        long = slow_ma > 0 and fast_ma > slow_ma
+        long = slow_ma > 0 and _above(fast_ma, slow_ma)
         return {
             "fast_ma": fast_ma,
             "slow_ma": slow_ma,
@@ -93,6 +106,27 @@ class MACrossoverStrategy(SingleTickerLongFlat):
             "signal": 1.0 if long else 0.0,
             "score": fast_ma / slow_ma - 1.0 if slow_ma > 0 else 0.0,
         }
+
+    def _block_state(self, closes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """:meth:`_evaluate` on every bar at once (REQ-LEAD-SPEED-5). Each
+        mean is taken over the same window as the one-by-one path, so the
+        two agree bit for bit on the same closes."""
+        fast, slow = int(self.params["fast"]), int(self.params["slow"])
+        signal = np.full(len(closes), np.nan)
+        score = np.full(len(closes), np.nan)
+        if len(closes) < slow:
+            return signal, score
+        window = sliding_window_view(closes, slow)
+        slow_ma = window.mean(axis=1)
+        fast_ma = sliding_window_view(closes, fast)[slow - fast :].mean(axis=1)
+        finite = np.isfinite(window).all(axis=1)
+        positive = slow_ma > 0
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ratio = np.where(positive, fast_ma / slow_ma - 1.0, 0.0)
+        long = positive & _above(fast_ma, slow_ma)
+        signal[slow - 1 :] = np.where(finite, long.astype(float), np.nan)
+        score[slow - 1 :] = np.where(finite, ratio, np.nan)
+        return signal, score
 
     # ---- vectorised fast path (lab/vectorized.py) ---------------------------
 
@@ -108,6 +142,6 @@ class MACrossoverStrategy(SingleTickerLongFlat):
             # pandas leaves window aggregations unannotated
             fast_ma = cast(pd.Series, column.rolling(fast).mean())
             slow_ma = cast(pd.Series, column.rolling(slow).mean())
-            return np.asarray((slow_ma > 0) & (fast_ma > slow_ma), dtype=float)
+            return np.asarray((slow_ma > 0) & _above(fast_ma, slow_ma), dtype=float)
 
         return single_ticker_weights(closes, p, signal)

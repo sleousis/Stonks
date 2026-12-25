@@ -8,7 +8,7 @@ from typing import Any, ClassVar
 from pydantic import Field
 
 from stonks.core.types import AssetClass
-from stonks.strategies.flow.base import Block, BlockSettings, Lane, Setting
+from stonks.strategies.flow.base import Block, BlockSettings, DataTable, Lane, Setting
 from stonks.strategies.flow.questions import WHICH_NAMES, Question
 from stonks.strategies.flow.types import FlowType
 from stonks.strategies.flow.words import Words
@@ -34,6 +34,8 @@ class ChooseFrom(Block):
     question: ClassVar[Question] = WHICH_NAMES
     subject: ClassVar[Words] = Words("This list", "Αυτή η λίστα")
     outputs: ClassVar[tuple[FlowType, ...]] = ("names", "prices")
+    #: Who is on the list on each day, and their prices.
+    reads: ClassVar[tuple[DataTable, ...]] = ("membership", "bars", "splits", "dividends")
 
     def meaning(self, settings: Mapping[str, Any], inputs: Mapping[str, str]) -> Any:
         """The order of a list does not change what may trade."""

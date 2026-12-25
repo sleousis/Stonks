@@ -33,6 +33,12 @@ describe('console language (REQ-QUAL-I18N-9)', () => {
     expect(t('{count} approved', { count: 4 })).toBe('4 εγκεκριμένες');
   });
 
+  it('writes one full stop when a value already ends with one, such as a short unit in Greek', () => {
+    expect(t('Changed {when}.', { when: 'πριν από 1 λ.' })).toBe('Changed πριν από 1 λ.');
+    expect(t('Changed {when}.', { when: 'just now' })).toBe('Changed just now.');
+    expect(t('Changed {when}, by {who}.', { when: '1 λ.' })).toBe('Changed 1 λ., by {who}.');
+  });
+
   it('fills a missing value (null or undefined) as nothing', () => {
     expect(t('{count} approved', { count: null })).toBe(' approved');
     expect(t('{count} approved', { count: undefined })).toBe(' approved');
