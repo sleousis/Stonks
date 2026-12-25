@@ -37,9 +37,12 @@ describe('SignalIcPage', () => {
   let el: HTMLElement;
   let posted: unknown[];
   let resultStatus: number;
+  /** Result loads held back, so the loading state can be seen (REQ-LAB-STATE-1). */
+  let held: TestRequest[] | null;
 
   beforeEach(async () => {
     posted = [];
+    held = null;
     resultStatus = 200;
     TestBed.configureTestingModule({
       imports: [SignalIcPage],
@@ -78,6 +81,7 @@ describe('SignalIcPage', () => {
       case '/api/jobs/ic-1':
         return req.flush(job({}));
       case '/api/lab/signal-ic/ic-1/result':
+        if (held) return void held.push(req);
         return resultStatus === 200
           ? req.flush(SIGNAL_IC_VIEW)
           : req.flush(
@@ -148,6 +152,27 @@ describe('SignalIcPage', () => {
       .find((b) => b.textContent!.includes('Try again'))!
       .click();
     await settle();
+    expect(el.querySelector('app-signal-ic-result')).not.toBeNull();
+  });
+
+  it('has a designed empty, loading and success state (REQ-LAB-STATE-1)', async () => {
+    // Nothing measured yet: the result panel says what to do and what will show.
+    const empty = el.querySelector('app-empty-state')!;
+    expect(empty.textContent).toContain('Nothing measured yet');
+    expect(empty.textContent).toContain('at least 10 tickers');
+    expect(el.querySelector('app-signal-ic-result')).toBeNull();
+
+    held = [];
+    await run();
+    expect(el.textContent).toContain('Loading the signal result');
+    expect(el.querySelector('app-empty-state')).toBeNull();
+    expect(el.querySelector('app-signal-ic-result')).toBeNull();
+
+    const waiting = held;
+    held = null;
+    waiting.forEach(respond);
+    await settle();
+    expect(el.textContent).not.toContain('Loading the signal result');
     expect(el.querySelector('app-signal-ic-result')).not.toBeNull();
   });
 });

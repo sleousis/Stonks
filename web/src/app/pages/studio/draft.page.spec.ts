@@ -572,6 +572,30 @@ describe('DraftPage', () => {
     },
   );
 
+  it('shows the history the steps need and the short history warnings (REQ-STRAT-CAT-16)', async () => {
+    button('Check on sample data').click();
+    const warning =
+      'AAA.US has 20 1d bars, and these rules need 50 before they can act. Load more history or use shorter indicators.';
+    (await nextRequest(controller, '/api/studio/drafts/draft_abc123/validate', 'POST')).flush({
+      valid: true,
+      issues: [],
+      smoke: {
+        ok: true,
+        data: 'lake',
+        tickers: ['AAA.US'],
+        evaluations: 20,
+        signals: 0,
+        errors: [],
+        required_history_bars: 50,
+        warnings: [warning],
+      },
+    } satisfies DraftValidation);
+    await settle();
+    const text = (el.textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain('These steps need 50 periods of history before they act.');
+    expect(el.querySelector('.smoke .warning')?.textContent).toContain(warning);
+  });
+
   it('says plainly that code strategies are off, with no server settings', async () => {
     await openCode(null);
     const text = el.textContent ?? '';

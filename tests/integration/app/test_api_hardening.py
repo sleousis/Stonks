@@ -224,9 +224,10 @@ def _age(path, job_id: str, days: int) -> None:
 
 def test_finished_jobs_older_than_30_days_are_pruned_and_answer_job_expired(api, settings):
     store = JobStore(settings.state.path)
-    old = store.create("backtest", {})
-    recent = store.create("backtest", {})
-    waiting = store.create("backtest", {})
+    # Not a lab kind: finished lab jobs are kept 180 days (REQ-LAB-PERF-6).
+    old = store.create("ingest", {})
+    recent = store.create("ingest", {})
+    waiting = store.create("ingest", {})
     _age(settings.state.path, old.id, 31)
     _age(settings.state.path, recent.id, 5)
     with SqliteState(settings.state.path) as state:

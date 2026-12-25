@@ -156,7 +156,7 @@ def test_strategy_catalog() -> None:
     from stonks.lab import catalog
     from stonks.strategies.base import BaseStrategy
 
-    want: dict[str, type] = {cls.id: cls for cls in catalog._WRAPPERS}
+    want: dict[str, type] = dict(catalog.wrapper_classes())
     for module in _modules("stonks.strategies.examples", skip=()):
         for _, cls in inspect.getmembers(module, inspect.isclass):
             if (

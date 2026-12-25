@@ -124,11 +124,16 @@ class IbAsyncClient:
         self._pacing = pacing or TokenBucket(_PACE_RATE, _PACE_BURST)
         self._sleep = sleep
         self._lock = threading.Lock()
+        #: One attempt at a time: brokers on several threads share a session.
+        self._connecting = threading.Lock()
         self._link_ok = True
         self._competing = False
         self._last_error: tuple[int, str] | None = None
         self._connects = 0
         self._req_errors: dict[int, tuple[int, str]] = {}
+        #: conId -> who reads its book. ib_async keeps one stream a contract,
+        #: so the first reader to finish would end it for the others.
+        self._book_turns: dict[int, threading.Lock] = {}
         self.ib: Any = self._thread.call(ib_factory, endpoint.request_timeout)
         self.ib.errorEvent += self._on_error
         #: permId -> IBKR's completed status text (who cancelled it)
@@ -174,10 +179,15 @@ class IbAsyncClient:
         return bool(self._thread.call(self.ib.isConnected, self.endpoint.request_timeout))
 
     def connect(self) -> None:
+        self.connect_within(self.endpoint.reconnect_deadline)
+
+    def connect_within(self, deadline: float) -> None:
+        """Connect, trying again with backoff for up to ``deadline`` seconds
+        (0: one try)."""
         if self._connected():
             return
         kwargs: dict[str, Any] = {
-            "deadline_seconds": self.endpoint.reconnect_deadline,
+            "deadline_seconds": deadline,
             "retry_on": (IbConnectionError,),
             "on_retry": _log_retry,
         }
@@ -186,6 +196,11 @@ class IbAsyncClient:
         retry_until(self._connect_once, **kwargs)
 
     def _connect_once(self) -> None:
+        with self._connecting:
+            if not self._connected():
+                self._open()
+
+    def _open(self) -> None:
         ep = self.endpoint
         try:
             self._thread.run(
@@ -333,18 +348,27 @@ class IbAsyncClient:
         it, so this subscribes, waits until the book is there and cancels
         again. A login without market depth gets an error and an empty book.
         IBKR allows three books at a time for one login, whatever the number
-        of sessions: the slots are shared by gateway, and a contract that
-        gets none in time is left out."""
+        of sessions: the slots are shared by gateway. Threads that share this
+        session take turns at one contract. A contract that gets no turn or
+        no slot in time is left out."""
         slots = _depth_slots(self.endpoint)
         found: list[IbDepth] = []
         for contract in contracts:
-            if not slots.acquire(timeout=_DEPTH_WAIT_SECONDS):
+            with self._lock:
+                turn = self._book_turns.setdefault(contract.con_id, threading.Lock())
+            if not turn.acquire(timeout=_DEPTH_WAIT_SECONDS):
                 _log.info("ibkr.depth.busy", con_id=contract.con_id)
                 continue
             try:
-                found.append(self._one_book(to_contract(contract), levels))
+                if not slots.acquire(timeout=_DEPTH_WAIT_SECONDS):
+                    _log.info("ibkr.depth.busy", con_id=contract.con_id)
+                    continue
+                try:
+                    found.append(self._one_book(to_contract(contract), levels))
+                finally:
+                    slots.release()
             finally:
-                slots.release()
+                turn.release()
         return found
 
     def _one_book(self, contract: Contract, levels: int) -> IbDepth:
@@ -367,9 +391,11 @@ class IbAsyncClient:
             deadline = loop.time() + wait
             settled: float | None = None
             try:
-                while loop.time() < deadline and not refused():
+                while loop.time() < deadline:
                     rows = (len(ticker.domBids), len(ticker.domAsks))
-                    if min(rows) >= levels:
+                    # An error counts only while the book is empty: other
+                    # requests of a shared session get errors too.
+                    if min(rows) >= levels or (max(rows) == 0 and refused()):
                         break
                     if min(rows) > 0:  # a thin book never has every level
                         settled = settled or loop.time() + _DEPTH_SETTLE_SECONDS

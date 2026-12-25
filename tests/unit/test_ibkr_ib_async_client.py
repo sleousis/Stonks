@@ -5,6 +5,7 @@ objects are real ``ib_async`` dataclasses. No socket is opened."""
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -95,6 +96,7 @@ class FakeIB:
         self.depth_requests: list = []
         self.depth_cancels: list = []
         self.depth_open = self.depth_most = 0
+        self.depth_tickers: dict = {}
         self.all_open: list[Trade] = []
         self.all_open_calls = 0
 
@@ -175,11 +177,15 @@ class FakeIB:
         return True
 
     def reqMktDepth(self, contract, rows, smart):
-        """The book arrives a little later, or an error does."""
+        """The book arrives a little later, or an error does. A contract that
+        is streaming gives the ticker it has, as ib_async does."""
+        if contract.conId in self.depth_tickers:
+            return self.depth_tickers[contract.conId]
         self.depth_requests.append((contract.conId, rows, smart))
         self.depth_open += 1
         self.depth_most = max(self.depth_most, self.depth_open)
         t = SimpleNamespace(domBids=[], domAsks=[], time=NOW)
+        self.depth_tickers[contract.conId] = t
         answer = self.books.get(contract.conId)
         loop = asyncio.get_running_loop()
         if isinstance(answer, int):
@@ -194,6 +200,11 @@ class FakeIB:
         return t
 
     def cancelMktDepth(self, contract, smart):
+        """Ends the stream for everyone who reads the contract."""
+        t = self.depth_tickers.pop(contract.conId, None)
+        if t is None:
+            return
+        t.domBids, t.domAsks = [], []
         self.depth_open -= 1
         self.depth_cancels.append((contract.conId, smart))
 
@@ -258,6 +269,39 @@ def test_connect_gives_up_at_the_deadline():
             c.connect()
     finally:
         c.close()
+
+
+def test_a_caller_that_cannot_wait_tries_once(pair):
+    c, ib = pair
+    ib.refuse = 10_000
+    with pytest.raises(IbConnectionError):
+        c.connect_within(0.0)
+    assert ib.connect_calls == 1
+
+
+def test_brokers_on_two_threads_open_one_socket(pair):
+    """They share the client of their id, and IBKR refuses a second socket."""
+    c, ib = pair
+    together = threading.Barrier(2)
+
+    async def slowly(*_a, **_k):
+        ib.connect_calls += 1
+        await asyncio.sleep(0.05)
+        ib.connected = True
+
+    ib.connectAsync = slowly
+
+    def connect() -> None:
+        together.wait(5)
+        c.connect_within(0.0)
+
+    threads = [threading.Thread(target=connect) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(5)
+    assert ib.connect_calls == 1
+    assert c.status().connects == 1
 
 
 def test_calls_need_a_connection(pair):
@@ -531,6 +575,49 @@ def test_at_most_three_books_are_open_for_one_gateway(pair, monkeypatch):
     finally:
         for _ in range(3):
             slots.release()
+
+
+def test_two_people_who_ask_for_one_book_both_get_it(pair):
+    """Brokers on several threads share a session, and ending one request
+    ends the contract's stream: the second person reads after the first."""
+    c, ib = pair
+    c.connect()
+    ib.books = {265598: ([(10.0, 5.0)], [(10.1, 7.0)])}  # thin: read for a moment
+    books: list = []
+
+    def ask() -> None:
+        books.extend(c.depth([IB_AAPL], 10))
+
+    threads = [threading.Thread(target=ask) for _ in range(2)]
+    for t in threads:
+        t.start()
+        time.sleep(0.15)
+    for t in threads:
+        t.join(10)
+    assert [b.bids for b in books] == [((10.0, 5.0),)] * 2
+    assert (len(ib.depth_requests), ib.depth_open) == (2, 0)
+
+
+def test_an_error_of_another_request_does_not_cut_a_book_short(pair):
+    c, ib = pair
+    c.connect()
+    ib.books = {265598: ([(10.0, 5.0)], [(10.1, 7.0)])}
+    arrive = ib.reqMktDepth
+
+    def request(contract, rows, smart):
+        ticker = arrive(contract, rows, smart)
+
+        def second_level():
+            ticker.domBids = [*ticker.domBids, DOMLevel(9.9, 6.0, "X")]
+
+        loop = asyncio.get_running_loop()
+        loop.call_later(0.05, lambda: ib.errorEvent.emit(901, 354, "a quote", None))
+        loop.call_later(0.2, second_level)
+        return ticker
+
+    ib.reqMktDepth = request
+    (book,) = c.depth([IB_AAPL], 10)
+    assert book.bids == ((10.0, 5.0), (9.9, 6.0))
 
 
 def test_to_order_carries_the_oca_group():

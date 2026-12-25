@@ -402,13 +402,30 @@ function holdWords(
   const most = typeof set['most'] === 'number' ? set['most'] : Number(fallback ?? 5);
   const rank = source(block, 'rank');
   const head = most === 1 ? t('Holds 1 name at most') : t('Holds {n} names at most', { n: most });
-  if (!rank) return `${head}.`;
+  const market = marketWords(set);
+  const tail = market ? ` ${market}` : '';
+  if (!rank) return `${head}.${tail}`;
   const by = shortName(doc, catalogue, rank);
   const order =
     set['prefer'] === 'low'
       ? t('When more say buy, it takes the lowest “{by}” first.', { by })
       : t('When more say buy, it takes the highest “{by}” first.', { by });
-  return `${head}. ${order}`;
+  return `${head}. ${order}${tail}`;
+}
+
+/** The market filter of a Hold block in words, or '' with none (REQ-STRAT-STUDIO-21). */
+export function marketWords(set: Record<string, unknown>): string {
+  const ways: string[] = [];
+  if (set['market_above_average'] === true) {
+    const ticker = typeof set['market_ticker'] === 'string' ? set['market_ticker'] : 'SPY.US';
+    const days = typeof set['market_average'] === 'number' ? set['market_average'] : 200;
+    ways.push(t('{ticker} is above its {n}-day average', { ticker, n: days }));
+  }
+  if (typeof set['calm_vix_at_most'] === 'number') {
+    ways.push(t('the VIX is at most {level}', { level: set['calm_vix_at_most'] }));
+  }
+  if (!ways.length) return '';
+  return t('It buys only while {ways}.', { ways: ways.join(t(' and ')) });
 }
 
 /**

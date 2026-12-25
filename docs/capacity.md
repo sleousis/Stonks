@@ -29,6 +29,7 @@ uv run python -m tools.benchmark preview --positions 100 # manual order preview,
 uv run python -m tools.benchmark books-tick --ticks 4      # the tick beside a journal read of 50,000 fills (warns over 10%)
 uv run python -m tools.benchmark rules                # one backtest of two Studio templates
 uv run python -m tools.benchmark permutations         # one MCPT permutation sample, 10 tickers by 500 bars
+uv run python -m tools.benchmark swing                # investments_swing, classic vs playbook (REQ-STRAT-CAT-20)
 uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfolios, 500 tickers
 uv run python -m tools.benchmark tick-reads           # signal phase of 20 strategies on 100 tickers, with a read counter
 uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in people

@@ -68,7 +68,9 @@ describe('FillSources (REQ-LEAD-TICK-4)', () => {
     expect(fillShareText({ ...SOURCES, trades: 0, quotes: 0 })).toContain(
       'every fill used the bars',
     );
-    expect(fillShareText({ ...SOURCES, trades: 0, quotes: 0, bars: 0 })).toContain('Nothing filled');
+    expect(fillShareText({ ...SOURCES, trades: 0, quotes: 0, bars: 0 })).toContain(
+      'Nothing filled',
+    );
   });
 
   it('puts the result next to the bar-only one', () => {

@@ -164,3 +164,33 @@ def test_an_admin_marks_an_approved_strategy_reviewed(client, people, seeded):
         f"/api/strategies/{seeded['shadow_id']}/review", headers=people["ada"]["headers"]
     )
     assert shadow.status_code == 409
+
+
+def test_a_review_outcome_is_logged_and_retire_stops_the_strategy(client, people, seeded):
+    """REQ-STRAT-MON-5: passed, watch or retire with a reason, logged as an
+    intervention. Retire goes through the one status writer."""
+    sid = seeded["active_id"]
+    path = f"/api/strategies/{sid}/review"
+    admin = people["ada"]["headers"]
+    no_reason = client.post(path, json={"outcome": "watch"}, headers=admin)
+    assert no_reason.status_code == 422, no_reason.text
+    watch = client.post(
+        path, json={"outcome": "watch", "notes": "Slippage is above the model"}, headers=admin
+    )
+    assert watch.status_code == 200, watch.text
+    body = watch.json()
+    assert body["status"] == "active"
+    assert body["review"]["last_outcome"] == "watch"
+    logged = [c for c in body["status_history"] if c["kind"] == "review"]
+    assert [c["reason"] for c in logged] == ["Periodic review: watch. Slippage is above the model"]
+    assert logged[0]["actor"] == f"user:{people['ada']['id']}"
+    retire = client.post(
+        path, json={"outcome": "retire", "notes": "The edge is gone"}, headers=admin
+    )
+    assert retire.status_code == 200, retire.text
+    body = retire.json()
+    assert body["status"] == "retired"
+    last = body["status_history"][-1]
+    assert (last["kind"], last["to_status"]) == ("status", "retired")
+    assert last["reason"] == "Periodic review: retire. The edge is gone"
+    assert [c["kind"] for c in body["status_history"]].count("review") == 2
