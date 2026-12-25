@@ -285,6 +285,14 @@ class BrokerConnection(ABC):
         """Raise :class:`ProviderNotConfigured` when app-level settings are
         missing. API-key providers need none."""
 
+    @classmethod  # noqa: B027 - optional hook, not abstract
+    def check_access(
+        cls, credentials: Credentials, config: ConnectionsConfig, user_id: str | None
+    ) -> None:
+        """Raise :class:`ProviderError` when ``user_id`` may not use what the
+        credentials name (another person's gateway). Called before every
+        connect, sync and trade."""
+
     @classmethod
     def capabilities_for(cls, config: ConnectionsConfig) -> frozenset[Capability]:
         """What the provider offers under ``config``: its

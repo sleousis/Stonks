@@ -305,7 +305,7 @@
             {{ 'Portfolio' | t }}
           </button>
         </li>
-        @if (chat(); as c) {
+        @if (!temporary() && chat(); as c) {
           <li class="sheet-switch">
             <span>{{ memoryToggleText }}</span>
             <button

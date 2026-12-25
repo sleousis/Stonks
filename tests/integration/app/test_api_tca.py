@@ -4,6 +4,7 @@ credential that may manage a portfolio."""
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import UTC, datetime
 
 import pytest
@@ -217,3 +218,57 @@ def test_an_order_without_a_decision_price_is_named_and_counted(app, people, set
             "/api/tca/summary", params={"since": "2026-03-22"}, headers=people["alice"]
         ).json()
         assert later["orders_without_decision"] == 0
+
+
+def test_an_edit_keeps_the_earlier_text_of_a_note(app, people, settings):
+    """REQ-BOOKS-TCA-12: an edit adds a version, the original stays
+    readable, and nobody can rewrite a version."""
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        mine = people["alice"]
+        note = c.post("/api/tca/orders/a1/notes", json={"note": "late"}, headers=mine).json()
+        assert note["versions"] == 1
+        url = f"/api/tca/notes/{note['id']}"
+        edited = c.put(url, json={"note": "late, gap up"}, headers=mine).json()
+        assert edited["versions"] == 2
+        same = c.put(url, json={"note": "late, gap up"}, headers=mine).json()
+        assert same == edited
+        page = c.get(f"{url}/history", headers=mine)
+        assert page.status_code == 200, page.text
+        assert [(v["version"], v["note"]) for v in page.json()["items"]] == [
+            (2, "late, gap up"),
+            (1, "late"),
+        ]
+        assert {v["saved_by"] for v in page.json()["items"]} == {note["author"]}
+        assert c.get(f"{url}/history", headers=people["bob"]).status_code == 404
+        assert c.get("/api/tca/notes/999/history", headers=mine).status_code == 404
+    with (
+        SqliteState(settings.state.path) as state,
+        pytest.raises(sqlite3.IntegrityError, match="append-only"),
+    ):
+        state.execute("UPDATE journal_note_versions SET note = 'rewritten'")
+
+
+def test_the_month_by_order_type(app, people, settings):
+    """REQ-EXEC-TCA-3."""
+    with SqliteState(settings.state.path) as state:
+        _order_without_decision(state, people["pf_a"], "a2", "UP.US")
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        mine = people["alice"]
+        got = c.get("/api/tca/quality", params={"month": "2026-03"}, headers=mine)
+        assert got.status_code == 200, got.text
+        body = got.json()
+        assert (body["series"], body["complete"]) == ("paper", True)
+        assert body["orders_without_decision"] == 1
+        [group] = body["groups"]
+        assert (group["key"], group["orders"], group["filled"]) == ("market", 1, 1)
+        assert group["fill_rate"] == pytest.approx(1.0)
+        assert group["improvement_bps"] == pytest.approx(-50.0)
+        assert group["model_gap_bps"] == pytest.approx(45.0)
+        empty = c.get("/api/tca/quality", params={"month": "2026-02"}, headers=mine).json()
+        assert empty["groups"] == []
+        later = c.get("/api/tca/quality", params={"month": "2999-01"}, headers=mine)
+        assert later.status_code in (400, 422)
+        bad = c.get("/api/tca/quality", params={"month": "2026"}, headers=mine)
+        assert bad.status_code == 422
+        other = {"month": "2026-03", "portfolio_id": people["pf_b"]}
+        assert c.get("/api/tca/quality", params=other, headers=mine).status_code == 404

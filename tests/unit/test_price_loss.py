@@ -189,6 +189,9 @@ def test_it_never_closes_a_halt_someone_else_opened(state, lake):
 def test_health_halts_real_money_only_and_lifts_it(state, lake, monkeypatch, tmp_path):
     settings = Settings()
     settings.scheduler.enabled = False
+    # The freshness check counts missed sessions (REQ-DATA-FRESH-4) and halts
+    # buys everywhere on its own. Leave it room so only the vendor check acts.
+    settings.production.health.max_missed_sessions = 5
     monkeypatch.setattr(
         "stonks.production.live.real_money.real_money_portfolios", lambda *_: ["pf_live"]
     )
@@ -254,6 +257,7 @@ def test_health_warns_while_a_fallback_is_in_use(state, lake):
     assert checks["vendor_prices"].ok
     used = checks["price_fallback"]
     assert not used.ok and used.warning and "yahoo" in used.detail and "B.US" in used.detail
+    assert "supplies 1 ticker:" in used.detail
 
 
 def test_an_install_without_the_source_gets_no_check(state, lake):

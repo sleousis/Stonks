@@ -68,8 +68,10 @@ describe('slow reads', () => {
   });
 
   it('never asks again for another 503 or a write', () => {
+    // `start_failed` will not pass by asking again (retry.ts sends other
+    // passing 503s again on its own).
     http.get(URL).subscribe({ error: () => undefined });
-    busy({ ...BUSY, code: 'stopping' });
+    busy({ ...BUSY, code: 'start_failed' });
     http.post(URL, {}).subscribe({ error: () => undefined });
     busy();
     vi.advanceTimersByTime(60_000);

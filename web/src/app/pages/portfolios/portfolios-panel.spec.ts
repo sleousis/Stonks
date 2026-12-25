@@ -82,13 +82,6 @@ describe('PortfoliosPanel', () => {
     input.dispatchEvent(new Event('input'));
   }
 
-  it('dates a value that rests on an old price (REQ-DATA-LOSS-4)', async () => {
-    const old = { ...MAIN, stale: true, prices_from: '2026-12-01' };
-    const el = await render([old, LIVE]);
-    const notes = [...el.querySelectorAll('.old-prices')].map((n) => n.textContent?.trim());
-    expect(new Set(notes)).toEqual(new Set(['Prices from 2026-12-01']));
-  });
-
   it('opens what a portfolio may trade and who reads its approvals from its detail', async () => {
     const el = await render();
     openDetail(el, 'Main');
@@ -106,6 +99,13 @@ describe('PortfoliosPanel', () => {
     await tick();
     fixture.detectChanges();
     expect(el.textContent).toContain('You share it with nobody.');
+  });
+
+  it('dates a value that rests on an old price (REQ-DATA-LOSS-4)', async () => {
+    const old = { ...MAIN, stale: true, prices_from: '2026-12-01' };
+    const el = await render([old, LIVE]);
+    const notes = [...el.querySelectorAll('.old-prices')].map((n) => n.textContent?.trim());
+    expect(new Set(notes)).toEqual(new Set(['Prices from 2026-12-01']));
   });
 
   it("opens a portfolio's own limits from its detail (PF-6)", async () => {
