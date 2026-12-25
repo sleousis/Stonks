@@ -10,7 +10,13 @@ import pandas as pd
 import pytest
 
 from stonks.strategies.flow.trace import number
-from stonks.strategies.flow.values import SeriesCache, ValuesRequest, block_values
+from stonks.strategies.flow.values import (
+    SeriesCache,
+    TradeBook,
+    TradeOfTest,
+    ValuesRequest,
+    block_values,
+)
 from stonks.strategies.rules.sample import synthetic_bars
 from stonks.strategies.rules.series import NameBars
 from tests.unit.flow.kit import block, dip
@@ -242,3 +248,196 @@ def test_the_last_step_says_what_the_strategy_holds_on_the_day() -> None:
     other = next(n.ticker for n in NAMES if n.ticker not in held["held"])
     steps = {s["id"]: s["text"] for s in _values(BUYS, day=day, ticker=other)["trace"]["steps"]}
     assert steps["out"]["en"].startswith(f"{other} is not held.")
+
+
+# ---- the rows that decided, under "any" and "not" ----------------------------------------
+
+
+def _decided(rows: dict[str, Any], decision: str, sure: Any = None) -> dict[str, Any]:
+    """An answer of the dip with ``rows`` as its buy rule whose decision is
+    ``decision`` (and that ``sure`` accepts), over the synthetic names."""
+    doc = dip()
+    block(doc, "buy")["set"] = rows
+    for ticker in ("N00.US", "N01.US", "N02.US", "N03.US"):
+        for i in range(len(NAMES[0]) - 1, 560, -3):
+            answer = _values(doc, day=_day(i), ticker=ticker)
+            if answer["trace"]["decision"] == decision and (sure is None or sure(answer)):
+                return answer
+    raise AssertionError(f"no {decision} day in the synthetic bars")
+
+
+def _value(answer: dict[str, Any], block_id: str) -> float:
+    return _block(answer, block_id)["value"]
+
+
+def test_a_row_under_not_that_passed_is_never_the_reason() -> None:
+    """ "not RSI over 45" with RSI at 41 said yes: only the average said no."""
+    rows = {"all": [{"not": ["a", ">", 45]}, ["b", ">", "c"]]}
+    answer = _decided(rows, "not_bought", lambda a: _value(a, "rsi") < 45)
+    sentence = answer["trace"]["sentence"]
+    assert "RSI" not in sentence["en"] and "RSI" not in sentence["el"]
+    assert sentence["en"].startswith("Not bought because the price was")
+
+
+def test_a_row_under_not_that_stopped_it_is_the_reason() -> None:
+    rows = {"all": [{"not": ["a", ">", 45]}, ["b", ">", "c"]]}
+    over = _decided(
+        rows,
+        "not_bought",
+        lambda a: _value(a, "rsi") > 45 and _value(a, "close") > _value(a, "avg"),
+    )
+    rsi = number(_value(over, "rsi"))
+    assert over["trace"]["sentence"]["en"] == (
+        f"Not bought because RSI was {rsi.en}, over your limit of 45."
+    )
+
+
+def test_a_group_that_said_yes_has_no_row_in_the_reason() -> None:
+    """One yes is enough for "any", so its other row stopped nothing."""
+    rows = {"all": [{"any": [["a", "<", 20], ["a", ">", 40]]}, ["b", ">", "c"]]}
+    answer = _decided(rows, "not_bought", lambda a: _value(a, "rsi") > 40)
+    sentence = answer["trace"]["sentence"]["en"]
+    assert "RSI" not in sentence, sentence
+    assert sentence.startswith("Not bought because the price was")
+
+
+def test_a_buy_through_not_says_the_row_that_let_it_through() -> None:
+    answer = _decided({"all": [{"not": ["a", ">", 70]}]}, "bought")
+    rsi = number(_value(answer, "rsi"))
+    assert answer["trace"]["sentence"]["en"].startswith(
+        f"Bought because RSI was {rsi.en}, not over your limit of 70."
+    )
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        {"all": [{"not": ["a", ">", 1]}, ["b", ">", "c"]]},  # "not" said no every day
+        {"all": [{"any": [["a", "<", 1], ["a", ">", 100]]}, ["b", ">", "c"]]},
+    ],
+)
+def test_the_stopped_words_blame_a_row_only_when_it_alone_stopped_them(
+    rows: dict[str, Any],
+) -> None:
+    doc = dip()
+    block(doc, "buy")["set"] = rows
+    stopped = _values(doc)["stopped_by"]
+    assert stopped["id"] == "buy"
+    assert "RSI never went" not in stopped["text"]["en"]
+
+
+# ---- the day a stop sells -----------------------------------------------------------------
+
+
+def test_a_name_sold_by_a_stop_is_not_bought_back_the_same_day() -> None:
+    """The engine skips a name it held when the day began, so a stop that
+    fires while the buy rule is true sells, and never buys again at once."""
+    doc = dip()
+    block(doc, "buy")["set"] = {"all": [["a", "<", 101]]}  # true every day
+    block(doc, "hold")["set"] = {"prefer": "low", "most": 20, "stop_loss": 0.02}
+    del block(doc, "hold")["in"]["sell"]
+    seen = 0
+    for i in range(len(NAMES[0]) - 1, 600, -1):
+        hold = _block(_values(doc, day=_day(i)), "hold")["holdings"]
+        assert not set(hold["sold"]) & set(hold["bought"]), _day(i)
+        if not hold["sold"]:
+            continue
+        seen += 1
+        trace = _values(doc, day=_day(i), ticker=hold["sold"][0])["trace"]
+        assert trace["decision"] == "sold"
+        assert trace["sentence"]["en"].startswith("Sold by the stop after a fall of 2%")
+        if seen == 3:
+            return
+    raise AssertionError("no stop fired in the synthetic bars")
+
+
+# ---- a trade of a test: the test's own facts ----------------------------------------------
+
+
+def _tested(doc: dict[str, Any], day: str, ticker: str, tested: TradeOfTest) -> dict[str, Any]:
+    request = ValuesRequest(doc, NAMES, ticker, day=day, later=True, tested=tested)
+    return block_values(request, cache=CACHE)
+
+
+def _waiting() -> tuple[dict[str, Any], str, str, dict[str, Any]]:
+    """A day the replay left a name waiting for a place."""
+    doc = _buys()
+    block(doc, "buy")["set"] = {"all": [["a", "<", 45]]}
+    block(doc, "hold")["set"] = {"prefer": "low", "most": 2}
+    for i in range(len(NAMES[0]) - 1, 560, -1):
+        hold = _block(_values(doc, day=_day(i)), "hold")["holdings"]
+        if hold["waiting"]:
+            return doc, _day(i), hold["waiting"][0], hold
+    raise AssertionError("no name waited in the synthetic bars")
+
+
+def test_a_trade_of_a_test_was_bought_whatever_the_replay_says() -> None:
+    """The replay starts with nothing held, so its places differ from the
+    test's. The test bought this one, with the places it had."""
+    doc, day, ticker, _ = _waiting()
+    assert _values(doc, day=day, ticker=ticker)["trace"]["decision"] == "waiting"
+    answer = _tested(doc, day, ticker, TradeOfTest(book=TradeBook(held=(), sold=())))
+    trace = answer["trace"]
+    assert trace["decision"] == "bought"
+    rsi = number(_value(answer, "rsi"))
+    assert trace["sentence"]["en"].startswith(f"Bought because RSI was {rsi.en}, under your limit")
+    assert trace["sentence"]["en"].endswith("candidates for 2 free places.")
+    hold = _block(answer, "hold")["holdings"]
+    assert ticker in hold["bought"] and ticker in hold["held"]
+    steps = {s["id"]: s["text"]["en"] for s in trace["steps"]}
+    assert steps["out"].startswith(f"{ticker} is one of the ")
+
+
+def test_the_places_of_a_trade_are_the_ones_the_test_had() -> None:
+    doc, day, ticker, _ = _waiting()
+    others = [n.ticker for n in NAMES if n.ticker != ticker]
+    kept, left = others[0], others[1]
+    answer = _tested(
+        doc, day, ticker, TradeOfTest(book=TradeBook(held=(kept, left), sold=(left,)), whole=False)
+    )
+    # One of two places was free: the test held two names and sold one that day.
+    assert answer["trace"]["sentence"]["en"].endswith("It took the last free place.")
+    hold = _block(answer, "hold")["holdings"]
+    assert hold["held"] == sorted([kept, ticker]) and hold["sold"] == [left]
+
+
+def test_a_trade_whose_book_is_not_known_says_why_and_no_places() -> None:
+    doc, day, ticker, _ = _waiting()
+    trace = _tested(doc, day, ticker, TradeOfTest(book=None))["trace"]
+    assert trace["decision"] == "bought"
+    assert "place" not in trace["sentence"]["en"] and "θέσ" not in trace["sentence"]["el"]
+
+
+def test_a_trade_the_data_no_longer_supports_says_the_data_changed() -> None:
+    day, ticker = _a_buy()
+    doc = _buys()
+    block(doc, "buy")["set"] = {"all": [["a", "<", 1]]}
+    trace = _tested(doc, day, ticker, TradeOfTest(book=TradeBook(held=(), sold=())))["trace"]
+    assert trace["decision"] == "bought"
+    assert trace["sentence"]["en"] == (
+        "The test bought it. Prices or reports changed since, and now the buy rule says no on "
+        "this day."
+    )
+
+
+def test_a_trade_is_explained_by_the_rules_the_test_ran() -> None:
+    """REQ-FLOW-TRACE-2: the real numbers of the tested run, also after an
+    edit. The blocks show the rules as they are now."""
+    day, ticker = _a_buy()
+    now = dip()
+    block(now, "buy")["set"] = {"all": [["a", "<", 5]]}
+    answer = _tested(now, day, ticker, TradeOfTest(book=TradeBook(held=(), sold=()), document=BUYS))
+    assert _block(answer, "buy")["value"] is False  # the rules as they are now
+    trace = answer["trace"]
+    assert trace["decision"] == "bought"
+    assert "under your limit of 30" in trace["sentence"]["en"]
+    assert {s["id"]: s["said"] for s in trace["steps"]}["buy"] == "yes"
+
+
+def test_every_step_of_the_path_says_its_name() -> None:
+    """A block of a tested rule may be gone from the draft, so its name comes
+    with the step."""
+    day, ticker = _a_buy()
+    names = {s["id"]: s["name"] for s in _values(BUYS, day=day, ticker=ticker)["trace"]["steps"]}
+    assert names["rsi"]["en"] == "How hard it fell or rose"
+    assert all(n["en"] and n["el"] for n in names.values())

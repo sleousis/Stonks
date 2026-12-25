@@ -17756,6 +17756,17 @@
       },
       "FlowTrade": {
         "properties": {
+          "book": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TradeBookView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it held when it decided to buy this. Null in a result made before Stonks kept it."
+          },
           "bought": {
             "format": "date-time",
             "title": "Bought",
@@ -17968,6 +17979,18 @@
             ],
             "description": "The test whose names the values read.",
             "title": "Test"
+          },
+          "test_names": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many names that test had. Past `trace_names` the values read some of them.",
+            "title": "Test Names"
           },
           "test_note": {
             "anyOf": [
@@ -60659,6 +60682,10 @@
             "title": "Id",
             "type": "string"
           },
+          "name": {
+            "$ref": "#/components/schemas/Text",
+            "description": "The block's name. A block of the rules a test ran may be gone from the draft."
+          },
           "said": {
             "enum": [
               "yes",
@@ -60675,6 +60702,7 @@
         },
         "required": [
           "id",
+          "name",
           "said",
           "text"
         ],
@@ -60748,6 +60776,33 @@
           }
         },
         "title": "TradableScopeSettings",
+        "type": "object"
+      },
+      "TradeBookView": {
+        "description": "What the test held when it decided to buy: the places the buy had.",
+        "properties": {
+          "held": {
+            "description": "The names held as that day began, the ones sold on it included.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Held",
+            "type": "array"
+          },
+          "sold": {
+            "description": "Of those, the ones the same decision sold.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sold",
+            "type": "array"
+          }
+        },
+        "required": [
+          "held",
+          "sold"
+        ],
+        "title": "TradeBookView",
         "type": "object"
       },
       "TradeDecisionView": {

@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -44,7 +45,7 @@ const SAID: Record<TraceStep['said'], string> = {
 @Component({
   selector: 'app-flow-day',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [NgTemplateOutlet, TranslatePipe],
   templateUrl: './flow-day.html',
   styleUrl: './flow-day.scss',
 })
@@ -67,7 +68,7 @@ export class FlowDay {
   protected readonly say = say;
   protected readonly w = W;
   protected readonly h = H;
-  protected readonly saidWords = SAID;
+  protected readonly said = (said: TraceStep['said']) => SAID[said];
 
   protected readonly answer = this.live.answer;
   protected readonly days = computed(() => this.answer()?.days ?? []);
@@ -187,12 +188,23 @@ export class FlowDay {
   });
 
   protected readonly trace = this.live.trace;
-  protected readonly steps = computed(() =>
-    (this.trace()?.steps ?? []).map((s) => ({
-      ...s,
-      name: this.blockName(s.id),
-    })),
-  );
+  /** The path in order. A step of the rules a test ran may be gone from the strategy. */
+  protected readonly steps = computed(() => {
+    const ids = new Set(blocksOf(this.editor.document()).map((b) => b.id));
+    return (this.trace()?.steps ?? []).map((s) => {
+      const here = ids.has(s.id);
+      return { ...s, here, name: here ? this.blockName(s.id) : say(s.name) };
+    });
+  });
+  /** Whose names the values read while a trade of a test is explained. */
+  protected readonly testNames = computed(() => {
+    const a = this.answer();
+    const all = a?.test_names ?? 0;
+    const read = a?.shown ?? 0;
+    return all > read
+      ? t('The values read {n} of the {all} names of the test.', { n: read, all })
+      : t('The values read the names of the test.');
+  });
   protected readonly stopped = computed(() => this.answer()?.stopped_by ?? null);
   protected readonly stoppedName = computed(() => {
     const s = this.stopped();

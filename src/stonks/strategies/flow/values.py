@@ -24,7 +24,7 @@ import json
 import math
 from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 import numpy as np
@@ -129,6 +129,31 @@ class Cancelled(Exception):
 
 
 @dataclass(frozen=True)
+class TradeBook:
+    """What a test held when it decided to buy: the facts of that run."""
+
+    #: The names held as the day began, the ones sold on it included.
+    held: tuple[str, ...]
+    #: Of those, the ones the same day's decisions sold.
+    sold: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class TradeOfTest:
+    """The stock shown was bought by a test on the decision of the day
+    (REQ-FLOW-TRACE-2). The replay starts with nothing held, so alone it
+    could say the places were full for a trade the test made."""
+
+    #: ``None`` for a test that kept no book: the reason then names no places.
+    book: TradeBook | None
+    #: The names given are every name of the test, so a rank among them is
+    #: the test's own.
+    whole: bool = True
+    #: The rules the test ran, when the draft trades differently now.
+    document: Mapping[str, Any] | None = None
+
+
+@dataclass(frozen=True)
 class ValuesRequest:
     """Everything one preview needs. ``names`` holds the bars of the sample
     up to the chosen day, the chosen name among them."""
@@ -147,6 +172,8 @@ class ValuesRequest:
     #: Give the prices of ``ticker`` after the day ("Show what happened
     #: next", REQ-FLOW-TRACE-5). Values never read them.
     later: bool = False
+    #: The trade of a test to explain.
+    tested: TradeOfTest | None = None
 
 
 @dataclass
@@ -209,8 +236,19 @@ def block_values(
     )
     names = [b for b in cut.values() if len(b)]
     chosen = next((n for n in names if n.ticker == request.ticker), None)
-    work = _Work(request, result, names, chosen, cache, cancelled, full=full)
-    return work.run()
+    answer = _Work(request, result, names, chosen, cache, cancelled, full=full).run()
+    tested = request.tested
+    if tested is not None and tested.document is not None:
+        # The rules changed since the test: the blocks show the rules as they
+        # are now, and the reason is the test's own, by the rules it ran.
+        then = replace(
+            request,
+            document=tested.document,
+            tested=replace(tested, document=None),
+            later=False,
+        )
+        answer["trace"] = block_values(then, cache=cache, cancelled=cancelled)["trace"]
+    return answer
 
 
 class _Work:
@@ -501,7 +539,10 @@ class _Work:
         if self.chosen is None:
             return {"reason": "missing"}
         days = self.chosen.timestamps[self._start(self.chosen) :]
-        found = _replay(rules, self.names, series, days, self.request.ticker)
+        tested = self.request.tested
+        if tested is not None and tested.document is not None:
+            tested = None  # the trade of other rules than these
+        found = _replay(rules, self.names, series, days, self.request.ticker, tested)
         self.day = found.pop("_day")
         return found
 
@@ -629,8 +670,11 @@ def _replay(
     series: Mapping[str, Any],
     days: np.ndarray,
     ticker: str,
+    tested: TradeOfTest | None = None,
 ) -> dict[str, Any]:
-    """Equal places as ``RuleStrategy.decide`` fills them, on the closes."""
+    """Equal places as ``RuleStrategy.decide`` fills them, on the closes.
+    With ``tested`` the last day is a day a test bought ``ticker``: it starts
+    from what the test held, and the buy is a fact."""
     sizing, risk = rules.sizing, rules.risk
     by_day: dict[str, dict[np.datetime64, int]] = {}
     closes: dict[str, np.ndarray] = {}
@@ -644,6 +688,7 @@ def _replay(
     widths = {b.ticker: _trail_widths(rules, b, series[b.ticker].start) for b in names}
     why: dict[str, SoldWhy] = {}
     slots_free = 0
+    fits = False
     stops: dict[str, float] = {}
     held: dict[str, float] = {}
     signals, says = 0, False
@@ -675,7 +720,11 @@ def _replay(
         signals, says = len(picks), ticker in picked
         sold = []
         why = {}
-        for t in list(held):
+        book = tested.book if tested is not None and day == days[-1] else None
+        if book is not None:
+            held = {t: prices.get(t, math.nan) for t in book.held}
+            sold = [t for t in book.sold if t in held]
+        for t in [] if book is not None else list(held):
             price = prices.get(t)
             ref = held[t]
             trailed = False
@@ -710,16 +759,28 @@ def _replay(
         slots = max(0, sizing.max_positions - len(held))
         if sizing.top_k is not None:
             slots = min(slots, sizing.top_k)
-        fresh = [t for _, t in sorted(picks, reverse=True) if t not in held and t in prices]
+        # A name sold today is not bought back today, as the engine decides.
+        taken = {*held, *sold}
+        fresh = [t for _, t in sorted(picks, reverse=True) if t not in taken and t in prices]
         slots_free = slots
         candidates = len(fresh)
         bought = fresh[:slots]
-        waiting = fresh[slots:]
+        fits = ticker in bought
+        if tested is not None and day == days[-1] and not fits:
+            bought = [ticker, *bought][: max(1, slots)]  # a fact: the test bought it
+        waiting = [t for t in fresh if t not in bought]
         for t in bought:
-            held[t] = prices[t]
-            best[t] = prices[t]
+            held[t] = best[t] = prices.get(t, math.nan)
             stops[t] = -math.inf
         trades += len(bought) + len(sold)
+    order: Sequence[str] = [*bought, *waiting]
+    places: int | None = slots_free
+    if tested is not None:
+        # Its rank and places are said only when they are the test's own.
+        if tested.book is None or not slots_free:
+            order, places = (), None
+        elif not tested.whole or not fits:
+            order = ()
     decision: Decision
     if ticker in bought:
         decision = "bought"
@@ -753,9 +814,10 @@ def _replay(
         "ticker_says_buy": says,
         "_day": Day(
             decision=decision,
-            order=[*bought, *waiting],
-            slots=slots_free,
+            order=order,
+            slots=places,
             sold_why=why.get(ticker),
+            data_changed=tested is not None and not says,
         ),
     }
 

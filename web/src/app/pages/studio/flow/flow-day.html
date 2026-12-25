@@ -87,7 +87,7 @@
     }
     @if (live.test()) {
       <p class="from-test">
-        <span>{{ 'The values read the names of the test.' | t }}</span>
+        <span>{{ testNames() }}</span>
         <button type="button" class="btn btn-compact btn-tertiary" (click)="live.leaveTest()">
           {{ 'Use the names Stonks picks' | t }}
         </button>
@@ -110,13 +110,21 @@
         <ol class="path" [attr.aria-label]="'The path to this decision' | t">
           @for (s of steps(); track s.id) {
             <li class="step" [attr.data-said]="s.said" [class.first-no]="tr.first_no === s.id">
-              <button type="button" class="step-open" (click)="opened.emit(s.id)">
-                <span class="step-name">{{ s.name }}</span>
-                @if (s.said !== 'value') {
-                  <span class="step-said">{{ saidWords[s.said] | t }}</span>
-                }
-                <span class="step-text">{{ say(s.text) }}</span>
-              </button>
+              @if (s.here) {
+                <button type="button" class="step-row step-open" (click)="opened.emit(s.id)">
+                  <ng-container
+                    [ngTemplateOutlet]="row"
+                    [ngTemplateOutletContext]="{ $implicit: s }"
+                  />
+                </button>
+              } @else {
+                <div class="step-row">
+                  <ng-container
+                    [ngTemplateOutlet]="row"
+                    [ngTemplateOutletContext]="{ $implicit: s }"
+                  />
+                </div>
+              }
             </li>
           }
         </ol>
@@ -136,3 +144,16 @@
     }
   </section>
 }
+
+<ng-template #row let-s>
+  <span class="step-name">{{ s.name }}</span>
+  @if (s.said !== 'value') {
+    <span class="step-said">{{ said(s.said) | t }}</span>
+  }
+  <span class="step-text"
+    >{{ say(s.text) }}
+    @if (!s.here) {
+      {{ 'This step is no longer in the strategy.' | t }}
+    }
+  </span>
+</ng-template>

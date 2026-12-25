@@ -9742,6 +9742,10 @@ export type FlowTrace = {
  */
 export type FlowTrade = {
     /**
+     * What it held when it decided to buy this. Null in a result made before Stonks kept it.
+     */
+    book?: TradeBookView | null;
+    /**
      * Bought
      */
     bought: string;
@@ -9839,6 +9843,12 @@ export type FlowValues = {
      * The test whose names the values read.
      */
     test?: string | null;
+    /**
+     * Test Names
+     *
+     * How many names that test had. Past `trace_names` the values read some of them.
+     */
+    test_names?: number | null;
     /**
      * Said when the rules changed since that test.
      */
@@ -33432,6 +33442,10 @@ export type TraceStep = {
      */
     id: string;
     /**
+     * The block's name. A block of the rules a test ran may be gone from the draft.
+     */
+    name: Text;
+    /**
      * Said
      */
     said: 'yes' | 'no' | 'unknown' | 'value';
@@ -33472,6 +33486,26 @@ export type TradableScopeSettings = {
      * Markets
      */
     markets?: Array<string> | null;
+};
+
+/**
+ * TradeBookView
+ *
+ * What the test held when it decided to buy: the places the buy had.
+ */
+export type TradeBookView = {
+    /**
+     * Held
+     *
+     * The names held as that day began, the ones sold on it included.
+     */
+    held: Array<string>;
+    /**
+     * Sold
+     *
+     * Of those, the ones the same decision sold.
+     */
+    sold: Array<string>;
 };
 
 /**

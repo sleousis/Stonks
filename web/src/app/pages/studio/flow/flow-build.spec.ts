@@ -213,7 +213,14 @@ describe('FlowBuild, the step list', () => {
         decision: 'not_bought',
         path: ['names', 'buy'],
         first_no: 'buy',
-        steps: [{ id: 'buy', said: 'no', text: { en: 'It said no.', el: '' } }],
+        steps: [
+          {
+            id: 'buy',
+            name: { en: 'When', el: '' },
+            said: 'no',
+            text: { en: 'It said no.', el: '' },
+          },
+        ],
         sentence: { en: 'Not bought because RSI was 41.', el: '' },
       },
       ...over,

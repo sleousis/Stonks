@@ -86,6 +86,68 @@ def test_why_did_it_buy_a_trade_of_a_test(alice):
     assert len(answer["prices"]) == len(answer["days"])
 
 
+def test_every_trade_a_test_lists_is_explained_as_bought(alice):
+    """The test is the fact: no trade it made is ever "Not bought"."""
+    draft_id = alice.draft()
+    job = _finished(alice, _quick(alice, draft_id))
+    trades = job["result"]["summary"]["trades"]
+    assert trades
+    for trade in trades[:12]:
+        assert trade["ticker"] not in trade["book"]["held"]
+        answer = _values(
+            alice, draft_id, ticker=trade["ticker"], test=job["id"], bought=trade["bought"][:10]
+        )
+        assert answer["status"] == "ready", answer.get("message")
+        said = answer["trace"]["sentence"]["en"]
+        assert answer["trace"]["decision"] == "bought", said
+        assert said.startswith("Bought because ") and "place" in said
+        assert answer["test_names"] == len(job["params"]["universe"])
+        assert not [b for b in answer["blocks"] if b["reason"] == "not_member"]
+
+
+def test_a_trade_is_explained_by_the_rules_the_test_ran(alice):
+    """REQ-FLOW-TRACE-2: the real numbers of the tested run, after an edit too."""
+    draft_id = alice.draft()
+    job = _finished(alice, _quick(alice, draft_id, own=["UP.US"]))
+    trades = [t for t in job["result"]["summary"]["trades"] if t["ticker"] == "UP.US"]
+    asked = {"ticker": "UP.US", "test": job["id"], "bought": trades[-1]["bought"][:10]}
+    before = _values(alice, draft_id, **asked)
+    assert before["test_note"] is None
+
+    buy = next(b for b in alice.flow(draft_id)["document"]["blocks"] if b["id"] == "buy")
+    (form, row), *_ = [(k, v) for k, v in buy["set"].items() if v is not None]
+    left, op, right = row if form == "is" else row[0]
+    assert op == ">"
+    turned = [left, "<", right] if form == "is" else [[left, "<", right]]
+    alice.edit(draft_id, {"op": "set_fields", "id": "buy", "set": {form: turned}})
+
+    after = _values(alice, draft_id, **asked)
+    assert after["status"] == "ready", after.get("message")
+    assert after["trace"] == before["trace"]
+    assert "from the rules it ran" in after["test_note"]["en"]
+    said = {b["id"]: b["current"] for b in after["blocks"]}
+    assert said["buy"] is False  # the steps show the rules as they are now
+
+    # Away from the trade's day the reason is of the rules as they are now.
+    stepped = _values(alice, draft_id, ticker="UP.US", test=job["id"], day=after["day"])
+    assert stepped["trace"]["decision"] == "not_bought"
+    assert "as they are now" in stepped["test_note"]["en"]
+
+
+def test_a_trade_of_a_large_test_says_its_places_and_no_rank(alice, settings):
+    """Past ``trace_names`` the values read some of the test's names, so the
+    candidates are not all known and no rank is made up."""
+    settings.studio.values.trace_names = 1
+    draft_id = alice.draft()
+    job = _finished(alice, _quick(alice, draft_id, own=["UP.US"]))
+    assert len(job["params"]["universe"]) > 1
+    trade = next(t for t in job["result"]["summary"]["trades"] if t["ticker"] == "UP.US")
+    answer = _values(alice, draft_id, ticker="UP.US", test=job["id"], bought=trade["bought"][:10])
+    said = answer["trace"]["sentence"]["en"]
+    assert answer["trace"]["decision"] == "bought"
+    assert "candidate" not in said and " free place" in said
+
+
 def test_the_values_stop_at_the_day_until_later_is_asked(alice):
     draft_id = alice.draft()
     plain = _values(alice, draft_id, ticker="UP.US", own=["UP.US"], day="2026-01-15")

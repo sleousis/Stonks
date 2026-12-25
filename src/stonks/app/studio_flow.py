@@ -545,7 +545,7 @@ def _rules_as_edits(before: FlowState, spec: dict[str, Any]) -> list[dict[str, A
     texts = ("description", "hypothesis")
     if now is not None and _rest(spec, texts) == _rest(now, texts):
         return [{"op": "set_text", **{k: spec[k] for k in texts if isinstance(spec.get(k), str)}}]
-    opened = open_rules(spec, roles=_roles(before.document))
+    opened = open_rules(spec, roles=roles_of(before.document))
     if opened.left_out:
         raise ValidationError(f"these parts are not version 1 rules: {', '.join(opened.left_out)}")
     if now is None or result.left_out:
@@ -560,7 +560,7 @@ def _rest(spec: Mapping[str, Any], texts: tuple[str, ...]) -> dict[str, Any]:
     return {k: v for k, v in spec.items() if k not in (*texts, "name")}
 
 
-def _roles(document: FlowDocument) -> dict[str, str]:
+def roles_of(document: FlowDocument) -> dict[str, str]:
     """The ids of the blocks every version 1 strategy has."""
     out = next((b for b in document.blocks if b.kind == "targets"), None)
     size = document.block(out.inputs.get("weights", "")) if out else None

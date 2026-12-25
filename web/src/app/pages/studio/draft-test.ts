@@ -460,7 +460,11 @@ export class DraftTest {
     }
   }
 
-  /** "Why did it buy this?" on a trade of a test: the Build tab lights the path. */
+  /**
+   * "Why did it buy this?" on a trade of a test: the Build tab lights the
+   * path. Also on a result from before the last change, because the reason
+   * comes from the rules that test ran (REQ-FLOW-TRACE-2).
+   */
   protected explain(trade: FlowTrade, run: DraftRun<unknown, unknown>): void {
     const test = run.handle()?.jobId;
     if (!test || !this.flowWhy) return;

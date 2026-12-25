@@ -23,7 +23,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
@@ -34,12 +34,14 @@ from pydantic import BaseModel, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.fair_tests import FairTests
-from stonks.app.studio_flow import StudioFlow, Text
+from stonks.app.studio_flow import StudioFlow, Text, roles_of
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.logging import get_logger
-from stonks.strategies.flow.values import REASONS, ValuesRequest
+from stonks.strategies.flow.document import FlowDocument
+from stonks.strategies.flow.rules_v1 import open_rules
+from stonks.strategies.flow.values import REASONS, TradeBook, TradeOfTest, ValuesRequest
 from stonks.strategies.flow.words import Words
 from stonks.strategies.rules.company import CompanyReports
 from stonks.strategies.rules.series import NameBars
@@ -76,6 +78,12 @@ TEST_CHANGED = Words(
     "Οι κανόνες άλλαξαν από αυτή τη δοκιμή, οπότε αυτές είναι οι τιμές των κανόνων όπως είναι "
     "τώρα.",
 )
+TRADE_CHANGED = Words(
+    "The rules changed since this test. The reason below comes from the rules it ran. The "
+    "values on the steps are of the rules as they are now.",
+    "Οι κανόνες άλλαξαν από αυτή τη δοκιμή. Ο λόγος παρακάτω είναι από τους κανόνες που έτρεξε. "
+    "Οι τιμές στα βήματα είναι των κανόνων όπως είναι τώρα.",
+)
 _JOB_ID = r"^[A-Za-z0-9_\-]{1,64}$"
 
 
@@ -86,6 +94,24 @@ class RunNames:
     names: list[str]
     #: The draft trades differently now than in the test.
     changed: bool
+    #: The rules the test ran.
+    rules: Mapping[str, Any] | None = None
+    #: What it held at the decision of each trade it lists, by stock and the
+    #: day the buy filled. ``None`` for a test that kept no book.
+    trades: Mapping[tuple[str, date], TradeBook | None] = field(default_factory=dict)
+
+    def trade(
+        self, ticker: str, filled: date, flow: FlowDocument, *, whole: bool
+    ) -> TradeOfTest | None:
+        """The trade to explain, or ``None`` when the test lists no such buy.
+        When the draft changed since, it brings the rules the test ran, as
+        blocks with the ids they have in the draft."""
+        if (ticker, filled) not in self.trades:
+            return None
+        document = None
+        if self.changed and self.rules is not None:
+            document = open_rules(self.rules, roles=roles_of(flow)).document.as_json()
+        return TradeOfTest(self.trades[(ticker, filled)], whole=whole, document=document)
 
 
 # ---- models -------------------------------------------------------------------------
@@ -210,6 +236,9 @@ class LaterPrices(BaseModel):
 
 class TraceStep(BaseModel):
     id: str
+    name: Text = Field(
+        description="The block's name. A block of the rules a test ran may be gone from the draft."
+    )
     said: Literal["yes", "no", "unknown", "value"]
     text: Text
 
@@ -270,6 +299,10 @@ class FlowValues(BaseModel):
     trace: FlowTrace | None = None
     stopped_by: StoppedBy | None = None
     test: str | None = Field(default=None, description="The test whose names the values read.")
+    test_names: int | None = Field(
+        default=None,
+        description="How many names that test had. Past `trace_names` the values read some of them.",
+    )
     test_note: Text | None = Field(
         default=None, description="Said when the rules changed since that test."
     )
@@ -346,12 +379,20 @@ class StudioValues:
         document = flow.as_json()
         interval = Interval.parse(flow.decides.interval)
         tested = self._test(draft_id, request, principal)
+        whole = tested is not None and len(tested.names) <= settings.trace_names
         with self._lake_if_needed() as lake:
-            universe = self._choosable(document).on(day, lake)
-            if tested is not None and len(tested.names) <= settings.trace_names:
-                sample = sorted(tested.names)
-            else:
+            if tested is None:
+                universe = self._choosable(document).on(day, lake)
                 sample = _sample(universe, draft_id, settings.sample_names)
+            else:
+                # A test ran on the names it was given, whatever the strategy
+                # could choose on the day, so a name of yours it did not read
+                # has no part in its counts and ranks.
+                universe = sorted(tested.names)
+                sample = universe if whole else _sample(universe, draft_id, settings.sample_names)
+                own = [t for t in own if t in tested.names]
+                if request.ticker in tested.names and request.ticker not in sample:
+                    sample = sorted([*sample, request.ticker])
             chosen = [t for t in own if t not in sample]
             tickers = [*sample, *chosen]
             # Up to the practice end: the worker cuts every name at the day,
@@ -362,11 +403,16 @@ class StudioValues:
                 bars[ticker] = self._name_bars(lake, ticker, interval, latest)
                 chosen.append(ticker)
             present = [b for b in bars.values() if b is not None]
+            trade: TradeOfTest | None = None
+            if tested is not None and request.bought is not None and ticker is not None:
+                decided = _decided(bars.get(ticker), request.bought)
+                if decided is not None:
+                    day = decided
+                    trade = tested.trade(ticker, request.bought, flow, whole=whole)
+            ran = trade.document if trade is not None else None
             reports: dict[str, CompanyReports] = {}
-            if _reads_figures(document):
+            if _reads_figures(document) or (ran is not None and _reads_figures(ran)):
                 reports = {b.ticker: self._company_reports(lake, b.ticker) for b in present}
-        if tested is not None and request.bought is not None and ticker is not None:
-            day = _decided(bars.get(ticker), request.bought) or day
         names = [
             ValueName(
                 ticker=t,
@@ -385,7 +431,10 @@ class StudioValues:
             total=max(len(universe), len(sample)),
             missing=[n.ticker for n in names if not n.has_bars],
             test=request.test if tested is not None else None,
-            test_note=Text.of(TEST_CHANGED) if tested is not None and tested.changed else None,
+            test_names=len(tested.names) if tested is not None else None,
+            test_note=Text.of(TEST_CHANGED if ran is None else TRADE_CHANGED)
+            if tested is not None and tested.changed
+            else None,
         )
         if ticker is None:
             return base.model_copy(update={"status": "ready", "day": day})
@@ -395,15 +444,25 @@ class StudioValues:
             ticker,
             settings.shown_bars,
             day=day.isoformat(),
-            members=frozenset(universe) if universe else None,
+            members=frozenset(universe) if universe and tested is None else None,
             reports=reports,
             later=request.later or tested is not None,
+            tested=trade,
         )
         owner = principal.user_id if principal is not None else "local"
         ticket = self.worker().submit(
             owner or "local",
             draft_id,
-            _fingerprint(revision, ticker, day, names, present, reports, job.later),
+            _fingerprint(
+                revision,
+                ticker,
+                day,
+                names,
+                present,
+                reports,
+                job.later,
+                f"{request.test}:{request.bought}" if trade is not None else "",
+            ),
             job,
         )
         return _answer(base, ticket, settings.wait_seconds)
@@ -660,12 +719,13 @@ def _fingerprint(
     bars: list[NameBars],
     reports: Mapping[str, CompanyReports],
     later: bool = False,
+    trade: str = "",
 ) -> str:
     """The same question on the same bars and reports: any that came since make
     a new one."""
     seen = [[b.ticker, len(b), str(b.timestamps[-1])] for b in bars if len(b)]
     filed = [[t, r.fingerprint] for t, r in reports.items()]
-    asked = [revision, ticker, day.isoformat(), [n.ticker for n in names], later]
+    asked = [revision, ticker, day.isoformat(), [n.ticker for n in names], later, trade]
     raw = json.dumps([*asked, seen, filed])
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
@@ -734,7 +794,9 @@ def _ready(base: FlowValues, result: dict[str, Any]) -> FlowValues:
                 decision=trace["decision"],
                 path=trace["path"],
                 steps=[
-                    TraceStep(id=s["id"], said=s["said"], text=text(s["text"]))
+                    TraceStep(
+                        id=s["id"], name=text(s["name"]), said=s["said"], text=text(s["text"])
+                    )
                     for s in trace["steps"]
                 ],
                 sentence=text(trace["sentence"]),

@@ -1,7 +1,7 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
-import type { FlowTrace, FlowValues } from '../../../api/models';
+import type { FlowTrace, FlowValues, TraceStep } from '../../../api/models';
 import { provideApi } from '../../../api/provide-api';
 import { CATALOGUE, dipFlow } from '../../../../testing/block-fixtures';
 import { nextRequest, tick } from '../../../../testing/http';
@@ -13,25 +13,22 @@ const DRAFT = 'draft_abc123';
 const FLOW_URL = `/api/studio/drafts/${DRAFT}/flow`;
 const VALUES_URL = `${FLOW_URL}/values`;
 
+/** A step of the path, named as the server names its block. */
+function step(id: string, name: string, said: TraceStep['said'], en: string): TraceStep {
+  return { id, name: { en: name, el: '' }, said, text: { en, el: '' } };
+}
+
 const TRACE: FlowTrace = {
   decision: 'bought',
   path: ['names', 'rsi14', 'sma50', 'close', 'buy', 'hold', 'size'],
   steps: [
-    { id: 'names', said: 'value', text: { en: 'AAA.US was one of the 20 stocks shown.', el: '' } },
-    { id: 'rsi14', said: 'value', text: { en: 'RSI was 27.4.', el: '' } },
-    { id: 'sma50', said: 'value', text: { en: 'The average was 148.1.', el: '' } },
-    { id: 'close', said: 'value', text: { en: 'The price was 152.3.', el: '' } },
-    {
-      id: 'buy',
-      said: 'yes',
-      text: { en: 'RSI was 27.4, under your limit of 30. It said yes.', el: '' },
-    },
-    {
-      id: 'hold',
-      said: 'value',
-      text: { en: 'It was first of 3 candidates for 2 free places.', el: '' },
-    },
-    { id: 'size', said: 'value', text: { en: 'Each held stock gets 20%.', el: '' } },
+    step('names', 'Stocks', 'value', 'AAA.US was one of the 20 stocks shown.'),
+    step('rsi14', 'RSI', 'value', 'RSI was 27.4.'),
+    step('sma50', 'Average price', 'value', 'The average was 148.1.'),
+    step('close', 'Price', 'value', 'The price was 152.3.'),
+    step('buy', 'When', 'yes', 'RSI was 27.4, under your limit of 30. It said yes.'),
+    step('hold', 'Hold', 'value', 'It was first of 3 candidates for 2 free places.'),
+    step('size', 'Equal parts', 'value', 'Each held stock gets 20%.'),
   ],
   sentence: {
     en: 'Bought because RSI was 27.4, under your limit of 30. It was first of 3 candidates for 2 free places.',
@@ -126,6 +123,38 @@ describe('FlowDay', () => {
     fixture.componentInstance.opened.subscribe((id) => opened.push(id));
     el.querySelectorAll<HTMLButtonElement>('.path .step-open')[1].click();
     expect(opened).toEqual(['rsi14']);
+  });
+
+  it('names a step of the tested rules that is gone from the strategy, and does not open it (REQ-FLOW-TRACE-2)', async () => {
+    const gone = step('drop', 'Drop from the top', 'value', 'The drop was 12%.');
+    await answer({
+      test: 'job1',
+      test_names: 1,
+      test_note: { en: 'The rules changed since this test.', el: '' },
+      trace: { ...TRACE, path: ['drop', 'buy'], steps: [gone, TRACE.steps[4]] },
+    });
+    const { el } = render();
+    expect(el.querySelector('.note')?.textContent).toContain('The rules changed since this test.');
+    const [first, second] = [...el.querySelectorAll('.path .step')];
+    expect(first.querySelector('.step-name')?.textContent).toBe('Drop from the top');
+    expect(first.textContent).toContain('This step is no longer in the strategy.');
+    expect(first.querySelector('button')).toBeNull();
+    expect(second.querySelector('button')).not.toBeNull();
+    expect(second.textContent).not.toContain('no longer in the strategy');
+  });
+
+  it('says how many of a large test’s names the values read', async () => {
+    await answer();
+    live.explain({ test: 'job1', ticker: 'AAA.US', bought: '2026-03-31' });
+    TestBed.tick();
+    await answer({ test: 'job1', test_names: 1 });
+    const { fixture, el } = render();
+    const said = () => el.querySelector('.from-test span')?.textContent;
+    expect(said()).toBe('The values read the names of the test.');
+    live.refresh();
+    await answer({ test: 'job1', test_names: 480, shown: 20 });
+    fixture.detectChanges();
+    expect(said()).toBe('The values read 20 of the 480 names of the test.');
   });
 
   it('says the reason aloud for another day, not after an edit, which has its own summary (REQ-FLOW-A11Y-4)', async () => {

@@ -10515,6 +10515,8 @@
   "The day": "Η ημέρα",
   "Nothing came after this day up to the practice end.": "Δεν υπάρχει τίποτα μετά από αυτή την ημέρα ως το τέλος της εξάσκησης.",
   "The values read the names of the test.": "Οι τιμές διαβάζουν τις μετοχές της δοκιμής.",
+  "The values read {n} of the {all} names of the test.": "Οι τιμές διαβάζουν {n} από τις {all} μετοχές της δοκιμής.",
+  "This step is no longer in the strategy.": "Αυτό το βήμα δεν υπάρχει πια στη στρατηγική.",
   "Use the names Stonks picks": "Χρήση των μετοχών που επιλέγει το Stonks",
   "Light the path on the map": "Φώτισε τη διαδρομή στον χάρτη",
   "The path to this decision": "Η διαδρομή ως αυτή την απόφαση",

@@ -11,6 +11,8 @@ your limit of 30, and the price was above its 50-day average. It was first of
 "Why did it not buy this?" names the first block that said no or did not
 know, or the places that were already full. Over the days shown, a block
 that said yes for none of the names is the one that stopped every name.
+Only the rows that decided are a reason: a row of "any" that said no beside
+one that said yes stopped nothing.
 
 Never a performance figure (P2): numbers here are the values of blocks.
 """
@@ -40,11 +42,15 @@ class Day:
     """What the replay knows about the stock shown on the day."""
 
     decision: Decision
-    #: The names that said buy and had a price, best first: bought, then waiting.
+    #: The names that said buy and had a price, best first: bought, then
+    #: waiting. Empty when they are not all known (a test of more names than
+    #: are shown).
     order: Sequence[str]
-    #: Places free before the day's buys.
-    slots: int
+    #: Places free before the day's buys, or ``None`` when not known.
+    slots: int | None
     sold_why: SoldWhy | None = None
+    #: A test bought it, but on today's prices and reports the rule says no.
+    data_changed: bool = False
 
 
 @dataclass(frozen=True)
@@ -175,6 +181,15 @@ def _places(rank: int, of: int, slots: int) -> Words:
 # ---- rows ------------------------------------------------------------------------------
 
 
+def _free_places(slots: int) -> Words:
+    """What a buy took, when the other candidates are not all known."""
+    if slots == 1:
+        return Words("It took the last free place.", "Πήρε την τελευταία ελεύθερη θέση.")
+    return Words("It took one of {n} free places.", "Πήρε μία από τις {n} ελεύθερες θέσεις.").fill(
+        n=slots
+    )
+
+
 @dataclass(frozen=True)
 class _Row:
     path: str
@@ -183,7 +198,6 @@ class _Row:
     left: tuple[str | None, float | None]
     right: tuple[str | None, float | None]
     truth: bool | None
-    negated: bool
 
 
 def _rows(node: Node, pairs: Pairs) -> list[_Row]:
@@ -211,10 +225,18 @@ def _rows(node: Node, pairs: Pairs) -> list[_Row]:
                 left=sides[0][:2],
                 right=sides[1][:2],
                 truth=_holds(op, sides[0][1], sides[1][1], sides[0][2], sides[1][2]),
-                negated="not" in path,
             )
         )
     return found
+
+
+def _reasons(node: Node, pairs: Pairs, said: bool) -> list[_Row]:
+    """The rows that made ``node`` say ``said``, in the order written. None
+    when it says something else on these values."""
+    rows = {r.path: r for r in _rows(node, pairs)}
+    raw = node.settings.model_dump(by_alias=True, exclude_none=True)
+    answer, paths = conditions.deciding_rows(raw, lambda path: rows[path].truth)
+    return [rows[p] for p in paths] if answer is said else []
 
 
 def _side(node: Node, side: Any, pairs: Pairs) -> tuple[str | None, float | None, float | None]:
@@ -434,11 +456,14 @@ class Tracer:
         ).fill(t=self.ticker, n=len(held), p=places)
 
     def _hold_words(self, day: Day) -> Words:
-        if day.decision in ("bought", "waiting") and self.ticker in day.order:
-            rank = list(day.order).index(self.ticker) + 1
-            where = _places(rank, len(day.order), day.slots)
-            if day.decision == "bought":
+        where = self._rank(day)
+        if day.decision == "bought":
+            if where is not None:
                 return Words("It was {w}.", "Ήταν {w}.").fill(w=where)
+            if day.slots:
+                return _free_places(day.slots)
+            return Words("The test bought it.", "Η δοκιμή το αγόρασε.")
+        if day.decision == "waiting" and where is not None:
             return Words(
                 "It was {w}, so it waited: the places were full.",
                 "Ήταν {w}, οπότε περίμενε: οι θέσεις ήταν γεμάτες.",
@@ -462,7 +487,7 @@ class Tracer:
         if why == "rule":
             hold = self.hold
             sell = hold.inputs.get("sell") if hold is not None else None
-            parts = self._true_rows(sell) if sell is not None else []
+            parts = self._why(sell, True) if sell is not None else []
             if parts:
                 return Words("Sold because {why}.", "Πουλήθηκε επειδή {why}.").fill(
                     why=listed([_lower(p) for p in parts])
@@ -478,13 +503,17 @@ class Tracer:
             return _SOLD[why].fill(pct=_pct(float(settings.take_profit)))
         return _SOLD.get(why, _SOLD["trail"]).fill(pct="")
 
-    def _true_rows(self, node: Node) -> list[Words]:
-        rows = [r for r in _rows(node, self.pairs) if r.truth and not r.negated]
+    def _why(self, node: Node, said: bool) -> list[Words]:
+        """The rows that made ``node`` say yes or no, in words."""
+        rows = _reasons(node, self.pairs, said)
         return [w for w in (self._row_words(r) for r in rows) if w is not None]
 
-    def _false_rows(self, node: Node) -> list[Words]:
-        rows = [r for r in _rows(node, self.pairs) if r.truth is False and not r.negated]
-        return [w for w in (self._row_words(r) for r in rows) if w is not None]
+    def _rank(self, day: Day) -> Words | None:
+        """ "first of 3 candidates for 2 free places", when the test or the
+        replay knows it."""
+        if day.slots is None or self.ticker not in day.order:
+            return None
+        return _places(list(day.order).index(self.ticker) + 1, len(day.order), day.slots)
 
     # ---- the decision ------------------------------------------------------------------
 
@@ -503,24 +532,36 @@ class Tracer:
 
     def sentence(self, day: Day, path: Sequence[str], first_no: str | None) -> Words:
         hold = self.hold
+        where = self._rank(day)
         if day.decision == "bought":
+            if day.data_changed:
+                return Words(
+                    "The test bought it. Prices or reports changed since, and now the buy rule "
+                    "says no on this day.",
+                    "Η δοκιμή το αγόρασε. Οι τιμές ή οι εκθέσεις άλλαξαν από τότε, και τώρα ο "
+                    "κανόνας αγοράς λέει όχι αυτή την ημέρα.",
+                )
             buy = hold.inputs.get("buy") if hold is not None else None
-            parts = self._true_rows(buy) if buy is not None else []
+            parts = self._why(buy, True) if buy is not None else []
             why = (
                 listed([_lower(p) for p in parts])
                 if parts
                 else Words("the buy rule said yes", "ο κανόνας αγοράς είπε ναι")
             )
-            rank = list(day.order).index(self.ticker) + 1 if self.ticker in day.order else 1
-            return Words(
-                "Bought because {why}. It was {w}.", "Αγοράστηκε επειδή {why}. Ήταν {w}."
-            ).fill(why=why, w=_places(rank, max(1, len(day.order)), day.slots))
+            if where is not None:
+                return Words(
+                    "Bought because {why}. It was {w}.", "Αγοράστηκε επειδή {why}. Ήταν {w}."
+                ).fill(why=why, w=where)
+            bought = Words("Bought because {why}.", "Αγοράστηκε επειδή {why}.").fill(why=why)
+            if not day.slots:
+                return bought
+            return Words("{a} {b}", "{a} {b}").fill(a=bought, b=_free_places(day.slots))
         if day.decision == "waiting":
-            rank = list(day.order).index(self.ticker) + 1
+            assert where is not None  # a waiting name is one of the candidates
             return Words(
                 "Not bought because the places were full. It said buy, and was {w}.",
                 "Δεν αγοράστηκε επειδή οι θέσεις ήταν γεμάτες. Είπε αγορά, και ήταν {w}.",
-            ).fill(w=_places(rank, len(day.order), day.slots))
+            ).fill(w=where)
         if day.decision == "held":
             return Words(
                 "Held: it was bought before this day and nothing sold it.",
@@ -552,7 +593,7 @@ class Tracer:
                 "Not bought because {s} could not say yes or no on this day.",
                 "Δεν αγοράστηκε επειδή {s} δεν μπορούσε να πει ναι ή όχι αυτή την ημέρα.",
             ).fill(s=_lower(node.block.subject))
-        parts = self._false_rows(node)
+        parts = self._why(node, False)
         if not parts:
             return Words(
                 "Not bought because {s} said no.", "Δεν αγοράστηκε επειδή {s} είπε όχι."
@@ -569,6 +610,7 @@ class Tracer:
         steps = [
             {
                 "id": block_id,
+                "name": self.nodes[block_id].block.name.__dict__,
                 "said": self._said(block_id),
                 "text": self._step(block_id, day).__dict__,
             }
@@ -591,7 +633,7 @@ class Tracer:
         n_days: int,
     ) -> dict[str, Any] | None:
         """Over the days shown, the first condition on the buy path that said
-        yes for none of the names, with the row that never held."""
+        yes for none of the names, with a row it needed that never held."""
         hold = self.hold
         if hold is None:
             return None
@@ -612,10 +654,7 @@ class Tracer:
 
     def _never_row(self, node: Node, measures: Mapping[str, Mapping[str, Any]]) -> Words | None:
         raw = node.settings.model_dump(by_alias=True, exclude_none=True)
-        for path, form, value, _depth in conditions.walk(raw):
-            if form != "is" or not conditions.is_row(value) or "not" in path:
-                continue
-            left, op, right = value
+        for left, op, right in conditions.needed_rows(raw):
             if not (isinstance(left, str) and conditions.is_number(right)) or op not in _NEVER:
                 continue
             source = node.inputs.get(left)

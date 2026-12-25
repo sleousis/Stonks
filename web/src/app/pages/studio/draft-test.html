@@ -52,7 +52,7 @@
           [result]="r"
           [actions]="actions"
           (act)="act($event)"
-          [explains]="!isOld(quick)"
+          [explains]="true"
           (why)="explain($event, quick)"
         />
         @if (noTradesIn(r) && !isOld(quick)) {
@@ -267,7 +267,7 @@
           [result]="r"
           [actions]="actions"
           (act)="act($event)"
-          [explains]="isRule() && !backtestOld()"
+          [explains]="isRule()"
           (why)="explain($event, backtest)"
         />
       }

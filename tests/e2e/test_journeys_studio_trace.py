@@ -9,6 +9,7 @@ With ``STONKS_E2E_SHOTS=<folder>`` it also saves the day view at 375, 768 and
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from pathlib import Path
@@ -55,6 +56,56 @@ def test_the_day_says_why_and_lights_the_path(browse, stack, viewport):
     expect(day.locator("polyline.after")).to_have_count(0)
     day.get_by_role("button", name="Show what happened next").click()
     expect(day.locator("polyline.after")).to_have_count(1, timeout=30_000)
+
+
+def _why_of_a_quick_test(v: Visit) -> Locator:
+    """Run a quick test from the Test tab and ask why it bought its newest trade."""
+    page = v.page
+    page.get_by_role("tab", name="Test").click()
+    page.get_by_role("button", name="Run a quick test").click()
+    why = page.locator(".trades .why").first
+    expect(why).to_be_visible(timeout=120_000)
+    why.click()
+    day = page.locator("app-flow-day")
+    expect(day.locator(".sentence")).to_contain_text(
+        re.compile(r"^\s*Bought because"), timeout=30_000
+    )
+    return day
+
+
+def test_a_trade_of_a_quick_test_says_why_also_after_a_change(browse, stack, viewport):
+    """REQ-FLOW-TRACE-2: the reason is the test's own, with the prices after
+    the day from the start (REQ-FLOW-TRACE-5)."""
+    v: Visit = browse(stack.trader)
+    page = v.page
+    draft_id = _draft(v, f"Why a trade {viewport}")
+    _values_ready(page)
+    day = _why_of_a_quick_test(v)
+    said = day.locator(".sentence").inner_text()
+    expect(day.locator("polyline.after")).to_have_count(1)
+    expect(day.locator(".from-test")).to_contain_text("The values read the names of the test.")
+    expect(day.locator(".note")).to_have_count(0)
+
+    # The buy rule now wants something else: the reason stays the test's own.
+    flow = v.api("GET", f"/api/studio/drafts/{draft_id}/flow").json()
+    buy = next(b for b in flow["document"]["blocks"] if b["id"] == "buy")
+    rows = json.loads(json.dumps(buy["set"]).replace('"<"', '">"'))
+    changed = v.api(
+        "POST",
+        f"/api/studio/drafts/{draft_id}/flow/edits",
+        data={
+            "revision": flow["revision"],
+            "edits": [{"op": "set_fields", "id": "buy", "set": rows}],
+        },
+    )
+    assert changed.ok, changed.text()
+    v.go(f"/studio/{draft_id}")
+    _values_ready(page)
+    page.get_by_role("tab", name="Test").click()
+    page.locator(".trades .why").first.click()
+    expect(day.locator(".note")).to_contain_text("from the rules it ran", timeout=30_000)
+    expect(day.locator(".sentence")).to_have_text(said)
+    v.check_page("studio-day-of-a-test")
 
 
 @pytest.mark.skipif(not SHOTS, reason="set STONKS_E2E_SHOTS to a folder to save the shots")

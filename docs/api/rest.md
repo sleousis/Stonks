@@ -4851,6 +4851,7 @@ The path to the decision about the stock shown on the day, in order, and the dec
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `book` | [TradeBookView](#tradebookview) \| null | no | What it held when it decided to buy this. Null in a result made before Stonks kept it. |
 | `bought` | date-time | yes |  |
 | `return_pct` | number \| null | yes |  |
 | `sold` | date-time \| null | yes | Null while it is still held. |
@@ -4879,6 +4880,7 @@ Block values for one stock and day. `waiting` comes back again with the values o
 | `stopped_by` | [StoppedBy](#stoppedby) \| null | no |  |
 | `summary` | [ValuesSummary](#valuessummary) \| null | no |  |
 | `test` | string \| null | no | The test whose names the values read. |
+| `test_names` | integer \| null | no | How many names that test had. Past `trace_names` the values read some of them. |
 | `test_note` | [Text](#text) \| null | no | Said when the rules changed since that test. |
 | `ticker` | string \| null | no |  |
 | `total` | integer | no | Names the strategy could choose that day. |
@@ -13324,6 +13326,7 @@ Paper books or real-money books alone, in the totals currency.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `id` | string | yes |  |
+| `name` | [Text](#text) | yes | The block's name. A block of the rules a test ran may be gone from the draft. |
 | `said` | "yes" \| "no" \| "unknown" \| "value" | yes |  |
 | `text` | [Text](#text) | yes |  |
 
@@ -13342,6 +13345,15 @@ Paper books or real-money books alone, in the totals currency.
 |-------|------|----------|-------------|
 | `asset_classes` | list["equity" \| "crypto" \| "commodity" \| "bond"] \| null | no |  |
 | `markets` | list[string] \| null | no |  |
+
+### TradeBookView
+
+What the test held when it decided to buy: the places the buy had.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `held` | list[string] | yes | The names held as that day began, the ones sold on it included. |
+| `sold` | list[string] | yes | Of those, the ones the same decision sold. |
 
 ### TradeDecisionView
 

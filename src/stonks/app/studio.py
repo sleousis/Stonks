@@ -63,6 +63,7 @@ from pydantic import ValidationError as PydanticValidationError
 from stonks.app.context import AppContext
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
 from stonks.app.fair_tests import FairTests, FlowChecksView
+from stonks.app.flow_result import FlowTrade
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab import (
     BACKTEST_JOB,
@@ -103,6 +104,7 @@ from stonks.sandbox.boundary import code_strategies_blocked, code_strategies_on
 from stonks.sandbox.limits import deadline_passed, run_deadline
 from stonks.sandbox.strategy import SandboxedStrategy
 from stonks.store.pit import PitSession
+from stonks.strategies.flow.values import TradeBook
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES, RuleSpecError, rule_spec_json_schema, validate_spec
 from stonks.strategies.rules.cost import Rates, bars_between, estimate
@@ -800,8 +802,8 @@ class StudioService:
         return self.submit_backtest(draft_id, body, owner_id=owner_id, quick=quick)
 
     def _test_names(self, draft_id: str, job_id: str, principal: Principal | None) -> RunNames:
-        """The names a backtest of the draft ran on, for "Why did it buy
-        this?", and whether the rules changed since."""
+        """What "Why did it buy this?" needs of a backtest of the draft: its
+        names, its rules and what it held at each trade it lists."""
         draft = self.get_draft(draft_id, principal)
         try:
             job = self._runner.store.get(job_id)
@@ -816,7 +818,19 @@ class StudioService:
             raise NotFoundError(f"no test {job_id!r} of this draft")
         sent = job.params.get("request", job.params)
         names = [str(t) for t in sent.get("universe") or []]
-        return RunNames(names=names, changed=_rules_changed(draft.spec, job.params))
+        summary = (job.result if isinstance(job.result, dict) else {}).get("summary") or {}
+        trades: dict[tuple[str, date], TradeBook | None] = {}
+        for raw in summary.get("trades") or []:
+            trade = FlowTrade.model_validate(raw)
+            kept = trade.book
+            book = TradeBook(tuple(kept.held), tuple(kept.sold)) if kept is not None else None
+            trades[(trade.ticker, trade.bought.date())] = book
+        return RunNames(
+            names=names,
+            changed=_rules_changed(draft.spec, job.params),
+            rules=_rules_of(job.params),
+            trades=trades,
+        )
 
     def fetch_names(
         self,
@@ -1586,10 +1600,15 @@ def _failed_smoke(
     return check, detail
 
 
+def _rules_of(params: dict[str, Any]) -> dict[str, Any] | None:
+    """The rules a job with ``params`` ran, ``None`` when it ran code."""
+    return params.get("spec") or ((params.get("strategy") or {}).get("params") or {}).get("spec")
+
+
 def _rules_changed(spec: dict[str, Any], params: dict[str, Any]) -> bool:
     """Whether a rule draft trades differently now than the job with
     ``params`` did. Its name, notes and hypothesis change nothing."""
-    ran = params.get("spec") or ((params.get("strategy") or {}).get("params") or {}).get("spec")
+    ran = _rules_of(params)
     if ran is None:
         return False
     try:
