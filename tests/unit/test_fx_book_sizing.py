@@ -14,6 +14,7 @@ from datetime import date, datetime
 import pytest
 
 from stonks.config import RiskPolicy
+from stonks.core.entries import PositionEntry
 from stonks.core.types import Order, Portfolio
 from stonks.execution.brokers.base import Quote
 from stonks.fx import FxRates
@@ -120,6 +121,36 @@ def test_orders_leave_the_pipeline_priced_in_the_instruments_currency():
     assert order.quantity == pytest.approx(62.5)  # sized at 80 EUR
     assert order.limit_price == pytest.approx(100.0)  # sent at 100 USD
     assert order.decision_price == pytest.approx(100.0)
+
+
+def test_a_strategy_reads_what_it_paid_in_the_money_of_the_prices():
+    """REQ-FLOW-BLOCK-18: the price paid and the price now go through one
+    rate, so a currency move alone never reaches a stop."""
+    seen = {}
+
+    class Reader:
+        def decide(self, my_picks, portfolio, prices, as_of):
+            seen.update(entries=portfolio.entries, prices=prices)
+            return []
+
+    paid = PositionEntry(110.0, datetime(2026, 3, 2))
+    pence = PositionEntry(40.0, datetime(2026, 3, 3), unit=0.01)
+    book = Portfolio(
+        cash=0.0,
+        positions={"US.US": 1.0, "EU.XETRA": 1.0},
+        entries={"US.US": paid, "EU.XETRA": pence},
+    )
+    build_orders(
+        {"a": {"US.US": 0.3}},
+        BookInput(portfolio=book, currency="EUR"),
+        _market(),
+        strategies=lambda _sid: Reader(),
+    )
+    entry = seen["entries"]["US.US"]
+    assert entry.price / seen["prices"]["US.US"] == pytest.approx(110.0 / 100.0)
+    assert (entry.unit, entry.opened_at) == (pytest.approx(0.8), paid.opened_at)
+    assert seen["entries"]["EU.XETRA"] == pence
+    assert book.entries == {"US.US": paid, "EU.XETRA": pence}, "the book keeps its own money"
 
 
 def test_an_opening_order_with_no_rate_is_dropped_with_the_currency_named():

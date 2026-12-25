@@ -60,6 +60,32 @@ describe('BacktestResultView', () => {
     expect(drawdown.points[2].value).toBeCloseTo(-0.05);
   });
 
+  it('stands next to the equal-weight universe too (REQ-STRAT-STUDIO-24)', async () => {
+    TestBed.configureTestingModule({ providers: [provideFakeChart()] });
+    const fixture = TestBed.createComponent(BacktestResultView);
+    const ew = {
+      ...BACKTEST_RESULT_FULL.benchmark!,
+      name: 'EW',
+      spec: 'EW',
+      members: ['A.US', 'B.US'],
+      excess_cagr: 0.031,
+    };
+    fixture.componentRef.setInput('result', { ...BACKTEST_RESULT_FULL, equal_weight: ew });
+    fixture.detectChanges();
+    await tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const section = el.querySelector('[aria-labelledby="bt-ew-title"]')!;
+    expect(section.textContent).toContain('Against the equal-weight universe');
+    expect(section.textContent).toContain('Equal-weight universe (2 tickers)');
+    expect(section.textContent).toContain('+3.10%');
+    expect(el.textContent).toContain('Against the benchmark');
+
+    fixture.componentRef.setInput('result', { ...BACKTEST_RESULT_FULL, equal_weight: null });
+    fixture.detectChanges();
+    expect(el.querySelector('[aria-labelledby="bt-ew-title"]')).toBeNull();
+  });
+
   it('labels a backtest as simulated research, never brass or a money stamp (LAB-UI-4)', async () => {
     const engine = new FakeChartEngine();
     TestBed.configureTestingModule({ providers: [provideFakeChart(engine)] });

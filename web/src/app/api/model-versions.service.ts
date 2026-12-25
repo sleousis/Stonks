@@ -9,6 +9,7 @@ import {
   listModelCandidates,
   listModelVersions,
   rejectModelVersion,
+  rollbackModelVersion,
   startModelRetrain,
   swapModelVersion,
 } from './generated/sdk.gen';
@@ -24,6 +25,7 @@ export type {
   SwapReportView,
   VersionChangeRequest,
   VersionEventView,
+  VersionLineageView,
 } from './generated/types.gen';
 
 /**
@@ -31,6 +33,7 @@ export type {
  * A retrain saves each new fit as a candidate that runs as a model book. A
  * swap makes it live through the swap check, or an override with a reason
  * of at least 20 characters. Swap and reject are for its author and admins.
+ * An admin can roll back to the model the last swap took out of use.
  */
 @Injectable({ providedIn: 'root' })
 export class ModelVersionsService {
@@ -66,6 +69,13 @@ export class ModelVersionsService {
   /** Make the candidate live. 409 when the check fails and there is no override. */
   swap(strategyId: string, version: number, body: VersionChangeRequest) {
     return unwrap(swapModelVersion({ path: { strategy_id: strategyId, version }, body }));
+  }
+
+  /** Put back the model the last swap took out of use. Admins only, reason of 20+ characters. */
+  rollback(strategyId: string, version: number, reason: string) {
+    return unwrap(
+      rollbackModelVersion({ path: { strategy_id: strategyId, version }, body: { reason } }),
+    );
   }
 
   /** Drop a candidate, with a reason. */

@@ -30,6 +30,11 @@ class StudioHook(AccountDataHook):
         looks = ctx.rows("flow_looks", mine, [ctx.user_id])
         return {
             "strategy_drafts": ctx.rows("strategy_drafts", "owner_id = ?", [ctx.user_id]),
+            "strategy_draft_versions": ctx.rows(
+                "draft_revisions",
+                "draft_id IN (SELECT id FROM strategy_drafts WHERE owner_id = ?)",
+                [ctx.user_id],
+            ),
             "strategy_lineages": ctx.rows("flow_lineages", "owner_id = ?", [ctx.user_id]),
             "strategy_checks": [{k: v for k, v in r.items() if k != "returns"} for r in looks],
             "practice_end_moves": ctx.rows("flow_practice_moves", mine, [ctx.user_id]),

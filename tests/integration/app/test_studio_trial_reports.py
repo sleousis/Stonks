@@ -107,6 +107,22 @@ def test_a_failed_run_gives_no_reports(svc, studio, verdict):
     assert svc.strategies.get(sid).survival_reports == []
 
 
+def test_reports_of_a_tuned_value_need_that_value_in_the_draft(svc, studio, verdict):
+    """The run judged the best value it found, not the one in the draft."""
+    verdict(True)
+    path = "indicators[0].period"
+    spec = {**TREND, "tunables": [{"path": path, "low": 3, "high": 8}]}
+    draft, done = _tested(svc, studio, spec)
+    best = done.result["best_params"]["spec"]
+    other = 3 if best["indicators"][0]["period"] != 3 else 4
+    rules = json.loads(json.dumps(best))
+    rules["indicators"][0]["period"] = other
+    assert studio._passed_lab_run(draft.id, rules) is None
+    reports, _, run_id = studio._passed_lab_run(draft.id, best)
+    assert [r.test_id for r in reports] == ["oos"]
+    assert run_id == done.result["run_id"]
+
+
 def test_reports_of_other_rules_are_not_taken(svc, studio, verdict):
     verdict(True)
     draft, _ = _tested(svc, studio)
