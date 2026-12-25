@@ -22,6 +22,7 @@ from typing import Any
 import anyio
 
 from stonks.mcp.client import ApiClient
+from stonks.mcp.protocol import PROTOCOL_REVISION
 from stonks.mcp.server import build_server
 
 DEFAULT_OUT_DIR = Path("docs/api")
@@ -61,6 +62,7 @@ async def _collect() -> dict[str, Any]:
         await api.aclose()
     return {
         "server": server.name,
+        "protocol_revision": PROTOCOL_REVISION,
         "instructions": server.instructions or "",
         "tools": sorted((_tool(t) for t in tools), key=lambda t: t["name"]),
         "resources": sorted(
@@ -103,6 +105,7 @@ def _tool(tool: Any) -> dict[str, Any]:
         "annotations": hints,
         "needs_confirm": "confirm" in schema.get("properties", {}),
         "input_schema": schema,
+        "output_schema": tool.output_schema,
     }
 
 
@@ -175,6 +178,8 @@ def _render_tool(tool: dict[str, Any]) -> list[str]:
     lines = [f"### `{tool['name']}`", "", tool["description"], ""]
     confirm = "**yes**" if tool["needs_confirm"] else "no"
     lines += [f"Safety: {_safety(tool['annotations'])}. Needs confirm: {confirm}.", ""]
+    added = ", ".join(f"`{name}`" for name in tool["output_schema"]["properties"])
+    lines += [f"Adds: {added}.", ""]
     props = tool["input_schema"].get("properties", {})
     if not props:
         return [*lines, "No inputs.", ""]
@@ -202,6 +207,12 @@ def render_markdown(ref: dict[str, Any] | None = None) -> str:
         f"Tools exposed by `stonks mcp` (server `{ref['server']}`). Setup and the",
         # Absolute link: this page is also synced to the GitHub wiki.
         f"safety model: [docs/mcp.md]({_MCP_GUIDE_URL}).",
+        "",
+        f"Newest MCP protocol revision offered: `{ref['protocol_revision']}`.",
+        "",
+        "Every tool answers one JSON object, as `structuredContent` and as the same",
+        "JSON in text. `Adds` names the fields the MCP server itself puts around the",
+        "API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.",
         "",
         "| Tool | Kind | Needs confirm |",
         "|------|------|---------------|",

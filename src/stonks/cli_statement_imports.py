@@ -19,11 +19,11 @@ from pathlib import Path
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_common
 from stonks.cli_calendars import call, cli_principal
+from stonks.cli_common import JSON_FLAG, console, print_json
 
 app = typer.Typer(help="CSV statement imports for brokers without an API", no_args_is_help=True)
 
@@ -104,17 +104,21 @@ def preview(
     as_of: str | None = _AS_OF,
     saved_mapping: str | None = _SAVED,
     user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Show what an import would do. Writes nothing."""
     request = _request(file, mapping, portfolio, new, currency, preset, as_of, saved_mapping)
     context, service = _service()
     out = call(lambda: service.preview(cli_principal(context, user), request))
+    if as_json:
+        print_json(out)
+        return
     if out.preset_label:
-        Console().print(f"read as {out.preset_label} ({out.locale})")
+        console.print(f"read as {out.preset_label} ({out.locale})")
     elif out.saved_mapping is not None:
-        Console().print(f"read with your saved mapping {out.saved_mapping.name!r}")
+        console.print(f"read with your saved mapping {out.saved_mapping.name!r}")
     elif out.guessed and out.mapping is not None:
-        Console().print(f"guessed mapping: {out.mapping.model_dump_json(exclude_defaults=True)}")
+        console.print(f"guessed mapping: {out.mapping.model_dump_json(exclude_defaults=True)}")
     table = Table(title=f"{out.new} new, {out.duplicate} duplicate, {out.skipped} skipped")
     for col in ("line", "status", "kind", "day", "symbol", "quantity", "amount", "reason"):
         table.add_column(col)
@@ -129,11 +133,11 @@ def preview(
             "" if r.amount is None else f"{r.amount:g}",
             r.reason or "",
         )
-    Console().print(table)
+    console.print(table)
     if out.unmapped:
-        Console().print(f"not covered (kept by symbol): {', '.join(out.unmapped)}")
+        console.print(f"not covered (kept by symbol): {', '.join(out.unmapped)}")
     for note in out.notes:
-        Console().print(note)
+        console.print(note)
 
 
 @app.command("commit")
@@ -152,32 +156,38 @@ def commit(
     request = _request(file, mapping, portfolio, new, currency, preset, as_of, saved_mapping)
     context, service = _service()
     out = call(lambda: service.commit(cli_principal(context, user), request))
-    Console().print(
+    console.print(
         f"imported {out.id} into {out.portfolio_name or out.portfolio_id}: {out.rows_added} added,"
         f" {out.rows_duplicate} duplicate, {out.rows_skipped} skipped"
     )
 
 
 @app.command("presets")
-def list_presets(user: str | None = _USER) -> None:
+def list_presets(user: str | None = _USER, as_json: bool = JSON_FLAG) -> None:
     """The broker exports read without a column mapping, and where to find them."""
     context, service = _service()
     rows = call(lambda: service.presets(cli_principal(context, user)))
+    if as_json:
+        print_json(rows)
+        return
     table = Table(title="broker export presets")
     for col in ("preset", "broker", "export", "kind", "how to export"):
         table.add_column(col, overflow="fold")
     for p in rows:
         table.add_row(p.id, p.broker, p.label, p.kind, p.how_to_export)
-    Console().print(table)
+    console.print(table)
 
 
 @app.command("list")
-def list_imports(user: str | None = _USER) -> None:
+def list_imports(user: str | None = _USER, as_json: bool = JSON_FLAG) -> None:
     """Your CSV imports, newest first."""
     context, service = _service()
     rows = call(lambda: service.list(cli_principal(context, user)))
+    if as_json:
+        print_json(rows)
+        return
     if not rows:
-        Console().print("no imports")
+        console.print("no imports")
         return
     table = Table(title="statement imports")
     for col in ("id", "portfolio", "file", "added", "duplicate", "skipped", "dates", "undone"):
@@ -193,7 +203,7 @@ def list_imports(user: str | None = _USER) -> None:
             f"{r.first_date or ''} to {r.last_date or ''}",
             str(r.undone_at.date()) if r.undone_at else "",
         )
-    Console().print(table)
+    console.print(table)
 
 
 @app.command("undo")
@@ -208,7 +218,7 @@ def undo(
     when a later import or a journal review depends on them."""
     context, service = _service()
     out = call(lambda: service.undo(cli_principal(context, user), import_id, confirm=confirm))
-    Console().print(f"undid {out.id}: {out.rows_added} rows removed")
+    console.print(f"undid {out.id}: {out.rows_added} rows removed")
 
 
 @app.command("save-mapping")
@@ -237,16 +247,19 @@ def save_mapping(
     )
     context, service = _service()
     out = call(lambda: service.save_mapping(cli_principal(context, user), body))
-    Console().print(f"saved mapping {out.id} as {out.name!r}")
+    console.print(f"saved mapping {out.id} as {out.name!r}")
 
 
 @app.command("mappings")
-def list_mappings(user: str | None = _USER) -> None:
+def list_mappings(user: str | None = _USER, as_json: bool = JSON_FLAG) -> None:
     """Your saved column mappings."""
     context, service = _service()
     rows = call(lambda: service.mappings(cli_principal(context, user)))
+    if as_json:
+        print_json(rows)
+        return
     if not rows:
-        Console().print("no saved mappings")
+        console.print("no saved mappings")
         return
     table = Table(title="saved mappings")
     for col in ("id", "name", "headers", "last used"):
@@ -255,7 +268,7 @@ def list_mappings(user: str | None = _USER) -> None:
         table.add_row(
             m.id, m.name, ", ".join(m.headers), str(m.last_used_at.date()) if m.last_used_at else ""
         )
-    Console().print(table)
+    console.print(table)
 
 
 @app.command("delete-mapping")
@@ -263,7 +276,7 @@ def delete_mapping(mapping_id: str = typer.Argument(...), user: str | None = _US
     """Forget one of your saved mappings."""
     context, service = _service()
     call(lambda: service.delete_mapping(cli_principal(context, user), mapping_id))
-    Console().print(f"deleted mapping {mapping_id}")
+    console.print(f"deleted mapping {mapping_id}")
 
 
 @app.command("map")
@@ -278,7 +291,7 @@ def map_symbol(
     context, service = _service()
     body = SymbolMappingRequest(raw_symbol=raw_symbol, ticker=ticker)
     out = call(lambda: service.map_symbol(cli_principal(context, user), body))
-    Console().print(
+    console.print(
         f"mapped {out.raw_symbol} to {out.ticker}: {out.rows_mapped} rows in"
         f" {', '.join(out.portfolio_ids)}"
     )

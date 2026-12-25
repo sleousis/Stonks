@@ -10,12 +10,19 @@ from __future__ import annotations
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import call, check_tickers, parse_day, split_csv
+from stonks.cli_common import (
+    JSON_FLAG,
+    call,
+    check_tickers,
+    console,
+    parse_day,
+    print_json,
+    split_csv,
+)
 from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Event calendars and news", no_args_is_help=True)
@@ -92,6 +99,7 @@ def show(
         None, "--countries", help="economic events of these ISO alpha-2 codes"
     ),
     user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Earnings, ex-dividend dates and economic releases in a window."""
     context, service = _service()
@@ -106,7 +114,9 @@ def show(
             countries=[c.upper() for c in split_csv(countries)] or None,
         )
     )
-    console = Console()
+    if as_json:
+        print_json(view)
+        return
     earnings = Table(title=f"earnings {view.start} to {view.end}")
     for col in ("date", "ticker", "name", "when", "EPS est.", "EPS actual"):
         earnings.add_column(col)
@@ -151,12 +161,16 @@ def news(
     portfolio: str | None = _PORTFOLIO,
     limit: int = typer.Option(20, "--limit", min=1, max=200),
     user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """The newest articles on the scope's tickers."""
     context, service = _service()
     principal = cli_principal(context, user)
     flt = _filter(scope, tickers, watchlist, portfolio)
     view = call(lambda: service.news(principal, flt, limit=limit))
+    if as_json:
+        print_json(view)
+        return
     table = Table(title=f"news ({len(view.tickers)} tickers)")
     for col in ("published", "ticker", "sentiment", "title"):
         table.add_column(col)
@@ -164,7 +178,7 @@ def news(
         table.add_row(
             n.published_at.strftime("%Y-%m-%d %H:%M"), n.ticker, _num(n.sentiment), n.title
         )
-    Console().print(table)
+    console.print(table)
 
 
 @app.command("earnings-check")
@@ -173,17 +187,21 @@ def earnings_check(
         ..., callback=check_tickers, help="comma-separated instrument ids"
     ),
     user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Which tickers report earnings before the next open of their market."""
     context, service = _service()
     principal = cli_principal(context, user)
     view = call(lambda: service.earnings_warnings(principal, split_csv(tickers)))
+    if as_json:
+        print_json(view)
+        return
     if not view.warnings:
-        Console().print("no earnings before the next open")
+        console.print("no earnings before the next open")
         return
     for w in view.warnings:
         when = w.before_after_market or "time not given"
-        Console().print(
+        console.print(
             f"[yellow]{w.ticker}[/yellow]: reports {w.report_date} ({when}), "
             f"next open {w.next_open:%Y-%m-%d %H:%M} UTC"
         )
@@ -221,9 +239,9 @@ def refresh(
     with context.lake() as lake:
         lake.migrate()
     view = call(lambda: service.refresh(request))
-    Console().print(
+    console.print(
         f"run {view.run_id}: {view.status}, {view.calendars_ok} ok, "
         f"{view.calendars_failed} failed {view.failed or ''}"
     )
     if view.alerts is not None:
-        Console().print(f"event alerts sent: {view.alerts.sent}")
+        console.print(f"event alerts sent: {view.alerts.sent}")

@@ -29,8 +29,13 @@ an order: at most it suggests one, and you approve it in Approvals.
 - Read files you attach: text, CSV, Markdown, JSON, PDF and images, up to
   50 MB a file. A PDF is read as text; a scanned PDF is read with OCR when
   Tesseract is installed, and otherwise the chat says it could not read it.
-  Images help only when the model can see them; the chat says so when it
-  cannot. There is no daily limit: the model runs on your own machine.
+  A CSV reaches the model as a short table: the row and column counts, the
+  header and the first 200 rows of up to 50 columns, with a note when more
+  was left out (`max_csv_rows`, `max_csv_columns` under
+  `[assistant.attachments]`). A text file that is not UTF-8 is refused with
+  a plain reason, never guessed. Images help only when the model can see
+  them; the chat says so when it cannot. There is no daily limit: the model
+  runs on your own machine.
 
 ## How a turn runs
 
@@ -194,7 +199,8 @@ covers you. The chat counts as seen while it is open in a visible tab.
 ## Your data
 
 - Chats, skills, attachments, saved notes and your instructions are yours. Other people,
-  admins included, never see them, unless you share an answer for review.
+  admins included, never see them, unless you share an answer for review
+  or make a share link.
 - Delete moves a chat to Recently deleted for 7 days, then the daily purge
   removes it with its files. Delete forever now, in Recently deleted,
   removes it at once. Chats older than the retention (180 days, or
@@ -206,11 +212,20 @@ covers you. The chat counts as seen while it is open in a visible tab.
   report says how many there were.
 - A temporary chat (the Temporary chat button on a new chat, before its
   first message) is never in your chats, search, prompt history or the
-  export zip, and cannot be shared for review. It is erased with its files
+  export zip, and cannot be shared, for review or by link. It reads
+  none of your saved notes and saves none. It is erased with its files
   once its last answer is 5 minutes old (`reattach_window_seconds`). The
   audit rows of its tool calls stay, as for any purged chat.
 - Export gives one chat as Markdown or JSON, or everything as a zip.
   Account-like numbers and IBANs keep only their last four characters.
+- Share a read-only link (This chat, then Share a read-only link) lets
+  people signed in to the same Stonks, any role, read one chat. The link
+  shows the chat as it was when you made it, masked like an export. Tool
+  names show, but what the tools were asked and returned shows only when
+  you switch on Include tool details. The link is shown once. A new link
+  stops the old one, and so do Stop sharing, deleting the chat (restoring
+  it opens the link again) and restoring a backup. Files you attached are
+  never in it.
 - Chat text never reaches the logs.
 - Admins see use by person on the Assistant quality page: tool calls,
   changes made, refused calls, tool results that read like planted

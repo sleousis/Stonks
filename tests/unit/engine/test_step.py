@@ -337,3 +337,21 @@ def test_a_ticker_that_raises_is_skipped_and_the_bar_goes_on(lake):
     step, _, _ = make_step(lake, [book], strategy=_FailsOnAll({"lookback": 5}))
     with pytest.raises(RuntimeError, match="no volume"):
         step.on_bar_close(close_event(30))
+
+
+def test_engine_orders_name_the_bar_and_source_they_used(lake) -> None:
+    """REQ-DATA-GOV-5: an intraday order links the bar it was priced from."""
+    from dataclasses import replace
+
+    step, decisions, _ = make_step(lake, [StepBook(id="a")])
+    event = close_event(40)
+    event = replace(event, bars=tuple(replace(b, source="eodhd_ws") for b in event.bars))
+    step.on_bar_close(event)
+    orders = decisions[0].orders
+    assert orders
+    start = event.bars[0].timestamp
+    for o in orders:
+        data = (o.decision_context or {})["data"]
+        assert data["bar_time"] == start.isoformat()
+        assert data["bar_interval"] == "1m"
+        assert data["source"] == "eodhd_ws"

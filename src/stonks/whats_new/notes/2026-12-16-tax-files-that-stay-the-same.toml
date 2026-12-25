@@ -1,0 +1,10 @@
+kind = "new"
+link = "/insights"
+
+[title]
+en = "Tax files that stay the same"
+el = "Φορολογικά αρχεία που μένουν ίδια"
+
+[body]
+en = "Once a year is over, its tax files no longer change on their own. If something new turns up, the Tax page tells you and you choose when to rebuild. Every file you made is kept there, and before you change a tax setting you see which past sales it affects."
+el = "Όταν τελειώσει μια χρονιά, τα φορολογικά αρχεία της δεν αλλάζουν πια από μόνα τους. Αν προκύψει κάτι νέο, η σελίδα Φόροι σας το λέει και εσείς αποφασίζετε πότε θα τα ξαναφτιάξετε. Κάθε αρχείο που φτιάξατε μένει εκεί, και πριν αλλάξετε μια φορολογική ρύθμιση βλέπετε ποιες παλιές πωλήσεις επηρεάζει."

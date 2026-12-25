@@ -10,25 +10,16 @@ from __future__ import annotations
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import call, parse_day
+from stonks.cli_common import JSON_FLAG, call, console, parse_day, print_json
 from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Price alerts on tickers and watchlists", no_args_is_help=True)
 
 _USER = typer.Option(..., "--user", help="the person (email or id)")
-
-
-class _LazyConsole:
-    def print(self, *args: Any, **kwargs: Any) -> None:
-        Console().print(*args, **kwargs)
-
-
-console = _LazyConsole()
 
 
 def _service() -> tuple[Any, Any]:
@@ -84,10 +75,13 @@ def _print_when(after: int | None) -> None:
 
 
 @app.command("list")
-def list_rules(user: str = _USER) -> None:
+def list_rules(user: str = _USER, as_json: bool = JSON_FLAG) -> None:
     """A person's rules, with the price each last saw."""
     context, service = _service()
     rules = call(lambda: service.list(_principal(context, user)))
+    if as_json:
+        print_json(rules)
+        return
     if not rules:
         console.print("no price alerts")
         return
@@ -166,11 +160,18 @@ def delete(alert_id: str = typer.Argument(...), user: str = _USER) -> None:
 
 
 @app.command("events")
-def events(user: str = _USER, limit: int = typer.Option(20, "--limit", min=1, max=500)) -> None:
+def events(
+    user: str = _USER,
+    limit: int = typer.Option(20, "--limit", min=1, max=500),
+    as_json: bool = JSON_FLAG,
+) -> None:
     """When the person's rules fired, newest first."""
     context, service = _service()
     principal = _principal(context, user)
     page = call(lambda: service.events(principal, rule_id=None, limit=limit, offset=0))
+    if as_json:
+        print_json(page)
+        return
     if not page.items:
         console.print("no price alert has fired yet")
         return

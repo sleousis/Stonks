@@ -91,7 +91,13 @@ describe('ChatList', () => {
     box.value = 'sharpe';
     box.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(el.textContent).toContain('No chat titles match "sharpe".');
+    // Nothing is claimed before the server has looked at every title.
+    expect(el.textContent).not.toContain('No chat titles match');
+    expect(el.textContent).toContain('Searching chats');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.textContent).toContain('No chat titles match "sharpe".');
+    });
     button(COPY['C-LIST-4-BUTTON']).click();
     await settle(fixture);
     expect(api['search']).toHaveBeenCalledWith('sharpe');
@@ -100,6 +106,28 @@ describe('ChatList', () => {
     fixture.componentInstance.openHit.subscribe((h) => (opened = h));
     el.querySelector<HTMLButtonElement>('.hit')!.click();
     expect(opened).toMatchObject({ conversationId: 'z', messageId: 9 });
+  });
+
+  it('CHAT-LIST-7: a title search shows an archived chat under Archived, with Unarchive', async () => {
+    await mount();
+    api['page'].mockImplementation(async (_offset: number, filter?: { archived?: boolean }) => ({
+      items: filter?.archived ? [chat('x', today, { title: 'Sharpe idea', archived: true })] : [],
+      nextCursor: null,
+    }));
+    const box = el.querySelector<HTMLInputElement>('input[type="search"]')!;
+    box.value = 'sharpe';
+    box.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('.open .title')?.textContent).toBe('Sharpe idea');
+    });
+    expect(el.querySelector('.group-title')?.textContent).toBe('Archived');
+    expect(el.textContent).not.toContain('No chat titles match');
+    el.querySelector<HTMLButtonElement>('button[aria-label="More for Sharpe idea"]')!.click();
+    fixture.detectChanges();
+    button('Unarchive').click();
+    await settle(fixture);
+    expect(api['update']).toHaveBeenCalledWith('x', { archived: false });
   });
 
   it('CHAT-PHONE-17: offline the list is read-only; rename, pin, archive and delete wait', async () => {

@@ -9,30 +9,27 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_common
-from stonks.cli_common import call, check_tickers, require_day
+from stonks.cli_common import (
+    JSON_FLAG,
+    call,
+    check_tickers,
+    console,
+    err_console,
+    print_json,
+    require_day,
+)
 
 app = typer.Typer(
     help="Factors: the library, formula checks, values, tear sheets and datasets",
     no_args_is_help=True,
 )
 
-
-class _LazyConsole:
-    """A fresh rich console per call, so the terminal width is read when a
-    command prints, not at import."""
-
-    def print(self, *args: Any, **kwargs: Any) -> None:
-        Console().print(*args, **kwargs)
-
-
-console = _LazyConsole()
 
 _TICKERS = typer.Option(None, "--tickers", callback=check_tickers, help="comma-separated tickers")
 _UNIVERSE = typer.Option(None, "--universe-id", help="a stored universe (point-in-time members)")
@@ -71,9 +68,13 @@ def list_factors(
         None, "--set", help="alpha158, classic, fundamentals, published or setups"
     ),
     kind: str | None = typer.Option(None, "--kind", help="expression or fundamental"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Every library factor, or one family, set or kind."""
     view = call(lambda: _service().catalog(family=family, set=set_name, kind=kind))
+    if as_json:
+        print_json(view)
+        return
     table = Table(title=f"{len(view.factors)} factors")
     for col in ("id", "set", "family", "dir", "warm-up", "description"):
         table.add_column(col)
@@ -91,9 +92,14 @@ def list_factors(
 
 
 @app.command("show")
-def show(factor_id: str = typer.Argument(..., help="a library factor id")) -> None:
+def show(
+    factor_id: str = typer.Argument(..., help="a library factor id"), as_json: bool = JSON_FLAG
+) -> None:
     """One factor: formula, family, direction, hypothesis and warm-up."""
     f = call(lambda: _service().get(factor_id))
+    if as_json:
+        print_json(f)
+        return
     console.print(f"[bold]{f.id}[/bold] ({f.set}, {f.family}, {f.kind})")
     console.print(f.description)
     if f.expression:
@@ -116,13 +122,19 @@ def show(factor_id: str = typer.Argument(..., help="a library factor id")) -> No
 @app.command("check")
 def check(
     expression: str = typer.Argument(..., help="a formula, e.g. '$close/Ref($close,20)-1'"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Check a formula: it must parse and be point in time."""
     from stonks.app.factors import ExpressionCheckRequest
 
     view = call(lambda: _service().check_expression(ExpressionCheckRequest(expression=expression)))
+    if as_json:
+        print_json(view)
+        if not view.ok:
+            raise typer.Exit(code=1)
+        return
     if not view.ok:
-        console.print(f"[red]not a valid factor:[/red] {view.error}")
+        err_console.print(f"[red]not a valid factor:[/red] {view.error}")
         raise typer.Exit(code=1)
     console.print(f"ok: {view.canonical} (warm-up {view.lookback_bars} bars)")
 
@@ -134,7 +146,7 @@ def values(
     tickers: str | None = _TICKERS,
     universe_id: str | None = _UNIVERSE,
     top: int = typer.Option(20, "--top", min=1, help="rows to print"),
-    as_json: bool = typer.Option(False, "--json", help="print JSON instead of a table"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Factor values across a universe at a date, best first."""
     from stonks.app.factors import FactorValuesRequest
@@ -147,7 +159,7 @@ def values(
 
     view = call(run)
     if as_json:
-        typer.echo(json.dumps(view.model_dump(mode="json"), indent=2))
+        print_json(view)
         return
     table = Table(title=f"{view.factor_id} on {view.as_of}")
     for col in ("rank", "ticker", "value"):
@@ -157,6 +169,53 @@ def values(
     console.print(table)
     if view.missing:
         console.print(f"no value: {', '.join(view.missing)}")
+
+
+@app.command("sources")
+def sources(
+    factor: str = typer.Argument(..., help="a library factor id or a formula"),
+    ticker: str = typer.Option(..., "--ticker", help="one ticker, e.g. AAPL.US"),
+    as_of: str = typer.Option(..., "--as-of", help="YYYY-MM-DD"),
+    periods: int = typer.Option(2, "--periods", min=1, max=12, help="newest periods per frequency"),
+    as_json: bool = JSON_FLAG,
+) -> None:
+    """Where the statement values behind one name's factor value came from:
+    the SEC filing or the vendor, with the evidence grade."""
+    from stonks.app.factors import FactorSourcesRequest
+
+    def run() -> Any:
+        request = FactorSourcesRequest(
+            factor=factor,
+            ticker=ticker,
+            as_of=require_day(as_of, "--as-of"),
+            periods=periods,
+        )
+        return _service().value_sources(request)
+
+    view = call(run)
+    if as_json:
+        print_json(view)
+        return
+    if not view.statements:
+        console.print(f"{view.factor_id} reads no statements")
+        return
+    if not view.sources:
+        console.print(f"no statement values for {view.ticker} on {view.as_of}")
+        return
+    table = Table(title=f"Sources of {view.factor_id} for {view.ticker} on {view.as_of}")
+    for col in ("statement", "period", "item", "source", "filing", "filed", "grade"):
+        table.add_column(col)
+    for s in view.sources:
+        table.add_row(
+            s.statement,
+            f"{s.period_end} {s.frequency}",
+            s.line_item,
+            s.source,
+            s.accession_number or "",
+            str(s.filing_date or ""),
+            s.grade or "",
+        )
+    console.print(table)
 
 
 @app.command("tearsheet")
@@ -199,6 +258,30 @@ def tearsheet(
     _print_sheet(sheet)
 
 
+def _print_evidence(evidence: dict[str, Any], coverage: list[dict[str, Any]]) -> None:
+    """The evidence lines of a tear sheet or a bench (REQ-LEAD-HIST-2 to -4)."""
+    if evidence.get("sentence"):
+        console.print(f"evidence: {evidence['sentence']}")
+    for kind in ("statements", "sectors", "estimates"):
+        rows = evidence.get(kind) or []
+        if rows:
+            parts = []
+            for row in rows:
+                total = row["total"] or 1
+                mix = ", ".join(
+                    f"{g.replace('_', ' ')} {n / total:.0%}" for g, n in row["counts"].items()
+                )
+                parts.append(f"{row['year']} ({mix})")
+            console.print(f"  {kind}: " + ", ".join(parts))
+    non_us = evidence.get("non_us")
+    if non_us:
+        console.print(f"  {non_us['sentence']}")
+    short = [c for c in coverage if c.get("warn")]
+    if short:
+        years = ", ".join(str(c["year"]) for c in short)
+        console.print(f"  delisted names have values less often in {years}")
+
+
 def _print_sheet(sheet: Any) -> None:
     head = (
         f"{sheet.factor['id']}: {sheet.window[0]} to {sheet.window[1]}, {sheet.n_tickers} tickers"
@@ -228,6 +311,7 @@ def _print_sheet(sheet: Any) -> None:
     for key, groups in sheet.ic_by_group.items():
         parts = ", ".join(f"{g.group} {_fmt(g.mean_ic, '{:+.3f}')}" for g in groups)
         console.print(f"IC by {key.replace('_', ' ')}: {parts}")
+    _print_evidence(sheet.evidence, sheet.coverage_by_year)
     source = sheet.factor.get("provenance")
     if source:
         console.print(
@@ -313,11 +397,17 @@ def ranktest_verify(
         console.print("data unchanged")
     if not check.moved:
         console.print("same numbers")
-        return
-    table = Table(title=f"{len(check.drifts)} figures moved")
+    else:
+        _print_drifts(check.drifts)
+    if check.moved:
+        raise typer.Exit(1)
+
+
+def _print_drifts(drifts: Any) -> None:
+    table = Table(title=f"{len(drifts)} figures moved")
     for col in ("figure", "stored", "now", "change"):
         table.add_column(col)
-    for d in check.drifts:
+    for d in drifts:
         table.add_row(
             d.name,
             _fmt(d.stored, "{:+.6f}"),
@@ -325,7 +415,6 @@ def ranktest_verify(
             "-" if d.change == float("inf") else f"{d.change:.6f}",
         )
     console.print(table)
-    raise typer.Exit(1)
 
 
 def _print_rank_test(factor: str, result: Any) -> None:
@@ -438,6 +527,11 @@ def bench(
     console.print(table)
     counts = result.counts()
     console.print(", ".join(f"{k} {v}" for k, v in counts.items()))
+    _print_evidence(result.evidence, [])
+    short = [r for r in result.rows if r.delisted_gap_years]
+    for r in short:
+        years = ", ".join(str(y) for y in r.delisted_gap_years)
+        console.print(f"{r.factor_id}: delisted names lack values in {years}")
     if result.run_id:
         console.print(
             f"trial ledger: run {result.run_id}, {result.n_trials_family} factors benched so far"
@@ -455,10 +549,16 @@ def dataset(
     interval: str = typer.Option("1d", "--interval"),
     label_horizon: int = typer.Option(1, "--label-horizon", min=1, help="bars of the label"),
     no_label: bool = typer.Option(False, "--no-label", help="leave the label out"),
+    normalize: str = typer.Option(
+        "none",
+        "--normalize",
+        help="none, rank or zscore: rescale each factor across the names of each date",
+    ),
 ) -> None:
     """Export factor values and a next-open label per date and ticker, the
     table a model trains on."""
     from stonks.app.factors import FactorDatasetRequest
+    from stonks.factors.dataset import Normalization
 
     target = Path(out)
     if target.suffix.lower() not in (".parquet", ".csv"):
@@ -471,6 +571,7 @@ def dataset(
             end=require_day(end, "--end"),
             interval=interval,
             label_horizon=None if no_label else label_horizon,
+            normalize=cast(Normalization, normalize),
             **_universe(tickers, universe_id),
         )
         return _service().dataset(request)

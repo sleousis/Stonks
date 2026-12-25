@@ -53,6 +53,10 @@ ROUTES: dict[str, tuple[str, str]] = {
         "/api/today/markets",
         "stonks.app.today_markets.TodayMarketsService.view",
     ),
+    "getPriceFreshness": (
+        "/api/market/price-freshness",
+        "stonks.app.market.MarketDataService.price_freshness",
+    ),
     "listCoverage": ("/api/market/coverage", "stonks.app.market.MarketDataService.coverage"),
     "listShadowPnl": (
         "/api/shadow/pnl",

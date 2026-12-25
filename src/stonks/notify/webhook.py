@@ -70,6 +70,9 @@ class _Session(Protocol):
 
 
 class WebhookNotifier(Notifier):
+    rate_limited = True
+    channel = "webhook"
+
     def __init__(
         self,
         url: str,

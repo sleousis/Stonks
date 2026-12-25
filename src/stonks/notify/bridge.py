@@ -28,6 +28,9 @@ OPS_KEY_PREFIX = "ops:"
 
 
 class OutboxNotifier(Notifier):
+    rate_limited = True
+    channel = "outbox"
+
     def __init__(
         self,
         state_path: str | Path,

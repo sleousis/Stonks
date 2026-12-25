@@ -11,23 +11,15 @@ from __future__ import annotations
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import call, typed_phrase
+from stonks.cli_common import JSON_FLAG, call, console, print_json, typed_phrase
 from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Manual orders: place, change and cancel your own", no_args_is_help=True)
 
-
-class _LazyConsole:
-    def print(self, *args: Any, **kwargs: Any) -> None:
-        Console().print(*args, **kwargs)
-
-
-console = _LazyConsole()
 
 _USER = typer.Option(
     None, "--user", help="act as this user (email or id); default: the operator (service:cli)"
@@ -183,12 +175,17 @@ def preview(
     portfolio: str | None = _PORTFOLIO,
     allow_reduce: bool = _REDUCE,
     user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Run every check of an order and show what would be placed."""
     context, service = _service()
     who = _who(context, user)
     body = _request(ticker, side, quantity, limit, reason, portfolio, None, allow_reduce, stop, tif)
-    _print_result(_call(lambda: service.preview(who, body)))
+    out = _call(lambda: service.preview(who, body))
+    if as_json:
+        print_json(out)
+        return
+    _print_result(out)
 
 
 @app.command("change")
@@ -252,6 +249,7 @@ def list_orders(
     manual: bool = typer.Option(False, "--manual", help="only manual orders"),
     limit: int = typer.Option(50, "--limit", min=1, max=500),
     user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """A portfolio's orders, newest first."""
     from stonks.app.orders import OrdersService
@@ -263,6 +261,9 @@ def list_orders(
     page = OrdersService(context).orders(
         origin="manual" if manual else None, limit=limit, offset=0, portfolio_id=pf
     )
+    if as_json:
+        print_json(page)
+        return
     if not page.items:
         console.print("no orders")
         return

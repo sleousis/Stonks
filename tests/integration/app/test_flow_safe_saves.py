@@ -9,6 +9,7 @@ from datetime import date
 import pytest
 
 from stonks.app.errors import NotFoundError
+from stonks.app.follow_notes import has_own_sizes
 from stonks.app.studio import (
     DraftBacktestRequest,
     DraftCreate,
@@ -201,3 +202,31 @@ def test_a_portfolio_that_sizes_the_book_says_so(client, services, studio, seede
     found = notes(sid)
     assert set(found) == followed
     assert all(n["scores_differ"] and not n["own_exits_ignored"] for n in found.values())
+
+
+@pytest.mark.parametrize(
+    ("class_path", "params"),
+    [
+        ("stonks.strategies.examples.fixed_mix:FixedMix", {}),
+        ("stonks.strategies.examples.market_switch:MarketSwitch", {}),
+        (
+            "stonks.strategies.regime:RegimeFilter",
+            {"inner_class_path": "stonks.strategies.examples.fixed_mix:FixedMix"},
+        ),
+    ],
+)
+def test_a_strategy_with_typed_shares_says_so_too(class_path, params):
+    """60/40 is not 60/40 in a portfolio that sizes by score (REQ-LEAD-DRAW-2)."""
+    assert has_own_sizes(class_path, params)
+
+
+@pytest.mark.parametrize(
+    "class_path",
+    [
+        "stonks.strategies.examples.momentum:Momentum",
+        "stonks.strategies.examples.gone:Gone",
+        "stonks_user_strategies.mine:Mine",
+    ],
+)
+def test_other_strategies_leave_the_sizes_to_the_portfolio(class_path):
+    assert not has_own_sizes(class_path, {})

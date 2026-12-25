@@ -42,6 +42,7 @@ import { FormKeeperService } from '../core/forms/form-keeper.service';
 import { isEditing } from '../core/pwa/app-update.service';
 import { ConnectivityService } from '../core/pwa/connectivity.service';
 import { OutagesService } from '../core/status/outages.service';
+import { UpdateBannerService } from '../core/status/update-banner.service';
 import { BrandLockup, BrandMark } from '../shared/ui/brand-mark';
 import { NotificationBell } from '../shared/ui/notification-bell';
 import { CommandPalette } from '../shared/ui/command-palette/command-palette';
@@ -65,6 +66,7 @@ import { WorkingLine } from './working-line';
 import { WorkspaceMenu } from './workspace-menu';
 import { WorkspaceTabs } from './workspace-tabs';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
+import { LEGAL_LINKS } from '../pages/legal/legal-links';
 
 /**
  * App frame: an ink chrome bar across the top (the brand, the workspace
@@ -154,6 +156,8 @@ export class Shell {
    * says `data: { disclaimer: false }`, so a new page has it without asking.
    */
   protected readonly disclaimer = signal(true);
+  /** The notices and the contact page, in the footer of every page (REQ-OPS-DEP-25). */
+  protected readonly legalLinks = LEGAL_LINKS;
   /** The page is being built anew, so every figure on it is read again. */
   protected readonly remounting = signal(false);
   /** Stonks came back, but the page was left as it is: someone was typing. */
@@ -181,6 +185,8 @@ export class Shell {
     // down behind it (REQ-UX-RESIL-8).
     this.connectivity.watch(inject(DestroyRef), () => !this.bare());
     inject(OutagesService).watch(inject(DestroyRef));
+    // "Stonks is updating" about a minute before an update (REQ-OPS-CD-30).
+    inject(UpdateBannerService).watch(inject(DestroyRef));
     this.refreshAfterLoss();
     // The deepest route's data decides, before its component is created:
     // set once the guards pass (the component chunk still loads after), so

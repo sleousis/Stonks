@@ -21,7 +21,9 @@ class IndexLine(BaseModel):
     span_change_pct: float = Field(description="From the first close of the chart to the last.")
     first_day: date
     as_of: date
-    closes: list[float] = Field(description="The closes of the chart, oldest first.")
+    closes: list[float] = Field(
+        description="The closes of the chart, oldest first, rounded for drawing."
+    )
 
 
 def wanted_indices(specs: Sequence[IndexSpec], calendars: Sequence[str]) -> list[IndexSpec]:
@@ -63,7 +65,8 @@ def index_lines(
                 span_change_pct=values[-1] / values[0] - 1.0,
                 first_day=pd.Timestamp(group["date"].iloc[0]).date(),
                 as_of=pd.Timestamp(group["date"].iloc[-1]).date(),
-                closes=values,
+                # Six digits draw the same line and keep the first screen light.
+                closes=[float(f"{v:.6g}") for v in values],
             )
         )
         if len(out) == limit:

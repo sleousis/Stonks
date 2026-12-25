@@ -36,7 +36,6 @@ import math
 import uuid
 from collections.abc import Mapping
 from dataclasses import replace
-from datetime import UTC, datetime
 from typing import Any
 
 from stonks.accounts.audit import AuditLog, iso_now
@@ -53,7 +52,9 @@ from stonks.accounts.models import (
     Subscription,
 )
 from stonks.accounts.paper import paper_days_completed
+from stonks.accounts.portfolios import refuse_archived
 from stonks.accounts.scope import Scope, owned_portfolio
+from stonks.core.clock import SYSTEM_CLOCK, Clock, today
 from stonks.store.state import SqliteState
 
 #: Modes a strategy's status allows for a subscription (auto additionally
@@ -66,9 +67,12 @@ _ALLOWED_MODES: dict[str, frozenset[Mode]] = {
 
 
 class SubscriptionRepository:
-    def __init__(self, state: SqliteState) -> None:
+    def __init__(self, state: SqliteState, *, clock: Clock | None = None) -> None:
         self._state = state
         self._audit = AuditLog(state)
+        #: "Today" for the auto checklist's halt check (REQ-ACCT-SUB-13): a
+        #: test or a replay with a fixed clock sees the halts of its own day.
+        self._clock: Clock = clock or SYSTEM_CLOCK
 
     # ---- reads -------------------------------------------------------------
 
@@ -123,7 +127,8 @@ class SubscriptionRepository:
         status = self._strategy_status(strategy_id)
         self._check_mode_allowed(status, mode, strategy_id)
         if portfolio_id is not None:
-            owned_portfolio(self._state, scope, portfolio_id)
+            # an archived book is read-only (REQ-ACCT-PF-5)
+            refuse_archived(owned_portfolio(self._state, scope, portfolio_id))
         elif mode.needs_portfolio:
             raise AccountsError(f"{mode.value} mode needs a portfolio")
         if not (math.isfinite(weight) and 0 <= weight <= MAX_WEIGHT):
@@ -383,9 +388,11 @@ class SubscriptionRepository:
 
         if not halts_enabled(self._state):
             return []
-        today = datetime.now(UTC).date()
         halts = active_halts(
-            self._state, today, portfolio_id=portfolio.id, user_id=portfolio.owner_id
+            self._state,
+            today(self._clock),
+            portfolio_id=portfolio.id,
+            user_id=portfolio.owner_id,
         )
         return [f"trading is halted: {h.kind} ({h.target})" for h in halts]
 

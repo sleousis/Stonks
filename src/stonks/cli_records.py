@@ -16,14 +16,13 @@ from datetime import date
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_common
+from stonks.cli_common import JSON_FLAG, console, print_json
 from stonks.core.clock import SYSTEM_CLOCK, today
 
 app = typer.Typer(help="Declared and sealed records of a portfolio", no_args_is_help=True)
-console = Console()
 
 
 @contextmanager
@@ -92,17 +91,30 @@ def declare(
 
 
 @app.command("list")
-def list_cmd(portfolio: str | None = typer.Option(None, "--portfolio")) -> None:
+def list_cmd(
+    portfolio: str | None = typer.Option(None, "--portfolio"), as_json: bool = JSON_FLAG
+) -> None:
     """The declared records."""
     from stonks.records import list_entries, list_records
 
-    table = Table("record", "portfolio", "name", "benchmark", "start", "sessions")
     with _state() as state:
-        for r in list_records(state, portfolio):
-            sessions = sum(1 for e in list_entries(state, r.id) if e.kind == "session")
-            table.add_row(
-                r.id, r.portfolio_id, r.name, r.benchmark, r.start_date.isoformat(), str(sessions)
-            )
+        rows = [
+            {
+                "id": r.id,
+                "portfolio_id": r.portfolio_id,
+                "name": r.name,
+                "benchmark": r.benchmark,
+                "start_date": r.start_date.isoformat(),
+                "sessions": sum(1 for e in list_entries(state, r.id) if e.kind == "session"),
+            }
+            for r in list_records(state, portfolio)
+        ]
+    if as_json:
+        print_json(rows)
+        return
+    table = Table("record", "portfolio", "name", "benchmark", "start", "sessions")
+    for row in rows:
+        table.add_row(*(str(v) for v in row.values()))
     console.print(table)
 
 
@@ -110,6 +122,7 @@ def list_cmd(portfolio: str | None = typer.Option(None, "--portfolio")) -> None:
 def show(
     record_id: str = typer.Argument(..., help="the record id"),
     public: bool = typer.Option(False, "--public", help="print the public layer as JSON lines"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Every sealed entry of a record, or its public layer."""
     from stonks.records import list_entries
@@ -120,16 +133,31 @@ def show(
         for e in entries:
             typer.echo(json.dumps({**e.public, "public_hash": e.public_hash}, sort_keys=True))
         return
+    # never the whole private layer: it holds the secret salt
+    rows = [
+        {
+            "seq": e.seq,
+            "kind": e.kind,
+            "session": e.session,
+            "return_pct": e.public.get("return_pct", e.public.get("return_pct_new")),
+            "stage": e.public.get("stage"),
+            "reason": e.private.get("reason"),
+        }
+        for e in entries
+    ]
+    if as_json:
+        print_json(rows)
+        return
     table = Table("seq", "kind", "session", "return %", "stage", "reason")
-    for e in entries:
-        pct = e.public.get("return_pct", e.public.get("return_pct_new"))
+    for row in rows:
+        pct = row["return_pct"]
         table.add_row(
-            str(e.seq),
-            e.kind,
-            e.session,
+            str(row["seq"]),
+            row["kind"],
+            row["session"],
             "-" if pct is None else f"{pct:+.4f}",
-            str(e.public.get("stage", "-")),
-            str(e.private.get("reason", "")),
+            str(row["stage"] or "-"),
+            str(row["reason"] or ""),
         )
     console.print(table)
 
@@ -191,7 +219,6 @@ def verify(
         console.print(
             f"{record_id}: the first session that differs is {first.session} ({first.kind}):"
             f" {first.detail}",
-            style="red",
             markup=False,
         )
         for p in result.problems:
@@ -236,13 +263,10 @@ def timestamps(
     if status["last_error"]:
         console.print(
             f"  last try {status['last_try_at']} failed: {status['last_error']}",
-            style="yellow",
             markup=False,
         )
     if status["overdue"]:
-        console.print(
-            f"  the newest entry has had no stamp for over {settings.due_hours} hours", style="red"
-        )
+        console.print(f"  the newest entry has had no stamp for over {settings.due_hours} hours")
 
 
 @app.command("stamp")

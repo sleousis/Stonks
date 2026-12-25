@@ -21,14 +21,18 @@ from typing import Literal
 import pandas as pd
 from pydantic import BaseModel, Field
 
-from stonks.app.serialize import UtcDatetime
+from stonks.app.serialize import UtcDatetime, as_utc
 from stonks.calendars.models import DividendEvent, EarningsEvent, FilingEvent, NewsItem
 from stonks.ingest.calendar_schemas import ReportTiming
 from stonks.scheduling.calendar import MarketCalendar
 from stonks.today.headlines import https_link, plain
 
-#: Sessions a usual day needs before it says anything.
-MIN_USUAL_DAYS = 2
+#: Sessions a usual day needs before it says anything: a week of them.
+MIN_USUAL_DAYS = 5
+#: For the order only: the usual day of an instrument with too few days to
+#: say, and the smallest one that counts.
+TYPICAL_DAY = 0.02
+CALM_DAY = 0.0025
 #: The 8-K items that only carry the results themselves.
 RESULTS_ITEMS = frozenset({"2.02", "7.01", "9.01"})
 #: Item names listed for one filing.
@@ -50,6 +54,14 @@ class Move:
     usual: float | None
 
 
+def unusualness(move: Move) -> float:
+    """How many of its own usual days ``move`` is worth, to put the ones that
+    stand out first. An instrument that hardly ever moves counts as moving a
+    little, so rounding on near cash never leads the list."""
+    usual = TYPICAL_DAY if move.usual is None else move.usual
+    return abs(move.change) / max(usual, CALM_DAY)
+
+
 class MoveReason(BaseModel):
     """A dated fact between the two closes. It may explain the move."""
 
@@ -57,6 +69,9 @@ class MoveReason(BaseModel):
     day: date
     #: When it came out, when the source gives a time.
     at: UtcDatetime | None = None
+    #: Earnings: whether the result itself is stored. False: only its date is
+    #: known, so nobody may read the row as "results are out".
+    reported: bool = False
     #: Earnings: before, during or after the session, and how far the result
     #: was from the estimate, in percent.
     timing: ReportTiming | None = None
@@ -142,17 +157,20 @@ def move_reasons(
             MoveReason(
                 kind="earnings",
                 day=e.report_date,
+                reported=e.eps_actual is not None or e.surprise_percent is not None,
                 timing=e.before_after_market,
                 surprise_percent=e.surprise_percent,
             )
         )
+    # The lake stores the acceptance time without an offset, in UTC.
     filed = [
-        f
+        (as_utc(f.accepted_at), f)
         for f in filings
-        if after < f.accepted_at <= until and not (reported and set(f.items) <= RESULTS_ITEMS)
+        if after < as_utc(f.accepted_at) <= until
+        and not (reported and set(f.items) <= RESULTS_ITEMS)
     ]
     if filed:
-        f = filed[-1]
+        accepted, f = filed[-1]
         names = [
             name
             for code, name in zip(f.items, f.item_names, strict=False)
@@ -161,8 +179,8 @@ def move_reasons(
         out.append(
             MoveReason(
                 kind="filing",
-                day=f.accepted_at.date(),
-                at=f.accepted_at,
+                day=accepted.date(),
+                at=accepted,
                 items=names[:MAX_ITEMS],
                 url=https_link(f.url),
             )

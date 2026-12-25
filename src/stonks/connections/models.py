@@ -26,6 +26,8 @@ class ConnectionRecord:
     next_sync_at: str | None
     created_at: str
     updated_at: str
+    #: When a running sync began, else ``None`` (``sync_state.py``).
+    sync_started_at: str | None = None
 
     @classmethod
     def from_row(cls, row: Any) -> ConnectionRecord:
@@ -43,6 +45,7 @@ class ConnectionRecord:
             next_sync_at=row["next_sync_at"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],
+            sync_started_at=row["sync_started_at"] if "sync_started_at" in row.keys() else None,  # noqa: SIM118
         )
 
 

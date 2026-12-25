@@ -4,6 +4,12 @@ with ``facts`` in ``edgar_kinds``, its statement figures as filed), plus
 the 13F holdings of the managers in ``edgar_filers``, each with its
 acceptance time as ``known_at``.
 
+With ``facts``, the US stocks delisted since 2009 whose profile holds an
+SEC number are loaded too (REQ-LEAD-HIST-11, P14), keyed
+``D:<CIK>:<ticker>``: EDGAR's ticker list names live tickers only, so the
+stored number is the match, never the symbol. Only their figures as filed
+are read.
+
 The SEC asks every client to name itself, so the phase skips with a clear
 message until ``[sources.edgar] user_agent`` (or
 ``STONKS_EDGAR_USER_AGENT``) holds a name and a contact address. A ticker
@@ -28,6 +34,8 @@ from stonks.ingest.sources.base import DataSourceError
 SOURCE = "edgar"
 #: Unit keys of 13F managers start with this.
 FILER = "13F:"
+#: Unit keys of delisted companies start with this, then ``<CIK>:<ticker>``.
+DELISTED = "D:"
 _KINDS = ("common_stock", "adr", "preferred_stock")
 
 
@@ -50,6 +58,13 @@ class EdgarPhase(BackfillPhase):
         rows = instrument_rows(ctx, security_types=_KINDS, exchanges=["US"], include_delisted=False)
         for ticker, _cls, kind, delisted in rows:
             yield UnitSpec(ticker, "US", instrument_priority(kind, delisted))
+        skipped = {e.upper() for e in ctx.settings.skip_exchanges}
+        if "facts" in ctx.settings.edgar_kinds and "US" not in skipped:
+            from stonks.ingest.sec_match import delisted_us_ciks
+
+            for ticker, cik in delisted_us_ciks(ctx.lake).items():
+                key = f"{DELISTED}{cik}:{ticker}"
+                yield UnitSpec(key, "US", instrument_priority("common_stock", True))
         for cik in ctx.settings.edgar_filers:
             digits = cik.strip()
             if digits.isdigit():
@@ -63,6 +78,11 @@ class EdgarPhase(BackfillPhase):
         if unit.key.startswith(FILER):
             cik = unit.key[len(FILER) :]
             return {f"holdings:{cik}": list(source.fetch_institutional_holdings(cik))}
+        gone = delisted_unit(unit.key)
+        if gone is not None:
+            ticker, cik = gone
+            source.use_ciks({ticker: cik})  # type: ignore[attr-defined]
+            return {f"facts:{ticker}": list(source.fetch_filed_facts(ticker))}
         out: dict[str, list[Any]] = {}
         kinds = set(ctx.settings.edgar_kinds)
         if "filings" in kinds:
@@ -98,3 +118,11 @@ class EdgarPhase(BackfillPhase):
             else:
                 out[unit.key] = Outcome(rows=rows)
         return out
+
+
+def delisted_unit(key: str) -> tuple[str, str] | None:
+    """``(ticker, CIK)`` of a delisted company's unit key, else ``None``."""
+    if not key.startswith(DELISTED):
+        return None
+    cik, _, ticker = key[len(DELISTED) :].partition(":")
+    return (ticker, cik) if cik and ticker else None

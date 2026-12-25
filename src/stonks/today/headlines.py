@@ -1,7 +1,7 @@
 """Headlines as plain text, one line per story.
 
-A headline is outside text. It is shown and read aloud exactly as text, so
-nothing in it is markup, control characters and text direction overrides are
+A headline is outside text. It is shown exactly as text, so nothing in
+it is markup, control characters and text direction overrides are
 dropped, and its link is kept only when it is a plain ``https`` address.
 """
 

@@ -267,3 +267,23 @@ def test_merge_families_joins_samples_under_one_header():
     assert text.count("# TYPE m gauge") == 1
     assert 'm{engine="a"} 1' in text
     assert 'm{engine="b"} 2' in text
+
+
+def test_a_run_that_recovered_after_a_retry_is_a_metric_not_an_alert(tmp_path):
+    """REQ-OPS-HLT-13: a retry that passed is counted per job."""
+    path = tmp_path / "state.sqlite"
+    with SqliteState(path) as s:
+        s.migrate()
+    store = RunStore(path)
+    spec = JobSpec("ingest", "ingest", SessionTrigger("XNYS"))
+    first = spec.trigger.next_fire(datetime(2026, 9, 22, tzinfo=UTC))
+    second = spec.trigger.next_fire(first.scheduled_for + timedelta(hours=1))
+    run1 = store.claim(spec, first, instance_id="i", now=NOW, catch_up=False)
+    store.finish(run1, "succeeded", now=NOW, detail={"attempts": 3})
+    run2 = store.claim(spec, second, instance_id="i", now=NOW, catch_up=False)
+    store.finish(run2, "succeeded", now=NOW, detail={"attempts": 1})
+
+    snap = collect_snapshot(path, now=NOW, specs=[spec])
+    assert snap.scheduled["ingest"]["recovered"] == 1
+    text = metrics_text(path, now=NOW)
+    assert 'stonks_scheduled_job_recovered_runs_total{job="ingest"} 1' in text

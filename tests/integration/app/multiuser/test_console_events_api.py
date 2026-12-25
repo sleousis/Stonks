@@ -38,9 +38,9 @@ def test_a_halt_from_another_process_reaches_the_stream(app, client, people, set
     tripped: dict[str, datetime] = {}
     reads = threading.Semaphore(0)
 
-    def counted(state):
+    def counted(state, **extra):
         reads.release()
-        return read_versions(state)
+        return read_versions(state, **extra)
 
     # The stream reads versions once for ready, then every poll.
     monkeypatch.setattr(console_events_router, "read_versions", counted)

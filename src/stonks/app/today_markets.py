@@ -44,6 +44,7 @@ from stonks.today.moves import (
     move_reasons,
     move_window,
     split_recent,
+    unusualness,
 )
 from stonks.today.settings import TodaySettings
 
@@ -53,8 +54,10 @@ _log = get_logger("stonks.today")
 MAX_FOLLOWED = 500
 #: Names listed without a recent price. The page counts the rest.
 MAX_UNPRICED = 6
-#: News rows read for one page, before stories are joined.
+#: News rows read for the headlines, before stories are joined.
 NEWS_ROWS = 300
+#: News rows read for each move, in case the newest has no usable title.
+NEWS_PER_MOVE = 3
 
 MissingKind = Literal["prices", "calendars", "news", "indices"]
 
@@ -81,7 +84,9 @@ class TodayMarketsView(BaseModel):
     read_at: UtcDatetime
     held: int = Field(description="Instruments your portfolios hold.")
     watched: int = Field(description="Instruments only on your watchlists.")
-    movers: list[Mover] = Field(description="Held ones first, then watched, biggest move first.")
+    movers: list[Mover] = Field(
+        description="Held ones first, then watched. The most unusual move comes first."
+    )
     quiet: int = Field(description="Followed instruments with a move that is not listed.")
     unpriced: list[str] = Field(
         description="Followed instruments without a recent price, the first few."
@@ -160,11 +165,19 @@ def _view(
         max_gap_days=settings.max_gap_days,
     )
     picked = _picked(recent, held, watched, settings)
-    lines = index_lines(specs, closes, sessions=settings.index_sessions, limit=settings.max_indices)
+    lines: list[IndexLine] = _part(
+        lambda: index_lines(
+            specs, closes, sessions=settings.index_sessions, limit=settings.max_indices
+        ),
+        [],
+    )
     about = followed or [line.ticker for line in lines] or index_tickers
     store = CalendarStore(lake)
     since = now.date() - timedelta(days=settings.headline_days)
-    news: list[NewsItem] = _part(lambda: store.news(about, limit=NEWS_ROWS, since=since), [])
+    news: list[NewsItem] = _part(
+        lambda: store.news(about, limit=NEWS_ROWS, since=since, per_ticker=settings.max_headlines),
+        [],
+    )
     unpriced = [t for t in followed if t not in recent or t in stopped]
     return TodayMarketsView(
         read_at=now,
@@ -177,8 +190,11 @@ def _view(
         exchanges=exchanges,
         follows_exchanges=uses,
         indices=lines,
-        headlines=headlines(
-            news, limit=settings.max_headlines, per_ticker=settings.headlines_per_ticker
+        headlines=_part(
+            lambda: headlines(
+                news, limit=settings.max_headlines, per_ticker=settings.headlines_per_ticker
+            ),
+            [],
         ),
         headlines_about="followed" if followed else "market",
         missing=_missing(lake, priced=bool(recent) or not followed, drawn=bool(lines)),
@@ -199,13 +215,13 @@ def _closes(lake: Any, tickers: list[str], settings: TodaySettings, now: datetim
 def _picked(
     recent: dict[str, Move], held: list[str], watched: list[str], settings: TodaySettings
 ) -> list[Move]:
-    """The biggest moves: of what is held first, then of what is watched."""
+    """The moves that stand out: of what is held first, then of what is watched."""
 
-    def biggest(tickers: list[str], limit: int) -> list[Move]:
+    def first(tickers: list[str], limit: int) -> list[Move]:
         found = [recent[t] for t in tickers if t in recent]
-        return sorted(found, key=lambda m: -abs(m.change))[:limit]
+        return sorted(found, key=unusualness, reverse=True)[:limit]
 
-    return biggest(held, settings.max_held) + biggest(watched, settings.max_watched)
+    return first(held, settings.max_held) + first(watched, settings.max_watched)
 
 
 def _movers(
@@ -224,11 +240,28 @@ def _movers(
     earnings: list[EarningsEvent] = _part(lambda: store.earnings(start, end, tickers=tickers), [])
     dividends: list[DividendEvent] = _part(lambda: store.dividends(start, end, tickers=tickers), [])
     filings: list[FilingEvent] = _part(lambda: store.filings(start, end, tickers=tickers), [])
-    news: list[NewsItem] = _part(lambda: store.news(tickers, limit=NEWS_ROWS, since=start), [])
+    windows = {
+        m.ticker: move_window(
+            m, _part(lambda t=m.ticker: calendar_for_ticker(t, classes.get(t)), None)
+        )
+        for m in picked
+    }
+    news: list[NewsItem] = _part(lambda: store.news_in(windows, per_ticker=NEWS_PER_MOVE), [])
+
+    def reasons(move: Move, after: datetime, until: datetime) -> list[MoveReason]:
+        return move_reasons(
+            move,
+            after=after,
+            until=until,
+            earnings=[e for e in earnings if e.ticker == move.ticker],
+            dividends=[d for d in dividends if d.ticker == move.ticker],
+            filings=[f for f in filings if f.ticker == move.ticker],
+            news=[n for n in news if n.ticker == move.ticker],
+        )
+
     out = []
     for move in picked:
-        calendar = _part(lambda t=move.ticker: calendar_for_ticker(t, classes.get(t)), None)
-        after, until = move_window(move, calendar)
+        after, until = windows[move.ticker]
         name, currency = facts.get(move.ticker, (None, None))
         out.append(
             Mover(
@@ -241,15 +274,7 @@ def _movers(
                 usual_pct=move.usual,
                 previous_day=move.previous_day,
                 day=move.day,
-                reasons=move_reasons(
-                    move,
-                    after=after,
-                    until=until,
-                    earnings=[e for e in earnings if e.ticker == move.ticker],
-                    dividends=[d for d in dividends if d.ticker == move.ticker],
-                    filings=[f for f in filings if f.ticker == move.ticker],
-                    news=[n for n in news if n.ticker == move.ticker],
-                ),
+                reasons=_part(lambda m=move, a=after, u=until: reasons(m, a, u), []),
             )
         )
     return out

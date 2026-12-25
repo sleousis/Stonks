@@ -18,6 +18,7 @@ import pyotp
 import pytest
 from playwright.sync_api import Page, Route, expect
 
+from stonks.assistant.chat_store import ChatStore
 from stonks.store.state import SqliteState
 from tests.e2e.conftest import Visit
 from tests.e2e.stack import Person, Stack
@@ -209,6 +210,43 @@ def test_skill_editor_saves_a_version(browse, stack, viewport):
     expect(page.get_by_text("25 of 20,000 characters")).to_be_visible()
     page.get_by_role("button", name="Save", exact=True).click()
     expect(page.get_by_text("Saved drawdown-review, version 1.")).to_be_visible()
+
+
+def test_share_a_chat_with_a_read_only_link(browse, stack, viewport):
+    """CHAT-LIST-9: a viewer reads the shared chat, masked, until it is closed."""
+    owner = browse(chat_person(stack, viewport, "shell-share"))
+    cid = seed_chat(owner, "Drawdown in DU1234567")
+    store = ChatStore(lambda: SqliteState(stack.data_dir / "state.sqlite"))
+    asked = store.add_message(cid, "user", "Why did DU1234567 drop?", parent_id=None)
+    store.add_message(cid, "assistant", "It **fell** 2% on AAPL.", parent_id=asked)
+
+    page = open_assistant(owner, f"/assistant/{cid}")
+    # Desktop has a More chip; a phone's header row names it with the chat's settings.
+    page.get_by_role("button", name=re.compile("^(More chat settings|Chat settings: )")).click()
+    page.get_by_role("button", name="Share a read-only link").click()
+    sheet = page.get_by_role("dialog", name="Share a read-only link")
+    tools = sheet.get_by_role("switch", name="Include tool details")
+    expect(tools).to_have_attribute("aria-checked", "false")
+    sheet.get_by_role("button", name="Make link").click()
+    link = sheet.locator("app-one-time-secret code").inner_text()
+    assert link.startswith(f"{stack.base_url}/assistant/shared/")
+    owner.check_page("share-sheet", live=True)
+
+    viewer = browse(chat_person(stack, viewport, "shell-share-viewer", role="viewer"))
+    shared = viewer.go(link.removeprefix(stack.base_url))
+    expect(shared.get_by_role("heading", level=1)).to_have_text("Drawdown in *****4567")
+    expect(shared.get_by_text("Why did *****4567 drop?")).to_be_visible()
+    expect(shared.get_by_text("Tool details are hidden.")).to_be_visible()
+    expect(shared.locator("main textarea")).to_have_count(0)
+    viewer.check_page("shared-chat")
+    viewer.check_touch_targets("shared-chat")
+
+    sheet.get_by_role("button", name="Stop sharing").click()
+    expect(page.get_by_text("The link no longer works.")).to_be_visible()
+    viewer.guard.expect_refusal(404, "/api/assistant/shared/", "the owner stopped sharing")
+    shared.reload()
+    expect(shared.get_by_text("This link no longer works.")).to_be_visible()
+    expect(shared.get_by_text("Why did *****4567 drop?")).to_have_count(0)
 
 
 def test_header_chips_open_their_sheets(browse, stack, viewport):

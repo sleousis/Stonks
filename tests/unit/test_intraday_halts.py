@@ -84,6 +84,45 @@ def test_the_owner_and_the_parent_portfolio_halts_count(state):
     assert verdict.mode == "buys"
 
 
+def _status(state, status: str) -> None:
+    state.execute("UPDATE portfolios SET status = ? WHERE id = ?", [status, PF])
+
+
+@pytest.mark.parametrize("status", ["paused", "archived"])
+def test_a_paused_or_archived_portfolio_trades_nothing(state, status):
+    """REQ-ACCT-PF-5: a pause in the middle of a session holds for every
+    later event, closes included, and working orders stay as they are."""
+    orders = [buy("A.US", 1, 1), sell("B.US", 1, 2)]
+    _status(state, status)
+    verdict = event_verdict(state, PF, now=NOW)
+    assert verdict.mode == "all" and not verdict.cancel_working
+    assert verdict.reasons == (f"the portfolio is {status}",)
+    assert gate_event_orders(orders, verdict, {"B.US": 1.0}) == ([], orders)
+    # the paper account of a paused portfolio stops with it
+    assert event_verdict(state, "pf_x", now=NOW, parent_portfolio_id=PF).mode == "all"
+    _status(state, "active")
+    assert event_verdict(state, PF, now=NOW).mode is None
+
+
+def test_a_paused_portfolio_keeps_the_kill_switch_cancels(state):
+    trip_halt(state, "kill", reason="stop", actor="u", scope="global", halt="all")
+    _status(state, "paused")
+    verdict = event_verdict(state, PF, now=NOW)
+    assert verdict.mode == "all" and verdict.cancel_working
+    assert len(verdict.reasons) == 2
+
+
+def test_a_disabled_owner_trades_nothing(state):
+    state.execute(
+        "UPDATE users SET status = 'disabled'"
+        " WHERE id = (SELECT owner_id FROM portfolios WHERE id = ?)",
+        [PF],
+    )
+    verdict = event_verdict(state, PF, now=NOW)
+    assert verdict.mode == "all"
+    assert verdict.reasons == ("the portfolio's owner is disabled",)
+
+
 def test_an_old_state_file_without_halts_blocks_nothing(tmp_path):
     bare = SqliteState(tmp_path / "bare.sqlite")
     assert event_verdict(bare, PF, now=NOW).mode is None

@@ -54,6 +54,7 @@ _READS: tuple[str, ...] = (
     "/api/jobs?status=queued&limit=50",
     "/api/jobs?status=running&limit=50",
     "/api/deploys/version",
+    "/api/deploys/banner",
     "/api/market/breadth",
     "/api/status/outages",
     "/api/whats-new/unseen",

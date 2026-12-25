@@ -22,13 +22,17 @@ from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.cost_basis import FillLot, SplitEvent, average_costs
-from stonks.app.errors import NotFoundError, ValidationError
+from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.option_marks import option_marks
 from stonks.app.pagination import Page
+from stonks.app.reasons import Reason
 from stonks.app.serialize import UtcDatetime, UtcText, finite
 from stonks.app.strategy_names import strategy_names
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.connections.models import ConnectionRecord
+from stonks.connections.settings import ConnectionsConfig
+from stonks.connections.sync_state import SyncState, sync_freshness
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.instruments import InstrumentBook
 from stonks.core.options import is_option_id
@@ -129,6 +133,12 @@ class PortfolioView(BookStamped):
         default_factory=list,
         description="Held currencies with no stored FX rate to the base currency.",
     )
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the base amounts that is more than 5 "
+        "business days older than the price it converts; null when every rate is fresh "
+        "(REQ-BOOKS-FX-9).",
+    )
 
     @computed_field(
         description="The latest price day behind the positions; null when none is priced "
@@ -194,7 +204,7 @@ class DayChangeView(BaseModel):
             change=finite(found.change),
             change_pct=finite(found.change_pct),
             stale=old_prices is not None
-            or stale_as_of(found.day, today or datetime.now(UTC).date()),
+            or stale_as_of(found.day, today or SYSTEM_CLOCK.now().date()),
             prices_from=min(found.day, old_prices) if old_prices else found.day,
         )
 
@@ -243,6 +253,11 @@ class PortfolioTotalsView(BaseModel):
         default=None,
         description="The day the FX rates were read for: each book is converted at the"
         " latest rate on or before it (REQ-PORT-PNL-18).",
+    )
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the sums that is more than 5 business "
+        "days old; null when every rate is fresh (REQ-BOOKS-FX-9).",
     )
     suppressed: bool = Field(
         default=False,
@@ -322,6 +337,18 @@ class PortfolioRename(BaseModel):
     name: PortfolioName
 
 
+class PortfolioStatusUpdate(BaseModel):
+    """Pause, resume or archive one of your portfolios (REQ-ACCT-PF-5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["active", "paused", "archived"] = Field(
+        description="active: trades. paused: trades nothing, syncs and values go on. "
+        "archived: as paused, and read-only until it is active again."
+    )
+    reason: Reason
+
+
 class TradingModeView(BookStamped):
     """Whether a portfolio trades paper or live money, and through what."""
 
@@ -353,6 +380,20 @@ class TradingModeView(BookStamped):
     )
 
 
+class BrokerSyncView(BaseModel):
+    """How fresh the broker connection a portfolio reads is
+    (REQ-EXEC-CONN-12)."""
+
+    connection_id: str
+    provider: str
+    state: SyncState
+    last_sync_at: UtcDatetime | None = None
+    #: Why the last sync failed, in plain words (``error`` only).
+    reason: str | None = None
+    #: The next automatic try, null when a person must act first.
+    next_sync_at: UtcDatetime | None = None
+
+
 class PortfolioSummaryView(BookStamped):
     id: str
     name: str
@@ -361,6 +402,10 @@ class PortfolioSummaryView(BookStamped):
     base_currency: str
     initial_cash: float | None
     broker_connection_id: str | None
+    broker_sync: BrokerSyncView | None = Field(
+        default=None,
+        description="How fresh the broker connection it reads is; null without a connection.",
+    )
     trading: Trading
     #: Where the portfolio stands on the way to real money (``sim_paper``, ``gateway_readonly``,
     #: ``broker_paper``, ``live_small``, ``live_scale``).
@@ -497,6 +542,7 @@ class PortfolioService:
             stages = _stages(state, books)
             figures = {p.id: self._figures(state, p.id) for p in books}
             following = _following(state, [p.id for p in books])
+            synced = _broker_syncs(state, books)
             modes = {m.portfolio_id: m for m in self._modes(state, books, stages)}
         default_id = _default_book(books)
         return [
@@ -508,6 +554,7 @@ class PortfolioService:
                 base_currency=p.base_currency,
                 initial_cash=p.initial_cash,
                 broker_connection_id=p.broker_connection_id,
+                broker_sync=synced.get(p.broker_connection_id or ""),
                 trading=modes[p.id].trading,
                 live_stage=modes[p.id].live_stage,
                 mode=modes[p.id].mode,
@@ -592,6 +639,40 @@ class PortfolioService:
                 PortfolioRepository(state).rename(principal.scope, portfolio_id, body.name)
             except NotFound as exc:
                 raise NotFoundError(str(exc)) from None
+            except AccountsError as exc:  # an archived book is read-only
+                raise ConflictError(str(exc)) from None
+        return self._summary(principal, portfolio_id)
+
+    def set_status(
+        self, principal: Principal, portfolio_id: str, body: PortfolioStatusUpdate
+    ) -> PortfolioSummaryView:
+        """Pause, resume or archive one of your portfolios (REQ-ACCT-PF-5).
+        A paused book trades nothing while its syncs and values go on, an
+        archived one is read-only. Leaving active pauses its approve and
+        auto follows, and a resume never restarts them by itself. The reason
+        goes to the audit log. A broker portfolio needs the trader role, and
+        opening an archived book again counts against the portfolio quota."""
+        require(principal, Permission.PAPER_MANAGE)
+        with self._ctx.state() as state:
+            try:
+                book = PortfolioRepository(state).get(principal.scope, portfolio_id)
+            except NotFound as exc:
+                raise NotFoundError(str(exc)) from None
+        if book.kind == "broker":
+            require(principal, Permission.PORTFOLIO_MANAGE)
+        if book.status == "archived" and body.status != "archived":
+            from stonks.quotas.service import quotas_for
+
+            quotas_for(self._ctx).check(principal.user_id, "portfolios_active")
+        with self._ctx.state() as state:
+            try:
+                PortfolioRepository(state).set_status(
+                    principal.scope, portfolio_id, body.status, reason=body.reason
+                )
+            except NotFound as exc:
+                raise NotFoundError(str(exc)) from None
+            except AccountsError as exc:  # an archive with business still open
+                raise ConflictError(str(exc)) from None
         return self._summary(principal, portfolio_id)
 
     def _summary(self, principal: Principal, portfolio_id: str) -> PortfolioSummaryView:
@@ -617,7 +698,7 @@ class PortfolioService:
         syncs = _last_syncs(state, [p.broker_connection_id for p in books])
         for p in books:
             stage = stages.get(p.id, DEFAULT_STAGE)
-            trading, broker, detail = _trading(self._ctx.settings, p.id, p.kind, stage)
+            trading, broker, detail = trading_of(self._ctx.settings, p.id, p.kind, stage)
             out.append(
                 TradingModeView(
                     portfolio_id=p.id,
@@ -644,7 +725,7 @@ class PortfolioService:
         )
         stages = _stage_rows(state, list(portfolio_ids))
         return {
-            r["id"]: _trading(self._ctx.settings, r["id"], r["kind"], stages.get(r["id"]))[0]
+            r["id"]: trading_of(self._ctx.settings, r["id"], r["kind"], stages.get(r["id"]))[0]
             for r in rows
         }
 
@@ -694,6 +775,7 @@ class PortfolioService:
             live=split.live,
             fx_missing=split.fx_missing,
             fx_date=split.fx_date,
+            fx_stale_day=split.fx_stale_day,
             suppressed=hidden,
             last_run=_last_run(runs[0], hidden) if runs else None,
         )
@@ -706,10 +788,10 @@ class PortfolioService:
         currencies = {b.currency for b in books} - {target}
         fx = None
         if currencies:
-            from stonks.fx import load_fx_rates
+            from stonks.fx import RatesUsed, load_fx_rates
 
             with self._ctx.lake() as lake:
-                fx = load_fx_rates(lake, {*currencies, target})
+                fx = RatesUsed(load_fx_rates(lake, {*currencies, target}))
         today = datetime.now(UTC).date()
         sums: dict[str, list[float]] = {"paper": [0, 0.0, 0.0], "live": [0, 0.0, 0.0]}
         missing: set[str] = set()
@@ -736,6 +818,7 @@ class PortfolioService:
             live=view(sums["live"]),
             fx_missing=sorted(missing),
             fx_date=today,
+            fx_stale_day=fx.stale if fx else None,
         )
 
     def current(self, portfolio_id: str = DEFAULT_PORTFOLIO_ID) -> PortfolioView:
@@ -831,7 +914,7 @@ class PortfolioService:
         lake is taken to trade in the base currency. Each position converts
         at the FX rate of its price date; a currency with no rate is listed
         in ``fx_missing`` and leaves the base totals null (never guessed)."""
-        from stonks.fx import load_fx_rates
+        from stonks.fx import RatesUsed, load_fx_rates
 
         base = self.base_currency(portfolio_id)
         view.base_currency = base
@@ -842,7 +925,7 @@ class PortfolioService:
         fx = None
         if needed:
             with self._ctx.lake() as lake:
-                fx = load_fx_rates(lake, {*needed, base})
+                fx = RatesUsed(load_fx_rates(lake, {*needed, base}))
         missing: set[str] = set()
         total = 0.0
         for p in view.positions:
@@ -861,6 +944,7 @@ class PortfolioService:
             p.market_value_base = value
             total += value
         view.fx_missing = sorted(missing)
+        view.fx_stale_day = fx.stale if fx else None
         if not missing:
             view.positions_value_base = total
             view.total_value_base = view.cash + total
@@ -1035,6 +1119,29 @@ def _position(
     )
 
 
+def _broker_syncs(state: Any, books: list[AccountPortfolio]) -> dict[str, BrokerSyncView]:
+    """The freshness of each connection these books read, by connection id."""
+    ids = sorted({p.broker_connection_id for p in books if p.broker_connection_id})
+    if not ids:
+        return {}
+    config = ConnectionsConfig.load()
+    now = SYSTEM_CLOCK.now()
+    marks = ",".join("?" * len(ids))
+    out: dict[str, BrokerSyncView] = {}
+    for row in state.sql(f"SELECT * FROM broker_connections WHERE id IN ({marks})", ids):
+        record = ConnectionRecord.from_row(row)
+        fresh = sync_freshness(record, config, now)
+        out[record.id] = BrokerSyncView(
+            connection_id=record.id,
+            provider=record.provider,
+            state=fresh.state,
+            last_sync_at=fresh.last_sync_at,  # type: ignore[arg-type]
+            reason=fresh.reason,
+            next_sync_at=fresh.next_sync_at,  # type: ignore[arg-type]
+        )
+    return out
+
+
 def _following(state: Any, portfolio_ids: list[str]) -> dict[str, list[str]]:
     """Names of the strategies each book follows (enabled, trading follows)."""
     if not portfolio_ids:
@@ -1075,9 +1182,11 @@ class SplitTotals:
     fx_missing: list[str]
     #: The day the rates were read for (REQ-PORT-PNL-18).
     fx_date: date | None = None
+    #: The oldest rate day past its limit (REQ-BOOKS-FX-9).
+    fx_stale_day: date | None = None
 
 
-def _trading(
+def trading_of(
     settings: Any, portfolio_id: str, kind: str, stage: LiveStage | None
 ) -> tuple[Trading, BrokerKind, str]:
     """Paper or live, the broker and a sentence, for one book."""

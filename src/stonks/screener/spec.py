@@ -18,10 +18,13 @@ MAX_LIMIT = 5000
 
 
 def _known(metric: str) -> str:
-    from stonks.screener.registry import metric_ids
+    from stonks.screener.registry import is_known, metric_ids
 
-    if metric not in metric_ids():
-        raise ValueError(f"unknown metric {metric!r}; choose one of {metric_ids()}")
+    if not is_known(metric):
+        raise ValueError(
+            f"unknown metric {metric!r}; choose one of {metric_ids()} "
+            "or factor:<id> of a library factor"
+        )
     return metric
 
 
@@ -73,13 +76,17 @@ class ScreenSpec(BaseModel):
     limit: int | None = Field(default=None, ge=1, le=MAX_LIMIT)
     #: More metrics to show next to the ones filtered and sorted on.
     columns: list[str] = Field(default_factory=list, max_length=MAX_FILTERS)
-    #: Money metrics (price, dollar volume, market cap) are compared and
-    #: shown in this ISO 4217 currency, converted at the FX rate known on
-    #: the screen date (REQ-UNIV-SCR-9). Unset: the console and API fill in
-    #: the person's first portfolio currency (Owner UNIV3). The universe
-    #: rule's ``min_price`` and ``min_adv`` stay in each instrument's own
-    #: currency.
+    #: Money metrics (price, dollar volume, market cap) and the rule's
+    #: ``min_price`` and ``min_adv`` are compared and shown in this ISO 4217
+    #: currency, converted at the FX rate known on the screen date, minor
+    #: units (GBX) scaled first (REQ-UNIV-SCR-9). Unset: the console and API
+    #: fill in the person's first portfolio currency (Owner UNIV3), and a
+    #: spec with none compares in each instrument's own currency.
     base_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    #: The instrument the ``beta`` metric measures against (REQ-UNIV-SCR-7).
+    beta_benchmark: str = Field(
+        default="SPY.US", min_length=1, max_length=40, pattern=r"^[A-Za-z0-9][A-Za-z0-9.\-_^=]*$"
+    )
 
     @field_validator("sort_by")
     @classmethod
@@ -91,13 +98,16 @@ class ScreenSpec(BaseModel):
     def _columns(cls, v: list[str]) -> list[str]:
         return [_known(c) for c in dict.fromkeys(v)]
 
-    def rule(self) -> UniverseRule:
+    def rule(self, *, money: bool = True) -> UniverseRule:
+        """The universe rule of these fields. ``money=False`` leaves out
+        ``min_price`` and ``min_adv``, which the screener then checks in
+        the base currency (:func:`stonks.screener.engine.candidates`)."""
         return UniverseRule(
-            min_adv=self.min_adv,
+            min_adv=self.min_adv if money else None,
             asset_classes=tuple(self.asset_classes) if self.asset_classes is not None else None,
             exclude_sectors=tuple(self.exclude_sectors),
             adv_window_bars=self.adv_window_bars,
-            min_price=self.min_price,
+            min_price=self.min_price if money else None,
             sectors=tuple(self.sectors) if self.sectors is not None else None,
             exchanges=tuple(self.exchanges) if self.exchanges is not None else None,
             security_types=(

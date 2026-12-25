@@ -48,8 +48,8 @@ export default [
     loadComponent: () => import('./logs.page').then((m) => m.LogsPage),
   },
   {
+    // Everyone reads the flags and the prices set aside (REQ-DATA-QUAL-17).
     path: 'data-quality',
-    canActivate: [adminGuard],
     title: msg('Data quality'),
     loadComponent: () => import('./data-quality.page').then((m) => m.DataQualityPage),
   },
