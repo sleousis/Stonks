@@ -4,9 +4,10 @@
   display: block;
 }
 
-// The page header already leaves 28px below it: the add form and the list
-// only need the section gap between each other.
-.add + .page-section {
+// The page header already leaves 28px below it: the add form and the views
+// under it only need the section gap between each other.
+.add + app-page-tabs {
+  display: block;
   margin-top: var(--section-gap);
 }
 
@@ -34,9 +35,10 @@
   max-width: none;
 }
 
+// On a row of its own, after the last field it sends.
 .actions {
   display: flex;
-  align-items: flex-end;
+  grid-column: 1 / -1;
 }
 
 .with-button {

@@ -155,6 +155,7 @@ def test_an_out_of_band_ratio_alerts_the_owner_once(state, market, monkeypatch):
     # the book and the sleeve each cross the band once
     assert len(var_alerts) == 2
     assert var_alerts[0].audience.kind == "owner" and var_alerts[0].category == "risk"
+    assert {e.deep_link for e in var_alerts} == {"/insights/risk"}  # the owner's Risk page
     health = check_health(state, lake, [], HealthConfig(), now=datetime(2027, 1, 1, tzinfo=UTC))
     check = {c.name: c for c in health.checks}["var_violations"]
     assert check.ok is False and PF in check.detail
@@ -205,6 +206,7 @@ def test_decay_alerts_when_the_sleeve_loses_money_for_weeks(state, lake):
         record_risk_snapshots(state, lake, day, [PF], decay=decay, publish=events.append)
     decayed = [e for e in events if e.title.startswith("Alpha decay")]
     assert len(decayed) == 1 and decayed[0].strategy_id == SID
+    assert decayed[0].deep_link == "/insights/risk"
     [sleeve] = [s for s in latest_snapshots(state, PF) if s.strategy_id == SID]
     assert sleeve.decayed and sleeve.ir_short is not None and sleeve.ir_short < 0
 

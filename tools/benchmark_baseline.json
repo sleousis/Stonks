@@ -8,6 +8,8 @@
       "python": "3.13.18",
       "seconds": {
         "ingest": 7.544,
+        "ingest_history": 1.733,
+        "ingest_parquet": 3.654,
         "kill_switch": 0.0176,
         "preview_live": 0.4491,
         "preview_live_http": 0.0399,
@@ -27,6 +29,8 @@
       },
       "units": {
         "ingest": 205.488874,
+        "ingest_history": 53.217551,
+        "ingest_parquet": 112.208269,
         "kill_switch": 0.516639,
         "preview_live": 10.50134,
         "preview_live_http": 1.171244,

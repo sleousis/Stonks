@@ -42,6 +42,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Literal, cast
+from urllib.parse import quote
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.corporate_actions import CorporateActions
@@ -114,7 +115,6 @@ _log = get_logger("stonks.production.live.checks")
 
 TABLE = "reconcile_reports"
 ACTOR = "service:reconcile"
-RUNBOOK_LINK = "/health"
 
 CheckKind = Literal["sod", "submit", "eod", "adhoc"]
 CheckStatus = Literal["clean", "warn", "drift", "outage", "fault"]
@@ -1012,7 +1012,7 @@ def _alert_outage(
         "this portfolio today. The next day decides afresh. See the broker outage runbook.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"reconcile_outage:{portfolio_id}:{day.isoformat()}",
-        deep_link=RUNBOOK_LINK,
+        deep_link=f"/profile/live/{portfolio_id}",
         portfolio_id=portfolio_id,
     )
     _send(state, publish, event)
@@ -1036,10 +1036,17 @@ def _alert_warnings(
         urgency="high" if stuck else "normal",
         title="Stuck order at the close" if stuck else "Reconciliation warning",
         body=f"The {kind} check found {counted(len(items), 'item')} to look at: {names}. "
-        "Nothing is halted. See the reconcile report.",
+        "Nothing is halted.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"reconcile_warn:{portfolio_id}:{kind}:{day.isoformat()}",
-        deep_link=RUNBOOK_LINK,
+        # The order itself, all of them, or the portfolio's own page.
+        deep_link=(
+            f"/orders/{quote(stuck[0].key, safe='')}"
+            if len(stuck) == 1
+            else "/orders"
+            if stuck
+            else f"/profile/live/{portfolio_id}"
+        ),
         portfolio_id=portfolio_id,
     )
     _send(state, publish, event)

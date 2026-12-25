@@ -23,6 +23,7 @@ from stonks.lab.manifest import (
     git_info,
     library_versions,
     refingerprint,
+    restated_tickers,
     strategy_data_tables,
 )
 from stonks.store.lake import DuckDBLake
@@ -330,3 +331,19 @@ def test_the_libraries_cover_the_numeric_stack_and_the_lock_file():
     assert "uv.lock" in libs
     if libs["uv.lock"] is not None:
         assert len(libs["uv.lock"]) == 64
+
+
+def test_a_new_sec_figure_as_filed_changes_the_statements_part(lake):
+    """Decisions read the SEC's figures as filed in place of the vendor's
+    (REQ-LEAD-HIST-12), so a new or corrected one names the ticker."""
+    before = data_fingerprint(_ds(lake))
+    lake.con.execute(
+        "INSERT INTO filed_fact_versions (ticker, issuer_cik, line_item, concept, unit,"
+        " period_start, period_end, form, accession_number, filing_date, known_at,"
+        " known_at_basis, value, source, natural_key) VALUES ('A.US', '1', 'revenue',"
+        " 'us-gaap:Revenues', 'USD', DATE '2024-01-01', DATE '2024-12-31', '10-K', 'a',"
+        " DATE '2025-02-20', TIMESTAMP '2025-02-20 16:00', 'acceptance', 100.0, 'edgar', 'k1')"
+    )
+    after = refingerprint(lake, before)
+    assert after["hash"] != before["hash"]
+    assert restated_tickers(before, after) == ["A.US"]

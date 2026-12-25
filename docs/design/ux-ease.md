@@ -217,7 +217,7 @@ With every More group open, Data is 2 taps on a phone and the backfill tab 3. Th
 
 ### 8. Invite a trader
 
-In this change, the Add person form gives each role one line in the role choice, Trader is preselected, and "Close" becomes a secondary button so "Add person" is the only primary. Invite by one-time sign-in link needs a server change and is a later step.
+In this change, the Add person form gives each role one line in the role choice, Trader is preselected, and "Close" becomes a secondary button so "Add person" is the only primary. The form offers an invite link first: the person gets a one-time link and chooses their own password. A first password the admin shares stays as the second choice, and the person replaces it at their first sign-in.
 
 ## Copy rules
 

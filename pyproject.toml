@@ -105,6 +105,7 @@ markers = [
     "soak: the long paper soak over simulated weeks (opt in with -m soak; see docs/testing.md)",
     "slow: runs by default but takes seconds; skip with -m 'not slow' for a quick loop",
     "lockbox: keep the lab lockbox on (tests/conftest.py turns it off for every other test)",
+    "real_migrations: migrate new lakes and state DBs for real instead of copying the migrated template (tests/conftest.py)",
     "startup_unwaited: entering a TestClient does not wait for the app's startup work (tests/conftest.py waits for every other test)",
 ]
 # TT-14: a leaked SQLite connection fails the run. The warning surfaces when

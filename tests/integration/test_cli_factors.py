@@ -146,3 +146,18 @@ def test_bench_labels_factors_and_counts_trials(runner, workdir):
     dry = runner.invoke(app, [*args, "--no-record", "--json", "bench3.json"])
     assert dry.exit_code == 0, dry.output
     assert json.loads((workdir / "bench3.json").read_text())["run_id"] is None
+
+
+def test_sources(runner, workdir):
+    out = runner.invoke(
+        app, ["factors", "sources", "ROC20", "--ticker", TICKERS[0], "--as-of", "2026-03-02"]
+    )
+    assert out.exit_code == 0, out.output
+    assert "reads no statements" in out.output
+    as_json = runner.invoke(
+        app,
+        ["factors", "sources", "piotroski_f", "--ticker", TICKERS[0], "--as-of", "2026-03-02",
+         "--json"],
+    )  # fmt: skip
+    assert as_json.exit_code == 0, as_json.output
+    assert json.loads(as_json.output)["sources"] == []

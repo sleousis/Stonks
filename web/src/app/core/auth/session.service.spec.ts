@@ -304,6 +304,18 @@ describe('SessionService', () => {
       expect(session.consentDue()).toBeNull();
     });
 
+    it('waits for a first password to be replaced, and remembers nothing meanwhile (REQ-ACCT-AUTH-12)', async () => {
+      const loading = session.load();
+      (await nextRequest(controller, '/api/auth/me')).flush({
+        ...TRADER,
+        password_change_due: true,
+      });
+      await loading;
+      expect(await session.loadConsents()).toEqual([]);
+      controller.expectNone('/api/auth/consents');
+      expect(session.consentDue()).toBeNull();
+    });
+
     it('never asks for an API token', async () => {
       const loading = session.load();
       (await nextRequest(controller, '/api/auth/me')).flush({ ...TRADER, via: 'token' });
