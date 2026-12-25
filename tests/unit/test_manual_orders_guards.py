@@ -111,3 +111,46 @@ def test_an_instrument_the_broker_gives_no_answer_for_trades_whole(
             state, lake, _order(portfolio_id, owner, quantity=2.5), book, live, now=NOW,
             preview=True,
         )  # fmt: skip
+
+
+def _time_off(state, portfolio_id):
+    """A real-money book, and Stonks off from Friday to Tuesday: Monday
+    2026-03-30 was a full session missed."""
+    from stonks.core.clock import FixedClock
+    from stonks.production.live.stages import change_stage
+
+    for stage in ("gateway_readonly", "broker_paper", "live_small"):
+        change_stage(
+            state, portfolio_id, stage, actor="u", reason="r",
+            gate_report={"target": stage, "passed": True},
+            clock=FixedClock(datetime(2026, 3, 2, tzinfo=UTC)),
+        )  # fmt: skip
+    for iid, started, beat in (
+        ("before", datetime(2026, 3, 1, tzinfo=UTC), datetime(2026, 3, 27, 22, tzinfo=UTC)),
+        ("after", datetime(2026, 3, 31, 8, tzinfo=UTC), NOW),
+    ):
+        state.execute(
+            "INSERT INTO scheduler_instances (id, host, pid, started_at, heartbeat_at)"
+            " VALUES (?, 'pc', 1, ?, ?)",
+            [iid, started.isoformat(), beat.isoformat()],
+        )
+
+
+def test_a_manual_buy_after_time_off_waits_and_its_owner_can_confirm_at_once(
+    state, lake, tick, portfolio_id, owner
+):
+    """REQ-EXEC-DOWN-6: the refused order puts the hold on record, so the
+    owner need not wait for the daily run to confirm it."""
+    from stonks.production.live.downtime import confirm_hold, holds
+
+    _time_off(state, portfolio_id)
+    book = _book(portfolio_id, owner)
+    buy = _order(portfolio_id, owner, client_key="after-time-off")
+    with pytest.raises(ManualOrderRefused, match="confirms what changed"):
+        place_manual_order(state, lake, buy, book, tick, now=NOW, preview=True)
+    assert holds(state, portfolio_id) == []  # a preview writes nothing
+    with pytest.raises(ManualOrderRefused, match="confirms what changed"):
+        place_manual_order(state, lake, buy, book, tick, now=NOW)
+    [hold] = holds(state, portfolio_id)
+    confirm_hold(state, portfolio_id, hold.id, actor=f"user:{owner}")
+    assert place_manual_order(state, lake, buy, book, tick, now=NOW).status == "filled"

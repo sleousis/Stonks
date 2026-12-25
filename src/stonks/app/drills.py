@@ -30,8 +30,10 @@ from stonks.execution.reconcile import StartupReconcile
 from stonks.production.drills import (
     DRILL_ACTOR,
     DRILL_REASON,
+    CancelSendP95,
     DrillReport,
     SimulatedWorkingBroker,
+    cancel_send_p95,
     record_drill,
     run_kill_switch_drill,
 )
@@ -39,7 +41,12 @@ from stonks.production.portfolio_broker import open_api_broker, open_portfolio_b
 from stonks.production.soak import SoakReport, soak_report
 from stonks.store.state import SqliteState
 
-__all__ = ["live_soak_report", "reconcile_portfolio", "run_kill_switch_drill_scratch"]
+__all__ = [
+    "cancel_send_figure",
+    "live_soak_report",
+    "reconcile_portfolio",
+    "run_kill_switch_drill_scratch",
+]
 
 
 def run_kill_switch_drill_scratch(
@@ -78,6 +85,16 @@ def run_kill_switch_drill_scratch(
             state.migrate()
             record_drill(state, report, ran_by=ran_by, portfolio_id=portfolio_id)
     return report
+
+
+def cancel_send_figure(
+    settings: Settings, *, portfolio_id: str | None = None
+) -> CancelSendP95 | None:
+    """The 95th percentile of the cancel send times the recorded drills
+    measured (REQ-EXEC-BRK-17), read from the real state DB."""
+    with AppContext(settings).state() as state:
+        state.migrate()
+        return cancel_send_p95(state, portfolio_id=portfolio_id)
 
 
 def _scratch_drill(

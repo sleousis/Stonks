@@ -77,6 +77,14 @@ class StageGateSettings(BaseModel):
     #: Gates 2 and 3 need a passing kill switch drill (``stonks halts
     #: drill``) for the portfolio, or a global one, within this many days.
     drill_max_age_days: int = Field(default=30, ge=1)
+    #: Gate 2 needs each rehearsal of design section 1 (re-authentication,
+    #: gateway restart, forced disconnect, broker outage) passed at the
+    #: broker within this many days (REQ-EXEC-STAGE-7).
+    rehearsal_max_age_days: int = Field(default=90, ge=1)
+    #: Gates 2 and 3 need a passing time-off drill (the PC off for a full
+    #: session with open broker-paper positions) within this many days, so
+    #: once a year after the first real money (REQ-EXEC-DOWN-8).
+    downtime_drill_max_age_days: int = Field(default=365, ge=1)
     #: Gates past the read-only stage need at least this share of the
     #: stage's submit windows up: the gateway connected, logged in and on
     #: the right account (REQ-EXEC-STAGE-6). No window checked yet does not

@@ -1,4 +1,4 @@
-"""BE-46: an active strategy's go-live evidence is the default book's P&L.
+"""BE-46: an active strategy's go-live evidence is its sleeve of the default book.
 Only that book's owner and admins see the figures; anyone else sees the
 verdicts without the numbers."""
 
@@ -17,7 +17,7 @@ def _report(client, headers, strategy_id):
 
 def test_be46_a_viewer_sees_no_default_book_figures(client, seeded, people):
     report = _report(client, people["vic"]["headers"], seeded["active_id"])
-    assert report["source"] == "portfolio"
+    assert report["source"] == "sleeve"
     hidden = [c for c in report["checks"] if c["name"] in PNL_CHECKS]
     assert hidden and all(c["value"] is None for c in hidden)
     assert all("hidden" in c["detail"] for c in hidden)

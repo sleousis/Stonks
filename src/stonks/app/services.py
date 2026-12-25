@@ -45,6 +45,7 @@ from stonks.app.lab_verify import LabVerifyService
 from stonks.app.lab_workers import LabWorkerService
 from stonks.app.last_known import SlowReads
 from stonks.app.live import LiveService
+from stonks.app.live_readiness import LiveReadinessService
 from stonks.app.log_view import LogViewService
 from stonks.app.manual_orders import ManualOrdersService
 from stonks.app.market import MarketDataService
@@ -304,6 +305,7 @@ class Services:
     orders: OrdersService
     manual_orders: ManualOrdersService
     live: LiveService
+    live_readiness: LiveReadinessService
     order_drafts: OrderDraftService
     tickets: TicketService
     execution: ExecutionService
@@ -495,6 +497,7 @@ class Services:
             orders=orders,
             manual_orders=manual_orders,
             live=LiveService(context),
+            live_readiness=LiveReadinessService(context),
             order_drafts=OrderDraftService(context, manual_orders),
             tickets=TicketService(context),
             execution=ExecutionService(context),
