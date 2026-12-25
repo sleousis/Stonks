@@ -107,8 +107,8 @@ def test_optional_client_calls_stay_visible(state):
 
 
 def test_a_read_only_session_is_not_counted(state):
-    gw = FakeIbGateway()
-    assert _broker(state, gw, role="health").client is gw
+    assert not isinstance(_broker(state, FakeIbGateway(), role="health").client, CountingIbClient)
+    assert isinstance(_broker(state, FakeIbGateway(), role="tick").client, CountingIbClient)
 
 
 def test_the_day_is_new_yorks():

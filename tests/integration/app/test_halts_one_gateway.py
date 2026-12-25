@@ -106,13 +106,13 @@ def halts(services) -> HaltService:
 @pytest.fixture(params=["linked first", "default first"])
 def order_of_work(request, monkeypatch) -> str:
     """Portfolios are handled in id order, and a linked one has a random id."""
-    covered = halts_module._covered_portfolios
+    covered = halts_module.covered_portfolios
 
     def ordered(state, halt):
         found = sorted(covered(state, halt), key=lambda pid: pid == "pf_default")
         return found if request.param == "linked first" else found[::-1]
 
-    monkeypatch.setattr(halts_module, "_covered_portfolios", ordered)
+    monkeypatch.setattr(halts_module, "covered_portfolios", ordered)
     return request.param
 
 
