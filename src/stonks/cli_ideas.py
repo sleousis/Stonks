@@ -17,6 +17,7 @@ from typing import Any
 
 import typer
 
+from stonks.cli_common import JSON_FLAG, print_json
 from stonks.ideas import (
     IDEA_COST_MODEL,
     RESULTS_DIR,
@@ -45,6 +46,7 @@ def list_ideas(
         "--jurisdiction",
         help="us, eu, uk or cy: for eu, uk and cy the European version comes first",
     ),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Every built-in idea, in catalogue order, with how it stands and its
     last monthly check."""
@@ -57,8 +59,12 @@ def list_ideas(
         )
     results = load_results()
     checks = _latest_checks()
+    ideas = offered_ideas(jurisdiction or None)
+    if as_json:
+        print_json([_idea_row(idea, results.get(idea.id), checks.get(idea.id)) for idea in ideas])
+        return
     differs = {f.ticker: f.differs for f in eu_funds().values() if f.differs}
-    for idea in offered_ideas(jurisdiction or None):
+    for idea in ideas:
         s = standing(idea, results.get(idea.id))
         line = f"{idea.id} [{idea.family}] {idea.title}: {s.words}"
         if s.checked_on is not None:
@@ -83,6 +89,30 @@ def list_ideas(
                     typer.echo(f"    {change}")
             else:
                 typer.echo(f"  checked again {check.checked_on.isoformat()}, nothing moved")
+
+
+def _idea_row(idea: Any, result: Any, check: Any) -> dict[str, Any]:
+    """One idea for ``--json``, with its newest monthly check."""
+    s = standing(idea, result)
+    return {
+        "id": idea.id,
+        "family": idea.family,
+        "title": idea.title,
+        "source": idea.source,
+        "fails_in": idea.fails_in,
+        "version_of": idea.version_of,
+        "state": s.state,
+        "failed": s.failed,
+        "checked_on": s.checked_on,
+        "last_check": None
+        if check is None
+        else {
+            "checked_on": check.checked_on,
+            "error": check.error,
+            "moved": check.moved,
+            "changes": list(check.changes),
+        },
+    }
 
 
 def _latest_checks() -> dict[str, Any]:

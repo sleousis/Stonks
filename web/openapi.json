@@ -3366,8 +3366,17 @@
         "type": "object"
       },
       "BannerView": {
-        "description": "A short notice for every signed-in user, until ``until``.",
+        "description": "A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30).\nThe console words it itself from ``eta_seconds``; ``text`` is the\ndeployer's English sentence for other readers.",
         "properties": {
+          "eta_seconds": {
+            "title": "Eta Seconds",
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
           "text": {
             "title": "Text",
             "type": "string"
@@ -3380,6 +3389,8 @@
         },
         "required": [
           "text",
+          "since",
+          "eta_seconds",
           "until"
         ],
         "title": "BannerView",
@@ -8312,6 +8323,16 @@
               }
             ]
           },
+          "last_restore": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestoreLineView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "limits": {
             "items": {
               "$ref": "#/components/schemas/LimitLineView"
@@ -8319,10 +8340,23 @@
             "title": "Limits",
             "type": "array"
           },
+          "live_books": {
+            "description": "The soak summary of each portfolio that trades real money.",
+            "items": {
+              "$ref": "#/components/schemas/SoakLineView"
+            },
+            "title": "Live Books",
+            "type": "array"
+          },
           "quarter": {
             "description": "e.g. 2026-Q4",
             "title": "Quarter",
             "type": "string"
+          },
+          "restore_current": {
+            "description": "A restore test passed within about a quarter of the quarter's end.",
+            "title": "Restore Current",
+            "type": "boolean"
           },
           "risk_enabled": {
             "title": "Risk Enabled",
@@ -8359,6 +8393,8 @@
           "limits",
           "trips",
           "drill_current",
+          "restore_current",
+          "live_books",
           "due"
         ],
         "title": "ControlsReviewView",
@@ -18980,6 +19016,11 @@
         "additionalProperties": false,
         "description": "Thresholds for ``stonks health`` (``[production.health]``).",
         "properties": {
+          "clock_server": {
+            "default": "pool.ntp.org",
+            "title": "Clock Server",
+            "type": "string"
+          },
           "delivery_waiting_minutes": {
             "default": 5,
             "minimum": 1.0,
@@ -19032,6 +19073,12 @@
             "minimum": 0.0,
             "title": "Max Bar Age Days",
             "type": "integer"
+          },
+          "max_clock_skew_seconds": {
+            "default": 2.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Clock Skew Seconds",
+            "type": "number"
           },
           "max_coin_bar_age_days": {
             "default": 2,
@@ -22539,6 +22586,33 @@
           "root"
         ],
         "title": "JobProgress",
+        "type": "object"
+      },
+      "JobRunsView": {
+        "description": "One job's last runs, newest first (REQ-OPS-SCHED-23).",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "job": {
+            "title": "Job",
+            "type": "string"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduledRunView"
+            },
+            "title": "Runs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "job",
+          "action",
+          "runs"
+        ],
+        "title": "JobRunsView",
         "type": "object"
       },
       "JournalEntryView": {
@@ -46465,6 +46539,41 @@
         "title": "ResendView",
         "type": "object"
       },
+      "RestoreLineView": {
+        "description": "The newest restore test (REQ-OPS-XC-11, REQ-OPS-BAK-12).",
+        "properties": {
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "number"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "ran_at": {
+            "title": "Ran At",
+            "type": "string"
+          },
+          "source": {
+            "description": "offsite (the bucket) or local (the newest local backup)",
+            "title": "Source",
+            "type": "string"
+          },
+          "within_rto": {
+            "title": "Within Rto",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ran_at",
+          "ok",
+          "source",
+          "duration_seconds",
+          "within_rto"
+        ],
+        "title": "RestoreLineView",
+        "type": "object"
+      },
       "RestoreRequest": {
         "additionalProperties": false,
         "properties": {
@@ -46498,6 +46607,17 @@
           "backup_id": {
             "title": "Backup Id",
             "type": "string"
+          },
+          "copy_gap_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copy Gap Minutes"
           },
           "data_dir": {
             "title": "Data Dir",
@@ -46560,6 +46680,13 @@
             "default": 0,
             "title": "Tokens Working",
             "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -49334,6 +49461,27 @@
             "title": "Action",
             "type": "string"
           },
+          "actor": {
+            "default": "scheduler",
+            "enum": [
+              "scheduler",
+              "admin",
+              "outside"
+            ],
+            "title": "Actor",
+            "type": "string"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
           "as_of": {
             "anyOf": [
               {
@@ -49361,6 +49509,17 @@
             ],
             "title": "Detail"
           },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
           "error": {
             "anyOf": [
               {
@@ -49371,6 +49530,17 @@
               }
             ],
             "title": "Error"
+          },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Detail"
           },
           "finished_at": {
             "anyOf": [
@@ -52555,6 +52725,53 @@
           "total_value"
         ],
         "title": "SnapshotView",
+        "type": "object"
+      },
+      "SoakLineView": {
+        "description": "One real-money portfolio's soak summary over the quarter.",
+        "properties": {
+          "days_observed": {
+            "title": "Days Observed",
+            "type": "integer"
+          },
+          "findings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "rejected": {
+            "title": "Rejected",
+            "type": "integer"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "name",
+          "days_observed",
+          "orders",
+          "rejected",
+          "unknown",
+          "findings"
+        ],
+        "title": "SoakLineView",
         "type": "object"
       },
       "SpecValidateRequest": {
@@ -63926,6 +64143,18 @@
               }
             ],
             "title": "Built At"
+          },
+          "data_folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder that holds the market data file. Admins only (REQ-OPS-DEP-19), null for everyone else.",
+            "title": "Data Folder"
           },
           "pr": {
             "anyOf": [
@@ -86462,7 +86691,7 @@
     },
     "/api/console/events": {
       "get": {
-        "description": "Server-sent events that tell an open console what to read again.\n\nEvents: ``ready`` first (every topic's version), then ``change`` with a\n``topic`` (``halts``, ``tickets`` or ``drafts``) each time that topic\nmoves, whoever moved it (this API, another tab, Telegram, the CLI, a\nbreaker). ``beat`` every 15 s while nothing moves. ``end`` (reason\n``timeout``) after ``api.console_stream_seconds`` (a minute): open a new\nstream and compare its ``ready`` versions with the last ones seen.\nAn event never carries a row: read the topic again with your own\ncredential. One console shares one stream across its tabs; while the\nstream is down it polls every 30 s instead.",
+        "description": "Server-sent events that tell an open console what to read again.\n\nEvents: ``ready`` first (every topic's version), then ``change`` with a\n``topic`` (``halts``, ``tickets``, ``drafts`` or ``update``, the\n\"Stonks is updating\" banner) each time that topic\nmoves, whoever moved it (this API, another tab, Telegram, the CLI, a\nbreaker). ``beat`` every 15 s while nothing moves. ``end`` (reason\n``timeout``) after ``api.console_stream_seconds`` (a minute): open a new\nstream and compare its ``ready`` versions with the last ones seen.\nAn event never carries a row: read the topic again with your own\ncredential. One console shares one stream across its tabs; while the\nstream is down it polls every 30 s instead.",
         "operationId": "streamConsoleEvents",
         "responses": {
           "200": {
@@ -88840,7 +89069,7 @@
     },
     "/api/deploys/version": {
       "get": {
-        "description": "The version this server runs: the package version and, when known,\nthe commit and pull request it was built from.",
+        "description": "The version this server runs: the package version and, when known,\nthe commit and pull request it was built from. Admins also read the\ndata folder (REQ-OPS-DEP-19).",
         "operationId": "getAppVersion",
         "responses": {
           "200": {
@@ -117194,6 +117423,109 @@
           }
         ],
         "summary": "Get Schedule",
+        "tags": [
+          "schedule"
+        ]
+      }
+    },
+    "/api/schedule/jobs/{job}/runs": {
+      "get": {
+        "description": "One job's last runs (30 by default): state, start, duration, who\nstarted it and the plain error. Admins also get the raw error\n(``error_detail``) and the name of the admin who pressed Run now.",
+        "operationId": "getScheduledJobRuns",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "title": "Job",
+              "type": "string"
+            }
+          },
+          {
+            "description": "runs, newest first",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "runs, newest first",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRunsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Job Runs",
         "tags": [
           "schedule"
         ]

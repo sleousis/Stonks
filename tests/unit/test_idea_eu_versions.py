@@ -148,6 +148,39 @@ def test_the_list_offers_an_eu_person_the_european_version_first(monkeypatch):
     assert "EXSA.XETRA: Europe only, without Japan and the Pacific" in eu
 
 
+def test_the_json_list_keeps_the_order_and_carries_the_newest_check(monkeypatch):
+    import json
+    from datetime import UTC, datetime
+
+    from typer.testing import CliRunner
+
+    from stonks import cli_ideas
+    from stonks.ideas.recheck import IdeaCheck
+
+    check = IdeaCheck(
+        "hold_the_market_eu",
+        datetime(2026, 12, 20, 9, tzinfo=UTC),
+        "did_not_hold_up",
+        0.05,
+        moved=True,
+        changes=["it held up, now it does not"],
+    )
+    monkeypatch.setattr(cli_ideas, "_latest_checks", lambda: {check.idea_id: check})
+    out = CliRunner().invoke(cli_ideas.app, ["list", "--jurisdiction", "eu", "--json"])
+    rows = json.loads(out.output)
+    ids = [r["id"] for r in rows]
+    assert ids == [i.id for i in offered_ideas("eu")]
+    by_id = {r["id"]: r for r in rows}
+    assert by_id["hold_the_market_eu"]["version_of"] == "hold_the_market"
+    assert by_id["hold_the_market_eu"]["last_check"] == {
+        "checked_on": "2026-12-20",
+        "error": None,
+        "moved": True,
+        "changes": ["it held up, now it does not"],
+    }
+    assert by_id["hold_the_market"]["last_check"] is None
+
+
 def test_the_list_refuses_an_unknown_jurisdiction():
     from typer.testing import CliRunner
 
