@@ -787,6 +787,8 @@ class IngestPipeline:
         """Store the bundle's splits and dividends, each event once
         (:func:`~stonks.store.corporate_actions.new_events`)."""
         tickers = {r.ticker for r in (*bundle.splits, *bundle.dividends)}
+        if not tickers:
+            return
         stored: dict[tuple[str, str], dict[date, float]] = {}
         for r in self._lake.get_corporate_actions(sorted(tickers)).to_dict("records"):
             stored.setdefault((r["ticker"], r["kind"]), {})[r["ex_date"]] = float(r["value"])

@@ -18518,6 +18518,30 @@
             "default": null,
             "description": "for fx: currency pairs, e.g. EURUSD"
           },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "profile",
+                    "dividends",
+                    "splits",
+                    "market_cap",
+                    "news",
+                    "sentiment",
+                    "insiders"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for metadata: only these parts; every part when left out"
+          },
           "reason": {
             "anyOf": [
               {
