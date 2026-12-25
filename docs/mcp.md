@@ -272,7 +272,7 @@ never orders):
 
 | Tool | Route |
 |------|-------|
-| `run_backtest` (`cost_model`: `zero` / `realistic` preset, or flat `slippage_bps` / `fee_per_trade`) | `POST /api/lab/backtests` |
+| `run_backtest` (`cost_model`: `zero`, `realistic`, `ibkr_tiered` or `ibkr_fixed`, or flat `slippage_bps` / `fee_per_trade`) | `POST /api/lab/backtests` |
 | `run_lab` (typed `universe` or a stored `universe_id`, `ensure_data` to fetch missing bars first, `preflight` and `strict_preflight`, `walk_forward` and `mcpt` option blocks) | `POST /api/lab/runs` |
 | `run_sweep` (a lab run of every strategy, or the ones named, ranked, and never registers) | `POST /api/lab/sweeps` |
 | `run_signal_ic` (IC, ICIR, decay, quantile spread, turnover of `estimate_return`; 10+ tickers) | `POST /api/lab/signal-ic` |

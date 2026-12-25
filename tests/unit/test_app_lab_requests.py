@@ -128,6 +128,17 @@ def test_every_cost_preset_is_explained_in_greek_too():
     assert [s for s in sentences if not greek.get(s)] == []
 
 
+def test_a_backtest_refuses_a_cost_choice_the_server_does_not_know():
+    with pytest.raises(ValidationError, match="cost_model"):
+        BacktestRequest(
+            strategy=StrategyRef(class_path="stonks.strategies.examples.momentum:Momentum"),
+            universe=["A.US"],
+            start=date(2025, 1, 1),
+            end=date(2025, 6, 1),
+            cost_model="tomorrow",
+        )
+
+
 def test_backtest_cost_model_accepts_settings_too():
     req = BacktestRequest(
         strategy=StrategyRef(class_path="stonks.strategies.examples.momentum:Momentum"),

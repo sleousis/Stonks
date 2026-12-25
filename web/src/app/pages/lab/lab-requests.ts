@@ -385,19 +385,20 @@ export function costErrors(f: CostForm): FormErrors {
  * The cost part of a backtest body. A preset and flat costs are mutually
  * exclusive, and "configured" sends neither: the server then charges the
  * costs the admin set up for backtests (P18: costs are on by default).
+ * Every other choice goes out by name, and the server refuses one it does
+ * not know.
  */
 export function costFields(
   f: CostForm,
 ): Pick<BacktestRequest, 'cost_model' | 'slippage_bps' | 'fee_per_trade'> {
-  if (f.cost === 'zero' || f.cost === 'realistic') return { cost_model: f.cost };
   if (f.cost === 'flat')
     return { slippage_bps: f.slippageBps ?? 0, fee_per_trade: f.feePerTrade ?? 0 };
-  return {};
+  return labCostFields(f);
 }
 
-/** The cost part of a lab run's body. */
+/** The cost part of a lab run's body. A lab run takes no flat costs. */
 export function labCostFields(f: CostForm): Pick<LabRunRequest, 'cost_model'> {
-  return f.cost === 'zero' || f.cost === 'realistic' ? { cost_model: f.cost } : {};
+  return f.cost === 'configured' || f.cost === 'flat' ? {} : { cost_model: f.cost };
 }
 
 /** One line under the cost field saying what the choice charges. */

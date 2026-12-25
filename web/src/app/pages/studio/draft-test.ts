@@ -61,6 +61,7 @@ import {
   costErrors,
   costFields,
   defaultWindow,
+  labCostFields,
   parseTickers,
   suiteTests,
   withUnresolved,
@@ -460,7 +461,6 @@ export class DraftTest {
       return;
     }
     const suite = this.suite();
-    const cost = this.costForm().cost;
     const reason = this.lockbox.reason(end, this.lockboxReason());
     await this.sendLab({
       ...this.window(),
@@ -470,7 +470,7 @@ export class DraftTest {
       ...(suite === 'custom'
         ? { survival_tests: this.runTests().map((t) => t.id) }
         : { preset: suite }),
-      ...(cost === 'zero' || cost === 'realistic' ? { cost_model: cost } : {}),
+      ...labCostFields(this.costForm()),
     });
   }
 
