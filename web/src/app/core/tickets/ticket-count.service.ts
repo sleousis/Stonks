@@ -1,5 +1,15 @@
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  InjectionToken,
+  Injector,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { TicketsService } from '../../api/tickets.service';
@@ -19,9 +29,9 @@ export const TICKET_POLL_MS = new InjectionToken<number>('TICKET_POLL_MS', {
  * on the Approvals nav item (roadmap 22.10, F9): strategy tickets plus
  * suggested orders, the two kinds the one Approvals inbox holds. Reads both
  * again when the console event stream says tickets or suggested orders
- * moved (an approval in another tab or on the command line), polls quietly
- * (no error toasts) while that stream is down and the tab is visible, and
- * takes the counts the approvals page already knows.
+ * moved (an approval in another tab or on the command line) and the moment
+ * that stream drops, polls quietly (no error toasts) while it is down and
+ * the tab is visible, and takes the counts the approvals page already knows.
  */
 @Injectable({ providedIn: 'root' })
 export class TicketCountService {
@@ -30,6 +40,7 @@ export class TicketCountService {
   private readonly doc = inject(DOCUMENT);
   private readonly pollMs = inject(TICKET_POLL_MS);
   private readonly events = inject(ConsoleEventsService);
+  private readonly injector = inject(Injector);
   private unlisten: (() => void)[] = [];
 
   private readonly tickets = signal(0);
@@ -51,6 +62,7 @@ export class TicketCountService {
       this.unlisten = [
         this.events.on('tickets', () => void this.refresh()),
         this.events.on('drafts', () => void this.refresh()),
+        this.whenStreamDrops(() => void this.refresh()),
       ];
       this.sync(true);
     }
@@ -87,6 +99,24 @@ export class TicketCountService {
     this.sequence++;
     this.tickets.set(Math.max(0, tickets));
     this.suggested.set(Math.max(0, suggested));
+  }
+
+  /**
+   * A stream that died without a word hid what moved in its last seconds,
+   * and the next poll can be 30 s away (REQ-QUAL-LIFT-5). A hidden tab reads
+   * when it comes back. Returns the unsubscribe.
+   */
+  private whenStreamDrops(read: () => void): () => void {
+    let streamed = false;
+    const ref = effect(
+      () => {
+        const connected = this.events.connected();
+        if (streamed && !connected && this.doc.visibilityState !== 'hidden') untracked(read);
+        streamed = connected;
+      },
+      { injector: this.injector },
+    );
+    return () => ref.destroy();
   }
 
   private sync(readNow: boolean): void {

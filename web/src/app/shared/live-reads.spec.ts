@@ -6,6 +6,7 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import { CONSOLE_SILENCE_MS } from '../core/live/console-events.service';
 import { type ApiState, ConnectivityService } from '../core/pwa/connectivity.service';
 import {
   type FakeConsoleEvents,
@@ -80,8 +81,13 @@ describe('liveReads (REQ-QUAL-LIFT-5)', () => {
     expect(res.reloads).toBe(0);
   });
 
-  it('reads every 30 s while the stream is down', () => {
-    expect(LIVE_POLL_MS).toBeLessThanOrEqual(30_000);
+  it('shows a change within 30 s, also one from the last silent seconds of a dead stream', () => {
+    // The console calls a stream dead after this silence; until then no poll runs.
+    const unnoticed = TestBed.inject(CONSOLE_SILENCE_MS);
+    expect(unnoticed + LIVE_POLL_MS).toBeLessThan(30_000);
+  });
+
+  it('polls while the stream is down', () => {
     events.setConnected(false);
     vi.advanceTimersByTime(LIVE_POLL_MS);
     TestBed.tick();

@@ -5,14 +5,18 @@ import { type ConsoleTopic, ConsoleEventsService } from '../core/live/console-ev
 import { ConnectivityService } from '../core/pwa/connectivity.service';
 import type { Reloadable } from './auto-refresh';
 
-/** How often a page reads again while the console event stream is down. */
-export const LIVE_POLL_MS = 30_000;
+/**
+ * How often a page reads again while the console event stream is down. The
+ * console needs 7 s of silence to notice that a stream died
+ * (`CONSOLE_SILENCE_MS`), and this comes on top of it: together under 30 s.
+ */
+export const LIVE_POLL_MS = 20_000;
 
 /**
  * Reads these resources again when the server says `topic` moved, whoever
  * moved it: another person, another device, Telegram, the command line or a
  * check that paused something. While the console event stream is down it
- * reads every 30 s instead, so a change shows within 30 s either way
+ * reads every 20 s instead, so a change shows within 30 s either way
  * (REQ-QUAL-LIFT-5). `reload()` keeps the current values on screen.
  *
  * A change that arrives during a read is read again after it, because the

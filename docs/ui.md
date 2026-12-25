@@ -676,7 +676,7 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   shown it stays on that device.
   `HaltStateService` (`core/halts/`) reads active halts again when the
   console event stream says halts moved, right after any halt action, and
-  every 30 s while that stream is down. A Stop trading turned on outside
+  every 8 s while that stream is down. A Stop trading turned on outside
   the console names where: "Trading stopped in Telegram".
 - **One live connection per browser.** `ConsoleEventsService`
   (`core/live/`) reads `GET /api/console/events`, which names a topic
@@ -688,9 +688,10 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   and passes each change to the other tabs over a `BroadcastChannel`. When
   that tab closes, the next one takes over. The stream ends every minute
   and the console opens a new one, comparing versions so nothing moved in
-  between is missed. The halt state and the Approvals badge listen to it.
+  between is missed. A stream silent for 7 s counts as down. The halt state
+  and the Approvals badge listen to it.
   A page that shows one of these topics calls `liveReads()`
-  (`shared/live-reads.ts`): it reads again when the topic moves, every 30 s
+  (`shared/live-reads.ts`): it reads again when the topic moves, every 20 s
   while the stream is down, and once when a hidden tab comes back. So a
   halt, an approval or a follow changed anywhere shows within 30 s on
   Today, Approvals, the strategy pages, Halts, Orders and Going live.
@@ -1972,7 +1973,7 @@ about the same thing.
 | Retire, Retired (a strategy) | status `retired`, `.../retire` | `registry retire` | `retire_strategy` |
 | Strategies | `/api/strategies` | `stonks registry` | `*_strategy`, `list_strategies` |
 | Follow a strategy | `POST /api/subscriptions` | none | `subscribe` |
-| Trade costs | `/api/tca` | `stonks tca` | `get_tca_summary`, `list_trade_journal`, `get_order_tca` |
+| Trade costs | `/api/tca` | `stonks tca` | `get_tca_summary`, `get_execution_quality`, `list_trade_journal`, `get_order_tca` |
 | Journal | `/api/journal` | `stonks journal` | `list_round_trips`, `get_round_trip`, `get_pnl_calendar`, `get_journal_breakdown`, `list_playbooks` |
 | Stop trading (the kill switch), "Stop new buys only" | `POST /api/halts/kill`, `buys_only` | `halts kill --buys-only` | `engage_kill_switch` (`buys_only`) |
 | Update data, Data updates | `/api/ingest/*`, `ingest_runs` | `stonks ingest` | `run_ingest` |

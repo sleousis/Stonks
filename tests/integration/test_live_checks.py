@@ -214,7 +214,8 @@ def test_a_short_outage_skips_and_alerts_but_does_not_pause(state, sent):
     assert result.report.detail and "BrokerUnavailableError" in result.report.detail
     assert result.report.paused == () and paused_reason(state) is None
     assert [e.urgency for e in sent] == ["high"]
-    assert sent[0].deep_link == f"/profile/live/{PF}"  # a page the owner may open
+    # the steps, which lead to a page the owner may open
+    assert sent[0].deep_link == f"/help/runbooks?portfolio={PF}#broker-outage"
     # a second failure on the same session still counts one session
     assert check(state, broker, "eod", sent=sent).report.paused == ()
 
@@ -317,11 +318,13 @@ def test_eod_warns_on_a_stuck_order_and_a_missing_commission(state, sent):
     assert kinds == ["commission_missing", "stuck_order"]
     [event] = sent
     assert event.urgency == "high" and event.title == "Stuck order at the close"
-    assert event.deep_link == f"/orders/{CID}"  # the order itself
+    # the steps, which open the order itself
+    assert event.deep_link == f"/help/runbooks?order={CID}#stuck-order"
 
 
 def test_the_reconcile_warning_opens_a_page_the_owner_may_open(state, sent):
-    """Several stuck orders open Orders, anything else the portfolio's page."""
+    """Several stuck orders open the steps that lead to Orders, anything else
+    the portfolio's page."""
     broker = ib_broker(state, FakeIbGateway())
     for i in range(2):
         insert_order(state, f"{CID}-{i}", qty=5)
@@ -337,7 +340,7 @@ def test_the_reconcile_warning_opens_a_page_the_owner_may_open(state, sent):
         write_state(state, f"{CID}-{i}", "submitted")
     eod = MON.replace(hour=20, minute=15)
     check(state, broker, "eod", now=eod, sent=sent)
-    assert [e.deep_link for e in sent] == ["/orders"]
+    assert [e.deep_link for e in sent] == ["/help/runbooks#stuck-order"]
 
 
 def test_a_missing_commission_alone_opens_the_portfolio(state, sent):

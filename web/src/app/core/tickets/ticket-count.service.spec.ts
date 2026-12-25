@@ -126,14 +126,46 @@ describe('TicketCountService', () => {
     count.watch(ref);
     await answer(2);
     events.connected.set(true);
+    TestBed.tick();
     poll(3);
     await tick(5);
     expect(http.match((r) => r.url === SUMMARY)).toEqual([]);
     events.connected.set(false);
+    TestBed.tick();
+    await answer(2);
     poll();
     await answer(3);
     expect(count.waiting()).toBe(3);
     destroy();
+  });
+
+  it('reads at once when the stream drops: it may have died before a change (REQ-QUAL-LIFT-5)', async () => {
+    setup(0);
+    const { ref, destroy } = fakeDestroyRef();
+    count.watch(ref);
+    await answer(2);
+    events.connected.set(true);
+    TestBed.tick();
+    events.connected.set(false);
+    TestBed.tick();
+    await answer(1);
+    expect(count.waiting()).toBe(1);
+    // A hidden tab waits: coming back reads anyway.
+    events.connected.set(true);
+    TestBed.tick();
+    setVisibility('hidden');
+    events.connected.set(false);
+    TestBed.tick();
+    await tick(5);
+    expect(http.match((r) => r.url === SUMMARY)).toEqual([]);
+    destroy();
+    setVisibility('visible');
+    events.connected.set(true);
+    TestBed.tick();
+    events.connected.set(false);
+    TestBed.tick();
+    await tick(5);
+    expect(http.match((r) => r.url === SUMMARY)).toEqual([]);
   });
 
   it('counts suggested orders with the tickets, one inbox (F9)', async () => {
