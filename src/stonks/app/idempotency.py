@@ -7,9 +7,10 @@ body is refused, and a repeat while the first is still running is told to
 wait. The console sends a key on every POST (the server requires one on
 console requests); scripts may leave it out.
 
-An answer that shows a one-time secret (an invite link, a new API token, new
-recovery codes) is never written here. Only its status is, so a repeat still
-does not run again.
+An answer that shows a one-time secret (a new API token, recovery codes, a
+private link) is never written here. Only its status is, so a repeat still
+does not run again. A request may hold a secret too, so its fingerprint is
+written as a salted slow hash (:func:`_seal`).
 
 The API's middleware (:mod:`stonks.api.idempotency`) is the only caller.
 """
@@ -17,6 +18,8 @@ The API's middleware (:mod:`stonks.api.idempotency`) is the only caller.
 from __future__ import annotations
 
 import hashlib
+import hmac
+import os
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -40,6 +43,8 @@ _KEPT = frozenset(range(200, 300)) | {400, 404, 409, 410, 413, 422}
 
 
 def fingerprint(method: str, path: str, body: bytes) -> str:
+    """What makes two requests the same. In memory only: the store writes
+    :func:`_seal` of it."""
     digest = hashlib.sha256()
     digest.update(method.upper().encode())
     digest.update(b"\0")
@@ -49,7 +54,24 @@ def fingerprint(method: str, path: str, body: bytes) -> str:
     return digest.hexdigest()
 
 
-#: Stands in for the content type of an answer that was not kept.
+def _seal(fp: str, salt: bytes) -> str:
+    """``fp`` as it is stored, ``<salt>:<hash>``. Slow on purpose (about
+    10 ms), because a request body can hold a password."""
+    digest = hashlib.scrypt(fp.encode(), salt=salt, n=2**12, r=8, p=1, dklen=32)
+    return f"{salt.hex()}:{digest.hex()}"
+
+
+def _matches(stored: str, fp: str) -> bool:
+    """Whether ``stored`` is the seal of ``fp``. A row from before migration
+    141 has no fingerprint any more: its key alone names the request."""
+    if not stored:
+        return True
+    salt, _, _ = stored.partition(":")
+    return hmac.compare_digest(stored, _seal(fp, bytes.fromhex(salt)))
+
+
+#: Stands in for the content type of an answer that was not kept
+#: (migration 141 writes it too).
 _SHOWN_ONCE = "shown-once"
 
 
@@ -95,6 +117,7 @@ class IdempotencyStore:
         """Reserve ``key`` for this request (``"new"``), or say why not: the
         kept answer of an earlier request, ``"running"`` while it runs, or
         ``"mismatch"`` when the key was used for another request."""
+        sealed = _seal(fp, os.urandom(16))  # before the write lock: it is slow
         with SqliteState(self._path()) as state, state.transaction():
             state.execute(
                 "DELETE FROM idempotency_keys WHERE user_id = ? AND key = ?"
@@ -105,7 +128,7 @@ class IdempotencyStore:
                 state.execute(
                     "INSERT INTO idempotency_keys (user_id, key, fingerprint, created_at)"
                     " VALUES (?, ?, ?, ?)",
-                    [user_id, key, fp, _iso(self._clock())],
+                    [user_id, key, sealed, _iso(self._clock())],
                 )
                 return "new"
             except sqlite3.IntegrityError:
@@ -115,7 +138,7 @@ class IdempotencyStore:
                 " WHERE user_id = ? AND key = ?",
                 [user_id, key],
             )[0]
-        if row["fingerprint"] != fp:
+        if not _matches(row["fingerprint"], fp):
             return "mismatch"
         if row["status"] is None:
             return "running"

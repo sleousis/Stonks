@@ -145,6 +145,35 @@ def test_the_lab_form_does_not_push_the_page_when_strategies_come_late(
     visit.guard.assert_clean()
 
 
+def test_the_footer_waits_below_the_fold_while_a_page_is_short(
+    browse: Callable[..., Visit], stack
+) -> None:
+    """On a busy server the trades come after the first paint. Until then the
+    journal is short, and the footer must not stand in view to be pushed out
+    of it when they come."""
+    visit = browse(stack.trader)
+    _nothing_down(visit)
+    held: list[Route] = []
+    visit.context.route("**/api/journal/**", lambda route: held.append(route))
+    page = _open(visit, "/journal")
+    expect(page.locator("main#main h1")).to_be_visible()
+    footer = page.locator("footer.app-footer")
+    expect(footer).to_be_attached()
+    page.wait_for_timeout(1500)
+    assert held, "the journal did not ask for its trades"
+    top = footer.evaluate("el => el.getBoundingClientRect().top")
+    assert top >= page.evaluate("innerHeight"), f"the footer stands in view at {top:.0f} px"
+    # Later reads go straight through.
+    visit.context.unroute("**/api/journal/**")
+    for route in held:
+        route.continue_()
+    page.wait_for_timeout(1500)
+    shifts = vitals(page)["shifts"]
+    score = layout_shift(shifts)
+    assert score < CLS_BUDGET, f"Journal shifts by {score:.3f}:\n{moved(shifts)}"
+    visit.guard.assert_clean()
+
+
 def test_today_loads_in_at_most_three_api_calls(browse: Callable[..., Visit], stack) -> None:
     visit = browse(stack.trader)
     visit.context.unroute(CONSOLE_EVENTS)

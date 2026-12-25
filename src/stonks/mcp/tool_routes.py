@@ -13,7 +13,7 @@ import ast
 import inspect
 import re
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import FunctionType, ModuleType
 
 from stonks.mcp.tools import MODULES
@@ -38,11 +38,12 @@ def tool_route_calls(modules: Iterable[ModuleType] = MODULES) -> dict[str, tuple
     """``{tool name: its REST calls}`` for every tool of ``modules``, old
     tool names included."""
     out: dict[str, tuple[RouteCall, ...]] = {}
+    read: dict[str, _Source] = {}
     for module in modules:
         for value in vars(module).values():
             if isinstance(value, tuple):
                 out.update({r.name: (("GET", r.path),) for r in value if isinstance(r, RouteRead)})
-        source = _Source.read(module)
+        source = _Source.read(module, read)
         for node in source.functions.values():
             if _is_tool(node):
                 out[node.name] = tuple(dict.fromkeys(source.calls(node, {}, frozenset())))
@@ -65,15 +66,23 @@ def _is_api(receiver: ast.expr) -> bool:
 
 @dataclass(frozen=True)
 class _Source:
-    """One tool module: its functions, nested ones included, by name."""
+    """One tool module: its functions, nested ones included, by name.
+
+    ``shared`` holds every module one scan has read, by name. The first chat
+    message after a start waits for that scan, so no module is parsed twice."""
 
     module: ModuleType
     functions: Mapping[str, _FunctionNode]
+    shared: dict[str, _Source] = field(repr=False, compare=False)
 
     @classmethod
-    def read(cls, module: ModuleType) -> _Source:
-        tree = ast.parse(inspect.getsource(module))
-        return cls(module, {n.name: n for n in ast.walk(tree) if isinstance(n, _FunctionNode)})
+    def read(cls, module: ModuleType, shared: dict[str, _Source]) -> _Source:
+        found = shared.get(module.__name__)
+        if found is None:
+            tree = ast.parse(inspect.getsource(module))
+            functions = {n.name: n for n in ast.walk(tree) if isinstance(n, _FunctionNode)}
+            found = shared[module.__name__] = cls(module, functions, shared)
+        return found
 
     def calls(self, fn: _FunctionNode, given: _Names, seen: frozenset[str]) -> Iterator[RouteCall]:
         """The REST calls ``fn`` and its helpers make."""
@@ -107,7 +116,7 @@ class _Source:
         if not isinstance(value, FunctionType) or not value.__module__.startswith("stonks.mcp"):
             return None
         module = inspect.getmodule(value)
-        home = _Source.read(module) if module else None
+        home = _Source.read(module, self.shared) if module else None
         return home if home and name in home.functions else None
 
     def _bound(self, call: ast.Call, target: _FunctionNode, names: _Names) -> _Names:

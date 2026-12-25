@@ -399,7 +399,7 @@ READS = {
     "report", "retention show", "screener list", "screener metrics", "screener run", "tax dividends",
     "tax gains", "tax lots", "tax pack", "tca calibrate", "tca intraday", "universe history",
     "universe list", "universe listed", "universe members", "universe show", "registry swap-check",
-    "registry calibration",
+    "registry calibration", "ops away",
 }  # fmt: skip
 #: Write the state database only, which takes many writers, so they work
 #: next to the running app.
@@ -446,7 +446,7 @@ def test_the_rest_end_with_one_sentence(app, monkeypatch, capsys, line):
     with pytest.raises(SystemExit) as code:
         cli.main()
     assert code.value.code == 3
-    out = capsys.readouterr().out
+    out = capsys.readouterr().err
     assert "running app" in out and "Traceback" not in out
     assert app.calls == []
 

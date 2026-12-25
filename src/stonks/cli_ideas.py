@@ -17,6 +17,7 @@ from typing import Any
 
 import typer
 
+from stonks.cli_common import JSON_FLAG, print_json
 from stonks.ideas import (
     IDEA_COST_MODEL,
     RESULTS_DIR,
@@ -39,9 +40,27 @@ def _iso_date(value: str) -> str:
 
 
 @app.command("list")
-def list_ideas() -> None:
+def list_ideas(as_json: bool = JSON_FLAG) -> None:
     """Every built-in idea, in catalogue order, with how it stands."""
     results = load_results()
+    if as_json:
+        rows = []
+        for idea in builtin_ideas():
+            s = standing(idea, results.get(idea.id))
+            rows.append(
+                {
+                    "id": idea.id,
+                    "family": idea.family,
+                    "title": idea.title,
+                    "source": idea.source,
+                    "fails_in": idea.fails_in,
+                    "state": s.state,
+                    "failed": s.failed,
+                    "checked_on": s.checked_on,
+                }
+            )
+        print_json(rows)
+        return
     for idea in builtin_ideas():
         s = standing(idea, results.get(idea.id))
         line = f"{idea.id} [{idea.family}] {idea.title}: {s.words}"

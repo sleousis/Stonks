@@ -1,0 +1,11 @@
+kind = "better"
+link = "/ops/schedule"
+audience = "admins"
+
+[title]
+en = "Safer backups and restores"
+el = "Πιο ασφαλή αντίγραφα ασφαλείας και επαναφορές"
+
+[body]
+en = "Only one backup or restore runs at a time, and a second one tells you which is already running. Data updates wait while it runs and go on by themselves after. A restore now warns you when a backup's parts were copied far apart, so you know to check your latest orders."
+el = "Τρέχει μόνο ένα αντίγραφο ασφαλείας ή μία επαναφορά τη φορά, και αν ζητήσετε δεύτερο σας λέει ποιο τρέχει ήδη. Οι ενημερώσεις δεδομένων περιμένουν όσο τρέχει και συνεχίζουν μόνες τους μετά. Η επαναφορά σας προειδοποιεί πλέον όταν τα μέρη ενός αντιγράφου αντιγράφηκαν με μεγάλη απόσταση χρόνου, ώστε να ελέγξετε τις πιο πρόσφατες εντολές σας."

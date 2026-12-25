@@ -14,7 +14,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from pydantic import ValidationError as PydanticValidationError
 
-from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import SHOWN_ONCE, OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
@@ -205,7 +205,7 @@ def get_calendar_feed(services: ServicesDep, principal: PrincipalDep) -> Calenda
     response_model=CalendarFeedCreated,
     status_code=201,
     operation_id="createCalendarFeed",
-    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+    dependencies=[*needs(Permission.NOTIFICATIONS_MANAGE), SHOWN_ONCE],
 )
 def create_calendar_feed(services: ServicesDep, principal: PrincipalDep) -> CalendarFeedCreated:
     """A new read-only feed URL of your holdings' and watchlists' earnings
@@ -264,7 +264,7 @@ def list_calendar_push(services: ServicesDep, principal: PrincipalDep) -> list[C
     "/push/{provider}/connect",
     response_model=ConsentStarted,
     operation_id="startCalendarPush",
-    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+    dependencies=[*needs(Permission.NOTIFICATIONS_MANAGE), SHOWN_ONCE],
 )
 def start_calendar_push(
     provider: Annotated[str, Path(max_length=32)], services: ServicesDep, principal: PrincipalDep

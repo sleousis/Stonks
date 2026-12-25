@@ -219,6 +219,7 @@ def test_audit_sample_check_compares_a_sample_with_a_second_source(tmp_path, mon
     out = CliRunner().invoke(app, ["audit", "sample-check", "--seed", "3", "--json", str(out_json)])
     assert out.exit_code == 1, out.output
     assert "statements vs SEC: 0 of 1" in out.output
+    assert "under the rate" in out.output  # the word, not only the color
     result = json.loads(out_json.read_text())
     assert result["statements"]["misses"][0]["line_item"] == "revenue"
     assert result["prices"]["sampled"] == 0  # no bars stored

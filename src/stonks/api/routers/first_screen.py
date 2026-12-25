@@ -53,7 +53,8 @@ async def stream_first_screen(
 
     def versions() -> dict[str, str]:
         with services.context.state() as state:
-            return {str(k): v for k, v in read_versions(state).items()}
+            update = services.deploys.banner_version()
+            return {str(k): v for k, v in read_versions(state, update=update).items()}
 
     paths = first_screen_paths(portfolio_id)
     before = await run_in_threadpool(versions)

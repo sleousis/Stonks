@@ -9,7 +9,8 @@ A registered code strategy's class path lives under the
 ``stonks_user_strategies`` namespace, backed by those files; the directory
 is deliberately *not* on ``sys.path``. :class:`UserStrategyFinder` is a
 ``sys.meta_path`` finder that resolves exactly that namespace, and only
-while ``[api] allow_code_strategies`` is on (``Services.start`` installs it
+while Python strategies are on (``stonks.sandbox.boundary``: the switch
+``[api] allow_code_strategies``, and only on Linux; ``Services.start`` installs it
 with a check that reads the setting, console override included, on every
 import, and ``Services.shutdown`` removes it):
 

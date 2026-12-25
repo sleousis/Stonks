@@ -27,6 +27,9 @@ from stonks.store.state import SqliteState
 
 WORKER_EXECUTOR = "worker"
 
+#: How the ``lab_workers.host`` of a worker on another machine starts.
+REMOTE_HOST = "remote:"
+
 #: A worker's progress tree larger than this is not stored (the worker
 #: trims its own to 64 KB; this guards the server against a broken one).
 _MAX_TREE_CHARS = 256 * 1024
@@ -93,6 +96,8 @@ class LabQueue:
         kinds: Sequence[str],
         *,
         portable_only: bool = False,
+        server_first: Sequence[str] = (),
+        lease_seconds: float = 0.0,
         max_running_per_owner: int | None = None,
     ) -> str | None:
         """Move the oldest queued worker job of ``kinds`` to ``running`` for
@@ -101,6 +106,9 @@ class LabQueue:
         ``portable_only`` (a remote worker) skips jobs that name a registered
         strategy (its artifact lives on the server, not on the worker) or a
         rule strategy (so do its earlier checks).
+        ``server_first`` (a remote worker too) skips lab runs that name one
+        of these class paths while a worker on the server beat within
+        ``lease_seconds``: only that machine can keep the model they fit.
         ``max_running_per_owner`` (the fairness cap, REQ-LAB-PAR-5) skips
         the jobs of a person who already runs that many lab jobs; admins,
         service accounts and ownerless jobs are exempt."""
@@ -109,6 +117,17 @@ class LabQueue:
             return None
         marks = ", ".join("?" * len(wanted))
         portable = f" AND {_PORTABLE_SQL}" if portable_only else ""
+        first = ""
+        first_params: list[Any] = []
+        if server_first:
+            named = " OR ".join(["instr(q.params_json, ?) > 0"] * len(server_first))
+            first = (
+                f" AND NOT (q.kind = 'lab_run' AND ({named})"
+                " AND EXISTS (SELECT 1 FROM lab_workers w WHERE w.stopped_at IS NULL"
+                f"  AND w.host NOT LIKE '{REMOTE_HOST}%' AND w.heartbeat_at >= ?))"
+            )
+            alive = _iso(self._clock() - timedelta(seconds=lease_seconds))
+            first_params = [*server_first, alive]
         fair = ""
         fair_params: list[Any] = []
         if max_running_per_owner is not None:
@@ -127,10 +146,10 @@ class LabQueue:
                 "UPDATE jobs SET status='running', started_at=?, worker_id=?, heartbeat_at=? "
                 "WHERE status='queued' AND id = ("
                 "  SELECT q.id FROM jobs q WHERE q.executor=? AND q.status='queued'"
-                f"  AND q.kind IN ({marks}){portable}{fair}"
+                f"  AND q.kind IN ({marks}){portable}{first}{fair}"
                 "  ORDER BY q.created_at, q.rowid LIMIT 1"
                 ") RETURNING id",
-                [now, worker_id, now, WORKER_EXECUTOR, *wanted, *fair_params],
+                [now, worker_id, now, WORKER_EXECUTOR, *wanted, *first_params, *fair_params],
             )
         return str(rows[0]["id"]) if rows else None
 

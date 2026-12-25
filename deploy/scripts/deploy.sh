@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Deploy one image tag to this server (Phase 14.4).
 #
-#   pull -> drain -> stop -> snapshot (+ off-server backup) -> migrate -> start -> health
-#                                            \-- any failure: restore snapshot, start previous tag
+#   pull -> verify provenance -> drain -> stop -> snapshot (+ off-server backup) -> migrate -> start -> health
+#                                                \-- any failure: restore snapshot, start previous tag
 #
 # Usage (on the VM, from anywhere):
 #   deploy/scripts/deploy.sh v1.2.3
@@ -65,7 +65,15 @@ if ! STONKS_IMAGE_TAG="$tag" compose pull; then
 	exit 1
 fi
 
-# 2. Trading comes first: the running app drains, or the deploy is refused.
+# 2. The build provenance, after the last pull: the tag could move between two
+#    pulls, and only what was pulled last runs. Nothing is stopped before it
+#    checks out.
+if ! verify_provenance "$image:$tag"; then
+	notify error "deploy of $tag refused: its image could not be pulled or its build provenance did not verify; nothing was stopped (REQ-OPS-CI-12)"
+	exit 1
+fi
+
+# 3. Trading comes first: the running app drains, or the deploy is refused.
 drain_app "deploy of $tag" "$override_reason" || exit 4
 
 env_set STONKS_IMAGE_TAG "$tag"
@@ -95,20 +103,20 @@ rollback() {
 }
 trap 'rollback "command failed at line $LINENO"' ERR
 
-# 3. Stop writers so the snapshot and migrations see a quiet lake.
+# 4. Stop writers so the snapshot and migrations see a quiet lake.
 stop_writers
 
-# 4. Local snapshot for instant rollback, plus the off-server backup if set up.
+# 5. Local snapshot for instant rollback, plus the off-server backup if set up.
 snapshot_create "${snapshot%.tar.gz}"
 if [ -n "$(backup_env_get RESTIC_REPOSITORY)" ]; then
 	"$DEPLOY_DIR/backup/backup.sh" --services-stopped --tag "pre-deploy-$tag" ||
 		notify warning "pre-deploy off-server backup failed; local snapshot $snapshot kept"
 fi
 
-# 5. Migrations (both stores). Idempotent.
+# 6. Migrations (both stores). Idempotent.
 compose run --rm --no-deps api stonks db init
 
-# 6. Start the new version and check it.
+# 7. Start the new version and check it.
 compose up -d --remove-orphans
 if ! wait_healthy 180; then
 	rollback "health check timed out"

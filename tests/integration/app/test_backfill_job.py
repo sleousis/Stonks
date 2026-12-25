@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from stonks.api import create_app
 from stonks.app.backfill_job import BackfillStartRequest
 from stonks.app.context import AppContext
+from stonks.app.drain import wait_until
 from stonks.app.errors import ConfigurationError, ConflictError, ValidationError
 from stonks.app.services import Services
 from stonks.app.universes import LAKE_WRITE_LANE
@@ -413,6 +414,62 @@ def test_pause_when_nothing_runs_is_a_conflict(paid):
     try:
         with pytest.raises(ConflictError, match="not running"):
             svc.backfill.pause()
+    finally:
+        svc.shutdown()
+
+
+# ---- held for a backup or a restore (REQ-OPS-XC-14) -----------------------------------
+
+
+def test_a_backup_holds_the_backfill_and_it_goes_on_after(paid):
+    vendor = BlockingVendor({"AAA.US"})
+    svc = _services(paid, vendor)
+    try:
+        assert svc.backfill in svc.backups._pause  # the wiring a backup uses
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert vendor.waiting.wait(WAIT)
+        assert svc.backfill.hold("backup") is True
+        vendor.release.set()
+        assert svc.backfill.wait(WAIT)
+        held = svc.backfill.status()
+        assert held.running is False and held.state != "paused"
+        assert _summary(paid)["in_flight"] == []
+
+        svc.backfill.release("backup")
+        assert wait_until(lambda: svc.backfill.status().state == "finished", WAIT)
+    finally:
+        vendor.release.set()
+        svc.shutdown()
+    assert _summary(paid)["summary"]["daily"].remaining == 0
+
+
+def test_the_backfill_starts_again_only_when_the_last_holder_lets_go(paid):
+    vendor = BlockingVendor({"AAA.US"})
+    svc = _services(paid, vendor)
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert vendor.waiting.wait(WAIT)
+        assert svc.backfill.drain_stop() is True
+        vendor.release.set()
+        assert svc.backfill.wait(WAIT)
+        # a backup while the app is drained: held by both
+        assert svc.backfill.hold("backup") is True
+        svc.backfill.release("backup")
+        assert not wait_until(lambda: svc.backfill.running_thread(), 0.5)
+        svc.backfill.drain_restart()
+        assert wait_until(lambda: svc.backfill.status().state == "finished", WAIT)
+    finally:
+        vendor.release.set()
+        svc.shutdown()
+
+
+def test_a_backfill_that_was_not_running_is_left_alone(paid):
+    svc = _services(paid, FakeVendor())
+    try:
+        assert svc.backfill.hold("restore") is False
+        svc.backfill.release("restore")  # nothing to let go: no start
+        assert svc.backfill.running_thread() is False
+        assert svc.backfill.status().state == "idle"
     finally:
         svc.shutdown()
 

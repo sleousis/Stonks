@@ -1953,9 +1953,19 @@ export type BannerRequest = {
 /**
  * BannerView
  *
- * A short notice for every signed-in user, until ``until``.
+ * A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30).
+ * The console words it itself from ``eta_seconds``; ``text`` is the
+ * deployer's English sentence for other readers.
  */
 export type BannerView = {
+    /**
+     * Eta Seconds
+     */
+    eta_seconds: number;
+    /**
+     * Since
+     */
+    since: string;
     /**
      * Text
      */
@@ -4586,16 +4596,29 @@ export type ControlsReviewView = {
      */
     ends: string;
     last_drill?: DrillLineView | null;
+    last_restore?: RestoreLineView | null;
     /**
      * Limits
      */
     limits: Array<LimitLineView>;
+    /**
+     * Live Books
+     *
+     * The soak summary of each portfolio that trades real money.
+     */
+    live_books: Array<SoakLineView>;
     /**
      * Quarter
      *
      * e.g. 2026-Q4
      */
     quarter: string;
+    /**
+     * Restore Current
+     *
+     * A restore test passed within about a quarter of the quarter's end.
+     */
+    restore_current: boolean;
     /**
      * Risk Enabled
      */
@@ -10461,6 +10484,10 @@ export type HealthCheckView = {
  */
 export type HealthConfig = {
     /**
+     * Clock Server
+     */
+    clock_server?: string;
+    /**
      * Delivery Waiting Minutes
      */
     delivery_waiting_minutes?: number;
@@ -10496,6 +10523,10 @@ export type HealthConfig = {
      * Max Bar Age Days
      */
     max_bar_age_days?: number;
+    /**
+     * Max Clock Skew Seconds
+     */
+    max_clock_skew_seconds?: number;
     /**
      * Max Data Job Age Days
      */
@@ -12290,6 +12321,26 @@ export type JobProgressOutput = {
      * Version
      */
     version?: number;
+};
+
+/**
+ * JobRunsView
+ *
+ * One job's last runs, newest first (REQ-OPS-SCHED-23).
+ */
+export type JobRunsView = {
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * Job
+     */
+    job: string;
+    /**
+     * Runs
+     */
+    runs: Array<ScheduledRunView>;
 };
 
 /**
@@ -25075,6 +25126,36 @@ export type ResendView = {
 };
 
 /**
+ * RestoreLineView
+ *
+ * The newest restore test (REQ-OPS-XC-11, REQ-OPS-BAK-12).
+ */
+export type RestoreLineView = {
+    /**
+     * Duration Seconds
+     */
+    duration_seconds: number;
+    /**
+     * Ok
+     */
+    ok: boolean;
+    /**
+     * Ran At
+     */
+    ran_at: string;
+    /**
+     * Source
+     *
+     * offsite (the bucket) or local (the newest local backup)
+     */
+    source: string;
+    /**
+     * Within Rto
+     */
+    within_rto: boolean;
+};
+
+/**
  * RestoreRequest
  */
 export type RestoreRequest = {
@@ -25102,6 +25183,10 @@ export type RestoreResultView = {
      * Backup Id
      */
     backup_id: string;
+    /**
+     * Copy Gap Minutes
+     */
+    copy_gap_minutes?: number | null;
     /**
      * Data Dir
      */
@@ -25146,6 +25231,10 @@ export type RestoreResultView = {
      * Tokens Working
      */
     tokens_working?: number;
+    /**
+     * Warnings
+     */
+    warnings?: Array<string>;
 };
 
 /**
@@ -26554,6 +26643,14 @@ export type ScheduledRunView = {
      */
     action: string;
     /**
+     * Actor
+     */
+    actor?: 'scheduler' | 'admin' | 'outside';
+    /**
+     * Actor Name
+     */
+    actor_name?: string | null;
+    /**
      * As Of
      */
     as_of: string | null;
@@ -26568,9 +26665,17 @@ export type ScheduledRunView = {
         [key: string]: unknown;
     } | null;
     /**
+     * Duration Seconds
+     */
+    duration_seconds?: number | null;
+    /**
      * Error
      */
     error: string | null;
+    /**
+     * Error Detail
+     */
+    error_detail?: string | null;
     /**
      * Finished At
      */
@@ -28343,6 +28448,42 @@ export type SnapshotView = {
      * Total Value
      */
     total_value: number;
+};
+
+/**
+ * SoakLineView
+ *
+ * One real-money portfolio's soak summary over the quarter.
+ */
+export type SoakLineView = {
+    /**
+     * Days Observed
+     */
+    days_observed: number;
+    /**
+     * Findings
+     */
+    findings: Array<string>;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Orders
+     */
+    orders: number;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Rejected
+     */
+    rejected: number;
+    /**
+     * Unknown
+     */
+    unknown: number;
 };
 
 /**
@@ -34655,6 +34796,12 @@ export type VersionView = {
      * Built At
      */
     built_at?: string | null;
+    /**
+     * Data Folder
+     *
+     * The folder that holds the market data file. Admins only (REQ-OPS-DEP-19), null for everyone else.
+     */
+    data_folder?: string | null;
     /**
      * Pr
      */
@@ -60446,6 +60593,59 @@ export type GetScheduleResponses = {
 };
 
 export type GetScheduleResponse = GetScheduleResponses[keyof GetScheduleResponses];
+
+export type GetScheduledJobRunsData = {
+    body?: never;
+    path: {
+        /**
+         * Job
+         */
+        job: string;
+    };
+    query?: {
+        /**
+         * Limit
+         *
+         * runs, newest first
+         */
+        limit?: number;
+    };
+    url: '/api/schedule/jobs/{job}/runs';
+};
+
+export type GetScheduledJobRunsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetScheduledJobRunsError = GetScheduledJobRunsErrors[keyof GetScheduledJobRunsErrors];
+
+export type GetScheduledJobRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobRunsView;
+};
+
+export type GetScheduledJobRunsResponse = GetScheduledJobRunsResponses[keyof GetScheduledJobRunsResponses];
 
 export type GetMarketHoursData = {
     body?: never;
