@@ -21,14 +21,14 @@ import threading
 from collections.abc import Callable
 from concurrent.futures import Future
 from contextlib import AbstractContextManager
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
 from stonks.app.context import AppContext
-from stonks.core.clock import FixedClock
+from stonks.core.clock import SYSTEM_CLOCK, FixedClock
 from stonks.logging import get_logger
 from stonks.production.live.gap_sessions import lake_cash_rate, split_gaps
 from stonks.production.live.record import (
@@ -210,7 +210,7 @@ class RerunService:
         self._running: dict[tuple[str, date], Future[Any]] = {}
 
     def record_real_money(self, as_of: date | None = None) -> RealMoneyRecordsView:
-        now = datetime.now(UTC)
+        now = SYSTEM_CLOCK.now()
         day = as_of or now.date()
 
         def work() -> RealMoneyRecordsView:
@@ -223,7 +223,7 @@ class RerunService:
         return self._once("real_money", day, work)
 
     def trial_reruns(self, as_of: date | None = None) -> TrialRerunsView:
-        now = datetime.now(UTC)
+        now = SYSTEM_CLOCK.now()
         day = as_of or now.date()
 
         def work() -> TrialRerunsView:

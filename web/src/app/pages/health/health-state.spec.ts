@@ -137,6 +137,7 @@ describe('check names and meanings', () => {
     'stuck_ticks',
     'stuck_ingest_runs',
     'ingest_failures',
+    'fx_rates',
     'var_violations',
     'lab_queue',
     'risk_halts',

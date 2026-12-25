@@ -61,7 +61,7 @@ from __future__ import annotations
 import contextlib
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -75,10 +75,13 @@ from stonks.scheduling.jobs import (
     borrow_markets,
     closed_day_outcome,
     ensure_window,
+    estimates_body,
     fund_lists_body,
+    fx_body,
     ingest_universe,
     job_is_scoped,
     job_universe,
+    no_estimates,
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
@@ -202,6 +205,38 @@ def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
 
 
+@register_action("estimates_refresh")
+def estimates_refresh_action(ctx: RunContext) -> JobOutcome:
+    """The analyst estimates of the index stocks due this week
+    (REQ-LEAD-HIST-6). Skipped while none is due."""
+    from stonks.core.clock import SYSTEM_CLOCK
+    from stonks.ingest.estimates_refresh import run_estimates_refresh
+    from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.store.lake import DuckDBLake
+
+    body = estimates_body(ctx)
+    if body is None:
+        return no_estimates()
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        source = build_source(body["source"], ctx.settings.sources)
+        result, plan = run_estimates_refresh(
+            build_ingest_pipeline(ctx.settings, source, lake),
+            source,
+            lake,
+            ctx.settings.ingest.estimates,
+            now=SYSTEM_CLOCK.now().replace(tzinfo=None),
+        )
+    detail = {
+        "ingest_run_id": result.run_id,
+        "ingest_status": result.status,
+        "tickers_ok": result.tickers_ok,
+        "tickers_failed": result.tickers_failed,
+        **({"plan": plan.to_dict()} if plan is not None else {}),
+    }
+    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
 @register_action("ingest_funds")
 def ingest_funds_action(ctx: RunContext) -> JobOutcome:
     """The holdings list of every fund held in any portfolio into
@@ -225,6 +260,39 @@ def ingest_funds_action(ctx: RunContext) -> JobOutcome:
             return JobOutcome("skipped", {"reason": "no_held_funds"})
         source = build_source(body["source"], ctx.settings.sources)
         result = build_ingest_pipeline(ctx.settings, source, lake).run_fund_holdings(funds)
+    detail = {
+        "ingest_run_id": result.run_id,
+        "ingest_status": result.status,
+        "tickers_ok": result.tickers_ok,
+        "tickers_failed": result.tickers_failed,
+    }
+    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
+@register_action("ingest_fx")
+def ingest_fx_action(ctx: RunContext) -> JobOutcome:
+    """The exchange rates the portfolios need into ``fx_rates``
+    (REQ-BOOKS-FX-6). Skipped while every holding is in its portfolio's
+    base currency."""
+    from stonks.fx.needs import needed_conversions, pairs_to_load
+    from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
+
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        state = SqliteState(ctx.settings.state.path)
+        try:
+            needed = needed_conversions(state, lake, today=ctx.now.astimezone(UTC).date())
+        finally:
+            state.close()
+        starts = pairs_to_load(lake, needed)
+        if not starts:
+            return JobOutcome("skipped", {"reason": "no_pairs_needed"})
+        source = build_source(fx_body(ctx)["source"], ctx.settings.sources)
+        result = build_ingest_pipeline(ctx.settings, source, lake).run_fx_rates(
+            list(starts), starts=starts
+        )
     detail = {
         "ingest_run_id": result.run_id,
         "ingest_status": result.status,

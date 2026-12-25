@@ -27,6 +27,7 @@ BOOK_ACTIONS = (
     "cash_flow.reversal",
     "tax_settings.update",
     "tax_lot_picks.set",
+    "tax_year.rebuild",
     "statement.import",
     "statement.undo",
     "statement.map_symbol",

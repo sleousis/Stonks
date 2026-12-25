@@ -1043,6 +1043,7 @@ alert_per_day = 50                 # past this many sign-ups in 24 h, admins get
 verify_link_hours = 24.0
 resend_per_hour = 5                # new confirm links one account may ask for an hour
 reset_link_minutes = 30.0
+invite_link_hours = 72.0           # link that invites a person an admin added
 recovery_link_hours = 24.0         # link that confirms a lost second factor reset
 recovery_wait_hours = 72.0         # the reset waits this long, cancellable when signed in
 unverified_days = 7                # unconfirmed accounts are deleted after this
@@ -1293,6 +1294,9 @@ first_run_seconds = 20            # what the card says a first run takes before 
 # Cyprus Special Defence Contribution on dividends of a Cyprus-domiciled
 # person, by the year each rate starts (none for a non-domiciled person).
 sdc_rates = { "2014" = 0.17, "2026" = 0.05 }
+# Cyprus tax on crypto gains, by the year each rate starts. Crypto sold in
+# earlier years is not taxed apart.
+crypto_rates = { "2026" = 0.08 }
 
 [tax.rates.us]
 short_term = 0.32
