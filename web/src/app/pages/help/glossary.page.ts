@@ -63,6 +63,15 @@ export const HELP_TASKS: readonly HelpTask[] = [
     link: '/ops/halts',
   },
   {
+    id: 'runbooks',
+    question: msg('Know what to do when something stops'),
+    answer: msg(
+      'The broker is away, an order is stuck or the numbers do not match: what Stonks did, and what you do now.',
+    ),
+    action: msg('Open the steps'),
+    link: '/help/runbooks',
+  },
+  {
     id: 'test',
     question: msg('Test an idea'),
     answer: msg(

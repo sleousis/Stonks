@@ -88,6 +88,12 @@
         <!-- The market data provider, as its licence asks (REQ-QUAL-COMP-4). -->
         <app-data-credit />
         <app-version-stamp />
+        <!-- The notices and the contact page on every page (REQ-OPS-DEP-25). -->
+        <nav class="legal-links" [attr.aria-label]="'Notices' | t">
+          @for (l of legalLinks; track l.path) {
+            <a class="text-link" [routerLink]="['/legal', l.path]">{{ l.label | t }}</a>
+          }
+        </nav>
       </footer>
     }
   </main>

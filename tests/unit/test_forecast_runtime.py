@@ -10,11 +10,14 @@ import time
 
 import pytest
 
+from stonks.core.progress import ProgressTracker, tracking
 from stonks.features.forecasters.runtime import (
     BatchBudget,
     DeviceProbe,
+    ForecastProgress,
     ForecastRuntimeSettings,
     MachineProbe,
+    choose_device,
     mark_assistant_active,
     model_options,
     pick_device,
@@ -61,8 +64,8 @@ def test_the_assistant_mark_reads_busy_until_quiet(tmp_path):
 
 def test_a_pretrained_model_gets_the_device_and_a_baseline_none():
     settings = ForecastRuntimeSettings()
-    assert model_options("chronos_bolt", settings, Probe(True, False)) == {"device": "cuda"}
-    assert model_options("chronos_bolt", settings, Probe(True, True)) == {"device": "cpu"}
+    assert model_options("chronos_bolt", settings, Probe(True, False))["device"] == "cuda"
+    assert model_options("chronos_bolt", settings, Probe(True, True))["device"] == "cpu"
     assert model_options("drift", settings, Probe(True, False)) == {}
 
 
@@ -116,3 +119,81 @@ def test_the_forecast_strategy_skips_a_ticker_past_its_budget(monkeypatch):
     release.set()
     # the budget never crosses to a worker process
     assert strategy.__getstate__()["_budget"] is None
+
+
+# ---- the GPU memory cap and the stated slowdown (REQ-ADV-FCAST-18) --------------------
+
+
+class MemoryProbe(Probe):
+    def __init__(self, gpu: bool, busy: bool, free_gb: float | None) -> None:
+        super().__init__(gpu, busy)
+        self.free_gb = free_gb
+        self.capped: list[float] = []
+
+    def gpu_free_gb(self) -> float | None:
+        return self.free_gb
+
+    def cap_gpu_memory(self, gb: float) -> None:
+        self.capped.append(gb)
+
+
+def test_the_gpu_needs_the_cap_free_and_the_process_is_held_to_it():
+    settings = ForecastRuntimeSettings(gpu_memory_cap_gb=4.0)
+    roomy = MemoryProbe(True, False, free_gb=10.0)
+    assert model_options("chronos_bolt", settings, roomy)["device"] == "cuda"
+    assert roomy.capped == [4.0]
+    tight = MemoryProbe(True, False, free_gb=1.5)
+    choice = choose_device(settings, tight)
+    assert choice.device == "cpu"
+    assert "1.5 GB free" in (choice.reason or "")
+    assert model_options("chronos_bolt", settings, tight)["device"] == "cpu"
+    assert tight.capped == []  # nothing to cap on the CPU
+
+
+def test_a_fall_back_to_the_cpu_states_why_and_how_much_slower():
+    settings = ForecastRuntimeSettings(cpu_slowdown=6)
+    busy = choose_device(settings, Probe(True, True))
+    assert (busy.device, busy.slowdown) == ("cpu", 6)
+    assert busy.note() == (
+        "Forecasts run on the CPU, about 6x slower: the assistant is using the GPU"
+    )
+    pinned = choose_device(ForecastRuntimeSettings(device="cuda"), Probe(False, False))
+    assert pinned.device == "cpu" and "not there" in (pinned.reason or "")
+    # chosen on purpose, or no GPU at all: nothing to apologise for
+    assert choose_device(ForecastRuntimeSettings(device="cpu"), Probe(True, False)).reason is None
+    assert choose_device(settings, Probe(False, False)).reason is None
+    assert choose_device(settings, Probe(True, False)).note() == "Forecasts run on the GPU"
+
+
+def test_the_fall_back_shows_on_the_running_job():
+    tracker = ProgressTracker(label="Lab run")
+    tracker.start()
+    with tracking(tracker):
+        model_options("chronos_bolt", ForecastRuntimeSettings(), Probe(True, True))
+    assert "about 5x slower" in str(tracker.snapshot())
+
+
+# ---- progress per batch and the first load time (REQ-ADV-FCAST-17) ---------------------
+
+
+def test_progress_names_the_load_time_once_then_counts_batches():
+    tracker = ProgressTracker(label="Lab run")
+    tracker.start()
+    progress = ForecastProgress("chronos_bolt", "cpu")
+    with tracking(tracker):
+        progress.loaded(12.34)
+        assert "chronos_bolt weights loaded in 12.3 s" in str(tracker.snapshot())
+        progress.loaded(99.0)  # said once
+        assert "99.0" not in str(tracker.snapshot())
+        progress.batch("AAPL.US")
+        progress.batch("MSFT.US")
+    assert progress.batches == 2
+    assert "chronos_bolt on the CPU: forecast batch 2 (MSFT.US)" in str(tracker.snapshot())
+    ForecastProgress("theta").batch("X.US")  # no job listening: nothing happens
+
+
+def test_new_settings_have_safe_defaults():
+    s = ForecastRuntimeSettings()
+    assert (s.download_weights, s.gpu_memory_cap_gb, s.cpu_slowdown) == (False, 4.0, 5.0)
+    with pytest.raises(ValueError):
+        ForecastRuntimeSettings(gpu_memory_cap_gb=0)

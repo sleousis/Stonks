@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, cast
 
@@ -50,6 +50,16 @@ DOLLAR_VOLUME_SESSIONS = 20
 MIN_VOL_PRICES = 21
 #: Most days four quarters of a trailing sum may span, end to end.
 TTM_MAX_SPAN_DAYS = 300
+#: The moving averages :attr:`ScreenData.technical_stats` carries.
+SMA_WINDOWS = (20, 50, 200)
+#: Sessions of the RSI and of the average true range.
+RSI_SESSIONS = ATR_SESSIONS = 14
+#: Prices the RSI's Wilder smoothing runs over (its start fades out long before).
+RSI_HISTORY = 250
+#: Sessions of the average volume relative volume compares with.
+RELATIVE_VOLUME_SESSIONS = 20
+#: Daily returns a beta is fitted on, and the fewest it needs.
+BETA_SESSIONS, MIN_BETA_RETURNS = YEAR, 60
 
 #: When a statement row counts as known on the date (P12).
 _KNOWN = f"COALESCE(filing_date, CAST(period_end + INTERVAL {FILING_LAG_DAYS} DAY AS DATE))"
@@ -61,6 +71,10 @@ _BALANCE_COLS = (
     "short_term_debt",
     "common_stock_shares_outstanding",
 )
+
+
+#: Marks a statement row the vendor has (:meth:`ScreenData._with_sec_figures`).
+VENDOR_ROW = "vendor_row"
 
 
 def finite(values: dict[str, Any]) -> dict[str, float]:
@@ -103,6 +117,7 @@ class ScreenData:
         as_of: date,
         *,
         base_currency: str | None = None,
+        beta_benchmark: str = "SPY.US",
     ) -> None:
         self.lake = lake
         self.tickers = list(dict.fromkeys(tickers))
@@ -113,6 +128,10 @@ class ScreenData:
         #: Tickers a money metric dropped because no FX rate converts their
         #: currency on the date (never guessed).
         self.fx_missing: set[str] = set()
+        #: The instrument ``beta`` measures against (REQ-UNIV-SCR-7).
+        self.beta_benchmark = beta_benchmark
+        #: The newest statement period each statement read found (SCR-14).
+        self._statement_ends: list[date] = []
         self._values: dict[str, dict[str, float]] = {}
 
     def metric(self, metric_id: str) -> dict[str, float]:
@@ -124,7 +143,7 @@ class ScreenData:
             metric = metric_for(metric_id)
             values = finite(metric.compute(self))
             if self.base_currency is not None and metric.unit == "money":
-                values = self._to_base(values)
+                values = self.to_base(values)
             self._values[metric_id] = values
         return self._values[metric_id]
 
@@ -146,7 +165,7 @@ class ScreenData:
         wanted = {*self.currencies.values(), self.base_currency or "USD"}
         return load_fx_rates(self.lake, wanted, end=self.as_of)
 
-    def _to_base(self, values: dict[str, float]) -> dict[str, float]:
+    def to_base(self, values: dict[str, float]) -> dict[str, float]:
         """``values`` in :attr:`base_currency` at the rate known on the date.
         Minor units (``GBX``) are scaled to the major unit first. A ticker
         with no stored currency counts as already in the base currency."""
@@ -209,7 +228,8 @@ class ScreenData:
         sessions), ``traded_value_median`` (their median, which one block
         trade cannot lift), ``price`` (the last adjusted close, the close where the
         vendor gave none), ``price_<n>`` (the adjusted close ``n`` sessions
-        before, for each of :data:`PRICE_LAGS`), ``high_252``,
+        before, for each of :data:`PRICE_LAGS`), ``last_bar`` (the time of
+        the last bar), ``high_252``,
         ``volatility`` (annualised, over :data:`QUARTER` sessions), and the
         counts the metrics check (``n_prices``, ``n_vol``, ``low_vol``)."""
         if not self.tickers:
@@ -246,7 +266,8 @@ class ScreenData:
                       FROM p GROUP BY ticker
                 ),
                 closes AS (
-                    SELECT ticker, arg_max(close, timestamp) AS last_close
+                    SELECT ticker, arg_max(close, timestamp) AS last_close,
+                           max(timestamp) AS last_bar
                       FROM b WHERE close IS NOT NULL GROUP BY ticker
                 ),
                 traded AS (
@@ -260,14 +281,214 @@ class ScreenData:
                      GROUP BY ticker
                 )
                 SELECT COALESCE(p.ticker, c.ticker, t.ticker) AS ticker,
-                       c.last_close, t.dollar_volume, t.traded_value_median,
-                       p.* EXCLUDE (ticker)
+                       c.last_close, c.last_bar, t.dollar_volume,
+                       t.traded_value_median, p.* EXCLUDE (ticker)
                   FROM prices p
                   FULL JOIN closes c ON c.ticker = p.ticker
                   FULL JOIN traded t ON t.ticker = COALESCE(p.ticker, c.ticker)""",
             self._bar_window(),
         ).df()
         return df.set_index("ticker") if not df.empty else pd.DataFrame()
+
+    @cached_property
+    def technical_stats(self) -> pd.DataFrame:
+        """Technical aggregates of every fresh ticker from one query, indexed
+        by ticker (REQ-UNIV-SCR-7): ``price`` (the last adjusted close),
+        ``sma_<n>`` and ``n_sma_<n>`` (the mean adjusted close of the last
+        ``n`` sessions and how many there were, for :data:`SMA_WINDOWS`),
+        ``volume_1`` and ``volume_avg`` (the last session's volume and the
+        mean of the :data:`RELATIVE_VOLUME_SESSIONS` before it, with
+        ``n_volume``), ``atr`` (the mean true range of the last
+        :data:`ATR_SESSIONS` sessions, raw prices, with ``n_atr``),
+        ``last_close``, ``last_bar``, and ``prices`` (the last :data:`RSI_HISTORY` adjusted
+        closes, oldest first, for the RSI)."""
+        if not self.tickers:
+            return pd.DataFrame()
+        smas = ", ".join(
+            f"avg(price) FILTER (WHERE rn <= {n}) AS sma_{n},"
+            f" count(*) FILTER (WHERE rn <= {n}) AS n_sma_{n}"
+            for n in SMA_WINDOWS
+        )
+        volume_rows = f"rn BETWEEN 2 AND {RELATIVE_VOLUME_SESSIONS + 1}"
+        true_range = "greatest(high - low, abs(high - prev_close), abs(low - prev_close))"
+        atr_rows = (
+            f"rn <= {ATR_SESSIONS} AND high IS NOT NULL AND low IS NOT NULL"
+            " AND prev_close IS NOT NULL"
+        )
+        df = self.lake.con.execute(
+            f"""WITH b AS (
+                    SELECT ticker, timestamp, {_nan_null("close")} AS close,
+                           {_nan_null("adj_close")} AS adj_close,
+                           {_nan_null("high")} AS high, {_nan_null("low")} AS low, volume
+                      FROM {bars_relation(self.lake, self.tickers, Interval.DAY_1)}
+                     WHERE interval = ? AND ticker = ANY(?) AND timestamp >= ? AND timestamp < ?
+                   QUALIFY max(timestamp) OVER (PARTITION BY ticker) >= ?
+                ),
+                r AS (
+                    SELECT ticker, timestamp, COALESCE(adj_close, close) AS price, close,
+                           high, low, volume,
+                           row_number() OVER w AS rn,
+                           lead(close) OVER w AS prev_close
+                      FROM b WHERE COALESCE(adj_close, close) IS NOT NULL
+                    WINDOW w AS (PARTITION BY ticker ORDER BY timestamp DESC)
+                )
+                SELECT ticker,
+                       max(price) FILTER (WHERE rn = 1) AS price,
+                       max(close) FILTER (WHERE rn = 1) AS last_close,
+                       max(timestamp) AS last_bar,
+                       {smas},
+                       max(volume) FILTER (WHERE rn = 1) AS volume_1,
+                       avg(volume) FILTER (WHERE {volume_rows}) AS volume_avg,
+                       count(volume) FILTER (WHERE {volume_rows}) AS n_volume,
+                       avg({true_range}) FILTER (WHERE {atr_rows}) AS atr,
+                       count(*) FILTER (WHERE {atr_rows}) AS n_atr,
+                       list(price ORDER BY timestamp) FILTER (WHERE rn <= {RSI_HISTORY})
+                         AS prices
+                  FROM r GROUP BY ticker""",
+            self._bar_window(),
+        ).df()
+        return df.set_index("ticker") if not df.empty else pd.DataFrame()
+
+    def distance_from_sma(self, sessions: int) -> dict[str, float]:
+        """The last adjusted close against its ``sessions``-session simple
+        average (one of :data:`SMA_WINDOWS`), for tickers with that much
+        history."""
+        stats = self.technical_stats
+        if stats.empty:
+            return {}
+        sma = stats[f"sma_{sessions}"]
+        ok = (stats[f"n_sma_{sessions}"] >= sessions) & (sma > 0)
+        return finite((stats["price"] / sma - 1.0).where(ok).to_dict())
+
+    @property
+    def relative_volume(self) -> dict[str, float]:
+        """The last session's volume over the mean of the sessions before."""
+        stats = self.technical_stats
+        if stats.empty:
+            return {}
+        ok = (stats["n_volume"] >= RELATIVE_VOLUME_SESSIONS) & (stats["volume_avg"] > 0)
+        return finite((stats["volume_1"] / stats["volume_avg"]).where(ok).to_dict())
+
+    @property
+    def atr_pct(self) -> dict[str, float]:
+        """The mean true range of the last :data:`ATR_SESSIONS` sessions over
+        the last close."""
+        stats = self.technical_stats
+        if stats.empty:
+            return {}
+        ok = (stats["n_atr"] >= ATR_SESSIONS) & (stats["last_close"] > 0)
+        return finite((stats["atr"] / stats["last_close"]).where(ok).to_dict())
+
+    @property
+    def rsi(self) -> dict[str, float]:
+        """Wilder's :data:`RSI_SESSIONS`-session RSI of adjusted closes, 0 to
+        100, run over the last :data:`RSI_HISTORY` prices. No value without
+        :data:`RSI_SESSIONS` changes, or when the price never moved."""
+        stats = self.technical_stats
+        if stats.empty:
+            return {}
+        names = [str(t) for t in stats.index]
+        series = [np.asarray(p if p is not None else [], dtype=float) for p in stats["prices"]]
+        width = max((len(p) for p in series), default=0)
+        if width <= RSI_SESSIONS:
+            return {}
+        # right-aligned, so every row ends on the screen date
+        grid = np.full((len(series), width), np.nan)
+        for i, p in enumerate(series):
+            if len(p):
+                grid[i, width - len(p) :] = p
+        change = np.diff(grid, axis=1)
+        gain, loss = np.clip(change, 0, None), np.clip(-change, 0, None)
+        avg_gain = np.full(len(series), np.nan)
+        avg_loss = np.full(len(series), np.nan)
+        seen = np.zeros(len(series), dtype=int)
+        alpha = 1.0 / RSI_SESSIONS
+        for j in range(change.shape[1]):
+            g, lo = gain[:, j], loss[:, j]
+            has = ~np.isnan(g)
+            first = has & np.isnan(avg_gain)
+            avg_gain = np.where(first, g, avg_gain)
+            avg_loss = np.where(first, lo, avg_loss)
+            later = has & ~first
+            avg_gain = np.where(later, avg_gain + alpha * (g - avg_gain), avg_gain)
+            avg_loss = np.where(later, avg_loss + alpha * (lo - avg_loss), avg_loss)
+            seen += has
+        total = avg_gain + avg_loss
+        with np.errstate(divide="ignore", invalid="ignore"):
+            value = np.where((seen >= RSI_SESSIONS) & (total > 0), 100.0 * avg_gain / total, np.nan)
+        return finite(dict(zip(names, value.tolist(), strict=True)))
+
+    @cached_property
+    def beta(self) -> dict[str, float]:
+        """The slope of each ticker's daily returns on :attr:`beta_benchmark`'s
+        over the last :data:`BETA_SESSIONS` sessions both traded, adjusted
+        closes, for fresh tickers with at least :data:`MIN_BETA_RETURNS`
+        returns in common. No benchmark bars: no beta."""
+        fresh = self.technical_stats
+        if fresh.empty:
+            return {}
+        names = [str(t) for t in fresh.index]
+        everyone = list(dict.fromkeys([*names, self.beta_benchmark]))
+        start, end = self._bar_window()[2:4]
+        rows = self.lake.con.execute(
+            f"""WITH b AS (
+                    SELECT ticker, timestamp,
+                           COALESCE({_nan_null("adj_close")}, {_nan_null("close")}) AS price
+                      FROM {bars_relation(self.lake, everyone, Interval.DAY_1)}
+                     WHERE interval = ? AND ticker = ANY(?) AND timestamp >= ? AND timestamp < ?
+                ),
+                r AS (
+                    SELECT ticker, timestamp,
+                           price / lag(price) OVER w - 1 AS ret,
+                           row_number() OVER (PARTITION BY ticker ORDER BY timestamp DESC) AS rn
+                      FROM b WHERE price > 0
+                    WINDOW w AS (PARTITION BY ticker ORDER BY timestamp)
+                ),
+                m AS (SELECT timestamp, ret FROM r WHERE ticker = ? AND ret IS NOT NULL)
+                SELECT r.ticker,
+                       covar_samp(r.ret, m.ret) / NULLIF(var_samp(m.ret), 0) AS beta,
+                       count(*) AS n
+                  FROM r JOIN m ON m.timestamp = r.timestamp
+                 WHERE r.rn <= {BETA_SESSIONS} AND r.ret IS NOT NULL AND r.ticker = ANY(?)
+                 GROUP BY r.ticker""",
+            [str(Interval.DAY_1), everyone, start, end, self.beta_benchmark, names],
+        ).fetchall()
+        return finite({str(t): b for t, b, n in rows if n >= MIN_BETA_RETURNS})
+
+    # ---- freshness (REQ-UNIV-SCR-14) ------------------------------------------------------
+
+    def factor_values(self, factor_id: str) -> dict[str, float]:
+        """A library factor's values at the close of the date (P12). The
+        factor reads the lake itself, so what it read is noted here for
+        :attr:`last_bar_date` and :attr:`last_statement_date`
+        (REQ-UNIV-SCR-14)."""
+        from stonks.factors.registry import get_factor
+
+        if not self.tickers:
+            return {}
+        factor = get_factor(factor_id)
+        values = factor.values_at(self.lake, self.tickers, datetime.combine(self.as_of, time()))
+        _ = self.income if factor.kind == "fundamental" else self.price_stats
+        return values
+
+    @property
+    def last_bar_date(self) -> date | None:
+        """The newest daily bar any candidate had on the date, when prices
+        were read."""
+        days: list[date] = []
+        for name in ("price_stats", "technical_stats"):
+            stats = self.__dict__.get(name)
+            if stats is None or stats.empty or "last_bar" not in stats:
+                continue
+            newest = pd.to_datetime(stats["last_bar"]).max()
+            if not pd.isna(newest):
+                days.append(newest.date())
+        return max(days, default=None)
+
+    @property
+    def last_statement_date(self) -> date | None:
+        """The newest statement period read, when statements were read."""
+        return max(self._statement_ends, default=None)
 
     def trailing_return(self, sessions: int) -> dict[str, float]:
         """The adjusted return over the last ``sessions`` sessions (one of
@@ -349,12 +570,44 @@ class ScreenData:
         ).df()
         columns = ["ticker", "period_end", "frequency", *cols]
         if df.empty:
-            return pd.DataFrame(columns=columns)
-        filed = pd.to_datetime(df["available_date"]) <= pd.Timestamp(self.as_of)
-        known = known_versions(df, day_start(self.as_of + timedelta(days=1)), filed)
-        out = cast(pd.DataFrame, known[columns])
+            out = pd.DataFrame(columns=columns)
+        else:
+            filed = pd.to_datetime(df["available_date"]) <= pd.Timestamp(self.as_of)
+            known = known_versions(df, day_start(self.as_of + timedelta(days=1)), filed)
+            out = cast(pd.DataFrame, known[columns])
+        out = self._with_sec_figures(table, out.assign(**{VENDOR_ROW: True}))
+        if not out.empty:
+            newest = pd.to_datetime(out["period_end"]).max()
+            if not pd.isna(newest):
+                self._statement_ends.append(newest.date())
         return out.sort_values(by=["ticker", "period_end"], ascending=[True, False]).reset_index(
             drop=True
+        )
+
+    def _with_sec_figures(self, table: str, rows: pd.DataFrame) -> pd.DataFrame:
+        """Statement ``rows`` with each value the SEC's figures as filed hold
+        in its place, as a decision reads them (REQ-LEAD-HIST-12,
+        :mod:`stonks.store.statement_sources`). A filing counts from the day
+        after it, like the vendor's. ``VENDOR_ROW`` is not true for a period
+        only the SEC has."""
+        from stonks.store.statement_sources import overlay_sec_figures, sec_figures_sql, us_listed
+
+        names = [t for t in self.tickers if us_listed(t)]
+        if not names or not self._holds_sec_figures:
+            return rows
+        known = "filing_date < $day AND known_at <= $day + INTERVAL 1 DAY"
+        figures = self.lake.con.execute(
+            sec_figures_sql(table, rows.columns, known=known),
+            {"tickers": names, "day": self.as_of},
+        ).df()
+        merged, _ = overlay_sec_figures(rows, figures, with_sources=False)
+        return merged
+
+    @cached_property
+    def _holds_sec_figures(self) -> bool:
+        return (
+            self.lake.con.execute("SELECT 1 FROM filed_fact_versions LIMIT 1").fetchone()
+            is not None
         )
 
     @cached_property
@@ -485,6 +738,9 @@ class ScreenData:
         latest = df.groupby("ticker").head(1).set_index("ticker")
         split = latest["long_term_debt"].fillna(0) + latest["short_term_debt"].fillna(0)
         has_split = latest["long_term_debt"].notna() | latest["short_term_debt"].notna()
+        # The SEC data has no short term debt, so a balance only it holds
+        # does not say what the whole debt is.
+        has_split &= latest[VENDOR_ROW].eq(True) | latest["short_term_debt"].notna()
         latest["total_debt"] = latest["short_long_term_debt_total"].where(
             latest["short_long_term_debt_total"].notna(), split.where(has_split)
         )

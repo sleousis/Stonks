@@ -1,7 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 import type { BacktestResult, FlowNext } from '../../api/models';
-import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
+import {
+  formatDate,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  toneClass,
+} from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { ChartSeries } from '../chart/chart-engine';
@@ -19,6 +25,7 @@ import {
   riskFigures,
   tradeFigures,
 } from './result-figures';
+import { EvidenceSection } from './evidence-section';
 import { FlowResult } from './flow-result';
 import { noTradesText } from './no-trades';
 import { TestCheckNote } from './test-check-note';
@@ -50,6 +57,7 @@ export function chartTime(timestamp: string, interval: string): string {
   selector: 'app-backtest-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    EvidenceSection,
     FlowResult,
     ResearchOnly,
     TestCheckNote,
@@ -64,6 +72,10 @@ export function chartTime(timestamp: string, interval: string): string {
       <p class="meta muted">
         {{ strategyName(r.strategy_id) }} · {{ '{interval} bars' | t: { interval: r.interval } }} ·
         <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
+        @if (r.data_as_of; as day) {
+          ·
+          <span class="num-text data-day">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</span>
+        }
       </p>
       <app-flow-result
         [summary]="s"
@@ -75,6 +87,7 @@ export function chartTime(timestamp: string, interval: string): string {
           <p lead>{{ why }}</p>
         }
         <div more class="stack">
+          <app-evidence-section [evidence]="r.evidence" [coverage]="null" />
           @if (r.trade_stats) {
             <app-figure-grid [label]="'Trade figures' | t" [figures]="tradeStats()" />
           }
@@ -92,6 +105,10 @@ export function chartTime(timestamp: string, interval: string): string {
       <p class="meta muted">
         {{ strategyName(r.strategy_id) }} · {{ '{interval} bars' | t: { interval: r.interval } }} ·
         <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
+        @if (r.data_as_of; as day) {
+          ·
+          <span class="num-text data-day">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</span>
+        }
       </p>
       @if (r.checks; as c) {
         <app-test-check-note [check]="c" />
@@ -147,6 +164,8 @@ export function chartTime(timestamp: string, interval: string): string {
         </p>
       }
 
+      <app-evidence-section [evidence]="r.evidence" [coverage]="null" />
+
       <section aria-labelledby="bt-risk-title">
         <h3 id="bt-risk-title">{{ 'Risk' | t }}</h3>
         <app-figure-grid [label]="'Risk figures' | t" [figures]="risk()" />
@@ -177,6 +196,17 @@ export function chartTime(timestamp: string, interval: string): string {
           </p>
         }
       </section>
+
+      @if (r.equal_weight; as ew) {
+        <!-- REQ-STRAT-STUDIO-24: the universe bought equally on day one and held. -->
+        <section aria-labelledby="bt-ew-title">
+          <h3 id="bt-ew-title">{{ 'Against the equal-weight universe' | t }}</h3>
+          <p class="muted bench-name">
+            {{ ewLabel() }} · <span class="num">{{ ew.n_obs }}</span> {{ 'bars compared' | t }}
+          </p>
+          <app-figure-grid [label]="'Equal-weight figures' | t" [figures]="ewFigures()" />
+        </section>
+      }
     }
   `,
   styles: `
@@ -226,6 +256,7 @@ export function chartTime(timestamp: string, interval: string): string {
   `,
 })
 export class BacktestResultView {
+  protected readonly date = formatDate;
   readonly result = input.required<BacktestResult>();
   /** Next steps of a rule strategy's result the page can do, and the tapped one. */
   readonly actions = input<readonly FlowNext['code'][]>([]);
@@ -271,6 +302,15 @@ export class BacktestResultView {
   });
   protected readonly bench = computed(() => {
     const b = this.result().benchmark;
+    return b ? benchmarkFigures(b) : [];
+  });
+
+  protected readonly ewLabel = computed(() => {
+    const b = this.result().equal_weight;
+    return b ? benchmarkName(b) : t('Equal-weight universe');
+  });
+  protected readonly ewFigures = computed(() => {
+    const b = this.result().equal_weight;
     return b ? benchmarkFigures(b) : [];
   });
 

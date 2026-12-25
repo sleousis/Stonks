@@ -12,8 +12,8 @@ from __future__ import annotations
 import json
 import time
 import traceback
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from contextlib import AbstractContextManager, nullcontext
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from functools import partial
@@ -61,6 +61,12 @@ from stonks.ingest.sources.base import (
 from stonks.logging import get_logger
 from stonks.notify.base import Notification, Notifier
 from stonks.store.bars import BarPartitionUnreadable, TickerCaseClashError
+from stonks.store.corporate_actions import (
+    actions_failed_on,
+    clear_actions_failure,
+    new_events,
+    record_actions_failure,
+)
 from stonks.store.failures import storage_failure
 from stonks.store.ingest_runs import recover_interrupted_ingest_runs
 from stonks.store.lake import DuckDBLake
@@ -117,6 +123,9 @@ class IngestRunResult:
     unexpected_errors: Mapping[str, str] = field(default_factory=dict)
     #: The units not run because ``stop`` asked to (a restart), in run order.
     left: tuple[str, ...] = ()
+    #: Metadata runs only: the failed tickers whose splits or dividends could
+    #: not be read. The others failed on another part of their data.
+    events_unread: tuple[str, ...] = ()
 
 
 class IngestPipeline:
@@ -149,6 +158,9 @@ class IngestPipeline:
       dividend since the last fetch, beyond ``adjustment_tolerance``), the
       stored bars the batch does not replace are scaled onto the new basis,
       so the series never mixes two bases (BE-09). ``None`` turns it off.
+      On a day the ticker's splits and dividends could not be fetched the
+      rescale waits: the batch is stored on the old basis, so the next run
+      still sees the move and brings the whole series over (REQ-DATA-ADJ-6).
     """
 
     def __init__(
@@ -352,12 +364,16 @@ class IngestPipeline:
         pairs: Sequence[tuple[str, str]],
         since: date | None = None,
         until: date | None = None,
+        *,
+        starts: Mapping[tuple[str, str], date | None] | None = None,
     ) -> IngestRunResult:
         """Pull daily FX rates per ``(base, quote)`` pair into ``fx_rates``
-        (roadmap 20.5). One pair is one unit of soft-fail accounting."""
+        (roadmap 20.5). One pair is one unit of soft-fail accounting.
+        ``starts`` gives a pair its own first day instead of ``since``."""
 
         def ingest(base: str, quote: str) -> dict[str, Any]:
-            rows = list(self._source.fetch_fx_rates(base, quote, since=since, until=until))
+            first = (starts or {}).get((base, quote), since)
+            rows = list(self._source.fetch_fx_rates(base, quote, since=first, until=until))
             self._lake.upsert_fx_rates(_rows_to_df(rows))
             return {"rows": len(rows)}
 
@@ -646,20 +662,44 @@ class IngestPipeline:
             units=[({"ticker": f, "filer": f}, partial(ingest, f)) for f in filers],
         )
 
-    def run_metadata(self, tickers: Sequence[str]) -> IngestRunResult:
+    def run_metadata(
+        self, tickers: Sequence[str], parts: Collection[CompanyPart] = ()
+    ) -> IngestRunResult:
         """Pull the extended fundamentals bundle per ticker (profile, dividends,
         insiders, news + sentiment, analyst estimates + ratings, shares
         outstanding, employee count, segmentations) and upsert each non-empty
-        part into its matching lake table."""
+        part into its matching lake table. ``parts`` narrows it to those
+        parts, plus the profile of a ticker the lake has no name for. What
+        arrived is stored even when another part failed, and the ticker then
+        counts as failed."""
+        chosen = frozenset(parts)
+        brings_actions = not chosen or bool({"dividends", "splits"} & chosen)
+        named = self._lake.named_instruments(tickers) if chosen else set()
+        events_read: set[str] = set()
 
         def ingest(ticker: str) -> dict[str, Any]:
-            bundle = self._source.fetch_metadata(ticker)
-            self._upsert_bundle(bundle)
+            with self._actions_fetch(ticker) if brings_actions else nullcontext():
+                if chosen:
+                    asked: set[CompanyPart] = {*chosen}
+                    if ticker not in named:
+                        asked.add("profile")
+                    bundle = self._source.fetch_metadata_parts(ticker, asked)
+                else:
+                    bundle = self._source.fetch_metadata(ticker)
+                self._upsert_bundle(bundle)
+                _refuse_missing(ticker, bundle, "splits", "dividends")
+            events_read.add(ticker)
+            _refuse_missing(ticker, bundle)
             return {"kinds_found": _non_empty_parts(bundle)}
 
-        return self._run_units(
+        result = self._run_units(
             kind="metadata",
             units=[({"ticker": t}, partial(ingest, t)) for t in tickers],
+        )
+        if not brings_actions:
+            return result
+        return replace(
+            result, events_unread=tuple(t for t in result.failed if t not in events_read)
         )
 
     def run_company_data(
@@ -670,21 +710,39 @@ class IngestPipeline:
         transaction per ticker: statements (with their versions), the
         metadata tables and fund holdings. One ticker is one unit."""
         chosen = tuple(parts)
+        brings_actions = bool({"dividends", "splits"} & set(chosen))
 
         def ingest(ticker: str) -> dict[str, Any]:
-            data = self._source.fetch_company_data(ticker, chosen)
-            with self._lake.transaction():
-                if data.statements is not None:
-                    self._upsert_statements_bundle(data.statements)
-                self._upsert_bundle(data.metadata)
-                if data.fund_holdings:
-                    self._lake.upsert_fund_holdings(_rows_to_df(data.fund_holdings))
+            with self._actions_fetch(ticker) if brings_actions else nullcontext():
+                data = self._source.fetch_company_data(ticker, chosen)
+                with self._lake.transaction():
+                    if data.statements is not None:
+                        self._upsert_statements_bundle(data.statements)
+                    self._upsert_bundle(data.metadata)
+                    if data.fund_holdings:
+                        self._lake.upsert_fund_holdings(_rows_to_df(data.fund_holdings))
+                _refuse_missing(ticker, data.metadata, "splits", "dividends")
+            _refuse_missing(ticker, data.metadata)
             return {"kinds_found": _non_empty_parts(data.metadata)}
 
         return self._run_units(
             kind="company:" + ",".join(sorted(chosen)),
             units=[({"ticker": t}, partial(ingest, t)) for t in tickers],
         )
+
+    @contextmanager
+    def _actions_fetch(self, ticker: str) -> Iterator[None]:
+        """Around one fetch of ``ticker``'s splits and dividends: a failure is
+        remembered, so the price run leaves the stored bars on their basis
+        that day, and a good fetch clears it (REQ-DATA-ADJ-6)."""
+        try:
+            yield
+        except Exception as exc:
+            if storage_failure(exc) is None:
+                at = self._clock().astimezone(UTC).replace(tzinfo=None)
+                record_actions_failure(self._lake, ticker, format_exception(exc), at)
+            raise
+        clear_actions_failure(self._lake, ticker)
 
     def _upsert_bundle(self, bundle: MetadataBundle) -> None:
         # Atomic per ticker (C2): if any single upsert raises, every prior
@@ -698,8 +756,7 @@ class IngestPipeline:
                 self._lake.upsert_instrument_profile(_rows_to_df([bundle.profile]))
             if bundle.ticker_snapshot is not None:
                 self._lake.upsert_ticker_snapshots(_rows_to_df([bundle.ticker_snapshot]))
-            self._lake.upsert_dividends(_rows_to_df(bundle.dividends))
-            self._lake.upsert_stock_splits(_rows_to_df(bundle.splits))
+            self._upsert_events(bundle)
             self._lake.upsert_insider_transactions(_rows_to_df(bundle.insider_transactions))
             self._lake.upsert_news(_rows_to_df(bundle.news))
             self._lake.upsert_news_sentiment(_rows_to_df(bundle.news_sentiment))
@@ -725,6 +782,34 @@ class IngestPipeline:
             if bundle.commodity_contract is not None:
                 self._lake.upsert_commodity_contract(_rows_to_df([bundle.commodity_contract]))
             self._lake.upsert_bond_yields(_rows_to_df(bundle.bond_yields))
+
+    def _upsert_events(self, bundle: MetadataBundle) -> None:
+        """Store the bundle's splits and dividends, each event once
+        (:func:`~stonks.store.corporate_actions.new_events`)."""
+        tickers = {r.ticker for r in (*bundle.splits, *bundle.dividends)}
+        if not tickers:
+            return
+        stored: dict[tuple[str, str], dict[date, float]] = {}
+        for r in self._lake.get_corporate_actions(sorted(tickers)).to_dict("records"):
+            stored.setdefault((r["ticker"], r["kind"]), {})[r["ex_date"]] = float(r["value"])
+        corrects = not self._source.events_fill_gaps_only
+        for ticker in tickers:
+            splits = new_events(
+                [r for r in bundle.splits if r.ticker == ticker],
+                stored.get((ticker, "split"), {}),
+                day=lambda r: r.date,
+                value=lambda r: r.ratio,
+                correct_known=corrects,
+            )
+            dividends = new_events(
+                [r for r in bundle.dividends if r.ticker == ticker],
+                stored.get((ticker, "dividend"), {}),
+                day=lambda r: r.ex_date,
+                value=lambda r: r.amount,
+                correct_known=corrects,
+            )
+            self._lake.upsert_stock_splits(_rows_to_df(splits))
+            self._lake.upsert_dividends(_rows_to_df(dividends))
 
     def _run_bars(
         self,
@@ -767,7 +852,7 @@ class IngestPipeline:
             # the series names the source that supplied it, the fallback too
             with self._tag(run["id"], supplier):
                 if interval == Interval.DAY_1:
-                    self._readjust(ticker, clean, quality)
+                    clean = self._readjust(ticker, clean, quality)
                 upsert(clean)
             if not clean.empty:
                 stored.add(ticker)
@@ -795,43 +880,47 @@ class IngestPipeline:
         self._alert(result, summary, quality.breaches(self._quality.config))
         return replace(result, quality=summary)
 
-    def _readjust(self, ticker: str, clean: pd.DataFrame, quality: RunQuality) -> None:
+    def _readjust(self, ticker: str, clean: pd.DataFrame, quality: RunQuality) -> pd.DataFrame:
         """Bring the stored daily bars that ``clean`` does not replace onto
         the vendor's new adjustment basis, when the days both hold show it
         moved. The older bars, and any newer ones too: a batch may fill a
         hole behind them. Each bar follows the last common day at or before
         it (the oldest one for the bars before them all), so a dividend the
-        vendor restated inside the batch never moves the bars after it."""
+        vendor restated inside the batch never moves the bars after it.
+
+        Returns the batch to store: ``clean``, or ``clean`` on the old basis
+        when the rescale has to wait for the splits and dividends."""
         tolerance = self._adjustment_tolerance
         if tolerance is None or clean.empty:
-            return
+            return clean
         days = pd.to_datetime(clean["date"])
         first, last = days.min(), days.max()
         stored = self._lake.get_bars(
             ticker, Interval.DAY_1, first.to_pydatetime(), last.to_pydatetime()
         )
         if stored.empty:
-            return
+            return clean
         old, new = _ratios(pd.to_datetime(stored["timestamp"]), stored), _ratios(days, clean)
         common = sorted(old.keys() & new.keys())
         if adjustment_drift({d: old[d] for d in common}, new, tolerance) is None:
-            return
+            return clean
         factors = np.array([new[d] / old[d] for d in common])
         factors[np.abs(factors - 1.0) <= tolerance] = 1.0
         rest = self._lake.get_bars(ticker, Interval.DAY_1, datetime(1900, 1, 1), _FAR)
         rest = rest[~pd.to_datetime(rest["timestamp"]).dt.normalize().isin(days.dt.normalize())]
-        nearest = np.searchsorted(
-            pd.DatetimeIndex(common).to_numpy(),
-            pd.to_datetime(rest["timestamp"]).to_numpy(),
-            side="right",
-        )
-        scale = factors[np.maximum(nearest - 1, 0)]
+        scale = _scale_at(pd.to_datetime(rest["timestamp"]), common, factors)
         rest = rest.assign(adj_close=rest["adj_close"] * scale)
         rest = cast(pd.DataFrame, rest[scale != 1.0])
-        moved = factors[factors != 1.0]
-        quality.readjusted[ticker] = float(moved[0])
+        factor = float(factors[factors != 1.0][0])
+        if not rest.empty and actions_failed_on(
+            self._lake, ticker, self._clock().astimezone(UTC).date()
+        ):
+            quality.adjustment_held[ticker] = factor
+            self._log.warning("bars.readjust_held", ticker=ticker, factor=factor)
+            return clean.assign(adj_close=clean["adj_close"] / _scale_at(days, common, factors))
+        quality.readjusted[ticker] = factor
         if rest.empty:
-            return
+            return clean
         self._lake.upsert_bars(rest, interval=Interval.DAY_1)
         self._log.warning(
             "bars.readjusted",
@@ -839,8 +928,9 @@ class IngestPipeline:
             batch_from=str(first.date()),
             batch_to=str(last.date()),
             bars=len(rest),
-            factor=float(moved[0]),
+            factor=factor,
         )
+        return clean
 
     def _fetch_with_fallback(
         self,
@@ -1310,6 +1400,17 @@ def _ratios(days: pd.Series, frame: pd.DataFrame) -> dict[date, float]:
     return out
 
 
+def _scale_at(
+    days: pd.Series | pd.DatetimeIndex, common: Sequence[date], factors: np.ndarray
+) -> np.ndarray:
+    """The factor of each of ``days``: the one of the last ``common`` day at
+    or before it, and the first one for the days before them all."""
+    nearest = np.searchsorted(
+        pd.DatetimeIndex(common).to_numpy(), pd.to_datetime(days).to_numpy(), side="right"
+    )
+    return factors[np.maximum(nearest - 1, 0)]
+
+
 def _prices_to_df(rows: Iterable[RawPriceBar]) -> pd.DataFrame:
     cols = ("ticker", "date", "open", "high", "low", "close", "adj_close", "volume")
     data = [tuple(getattr(r, c) for c in cols) for r in rows]
@@ -1344,6 +1445,14 @@ def _rows_to_df(rows: Iterable) -> pd.DataFrame:
     if not data:
         return pd.DataFrame()
     return pd.DataFrame(data)
+
+
+def _refuse_missing(ticker: str, bundle: MetadataBundle, *only: CompanyPart) -> None:
+    """Raise when the source could not read a part of ``bundle`` (one of
+    ``only`` when given), so a gap never reads as "there are none"."""
+    missing = [p for p in bundle.failed_parts if not only or p in only]
+    if missing:
+        raise DataSourceError(f"{ticker}: no answer for {' or '.join(missing)}")
 
 
 def _non_empty_parts(bundle: MetadataBundle) -> list[str]:

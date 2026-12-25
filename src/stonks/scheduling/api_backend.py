@@ -42,9 +42,15 @@ from stonks.scheduling.jobs import (
     briefing_outcome,
     closed_day_outcome,
     ensure_window,
+    estimates_body,
     fund_lists_body,
+    fx_body,
+    ingest_universe,
     job_is_scoped,
     job_universe,
+    metadata_outcome,
+    metadata_request,
+    no_estimates,
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
@@ -252,7 +258,7 @@ def _run_job(
 @API_ACTIONS.register("ingest_prices")
 def api_ingest_prices(ctx: RunContext) -> JobOutcome:
     ex = _executor(ctx)
-    universe = job_universe(ctx, _members(ex))
+    universe = ingest_universe(ctx, _members(ex), watched=True)
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     closed = closed_day_outcome(ctx, universe, {})
@@ -275,21 +281,18 @@ def api_ingest_prices(ctx: RunContext) -> JobOutcome:
 @API_ACTIONS.register("ingest_metadata")
 def api_ingest_metadata(ctx: RunContext) -> JobOutcome:
     ex = _executor(ctx)
-    universe = job_universe(ctx, _members(ex))
+    universe = ingest_universe(ctx, _members(ex))
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     closed = closed_day_outcome(ctx, universe, {})
     if closed is not None:
         return closed
-    body = {
-        "kind": "metadata",
-        "source": str(ctx.params.get("source", "eodhd")),
-        "tickers": universe,
-    }
+    body = metadata_request(ctx, universe)
     job_id, status, error, result = _run_job(
         ex, "/api/ingest/runs", _with_reason(ctx, body), "/api/ingest/jobs/{job_id}/result"
     )
-    return ingest_job_outcome(status, error, result, job_id)
+    outcome = ingest_job_outcome(status, error, result, job_id)
+    return metadata_outcome(ctx, outcome, (result or {}).get("events_unread") or [])
 
 
 @API_ACTIONS.register("ingest_borrow")
@@ -315,6 +318,36 @@ def api_ingest_funds(ctx: RunContext) -> JobOutcome:
     body = fund_lists_body(ctx)
     if body is None:
         return no_fund_lists()
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ingest/runs",
+        _with_reason(ctx, body),
+        "/api/ingest/jobs/{job_id}/result",
+    )
+    return ingest_job_outcome(status, error, result, job_id)
+
+
+@API_ACTIONS.register("ingest_fx")
+def api_ingest_fx(ctx: RunContext) -> JobOutcome:
+    """The exchange rates the portfolios need through the API (a lake
+    writer, REQ-BOOKS-FX-6). The API finds the pairs, this process never
+    asks."""
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ingest/runs",
+        _with_reason(ctx, fx_body(ctx)),
+        "/api/ingest/jobs/{job_id}/result",
+    )
+    return ingest_job_outcome(status, error, result, job_id)
+
+
+@API_ACTIONS.register("estimates_refresh")
+def api_estimates_refresh(ctx: RunContext) -> JobOutcome:
+    """The analyst estimates of the index stocks due this week through the
+    API (a lake writer, REQ-LEAD-HIST-6). The API picks the names."""
+    body = estimates_body(ctx)
+    if body is None:
+        return no_estimates()
     job_id, status, error, result = _run_job(
         _executor(ctx),
         "/api/ingest/runs",
@@ -381,6 +414,14 @@ def api_restore_drill(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import restore_drill_action
 
     return restore_drill_action(ctx)
+
+
+@API_ACTIONS.register("speed_check")
+def api_speed_check(ctx: RunContext) -> JobOutcome:
+    """The lab worker's newest snapshot: the lake files are the server's."""
+    from stonks.scheduling.local import speed_check_action
+
+    return speed_check_action(ctx)
 
 
 @API_ACTIONS.register("report")
@@ -569,6 +610,14 @@ def api_live_reconcile(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import live_reconcile_action
 
     return live_reconcile_action(ctx)
+
+
+@API_ACTIONS.register("data_plan_reminders")
+def api_data_plan_reminders(ctx: RunContext) -> JobOutcome:
+    """State DB only: runs in this process."""
+    from stonks.scheduling.local import data_plan_reminders_action
+
+    return data_plan_reminders_action(ctx)
 
 
 @API_ACTIONS.register("controls_review")

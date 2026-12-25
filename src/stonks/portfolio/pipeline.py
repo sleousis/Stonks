@@ -32,6 +32,14 @@ full exit, the largest share recorded before, ``prior_attribution``); an
 order no strategy owns is the portfolio's own (``strategy_id=None``,
 client-id segment :data:`PORTFOLIO_STRATEGY`).
 
+A failed score is not a signal to sell. ``BookInput.unscored`` names what the
+book's strategies could not score today, and a position they own is held
+until they can (:mod:`stonks.portfolio.unscored`): the orders made from the
+signals never reduce it, while the risk rules after them still may. What is
+held counts toward the book's limits, and a strategy that failed as a whole
+keeps its part of the capital: the others open less, and each order that was
+cut for it has an adjustment under :data:`UNSCORED_RULE`.
+
 The pipeline is pure: no database, no lake. Callers bring the market view
 (prices, fresh tickers, volumes, volatilities) and the strategies.
 
@@ -95,15 +103,30 @@ from stonks.portfolio.lots import LotResult, LotRule
 from stonks.portfolio.orders import orders_from_targets
 from stonks.portfolio.settings import ConstructionSettings
 from stonks.portfolio.signals import SignalContext, normalize
+from stonks.portfolio.unscored import (
+    fit_openings,
+    hold_decided,
+    hold_targets,
+    still_held,
+    unscored_holdings,
+    without_closes,
+)
 from stonks.production.prices import drop_stale_opens
 from stonks.production.risk import RiskAdjustment, RiskContext, RiskResult, apply_risk
+from stonks.strategies.soft_fail import ScoreFailure
 
 _log = get_logger("stonks.portfolio.pipeline")
 
 #: Client-id segment of an order no single strategy owns.
 PORTFOLIO_STRATEGY = "portfolio"
 
-NoTradeReason = Literal["no_candidates", "no_active_owner", "no_signals"]
+#: The rule tag of an opening order dropped for a missing or old FX rate.
+FX_RATE_RULE = "fx_rate"
+#: The rule tag of an opening order cut to leave room for what is held
+#: because it could not be scored.
+UNSCORED_RULE = "unscored"
+
+NoTradeReason = Literal["no_candidates", "no_active_owner", "no_signals", "not_scored"]
 
 
 class ConstructorFailed(RuntimeError):
@@ -179,6 +202,9 @@ class BookInput:
     #: Money a plan added for the book's strategies to invest. It is not held
     #: back by the no-trade band or the smallest change (REQ-LEAD-BUY-2).
     plan_cash: float = 0.0
+    #: What the book's strategies could not score today: the positions they
+    #: own are held. A strategy that failed as a whole sends no signals.
+    unscored: Mapping[str, ScoreFailure] = field(default_factory=dict)
 
     def strategies(self, signals: Mapping[str, Any]) -> list[str]:
         """The book's strategies that sent signals, in signal order."""
@@ -224,6 +250,8 @@ class PipelineResult:
     #: Tickers whose opening orders were dropped for want of an FX rate
     #: into the book's currency, with that currency (REQ-PORT-CON-19).
     fx_missing: dict[str, str] = field(default_factory=dict)
+    #: Positions held because a strategy that owns them could not score them.
+    held_unscored: list[str] = field(default_factory=list)
 
 
 def build_orders(
@@ -238,6 +266,9 @@ def build_orders(
     """See the module doc. ``strategies(sid)`` returns the strategy that
     decides in the ``single_winner`` route; ``exit_owner()`` names the owner
     of the holdings when nothing was picked (``None``: nobody active)."""
+    if book.unscored:
+        mine = book.strategies(book.unscored)
+        book = replace(book, unscored={sid: book.unscored[sid] for sid in mine})
     ids = book.strategies(signals)
     book_signals = {sid: dict(signals[sid]) for sid in ids}
     make_id = client_id or _default_client_id(market.as_of)
@@ -255,8 +286,8 @@ def build_orders(
         return result
     return replace(
         result,
-        orders=_native_prices(result.orders, fx),
-        proposed=_native_prices(result.proposed, fx),
+        orders=orders_to_native(result.orders, fx),
+        proposed=orders_to_native(result.proposed, fx),
     )
 
 
@@ -276,8 +307,8 @@ def apply_book_risk(
     if fx is None:
         return _risk_and_lots(orders, book, market, policy)[0]
     book, market = _in_book_currency(book, market, fx)
-    risk = _risk_and_lots(_book_prices(orders, fx), book, market, policy)[0]
-    return replace(risk, orders=_native_prices(risk.orders, fx))
+    risk = _risk_and_lots(orders_to_book(orders, fx), book, market, policy)[0]
+    return replace(risk, orders=orders_to_native(risk.orders, fx))
 
 
 def _risk_and_lots(
@@ -365,35 +396,55 @@ def _single_winner(
     winner: str | None = target.meta.get("winner_strategy_id")
     picks: list[tuple[float, str]] = list(target.meta.get("picks", []))
     exit_only = False
+    failed = {sid for sid, failure in book.unscored.items() if failure.whole}
     if winner is None:
         if not _held(book.portfolio):
-            return PipelineResult(orders=[], target_book=target, reason="no_candidates")
+            reason: NoTradeReason = "not_scored" if failed else "no_candidates"
+            return PipelineResult(orders=[], target_book=target, reason=reason)
         winner = exit_owner() if exit_owner is not None else None
         if winner is None:
             return PipelineResult(orders=[], target_book=target, reason="no_active_owner")
+        if winner in failed:
+            # it has no opinion today, so another owner decides on the exits
+            other = _scored_owner(book, market, signals, failed)
+            if other is None:
+                return _hold_all(target, book, market, book.risk_overrides.get(winner))
+            winner = other
         exit_only, picks = True, []
     if strategies is None:
         raise ValueError("the single_winner route needs the strategies that decide")
     decider = strategies(winner)
-    proposed = decider.decide(picks, book.portfolio, dict(market.prices), market.as_of)
+    decided = decider.decide(picks, book.portfolio, dict(market.prices), market.as_of)
     if book.allow_short:
-        proposed = _split_at_zero(proposed, book.portfolio, _supports_short(decider))
+        decided = _split_at_zero(decided, book.portfolio, _supports_short(decider))
+    keep = unscored_holdings(
+        book.portfolio,
+        book.unscored,
+        book.prior_attribution,
+        signals,
+        decider=winner,
+        decided=decided,
+    )
+    proposed = hold_decided(
+        decided, book.portfolio, market.prices, keep, limit=constructor.settings.max_gross
+    )
+    room_cuts = _room_cuts(decided, proposed, book.portfolio)
     kept, stale = _drop_stale(proposed, market, book.portfolio)
-    kept, unrated = _drop_unrated(kept, fx, book.portfolio)
+    kept, unrated, fx_cuts = _drop_unrated(kept, fx, book.portfolio)
     risk, lots = _risk_and_lots(kept, book, market, book.risk_overrides.get(winner))
     # Orders a risk rule created (e.g. a max_holding forced sell) keep the
     # rule's client id and no strategy; the winner's own orders take its ids.
-    decided = {o.client_id for o in kept}
+    own = {o.client_id for o in kept}
     orders = [
         replace(o, strategy_id=winner, client_id=make_id(winner, o.ticker, side_token(o)))
-        if o.client_id in decided
+        if o.client_id in own
         else o
         for o in risk.orders
     ]
     return PipelineResult(
         orders=orders,
         target_book=target,
-        adjustments=list(risk.adjustments),
+        adjustments=[*room_cuts, *fx_cuts, *risk.adjustments],
         stale_buys=stale,
         decided_by=winner,
         winner_return=None if exit_only else picks[0][0],
@@ -403,6 +454,7 @@ def _single_winner(
         attribution={o.ticker: {winner: 1.0} for o in orders if _opens(o, book.portfolio)},
         lots=lots,
         fx_missing=unrated,
+        held_unscored=still_held(keep, risk.orders, book.portfolio.positions),
     )
 
 
@@ -419,6 +471,8 @@ def _from_targets(
         # Not one of the book's strategies was scored (failed to load, not
         # subscribed): hold rather than read it as "exit everything".
         _log.warning("pipeline.no_signals", held=sorted(_held(book.portfolio)))
+        if book.unscored:
+            return _hold_all(TargetBook(), book, market)
         return PipelineResult(orders=[], target_book=TargetBook(), reason="no_signals")
     shorting = book.allow_short and _any_shorts(signals, strategies)
     if shorting:
@@ -439,12 +493,14 @@ def _from_targets(
             else {t: max(v, 0.0) for t, v in scores.items()}
             for sid, scores in normalised.items()
         }
-    target = _checked_targets(
-        constructor, _construction_input(normalised, book, market), book.construction.method
-    )
+    # a strategy that failed as a whole keeps its part of the capital
+    normalised = {**normalised, **{sid: {} for sid in book.unscored if sid not in normalised}}
+    inputs = _construction_input(normalised, book, market)
+    target = _checked_targets(constructor, inputs, book.construction.method)
     decision_date = market.as_of.date() if isinstance(market.as_of, datetime) else market.as_of
+    keep = unscored_holdings(book.portfolio, book.unscored, book.prior_attribution, signals)
     raw = orders_from_targets(
-        target.weights,
+        hold_targets(target.weights, book.portfolio, market.prices, keep, allow_short=shorting),
         book.portfolio,
         market.prices,
         buffer_fraction=book.construction.buffer_fraction,
@@ -454,7 +510,20 @@ def _from_targets(
         plan_cash=0.0 if shorting else book.plan_cash,
     )
     owned = []
-    for order in raw:
+    wanted = without_closes(raw, book.portfolio.positions, keep)
+    limits = constructor.settings
+    shares = inputs.normalized_strategy_weights() if book.unscored else {}
+    fitted = fit_openings(
+        wanted,
+        book.portfolio,
+        market.prices,
+        keep,
+        limit=limits.max_gross,
+        waiting=sum(shares[sid] for sid, failure in book.unscored.items() if failure.whole),
+        net=(limits.min_net, limits.max_net) if shorting else (-math.inf, math.inf),
+    )
+    room_cuts = _room_cuts(wanted, fitted, book.portfolio)
+    for order in fitted:
         owner = _dominant(target.attribution.get(order.ticker)) or _dominant(
             book.prior_attribution.get(order.ticker)
         )
@@ -464,21 +533,81 @@ def _from_targets(
             )
         )
     kept, stale = _drop_stale(owned, market, book.portfolio)
-    kept, unrated = _drop_unrated(kept, fx, book.portfolio)
+    kept, unrated, fx_cuts = _drop_unrated(kept, fx, book.portfolio)
     risk, lots = _risk_and_lots(kept, book, market)
     return PipelineResult(
         orders=list(risk.orders),
         target_book=target,
-        adjustments=list(risk.adjustments),
+        adjustments=[*room_cuts, *fx_cuts, *risk.adjustments],
         stale_buys=stale,
-        attribution={t: dict(s) for t, s in target.attribution.items() if t in target.weights},
+        # a held position keeps the shares it had: what was not scored today
+        # would drop out of them
+        attribution={
+            t: dict(s)
+            for t, s in target.attribution.items()
+            if t in target.weights and not (t in keep and book.prior_attribution.get(t))
+        },
         lots=lots,
         proposed=owned,
         fx_missing=unrated,
+        held_unscored=still_held(keep, risk.orders, book.portfolio.positions),
     )
 
 
 # ---- helpers ---------------------------------------------------------------------
+
+
+def _hold_all(
+    target: TargetBook, book: BookInput, market: MarketView, policy: RiskPolicy | None = None
+) -> PipelineResult:
+    """Nobody could judge the book today, so nothing is decided and every
+    position is held. The risk rules still run: a sell one of them forces (a
+    margin call, a holding limit) never waits for a score."""
+    risk, lots = _risk_and_lots([], book, market, policy)
+    return PipelineResult(
+        orders=list(risk.orders),
+        target_book=target,
+        adjustments=list(risk.adjustments),
+        reason=None if risk.orders else "not_scored",
+        lots=lots,
+        held_unscored=still_held(_held(book.portfolio), risk.orders, book.portfolio.positions),
+    )
+
+
+def _scored_owner(
+    book: BookInput,
+    market: MarketView,
+    signals: Mapping[str, Mapping[str, float]],
+    failed: Collection[str],
+) -> str | None:
+    """The strategy that was scored today and owns the most of the book."""
+    values: dict[str, float] = {}
+    for ticker, quantity in book.portfolio.positions.items():
+        for sid, share in book.prior_attribution.get(ticker, {}).items():
+            if share and sid in signals and sid not in failed:
+                worth = abs(share * quantity * market.prices.get(ticker, 0.0))
+                values[sid] = values.get(sid, 0.0) + worth
+    return min(values, key=lambda sid: (-values[sid], sid)) if values else None
+
+
+def _room_cuts(
+    before: Sequence[Order], after: Sequence[Order], portfolio: Portfolio
+) -> list[RiskAdjustment]:
+    """One adjustment per opening order of ``before`` that is smaller, or
+    gone, in ``after``. A close that was held is in ``held_unscored``."""
+    left = {o.client_id: o.quantity for o in after}
+    return [
+        RiskAdjustment(
+            ticker=o.ticker,
+            side=o.side,
+            rule=UNSCORED_RULE,
+            original_quantity=o.quantity,
+            adjusted_quantity=left.get(o.client_id, 0.0),
+            reason="the room is kept for what could not be scored today",
+        )
+        for o in before
+        if _opens(o, portfolio) and left.get(o.client_id, 0.0) < o.quantity
+    ]
 
 
 def _checked_targets(
@@ -605,15 +734,20 @@ def _book_fx(
 def _in_book_currency(
     book: BookInput, market: MarketView, fx: BookFx
 ) -> tuple[BookInput, MarketView]:
-    """The book and market with every price in the book's currency. A
-    ticker with no rate keeps its own price: only its closes can trade."""
+    """The book and market with every price in the book's currency, what
+    each position cost included. A ticker with no rate keeps its own price:
+    only its closes can trade."""
     if fx.missing:
         _log.warning("pipeline.fx_missing", currency=fx.currency, missing=dict(fx.missing))
     market = replace(market, prices=fx.convert_prices(market.prices))
     context = book.risk_context
     if context is not None:
         context = replace(context, prices=fx.convert_prices(context.prices), fx=fx)
-    return replace(book, risk_context=context), market
+    portfolio = book.portfolio
+    if portfolio.entries is not None:
+        entries = {t: e.converted(fx.rate(t) or 1.0) for t, e in portfolio.entries.items()}
+        portfolio = replace(portfolio, entries=entries)
+    return replace(book, portfolio=portfolio, risk_context=context), market
 
 
 def _scale_order(order: Order, rate: float) -> Order:
@@ -628,7 +762,7 @@ def _scale_order(order: Order, rate: float) -> Order:
     )
 
 
-def _book_prices(orders: Sequence[Order], fx: BookFx) -> list[Order]:
+def orders_to_book(orders: Sequence[Order], fx: BookFx) -> list[Order]:
     """Orders priced in the instrument's currency, priced in the book's."""
     out = []
     for order in orders:
@@ -637,7 +771,7 @@ def _book_prices(orders: Sequence[Order], fx: BookFx) -> list[Order]:
     return out
 
 
-def _native_prices(orders: Sequence[Order], fx: BookFx) -> list[Order]:
+def orders_to_native(orders: Sequence[Order], fx: BookFx) -> list[Order]:
     """Orders priced in the book's currency, priced in the instrument's
     again (the broker and the ledger read the instrument's)."""
     out = []
@@ -649,22 +783,40 @@ def _native_prices(orders: Sequence[Order], fx: BookFx) -> list[Order]:
 
 def _drop_unrated(
     orders: Sequence[Order], fx: BookFx | None, portfolio: Portfolio
-) -> tuple[list[Order], dict[str, str]]:
-    """Opening orders on tickers with no FX rate into the book's currency
-    are dropped, their currency named; closes always go."""
-    if fx is None or not fx.missing:
-        return list(orders), {}
+) -> tuple[list[Order], dict[str, str], list[RiskAdjustment]]:
+    """Opening orders on tickers with no FX rate into the book's currency,
+    or one too old to measure a limit with (REQ-EXEC-SAFE-14), are dropped.
+    The dict names the currency of each ticker with no rate, and every drop
+    is an adjustment that names the pair. Closes always go."""
+    if fx is None or not (fx.missing or fx.stale):
+        return list(orders), {}, []
     kept: list[Order] = []
     missing: dict[str, str] = {}
+    cuts: list[RiskAdjustment] = []
     for order in orders:
-        if order.ticker in fx.missing and _opens(order, portfolio):
-            missing[order.ticker] = fx.missing[order.ticker]
+        problem = fx.problem(order.ticker)
+        if problem is None or not _opens(order, portfolio):
+            kept.append(order)
             continue
-        kept.append(order)
-    missing = dict(sorted(missing.items()))
-    if missing:
-        _log.info("pipeline.fx_opens_dropped", currency=fx.currency, missing=missing)
-    return kept, missing
+        if order.ticker in fx.missing:
+            missing[order.ticker] = fx.missing[order.ticker]
+        cuts.append(
+            RiskAdjustment(
+                ticker=order.ticker,
+                side=order.side,
+                rule=FX_RATE_RULE,
+                original_quantity=order.quantity,
+                adjusted_quantity=0.0,
+                reason=problem,
+            )
+        )
+    if cuts:
+        _log.info(
+            "pipeline.fx_opens_dropped",
+            currency=fx.currency,
+            reasons={c.ticker: c.reason for c in cuts},
+        )
+    return kept, dict(sorted(missing.items())), cuts
 
 
 def _held(portfolio: Portfolio) -> list[str]:

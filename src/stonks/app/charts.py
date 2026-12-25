@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field, computed_field
@@ -31,6 +31,7 @@ from stonks.app.portfolio import PortfolioService
 from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategy_names import StrategyNamed
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.production.ledger import ledger_filter
 from stonks.reporting.tearsheet import rolling_sharpe
 from stonks.scheduling.calendar import (
@@ -43,6 +44,7 @@ from stonks.scheduling.calendar import (
 if TYPE_CHECKING:
     from stonks.app.jobs import Job, JobContext, JobRunner
     from stonks.ingest.ensure import EnsureReport
+from stonks.store.fills import AS_TRADED
 
 #: Bars a chart asks for by default (about three years of days), and at most.
 DEFAULT_CHART_BARS = 750
@@ -216,7 +218,7 @@ class ChartService:
                 if portfolio_id is not None:
                     where, params = ledger_filter(state, "fills", portfolio_id, alias="f")
                     rows = state.sql(
-                        "SELECT f.filled_at, f.quantity, f.price, f.order_client_id,"
+                        f"SELECT f.filled_at, {AS_TRADED}, f.order_client_id,"
                         " o.side AS side, o.strategy_id AS strategy_id"
                         " FROM fills f LEFT JOIN orders o ON o.client_id = f.order_client_id"
                         " WHERE f.ticker = ? AND substr(f.filled_at, 1, 10) BETWEEN ? AND ?"
@@ -264,7 +266,7 @@ class ChartService:
             ticker,
             facts.get("asset_class"),
             last.date() if last is not None and series.interval == "1d" else None,
-            now or datetime.now(UTC),
+            now or SYSTEM_CLOCK.now(),
             delisted=delisted,
         )
         return ChartView(
@@ -409,7 +411,7 @@ class ChartFetchService:
             quotas_for(self._ctx).charge(
                 owner_id, "vendor_credits_per_day", estimate_credits("1d", 1)
             )
-        end = today or datetime.now(UTC).date()
+        end = today or SYSTEM_CLOCK.now().date()
         params = {
             "ticker": name,
             "start": (end - timedelta(days=FETCH_DAYS)).isoformat(),

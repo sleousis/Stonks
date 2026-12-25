@@ -56,6 +56,7 @@ _READS: tuple[str, ...] = (
     "/api/deploys/version",
     # the footer's data provider (REQ-QUAL-COMP-4)
     "/api/sources",
+    "/api/deploys/banner",
     "/api/market/breadth",
     "/api/status/outages",
     "/api/whats-new/unseen",

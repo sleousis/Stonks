@@ -11,6 +11,12 @@ export default [
     loadComponent: () => import('./admin/metrics.page').then((m) => m.AssistantMetricsPage),
   },
   {
+    // A chat someone shared with a read-only link (CHAT-LIST-9).
+    path: 'shared/:token',
+    title: msg('Shared chat'),
+    loadComponent: () => import('./shared/shared-chat.page').then((m) => m.SharedChatPage),
+  },
+  {
     // One page for the list and every chat, so moving between chats keeps
     // the list, the sheets and the composer (CHAT-PHONE-15). The child paths
     // only carry the chat id; ?m=<message id> opens at that message.

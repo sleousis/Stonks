@@ -31,6 +31,10 @@ type ResetStep = 'form' | 'done' | 'used' | 'invalid';
  * link, signs out every session and token, then sends the person to sign
  * in. The second factor stays as it is: an account that has one also
  * enters a code or a recovery code before the new password is set.
+ *
+ * With route data `kind: 'invite'` (`/password/invite#t=...`) it is the first
+ * password of a person an admin added (REQ-UX-HELP-8): no account has a
+ * second factor yet, and a new link comes from the admin.
  */
 @Component({
   selector: 'app-reset-password-page',
@@ -40,12 +44,17 @@ type ResetStep = 'form' | 'done' | 'used' | 'invalid';
     <app-public-sheet [heading]="heading()" headingId="reset-title">
       @switch (step()) {
         @case ('form') {
+          @if (invite) {
+            <p class="lead">{{ copy.D18c.lead | t }}</p>
+          }
           @if (error(); as e) {
             <p class="callout" data-tone="error" role="alert">{{ e }}</p>
           }
           <form class="ps-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
             <div class="field">
-              <label for="reset-new">{{ 'New password' | t }}</label>
+              <label for="reset-new">{{
+                invite ? (copy.F5.label | t) : ('New password' | t)
+              }}</label>
               <div class="with-toggle">
                 <input
                   id="reset-new"
@@ -135,28 +144,36 @@ type ResetStep = 'form' | 'done' | 'used' | 'invalid';
             >
               {{ busy() ? ('Setting password' | t) : (copy.D18b.action | t) }}
             </button>
-            <p class="quiet-line">
-              {{ 'Every device signed in to this account is signed out.' | t }}
-            </p>
+            @if (!invite) {
+              <p class="quiet-line">
+                {{ 'Every device signed in to this account is signed out.' | t }}
+              </p>
+            }
           </form>
         }
         @case ('done') {
-          <p class="lead" role="status">{{ copy.D18b.done | t }}</p>
+          <p class="lead" role="status">{{ (invite ? copy.D18c.done : copy.D18b.done) | t }}</p>
           <a class="btn btn-primary wide" routerLink="/login">{{ 'Sign in' | t }}</a>
         }
         @case ('used') {
-          <p class="lead">{{ copy.D13 | t }}</p>
-          <a class="btn btn-primary wide" routerLink="/password/forgot">{{
-            'Request a new link' | t
-          }}</a>
+          <p class="lead">{{ (invite ? copy.D18c.used : copy.D13) | t }}</p>
+          @if (!invite) {
+            <a class="btn btn-primary wide" routerLink="/password/forgot">{{
+              'Request a new link' | t
+            }}</a>
+          }
         }
         @case ('invalid') {
-          <p class="lead">
-            {{ 'This link has expired or was replaced by a newer one. Ask for a new link.' | t }}
-          </p>
-          <a class="btn btn-primary wide" routerLink="/password/forgot">{{
-            'Request a new link' | t
-          }}</a>
+          @if (invite) {
+            <p class="lead">{{ copy.D18c.invalid | t }}</p>
+          } @else {
+            <p class="lead">
+              {{ 'This link has expired or was replaced by a newer one. Ask for a new link.' | t }}
+            </p>
+            <a class="btn btn-primary wide" routerLink="/password/forgot">{{
+              'Request a new link' | t
+            }}</a>
+          }
         }
       }
       <div class="links">
@@ -187,6 +204,8 @@ export class ResetPasswordPage implements OnInit {
   private readonly sheet = viewChild.required(PublicSheet);
 
   protected readonly copy = COPY;
+  /** An invite, not a reset: see the class comment. */
+  protected readonly invite = this.route.snapshot.data?.['kind'] === 'invite';
   protected readonly step = signal<ResetStep>('form');
   protected readonly busy = signal(false);
   protected readonly show = signal(false);
@@ -212,20 +231,21 @@ export class ResetPasswordPage implements OnInit {
 
   ngOnInit(): void {
     this.token = tokenFromFragment(this.route.snapshot.fragment);
-    if (this.token) this.location.replaceState('/password/reset');
+    if (this.token)
+      this.location.replaceState(this.invite ? '/password/invite' : '/password/reset');
     else this.step.set('invalid');
   }
 
   protected heading(): string {
     switch (this.step()) {
       case 'done':
-        return msg('Password changed');
+        return this.invite ? COPY.D18c.doneTitle : msg('Password changed');
       case 'used':
         return msg('Link already used');
       case 'invalid':
         return msg('Link expired');
       default:
-        return COPY.D18b.title;
+        return this.invite ? COPY.D18c.title : COPY.D18b.title;
     }
   }
 
@@ -252,15 +272,18 @@ export class ResetPasswordPage implements OnInit {
     this.error.set(null);
     this.codeError.set(null);
     try {
-      await this.auth.resetPassword(
-        this.token,
-        this.form.controls.password.value,
-        !this.needsFactor()
-          ? {}
-          : this.useRecovery()
-            ? { recovery_code: factor }
-            : { code: factor },
-      );
+      const password = this.form.controls.password.value;
+      if (this.invite) await this.auth.acceptInvite(this.token, password);
+      else
+        await this.auth.resetPassword(
+          this.token,
+          password,
+          !this.needsFactor()
+            ? {}
+            : this.useRecovery()
+              ? { recovery_code: factor }
+              : { code: factor },
+        );
       this.form.reset();
       this.go('done');
     } catch (err) {

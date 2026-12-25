@@ -5,10 +5,11 @@ It speaks only to an :class:`~stonks.execution.brokers.ibkr.client.IbClient`
 only our types. Capabilities: ``Broker``, ``OrderStateSource``,
 ``OrderCanceller``, ``GlobalCanceller``, ``AccountReader``,
 ``MarginPreviewer``, ``ExecutionSource``, ``QuoteSource``,
-``OpenOrderSource``, ``NativeAlgoBroker`` (Adaptive, VWAP and TWAP run
-by IBKR, roadmap 23.16) and, for options (roadmap 17.8, off by default),
-``OptionBroker`` (``option_broker.py``: option and combo orders behind the
-portfolio's options gate, never market orders).
+``OpenOrderSource``, ``DefaultTimeInForce``, ``NativeAlgoBroker``
+(Adaptive, VWAP and TWAP run by IBKR, roadmap 23.16) and, for options
+(roadmap 17.8, off by default), ``OptionBroker`` (``option_broker.py``:
+option and combo orders behind the portfolio's options gate, never market
+orders).
 
 Safety, in the order every call meets it (:meth:`IbkrBroker.ensure_ready`):
 
@@ -77,6 +78,7 @@ from stonks.execution.brokers.base import (
     OrderState,
     Quote,
     StageRefusedError,
+    StopSupport,
     UnsupportedTickerError,
 )
 from stonks.execution.brokers.ibkr import fx_broker, option_broker
@@ -102,7 +104,8 @@ from stonks.execution.brokers.ibkr.errors import (
     refuses_auction,
     to_broker_error,
 )
-from stonks.execution.brokers.ibkr.orders import broker_ref, to_ib_order
+from stonks.execution.brokers.ibkr.orders import broker_ref, default_time_in_force, to_ib_order
+from stonks.execution.brokers.ibkr.session import priority_lane
 from stonks.execution.brokers.ibkr.settings import GatewayMode, IbkrOrderSettings
 from stonks.execution.brokers.ibkr.status import ibkr_state
 from stonks.execution.drift import BrokerStatement
@@ -157,6 +160,8 @@ class IbkrBroker:
     #: The execution algos IBKR runs itself (roadmap 23.16,
     #: ``NativeAlgoBroker``): the order goes out with ``algoStrategy``.
     native_algos: frozenset[str] = frozenset({"adaptive", "twap", "vwap"})
+    #: ``ProtectiveStopHolder``: a ``gtc`` stop order waits at IBKR.
+    stop_support = StopSupport("Interactive Brokers", holds=True)
 
     def __init__(
         self,
@@ -400,7 +405,19 @@ class IbkrBroker:
         """The ``orderRef`` sent for ``client_id`` (stored in ``orders.broker_ref``)."""
         return broker_ref(client_id, self.order_settings.order_ref_max_length)
 
+    def default_time_in_force(
+        self, ticker: str, order_type: str, algo: str | None = None
+    ) -> TimeInForce:
+        """What :meth:`place_order` sends for an order with no time in force."""
+        day_only = self.intraday or algo is not None or is_option_id(ticker)
+        return default_time_in_force(order_type, day_only=day_only, settings=self.order_settings)
+
     def place_order(self, order: Order) -> None:
+        # the lookups a submit needs never wait behind other reads
+        with priority_lane():
+            self._place(order)
+
+    def _place(self, order: Order) -> None:
         account = self._ensure_may_trade()
         self._ensure_not_read_only()
         if is_option_id(order.ticker):
@@ -575,6 +592,12 @@ class IbkrBroker:
         )
 
     def cancel_order(self, client_id: str) -> bool:
+        """Cancel our order. No throttle delays it, its own reads of the
+        open orders included (REQ-EXEC-BRK-14)."""
+        with priority_lane():
+            return self._cancel(client_id)
+
+    def _cancel(self, client_id: str) -> bool:
         self._ensure_may_trade()
         ref = self.broker_ref(client_id)
         open_trades = self._open_trades()
@@ -655,9 +678,10 @@ class IbkrBroker:
         """Cancel every working order in the account, hand-placed ones and
         other clients' too (the kill switch in stop-all mode). Works from
         any client id. Returns how many were open."""
-        self.ensure_ready()
-        count = len(self._open_trades())
-        self._guard("global cancel", self.client.global_cancel)
+        with priority_lane():
+            self.ensure_ready()
+            count = len(self._open_trades())
+            self._guard("global cancel", self.client.global_cancel)
         _log.warning("ibkr.orders.global_cancel", open_orders=count)
         return count
 

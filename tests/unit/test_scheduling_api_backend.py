@@ -299,6 +299,7 @@ def test_ingest_metadata_posts_a_metadata_run():
         "kind": "metadata",
         "source": "yahoo",
         "tickers": ["AAPL.US"],
+        "parts": ["profile", "dividends", "splits"],
         "reason": "scheduled job ingest_metadata",
     }
 
@@ -329,6 +330,8 @@ def test_ingest_borrow_posts_a_borrow_run_when_a_gateway_is_set():
         ("ingest_prices", "/api/ingest/runs"),
         ("ingest_metadata", "/api/ingest/runs"),
         ("ingest_borrow", "/api/ingest/runs"),
+        ("ingest_fx", "/api/ingest/runs"),
+        ("estimates_refresh", "/api/ingest/runs"),
         ("backup", "/api/backups"),
         ("retention", "/api/ops/retention"),
         ("backfill_topup", "/api/ingest/backfill/topup"),
@@ -342,6 +345,9 @@ def test_a_scheduled_data_change_says_why(monkeypatch, job, path):
     if job == "ingest_borrow":
         gateways = {"paper": {"host": "127.0.0.1", "port": 4002, "mode": "paper"}}
         settings = Settings(brokers={"ibkr": {"gateways": gateways}})
+        ctx = RunContext(**{**ctx.__dict__, "settings": settings})
+    if job == "estimates_refresh":  # the free plan serves no estimates
+        settings = Settings(ensure={"plans": {"eodhd": "all_in_one"}})
         ctx = RunContext(**{**ctx.__dict__, "settings": settings})
     sent: dict[str, dict] = {}
 

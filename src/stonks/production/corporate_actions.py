@@ -22,32 +22,50 @@ the same events again from ``S``. No event with ``ex_date > D`` is ever
 applied (no look-ahead), and a portfolio with no dated snapshot (freshly
 seeded, or legacy rows without ``as_of``) has nothing due.
 
-The since-window rule above is what model books (``production.shadow``)
-and pre-ledger state files still use. It assumes the event row and the
-ex-date bar are both in the lake when the ex-date tick runs.
+The since-window rule above is what pre-ledger state files still use. It
+assumes the event row and the ex-date bar are both in the lake when the
+ex-date tick runs.
 
-Real books: the ledger (TO-05)
-------------------------------
-Real portfolios keep a ``corporate_action_ledger``: each event is handled
-once per portfolio, whenever its row reaches the lake, and only once the
+The ledger (TO-05)
+------------------
+Every other book keeps a ``corporate_action_ledger``: each event is handled
+once per book, whenever its row reaches the lake, and only once the
 lake holds a bar for its ticker on or after the ex-date (before that the
 quote is still in the pre-event basis; the event is deferred and reported).
-The quantity an event acts on is the one held at the close before the
-ex-date (the latest snapshot dated before it, in the ex-date's share
-basis), so a late split scales only the shares held before its ex-date:
-shares bought later were bought at post-split quotes. A position that was
-closed in between is skipped. The ledger rows are written in the
-transaction that writes the tick's snapshot, so a crash or a dry run
-persists nothing and a rerun finds the events handled.
+The ledger rows are written in the transaction that writes the tick's
+snapshot, so a crash or a dry run persists nothing and a rerun finds the
+events handled. A model book (``production.shadow``) keeps its rows under
+:func:`model_ledger_id`, from its first evaluation with the ledger on.
+
+Which shares an event acts on
+-----------------------------
+- **A late event** (its ex-date is at or before the last snapshot) acts on
+  the shares held at the close before the ex-date, so shares bought later,
+  at post-event quotes, are left alone. A position closed in between is
+  skipped. The events of one ticker build on each other whatever night each
+  one arrives: a split booked late counts from its ex-date on, so a dividend
+  after it is paid on the shares it made. A dividend paid before that split
+  was known gets the rest then, on the same ledger row.
+- **An event since the last snapshot** acts on the shares held when it
+  comes up. :class:`PlanRun` applies the plan day by day, and the paper
+  sweep runs it up to each day before that day's orders fill, so shares
+  bought in a gap before the ex-date get the event and shares bought on or
+  after it do not.
+- **An event at or before the book's first snapshot** is none of its
+  business: a ticker's whole history may reach the lake in one night.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+import math
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
 from typing import Any
+
+import pandas as pd
 
 from stonks.backtest.corporate_actions import (
     CorporateActionRecord,
@@ -57,16 +75,68 @@ from stonks.backtest.corporate_actions import (
 from stonks.core.corporate_actions import CorporateAction, CorporateActions, Dividend, Split
 from stonks.core.types import Portfolio
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES
-from stonks.production.ledger import ledger_filter
+from stonks.fx.units import price_scales, quote_scale
+from stonks.logging import get_logger
+from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.store.bars import prices_relation
-from stonks.store.corporate_actions import LakeCorporateActions
+from stonks.store.corporate_actions import LakeCorporateActions, new_events
 from stonks.store.state import SqliteState
+
+_log = get_logger("stonks.production.corporate_actions")
 
 
 def load_corporate_actions(lake: object, tickers: Iterable[str]) -> CorporateActions:
-    """Every known event for ``tickers`` (one lake query)."""
+    """Every known event for ``tickers``, dividends in the major currency
+    unit (pounds, not pence), the unit of production prices and cash."""
     unique = sorted(set(tickers))
-    return LakeCorporateActions(lake).load(unique) if unique else CorporateActions()
+    if not unique:
+        return CorporateActions()
+    return _in_major_units(lake, LakeCorporateActions(lake).load(unique))
+
+
+def _in_major_units(lake: Any, actions: CorporateActions) -> CorporateActions:
+    paying = [
+        t for t, evs in actions.by_ticker.items() if any(isinstance(e, Dividend) for e in evs)
+    ]
+    if not paying or not hasattr(lake, "sql"):
+        return actions
+    scales = price_scales(lake, paying)
+    # a dividend that names its own currency is in that one, not the quote's
+    named = {
+        (r.ticker, pd.Timestamp(r.ex_date).date()): quote_scale(r.currency)
+        for r in lake.sql(
+            "SELECT ticker, ex_date, currency FROM dividends"
+            " WHERE ticker = ANY(?) AND currency IS NOT NULL",
+            [paying],
+        ).itertuples(index=False)
+    }
+    return CorporateActions.from_events(
+        replace(e, amount=e.amount * named.get((e.ticker, e.ex_date), scales.get(e.ticker, 1.0)))
+        if isinstance(e, Dividend)
+        else e
+        for events in actions.by_ticker.values()
+        for e in events
+    )
+
+
+def actions_reader(
+    open_lake: Callable[[], AbstractContextManager[Any]],
+) -> Callable[[Sequence[str]], CorporateActions | None]:
+    """The splits and dividends a reconciliation check applies before it
+    compares (REQ-EXEC-REC-13), read through ``open_lake``. ``None`` while
+    the lake cannot be read: ownership then counts raw fills."""
+
+    def actions_for(tickers: Sequence[str]) -> CorporateActions | None:
+        if not tickers:
+            return None
+        try:
+            with open_lake() as lake:
+                return load_corporate_actions(lake, tickers)
+        except Exception as exc:
+            _log.info("reconcile.no_lake", error=str(exc))
+            return None
+
+    return actions_for
 
 
 def events_due(
@@ -176,6 +246,26 @@ def record_as_dict(record: CorporateActionRecord) -> dict[str, object]:
 
 # ---- the per-portfolio ledger (TO-05) --------------------------------------------
 
+
+@dataclass(frozen=True)
+class HandledEvent:
+    """One event a book has been through."""
+
+    value: float
+    #: The day of the run that booked it. The snapshots from its ex-date to
+    #: the day before that run do not show it yet.
+    booked_on: date
+
+
+#: What a book's ledger holds: ticker and kind, to ex-date and event.
+type HandledEvents = Mapping[tuple[str, str], Mapping[date, HandledEvent]]
+#: A book's positions as of one day.
+type Snapshot = tuple[date, Mapping[str, float]]
+#: A split and the day a run booked it.
+type BookedSplit = tuple[Split, date]
+#: Booked by the run being planned: no snapshot shows it yet.
+_TONIGHT = date.max
+
 LEDGER = "corporate_action_ledger"
 LEDGER_START = "corporate_action_ledger_start"
 
@@ -207,14 +297,23 @@ def event_as_dict(event: CorporateAction) -> dict[str, object]:
 class PlannedAction:
     event: CorporateAction
     #: Shares held at the close before the ex-date, in the ex-date's basis.
-    base_quantity: float
+    #: ``None``: whatever is held when the event comes up, as no snapshot
+    #: was taken since the ex-date.
+    base_quantity: float | None
+    #: Ratio of the later splits the book already went through: the shares a
+    #: late split adds went through them too.
+    carry: float = 1.0
+    #: The shares an earlier run paid this dividend on, before it knew a
+    #: split that came first. Only the difference is due now.
+    paid_on: float | None = None
 
 
 @dataclass
 class CorporateActionPlan:
     """What a tick does with the events of one portfolio."""
 
-    #: Due now: applied to the portfolio and recorded in the ledger.
+    #: Due now, by ex-date: applied to the portfolio and recorded in the
+    #: ledger.
     due: list[PlannedAction] = field(default_factory=list)
     #: Due by date, but the ex-date bar is not in the lake yet.
     deferred: list[CorporateAction] = field(default_factory=list)
@@ -232,69 +331,204 @@ def plan_corporate_actions(
     portfolio_id: str,
     as_of: date,
 ) -> CorporateActionPlan:
-    """The events of ``actions`` not yet handled for ``portfolio_id`` with
-    ``ex_date <= as_of`` (after the ledger's start, if it has one), split
-    into due (ex-date bar present) and deferred."""
+    """:func:`plan_events` for a real portfolio, from its tick snapshots. A
+    portfolio newer than the ledger starts at its first one."""
+    return plan_events(
+        lake,
+        actions,
+        as_of=as_of,
+        start=ledger_start(state, portfolio_id) or _first_snapshot_day(state, portfolio_id),
+        handled=handled_events(state, portfolio_id),
+        history=lambda: _snapshot_history(state, portfolio_id),
+    )
+
+
+def plan_events(
+    lake: Any,
+    actions: CorporateActions,
+    *,
+    as_of: date,
+    start: date | None,
+    handled: HandledEvents,
+    history: Callable[[], Sequence[Snapshot]],
+) -> CorporateActionPlan:
+    """The events of ``actions`` not yet ``handled`` with ``ex_date <=
+    as_of`` (after ``start``, if there is one), split into due (ex-date bar
+    present) and deferred. ``history`` gives the book's snapshots, one per
+    day, oldest first, and is read only when there is an event to place."""
     plan = CorporateActionPlan()
-    start = _ledger_start(state, portfolio_id)
-    handled = _handled(state, portfolio_id)
     candidates = [
         event
-        for events in actions.by_ticker.values()
-        for event in events
-        if event.ex_date <= as_of
-        and (start is None or event.ex_date > start)
-        and (event.ticker, event.ex_date.isoformat(), _kind(event)) not in handled
+        for event in _unhandled(actions, handled)
+        if event.ex_date <= as_of and (start is None or event.ex_date > start)
     ]
     if not candidates:
         return plan
-    candidates.sort(key=lambda e: (e.ex_date, isinstance(e, Dividend), e.ticker))
+    snapshots = list(history())
     last_bar = _last_bar_dates(lake, sorted({e.ticker for e in candidates}), as_of)
-    history = _snapshot_history(state, portfolio_id)
+    late: dict[str, list[CorporateAction]] = {}
     for event in candidates:
         seen = last_bar.get(event.ticker)
         if seen is None or seen < event.ex_date:
             plan.deferred.append(event)
-            continue
-        plan.due.append(PlannedAction(event, _base_quantity(history, event, actions)))
+        elif snapshots and event.ex_date > snapshots[-1][0]:
+            plan.due.append(PlannedAction(event, None))
+        else:
+            late.setdefault(event.ticker, []).append(event)
+    for ticker, events in late.items():
+        plan.due += _late_actions(ticker, events, handled, snapshots)
+    plan.deferred.sort(key=_by_ex_date)
+    plan.due.sort(key=lambda planned: _by_ex_date(planned.event))
     return plan
 
 
-def apply_plan(
-    portfolio: Portfolio, plan: CorporateActionPlan, *, withholding_rate: float = 0.0
-) -> list[CorporateActionRecord]:
-    """Apply the due events to ``portfolio`` in place. A split adds
-    ``(ratio - 1) x base_quantity`` shares (never crossing zero); a dividend
-    credits ``base_quantity x amount x (1 - withholding_rate)``. The base is
-    signed: a short grows short on a split and pays the dividend in full
-    (roadmap 16.1). Returns one record per event that changed the
-    portfolio."""
-    records: list[CorporateActionRecord] = []
-    for planned in plan.due:
-        event, base = planned.event, planned.base_quantity
+def _by_ex_date(event: CorporateAction) -> tuple[date, bool, str]:
+    return event.ex_date, isinstance(event, Dividend), event.ticker
+
+
+def _late_actions(
+    ticker: str,
+    events: Sequence[CorporateAction],
+    handled: HandledEvents,
+    snapshots: Sequence[Snapshot],
+) -> list[PlannedAction]:
+    """The late ``events`` of one ticker, each on the shares held before its
+    ex-date, and the rest of every dividend paid before a split among them
+    was known."""
+    booked = [
+        (Split(ticker, day, split.value), split.booked_on)
+        for day, split in handled.get((ticker, "split"), {}).items()
+    ]
+    new = [(e, _TONIGHT) for e in events if isinstance(e, Split)]
+    known = _shares_over_time(ticker, snapshots, booked)
+    shares = _shares_over_time(ticker, snapshots, [*booked, *new])
+    last = snapshots[-1][0] if snapshots else date.min
+    due = [
+        PlannedAction(e, shares.before(e), _carry(booked, e, last) if isinstance(e, Split) else 1.0)
+        for e in events
+    ]
+    for day, paid in handled.get((ticker, "dividend"), {}).items():
+        dividend = Dividend(ticker, day, paid.value)
+        before, now = known.before(dividend), shares.before(dividend)
+        if before != now:
+            due.append(PlannedAction(dividend, now, paid_on=before))
+    return due
+
+
+def _unhandled(actions: CorporateActions, handled: HandledEvents) -> list[CorporateAction]:
+    """The events the ledger has no row for. One it holds under the date
+    another vendor gave it counts as handled."""
+    out: list[CorporateAction] = []
+    for ticker, events in actions.by_ticker.items():
+        for kind in ("split", "dividend"):
+            out += new_events(
+                [e for e in events if _kind(e) == kind],
+                {day: e.value for day, e in handled.get((ticker, kind), {}).items()},
+                day=lambda e: e.ex_date,
+                value=_value,
+            )
+    return out
+
+
+@dataclass(frozen=True)
+class _SharesOverTime:
+    """What a book held of one ticker at each snapshot, with every split of
+    ``splits`` counted from its ex-date on, whenever a run booked it."""
+
+    held: Sequence[tuple[date, float]]
+    splits: Sequence[Split]
+
+    def before(self, event: CorporateAction) -> float:
+        return _base_quantity(self.held, event, self.splits)
+
+
+def _shares_over_time(
+    ticker: str, snapshots: Sequence[Snapshot], booked: Iterable[BookedSplit]
+) -> _SharesOverTime:
+    held = [(day, float(positions.get(ticker, 0.0))) for day, positions in snapshots]
+    by_ex_date = sorted(booked, key=lambda b: b[0].ex_date)
+    splits = [split for split, _ in by_ex_date]
+    for split, booked_on in by_ex_date:
+        base = _base_quantity(held, split, splits)
         if base == 0:
             continue
-        held = portfolio.positions.get(event.ticker, 0.0)
+        held = [
+            (day, _split_shares(shares, split, base, _carry(by_ex_date, split, day)))
+            if split.ex_date <= day < booked_on
+            else (day, shares)
+            for day, shares in held
+        ]
+    return _SharesOverTime(held, splits)
+
+
+def _carry(booked: Iterable[BookedSplit], split: Split, day: date) -> float:
+    """Ratio of the splits after ``split`` that the snapshot of ``day``
+    shows: shares ``split`` adds to it went through them too."""
+    return math.prod(
+        other.ratio for other, on in booked if other.ex_date > split.ex_date and on <= day
+    )
+
+
+def _split_shares(held: float, split: Split, base: float, carry: float) -> float:
+    """``held`` plus the shares ``split`` makes of ``base``, never crossing
+    zero."""
+    after = held + (split.ratio - 1.0) * base * carry
+    return max(after, 0.0) if base > 0 else min(after, 0.0)
+
+
+class PlanRun:
+    """Applies a plan's due events to ``portfolio`` in place, oldest first
+    and each once: :meth:`through` up to a day, :meth:`finish` the rest.
+
+    A split adds ``(ratio - 1) x base`` shares (never crossing zero); a
+    dividend credits ``base x amount x (1 - withholding_rate)``. The base is
+    signed: a short grows short on a split and pays the dividend in full
+    (roadmap 16.1). ``records`` holds one record per event that changed the
+    portfolio."""
+
+    def __init__(
+        self, portfolio: Portfolio, plan: CorporateActionPlan, *, withholding_rate: float = 0.0
+    ) -> None:
+        self._portfolio = portfolio
+        self._left = list(plan.due)
+        self._withholding_rate = withholding_rate
+        self.records: list[CorporateActionRecord] = []
+
+    def through(self, day: date) -> None:
+        """Apply the events with ``ex_date <= day`` not applied yet."""
+        while self._left and self._left[0].event.ex_date <= day:
+            self._apply(self._left.pop(0))
+
+    def finish(self) -> list[CorporateActionRecord]:
+        self.through(date.max)
+        return self.records
+
+    def _apply(self, planned: PlannedAction) -> None:
+        event = planned.event
+        positions = self._portfolio.positions
+        held = positions.get(event.ticker, 0.0)
+        base = held if planned.base_quantity is None else planned.base_quantity
+        if base == 0 and not planned.paid_on:
+            return
         stamp = datetime.combine(event.ex_date, time())
         if isinstance(event, Split):
-            after = held + (event.ratio - 1.0) * base
-            after = max(after, 0.0) if base > 0 else min(after, 0.0)
+            after = _split_shares(held, event, base, planned.carry)
             if after != 0:
-                portfolio.positions[event.ticker] = after
+                positions[event.ticker] = after
             else:
-                portfolio.positions.pop(event.ticker, None)
-            records.append(
-                CorporateActionRecord(stamp, event.ticker, "split", event.ratio, held, after, 0.0)
+                positions.pop(event.ticker, None)
+            record = CorporateActionRecord(
+                stamp, event.ticker, "split", event.ratio, held, after, 0.0
             )
         else:
-            cash = dividend_cash(base, event.amount, withholding_rate)
-            portfolio.cash += cash
-            records.append(
-                CorporateActionRecord(
-                    stamp, event.ticker, "dividend", event.amount, held, held, cash
-                )
+            paid = dividend_cash(planned.paid_on or 0.0, event.amount, self._withholding_rate)
+            cash = dividend_cash(base, event.amount, self._withholding_rate) - paid
+            self._portfolio.cash += cash
+            # the shares it was paid on, which a late one's may differ from
+            record = CorporateActionRecord(
+                stamp, event.ticker, "dividend", event.amount, base, base, cash
             )
-    return records
+        self.records.append(record)
 
 
 def record_plan(
@@ -304,18 +538,24 @@ def record_plan(
     *,
     portfolio_id: str,
     tick_id: str,
+    as_of: date,
     now: str,
 ) -> None:
     """Write one ledger row per due event (call inside the snapshot's
-    transaction)."""
+    transaction). The rest of a dividend goes onto the row it has."""
     by_key = {(r.ticker, r.timestamp.date(), r.kind): r for r in records}
     for planned in plan.due:
         event = planned.event
         rec = by_key.get((event.ticker, event.ex_date, _kind(event)))
+        if planned.paid_on is not None:
+            if rec is not None:
+                more = rec.quantity_before - planned.paid_on
+                _revise_dividend(state, portfolio_id, event, more, rec.cash_delta, now)
+            continue
         state.execute(
             f"INSERT OR IGNORE INTO {LEDGER} (portfolio_id, ticker, ex_date, kind, value,"
-            " quantity_before, quantity_after, cash_delta, tick_id, applied_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " quantity_before, quantity_after, cash_delta, tick_id, booked_on, applied_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 portfolio_id,
                 event.ticker,
@@ -326,23 +566,50 @@ def record_plan(
                 rec.quantity_after if rec else 0.0,
                 rec.cash_delta if rec else 0.0,
                 tick_id,
+                as_of.isoformat(),
                 now,
             ],
         )
+
+
+def _revise_dividend(
+    state: SqliteState,
+    portfolio_id: str,
+    event: CorporateAction,
+    shares: float,
+    cash: float,
+    now: str,
+) -> None:
+    """Add ``shares`` and ``cash`` to the ledger row of a dividend. What the
+    row said until now is kept, so a tax file made before still reads it."""
+    key = [portfolio_id, event.ticker, event.ex_date.isoformat()]
+    where = "portfolio_id = ? AND ticker = ? AND ex_date = ? AND kind = 'dividend'"
+    state.execute(
+        "INSERT INTO corporate_action_revisions"
+        " (portfolio_id, ticker, ex_date, kind, quantity_before, cash_delta, replaced_at)"
+        " SELECT portfolio_id, ticker, ex_date, kind, quantity_before, cash_delta, ?"
+        f" FROM {LEDGER} WHERE {where}",
+        [now, *key],
+    )
+    state.execute(
+        f"UPDATE {LEDGER} SET quantity_before = quantity_before + ?,"
+        f" quantity_after = quantity_after + ?, cash_delta = cash_delta + ? WHERE {where}",
+        [shares, shares, cash, *key],
+    )
 
 
 def adjust_orders_for_splits(
     state: SqliteState, client_ids: Sequence[str], splits: Sequence[Split], *, now: str
 ) -> int:
     """Re-express working orders decided before each split's ex-date in
-    post-split shares. An order's decision date is its client id's leading
-    date (``make_client_id``); an order without one counts as earlier."""
+    post-split shares (:func:`_decision_days`)."""
     if not client_ids or not splits:
         return 0
+    decided = _decision_days(state, client_ids)
     status_ph = ",".join("?" for _ in NON_TERMINAL_STATUSES)
     touched = 0
     for split in splits:
-        earlier = [c for c in client_ids if _decided_before(c, split.ex_date)]
+        earlier = [c for c in client_ids if decided.get(c, date.min) < split.ex_date]
         if not earlier:
             continue
         ids_ph = ",".join("?" for _ in earlier)
@@ -368,32 +635,38 @@ def adjust_orders_for_splits(
 
 def _stop_rescale(state: SqliteState, ratio: float) -> tuple[str, list[float]]:
     """The ``stop_price`` part of a split's order update (migration 028): a
-    working stop (a protective stop, roadmap 19.10) moves with the shares."""
-    if not any(
-        r["name"] == "stop_price" for r in state.sql("SELECT name FROM pragma_table_info('orders')")
-    ):
-        return "", []
-    return ", stop_price = stop_price / ?", [ratio]
+    working stop (a protective stop, roadmap 19.10) moves with the shares.
+    So does the arrival quote its fills are judged against (migration 144)."""
+    known = {r["name"] for r in state.sql("SELECT name FROM pragma_table_info('orders')")}
+    moved = [c for c in ("stop_price", "arrival_bid", "arrival_ask") if c in known]
+    return "".join(f", {c} = {c} / ?" for c in moved), [ratio] * len(moved)
 
 
 def _rescale_fills(
     state: SqliteState, client_ids: Sequence[str], split: Split, status_ph: str
 ) -> None:
-    """Move the fills already booked for the working orders to post-split
-    shares (quantity x ratio, prices / ratio, notional unchanged). The
-    broker reports its cumulative fill in post-split shares, so without
-    this the next reconcile would book the difference as a new fill."""
+    """Move the fills booked before the ex-date for the working orders to
+    post-split shares (quantity x ratio, prices / ratio, notional
+    unchanged). The broker reports its cumulative fill in post-split shares,
+    so without this the next reconcile would book the difference as a new
+    fill. ``split_factor`` keeps the ratio, so a reader that carries fills
+    through splits starts from the fill as it was made
+    (:data:`stonks.store.fills.AS_TRADED`)."""
     ids_ph = ",".join("?" for _ in client_ids)
     arrival = ", arrival_price = arrival_price / ?" if _has_arrival(state) else ""
     state.execute(
-        f"UPDATE fills SET quantity = quantity * ?, price = price / ?{arrival}"
-        f" WHERE ticker = ? AND order_client_id IN ({ids_ph}) AND order_client_id IN"
+        "UPDATE fills SET quantity = quantity * ?, price = price / ?,"
+        f" split_factor = split_factor * ?{arrival}"
+        " WHERE ticker = ? AND substr(filled_at, 1, 10) < ?"
+        f" AND order_client_id IN ({ids_ph}) AND order_client_id IN"
         f" (SELECT client_id FROM orders WHERE status IN ({status_ph}))",
         [
             split.ratio,
             split.ratio,
+            split.ratio,
             *([split.ratio] if arrival else []),
             split.ticker,
+            split.ex_date.isoformat(),
             *client_ids,
             *NON_TERMINAL_STATUSES,
         ],
@@ -405,26 +678,74 @@ def _has_arrival(state: SqliteState) -> bool:
     return "arrival_price" in cols
 
 
-def _decided_before(client_id: str, ex_date: date) -> bool:
+def _decision_days(state: SqliteState, client_ids: Sequence[str]) -> dict[str, date]:
+    """The day whose prices each order was sized on. A strategy's order
+    leads its client id with it (``make_client_id``). A protective stop's id
+    leads with its entry's day, and a manual order's with none, so both go
+    by when they were decided. An order with neither is left out."""
+    cols = ledger_columns(state, "orders")
+    stop = "COALESCE(protective, 0)" if "protective" in cols else "0"
+    decided = "COALESCE(decided_at, created_at)" if "decided_at" in cols else "created_at"
+    marks = ",".join("?" for _ in client_ids)
+    out: dict[str, date] = {}
+    for r in state.sql(
+        f"SELECT client_id, {stop} AS stop, {decided} AS decided FROM orders"
+        f" WHERE client_id IN ({marks})",
+        list(client_ids),
+    ):
+        own = None if r["stop"] else _leading_day(r["client_id"])
+        day = own or _leading_day(r["decided"])
+        if day is not None:
+            out[r["client_id"]] = day
+    return out
+
+
+def _leading_day(text: str | None) -> date | None:
     try:
-        decided = date.fromisoformat(client_id[:10])
+        return date.fromisoformat((text or "")[:10])
     except ValueError:
-        return True
-    return decided < ex_date
+        return None
 
 
-def _ledger_start(state: SqliteState, portfolio_id: str) -> date | None:
+#: Prefix of a model book's id in the ledger (no portfolio id has a colon).
+_MODEL_LEDGER = "model:"
+
+
+def model_ledger_id(book_id: str) -> str:
+    """The id a model book's ledger rows are kept under."""
+    return f"{_MODEL_LEDGER}{book_id}"
+
+
+def start_ledger(state: SqliteState, portfolio_id: str, start: date) -> None:
+    """Have the ledger of ``portfolio_id`` begin after ``start``, unless it
+    has begun: what happened up to then was handled by the old rule."""
+    state.execute(
+        f"INSERT OR IGNORE INTO {LEDGER_START} (portfolio_id, start_as_of) VALUES (?, ?)",
+        [portfolio_id, start.isoformat()],
+    )
+
+
+def ledger_start(state: SqliteState, portfolio_id: str) -> date | None:
     rows = state.sql(
         f"SELECT start_as_of FROM {LEDGER_START} WHERE portfolio_id = ?", [portfolio_id]
     )
     return date.fromisoformat(rows[0]["start_as_of"]) if rows else None
 
 
-def _handled(state: SqliteState, portfolio_id: str) -> set[tuple[str, str, str]]:
+def handled_events(state: SqliteState, portfolio_id: str) -> HandledEvents:
+    # a row without the day it was booked is from before it was kept, when
+    # an event was booked on its ex-date
     rows = state.sql(
-        f"SELECT ticker, ex_date, kind FROM {LEDGER} WHERE portfolio_id = ?", [portfolio_id]
+        "SELECT ticker, ex_date, kind, value, COALESCE(booked_on, ex_date) AS booked_on"
+        f" FROM {LEDGER} WHERE portfolio_id = ?",
+        [portfolio_id],
     )
-    return {(r["ticker"], r["ex_date"], r["kind"]) for r in rows}
+    out: dict[tuple[str, str], dict[date, HandledEvent]] = {}
+    for r in rows:
+        out.setdefault((r["ticker"], r["kind"]), {})[date.fromisoformat(r["ex_date"])] = (
+            HandledEvent(float(r["value"]), date.fromisoformat(r["booked_on"]))
+        )
+    return out
 
 
 def _last_bar_dates(lake: Any, tickers: Sequence[str], as_of: date) -> dict[str, date]:
@@ -443,7 +764,13 @@ def _last_bar_dates(lake: Any, tickers: Sequence[str], as_of: date) -> dict[str,
     return out
 
 
-def _snapshot_history(state: SqliteState, portfolio_id: str) -> list[tuple[date, dict]]:
+def _first_snapshot_day(state: SqliteState, portfolio_id: str) -> date | None:
+    where, params = ledger_filter(state, "portfolio_snapshots", portfolio_id, tick_only=True)
+    [row] = state.sql(f"SELECT MIN(as_of) AS first FROM portfolio_snapshots WHERE {where}", params)
+    return date.fromisoformat(row["first"]) if row["first"] else None
+
+
+def _snapshot_history(state: SqliteState, portfolio_id: str) -> list[Snapshot]:
     """The portfolio's tick snapshots, one per day (a rerun's later one
     wins), oldest first."""
     where, params = ledger_filter(state, "portfolio_snapshots", portfolio_id, tick_only=True)
@@ -452,38 +779,30 @@ def _snapshot_history(state: SqliteState, portfolio_id: str) -> list[tuple[date,
         " AND as_of IS NOT NULL ORDER BY as_of, id",
         params,
     )
-    by_day: dict[date, dict] = {}
+    by_day: dict[date, Mapping[str, float]] = {}
     for r in rows:
         by_day[date.fromisoformat(r["as_of"])] = json.loads(r["positions_json"])
     return sorted(by_day.items())
 
 
 def _base_quantity(
-    history: Sequence[tuple[date, Mapping[str, float]]],
-    event: CorporateAction,
-    actions: CorporateActions,
+    held: Sequence[tuple[date, float]], event: CorporateAction, splits: Sequence[Split]
 ) -> float:
-    """Shares of ``event.ticker`` held at the close before its ex-date, in
-    the ex-date's basis: the latest snapshot dated before the ex-date,
-    scaled by the splits in between. Zero when there is none, or when the
-    position was closed at any snapshot since (bought back later means
-    bought at post-event quotes). Signed: a short's base is negative, and
-    a flip from short to long (or back) in between counts as closed."""
-    before = [(day, pos) for day, pos in history if day < event.ex_date]
+    """Shares held at the close before the ex-date of ``event``, in the
+    ex-date's basis: the latest snapshot dated before the ex-date, scaled by
+    the ``splits`` in between. Zero when there is none, or when the position
+    was closed at any snapshot since (bought back later means bought at
+    post-event quotes). Signed: a short's base is negative, and a flip from
+    short to long (or back) in between counts as closed."""
+    before = [(day, shares) for day, shares in held if day < event.ex_date]
     if not before:
         return 0.0
-    day0, positions0 = before[-1]
-    quantity = float(positions0.get(event.ticker, 0.0))
-    if quantity == 0:
+    day0, quantity = before[-1]
+    if quantity == 0 or any(shares * quantity <= 0 for day, shares in held if day > day0):
         return 0.0
-    for day, positions in history:
-        if day > day0 and float(positions.get(event.ticker, 0.0)) * quantity <= 0:
-            return 0.0
-    for other in actions.by_ticker.get(event.ticker, ()):
-        if not isinstance(other, Split) or other is event:
-            continue
-        if day0 < other.ex_date < event.ex_date or (
-            isinstance(event, Dividend) and other.ex_date == event.ex_date
+    for split in splits:
+        if day0 < split.ex_date < event.ex_date or (
+            isinstance(event, Dividend) and split.ex_date == event.ex_date
         ):
-            quantity *= other.ratio
+            quantity *= split.ratio
     return quantity

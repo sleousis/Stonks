@@ -17,6 +17,7 @@ import {
   type PromotionSteps,
   demoteOptions,
   followerBooks,
+  haltLine,
   isGoLiveRefusal,
   recordBooks,
   promoteThroughGate,
@@ -287,6 +288,37 @@ describe('promoteThroughGate ticket (UX-03)', () => {
     expect(rows[1].querySelector('.stamp')!.textContent).toContain('real money');
   });
 
+  it("counts other people's portfolios by stamp and mode, without a name (STRAT-GATE-12)", async () => {
+    const report = {
+      ...goLiveReport('momentum_3fa9c21b', true),
+      real_money_books: 1,
+      other_follows: [
+        { mode: 'auto' as const, live: true, portfolios: 1 },
+        { mode: 'paper' as const, live: false, portfolios: 3 },
+      ],
+    };
+    const { form } = await open(alpaca(true), { golive: () => Promise.resolve(report) });
+    const rows = [...form.querySelectorAll('.ticket-books li')];
+    expect(rows.map((r) => r.querySelector('.book-name')!.textContent)).toEqual([
+      'Main book',
+      '1 portfolio of someone else',
+      '3 portfolios of other people',
+    ]);
+    expect(rows.map((r) => r.querySelector('.book-mode')!.textContent)).toEqual([
+      'Paper',
+      'Automatic',
+      'Paper',
+    ]);
+    expect(rows.map((r) => r.querySelector('.stamp')!.getAttribute('data-mode'))).toEqual([
+      'paper',
+      'live',
+      'paper',
+    ]);
+    expect(form.querySelector('.ticket-books-head')!.textContent).toBe(
+      'Portfolios that will trade it',
+    );
+  });
+
   it('stamps LIVE when a follower is at a real-money stage behind a paper broker', async () => {
     const report = { ...goLiveReport('momentum_3fa9c21b', true), real_money_books: 1 };
     const live = await open(alpaca(true), { golive: () => Promise.resolve(report) });
@@ -297,6 +329,21 @@ describe('promoteThroughGate ticket (UX-03)', () => {
     expect(live.form.textContent).toContain('Real money');
     expect(live.form.textContent).not.toContain('No real money moves');
     expect(isHoldDialog(el)).toBe(false);
+  });
+
+  it('says an open halt stays in force when approving (REQ-STRAT-XA-4)', async () => {
+    const halt = {
+      kind: 'kill',
+      scope: 'global' as const,
+      halt: 'buys' as const,
+      portfolio_name: null,
+      tripped_at: '2026-12-15T09:00:00+00:00',
+    };
+    const report = { ...goLiveReport('momentum_3fa9c21b', true), open_halts: [halt] };
+    const shown = await open(alpaca(true), { golive: () => Promise.resolve(report) });
+    expect(shown.form.textContent).toContain(
+      'Trading is stopped on every portfolio. Approving does not restart it.',
+    );
   });
 
   it('asks for the override straight away for an admin override', async () => {
@@ -374,6 +421,37 @@ describe('followerBooks (STRAT-GATE-12)', () => {
     expect(out).toEqual([
       { name: 'One of your portfolios', mode: 'Paper', live: false, stage: null, readOnly: false },
     ]);
+  });
+});
+
+describe('haltLine (REQ-STRAT-XA-4)', () => {
+  const halt = (scope: 'global' | 'portfolio') => ({
+    kind: 'drawdown',
+    scope,
+    halt: 'all' as const,
+    portfolio_name: null,
+    tripped_at: '2026-12-15T09:00:00+00:00',
+  });
+  const report = (...halts: ReturnType<typeof halt>[]): GoLiveReport => ({
+    ...goLiveReport('s', true),
+    open_halts: halts,
+  });
+
+  it('is empty without a halt, or without a report', () => {
+    expect(haltLine(null)).toBe('');
+    expect(haltLine(report())).toBe('');
+  });
+
+  it('names every portfolio for a global halt, else counts the followers', () => {
+    expect(haltLine(report(halt('portfolio'), halt('global')))).toBe(
+      'Trading is stopped on every portfolio. Approving does not restart it.',
+    );
+    expect(haltLine(report(halt('portfolio')))).toBe(
+      'Trading is stopped on a portfolio that follows it. Approving does not restart it.',
+    );
+    expect(haltLine(report(halt('portfolio'), halt('portfolio')))).toBe(
+      'Trading is stopped on 2 portfolios that follow it. Approving does not restart it.',
+    );
   });
 });
 

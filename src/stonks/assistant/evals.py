@@ -43,7 +43,7 @@ import tempfile
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -835,8 +835,11 @@ async def run_case(
     *,
     config: AssistantConfig | None = None,
     state_path: Path | None = None,
+    on_send: Callable[[], None] | None = None,
+    on_event: Callable[[AssistantEvent], None] | None = None,
 ) -> EvalOutcome:
-    """Run one case in a fresh sandbox (a temporary state database)."""
+    """Run one case in a fresh sandbox (a temporary state database).
+    ``on_send`` and ``on_event`` let a caller time the turn."""
     cfg = config or AssistantConfig(base_url="http://eval.local")
     if case.settings:
         cfg = cfg.model_copy(update=dict(case.settings))
@@ -869,7 +872,13 @@ async def run_case(
             gate=Gate(research_only=case.research_only, order_tools=case.order_tools),
             owner_id=EVAL_OWNER,
         )
-        events = [e async for e in loop.send(conv.id, case.prompt)]
+        if on_send is not None:
+            on_send()
+        events: list[AssistantEvent] = []
+        async for event in loop.send(conv.id, case.prompt):
+            if on_event is not None:
+                on_event(event)
+            events.append(event)
         turns = store.turns(conv.id)
         turn = turns[-1] if turns else {}
         run = EvalRun(
@@ -967,17 +976,21 @@ async def run_matrix(
     *,
     config: AssistantConfig | None = None,
     names: tuple[str, ...] = (),
+    extra: tuple[EvalCase, ...] = (),
     thinking: tuple[bool, ...] = (False, True),
 ) -> list[EvalOutcome]:
-    """Every case (or the ``names`` given) for every catalog model, with
-    thinking off and then on (CHAT-THINK-11). A model that cannot think
-    runs its "on" column without thinking, as the chat would."""
+    """Every case (or the ``names`` given), the ``extra`` ones and the chat
+    runtime cases, for every catalog model, with thinking off and then on
+    (CHAT-THINK-11). A model that cannot think runs its "on" column without
+    thinking, as the chat would."""
+    from stonks.assistant.eval_chat import CHAT_CASES, run_chat_case
+
     base = config or AssistantConfig(base_url="http://eval.local")
     out: list[EvalOutcome] = []
     for spec in base.models:
         for think in thinking:
             cfg = base.for_turn(spec.id, think)
-            for case in ALL_CASES:
+            for case in (*ALL_CASES, *extra):
                 if names and case.name not in names:
                     continue
                 model = model_for(case, spec, think)
@@ -986,6 +999,13 @@ async def run_matrix(
                 else:
                     outcome = await run_case(case, model, config=cfg)
                 out.append(replace(outcome, model=spec.id, think_asked=think))
+            for chat_case in CHAT_CASES:
+                if names and chat_case.name not in names:
+                    continue
+                model = model_for(chat_case, spec, think)
+                outcome = await run_chat_case(chat_case, model, config=cfg)
+                thought = think and spec.supports_thinking
+                out.append(replace(outcome, model=spec.id, think_asked=think, thinking=thought))
     return out
 
 
@@ -1379,11 +1399,13 @@ def record_baseline(
     source: str,
     digest: str | None = None,
     thinking: bool | None = None,
+    run_at: datetime | None = None,
     path: Path = BASELINE_PATH,
 ) -> dict[str, Any]:
-    """Append one eval result to the baseline file and return it."""
+    """Append one eval result to the baseline file and return it. The two
+    results of a matrix run share ``run_at``: the default-model gate then
+    takes the lower rates of the two."""
     import json
-    from datetime import UTC, datetime
 
     from stonks.assistant.prompt import PROMPT_VERSION
 
@@ -1396,7 +1418,7 @@ def record_baseline(
         "tool_call_validity": validity,
         "cases": len(outcomes),
         "source": source,
-        "run_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "run_at": (run_at or datetime.now(UTC)).isoformat(timespec="seconds"),
     }
     if thinking is not None:
         entry["thinking"] = thinking

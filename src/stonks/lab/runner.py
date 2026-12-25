@@ -39,7 +39,6 @@ from __future__ import annotations
 
 import dataclasses
 import math
-import threading
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
@@ -72,6 +71,7 @@ from stonks.lab.preflight import (
     forecast_issues,
     run_preflight,
 )
+from stonks.lab.run_heartbeat import keep_alive
 from stonks.lab.survival.base import SurvivalSuite, TuningSetup
 from stonks.lab.survival.forecast_skill import ForecastSkillTest
 from stonks.lab.survival.model_vs_equal_weight import (
@@ -100,7 +100,6 @@ from stonks.lab.tuning.base import (
 )
 from stonks.lab.universe_data import prepare_or_warn
 from stonks.logging import get_logger
-from stonks.store.state import SqliteState
 from stonks.strategies.base import strategy_data_tickers
 
 _log = get_logger("stonks.lab.runner")
@@ -121,8 +120,12 @@ LAB_RUN_TUNING_FAILED_MESSAGE = (
 #: Runs of a class on one validation window before the reuse warning, when
 #: the runner has no settings (``[lab] window_reuse_limit``).
 DEFAULT_WINDOW_REUSE_LIMIT = 10
+#: Free parameters a run may tune before it warns of overfitting, when the
+#: runner has no settings (``[lab] free_params_limit``, REQ-LAB-TUNE-9).
+DEFAULT_FREE_PARAMS_LIMIT = 5
 
 __all__ = [
+    "DEFAULT_FREE_PARAMS_LIMIT",
     "DEFAULT_WINDOW_REUSE_LIMIT",
     "LAB_RUN_CRASH_MESSAGE",
     "LAB_RUN_STOPPED_MESSAGE",
@@ -395,10 +398,12 @@ class LabRunner:
         run_id = resumed or new_run_id()
         # a run that goes on after a restart passed this check when it began
         reuse = None if resumed else self._window_reuse(class_path, manifest)
-        if reuse is not None:
-            # the warning rides with the preflight's, also when it was off
+        free = self._free_params(strategy_cls, fixed_params)
+        extra = [i for i in (reuse, free) if i is not None]
+        if extra:
+            # the warnings ride with the preflight's, also when it was off
             preflight = preflight or PreflightReport([])
-            preflight.issues.append(reuse)
+            preflight.issues.extend(extra)
             manifest["preflight"] = preflight.to_dict()
             if not preflight.ok:
                 raise PreflightError(preflight)
@@ -504,6 +509,38 @@ class LabRunner:
             {"runs": n, "limit": limit, "val_window": window},
         )
 
+    def _free_params(
+        self, strategy_cls: type[Strategy], fixed_params: Mapping[str, Any] | None
+    ) -> PreflightIssue | None:
+        """``many_free_params`` when the run tunes more parameters than
+        ``[lab] free_params_limit`` (REQ-LAB-TUNE-9, P4): each extra one
+        gives the search more room to fit noise. Pinned params do not count.
+        Always a warning, also with the strict preflight: it is about the
+        strategy, not the data, and the suite still judges the result."""
+        limit = (
+            self._settings.lab.free_params_limit
+            if isinstance(self._settings, Settings)
+            else DEFAULT_FREE_PARAMS_LIMIT
+        )
+        if limit <= 0:
+            return None
+        try:
+            space = fix_params(strategy_cls.parameter_spec(), dict(fixed_params or {}))
+        except ValueError:  # a bad pin fails the run in its own words
+            return None
+        n = len(tunable_only(space))
+        if n <= limit:
+            return None
+        _log.warning("lab.free_params", strategy=strategy_cls.__name__, free=n, limit=limit)
+        return PreflightIssue(
+            "many_free_params",
+            "warning",
+            f"this run tunes {n} settings, more than the limit of {limit}: each extra setting "
+            "makes it easier to overfit the past, so pin the ones you can and trust the "
+            "result less",
+            {"free_params": n, "limit": limit},
+        )
+
     def _budget_for(
         self, strategy_cls: type[Strategy], fixed_params: Mapping[str, Any] | None
     ) -> int:
@@ -583,21 +620,14 @@ class LabRunner:
 
     @contextmanager
     def _alive(self, run_id: str) -> Iterator[None]:
-        """Touch the run's ledger row every quarter lease while the block
-        runs, on a thread with its own connection, so the reaper never
-        closes a run that is still going."""
+        """Keep the run's ledger row alive while the block runs
+        (:mod:`stonks.lab.run_heartbeat`)."""
         path = getattr(getattr(self._ledger, "state", None), "_path", None)
         if self._ledger is None or not isinstance(path, Path):
             yield
             return
-        stop = threading.Event()
-        beat = _Heartbeat(path, run_id, self._lease_seconds() / 4, stop)
-        beat.start()
-        try:
+        with keep_alive(path, run_id, self._lease_seconds()):
             yield
-        finally:
-            stop.set()
-            beat.join(timeout=5)
 
     def _run(
         self,
@@ -956,20 +986,3 @@ def _winner_index(
         if all(best.get(k) == v for k, v in t.params.items()):
             return t.trial_index
     return scored[0].trial_index if scored else None
-
-
-class _Heartbeat(threading.Thread):
-    """Touches a lab run's ledger row every ``interval`` seconds until
-    ``stop`` is set (a daemon thread with its own SQLite connection)."""
-
-    def __init__(self, path: Path, run_id: str, interval: float, stop: threading.Event) -> None:
-        super().__init__(name=f"lab-heartbeat-{run_id}", daemon=True)
-        self._path, self._run_id, self._interval, self._halt = path, run_id, interval, stop
-
-    def run(self) -> None:
-        while not self._halt.wait(self._interval):
-            try:
-                with SqliteState(self._path) as state:
-                    TrialLedger(state, self._path.parent).touch(self._run_id)
-            except Exception as exc:  # a missed beat only risks a later reap
-                _log.warning("lab.heartbeat.failed", run_id=self._run_id, error=str(exc))

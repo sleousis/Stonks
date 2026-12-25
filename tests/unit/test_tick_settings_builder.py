@@ -45,6 +45,7 @@ def test_build_tick_settings_maps_every_production_field():
         broker_kind="simulated",
         scoring_workers=1,  # serial by default: the pool cost more than it saved
         paper_fills="next_open",
+        paper_controls=True,
         execution=settings.backtest.execution,
         # production's default keeps a test book for approved strategies (F28)
         model_books="all",
@@ -80,6 +81,13 @@ def test_scoring_workers_reach_the_tick_settings():
     settings.production.parallel_min_estimates = 50
     built = build_tick_settings(settings, ["A.US"])
     assert (built.scoring_workers, built.parallel_min_estimates) == (3, 50)
+
+
+def test_the_stale_candidate_age_reaches_the_tick_settings():
+    """REQ-STRAT-MODEL-18: the ``stale_candidates`` hook reads it."""
+    settings = _settings()
+    settings.lifecycle.stale_candidate_days = 45
+    assert build_tick_settings(settings, ["A.US"]).stale_candidate_days == 45
 
 
 def test_dividend_withholding_rate_reaches_the_tick_settings():

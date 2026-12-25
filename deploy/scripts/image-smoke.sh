@@ -24,6 +24,7 @@ IMAGE="${1:?usage: image-smoke.sh IMAGE}"
 IMAGE_MAX_MB="${IMAGE_MAX_MB:-1536}"
 STOP_GRACE_SECONDS="${STOP_GRACE_SECONDS:-120}"
 NAME="stonks-smoke-$$"
+CONFIG="$(mktemp)"
 
 summary() {
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
@@ -34,6 +35,7 @@ summary() {
 
 cleanup() {
   docker rm -f "$NAME" > /dev/null 2>&1 || true
+  rm -f "$CONFIG"
 }
 trap cleanup EXIT
 
@@ -47,7 +49,15 @@ if [ "$mb" -gt "$IMAGE_MAX_MB" ]; then
 fi
 
 # ---- 2. Starts and turns healthy ---------------------------------------------
-docker run -d --init --name "$NAME" -e STONKS_API_TOKEN=ci "$IMAGE" > /dev/null
+# The shipped config, without the wait for a trading run that is due soon: in
+# the quarter of an hour before the tick, a stop is refused on purpose, and
+# this check would fail by the time of day.
+docker run --rm "$IMAGE" cat config/default.toml \
+  | sed 's/^trading_lead_minutes = .*/trading_lead_minutes = 0/' > "$CONFIG"
+grep -q '^trading_lead_minutes = 0$' "$CONFIG"
+chmod 644 "$CONFIG"
+docker run -d --init --name "$NAME" -e STONKS_API_TOKEN=ci \
+  -v "$CONFIG:/app/config/default.toml:ro" "$IMAGE" > /dev/null
 status=starting
 for _ in $(seq 1 40); do
   status="$(docker inspect -f '{{.State.Health.Status}}' "$NAME")"

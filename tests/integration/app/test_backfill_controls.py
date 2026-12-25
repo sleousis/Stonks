@@ -124,7 +124,7 @@ def test_every_control_is_audited_with_actor_and_reason(paid, disk):
         assert _audit(paid) == []
 
         started = post("start", phases=PHASES, reason="first fill")
-        assert started.status_code == 200, started.text
+        assert started.status_code == 202, started.text
         assert vendor.waiting.wait(WAIT)
         assert post("start", phases=PHASES, reason="again").status_code == 409
         assert post("pause", reason="quiet evening").status_code == 200

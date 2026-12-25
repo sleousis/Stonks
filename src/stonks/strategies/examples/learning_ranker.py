@@ -128,6 +128,7 @@ class LearningRanker(BaseStrategy):
     label_horizon_bars = 22
     required_history_bars = 61
     applicable_asset_classes = _ALL_CLASSES
+    saves_model_file = True
 
     def __init__(self, params: Any) -> None:
         super().__init__(params)
@@ -474,7 +475,9 @@ class LearningRanker(BaseStrategy):
         view = lake
         if isinstance(lake, PointInTimeLake):
             view = lake.pit_session.at(
-                datetime.combine(anchor, time()), decision_interval=Interval.DAY_1
+                datetime.combine(anchor, time()),
+                decision_interval=Interval.DAY_1,
+                listed=lake.listed,
             )
         universe = self._universe(view)
         if not universe or self._model is None:

@@ -583,12 +583,10 @@ describe('SessionStrip', () => {
   it('names what Stop trading did on the red rail (REQ-UX-SAFE-11)', async () => {
     me.set(ADMIN);
     active.set([{ id: 1, kind: 'kill', scope: 'global', halt: 'all', active: true } as HaltView]);
-    receipt.set(
-      'Trading stopped for every portfolio. 1 working order is cancelled at your broker.',
-    );
+    receipt.set('Trading stopped for every portfolio. 1 order at your broker is NOT cancelled.');
     const el = await renderEl();
     expect(el.querySelector('.halt')!.textContent).toContain(
-      'Trading stopped for every portfolio. 1 working order is cancelled at your broker.',
+      'Trading stopped for every portfolio. 1 order at your broker is NOT cancelled.',
     );
   });
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Response
 
-from stonks.api.deps import PrincipalDep, ServicesDep, needs
+from stonks.api.deps import SHOWN_ONCE, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
@@ -31,7 +31,7 @@ def get_link(services: ServicesDep, principal: PrincipalDep) -> TelegramLinkView
     status_code=201,
     response_model=TelegramLinkCodeView,
     operation_id="createTelegramLinkCode",
-    dependencies=needs(Permission.NOTIFICATIONS_SELF),
+    dependencies=[*needs(Permission.NOTIFICATIONS_SELF), SHOWN_ONCE],
 )
 def create_link_code(services: ServicesDep, principal: PrincipalDep) -> TelegramLinkCodeView:
     """A one-time code (valid for a few minutes). Send ``/link CODE`` to the

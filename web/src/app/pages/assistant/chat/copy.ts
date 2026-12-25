@@ -114,6 +114,7 @@ const EN = {
   'C-TOOL-24-show': msg('Show details'),
   'C-TOOL-24-hide': msg('Hide details'),
   'C-TOOL-25': (label: string, n: number) => t('{label} {n} times', { label, n }),
+  'C-TOOL-26': msg('Undone'),
   'C-PLAN-1': (done: number, total: number) => t('Plan · {done} of {total}', { done, total }),
   'C-PLAN-2': (n: number) => t('+{n} more', { n }),
   'C-PLAN-3': msg('skipped'),
@@ -212,6 +213,8 @@ const EN = {
   'C-GRND-4-name': msg('Unverified figure'),
   'C-GRND-5': (what: string, reason: string) =>
     t('Not checked: {what}, {reason}.', { what, reason }),
+  'C-GRND-5-many': (items: string) => t('Not checked: {items}.', { items }),
+  'C-GRND-5-item': (what: string, reason: string) => t('{what} ({reason})', { what, reason }),
   'C-GRND-6': (day: string, n: number) =>
     t('Prices as of {day} close, {count} old.', {
       day,

@@ -84,6 +84,10 @@ model_books = "all"
 # through [backtest.execution] and [backtest.costs], as a backtest does. The
 # next tick books it. "close": fill at once at the latest close (old).
 paper_fills = "next_open"
+# Paper books run the same order controls as books at a broker: the caps of
+# [production.risk.rules.live_notional_caps] and live_share_caps, and the
+# price_band limit (REQ-PORT-PRE-9). false: paper orders have no such caps.
+paper_controls = true
 # A tick that runs longer than this sends one admin alert. It never stops the
 # tick. Each tick records its seconds per phase and per book in its summary.
 tick_budget_minutes = 10.0
@@ -280,6 +284,17 @@ enabled = true
 sessions = 10
 calendar = "XNYS"
 
+[production.data_age]
+# REQ-DATA-LOSS-7: when index membership, fundamentals or calendars have not
+# updated for this many days, a strategy that reads them opens nothing new
+# (its exits go on), and its page, the screens and universes that use them
+# show the date in warning colours. A kind with no recorded update is never
+# held. Off: dates are still shown.
+enabled = true
+index_membership_days = 45
+fundamentals_days = 120
+calendars_days = 14
+
 [production.intraday_pnl]
 # Live marks and intraday P&L of the engine's books (roadmap 21.3.3): one
 # intraday_snapshots row per portfolio and strategy sleeve every
@@ -293,13 +308,17 @@ stale_mark_seconds = 120          # a held name with an older mark counts as sta
 # positions it opened in a shared account.
 allow_manual_trades = true
 # Decide after the close, submit in the window before the next open
-# (order tickets, roadmap 19.8). Off: auto books send at once. Books with
-# an approve subscription, and runaway runs, always use tickets.
+# (order tickets, roadmap 19.8). Off: auto books send at once, and the
+# orders wait at the broker for the next open. Books with an approve
+# subscription, and runaway runs, always use tickets.
 submit_in_window = false
 # A short sale of a name the borrow source marks hard to borrow, or whose
 # yearly borrow fee is at or above this fraction, waits for a person as a
 # ticket, even in auto (roadmap 19.16).
 hard_to_borrow_fee_rate = 0.03
+# The sources whose daily bars real money may open a position on. A fallback
+# source serves everything else (docs/vendor-loss.md).
+price_sources = ["eodhd"]
 
 [production.live.submit]
 calendar = "XNYS"                  # for a ticket whose exchange has no calendar of its own
@@ -328,7 +347,8 @@ cost_schedule = "ibkr_tiered"      # the commission schedule of that estimate
 [production.live.tca_alert]
 # Tell the owner and the admins when live orders cost more than the cost
 # model expects: the whole 95% interval of the mean gap of the newest
-# fills lies above the band (REQ-EXEC-OPS-5).
+# fills lies above the band (REQ-EXEC-OPS-5). The whole portfolio, each
+# strategy and each order type is measured on its own newest fills.
 enabled = true
 fills = 20                         # newest filled real-money orders measured
 band_bps = 5.0                     # bps of traded value that are still fine
@@ -363,6 +383,12 @@ watch_band = 0.01                  # expiry-day alert for shorts in or near the 
 
 [production.health]
 # `stonks health` thresholds.
+# Daily prices are stale when more sessions of the ticker's own exchange than
+# this should be stored and are not. Holidays and weekends never count, and a
+# session counts 26 hours after its close, once an update had its turn.
+max_missed_sessions = 0
+# Late prices older than this many calendar days stop new buys for everyone.
+# It is also the limit for an exchange without a known calendar.
 max_bar_age_days = 4
 stuck_tick_minutes = 60
 stuck_ingest_minutes = 180
@@ -388,9 +414,21 @@ expect_power_backup = false
 stalled_backfill_minutes = 90
 # A warning when a scheduled data job last succeeded longer ago than this.
 max_data_job_age_days = 4
+# A warning while a portfolio trades real money and no deputy is named, or the
+# deputy has not signed in for this many days (REQ-OPS-ABS-1).
+deputy_sign_in_days = 90
 # A warning when nobody confirmed for this long where the keys are kept
 # (REQ-OPS-ABS-4).
 key_location_confirm_days = 365
+# A high alert to a person who has not signed in for this many days while
+# their own portfolio trades real money (REQ-OPS-ABS-5). Only that person
+# hears of it, and nobody's absence stops or limits trading.
+trader_away_days = 14
+# REQ-OPS-DEP-22: the time server the clock check asks (NTP) at start and in
+# each health run, and the most the server clock may be off. Empty turns the
+# check off.
+clock_server = "pool.ntp.org"
+max_clock_skew_seconds = 2.0
 
 [backtest.costs]
 # Transaction costs for lab runs, backtests and simulated tick fills
@@ -505,9 +543,16 @@ embargo_bars = 0
 # result. `--no-preflight` / `--strict` and the API fields override these.
 preflight = true
 strict_preflight = false           # true: every warning is an error
+# A lab run, sweep, Studio lab run or verify that ran at least this many
+# minutes tells the person who started it when it ends, on the channels they
+# chose (web push, Telegram). 0 turns the notice off.
+finish_notice_minutes = 2
 # A run warns when its strategy class was already scored this many times on
 # the same validation window, which has then become in-sample (P7). 0 = off.
 window_reuse_limit = 10
+# A run warns when its strategy tunes more settings than this, since each
+# extra one makes overfitting easier (P4). Pinned settings do not count. 0 = off.
+free_params_limit = 5
 
 [lab.walk_forward]
 # Defaults for `stonks lab run --walk-forward` (CLI flags override).
@@ -556,6 +601,13 @@ lease_seconds = 120
 # strategies of `statuses` and alerts on the ones that moved.
 tolerance = 0.05
 statuses = ["active"]
+# A read-only lake snapshot of every strategy that turns active is kept, so
+# `stonks lab verify --snapshot` can rescore it on the exact data after a
+# vendor restatement (REQ-LAB-REPRO-9). They use at most `snapshot_max_gb`:
+# over it, retired strategies' snapshots go oldest first, an active one stays.
+# `snapshot_dir` defaults to `strategy_snapshots` next to the lake.
+keep_snapshots = true
+snapshot_max_gb = 50
 
 [lab.limits]
 # The largest request the lab takes (owner LAB8), refused in words before
@@ -696,6 +748,7 @@ retain_days = 30          # remove day folders older than this (0 keeps all)
 # the engine is turned on and when it starts.
 # The switch is also an admin setting in the console (Intraday and options).
 enabled = false
+run_in_app = false                 # run inside `stonks serve`: reads the lake through the app, writes bars through the lake_write lane
 halt_feed = true                   # live books read exchange halts from the broker (ADV8)
 interval = "1m"
 calendar = "XNYS"
@@ -758,6 +811,11 @@ reserve_fraction = 0.1             # part of the daily limit kept back
 # All-in-one set "all_in_one" in your own config or STONKS_EODHD_PLAN.
 eodhd = "free"
 
+# [ensure.plan_ends]
+# The day each paid plan ends (YYYY-MM-DD). Admins get a reminder 30, 7 and
+# 1 days before (the data_plan_reminders job). Usually set in Settings.
+# eodhd = 2027-03-31
+
 [ensure.history_days.eodhd]
 # Days of daily history each EODHD plan serves (0: no limit).
 free = 365
@@ -784,6 +842,15 @@ deliver_in_serve = "auto"
 [notify.webhook]
 # Set the URL via STONKS_NOTIFY_WEBHOOK_URL in .env; it usually embeds a token.
 timeout_seconds = 5.0
+
+[notify.ops_limit]
+# REQ-OPS-HLT-15: on the webhook and the admins' outbox, the same ops problem
+# goes out at most once per repeat_minutes, and more than burst_count alerts
+# in burst_minutes are folded into one summary. The alerts feed keeps all.
+enabled = true
+repeat_minutes = 60
+burst_count = 10
+burst_minutes = 10
 
 [wake]
 # While stonks serve runs the scheduler, it keeps the machine awake from an
@@ -814,8 +881,15 @@ link_code_minutes = 10.0
 kill_confirm_minutes = 2.0
 # bot_username = "my_stonks_bot"   # shown next to a link code
 
+# licence says what a source's terms allow: "personal" serves only the people
+# of this install, "commercial" also others. It is a record for the admins, who
+# see it under System settings. It blocks nothing, and Settings warns an admin
+# who keeps sign-up open to the internet while a source with a data plan is
+# personal (REQ-DATA-GOV-4). Check the vendor's terms before you change one.
+# EODHD's can also be set in Settings, under Data plan.
 [sources.eodhd]
 base_url = "https://eodhd.com/api"
+licence = "personal"
 timeout_seconds = 30
 max_retries = 3
 retry_backoff_seconds = 1.0
@@ -835,6 +909,7 @@ bulk_day = 100     # one exchange's bars for one day
 user = 0           # the account's own usage
 
 [sources.yahoo]
+licence = "personal"
 timeout_seconds = 30
 max_retries = 3
 retry_backoff_seconds = 2.0
@@ -843,6 +918,7 @@ min_request_interval_seconds = 0.5
 
 [sources.defillama]
 # Free public API (no key); DeFi TVL per chain for `stonks ingest tvl`.
+licence = "personal"
 base_url = "https://api.llama.fi"
 timeout_seconds = 30
 max_retries = 3
@@ -852,6 +928,7 @@ min_request_interval_seconds = 0.5   # at most two requests a second
 [sources.ibkr_borrow]
 # IBKR's public short stock files for `stonks ingest borrow` (roadmap 19.3).
 # The login is IBKR's shared public one, not your account.
+licence = "personal"
 host = "ftp2.interactivebrokers.com"
 user = "shortstock"
 timeout_seconds = 30
@@ -862,6 +939,7 @@ markets = ["usa"]
 # insider trades, 8-K items and 13F holdings, free and keyless. The SEC
 # asks every client to name itself with a contact address. Set it here or
 # in STONKS_EDGAR_USER_AGENT, e.g. "Jane Trader jane@example.com".
+licence = "commercial"                 # public records
 user_agent = ""
 min_request_interval_seconds = 0.125   # the SEC allows 10 requests a second
 forms = ["8-K", "8-K/A", "10-Q", "10-K", "10-K/A"]
@@ -986,6 +1064,12 @@ passkey_origins = []              # empty: the request's own origin on that site
 # The shared STONKS_API_TOKEN works up to this version and stops after it
 # (owner decision ACCT3). Use a personal API token (stk_...) instead.
 legacy_token_last_version = "1.0.0"
+# argon2id cost of a password hash (REQ-ACCT-OPS-3): one hash takes 0.2 to
+# 0.5 s on the reference PC. Stored hashes are rehashed at the next sign-in.
+# `uv run python -m tools.benchmark password` times it on this machine.
+password_time_cost = 8
+password_memory_kib = 65536       # 64 MiB per sign-in in flight
+password_parallelism = 1          # one core per sign-in, so many at once do not queue
 
 [accounts]
 # Admin totals convert every book to this currency and show paper and
@@ -1014,6 +1098,7 @@ alert_per_day = 50                 # past this many sign-ups in 24 h, admins get
 verify_link_hours = 24.0
 resend_per_hour = 5                # new confirm links one account may ask for an hour
 reset_link_minutes = 30.0
+invite_link_hours = 72.0           # link that invites a person an admin added
 recovery_link_hours = 24.0         # link that confirms a lost second factor reset
 recovery_wait_hours = 72.0         # the reset waits this long, cancellable when signed in
 unverified_days = 7                # unconfirmed accounts are deleted after this
@@ -1022,7 +1107,7 @@ captcha_site_key = ""
 notify_admins = "approval_only"    # approval_only | every_account
 terms_version = 1                  # raise a version to make everyone accept again
 privacy_version = 1
-risk_version = 1
+risk_version = 2
 # contact_email is shown on the public contact page. Set it in System settings,
 # never in this file: the repository is public (owner decision QUAL9).
 password_screen_online = false     # also ask Have I Been Pwned (network)
@@ -1081,6 +1166,7 @@ min_days_between_fits = 5         # a newer fit is kept, not redone (unless forc
 fit_timeout_seconds = 1800        # a fit past 30 minutes is stopped and recorded as failed
 max_missing_share = 0.0           # share of tickers with no bars a fit may still run on
 max_trial_days = 90               # a candidate on trial is kept until its book has swap.min_days, at most this long
+stale_candidate_days = 60         # admins get one alert about a candidate left this long
 
 [lifecycle.swap]
 min_days = 20                     # candidate model book days before a swap
@@ -1163,6 +1249,8 @@ max_video_seconds = 60
 max_frames = 8
 min_free_disk_mb = 2048
 max_pdf_pages = 50                # PDF pages read as text
+max_csv_rows = 200                # CSV rows the model sees (all rows are counted)
+max_csv_columns = 50              # CSV columns the model sees
 ocr = "auto"                      # auto: OCR scanned PDF pages when Tesseract is installed; off
 ocr_timeout_seconds = 30.0
 
@@ -1264,6 +1352,9 @@ first_run_seconds = 20            # what the card says a first run takes before 
 # Cyprus Special Defence Contribution on dividends of a Cyprus-domiciled
 # person, by the year each rate starts (none for a non-domiciled person).
 sdc_rates = { "2014" = 0.17, "2026" = 0.05 }
+# Cyprus tax on crypto gains, by the year each rate starts. Crypto sold in
+# earlier years is not taxed apart.
+crypto_rates = { "2026" = 0.08 }
 
 [tax.rates.us]
 short_term = 0.32
@@ -1390,6 +1481,7 @@ log_days = 90
 log_dirs = []
 sign_in_days = 90                 # login attempts, ended sessions, expired API tokens (at least 90)
 engine_telemetry_days = 365       # intraday P&L snapshots, status and latency of stopped engines
+lab_job_days = 180                # finished lab jobs with their results; the trial ledger is kept forever
 quarantine_days = 730
 ingest_run_days = 730
 option_quote_days = 0             # days of option quotes kept; 0 keeps every day
@@ -1399,7 +1491,8 @@ dormant_grace_days = 30
 [sandbox]
 # Code strategies ([api] allow_code_strategies) run in a locked-down worker
 # process: no secrets, no network, no other processes, no reads of the data
-# directory, writes only in its own temp directory (docs/security.md).
+# directory, writes only in its own temp directory (docs/security.md). They can
+# be turned on only when Stonks runs on Linux, as in its Docker image.
 kind = "subprocess"
 memory_mb = 2048              # memory the worker may commit
 cpu_seconds = 3600            # CPU time over the worker's life

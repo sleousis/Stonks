@@ -14,6 +14,8 @@ from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.watchlists import (
+    WatchlistAdd,
+    WatchlistAdded,
     WatchlistCreate,
     WatchlistService,
     WatchlistUpdate,
@@ -86,6 +88,23 @@ def update_watchlist(
     ``If-Match`` names an older version."""
     tags.check(lambda: _service(services).get(principal, watchlist_id))
     return tags.tag(_service(services).update(principal, watchlist_id, body))
+
+
+@router.post(
+    "/{watchlist_id}/tickers",
+    response_model=WatchlistAdded,
+    operation_id="addWatchlistTickers",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def add_watchlist_tickers(
+    watchlist_id: WatchlistId,
+    body: WatchlistAdd,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> WatchlistAdded:
+    """Add tickers to a watchlist in one action (a screen's rows, for
+    example). Ones already on it stay where they are."""
+    return _service(services).add(principal, watchlist_id, body)
 
 
 @router.delete(

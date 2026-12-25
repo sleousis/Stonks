@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Protocol
 
 from stonks.assistant import compute
@@ -85,6 +85,7 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
                 "get_tca_summary",
                 "list_trade_journal",
                 "get_order_tca",
+                "get_execution_quality",
                 "list_round_trips",
                 "get_pnl_calendar",
                 "get_journal_breakdown",
@@ -726,6 +727,7 @@ LABELS: dict[str, str] = {
     "get_tca_summary": "Read trade costs",
     "list_trade_journal": "Read the trade journal",
     "get_order_tca": "Read the costs of an order",
+    "get_execution_quality": "Read how a month's orders were filled",
     "list_round_trips": "Read your round trips",
     "get_round_trip": "Read one trade",
     "get_pnl_calendar": "Read the P&L calendar",
@@ -1295,6 +1297,66 @@ _CHANGES: dict[str, tuple[str, str | None, str | None]] = {
 }
 
 
+#: The words the MCP ``PortfolioId`` argument uses for "no portfolio named
+#: means the person's own book" (``stonks.mcp.tools.common``). A tool whose
+#: omitted portfolio means every portfolio says nothing of the kind.
+DEFAULT_BOOK_PHRASE = "default: your own book"
+
+
+def defaults_to_own_book(prop: Any) -> bool:
+    """Whether a ``portfolio_id`` schema falls back to one book when omitted,
+    so a call that names none would guess for a person with several."""
+    return isinstance(prop, Mapping) and DEFAULT_BOOK_PHRASE in str(prop.get("description", ""))
+
+
+#: How each inverse names the object it undoes, from the write's result id.
+_UNDO_ARGS: dict[str, Callable[[str], dict[str, Any]]] = {
+    "delete_price_alert": lambda oid: {"alert_id": oid, "confirm": True},
+    "cancel_job": lambda oid: {"job_id": oid},
+}
+
+
+def undo_call(name: str, result: Any) -> tuple[str, dict[str, Any]] | None:
+    """The call that undoes the write ``name`` given its result, or None
+    when it has no inverse or the result names nothing to undo (CHAT-TOOL-9)."""
+    entry = _CHANGES.get(name)
+    inverse = entry[2] if entry is not None else None
+    if inverse is None or inverse not in _UNDO_ARGS or not isinstance(result, Mapping):
+        return None
+    oid = result.get("id")
+    if not isinstance(oid, str) or not oid:
+        return None
+    return inverse, _UNDO_ARGS[inverse](oid)
+
+
+#: The kind of object each creating write makes, for its "Created by
+#: assistant" line (CHAT-TOOL-10). The migration's CHECK lists the same set.
+_CREATES: dict[str, str] = {
+    "create_price_alert": "price_alert",
+    "create_draft": "strategy_draft",
+    "run_backtest": "job",
+    "run_lab": "job",
+    "run_sweep": "job",
+    "run_signal_ic": "job",
+    "create_watchlist": "watchlist",
+}
+CREATED_KINDS: frozenset[str] = frozenset(_CREATES.values())
+
+
+def created_object(name: str, result: Any) -> tuple[str, str] | None:
+    """The kind and id of the object the write ``name`` created, or None
+    when it creates nothing or its result names no id (CHAT-TOOL-10)."""
+    kind = _CREATES.get(name)
+    if kind is None or not isinstance(result, Mapping):
+        return None
+    # A confirmed lab run answers {"applied": true, "job": {...}}.
+    inner = result.get("job")
+    oid = inner.get("id") if isinstance(inner, Mapping) else result.get("id")
+    if not isinstance(oid, str) or not oid:
+        return None
+    return kind, oid
+
+
 def change_summary(name: str, arguments: Mapping[str, Any], result: Any) -> dict[str, Any] | None:
     entry = _CHANGES.get(name)
     if entry is None:
@@ -1312,7 +1374,7 @@ def change_summary(name: str, arguments: Mapping[str, Any], result: Any) -> dict
 
     out: dict[str, Any] = {
         "summary": template.format_map(_Blank(values)),
-        "undo": inverse is not None,
+        "undo": inverse is not None and undo_call(name, result) is not None,
     }
     if link:
         out["link"] = link

@@ -29,7 +29,7 @@ from tests.integration.app.test_api import REMOTE
 from tests.integration.auth.helpers import FAST_HASHER, PASSWORD, add_user
 
 BASE = "https://testserver"
-VERSIONS = {"terms": 1, "privacy": 1, "risk": 1}
+VERSIONS = {"terms": 1, "privacy": 1, "risk": 2}
 
 
 @pytest.fixture(autouse=True)

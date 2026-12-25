@@ -133,6 +133,19 @@ def test_rerun_of_the_same_day_does_not_double_rows(state):
     assert len(rows) == 1
 
 
+def test_the_row_is_read_through_the_view_the_strategy_scored_through(state):
+    class Sees(_Model):
+        def model_feature_row(self, ticker, as_of, lake):
+            self.lake = lake
+            return super().model_feature_row(ticker, as_of, lake)
+
+    own, other = Sees(), Sees()
+    check_feature_drift(
+        state, "lake", START, {"m1": own, "m2": other}, ["X.US"], views={"m1": "own view"}
+    )
+    assert (own.lake, other.lake) == ("own view", "lake")
+
+
 def test_disabled_does_nothing(state):
     model = _Model()
     out = check_feature_drift(

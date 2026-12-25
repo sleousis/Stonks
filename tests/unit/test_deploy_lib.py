@@ -84,29 +84,61 @@ def test_the_example_env_has_no_working_placeholder_credentials():
         assert values[key] == "", f"{key} must be empty in the example, not a guessable value"
 
 
-FAKE_DOCKER = """#!/usr/bin/env bash
+FAKE_DOCKER = r"""#!/usr/bin/env bash
 # Records every call. With FAKE_BROKEN set, "compose up" fails and the api
-# never turns healthy (a broken release and a broken rollback). A snapshot
-# tar leaves an empty file behind.
+# never turns healthy (a broken release and a broken rollback). The helper
+# container's command runs for real, with every mount target replaced by the
+# folder behind it, so a snapshot and a restore work on real files. The api
+# and the scheduler run until something stops them ($FAKE_LOG.stopped).
 printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$*" in
+"run --rm "*)
+	shift 2
+	mounts=() args=()
+	if [ "$1" = --name ]; then
+		mkdir "$FAKE_LOG.$2" || exit 125 # docker refuses a name in use
+		trap 'rmdir "$FAKE_LOG.'"$2"'"' EXIT
+		shift 2
+	fi
+	while [ "$1" = -v ]; do mounts+=("$2"); shift 2; done
+	shift # the image
+	for arg in "$@"; do
+		for mount in "${mounts[@]}"; do
+			IFS=: read -r from to _ <<<"$mount"
+			arg="$(sed -E "s#(^|[ \"'])$to(/|[ \"']|\$)#\1$from\2#g" <<<"$arg")"
+		done
+		args+=("$arg")
+	done
+	"${args[@]}"
+	exit
+	;;
+*"import stonks.ops.server_backup"*) [ -z "${FAKE_API_DOWN:-}" ] && [ ! -e "$FAKE_LOG.stopped" ] || exit 1 ;;
+*"stonks db init"*) [ -z "${FAKE_DB_INIT:-}" ] || sh -c "$FAKE_DB_INIT" || exit 1 ;;
 *"exec -T api python -m stonks.ops backup"*) [ -z "${FAKE_BACKUP_FAIL:-}" ] || exit 1 ;;
 *"stonks ops drain"*) [ -z "${FAKE_DRAIN_FAIL:-}" ] || { echo "2 approved order ticket(s)" >&2; exit 2; } ;;
 *"'drain'"*) [ -z "${FAKE_NO_DRAIN:-}" ] || exit 1 ;;
 *" pull"*) printf 'pull-tag %s\n' "${STONKS_IMAGE_TAG:-}" >> "$FAKE_LOG"; [ -z "${FAKE_PULL_FAIL:-}" ] || exit 1 ;;
-*" up "*) [ -z "${FAKE_BROKEN:-}" ] || exit 1 ;;
+*" stop "*) touch "$FAKE_LOG.stopped" ;;
+*" start "*) rm -f "$FAKE_LOG.stopped" ;;
+*" up "*) [ -z "${FAKE_BROKEN:-}" ] || exit 1; rm -f "$FAKE_LOG.stopped" ;;
 *" ps --status running --services"*)
 	[ -z "${FAKE_PS_FAIL:-}" ] || exit 1
+	echo caddy
+	[ ! -e "$FAKE_LOG.stopped" ] || exit 0
 	[ -n "${FAKE_API_DOWN:-}" ] || echo api
-	printf 'caddy\nscheduler\n'
+	echo scheduler
 	;;
 *" ps -q api"*) echo cid ;;
+"image inspect"*) echo "ghcr.io/example/stonks@sha256:feed" ;;
 inspect*) [ -z "${FAKE_BROKEN:-}" ] || exit 1; echo healthy ;;
-*"tar czf /out/"*)
-	name="${*##*tar czf /out/}"
-	touch "$FAKE_SNAPDIR/${name%% *}"
-	;;
 esac
+exit 0
+"""
+
+#: The GitHub CLI: records the call and fails with FAKE_GH_FAIL set.
+FAKE_GH = """#!/usr/bin/env bash
+printf 'gh %s\n' "$*" >> "$FAKE_LOG"
+[ -z "${FAKE_GH_FAIL:-}" ] || exit 1
 exit 0
 """
 
@@ -119,16 +151,19 @@ def _server(tmp_path: Path, deployed: str, previous: str | None = None) -> Path:
     fake_bin.mkdir()
     for name, body in {
         "docker": FAKE_DOCKER,
+        "gh": FAKE_GH,
         "curl": '#!/bin/sh\n[ -z "$FAKE_BROKEN" ] || exit 7\n',
         "sleep": "#!/bin/sh\nexit 0\n",
         "crontab": "#!/bin/sh\ncat >/dev/null\n",
+        "chown": "#!/bin/sh\nexit 0\n",  # the tests do not run as root
     }.items():
         (fake_bin / name).write_text(body, encoding="utf-8", newline="\n")
         (fake_bin / name).chmod(0o755)
     data = tmp_path / "srv" / "data"
-    (tmp_path / "srv" / "snapshots").mkdir(parents=True)
+    data.mkdir(parents=True)
+    (tmp_path / "srv" / "snapshots").mkdir()
     (deploy_dir / ".env").write_text(
-        f"STONKS_IMAGE=stonks\nSTONKS_IMAGE_TAG={deployed}\nSTONKS_DATA_PATH={data}\n"
+        f"STONKS_IMAGE=ghcr.io/example/stonks\nSTONKS_IMAGE_TAG={deployed}\nSTONKS_DATA_PATH={data}\n"
         "COMPOSE_PROFILES=scheduler\nSTONKS_API_TOKEN=x\n",
         encoding="utf-8",
     )
@@ -140,7 +175,12 @@ def _server(tmp_path: Path, deployed: str, previous: str | None = None) -> Path:
 
 
 def _deploy(
-    deploy_dir: Path, *args: str, broken: bool = False, script: str = "deploy.sh", **fake: str
+    deploy_dir: Path,
+    *args: str,
+    broken: bool = False,
+    gh_fail: bool = False,
+    script: str = "deploy.sh",
+    **fake: str,
 ) -> subprocess.CompletedProcess:
     root = deploy_dir.parent
     return subprocess.run(
@@ -148,8 +188,8 @@ def _deploy(
         env={
             "PATH": f"{root / 'bin'}:/usr/bin:/bin",
             "FAKE_LOG": str(root / "docker.log"),
-            "FAKE_SNAPDIR": str(root / "srv" / "snapshots"),
             "FAKE_BROKEN": "1" if broken else "",
+            "FAKE_GH_FAIL": "1" if gh_fail else "",
             "HOME": str(root),
             **fake,
         },
@@ -291,6 +331,85 @@ def test_redeploying_the_same_tag_keeps_the_rollback_target(tmp_path):
     assert out.returncode == 0, out.stderr
     assert (deploy_dir / ".deployed-tag").read_text(encoding="utf-8").strip() == "v1.1.0"
     assert (deploy_dir / ".previous-tag").read_text(encoding="utf-8").strip() == "v1.0.0"
+
+
+@needs_bash
+def test_deploy_verifies_the_provenance_of_the_pulled_digest(tmp_path):
+    """REQ-OPS-CI-12: gh checks the digest the registry gave, for the owner
+    named in the ghcr.io image, before anything stops."""
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    out = _deploy(deploy_dir, "v1.1.0")
+    assert out.returncode == 0, out.stderr
+    calls = (tmp_path / "docker.log").read_text(encoding="utf-8").splitlines()
+    verify = next(i for i, c in enumerate(calls) if c.startswith("gh attestation verify"))
+    assert "oci://ghcr.io/example/stonks@sha256:feed" in calls[verify]
+    assert "--owner example" in calls[verify]
+    assert verify < next(i for i, c in enumerate(calls) if " stop " in c)
+
+
+@needs_bash
+def test_the_last_image_pulled_is_the_one_that_was_verified(tmp_path):
+    """REQ-OPS-CI-12: a tag can move between two pulls, so nothing is pulled
+    after the check and before the new version starts."""
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    out = _deploy(deploy_dir, "v1.1.0")
+    assert out.returncode == 0, out.stderr
+    calls = (tmp_path / "docker.log").read_text(encoding="utf-8").splitlines()
+    verify = next(i for i, c in enumerate(calls) if c.startswith("gh attestation verify"))
+    start = next(i for i, c in enumerate(calls) if " up " in f"{c} ")
+    assert verify < start
+    pulls = [i for i, c in enumerate(calls) if " pull" in f" {c}"]
+    assert pulls and max(pulls) < verify
+
+
+@needs_bash
+def test_an_image_whose_provenance_fails_never_runs(tmp_path):
+    """REQ-OPS-CI-12: nothing is stopped, migrated or started, and the
+    recorded tags stay as they were."""
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    out = _deploy(deploy_dir, "v1.1.0", gh_fail=True)
+    assert out.returncode == 1
+    assert "provenance" in out.stderr
+    calls = (tmp_path / "docker.log").read_text(encoding="utf-8")
+    assert " stop " not in calls and " up " not in calls and "db init" not in calls
+    env = (deploy_dir / ".env").read_text(encoding="utf-8")
+    assert "STONKS_IMAGE_TAG=v1.0.0" in env
+    assert (deploy_dir / ".deployed-tag").read_text(encoding="utf-8").strip() == "v1.0.0"
+
+
+@needs_bash
+def test_an_image_with_no_known_owner_is_refused(tmp_path):
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    env = deploy_dir / ".env"
+    env.write_text(
+        env.read_text(encoding="utf-8").replace("ghcr.io/example/stonks", "stonks"),
+        encoding="utf-8",
+    )
+    out = _deploy(deploy_dir, "v1.1.0")
+    assert out.returncode == 1
+    assert "STONKS_PROVENANCE_OWNER" in out.stderr
+
+
+@needs_bash
+def test_the_provenance_check_can_be_switched_off_with_a_warning(tmp_path):
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    env = deploy_dir / ".env"
+    env.write_text(
+        env.read_text(encoding="utf-8") + "STONKS_VERIFY_PROVENANCE=false\n", encoding="utf-8"
+    )
+    out = _deploy(deploy_dir, "v1.1.0", gh_fail=True)
+    assert out.returncode == 0, out.stderr
+    assert "provenance check skipped" in out.stderr
+
+
+@needs_bash
+def test_rollback_checks_the_older_image_first(tmp_path):
+    deploy_dir = _server(tmp_path, deployed="v1.1.0", previous="v1.0.0")
+    out = _deploy(deploy_dir, "v1.0.0", gh_fail=True, script="rollback.sh")
+    assert out.returncode == 1
+    assert "provenance" in out.stderr
+    calls = (tmp_path / "docker.log").read_text(encoding="utf-8")
+    assert " stop " not in calls and " up " not in calls
 
 
 def test_the_example_env_lists_the_telegram_and_assistant_secrets_empty():
@@ -472,7 +591,6 @@ def _backup(deploy_dir: Path, *, app_backup_fails: bool = False) -> subprocess.C
         env={
             "PATH": f"{root / 'bin'}:/usr/bin:/bin",
             "FAKE_LOG": str(root / "docker.log"),
-            "FAKE_SNAPDIR": str(root / "srv" / "snapshots"),
             "FAKE_BROKEN": "",
             "FAKE_BACKUP_FAIL": "1" if app_backup_fails else "",
             "HOME": str(root),

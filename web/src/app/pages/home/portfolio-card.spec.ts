@@ -145,6 +145,15 @@ describe('PortfolioCard', () => {
     );
   });
 
+  it('names the day of an old exchange rate (REQ-BOOKS-FX-9)', async () => {
+    const el = await render(
+      [book({ id: 'pf_1', name: 'Main', is_default: true, base_currency: 'EUR' })],
+      undefined,
+      { portfolio: { base_currency: 'EUR', total_value_base: 920, fx_stale_day: '2026-09-01' } },
+    );
+    expect(el.querySelector('app-stale-note')?.textContent).toContain(formatDate('2026-09-01'));
+  });
+
   it('shows no base line when the base currency is the one shown', async () => {
     const el = await render([book({ id: 'pf_1', name: 'Main', is_default: true })]);
     expect(el.textContent).not.toContain('Value in');
@@ -224,6 +233,26 @@ describe('PortfolioCard', () => {
     expect(marker?.textContent).toContain('As of');
     // Why, in a sentence, for every role (REQ-UX-STATE-2).
     expect(marker?.textContent).toContain('No newer prices have come in since.');
+  });
+
+  it('dates the value by a position with no newer price (REQ-DATA-LOSS-4)', async () => {
+    const day = {
+      day: '2026-12-10',
+      previous_day: '2026-12-09',
+      value: 1000,
+      change: 1,
+      change_pct: 0.001,
+      stale: true,
+      prices_from: '2026-12-01',
+    };
+    const el = await render([book({ id: 'pf_1', name: 'Paper', is_default: true })], undefined, {
+      portfolio: { data_as_of: '2026-12-10' },
+      pnl: { stale: true, as_of: '2026-12-01', day_change: day },
+    });
+    const lines = [...el.querySelectorAll('app-as-of')].map((l) => l.textContent ?? '');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(formatDate('2026-12-01'));
+    expect(el.querySelectorAll('app-as-of .stale')).toHaveLength(1);
   });
 
   it('dates the value by its prices and an old change by its own day (REQ-UX-RESIL-6)', async () => {

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant reads your spreadsheets better"
+el = "Ο βοηθός διαβάζει καλύτερα τα υπολογιστικά σας φύλλα"
+
+[body]
+en = "Attach a spreadsheet saved as a table of values and the assistant sees its columns, how many rows it has and the first rows. If the file is saved in a format it cannot read, the chat tells you how to save it again."
+el = "Επισυνάψτε ένα υπολογιστικό φύλλο αποθηκευμένο ως πίνακα τιμών και ο βοηθός βλέπει τις στήλες του, πόσες γραμμές έχει και τις πρώτες γραμμές. Αν το αρχείο είναι αποθηκευμένο σε μορφή που δεν διαβάζεται, η συνομιλία σάς λέει πώς να το αποθηκεύσετε ξανά."

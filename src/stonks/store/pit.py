@@ -28,9 +28,14 @@ a daily decision). Then:
 - **filings** (roadmap 23.13) by their acceptance time ``known_at``: a
   filing accepted after the decision's close is hidden. An insider trade
   with no acceptance time counts from the day after its filing date;
+- **analyst estimates** by when Stonks stored each version: never filed,
+  so nothing before the first stored version (REQ-LEAD-HIST-5);
 - **earnings reports** by the latest moment their timing allows on the
   report day (:mod:`stonks.calendars.known`): a daily decision sees every
-  report of its day, an intraday one only those out by its close;
+  report of its day, an intraday one only those out by its close. The
+  calendar itself (dates and estimates of reports still to come) reads as
+  known at the decision's close (``get_earnings_calendar_as_known``,
+  DuckDB 038);
 
 - **universe membership** shows spans that started by then, and an exit
   dated later reads as still open (nobody knew it yet);
@@ -46,22 +51,41 @@ Views of one run share a :class:`PitSession`, which reads each full
 history (bars of a series, a statement table, a macro series) from the
 lake once and slices it per view in memory. A run makes one session and
 one cheap view per decision: ``session.at(as_of)``.
+
+A session says which names its views list (``listed``), because a strategy
+that ranks ranks what ``bar_tickers`` returns. Every session made in ``src/``
+passes it: the run's names (``lab.dataset.listed_tickers``), or
+:data:`WHOLE_LAKE` where nothing is ranked. One view may list more than its
+session: the tickers its strategy declares
+(``strategies._common.strategy_view``).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterable, Mapping
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from stonks.calendars.known import known_moments
 from stonks.core.interval import Interval, decision_reach, known_through, visible_cutoff
 from stonks.core.timeutil import as_datetime
-from stonks.store.statement_versions import MACRO_KEY, known_versions
+from stonks.store.statement_versions import (
+    GRADE,
+    KNOWN_AT,
+    MACRO_KEY,
+    estimates_known_by,
+    known_versions,
+)
 
-__all__ = ["PitSession", "PointInTimeLake", "PointInTimeViolation"]
+__all__ = ["WHOLE_LAKE", "PitSession", "PointInTimeLake", "PointInTimeViolation"]
+
+#: ``PitSession(lake, listed=WHOLE_LAKE)``: list every name in the lake. A
+#: strategy that ranks then ranks and reads all of them (P49).
+WHOLE_LAKE: None = None
 
 # Bounds wide enough to cover every bar a lake can hold.
 #: Days a share count stays hidden after the period date it carries: a
@@ -84,6 +108,10 @@ def _day(value: Any) -> date:
     return as_datetime(pd.Timestamp(value).to_pydatetime()).date()
 
 
+def _names(listed: Iterable[str] | None) -> tuple[str, ...] | None:
+    return None if listed is None else tuple(dict.fromkeys(str(t) for t in listed))
+
+
 def _on_or_before(column: pd.Series, day: date) -> pd.Series:
     """Rows whose day stamp in ``column`` is known by ``day`` (NULLs are not)."""
     stamps = pd.to_datetime(column, errors="coerce")
@@ -96,6 +124,30 @@ def _rows(frame: pd.DataFrame | None, mask: pd.Series) -> pd.DataFrame:
     return pd.DataFrame(frame.loc[mask.to_numpy()]).reset_index(drop=True)
 
 
+@dataclass(frozen=True)
+class _KnownFacts:
+    """One company's SEC figures and which of them a decision may read."""
+
+    full: pd.DataFrame
+    mask: np.ndarray
+
+    def known(self) -> pd.DataFrame:
+        return pd.DataFrame(self.full.loc[self.mask]).reset_index(drop=True)
+
+
+def _fact_stamps(full: pd.DataFrame) -> tuple[pd.DataFrame, np.ndarray, np.ndarray]:
+    """``full`` (filed statement figures) with when each row became known
+    and whether that is a day after the filing date, for a filing with no
+    acceptance time (REQ-LEAD-HIST-9)."""
+    if full.empty:
+        return full, np.array([], dtype="datetime64[us]"), np.array([], dtype=bool)
+    by_day = (full["known_at_basis"] == "filing_date").to_numpy(dtype=bool)
+    accepted = pd.to_datetime(full["known_at"]).to_numpy(dtype="datetime64[us]")
+    next_day = pd.to_datetime(full["filing_date"]) + pd.Timedelta(days=1)
+    stamps = np.where(by_day, next_day.to_numpy(dtype="datetime64[us]"), accepted)
+    return full, stamps, by_day
+
+
 class PitSession:
     """The full-history reads of one lake, shared by the views of one run.
 
@@ -104,16 +156,16 @@ class PitSession:
     backtest, one tick).
 
     ``listed`` scopes the names the session's views list (``bar_tickers``)
-    to those tickers: a lab backtest lists only its run's data tickers, the
-    same names a worker snapshot holds (RS-01), and never reads the whole
-    bar store (P49). ``None`` lists every name in the lake."""
+    to those tickers: a run, in the lab and in production alike, lists only
+    its data tickers, the same names a worker snapshot holds (RS-01), and
+    never reads the whole bar store (P49). :data:`WHOLE_LAKE`, the default,
+    lists every name in the lake: code in ``src/`` always says which."""
 
-    def __init__(self, lake: Any, *, listed: Iterable[str] | None = None) -> None:
+    def __init__(self, lake: Any, *, listed: Iterable[str] | None = WHOLE_LAKE) -> None:
         self.lake = lake
-        self.listed: tuple[str, ...] | None = (
-            None if listed is None else tuple(dict.fromkeys(str(t) for t in listed))
-        )
+        self.listed: tuple[str, ...] | None = _names(listed)
         self._cache: dict[Hashable, Any] = {}
+        self._latest: dict[Hashable, tuple[Hashable, Any]] = {}
 
     def at(
         self,
@@ -121,20 +173,34 @@ class PitSession:
         *,
         decision_interval: Interval | None = None,
         allow_raw: bool = False,
+        listed: Iterable[str] | None = None,
     ) -> PointInTimeLake:
-        """The view of this session's lake at a decision on ``as_of``."""
+        """The view of this session's lake at a decision on ``as_of``.
+        ``listed`` names what this view lists instead of the session's."""
         return PointInTimeLake(
             self.lake,
             as_of,
             decision_interval=decision_interval,
             allow_raw=allow_raw,
             session=self,
+            listed=listed,
         )
 
     def cached(self, key: Hashable, load: Callable[[], Any]) -> Any:
         if key not in self._cache:
             self._cache[key] = load()
         return self._cache[key]
+
+    def latest(self, slot: Hashable, state: Hashable, build: Callable[[], Any]) -> Any:
+        """The value of ``slot`` built for ``state``, rebuilt only when the
+        state changes. One value is kept per slot, so a run that walks
+        through years of decisions does not pile them up."""
+        held = self._latest.get(slot)
+        if held is not None and held[0] == state:
+            return held[1]
+        value = build()
+        self._latest[slot] = (state, value)
+        return value
 
     def __deepcopy__(self, memo: dict[int, Any]) -> PitSession:
         return self  # shared state, like the lake it reads
@@ -159,7 +225,10 @@ _READERS: Mapping[str, str] = {
     "get_corporate_filings": "get_corporate_filings",
     "get_institutional_holdings": "get_institutional_holdings",
     "get_filed_facts": "get_filed_facts",
+    "statement_sources": "get_statement_versions",
     "get_earnings_calendar": "get_earnings_calendar",
+    "get_earnings_calendar_as_known": "get_earnings_calendar_as_of",
+    "get_analyst_forecasts": "get_analyst_forecast_versions",
     "members_as_of": "members_between",
     "members_between": "members_between",
     "get_universe_membership": "get_universe_membership",
@@ -183,12 +252,14 @@ class PointInTimeLake:
         decision_interval: Interval | None = None,
         allow_raw: bool = False,
         session: PitSession | None = None,
+        listed: Iterable[str] | None = None,
     ) -> None:
         self._lake = lake
         self._as_of = as_datetime(as_of)
         self._decision = decision_interval
         self._allow_raw = allow_raw
-        self._session = session if session is not None else PitSession(lake)
+        self._session = session if session is not None else PitSession(lake, listed=listed)
+        self._listed = self._session.listed if listed is None else _names(listed)
         self._reach = decision_reach(self._as_of, decision_interval)
         self._known = known_through(self._as_of, decision_interval)
         #: Filings carry no time of day, so one is used from the day after
@@ -221,6 +292,11 @@ class PointInTimeLake:
     def pit_session(self) -> PitSession:
         """The session this view reads through (shared by one run's views)."""
         return self._session
+
+    @property
+    def listed(self) -> tuple[str, ...] | None:
+        """The names ``bar_tickers`` may list, ``None`` for the whole lake."""
+        return self._listed
 
     def bar_cutoff(self, interval: Interval) -> datetime:
         """The latest visible stamp of an ``interval`` bar."""
@@ -278,7 +354,7 @@ class PointInTimeLake:
         return self._lake.get_prices(ticker, start, last if end is None else min(_day(end), last))
 
     def _read_bar_tickers(self, interval: Interval) -> list[str]:
-        listed = self._session.listed
+        listed = self._listed
         if listed is None:
             first = self._cached(
                 ("bar_first_stamps", interval.code), lambda: self._lake.bar_first_stamps(interval)
@@ -313,7 +389,19 @@ class PointInTimeLake:
         if self._versioned():
             full = self._versions(statement, ticker, missing_filing_lag_days, True)
             filed = _on_or_before(pd.Series(full["available_date"]), self._filed_by)
-            return known_versions(full, self._reach, filed)
+
+            def known() -> pd.DataFrame:
+                picked = known_versions(full, self._reach, filed)
+                return picked.drop(columns=[GRADE], errors="ignore")
+
+            facts = self._sec_facts(ticker)
+            if facts is None:
+                return known()
+            return self._session.latest(
+                ("history_with_sec", statement, ticker, missing_filing_lag_days),
+                self._statement_state(full, filed, facts),
+                lambda: self._with_sec(statement, known(), facts.known()),
+            ).copy()
         full = self._cached(
             ("statement_history", statement, ticker, missing_filing_lag_days),
             lambda: self._lake.get_statement_history(
@@ -328,21 +416,155 @@ class PointInTimeLake:
         day = self._filed_by if as_of is None else min(_day(as_of), self._filed_by)
         if self._versioned():
             kwargs["known_by"] = min(self._reach, as_datetime(day + timedelta(days=1)))
-        return self._lake.get_statements_as_of(statement, ticker, day, **kwargs)
+        rows = self._lake.get_statements_as_of(statement, ticker, day, **kwargs)
+        return self._as_of_with_sec(statement, ticker, rows, day, **kwargs)
+
+    def _as_of_with_sec(
+        self,
+        statement: str,
+        ticker: str,
+        rows: pd.DataFrame,
+        day: date,
+        *,
+        frequency: str | None = None,
+        exclude_flagged: bool = False,
+        **_rest: Any,
+    ) -> pd.DataFrame:
+        """``rows`` of :meth:`get_statements_as_of` with the SEC's figures as
+        filed in place (REQ-LEAD-HIST-12): only figures available by ``day``
+        (filed the day before), of ``frequency`` when given, and none of a
+        period the statement audit flagged when ``exclude_flagged`` says so.
+        Newest period first, as the vendor read returns them."""
+        from stonks.store.statement_sources import PERIOD_REACH_DAYS, sec_figures
+
+        found = self._sec_facts(ticker)
+        if found is None:
+            return rows
+        facts = found.known()
+        facts = pd.DataFrame(facts.loc[pd.to_datetime(facts["filing_date"]) < pd.Timestamp(day)])
+        figures = sec_figures(facts, statement, rows.columns)
+        if not figures.empty and frequency is not None:
+            figures = pd.DataFrame(figures.loc[figures["frequency"] == frequency])
+        if not figures.empty and exclude_flagged:
+            flags = self._lake.get_statement_flags(ticker, severity="error")
+            ends = pd.to_datetime(figures["period_end"])
+            for period, freq in zip(flags["period_end"], flags["frequency"], strict=True):
+                off = (ends - pd.Timestamp(period)).abs() <= pd.Timedelta(days=PERIOD_REACH_DAYS)
+                bad = off & (figures["frequency"] == str(freq))
+                figures, ends = pd.DataFrame(figures.loc[~bad]), ends.loc[~bad]
+        return self._overlaid(statement, rows, figures)
 
     def _statement(self, table: str, ticker: str) -> pd.DataFrame:
         """Rows filed before the decision day: a filing is used from the
         day after it (BE-22). Each period reads the version known then."""
         if self._versioned():
-            full = self._versions(table, ticker, 90, False)
-            filed = self._filed(full)
-            picked = known_versions(full, self._reach, filed).drop(columns=["available_date"])
-            picked = picked.sort_values(
-                ["period_end", "frequency"], ascending=[False, True], kind="stable"
-            )
-            return picked.reset_index(drop=True)
+            picked, _ = self._merged_statement(table, ticker, with_sources=False)
+            return picked
         full = self._cached((table, ticker), lambda: getattr(self._lake, f"get_{table}")(ticker))
         return _rows(full, self._filed(full))
+
+    def _merged_statement(
+        self, table: str, ticker: str, *, with_sources: bool
+    ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+        """The vendor's rows known at the decision with the SEC's figures as
+        filed in place of its values (REQ-LEAD-HIST-12), and, ``with_sources``,
+        where each value came from."""
+        from stonks.store.statement_sources import overlay_sec_figures, sec_figures
+
+        full = self._versions(table, ticker, 90, False)
+        filed = self._filed(full)
+        facts = self._sec_facts(ticker)
+
+        def merge() -> tuple[pd.DataFrame, pd.DataFrame | None]:
+            known = known_versions(full, self._reach, filed)
+            grades = pd.Series(known[GRADE]) if GRADE in known.columns else None
+            picked = known.drop(columns=["available_date", GRADE], errors="ignore")
+            figures = (
+                sec_figures(facts.known(), table, picked.columns)
+                if facts is not None
+                else pd.DataFrame()
+            )
+            return overlay_sec_figures(
+                picked, figures, vendor_grades=grades, with_sources=with_sources
+            )
+
+        if facts is None or with_sources:
+            return merge()
+        merged, _ = self._session.latest(
+            ("statement_with_sec", table, ticker), self._statement_state(full, filed, facts), merge
+        )
+        return merged.copy(), None
+
+    def _statement_state(
+        self, full: pd.DataFrame, filed: pd.Series, facts: _KnownFacts
+    ) -> tuple[bytes, ...]:
+        """What a decision may read of one statement: the same state gives
+        the same merged rows, so a run merges once per filing."""
+        seen = pd.to_datetime(full[KNOWN_AT]) <= pd.Timestamp(self._reach)
+        return (
+            filed.to_numpy(dtype=bool).tobytes(),
+            seen.to_numpy(dtype=bool).tobytes(),
+            facts.mask.tobytes(),
+        )
+
+    def _with_sec(self, table: str, rows: pd.DataFrame, facts: pd.DataFrame) -> pd.DataFrame:
+        """``rows`` of the statement history with the SEC's figures as filed
+        in place (REQ-LEAD-HIST-12), oldest period first as the history
+        reads."""
+        from stonks.store.statement_sources import sec_figures
+
+        merged = self._overlaid(table, rows, sec_figures(facts, table, rows.columns))
+        return merged.sort_values(["period_end", "frequency"], kind="stable").reset_index(drop=True)
+
+    @staticmethod
+    def _overlaid(table: str, rows: pd.DataFrame, figures: pd.DataFrame) -> pd.DataFrame:
+        """``rows`` with ``figures`` in place, newest period first. A period
+        only the SEC has is available from the day after its filing, as any
+        filing is (BE-22)."""
+        from stonks.store.statement_sources import overlay_sec_figures
+
+        if figures.empty:
+            return rows
+        merged, _ = overlay_sec_figures(rows, figures, with_sources=False)
+        if "available_date" in merged.columns:
+            missing = pd.Series(merged["available_date"]).isna()
+            if bool(missing.any()):
+                filed = pd.to_datetime(merged.loc[missing, "filing_date"]) + pd.Timedelta(days=1)
+                merged.loc[missing, "available_date"] = [d.date() for d in filed]
+        if "statement" in merged.columns:
+            merged["statement"] = merged["statement"].fillna(table)
+        return merged
+
+    def _sec_facts(self, ticker: str) -> _KnownFacts | None:
+        """``ticker``'s figures as filed known at the decision, or ``None``
+        for a non-US name or a lake that holds none."""
+        from stonks.store.statement_sources import us_listed
+
+        if not us_listed(ticker) or not callable(getattr(self._lake, "get_filed_facts", None)):
+            return None
+
+        def any_stored() -> bool:
+            try:
+                return not self._lake.sql("SELECT 1 FROM filed_fact_versions LIMIT 1").empty
+            except Exception:  # an old lake without the table
+                return False
+
+        if not self._cached(("filed_facts_any",), any_stored):
+            return None
+        full, stamps, by_day = self._cached(
+            ("filed_facts_of", ticker), lambda: _fact_stamps(self._lake.get_filed_facts([ticker]))
+        )
+        day, reach = np.datetime64(self._filed_by), np.datetime64(self._reach)
+        mask = np.where(by_day, stamps <= day, stamps <= reach).astype(bool)
+        return _KnownFacts(full, mask) if mask.any() else None
+
+    def _read_statement_sources(self, table: str, ticker: str) -> pd.DataFrame:
+        """Where each value of ``ticker``'s ``table`` a decision reads came
+        from (REQ-LEAD-HIST-12): per period, frequency and line item, the
+        source (``sec`` or ``vendor``), the filing's accession number (SEC
+        only), its filing date and its evidence grade."""
+        _, sources = self._merged_statement(table, ticker, with_sources=True)
+        return sources if sources is not None else pd.DataFrame()
 
     def _filed(self, frame: pd.DataFrame) -> pd.Series:
         """Rows filed before the decision day whose period has ended by it:
@@ -359,6 +581,16 @@ class PointInTimeLake:
 
     def _read_get_cash_flow_statement(self, ticker: str) -> pd.DataFrame:
         return self._statement("cash_flow_statement", ticker)
+
+    def _read_get_analyst_forecasts(self, ticker: str) -> pd.DataFrame:
+        """Estimates as Stonks had seen them by the decision (DuckDB 037):
+        per period the newest version seen by then, and nothing before the
+        first stored version (REQ-LEAD-HIST-5)."""
+        versions = self._cached(
+            ("analyst_forecast_versions", ticker),
+            lambda: self._lake.get_analyst_forecast_versions(ticker),
+        )
+        return estimates_known_by(versions, self._reach)
 
     # ---- macro and dated metadata ------------------------------------------------------
 
@@ -478,6 +710,13 @@ class PointInTimeLake:
             return full
         known = known_moments(full)
         return _rows(full, known.notna() & (known <= pd.Timestamp(self._reach)))
+
+    def _read_get_earnings_calendar_as_known(self, tickers: Any = None) -> pd.DataFrame:
+        """Upcoming and past reports as Stonks knew them at the decision's
+        close: the report date and estimate of that moment, even when they
+        moved later (REQ-UNIV-CAL-4)."""
+        picked = list(tickers) if tickers is not None else None
+        return self._lake.get_earnings_calendar_as_of(self._reach, picked)
 
     def _read_get_corporate_actions(self, tickers: list[str]) -> pd.DataFrame:
         key = ("corporate_actions", tuple(tickers))

@@ -20,6 +20,15 @@ describe('LabRunResultView', () => {
     );
   });
 
+  it('names the last day of prices it read (REQ-DATA-LOSS-3)', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(LabRunResultView);
+    fixture.componentRef.setInput('result', { ...LAB_RUN_VIEW, data_as_of: '2026-12-01' });
+    fixture.detectChanges();
+    const day = (fixture.nativeElement as HTMLElement).querySelector('.data-day');
+    expect(day?.textContent).toContain('Prices up to 2026-12-01.');
+  });
+
   it('says nothing about a data job when there was none, and links the Lab history', () => {
     const el = render(null);
     expect(el.querySelector('.data-job')).toBeNull();
@@ -42,5 +51,30 @@ describe('LabRunResultView best settings', () => {
     expect(section?.querySelector('dl')).toBeNull();
     expect(section?.textContent).not.toContain('"entry"');
     expect(section?.textContent).toContain('It has no settings to tune.');
+  });
+});
+
+describe('LabRunResultView haircut Sharpe (REQ-LAB-SURV-15)', () => {
+  function render(extra: Partial<typeof LAB_RUN_VIEW>): HTMLElement {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(LabRunResultView);
+    fixture.componentRef.setInput('result', { ...LAB_RUN_VIEW, ...extra });
+    fixture.detectChanges();
+    return fixture.nativeElement;
+  }
+
+  it('shows the haircut Sharpe next to the raw one, with the tries it allows for', () => {
+    const el = render({ validation_sharpe: 1.42, haircut_sharpe: 0.61, n_trials_class: 120 });
+    expect(el.querySelector('.sharpe-raw')?.textContent).toContain('1.42');
+    const cut = el.querySelector('.sharpe-haircut')?.textContent ?? '';
+    expect(cut).toContain('Sharpe after the luck cut');
+    expect(cut).toContain('0.61');
+    expect(cut).toContain('Allows for all 120 settings tried');
+  });
+
+  it('shows neither without a Sharpe on unseen days', () => {
+    const el = render({ validation_sharpe: null, haircut_sharpe: null });
+    expect(el.querySelector('.sharpe-raw')).toBeNull();
+    expect(el.querySelector('.sharpe-haircut')).toBeNull();
   });
 });

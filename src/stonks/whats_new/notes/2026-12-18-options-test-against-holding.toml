@@ -1,0 +1,10 @@
+kind = "better"
+link = "/options"
+
+[title]
+en = "Compare an options test with holding the stock"
+el = "Συγκρίνετε μια δοκιμή δικαιωμάτων με την απλή διακράτηση της μετοχής"
+
+[body]
+en = "An options test now shows what the same money would have made by just holding the stock over the same days, on the chart and in the figures. You can also stop a test while it runs, and every test you run now counts when Stonks judges whether a good result was luck."
+el = "Μια δοκιμή δικαιωμάτων δείχνει πλέον τι θα είχαν αποδώσει τα ίδια χρήματα αν απλώς κρατούσατε τη μετοχή τις ίδιες ημέρες, στο γράφημα και στα νούμερα. Μπορείτε επίσης να σταματήσετε μια δοκιμή ενώ τρέχει, και κάθε δοκιμή που κάνετε μετράει πλέον όταν το Stonks κρίνει αν ένα καλό αποτέλεσμα ήταν τύχη."

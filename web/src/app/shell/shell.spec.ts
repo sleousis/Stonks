@@ -185,6 +185,18 @@ describe('Shell', () => {
     expect(line()!.textContent).toContain('Not financial advice.');
   });
 
+  it('links the notices and the contact page from the footer of every page (REQ-OPS-DEP-25)', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/orders');
+    fixture.detectChanges();
+    const links = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>(
+        'footer .legal-links a',
+      ),
+    ].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/legal/terms', '/legal/privacy', '/legal/risk', '/legal/contact']);
+  });
+
   it('offline, a page shows the offline notice instead of failing reads', async () => {
     online.set(false);
     await settle();
@@ -208,6 +220,14 @@ describe('Shell', () => {
     expect(el.querySelector('header.chrome')).toBeNull();
     expect(el.querySelector('app-bottom-nav')).toBeNull();
     expect(el.querySelector('app-session-strip')).toBeNull();
+  });
+
+  it('gives a deputy no frame on any page (REQ-OPS-ABS-2)', async () => {
+    me.set({ ...TRADER, role: 'deputy', scopes: ['read', 'stop'] });
+    await settle();
+    expect(el.querySelector('main.bare')).not.toBeNull();
+    expect(el.querySelector('header.chrome')).toBeNull();
+    expect(el.querySelector('app-bottom-nav')).toBeNull();
   });
 
   it('leaving a framed page for sign-in does not build the framed page again', async () => {

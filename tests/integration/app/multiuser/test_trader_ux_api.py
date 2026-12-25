@@ -470,8 +470,19 @@ def test_your_risk_limits_tighten_the_system_policy(client, settings, people):
     # Bob's limits are untouched.
     assert client.get("/api/risk/limits", headers=people["bob"]["headers"]).json()["mine"] == {}
     with SqliteState(settings.state.path) as state:
-        audit = state.sql("SELECT action FROM audit_log WHERE action = 'user.risk_policy'")
+        audit = state.sql(
+            "SELECT actor, details_json FROM audit_log WHERE action = 'user.risk_policy'"
+        )
     assert len(audit) == 1
+    # REQ-ACCT-SET-9: the reason is on the audit row, with the old and new limits
+    details = json.loads(audit[0]["details_json"])
+    assert details["reason"] == "smaller bets"
+    assert details["from"] == {} and details["to"]["max_open_positions"] == 8
+    assert audit[0]["actor"] == f"user:{people['alice']['id']}"
+    no_reason = client.put(
+        "/api/risk/limits", json={"limits": {"max_open_positions": 4}}, headers=alice
+    )
+    assert no_reason.status_code == 422
 
     bad = client.put(
         "/api/risk/limits",

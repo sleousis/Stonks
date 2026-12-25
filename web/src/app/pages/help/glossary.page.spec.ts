@@ -32,6 +32,7 @@ describe('GlossaryPage', () => {
       'stop',
       'approve',
       'halt',
+      'runbooks',
       'test',
       'follow',
       'signals',

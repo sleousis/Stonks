@@ -40,6 +40,8 @@ PUBLIC_WRITES = {
     ("POST", "/api/auth/mfa/recovery/confirm"),
     ("POST", "/api/auth/password/reset/lost-factor"),
     ("POST", "/api/auth/alert-email/confirm"),
+    # An invite link chooses a first password and opens no session (REQ-UX-HELP-8).
+    ("POST", "/api/auth/invite/accept"),
     # One-click email unsubscribe (RFC 8058): the mail client has no session.
     # The sealed token in the link is the credential, and it can only turn
     # email off (REQ-NOTIF-MAIL-3, test_unsubscribe.py).
@@ -299,12 +301,14 @@ VIEWER_WRITES = {
     Permission.RECOVERY_CODES,
     Permission.PASSWORD_CHANGE,
     Permission.ACCOUNT_SELF,
+    Permission.ACCESS_END,
     Permission.ACCOUNT_EXPORT,
     Permission.ACCOUNT_DELETE,
 }
 
 #: Unsafe methods that only need ``data.read``: their own chats, feed,
-#: checklist, demo and read notes, and calculations that store nothing for anyone else.
+#: checklist, demo and read notes, calculations that store nothing for anyone else,
+#: and a report of a shared strategy to the admins (REQ-STRAT-SEC-10).
 VIEWER_READ_POSTS = (
     "/api/assistant/",
     "/api/calendars/feed",
@@ -312,6 +316,7 @@ VIEWER_READ_POSTS = (
     "/api/demo",
     "/api/factors/check",
     "/api/factors/rankings/{ranking_id}/scores",
+    "/api/factors/sources",
     "/api/factors/values",
     "/api/jobs/{job_id}/stream-token",
     "/api/notifications/",
@@ -321,6 +326,7 @@ VIEWER_READ_POSTS = (
     "/api/screener/jobs",
     "/api/screener/run",
     "/api/screener/size",
+    "/api/strategies/{strategy_id}/report",
     "/api/whats-new/seen",
 )
 

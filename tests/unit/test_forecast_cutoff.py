@@ -7,6 +7,7 @@ from datetime import date
 
 import pytest
 
+from stonks.features.forecasters._pretrained import PretrainedForecaster
 from stonks.features.forecasters.base import Forecaster
 from stonks.features.forecasters.cutoff import cutoff_violations, strategy_forecast_models
 from stonks.features.forecasters.registry import get_forecaster_class
@@ -28,6 +29,7 @@ from stonks.strategies.examples.buy_and_hold import BuyAndHold
 def _installed(monkeypatch):
     """Every model reads as installed, so a test sees the rule it is about."""
     monkeypatch.setattr(Forecaster, "unavailable_reason", classmethod(lambda cls: None))
+    monkeypatch.setattr(PretrainedForecaster, "weights_reason", lambda self: None)
 
 
 class _Uses:

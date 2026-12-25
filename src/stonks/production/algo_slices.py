@@ -105,6 +105,19 @@ def open_parent_count(state: SqliteState) -> int:
     return int(rows[0][0])
 
 
+def has_working_parents(state: SqliteState, portfolio_id: str) -> bool:
+    """Whether ``portfolio_id`` has a parent whose slices still go out."""
+    if not parents_recorded(state):
+        return False
+    marks = ",".join("?" for _ in OPEN_PARENT_STATES)
+    return bool(
+        state.sql(
+            f"SELECT 1 FROM algo_parents WHERE portfolio_id = ? AND state IN ({marks}) LIMIT 1",
+            [portfolio_id, *OPEN_PARENT_STATES],
+        )
+    )
+
+
 def child_client_id(parent_client_id: str, seq: int) -> str:
     return f"{parent_client_id}.s{seq:02d}"
 

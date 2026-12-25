@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import secrets
 import sqlite3
+import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from typing import Any
 
 from stonks.accounts.audit import AuditLog
 from stonks.accounts.credential import Credential
+from stonks.accounts.models import role_of_row
 from stonks.assistant.model import ChatMessage, ToolCall
 from stonks.store.state import SqliteState
 
@@ -47,8 +49,34 @@ def epoch_ms(iso: str | None) -> int | None:
     return int(datetime.fromisoformat(iso).timestamp() * 1000)
 
 
+#: The conversation list's order: pinned first, then most recent. ``id`` follows it.
+_LIST_ORDER = "pinned_at IS NULL, pinned_at DESC, updated_at DESC"
+
+
+def fold_title(text: str) -> str:
+    """``text`` without case and accents, so "πτωση" finds "Πτώση"."""
+    plain = unicodedata.normalize("NFD", text)
+    return "".join(c for c in plain if not unicodedata.combining(c)).casefold()
+
+
 def _j(value: Any) -> str:
     return json.dumps(value, default=str, separators=(",", ":"))
+
+
+#: The most created objects of one kind a page is told about: the newest.
+CREATED_OBJECTS_LIMIT = 1000
+
+
+@dataclass(frozen=True)
+class CreatedObjectRow:
+    """An object a chat tool created and the chat it came from (CHAT-TOOL-10)."""
+
+    kind: str
+    object_id: str
+    conversation_id: str
+    tool_call_id: str
+    title: str
+    created_at: str
 
 
 @dataclass(frozen=True)
@@ -476,10 +504,18 @@ class ChatStore:
         where.append("deleted_at IS NOT NULL" if deleted else "deleted_at IS NULL")
         if not deleted:
             where.append("archived_at IS NOT NULL" if archived else "archived_at IS NULL")
-        if q:
-            where.append("title LIKE ? ESCAPE '\\'")
-            args.append("%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
         clause = " AND ".join(where)
+        if needle := fold_title(q or "").strip():
+            # SQLite's LIKE folds the case of ASCII alone, so a Greek title
+            # is matched here, as the console's own filter does.
+            with self._open() as state:
+                rows = state.sql(
+                    f"SELECT * FROM assistant_conversations WHERE {clause}"
+                    f" ORDER BY {_LIST_ORDER}, id DESC",
+                    args,
+                )
+            found = [r for r in rows if needle in fold_title(r["title"])]
+            return [_conv(r) for r in found[offset : offset + limit]], len(found)
         with self._open() as state:
             total = int(
                 state.sql(f"SELECT COUNT(*) FROM assistant_conversations WHERE {clause}", args)[0][
@@ -488,8 +524,7 @@ class ChatStore:
             )
             rows = state.sql(
                 f"SELECT * FROM assistant_conversations WHERE {clause}"
-                " ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, id DESC"
-                " LIMIT ? OFFSET ?",
+                f" ORDER BY {_LIST_ORDER}, id DESC LIMIT ? OFFSET ?",
                 [*args, limit, offset],
             )
         return [_conv(r) for r in rows], total
@@ -1214,6 +1249,43 @@ class ChatStore:
                 ],
             )
 
+    def record_created(
+        self, *, user_id: str, conversation_id: str, tool_call_id: str, kind: str, object_id: str
+    ) -> None:
+        """Remember that a chat created this object. The first chat keeps it."""
+        with self._open() as state:
+            state.execute(
+                "INSERT OR IGNORE INTO assistant_created_objects (kind, object_id, user_id,"
+                " conversation_id, tool_call_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                [kind, object_id, user_id, conversation_id, tool_call_id, now_iso()],
+            )
+
+    def created_objects(
+        self, user_id: str, kind: str, *, limit: int = CREATED_OBJECTS_LIMIT
+    ) -> list[CreatedObjectRow]:
+        """The person's newest objects of one kind that a chat created, with
+        the chat's title. A chat in Recently deleted, or someone else's, is left out."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT o.kind, o.object_id, o.conversation_id, o.tool_call_id,"
+                " o.created_at, c.title FROM assistant_created_objects o"
+                " JOIN assistant_conversations c ON c.id = o.conversation_id"
+                " WHERE o.user_id = ? AND o.kind = ? AND c.owner_id = o.user_id"
+                " AND c.deleted_at IS NULL ORDER BY o.created_at DESC, o.object_id LIMIT ?",
+                [user_id, kind, limit],
+            )
+        return [
+            CreatedObjectRow(
+                kind=r["kind"],
+                object_id=r["object_id"],
+                conversation_id=r["conversation_id"],
+                tool_call_id=r["tool_call_id"],
+                title=r["title"] or "",
+                created_at=r["created_at"],
+            )
+            for r in rows
+        ]
+
     def audit_rows(
         self, *, turn_ids: Iterable[str] | None = None, user_id: str | None = None
     ) -> list[dict[str, Any]]:
@@ -1257,6 +1329,37 @@ class ChatStore:
             int(r["shown_chars"]),
             int(r["total_chars"]),
         )
+
+    def tool_message(self, conversation_id: str, tool_call_id: str) -> MessageRow | None:
+        """The tool row that answered ``tool_call_id`` (the newest, should a
+        branch have answered it twice) in one conversation."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_messages WHERE conversation_id = ? AND role = 'tool'"
+                " AND tool_call_id = ? ORDER BY id DESC LIMIT 1",
+                [conversation_id, tool_call_id],
+            )
+        return _msg(rows[0]) if rows else None
+
+    def claim_undo(self, message_id: int) -> bool:
+        """Mark a tool row undone, once: False when it already was (CHAT-TOOL-9)."""
+        with self._open() as state:
+            cur = state.execute(
+                "UPDATE assistant_messages SET meta_json ="
+                " json_set(COALESCE(meta_json, '{}'), '$.undone', 1)"
+                " WHERE id = ? AND json_extract(COALESCE(meta_json, '{}'), '$.undone') IS NULL",
+                [message_id],
+            )
+            return cur.rowcount == 1
+
+    def release_undo(self, message_id: int) -> None:
+        """The inverse failed: the row can be undone again."""
+        with self._open() as state:
+            state.execute(
+                "UPDATE assistant_messages SET meta_json = json_remove(meta_json, '$.undone')"
+                " WHERE id = ?",
+                [message_id],
+            )
 
     # ---- feedback, seen, search ----------------------------------------------------------
 
@@ -1396,8 +1499,8 @@ class ChatStore:
     def user_role(self, user_id: str) -> str | None:
         """The person's role as stored now (None: no such user)."""
         with self._open() as state:
-            rows = state.sql("SELECT role FROM users WHERE id = ?", [user_id])
-        return str(rows[0]["role"]) if rows else None
+            rows = state.sql("SELECT role, is_deputy FROM users WHERE id = ?", [user_id])
+        return role_of_row(rows[0]).value if rows else None
 
     # ---- summaries -----------------------------------------------------------------------
 

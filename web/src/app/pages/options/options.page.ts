@@ -41,6 +41,7 @@ import { DataPlanNote } from '../../shared/ui/data-plan-note';
 import { PayoffDiagram } from './payoff-diagram';
 import { CoveredCallsCard } from './covered-calls-card';
 import { StressTable } from './stress-table';
+import { VolTermCard } from './vol-term-card';
 import { GuideLink } from '../../shared/ui/guide-link';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -87,6 +88,7 @@ const DEFAULTS: Record<string, number> = {
     EmptyState,
     PayoffDiagram,
     StressTable,
+    VolTermCard,
     CoveredCallsCard,
     GuideLink,
     OptionsBacktest,
@@ -105,6 +107,8 @@ export class OptionsPage {
   protected readonly modelsText = pricingModelsText;
   private readonly session = inject(SessionService);
   protected readonly isAdmin = computed(() => this.session.can('operations.run'));
+  /** The one command that loads chains, for admins on an empty page (REQ-ADV-OPTVIEW-14). */
+  protected readonly loadCommand = 'uv run stonks options ingest --underlyings AAPL.US';
 
   protected readonly underlyings = resource({ loader: () => this.api.underlyings() });
   protected readonly strategies = resource({ loader: () => this.api.strategies() });
@@ -241,6 +245,8 @@ export class OptionsPage {
   });
 
   protected readonly payoffForm = signal<PayoffForm>({ structure: '', values: {} });
+  /** An optional day before expiry to value the structure on ('' for none). */
+  protected readonly valueDate = signal('');
   protected readonly payoff = signal<OptionPayoffView | null>(null);
   protected readonly payoffError = signal<unknown>(null);
   protected readonly drawing = signal(false);
@@ -286,6 +292,14 @@ export class OptionsPage {
           ...values,
           price: formatPrice(spot, this.chainCurrency()),
         });
+  }
+
+  /** A chain more than three trading days old says so (REQ-ADV-OPTDATA-14). */
+  protected staleLine(asOf: string, days: number): string {
+    return t('These quotes are from {date}, {n} trading days ago. Prices may have moved since.', {
+      date: formatDate(asOf),
+      n: days,
+    });
   }
 
   protected pickStructure(name: string): void {
@@ -335,6 +349,7 @@ export class OptionsPage {
         as_of: this.asOf() || null,
         structure: f.structure,
         ...values,
+        ...(this.valueDate() ? { priced_on: this.valueDate() } : {}),
       });
       this.payoff.set(view);
     } catch (err) {

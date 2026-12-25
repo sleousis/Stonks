@@ -7,6 +7,7 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.app.forecast_fan import ForecasterInfo, forecaster_catalog
 from stonks.app.jobs import Job
 from stonks.app.lab import (
     BACKTEST_JOB,
@@ -192,6 +193,14 @@ def list_lab_tuners() -> list[TunerInfo]:
     """Every tuner a lab run can name in ``tuner``, with a label and the JSON
     Schema of what ``tuner_options`` may set for it (plugins included)."""
     return tuner_catalog()
+
+
+@router.get("/forecasters", response_model=list[ForecasterInfo], operation_id="listLabForecasters")
+def list_lab_forecasters() -> list[ForecasterInfo]:
+    """Every forecasting model a lab run can name in ``model``: licence,
+    cutoff, inputs (closes or OHLCV), whether it is installed on this
+    server and whether its weights are in the local cache."""
+    return forecaster_catalog()
 
 
 @router.get(

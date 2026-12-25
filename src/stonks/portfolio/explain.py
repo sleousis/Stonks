@@ -13,11 +13,14 @@ trimmed it:
 - ``lots``: the lot rule (roadmap 23.1) rounded the order, or skipped it
   as smaller than one tradable lot;
 - ``picked``: ``single_winner`` picked it, but no order bought it this run;
+- ``unscored``: held because a strategy that owns it could not score it;
 - ``held``: held, and nothing asked for a trade;
 - ``traded``: the order went through untouched.
 
 The tick adds steps that run after the pipeline (``scope``, ``external``,
-``halt``) with :func:`mark`. Pure: no database, no lake.
+``halt``) with :func:`mark`. The options run adds one row per underlying
+whose option order a rule left out, with ``combos`` in the detail
+(``options/live/risk.py``). Pure: no database, no lake.
 """
 
 from __future__ import annotations
@@ -43,6 +46,7 @@ DecisionStep = Literal[
     "external",
     "halt",
     "picked",
+    "unscored",
     "held",
     "traded",
 ]
@@ -61,8 +65,17 @@ STEP_TEXT: dict[str, str] = {
     "external": "the trade would cross a holding outside Stonks",
     "halt": "a halt blocked new positions",
     "picked": "picked, but not bought this run",
+    "unscored": "could not be scored today, so it was held",
     "held": "held, no trade needed",
     "traded": "traded as planned",
+}
+
+#: What an option rule checks, in plain words (REQ-ADV-OPTRISK-7).
+OPTION_RULE_TEXT: dict[str, str] = {
+    "option_greek_limits": "it would swing more with the market than your limits allow",
+    "option_margin": "there is not enough free cash for it",
+    "option_max_loss": "it could lose more than your limit",
+    "short_option_guard": "this portfolio may not sell that option",
 }
 
 _EPS = 1e-12
@@ -90,6 +103,10 @@ class TickerDecision:
         rule = self.detail.get("rule")
         if self.step == "risk_rule" and rule:
             text = f"the risk rule {rule} {'trimmed' if self.outcome == 'trimmed' else 'cut'} it"
+        if self.detail.get("combos"):
+            # an option order the option rules left out, as one unit
+            words = OPTION_RULE_TEXT.get(str(rule), "an option rule left it out")
+            text = f"option order left out, {words} ({self.detail.get('reason')})"
         if self.step == "lots" and self.outcome == "kept_out":
             text = "smaller than one tradable lot, so it was skipped"
         return f"{self.ticker}: {text}"
@@ -260,6 +277,8 @@ def _decide(
             outcome="traded",
             detail={"side": order.side, "quantity": order.quantity},
         )
+    if ticker in result.held_unscored:
+        return replace(base, step="unscored", outcome="held")
     if ticker in result.stale_buys:
         return replace(base, step="stale_price", outcome="kept_out")
     if any(o.ticker == ticker for o in result.proposed):

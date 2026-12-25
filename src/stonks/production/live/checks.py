@@ -9,12 +9,15 @@ owns (``execution/drift.py``) and stores a ``reconcile_reports`` row.
 Kinds:
 
 - ``sod`` (open minus 60 minutes): cancels day and opening-auction orders
-  still working from an earlier session, then the full comparison.
+  whose session is over (the exchange calendar decides, never the date)
+  and tells the owner, then the full comparison. An order sent after the
+  last close waits for the coming open and stays, unless it opens a
+  position and a halt blocks new buys (see below).
 - ``submit``: the gate a submit window waits for (:func:`submit_gate`).
   Nothing is sent unless it passes.
 - ``eod`` (close plus 15 minutes, before the tick decides): also flags
-  orders sent today that are not terminal and executions with no
-  commission yet. It compares the broker's cash and settled cash change
+  orders still working after the session they were for, and executions
+  with no commission yet. It compares the broker's cash and settled cash change
   since the last end-of-day check with what Stonks can explain, and the
   broker's statement (IBKR Flex, when configured) with Stonks' fills
   (roadmap 19.15).
@@ -27,6 +30,10 @@ What a check does with its finding:
 - ``drift`` (a material item): opens the portfolio's ``broker_drift`` halt
   (buys, closes keep working), pauses its auto subscriptions and pushes a
   high-urgency alert. Clearing the halt needs a reason, like every halt.
+  Orders already waiting at the broker would fill under it, so the check
+  that opens it cancels the ones that open a position. The start-of-day
+  check does the same under any halt in force. Exits and protective stops
+  stay at the broker.
 - ``outage`` (the broker did not answer): a short outage only skips the
   day. Outages on ``outage_pause_after_sessions`` distinct sessions in a
   row pause auto.
@@ -38,24 +45,31 @@ from __future__ import annotations
 
 import json
 import secrets
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Literal, cast
+from urllib.parse import quote
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
-from stonks.core.corporate_actions import CorporateActions
+from stonks.core.corporate_actions import CorporateActions, Split
+from stonks.core.options import is_option_id, parse_contract_id
 from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import (
     AccountReader,
     BrokerError,
     BrokerOpenOrder,
+    DefaultTimeInForce,
     LiveTradingRefusedError,
     OpenOrderSource,
     OrderCanceller,
+    OrderState,
     OrderStateSource,
+    QuoteSource,
 )
+from stonks.execution.cancel import working_order_ids
 from stonks.execution.drift import (
     WORKING,
     BookedFill,
@@ -69,9 +83,16 @@ from stonks.execution.drift import (
     order_drift,
     position_drift,
     report_status,
+    rules_drift,
     statement_drift,
 )
-from stonks.execution.order_state import IllegalTransitionError, current_state, state_from_status
+from stonks.execution.drift_causes import DriftEvidence, OpenQuantity, with_causes
+from stonks.execution.order_state import (
+    TERMINAL,
+    IllegalTransitionError,
+    current_state,
+    state_from_status,
+)
 from stonks.execution.reconcile import (
     ReconcileSummary,
     reconcile_order,
@@ -85,10 +106,14 @@ from stonks.production.auto_pause import (
     drift_reason,
     pause_portfolio_auto,
 )
-from stonks.production.halts import halts_enabled, notify_trip, trip_halt
+from stonks.production.halts import active_halts, halts_enabled, notify_trip, trip_halt
+from stonks.production.ledger import ledger_columns
 from stonks.production.live.settings import LiveSettings, ReconcileSettings
 from stonks.production.ownership import owned_positions
 from stonks.production.rules._account_settings import AccountRulesSettings
+from stonks.production.trading_moments import session_over
+from stonks.scheduling.calendar import UnknownCalendarError, calendar_for_ticker
+from stonks.store.fills import AS_TRADED
 from stonks.store.state import SqliteState
 
 if TYPE_CHECKING:
@@ -114,12 +139,26 @@ _log = get_logger("stonks.production.live.checks")
 
 TABLE = "reconcile_reports"
 ACTOR = "service:reconcile"
-RUNBOOK_LINK = "/health"
+#: The console's runbook section (``/help/runbooks``, REQ-EXEC-OPS-6).
+STUCK_LINK = "/help/runbooks#stuck-order"
+STOPPED_LINK = "/help/runbooks#stop-trading"
 
 CheckKind = Literal["sod", "submit", "eod", "adhoc"]
 CheckStatus = Literal["clean", "warn", "drift", "outage", "fault"]
 CHECK_KINDS: tuple[str, ...] = ("sod", "submit", "eod", "adhoc")
 CHECK_STATUSES: tuple[str, ...] = ("clean", "warn", "drift", "outage", "fault")
+
+#: What a broker call of a check may raise: an answer, never a crash.
+_BROKER_FAILURES = (
+    BrokerError,
+    LiveTradingRefusedError,
+    ConnectionError,
+    TimeoutError,
+    IllegalTransitionError,
+)
+#: How long a check looks for a cancel to show at the broker, and how often.
+CANCEL_CONFIRM_SECONDS = 3.0
+_CONFIRM_POLL_SECONDS = 0.5
 
 Publish = Callable[[Any], Any]
 #: Reads the broker's official statements (IBKR Flex). Raises on failure.
@@ -202,6 +241,55 @@ class _Inspection:
     summary: dict[str, Any]
 
 
+#: Why a check takes an order back: its session is over (``old``), or it
+#: opens a position while a halt blocks new buys (``halted``).
+_Why = Literal["old", "halted"]
+#: ``requested``: the broker took the cancel and has not confirmed it, so
+#: the order may still fill. ``left``: it could not be cancelled. ``ended``:
+#: it had filled, or ended by itself, before the cancel.
+_Outcome = Literal["cancelled", "requested", "left", "ended"]
+
+_WHY_WORDS: Mapping[_Why, str] = {
+    "old": "its session is over",
+    "halted": "new buys are blocked",
+}
+
+
+@dataclass(frozen=True)
+class _TakenBack:
+    """An order the check cancelled, or tried to."""
+
+    row: Any
+    why: _Why
+    outcome: _Outcome
+    detail: str
+    #: The order's state after the cancel.
+    ended: OrderState | None = None
+
+    @property
+    def client_id(self) -> str:
+        return str(self.row["client_id"])
+
+    @property
+    def name(self) -> str:
+        """How an alert names it: ``sell AAPL.US``."""
+        return f"{self.row['side']} {self.row['ticker']}"
+
+    @property
+    def item(self) -> DriftItem:
+        """Explained only when the order had ended by itself."""
+        return DriftItem(
+            kind="stale_order",
+            key=self.client_id,
+            ours=_row_state(self.row),
+            broker=self.ended,
+            material=False,
+            explained=self.outcome == "ended",
+            detail=f"placed {str(self.row['sent_at'])[:10]}: {self.detail}",
+            ticker=str(self.row["ticker"]),
+        )
+
+
 def reports_enabled(state: SqliteState) -> bool:
     rows = state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [TABLE])
     return bool(rows)
@@ -225,10 +313,13 @@ def run_check(
     account_id: str | None = None,
     account_portfolios: Sequence[str] | None = None,
     settlement: AccountRulesSettings | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> CheckResult:
     """Reconcile ``portfolio_id`` against ``broker``, store the report and
     act on it (module doc). Broker failures never raise: they become an
-    ``outage`` or ``fault`` report.
+    ``outage`` or ``fault`` report. ``sleep`` waits between two looks at a
+    cancel the broker has not confirmed (:data:`CANCEL_CONFIRM_SECONDS` in
+    all).
 
     The end-of-day check also reads ``statements`` (the broker's official
     record, statements of other accounts than ``account_id`` ignored) and
@@ -245,16 +336,14 @@ def run_check(
         statements=statements,
         settlement=settlement or AccountRulesSettings(),
     )
+    # filled while the check runs: a failure halfway must not hide a cancel
+    taken: list[_TakenBack] = []
     try:
-        found = _inspect(state, broker, portfolio_id, kind, settings, clock, day, actions, account)
+        found = _inspect(
+            state, broker, portfolio_id, kind, settings, clock, day, actions, account, taken
+        )
         status: CheckStatus = report_status(found.items)
-    except (
-        BrokerError,
-        LiveTradingRefusedError,
-        ConnectionError,
-        TimeoutError,
-        IllegalTransitionError,
-    ) as exc:
+    except _BROKER_FAILURES as exc:
         found = _Inspection([], [], {}, {})
         status = "outage" if broker_failure_kind(exc) == "outage" else "fault"
         detail = f"{type(exc).__name__}: {exc}"[:500]
@@ -291,6 +380,15 @@ def run_check(
         _alert_outage(state, portfolio_id, kind, day, detail or "", publish)
     elif status == "warn":
         _alert_warnings(state, portfolio_id, kind, day, open_items, publish)
+    if status != "outage":  # nobody answers, so nothing can be cancelled
+        if kind == "sod" or halt_created:
+            _cancel_halted_orders(state, broker, portfolio_id, clock, day, taken)
+        _confirm_cancels(state, broker, portfolio_id, clock, taken, sleep)
+    left = [t.item for t in taken if not t.item.explained]
+    if left and status == "clean":
+        status = "warn"
+    _alert_taken_back(state, portfolio_id, day, taken, publish)
+    open_items = _dedupe([*open_items, *left])
     report = ReconcileReport(
         id=report_id,
         portfolio_id=portfolio_id,
@@ -299,7 +397,7 @@ def run_check(
         taken_at=clock.now().isoformat(timespec="seconds"),
         status=status,
         items=tuple(open_items),
-        explained=tuple(found.explained),
+        explained=(*found.explained, *(t.item for t in taken if t.item.explained)),
         external=found.external,
         summary=found.summary,
         detail=detail,
@@ -348,12 +446,12 @@ def _inspect(
     day: date,
     actions: CorporateActions | None,
     account: _Account,
+    taken: list[_TakenBack],
 ) -> _Inspection:
     start = startup_reconcile(broker, state, portfolio_id=portfolio_id, clock=clock)
     summary: dict[str, Any] = _summary_dict(start.summary)
-    explained: list[DriftItem] = []
     if kind == "sod" and settings.cancel_stale_orders:
-        explained = _cancel_stale(state, broker, portfolio_id, day, clock)
+        _cancel_old_orders(state, broker, portfolio_id, clock, taken)
     allow_manual = settings.allow_manual_trades
     siblings = [p for p in account.portfolios if p != portfolio_id]
     items, external = _diff(state, broker, portfolio_id, allow_manual, actions, siblings)
@@ -366,7 +464,7 @@ def _inspect(
     items += _reconcile_findings(state, start.summary)
     if kind == "eod":
         items += eod_items(
-            stuck=_stuck_orders(state, portfolio_id, day),
+            stuck=_stuck_orders(state, broker, portfolio_id, clock.now()),
             missing_commission=_missing_commissions(state, portfolio_id, day),
         )
         found, notes = _eod_comparisons(
@@ -374,7 +472,135 @@ def _inspect(
         )
         items += found
         summary.update(notes)
-    return _Inspection(_dedupe(items), explained, external, summary)
+    if kind in ("sod", "eod"):
+        items += _rules_items(state, broker, portfolio_id, settings.reconcile, day, account)
+    items = _dedupe(items)
+    if items:
+        items = with_causes(items, _evidence(state, broker, portfolio_id, items, actions, day))
+    return _Inspection(items, [], external, summary)
+
+
+# ---- the account rules' numbers (REQ-EXEC-REC-9) --------------------------------------------
+
+
+def _rules_items(
+    state: SqliteState,
+    broker: Broker,
+    portfolio_id: str,
+    rs: ReconcileSettings,
+    day: date,
+    account: _Account,
+) -> list[DriftItem]:
+    """Our settled cash and day trade count against the broker's, where an
+    account rule uses them. The account is one, so the fills of every Stonks
+    portfolio in it count. Nothing without an account profile."""
+    from stonks.accounts.rules.inputs import load_account_inputs
+    from stonks.accounts.rules.profiles import get_profile
+
+    if not rs.compare_rules or not isinstance(broker, AccountReader):
+        return []
+    profile = get_profile(state, portfolio_id)
+    if profile is None:
+        return []
+    live = broker.fetch_account()
+    rules = account.settlement
+    unsettled, day_trades = 0.0, 0
+    for pid in account.portfolios:
+        inputs = load_account_inputs(
+            state, pid, day, rules, account=live, currency_of=lambda _t: live.currency
+        )
+        if inputs is not None:
+            unsettled += inputs.unsettled_sales()
+            day_trades += len(inputs.day_trades)
+    settled: tuple[float, float] | None = None
+    if profile.account_type == "cash":
+        settled = (live.cash - unsettled, live.settled_cash)
+    trades: tuple[int, int] | None = None
+    if (
+        profile.account_type == "margin"
+        and profile.jurisdiction == "us"
+        and live.day_trades_remaining is not None
+        and live.equity < rules.pdt_equity_threshold
+    ):
+        trades = (day_trades, max(0, rules.pdt_max_day_trades - live.day_trades_remaining))
+    tolerance = cash_tolerance(
+        live.equity, minimum=rs.cash_tolerance, fraction=rs.cash_tolerance_fraction
+    )
+    return rules_drift(live.currency, settled_cash=settled, day_trades=trades, tolerance=tolerance)
+
+
+# ---- value and cause (REQ-EXEC-REC-13) ------------------------------------------------------
+
+#: A split counts as a possible cause this many days after its ex-date.
+_SPLIT_WINDOW_DAYS = 30
+
+
+def _evidence(
+    state: SqliteState,
+    broker: Broker,
+    portfolio_id: str,
+    items: Sequence[DriftItem],
+    actions: CorporateActions | None,
+    day: date,
+) -> DriftEvidence:
+    tickers = sorted({i.ticker for i in items if i.ticker and i.difference is not None})
+    splits: dict[str, list[float]] = {}
+    if actions is not None:
+        for ticker in tickers:
+            found = [
+                e.ratio
+                for e in actions.for_ticker(ticker)
+                if isinstance(e, Split) and abs((day - e.ex_date).days) <= _SPLIT_WINDOW_DAYS
+            ]
+            if found:
+                splits[ticker] = found
+    return DriftEvidence(
+        open_orders=_open_quantities(state, portfolio_id),
+        splits=splits,
+        prices=_last_prices(state, broker, tickers),
+    )
+
+
+def _open_quantities(state: SqliteState, portfolio_id: str) -> list[OpenQuantity]:
+    """What the portfolio's unfinished orders may still trade."""
+    rows = state.sql(
+        "SELECT o.ticker, o.side, o.quantity, COALESCE(SUM(f.quantity), 0) AS filled"
+        " FROM orders o LEFT JOIN fills f ON f.order_client_id = o.client_id"
+        " WHERE o.portfolio_id = ? AND o.status IN ('pending', 'partially_filled')"
+        " GROUP BY o.client_id",
+        [portfolio_id],
+    )
+    return [
+        OpenQuantity(
+            ticker=str(r["ticker"]),
+            remaining=(float(r["quantity"]) - float(r["filled"]))
+            * (1.0 if r["side"] == "buy" else -1.0),
+        )
+        for r in rows
+    ]
+
+
+def _last_prices(state: SqliteState, broker: Broker, tickers: Sequence[str]) -> dict[str, float]:
+    """The broker's quote per ticker, else the price of the last fill. A
+    quote that fails never fails the check."""
+    if not tickers:
+        return {}
+    out: dict[str, float] = {}
+    marks = ", ".join("?" for _ in tickers)
+    for r in state.sql(
+        f"SELECT ticker, price FROM fills WHERE ticker IN ({marks}) ORDER BY filled_at, id",
+        list(tickers),
+    ):
+        out[str(r["ticker"])] = float(r["price"])
+    if isinstance(broker, QuoteSource):
+        try:
+            for ticker, seen in broker.quotes(tickers).items():
+                price = seen.last or seen.mid
+                if price:
+                    out[ticker] = float(price)
+        except Exception as exc:
+            _log.info("reconcile.no_quotes", error=str(exc))
+    return out
 
 
 # ---- end of day: statement and cash (roadmap 19.15) ---------------------------------------
@@ -438,7 +664,7 @@ def _booked_fills(
     """Fills booked from broker executions, filled from ``start`` to ``end``."""
     marks = ",".join("?" for _ in portfolio_ids)
     sql = (
-        "SELECT f.broker_exec_id, f.ticker, f.quantity, f.fee, f.fee_currency, o.side"
+        f"SELECT f.broker_exec_id, f.ticker, {AS_TRADED}, f.fee, f.fee_currency, o.side"
         " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
         f" WHERE f.portfolio_id IN ({marks}) AND f.broker_exec_id IS NOT NULL"
     )
@@ -870,16 +1096,36 @@ def _ledger_orders(
     return list(out.values())
 
 
-def _stuck_orders(state: SqliteState, portfolio_id: str, day: date) -> list[LedgerOrder]:
-    """Orders sent on ``day`` that are still working after the close."""
+def _working_rows(state: SqliteState, portfolio_id: str) -> list[Any]:
+    """The portfolio's orders the broker works, oldest first. ``sent_at``
+    is the last time each was sent: a rerun may send one again under the
+    same client id, and ``created_at`` keeps the first time."""
+    sent = "created_at"
+    if "sent_at" in ledger_columns(state, "orders"):  # not on an older state DB
+        sent = "COALESCE(sent_at, created_at)"
     rows = state.sql(
-        "SELECT client_id, ticker, status, state FROM orders WHERE portfolio_id = ?"
-        " AND substr(created_at, 1, 10) = ? AND status IN ('pending', 'partially_filled')"
-        " ORDER BY created_at, client_id",
-        [portfolio_id, day.isoformat()],
+        "SELECT client_id, ticker, side, order_type, time_in_force, exec_algo, status, state,"
+        f" {sent} AS sent_at FROM orders WHERE portfolio_id = ?"
+        " AND status IN ('pending', 'partially_filled') ORDER BY created_at, client_id",
+        [portfolio_id],
     )
-    orders = [LedgerOrder(r["client_id"], r["ticker"], _row_state(r)) for r in rows]
-    return [o for o in orders if o.state in WORKING]
+    return [r for r in rows if _row_state(r) in WORKING]
+
+
+def _stuck_orders(
+    state: SqliteState, broker: Broker, portfolio_id: str, now: datetime
+) -> list[LedgerOrder]:
+    """Orders still working although the session they were for is over. One
+    whose market no calendar knows counts too: nobody can say it is fine."""
+    out: list[LedgerOrder] = []
+    for r in _working_rows(state, portfolio_id):
+        try:
+            over = _session_over(broker, r, now)
+        except (UnknownCalendarError, ValueError):
+            over = True
+        if over:
+            out.append(LedgerOrder(r["client_id"], r["ticker"], _row_state(r)))
+    return out
 
 
 def _missing_commissions(state: SqliteState, portfolio_id: str, day: date) -> list[str]:
@@ -891,56 +1137,168 @@ def _missing_commissions(state: SqliteState, portfolio_id: str, day: date) -> li
     return [str(r["broker_exec_id"]) for r in rows]
 
 
-def _cancel_stale(
-    state: SqliteState, broker: Broker, portfolio_id: str, day: date, clock: Clock
-) -> list[DriftItem]:
-    """Cancel day and opening-auction orders still working from an earlier
-    session. Returns what was cancelled (explained) or could not be."""
-    if not isinstance(broker, OrderCanceller):
-        return []
-    rows = state.sql(
-        "SELECT client_id, ticker, status, state, created_at FROM orders WHERE portfolio_id = ?"
-        " AND status IN ('pending', 'partially_filled') AND substr(created_at, 1, 10) < ?"
-        " AND COALESCE(time_in_force, 'day') <> 'gtc' ORDER BY created_at, client_id",
-        [portfolio_id, day.isoformat()],
-    )
-    out: list[DriftItem] = []
-    for r in rows:
-        current = _row_state(r)
-        if current not in WORKING:
-            continue
-        client_id = r["client_id"]
-        placed = str(r["created_at"])[:10]
-        try:
-            broker.cancel_order(client_id)
-        except BrokerError as exc:
-            if broker_failure_kind(exc) == "outage":
-                raise
-            out.append(
-                DriftItem(
-                    kind="stale_order",
-                    key=client_id,
-                    ours=current,
-                    broker=None,
-                    material=False,
-                    detail=f"still working from {placed}, and the cancel failed: {exc}",
-                )
-            )
-            continue
-        if isinstance(broker, OrderStateSource):
-            reconcile_order(broker, state, client_id, now=clock.now(), book_fill=False)
-        out.append(
-            DriftItem(
-                kind="stale_order",
-                key=client_id,
-                ours=current,
-                broker=current_state(state, client_id),
-                material=False,
-                explained=True,
-                detail=f"still working from {placed}: cancelled at the start of the day",
-            )
+# ---- orders taken back from the broker ---------------------------------------------------
+
+
+def _session_over(broker: Broker, row: Any, now: datetime) -> bool:
+    """Whether the session the order ``row`` was sent for has ended, by its
+    own market's calendar. An order that names no time in force went out
+    with the broker's default (IBKR: the opening auction, a day order for a
+    stop, an option or an algo). A good-till-cancelled order is for no
+    session. Raises ``UnknownCalendarError`` or ``ValueError`` when nobody
+    can tell."""
+    ticker, order_type = str(row["ticker"]), str(row["order_type"])
+    tif = row["time_in_force"]
+    if tif is None:
+        tif = (
+            broker.default_time_in_force(ticker, order_type, row["exec_algo"])
+            if isinstance(broker, DefaultTimeInForce)
+            else "day"
         )
-    return out
+    if tif == "gtc":
+        return False
+    market = parse_contract_id(ticker).underlying if is_option_id(ticker) else ticker
+    return session_over(
+        calendar_for_ticker(market),
+        _utc(datetime.fromisoformat(str(row["sent_at"]))),
+        now,
+        opening_auction=tif == "opg",
+    )
+
+
+def _cancel_old_orders(
+    state: SqliteState, broker: Broker, portfolio_id: str, clock: Clock, taken: list[_TakenBack]
+) -> None:
+    """Cancel the day and opening-auction orders left from a session that is
+    over. Each one goes into ``taken`` as it is dealt with, so a broker that
+    stops answering halfway never hides a cancel that went through.
+
+    An order whose market no calendar knows is left alone, since it may be
+    an exit meant for this open. From an earlier day it is still reported."""
+    if not isinstance(broker, OrderCanceller):
+        return
+    now = clock.now()
+    for r in _working_rows(state, portfolio_id):
+        try:
+            over = _session_over(broker, r, now)
+        except (UnknownCalendarError, ValueError):
+            if str(r["sent_at"])[:10] < now.date().isoformat():
+                unknown = "left at the broker, because Stonks does not know the trading hours"
+                taken.append(_TakenBack(r, "old", "left", f"{unknown} of its market"))
+            continue
+        if over:
+            _take_back(state, broker, r, "old", now, taken)
+
+
+def _cancel_halted_orders(
+    state: SqliteState,
+    broker: Broker,
+    portfolio_id: str,
+    clock: Clock,
+    day: date,
+    taken: list[_TakenBack],
+) -> None:
+    """A halt stops new buys, so one that already waits at the broker must
+    not fill under it. While any halt is in force, cancel the waiting
+    orders that open a position, a person's own too: the rule of the kill
+    switch, and of a paper book's working orders. Exits and protective
+    stops stay. Never raises: an order that could not be cancelled is
+    reported as left at the broker."""
+    if not isinstance(broker, OrderCanceller) or not halts_enabled(state):
+        return
+    from stonks.production.hooks.risk_halts import portfolio_owner
+
+    owner = portfolio_owner(state, portfolio_id)
+    if not active_halts(state, day, portfolio_id=portfolio_id, user_id=owner):
+        return
+    seen = {t.client_id for t in taken}
+    opening = set(working_order_ids(state, portfolio_id, openings_only=True)) - seen
+    rows = [r for r in _working_rows(state, portfolio_id) if r["client_id"] in opening]
+    for i, r in enumerate(rows):
+        try:
+            _take_back(state, broker, r, "halted", clock.now(), taken)
+        except _BROKER_FAILURES as exc:
+            _log.warning("reconcile.cancel_failed", client_id=r["client_id"], error=str(exc))
+            if isinstance(exc, IllegalTransitionError):
+                continue  # this one order: the broker still answers
+            why = f"{_WHY_WORDS['halted']}, and the cancel failed: {exc}"
+            taken.extend(_TakenBack(rest, "halted", "left", why) for rest in rows[i + 1 :])
+            return
+
+
+def _take_back(
+    state: SqliteState,
+    broker: OrderCanceller,
+    row: Any,
+    why: _Why,
+    now: datetime,
+    taken: list[_TakenBack],
+) -> None:
+    """Cancel one order and note in ``taken`` what became of it. Raises when
+    the broker is gone or refuses the account, after noting the order."""
+    client_id = str(row["client_id"])
+    try:
+        sent = broker.cancel_order(client_id)
+    except (BrokerError, LiveTradingRefusedError, ConnectionError, TimeoutError) as exc:
+        detail = f"{_WHY_WORDS[why]}, and the cancel failed: {exc}"
+        taken.append(_TakenBack(row, why, "left", detail))
+        if not isinstance(exc, BrokerError) or broker_failure_kind(exc) == "outage":
+            raise
+        return
+    try:
+        if isinstance(broker, OrderStateSource):
+            reconcile_order(broker, state, client_id, now=now, book_fill=False)
+    finally:
+        taken.append(_after_cancel(row, why, sent, current_state(state, client_id)))
+
+
+def _after_cancel(row: Any, why: _Why, sent: bool, ended: OrderState | None) -> _TakenBack:
+    """What became of an order after its cancel. ``sent``: the broker took
+    the cancel, which is only a request until the order shows as ended. An
+    order that filled, or ended by itself, first is never called
+    cancelled."""
+    words = _WHY_WORDS[why]
+    if ended == "filled":
+        return _TakenBack(row, why, "ended", "it filled before a cancel could end it", ended)
+    if ended in TERMINAL and not sent:
+        return _TakenBack(row, why, "ended", f"it was already {ended} before the cancel", ended)
+    if ended in TERMINAL:
+        return _TakenBack(row, why, "cancelled", f"{words}, so it was cancelled", ended)
+    if sent:
+        asked = f"{words}. The cancel was sent and is not confirmed yet, so it may still fill"
+        return _TakenBack(row, why, "requested", asked, ended)
+    nothing = f"{words}, and the broker found nothing to cancel"
+    return _TakenBack(row, why, "left", nothing)
+
+
+def _confirm_cancels(
+    state: SqliteState,
+    broker: Broker,
+    portfolio_id: str,
+    clock: Clock,
+    taken: list[_TakenBack],
+    sleep: Callable[[float], None],
+) -> None:
+    """Look again at the cancels the broker only took, for at most
+    :data:`CANCEL_CONFIRM_SECONDS` (P49: bounded), and book what filled in
+    between. What still shows as working stays ``requested``."""
+    if not isinstance(broker, OrderStateSource):
+        return
+    waited = 0.0
+    while any(t.outcome == "requested" for t in taken):
+        try:
+            looked = reconcile_orders(broker, state, now=clock.now(), portfolio_id=portfolio_id)
+        except _BROKER_FAILURES as exc:
+            _log.warning("reconcile.confirm_failed", portfolio_id=portfolio_id, error=str(exc))
+            return
+        for i, t in enumerate(taken):
+            if t.outcome == "requested":
+                taken[i] = _after_cancel(t.row, t.why, True, current_state(state, t.client_id))
+        if looked.failed_orders or waited + _CONFIRM_POLL_SECONDS > CANCEL_CONFIRM_SECONDS:
+            return
+        if any(t.outcome == "requested" for t in taken):
+            sleep(_CONFIRM_POLL_SECONDS)
+            waited += _CONFIRM_POLL_SECONDS
 
 
 def _outage_sessions(state: SqliteState, portfolio_id: str, day: date) -> int:
@@ -1008,11 +1366,12 @@ def _alert_outage(
         level="error",
         urgency="high",
         title="Broker unreachable at reconciliation",
-        body=f"The {kind} check could not reach the broker ({detail}). No orders go out for "
-        "this portfolio today. The next day decides afresh. See the broker outage runbook.",
+        # the raw error comes last: a long body is cut at its end
+        body=f"The {kind} check could not reach the broker. No new orders go out for this "
+        f"portfolio today. Orders that already wait at the broker may still fill. ({detail})",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"reconcile_outage:{portfolio_id}:{day.isoformat()}",
-        deep_link=RUNBOOK_LINK,
+        deep_link=f"/help/runbooks?portfolio={portfolio_id}#broker-outage",
         portfolio_id=portfolio_id,
     )
     _send(state, publish, event)
@@ -1036,13 +1395,112 @@ def _alert_warnings(
         urgency="high" if stuck else "normal",
         title="Stuck order at the close" if stuck else "Reconciliation warning",
         body=f"The {kind} check found {counted(len(items), 'item')} to look at: {names}. "
-        "Nothing is halted. See the reconcile report.",
+        "Nothing is halted.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"reconcile_warn:{portfolio_id}:{kind}:{day.isoformat()}",
-        deep_link=RUNBOOK_LINK,
+        # The steps for a stuck order, which open the order itself or Orders.
+        # Anything else opens the portfolio's own page.
+        deep_link=(
+            f"/help/runbooks?order={quote(stuck[0].key, safe='')}#stuck-order"
+            if len(stuck) == 1
+            else STUCK_LINK
+            if stuck
+            else f"/profile/live/{portfolio_id}"
+        ),
         portfolio_id=portfolio_id,
     )
     _send(state, publish, event)
+
+
+#: The alert of each group: its title for one order, its title for several
+#: and what the owner needs to know.
+_TAKEN_BACK_WORDS: Mapping[tuple[_Why, _Outcome], tuple[str, str, str]] = {
+    ("old", "cancelled"): (
+        "Old order cancelled",
+        "Old orders cancelled",
+        "cancelled, because the session is over. After a cancelled sell you still hold what "
+        "was not sold. Place your own order again if you still want it.",
+    ),
+    ("old", "left"): (
+        "Old order still at the broker",
+        "Old orders still at the broker",
+        "sent on an earlier day and not cancelled. What is left at the broker may still fill. "
+        "Cancel in Stonks what you no longer want.",
+    ),
+    ("halted", "cancelled"): (
+        "Waiting order cancelled",
+        "Waiting orders cancelled",
+        "cancelled, because new buys are blocked. Orders that close a position and protective "
+        "stops stay at the broker.",
+    ),
+    ("halted", "left"): (
+        "Waiting order still at the broker",
+        "Waiting orders still at the broker",
+        "not cancelled, although new buys are blocked. What is left at the broker may still "
+        "fill. Cancel in Stonks what you do not want.",
+    ),
+}
+_NOT_CONFIRMED = (
+    "Cancel not confirmed yet",
+    "Cancels not confirmed yet",
+    "the cancel was sent, and the broker has not confirmed it. What is left may still fill. "
+    "Wait until it shows as cancelled before you send anything in its place.",
+)
+
+
+def _name_and_say(names: Sequence[str], words: str) -> str:
+    """``names: words``. A long body is cut at its end, where the advice is,
+    so long names make the list shorter instead."""
+    from stonks.notify.events import BODY_MAX, MAX_NAMED, name_some
+
+    body = ""
+    for limit in range(MAX_NAMED, 0, -1):
+        body = f"{name_some(names, limit)}: {words}"
+        if len(body) <= BODY_MAX:
+            break
+    return body
+
+
+def _alert_taken_back(
+    state: SqliteState,
+    portfolio_id: str,
+    day: date,
+    taken: Sequence[_TakenBack],
+    publish: Publish | None,
+) -> None:
+    """Tell the owner of every order the check cancelled, asked the broker
+    to cancel or could not cancel. Orders with the same story share one
+    alert."""
+    from stonks.notify.events import Audience, Event, batch_key
+
+    groups: dict[tuple[_Why, _Outcome], list[_TakenBack]] = {}
+    for t in taken:
+        if t.outcome != "ended":
+            groups.setdefault((t.why, t.outcome), []).append(t)
+    for (why, outcome), found in groups.items():
+        one, several, words = _TAKEN_BACK_WORDS.get((why, outcome), _NOT_CONFIRMED)
+        ids = [t.client_id for t in found]
+        event = Event(
+            category="risk",
+            level="warning",
+            urgency="high",
+            title=one if len(found) == 1 else several,
+            body=_name_and_say([t.name for t in found], words),
+            audience=Audience.owner_of(portfolio_id),
+            dedupe_key=(
+                f"{why}_orders:{portfolio_id}:{day.isoformat()}:{outcome}:{batch_key(ids)}"
+            ),
+            # the steps for it: why buys are blocked, or what to do with the order
+            deep_link=(
+                STOPPED_LINK
+                if (why, outcome) == ("halted", "cancelled")
+                else f"/help/runbooks?order={quote(ids[0], safe='')}#stuck-order"
+                if len(ids) == 1
+                else STUCK_LINK
+            ),
+            portfolio_id=portfolio_id,
+        )
+        _send(state, publish, event)
 
 
 # ---- storage -------------------------------------------------------------------------------

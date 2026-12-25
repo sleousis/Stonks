@@ -9,6 +9,7 @@ import { AssistantService } from '../../api/assistant.service';
 import { AssistantSkillsService } from '../../api/assistant-skills.service';
 import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { ToastService } from '../../core/notify/toast.service';
 import { ConnectivityService } from '../../core/pwa/connectivity.service';
 import { tick } from '../../../testing/http';
 import { AssistantPage, WARM_EVERY_MS } from './assistant.page';
@@ -174,6 +175,28 @@ describe('AssistantPage', () => {
     await mount('/assistant/cnv_tmp');
     expect(el.querySelector('.chat-head [data-copy="C-TEMP-LINE"]')).not.toBeNull();
     expect(el.querySelector('[data-copy="C-TEMP-TOGGLE"]')).toBeNull();
+  });
+
+  const menuRows = () =>
+    [...el.querySelectorAll('.sheet-row')].map((b) => b.textContent?.trim() ?? '');
+
+  it('CHAT-LIST-9: a kept chat offers a share link', async () => {
+    await mount('/assistant/cnv_1');
+    page.sheet.set('more');
+    await settle();
+    expect(menuRows()).toContain('Share a read-only link');
+  });
+
+  it('CHAT-LIST-9 and CHAT-PRIV-9: a temporary chat offers no share link', async () => {
+    conversations['get'].mockImplementation(async (id: string) => ({
+      ...chat(id, new Date().toISOString()),
+      temporary: true,
+    }));
+    await mount('/assistant/cnv_tmp');
+    page.sheet.set('more');
+    await settle();
+    expect(menuRows()).toContain('Export this chat');
+    expect(menuRows()).not.toContain('Share a read-only link');
   });
 
   it('CHAT-CONV-7 and CHAT-STATE-3: an empty chat on the first visit shows the card with the notice once', async () => {
@@ -537,5 +560,45 @@ describe('AssistantPage', () => {
     } finally {
       activeLanguage.set('en');
     }
+  });
+
+  it('CHAT-PRIV-9: a temporary chat offers no memory switch, and /remember saves nothing there', async () => {
+    conversations['get'].mockImplementation(async (id: string) => ({
+      ...chat(id, new Date().toISOString()),
+      temporary: true,
+    }));
+    await mount('/assistant/cnv_tmp');
+    page.sheet.set('more');
+    await settle();
+    expect(el.querySelector('.sheet-row')).not.toBeNull();
+    expect(el.querySelector('.sheet-switch')).toBeNull();
+    const remember = vi.fn();
+    Object.assign(TestBed.inject(AssistantPrefsService), { remember });
+    const info = vi.spyOn(TestBed.inject(ToastService), 'info');
+    page.onCommand({ id: 'remember', arg: 'I like dividends' });
+    await settle();
+    expect(remember).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledWith(COPY['C-TEMP-MEMORY']);
+  });
+
+  it('CHAT-MEM-12: the memory switch moves for a chat that is not in the loaded list', async () => {
+    let saved = {};
+    conversations['get'].mockImplementation(async (id: string) => ({
+      ...chat(id, new Date().toISOString()),
+      ...saved,
+    }));
+    conversations['update'].mockImplementation(async (id: string, p: object) => {
+      saved = { ...saved, ...p };
+      return { ...chat(id, new Date().toISOString()), ...saved };
+    });
+    await mount('/assistant/cnv_old');
+    page.sheet.set('more');
+    await settle();
+    const toggle = () => el.querySelector<HTMLButtonElement>('.sheet-switch [role=switch]')!;
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    toggle().click();
+    await settle();
+    expect(conversations['update']).toHaveBeenCalledWith('cnv_old', { memoryOff: true });
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
   });
 });

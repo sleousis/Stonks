@@ -66,11 +66,14 @@ class FloorCheck:
         return None if self.ok else f"{self.detail}; it needs {self.floor}"
 
 
-def check_floor(path: str | Path, *, min_pct: float, min_gb: float) -> FloorCheck:
+def check_floor(path: str | Path, *, min_pct: float, min_gb: float, taking: int = 0) -> FloorCheck:
     """The disk holding ``path`` against both limits: the health check
     ``disk_space`` and the backfill's own guard ask the same question
-    here, so they never disagree on "too full"."""
+    here, so they never disagree on "too full". ``taking`` asks it for the
+    disk as it would be after writing that many more bytes."""
     space = disk_space(path)
+    if taking > 0:
+        space = DiskSpace(total=space.total, free=max(0, space.free - taking))
     floor = min_gb * GB
     return FloorCheck(
         ok=space.free_pct >= min_pct and space.free >= floor,

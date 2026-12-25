@@ -9,6 +9,7 @@ import {
   Injector,
   afterNextRender,
   afterRenderEffect,
+  computed,
   effect,
   inject,
   signal,
@@ -41,6 +42,7 @@ import { FormKeeperService } from '../core/forms/form-keeper.service';
 import { isEditing } from '../core/pwa/app-update.service';
 import { ConnectivityService } from '../core/pwa/connectivity.service';
 import { OutagesService } from '../core/status/outages.service';
+import { UpdateBannerService } from '../core/status/update-banner.service';
 import { BrandLockup, BrandMark } from '../shared/ui/brand-mark';
 import { NotificationBell } from '../shared/ui/notification-bell';
 import { CommandPalette } from '../shared/ui/command-palette/command-palette';
@@ -66,6 +68,7 @@ import { WorkingLine } from './working-line';
 import { WorkspaceMenu } from './workspace-menu';
 import { WorkspaceTabs } from './workspace-tabs';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
+import { LEGAL_LINKS } from '../pages/legal/legal-links';
 
 /**
  * App frame: an ink chrome bar across the top (the brand, the workspace
@@ -135,8 +138,15 @@ export class Shell {
   private readonly chrome = viewChild<ElementRef<HTMLElement>>('chrome');
   private readonly chromeBar = viewChild<ElementRef<HTMLElement>>('bar');
 
-  /** Pages with `data: { bare: true }` (sign-in) render without the app frame. */
-  protected readonly bare = signal(false);
+  /** The route says `data: { bare: true }` (sign-in). */
+  private readonly bareRoute = signal(false);
+  /**
+   * Without the app frame: bare pages, and everything for a deputy. The frame
+   * reads portfolios, jobs and the rest, which a deputy may not (REQ-OPS-ABS-2).
+   */
+  protected readonly bare = computed(
+    () => this.bareRoute() || this.session.me()?.role === 'deputy',
+  );
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly app = inject(ApplicationRef);
   /**
@@ -150,6 +160,8 @@ export class Shell {
    * says `data: { disclaimer: false }`, so a new page has it without asking.
    */
   protected readonly disclaimer = signal(true);
+  /** The notices and the contact page, in the footer of every page (REQ-OPS-DEP-25). */
+  protected readonly legalLinks = LEGAL_LINKS;
   /** The page is being built anew, so every figure on it is read again. */
   protected readonly remounting = signal(false);
   /** Stonks came back, but the page was left as it is: someone was typing. */
@@ -177,6 +189,8 @@ export class Shell {
     // down behind it (REQ-UX-RESIL-8).
     this.connectivity.watch(inject(DestroyRef), () => !this.bare());
     inject(OutagesService).watch(inject(DestroyRef));
+    // "Stonks is updating" about a minute before an update (REQ-OPS-CD-30).
+    inject(UpdateBannerService).watch(inject(DestroyRef));
     this.refreshAfterLoss();
     // The deepest route's data decides, before its component is created:
     // set once the guards pass (the component chunk still loads after), so
@@ -196,7 +210,7 @@ export class Shell {
         // framed page up, a new outlet would build that page again before the
         // route changes, and it would read data after sign-out.
         if (this.router.routerState.snapshot.root.firstChild) return;
-        this.bare.set(true);
+        this.bareRoute.set(true);
         // Swap the outlet now: the component may load in the same task.
         this.cdr.detectChanges();
       });
@@ -207,7 +221,7 @@ export class Shell {
       )
       .subscribe((e) => {
         const snapshot = (e as ActivationEnd).snapshot;
-        this.bare.set(isBare(snapshot));
+        this.bareRoute.set(isBare(snapshot));
         this.staleFigures.set(false);
         this.worksOffline.set(snapshot.pathFromRoot.some((r) => r.data['worksOffline'] === true));
         this.disclaimer.set(!snapshot.pathFromRoot.some((r) => r.data['disclaimer'] === false));

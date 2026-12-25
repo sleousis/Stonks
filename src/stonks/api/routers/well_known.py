@@ -17,6 +17,7 @@ from fastapi.responses import PlainTextResponse, RedirectResponse
 from stonks.api.deps import get_signup, needs
 from stonks.api.mounts import Mount
 from stonks.auth import Permission
+from stonks.core.clock import SYSTEM_CLOCK
 
 PROJECT = "https://github.com/sleousis/Stonks"
 ADVISORY_FORM = f"{PROJECT}/security/advisories/new"
@@ -51,7 +52,7 @@ def security_txt(contact_email: str | None, now: datetime) -> str:
     dependencies=needs(Permission.PUBLIC),
 )
 def get_security_txt(signup: Annotated[Any, Depends(get_signup)]) -> PlainTextResponse:
-    return PlainTextResponse(security_txt(signup.settings.contact_email, datetime.now(UTC)))
+    return PlainTextResponse(security_txt(signup.settings.contact_email, SYSTEM_CLOCK.now()))
 
 
 @router.get(

@@ -1,0 +1,10 @@
+kind = "new"
+link = "/lab"
+
+[title]
+en = "See where each company figure comes from"
+el = "Δείτε από πού προέρχεται κάθε στοιχείο εταιρείας"
+
+[body]
+en = "For a US company, the figures behind a factor now come from what the company filed with the SEC, the US market regulator, where Stonks has them. On a factor's page, open Where the figures come from to see, for one name, which figure came from a filing and which from the data vendor."
+el = "Για μια εταιρεία των ΗΠΑ, τα στοιχεία πίσω από έναν δείκτη προέρχονται πλέον από όσα κατέθεσε η εταιρεία στην SEC, την αρχή εποπτείας της αγοράς των ΗΠΑ, όπου τα έχει το Stonks. Στη σελίδα ενός δείκτη, ανοίξτε το «Από πού προέρχονται τα στοιχεία» για να δείτε, για έναν τίτλο, ποιο στοιχείο ήρθε από κατάθεση και ποιο από τον πάροχο δεδομένων."

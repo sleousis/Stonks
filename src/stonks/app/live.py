@@ -16,9 +16,11 @@
   ``live_scale``. A promotion goes one stage up with a passing gate report
   computed now, a typed confirmation and ``live.manage`` (a fresh second
   factor). A demotion goes down with a reason and ``portfolio.trade``.
-- **Stops** (REQ-EXEC-DOWN-2, DOWN-3): which real-money positions have no
-  confirmed stop at the broker and why, and the owner's choice before real
-  money: protective stops on, or the risk accepted in writing.
+- **Stops** (REQ-EXEC-DOWN-2, DOWN-3, DOWN-10): which real-money positions
+  have no confirmed stop at the broker and why, whether the broker can hold
+  one at all, and the owner's choice before real money: protective stops
+  on, or the risk accepted in writing. At a broker that cannot hold a stop
+  only the second is offered.
 - **Preview** (19.9): a dry run of the live book through the broker's
   what-if. It never transmits, so it needs ``portfolio.trade`` only.
 - **Path to real money** (REQ-UX-MONEY-13, REQ-EXEC-STAGE-12): every gate
@@ -52,13 +54,14 @@ from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.live_record import LiveRecordView
+from stonks.app.manual_orders import api_broker
 from stonks.app.portfolio import PortfolioView
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.core.types import Portfolio as Book
-from stonks.execution.brokers.base import AccountReader, LiveAccountState
+from stonks.execution.brokers.base import AccountReader, LiveAccountState, StopSupport
 from stonks.logging import get_logger
 from stonks.production.live.alerts import notify_stage_change
 from stonks.production.live.allocation import AllocationError, get_allocation, set_allocation
@@ -87,6 +90,7 @@ from stonks.production.live.stop_choice import (
     stop_settings_for,
     turn_stops_on,
 )
+from stonks.production.live.stop_support import portfolio_stop_support, stop_note
 from stonks.production.live.stops import SettingsFor
 from stonks.production.live.unprotected import (
     Holder,
@@ -95,6 +99,7 @@ from stonks.production.live.unprotected import (
     unprotected_positions,
 )
 from stonks.production.ownership import ledger_positions_at, managed_view
+from stonks.production.portfolio_broker import is_system_book
 from stonks.production.rules import RiskAdjustment
 from stonks.store.state import SqliteState
 
@@ -222,7 +227,7 @@ class MarginView(BaseModel):
 class BrokerCapabilityView(BaseModel):
     """One broker capability the portfolio needs (REQ-EXEC-BRK-18)."""
 
-    name: Literal["account", "what_if", "quotes", "borrow", "executions"]
+    name: Literal["account", "what_if", "quotes", "stops", "borrow", "executions"]
     label: str
     needed_for: str
     #: What happens while the broker lacks it (opens fail closed).
@@ -266,6 +271,9 @@ class LiveRuleView(BaseModel):
     on: bool
     #: The rule's settings as this portfolio follows them.
     settings: dict[str, Any]
+    #: Why it does not act although it is turned on: the broker's name and
+    #: what it cannot do. ``None``: nothing stands in its way.
+    blocked: str | None = None
 
 
 class AccountRuleView(BaseModel):
@@ -457,8 +465,16 @@ class LiveStopsView(BookStamped):
     portfolio_id: str
     #: The portfolio trades real money now.
     real_money: bool
-    #: Protective stops are on for the whole portfolio.
+    #: Protective stops are turned on for the whole portfolio. They act only
+    #: where ``broker_holds_stops`` is not false.
     stops_on: bool
+    #: The broker this portfolio trades at. ``None``: none is linked.
+    broker: str | None
+    #: Whether a stop can wait at that broker while Stonks is off (eToro and
+    #: Alpaca: no). ``None``: no broker is linked.
+    broker_holds_stops: bool | None
+    #: Why it cannot, in one plain sentence that names the broker.
+    stop_note: str | None
     #: Your system or your own limits turn them on for every portfolio, so
     #: this one cannot be without.
     stops_required: bool
@@ -714,7 +730,7 @@ class LiveService:
             broker = (
                 self._brokers(portfolio)
                 if self._brokers is not None
-                else _open_broker(self._ctx, portfolio)
+                else api_broker(self._ctx, portfolio)
             )
         except Exception as exc:
             return None, str(exc)
@@ -753,7 +769,7 @@ class LiveService:
             broker = (
                 self._brokers(portfolio)
                 if self._brokers is not None
-                else _open_broker(self._ctx, portfolio)
+                else api_broker(self._ctx, portfolio)
             )
         except Exception as exc:
             return BrokerCapabilitiesView(
@@ -869,16 +885,21 @@ class LiveService:
             portfolio = self._portfolio(state, principal, portfolio_id)
             profile = get_profile(state, portfolio_id)
             policy = self._policy(state, portfolio)
-        safeguards = [
-            LiveRuleView(
-                name=name,
-                on=bool(
-                    (policy.enabled or name in _NOT_RULES) and getattr(policy.rules, name).active
-                ),
-                settings=getattr(policy.rules, name).model_dump(mode="json"),
+            #: What the broker cannot do, per safeguard that needs it.
+            cannot = {"protective_stops": stop_note(state, self._ctx.settings, portfolio_id)}
+        safeguards: list[LiveRuleView] = []
+        for name in LIVE_RULES:
+            rule = getattr(policy.rules, name)
+            asked = bool((policy.enabled or name in _NOT_RULES) and rule.active)
+            blocked = cannot.get(name) if asked else None
+            safeguards.append(
+                LiveRuleView(
+                    name=name,
+                    on=asked and blocked is None,
+                    settings=rule.model_dump(mode="json"),
+                    blocked=blocked,
+                )
             )
-            for name in LIVE_RULES
-        ]
         applying = (
             {r.name for r in registered_account_rules(profile)} if profile is not None else set()
         )
@@ -907,24 +928,31 @@ class LiveService:
             portfolio = self._portfolio(state, principal, portfolio_id)
             settings_for = stop_settings_for(state, settings.production.risk, portfolio.id)
             accepted = stop_risk_acceptance(state, portfolio.id)
+            support = portfolio_stop_support(state, settings, portfolio.id)
             real_money = portfolio_trades_real_money(state, settings, portfolio.id)
             required = self._stops_required(state, portfolio)
             stamp = BookStamps(state, settings).get(portfolio.id)
         on = settings_for(None).enabled
+        held = support is None or support.holds
         return LiveStopsView(
             **stamp.fields(),
             portfolio_id=portfolio.id,
             real_money=real_money,
             stops_on=on,
+            broker=None if support is None else support.broker,
+            broker_holds_stops=None if support is None else support.holds,
+            stop_note=None if support is None else support.sentence,
             stops_required=required,
             accepted_at=None
-            if on or accepted is None
+            if (on and held) or accepted is None
             else datetime.fromisoformat(accepted.accepted_at),
-            unprotected=self._unprotected(portfolio.id, settings_for) if real_money else [],
+            unprotected=self._unprotected(portfolio.id, settings_for, support)
+            if real_money
+            else [],
         )
 
     def _unprotected(
-        self, portfolio_id: str, settings_for: SettingsFor
+        self, portfolio_id: str, settings_for: SettingsFor, support: StopSupport | None
     ) -> list[UnprotectedPositionView]:
         from stonks.app.portfolio import PortfolioService
         from stonks.production.corporate_actions import load_corporate_actions
@@ -956,6 +984,7 @@ class LiveService:
                 on=datetime.now(UTC).date(),
                 outside=outside,
                 actions=actions,
+                support=support,
             )
         return _unprotected_views(found, self._share_per_unit(book, found))
 
@@ -997,16 +1026,21 @@ class LiveService:
     ) -> LiveStopsView:
         """Protective stops on, or the risk accepted in writing (owner
         decision EXEC12). The owner's own step, with a fresh second factor.
-        Both are audited."""
+        Both are audited. At a broker that cannot hold a stop, turning them
+        on is refused with the reason, and the risk can be accepted even
+        where the limits ask for stops everywhere (REQ-EXEC-DOWN-10)."""
         require(principal, Permission.LIVE_MANAGE)
         with self._ctx.state() as state:
             portfolio = self._portfolio(state, principal, portfolio_id)
             if portfolio.owner_id != principal.user_id:
                 raise ConflictError("only the portfolio's owner chooses this")
+            cannot = stop_note(state, self._ctx.settings, portfolio.id)
             if body.choice == "stops_on":
+                if cannot is not None:
+                    raise ConflictError(cannot)
                 turn_stops_on(state, principal.scope, portfolio.id)
             else:
-                if self._stops_required(state, portfolio):
+                if cannot is None and self._stops_required(state, portfolio):
                     raise ConflictError(
                         "protective stops are on for every portfolio here, so there is no risk"
                         " to accept"
@@ -1339,11 +1373,11 @@ class LiveService:
     def _facts(self, state: SqliteState, portfolio: Portfolio) -> GateFacts:
         settings = self._ctx.settings
         return GateFacts(
-            broker_linked=portfolio.kind == "broker"
-            or (portfolio.id == DEFAULT_PORTFOLIO_ID and settings.brokers.kind != "simulated"),
+            broker_linked=portfolio.kind == "broker" or is_system_book(settings, portfolio.id),
             allocation_set=get_allocation(state, portfolio.id) is not None,
             profile_set=get_profile(state, portfolio.id) is not None,
             stops_on=stop_settings_for(state, settings.production.risk, portfolio.id)(None).enabled,
+            stop_support=portfolio_stop_support(state, settings, portfolio.id),
             extra_checks=(self._replay(state, portfolio.id), *self._buyable(state, portfolio)),
         )
 
@@ -1461,22 +1495,6 @@ def _broker_session(
             yield calls, open_trader
         finally:
             calls.later(close_states)
-
-
-def _open_broker(context: AppContext, portfolio: Portfolio) -> Any:
-    """The broker of a live portfolio, opened on the API's own session
-    (roadmap 19.17), or ``None`` for a paper portfolio."""
-    from stonks.app.manual_orders import connection_trader
-
-    settings = context.settings
-    external_default = portfolio.id == DEFAULT_PORTFOLIO_ID and settings.brokers.kind != "simulated"
-    if portfolio.kind == "broker":
-        return connection_trader(context, portfolio)
-    if not external_default:
-        return None
-    from stonks.execution.brokers import make_broker
-
-    return make_broker(settings, Book(cash=0.0), ibkr_role="api")
 
 
 def _path_view(path: RealMoneyPath, calendar: str) -> RealMoneyPathView:

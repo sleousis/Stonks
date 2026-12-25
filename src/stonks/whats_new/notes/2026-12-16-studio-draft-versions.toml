@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "Go back to an earlier version of a draft"
+el = "Επιστρέψτε σε παλαιότερη έκδοση ενός πρόχειρου"
+
+[body]
+en = "Each draft now keeps its earlier versions, and you can go back to one at any time without losing the others. You can also copy a draft, or start a new draft from a strategy built in the Studio."
+el = "Κάθε πρόχειρο κρατά πλέον τις παλαιότερες εκδόσεις του και μπορείτε να επιστρέψετε σε μία χωρίς να χάσετε τις άλλες. Μπορείτε επίσης να αντιγράψετε ένα πρόχειρο ή να ξεκινήσετε νέο από στρατηγική του Studio."

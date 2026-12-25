@@ -92,7 +92,10 @@ class _Portable:
 
 
 def test_a_failing_estimate_drops_only_that_ticker(lake_trending):
-    sid, out = scoring._score_chunk(lake_trending, ("p", _Portable(), UNIVERSE, 0.1, AS_OF))
+    sid, out, failure = scoring._score_chunk(
+        lake_trending, ("p", _Portable(), UNIVERSE, tuple(UNIVERSE), 0.1, AS_OF)
+    )
     assert (sid, out) == ("p", {"UP.US": 0.5, "FLAT.US": 0.5})
+    assert failure is not None and failure.tickers == {"DOWN.US"}
     empty = scoring.score_in_workers(lake_trending, {}, {}, as_of=AS_OF, threshold=0, workers=2)
     assert empty == {}

@@ -62,11 +62,12 @@ main {
   @include bp.phone {
     // Phones: the page itself takes a whole window under the header, so the
     // footer starts below the fold and no page pushes it out of sight as it
-    // fills, however many lines the footer has.
+    // fills, however many lines the footer has. The router makes the page, so
+    // it lacks this component's style attribute and ::ng-deep has to reach it.
     min-height: 100dvh;
     padding-top: var(--space-5);
 
-    &:not(.bare) > router-outlet + :not(.app-footer) {
+    &:not(.bare) > router-outlet + ::ng-deep :not(.app-footer) {
       min-height: calc(100dvh - var(--chrome-phone-h) - var(--space-5));
       align-content: start;
     }
@@ -103,8 +104,25 @@ main.bare {
 
   > app-zone-note,
   > app-data-credit,
-  > app-version-stamp {
+  > app-version-stamp,
+  > .legal-links {
     pointer-events: auto;
+  }
+
+  > .legal-links {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-5);
+
+    .text-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--touch-min);
+      // No pull into the line above: in Greek the links wrap on a phone, and
+      // two rows of targets must not overlap.
+      margin-block: 0;
+      font-size: var(--text-sm);
+    }
   }
 
   > app-disclaimer {

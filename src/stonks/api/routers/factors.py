@@ -18,6 +18,8 @@ from stonks.app.factors import (
     ExpressionCheckRequest,
     ExpressionCheckView,
     FactorCatalogView,
+    FactorSourcesRequest,
+    FactorSourcesView,
     FactorTearSheetRequest,
     FactorTearSheetView,
     FactorValuesRequest,
@@ -76,6 +78,22 @@ def factor_values(
     the answer is a 409 ``needs_job``: start it at
     ``POST /api/factors/values/jobs``."""
     return services.factors.values(body, owner_id=principal.user_id, bounded=True)
+
+
+@router.post(
+    "/sources",
+    response_model=FactorSourcesView,
+    operation_id="getFactorValueSources",
+    dependencies=needs(Permission.READ),
+)
+def factor_value_sources(body: FactorSourcesRequest, services: ServicesDep) -> FactorSourcesView:
+    """Where the statement values behind one name's factor value on
+    ``as_of`` came from: for the newest ``periods`` periods of each
+    statement the factor reads, every value with its source (``sec`` for
+    the figure as filed, ``vendor`` where the SEC data has none), the SEC
+    filing's accession number and the evidence grade. Empty ``sources``
+    for a factor on prices."""
+    return services.factors.value_sources(body)
 
 
 @router.post(

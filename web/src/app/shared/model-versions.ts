@@ -48,6 +48,43 @@ export function eventWords(kind: string): string {
   return EVENT_WORDS[kind] ? t(EVENT_WORDS[kind]) : kind;
 }
 
+/**
+ * What one log entry means. A swap writes two entries: the model it takes out
+ * of use, and the one it puts in. A rollback is the same swap, back to the
+ * model the last swap took out (REQ-STRAT-MODEL-19).
+ */
+export function entryWords(
+  e: Pick<VersionEventView, 'kind' | 'from_status' | 'to_status'>,
+): string {
+  if (e.kind === 'swap' && e.to_status === 'archived') return t('Taken out of use');
+  if (e.kind === 'swap' && e.from_status === 'archived') return t('Rolled back to this model');
+  return eventWords(e.kind);
+}
+
+/** Short hashes of the data and code a fit used (REQ-STRAT-MODEL-16). */
+export interface MadeFrom {
+  data: string;
+  code: string;
+  /** Full hashes for a tooltip, or an empty string when nothing is known. */
+  full: string;
+}
+
+export function madeFrom(v: Pick<ModelVersionView, 'lineage'>): MadeFrom {
+  const l = v.lineage;
+  const data = l?.data_hash ? l.data_hash.slice(0, 8) : MISSING;
+  const sha = l?.git_sha ?? l?.source_hash ?? null;
+  const code = sha ? sha.slice(0, 8) + (l?.git_dirty ? '+' : '') : MISSING;
+  const full = l
+    ? [
+        l.data_hash ? t('Data {hash}', { hash: l.data_hash }) : '',
+        sha ? t('Code {hash}', { hash: sha }) : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : '';
+  return { data, code, full };
+}
+
 /** Plain names for the swap check (src/stonks/lifecycle/check.py). */
 const CHECK_LABELS: Readonly<Record<string, string>> = {
   candidate: msg('Still a candidate'),

@@ -279,23 +279,33 @@ class RotatingLogFile:
 
 class _Out:
     """Where structlog lines go now: the log file, or else whatever stdout is
-    at that moment. A logger is cached on first use, so it holds this and not
+    at that moment (stderr for a shell command, whose stdout is its result,
+    REQ-API-CLI-5). A logger is cached on first use, so it holds this and not
     the stream: after a reconfigure, or once stdout is replaced, a cached
     logger would go on writing to the old one."""
 
     sink: RotatingLogFile | None = None
+    to_stderr = False
+
+    def _stream(self) -> Any:
+        return self.sink or (sys.stderr if self.to_stderr else sys.stdout)
 
     def write(self, text: str) -> int:
-        out = self.sink or sys.stdout
+        out = self._stream()
         return out.write(text) if out is not None else 0
 
     def flush(self) -> None:
-        out = self.sink or sys.stdout
+        out = self._stream()
         if out is not None:
             out.flush()
 
 
 _OUT = _Out()
+
+
+def logs_to_stderr(on: bool = True) -> None:
+    """Send the log lines of this process to stderr instead of stdout."""
+    _OUT.to_stderr = on
 
 
 def configure_logging(
@@ -311,7 +321,8 @@ def configure_logging(
     and the stdlib loggers, uvicorn's too) goes to that file, rotated at
     ``max_mb`` MB with ``files`` files kept and no line older than
     ``max_age_days`` (``[logging]``, REQ-OPS-OBS-7, REQ-QUAL-PRIV-5).
-    Without it, structlog writes to stdout and the stdlib to stderr. Every
+    Without it, structlog writes to stdout (a shell command: stderr, see
+    :func:`logs_to_stderr`) and the stdlib to stderr. Every
     line is scrubbed, the file's too. ``secrets`` are the values to remove."""
     global _CONFIGURED, _FILE_HANDLER
     numeric = getattr(logging, level.upper(), logging.INFO)

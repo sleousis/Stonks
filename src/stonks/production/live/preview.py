@@ -40,6 +40,8 @@ from stonks.execution.brokers.base import (
     OrderStateSource,
     Quote,
     QuoteSource,
+    StopSupport,
+    stop_support_of,
 )
 from stonks.logging import get_logger
 from stonks.production.live.stages import LiveStage, get_stage
@@ -124,6 +126,11 @@ class PreviewBroker:
     def __init__(self, inner: Broker, *, guard: BrokerGuard | None = None) -> None:
         self.inner = inner
         self._call = guard if guard is not None else BrokerGuard(None)
+
+    @property
+    def stop_support(self) -> StopSupport | None:
+        """The broker's own word, so the rules decide as in the real run."""
+        return stop_support_of(self.inner)
 
     # reads
     def fetch_portfolio(self) -> Portfolio:

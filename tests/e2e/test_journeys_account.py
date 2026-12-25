@@ -27,7 +27,7 @@ pytestmark = pytest.mark.e2e
 #: A stale second factor comes back as 403 ``step_up_required`` on these;
 #: the console then asks for a code and sends the request again.
 STEP_UP_PATHS = (
-    r"/api/auth/(password|recovery-codes)$",
+    r"/api/auth/(password|recovery-codes|access/end|sessions/sign-out-others)$",
     r"/api/auth/users(/[^/]+)?(/[a-z-]+)?$",
     r"/api/settings/system/[^/]+$",
     r"/api/halts/\d+/resume$",
@@ -284,6 +284,7 @@ def test_profile_lists_signed_in_devices_and_signs_out_everywhere_else(browse, s
     everywhere else ends it; REQ-ACCT-AUTH-15: the sign-in reached the feed."""
     person = fresh_person(stack, "trader", f"dev-{viewport}@e2e.test", "Devi Device")
     v = sign_in(browse, person)
+    allow_step_up(v)
     other = sign_in(browse, person)
     # Its background reads fail once it is signed out.
     other.guard.expect_refusal(401, r"/api/", "the other browser was signed out")
@@ -295,6 +296,8 @@ def test_profile_lists_signed_in_devices_and_signs_out_everywhere_else(browse, s
     v.check_page("profile-devices")
     devices.get_by_role("button", name="Sign out everywhere else").click()
     page.get_by_role("dialog").get_by_role("button", name="Sign out everywhere else").click()
+    # REQ-ACCT-SESS-8: ending sessions wants a fresh code.
+    answer_step_up_if_asked(v, person, toast(page, "1 browser signed out"))
     expect(listed).to_have_count(1)
     # REQ-ACCT-AUD-4: the security history under the list shows this sign-in.
     history = devices.get_by_role("list", name="Security history")
@@ -390,12 +393,13 @@ def test_help_task_cards_open_the_page_that_does_the_task(browse, stack, viewpor
     v = sign_in(browse, person)
     page = v.go("/help/glossary")
     tasks = page.locator("section", has=page.get_by_role("heading", name="How do I"))
-    expect(tasks.locator("li.task")).to_have_count(8)
+    expect(tasks.locator("li.task")).to_have_count(9)
     expect(page.get_by_role("heading", name="Words and figures")).to_be_visible()
     v.check_page(f"help-{who}")
 
     cards = [
         ("Stop trading at once", "Open Stop and resume", r"/ops/halts$"),
+        ("Know what to do when something stops", "Open the steps", r"/help/runbooks$"),
         ("Approve or reject a trade", "Open Approvals", r"/orders/approvals"),
         ("Follow a strategy", "Open Strategies", r"/strategies$"),
         ("Trade with real money", "Open Going live", r"/going-live"),

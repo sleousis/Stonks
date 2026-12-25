@@ -72,11 +72,14 @@ from stonks.accounts.book import BookSpec
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Mode, Subscription
 from stonks.accounts.models import Portfolio as AccountPortfolio
 from stonks.accounts.paper import ensure_paper_account
+from stonks.accounts.retirement import ChoiceState, stopped_follows
 from stonks.backtest.costs import CostModel, CostModelSettings, FixedCostModel
 from stonks.backtest.fills import ExecutionSettings
 from stonks.backtest.simulated_broker import FinancingEvent, SimulatedBroker
 from stonks.config_overrides.fingerprint import settings_fingerprint
 from stonks.config_overrides.store import OverrideStore
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.give_way import comes_first
 from stonks.core.interval import Interval
 from stonks.core.progress import counted
 from stonks.core.protocols import Broker, Strategy
@@ -89,6 +92,7 @@ from stonks.execution.brokers.base import (
     MarginPreviewer,
     OrderRejectedError,
     OrderStateSource,
+    close_broker,
 )
 from stonks.execution.brokers.simulated import SimulatedCosts
 from stonks.execution.fee_fx import lake_rates, stamp_fee_rates
@@ -104,6 +108,15 @@ from stonks.execution.reconcile import (
 )
 from stonks.factors.style import safe_style_exposures, uses_style_model
 from stonks.fx import FxRates, load_fx_rates
+from stonks.ingest.data_dependencies import (
+    DataAgeSettings,
+    DataKind,
+    index_universe_ids,
+    kinds_for_strategy,
+    last_updates,
+    stale_kinds,
+)
+from stonks.lab.dataset import listed_tickers
 from stonks.lifecycle.calibration import track_calibration
 from stonks.logging import get_logger, log_context
 from stonks.notify import Notification, Notifier
@@ -123,6 +136,7 @@ from stonks.portfolio.pipeline import (
     build_orders,
     vols_from_history,
 )
+from stonks.portfolio.unscored import still_held
 from stonks.processes import owner_alive, this_owner
 from stonks.production.auto_pause import (
     broker_error_reason,
@@ -132,10 +146,10 @@ from stonks.production.auto_pause import (
 )
 from stonks.production.corporate_actions import (
     CorporateActionPlan,
+    PlanRun,
     adjust_orders_for_splits,
     adjust_working_orders,
     apply_corporate_actions,
-    apply_plan,
     event_as_dict,
     ledger_enabled,
     load_corporate_actions,
@@ -150,6 +164,12 @@ from stonks.production.decisions import record_decisions as _store_decisions
 from stonks.production.decisions_settings import DecisionSettings
 from stonks.production.demotions import GATE as STRATEGY_DEMOTED_GATE
 from stonks.production.demotions import demoted_strategies
+from stonks.production.entries import (
+    as_entry_fill,
+    book_entries,
+    ledger_entry_fills,
+    unknown_entries,
+)
 from stonks.production.feature_drift_settings import FeatureDriftSettings
 from stonks.production.financing import (
     broker_borrow_source,
@@ -158,7 +178,7 @@ from stonks.production.financing import (
     record_accrual,
     short_account,
 )
-from stonks.production.halts import active_halts, halts_enabled
+from stonks.production.halts import active_halts, halted_by_data, halts_enabled
 from stonks.production.hooks import (
     GateContext,
     NotifySignal,
@@ -168,11 +188,13 @@ from stonks.production.hooks import (
     run_portfolio_hooks,
     run_tick_hooks,
 )
-from stonks.production.hooks.attribution import load_attribution
+from stonks.production.hooks.attribution import holding_shares
 from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.production.live.context import LiveContext
+from stonks.production.live.paper_controls import paper_controls
 from stonks.production.live.runaway import runaway_reason
 from stonks.production.live.settings import LiveSettings
+from stonks.production.live.stages import get_stage, trades_real_money
 from stonks.production.live.stops import (
     LedgerFill,
     any_enabled,
@@ -186,6 +208,7 @@ from stonks.production.live.stops import (
     tag_exits,
 )
 from stonks.production.monitor_settings import RiskMonitorSettings
+from stonks.production.order_lineage import data_lineage, stamp_lineage
 from stonks.production.ownership import (
     drop_unowned_crossings,
     managed_view,
@@ -202,6 +225,13 @@ from stonks.production.paper_fills import (
     sweep_paper_orders,
 )
 from stonks.production.portfolio_runs import PortfolioRun, record_run, runs_recorded
+from stonks.production.price_loss import (
+    PriceEvidence,
+    VendorWatch,
+    stale_positions,
+    sync_vendor_halt,
+    watch_book,
+)
 from stonks.production.prices import PriceBook, held_tickers, load_history, load_prices
 from stonks.production.prices_job import prices_job_note
 from stonks.production.quit_rule import QuitRuleSettings
@@ -211,12 +241,19 @@ from stonks.production.rules import RiskAdjustment, RiskContext
 from stonks.production.shadow import (
     evaluate_books,
     evaluate_shadow_strategies,
+    shadow_book,
     shadow_held_tickers,
 )
 from stonks.production.signals import record_signals, signals_recorded
 from stonks.production.strategy_stops import GATE as STRATEGY_STOP_GATE
 from stonks.production.strategy_stops import gate_stopped, stopped_strategies
-from stonks.production.tca import annotate_orders, decision_values, tca_recorded
+from stonks.production.tca import (
+    annotate_orders,
+    decision_values,
+    record_arrival_quote,
+    strategy_decision_notes,
+    tca_recorded,
+)
 from stonks.production.tick_deadline import TickDeadline, TickTimeoutError
 from stonks.production.tick_lock import tick_lock
 from stonks.production.tickets import (
@@ -227,6 +264,7 @@ from stonks.production.tickets import (
     tickets_recorded,
     write_tickets,
 )
+from stonks.production.universe import resolve_tick_universe
 from stonks.production.version_books import (
     VersionBook,
     active_version_books,
@@ -238,6 +276,7 @@ from stonks.store.pit import PitSession
 from stonks.store.restore_marks import restore_of
 from stonks.store.state import SqliteState
 from stonks.strategies._common import decision_interval
+from stonks.strategies.soft_fail import ScoreFailure
 
 TickStatus = Literal["ok", "partial", "error", "noop"]
 _DBTickStatus = Literal["running", "ok", "partial", "error"]
@@ -329,6 +368,12 @@ class TickSettings:
     decay: DecaySettings = field(default_factory=DecaySettings)
     #: ``[production.feature_drift]``: read by the ``feature_drift`` tick hook.
     feature_drift: FeatureDriftSettings = field(default_factory=FeatureDriftSettings)
+    #: ``[lifecycle] stale_candidate_days``: read by the ``stale_candidates``
+    #: tick hook (REQ-STRAT-MODEL-18).
+    stale_candidate_days: int = 60
+    #: REQ-DATA-LOSS-7: past these ages index membership, fundamentals or
+    #: calendars hold the strategies that read them from opening anything.
+    data_age: DataAgeSettings = field(default_factory=DataAgeSettings)
 
     #: ``[production.decisions]``: why a ticker did or did not trade (23.7).
     decisions: DecisionSettings = field(default_factory=DecisionSettings)
@@ -361,6 +406,11 @@ class TickSettings:
     #: passes ``[production] paper_fills`` (``next_open`` by default); a
     #: direct construction keeps ``close``.
     paper_fills: PaperFillMode = "close"
+    #: ``[production] paper_controls`` (REQ-PORT-PRE-9): a paper book runs
+    #: the notional caps, the share cap and the price band as a live book
+    #: does. ``build_tick_settings`` passes it (on by default); a direct
+    #: construction leaves it off.
+    paper_controls: bool = False
     #: ``[backtest.execution]``: the fill model paper books fill through
     #: at the next open, the one backtests use.
     execution: ExecutionSettings = _IMMEDIATE_FILLS
@@ -374,6 +424,13 @@ class TickSettings:
     #: ``[production] tick_budget_minutes`` in seconds: a tick that runs
     #: longer sends one admin alert (REQ-PORT-TICK-21). It never stops it.
     budget_seconds: float = 600.0
+    #: ``[lab] benchmark``: a lab run lists it to a strategy that ranks, so
+    #: the tick does too (REQ-PORT-TICK-25).
+    benchmark: str = "auto"
+    #: ``scoped`` ticks: the configured universe, a list or a stored
+    #: universe's id. A strategy that ranks ranks the tick's few tickers
+    #: among all of it, so the best of a few weak names is not a pick.
+    ranked_universe: str | Sequence[str] = ()
     #: The fingerprint of the full effective settings this tick was built
     #: from (REQ-ACCT-SET-7). ``None`` (a direct construction): the tick
     #: fingerprints these tick settings instead.
@@ -450,6 +507,10 @@ class TickBook:
     account: AccountPortfolio | None = None
     #: For a broker portfolio's paper account: that broker portfolio.
     parent_id: str | None = None
+    #: Strategies that left ``active`` with their owner asked about what they
+    #: hold here (REQ-STRAT-XA-2), and the answer. They place nothing but the
+    #: exits of an "exit".
+    stopped: Mapping[str, ChoiceState] = field(default_factory=dict)
 
     @property
     def portfolio_id(self) -> str:
@@ -559,7 +620,7 @@ def run_tick(
     # REQ-PORT-TICK-9: one real tick at a time per install, whichever
     # process starts it (API, schedulers, CLI). A dry run writes no orders.
     guard = nullcontext() if dry_run else tick_lock(state)
-    with guard, log_context(tick_id=tick_id):
+    with guard, comes_first(), log_context(tick_id=tick_id):
         return _run_tick(
             state, lake, registry, settings, as_of, dry_run, notifier, broker_factory, plan,
             order_sink, tick_id=tick_id,
@@ -594,6 +655,7 @@ def _run_tick(
 
     _insert_tick_row(state, tick_id, started, settings)
     _RUNNING.add(tick_id)
+    opened: list[object] = []
 
     # Any failure past this point closes the tick as 'error' so the ledger
     # never keeps a row stuck at 'running'; the exception still propagates.
@@ -612,11 +674,11 @@ def _run_tick(
                 tick_id=tick_id,
                 log=log,
                 notifier=notifier,
-                broker_factory=broker_factory,
-                plan=plan,
+                broker_factory=_noted(broker_factory, opened),
+                plan=replace(plan, traders=_noted(plan.traders, opened)),
                 order_sink=order_sink if dry_run else None,
             )
-    except Exception as exc:
+    except (Exception, KeyboardInterrupt) as exc:  # Ctrl+C in the shell closes it too
         log.error("tick.error", error=str(exc), error_type=type(exc).__name__)
         try:
             _close_tick(
@@ -644,6 +706,10 @@ def _run_tick(
         raise
     finally:
         _RUNNING.discard(tick_id)
+        # IBKR lets one session hold an API client id. Kept open here, the
+        # submit, stop and cancel jobs of another process could not connect.
+        for broker in reversed(opened):
+            close_broker(broker)
     if result.status == "partial":
         _safe_notify(notifier, _partial_notification(result, as_of), log)
     if not dry_run:
@@ -660,6 +726,21 @@ def _run_tick(
                 log,
             )
     return result
+
+
+def _noted[**P, B](
+    open_broker: Callable[P, B] | None, opened: list[object]
+) -> Callable[P, B] | None:
+    """``open_broker`` that keeps what it opens in ``opened``, to be closed."""
+    if open_broker is None:
+        return None
+
+    def opener(*args: P.args, **kwargs: P.kwargs) -> B:
+        broker = open_broker(*args, **kwargs)
+        opened.append(broker)
+        return broker
+
+    return opener
 
 
 def _insert_tick_row(
@@ -756,6 +837,10 @@ class _TickRun:
     #: Tickers the second-source price check held on this day (roadmap
     #: 23.6): not buyable, closes still go out.
     price_holds: frozenset[str] = frozenset()
+    #: REQ-DATA-LOSS-7: strategies whose index membership, fundamentals or
+    #: calendars are past their set age, with those kinds. They open
+    #: nothing new, their exits go on.
+    data_stale: Mapping[str, tuple[DataKind, ...]] = field(default_factory=dict)
     #: The time limit of the phase running now (REQ-PORT-TICK-10).
     deadline: TickDeadline | None = None
     _shadow: SignalSet | None = None
@@ -838,9 +923,11 @@ class _TickRun:
     def pit_session(self) -> PitSession:
         """The tick's one point-in-time session: every ranker and every book
         reads through it, so each series is read once per tick (P12, plan
-        rows 1 and 30)."""
+        rows 1 and 30). It lists the names the tick was asked for."""
         if self._pit is None:
-            self._pit = PitSession(self.lake)
+            self._pit = PitSession(
+                self.lake, listed=_listed_names(self.settings, self.lake, self.as_of)
+            )
         return self._pit
 
     def market_history(
@@ -850,6 +937,18 @@ class _TickRun:
         per tick, so every book reads each ticker's bars once (P12)."""
         view = self.pit_session().at(self.as_of, decision_interval=Interval.DAY_1)
         return portfolio_returns.market_history(view, tickers, lookback=lookback)
+
+
+def _listed_names(settings: TickSettings, lake: DuckDBLake, as_of: date) -> tuple[str, ...]:
+    """The names the tick's strategies see listed, what a lab run over the
+    same universe lists (REQ-PORT-TICK-25), never the whole lake (P49)."""
+    ranked: Sequence[str] = ()
+    if settings.ranked_universe:
+        try:
+            ranked = resolve_tick_universe(lake, settings.ranked_universe, as_of)
+        except KeyError:  # a stored universe with no members yet
+            _log.warning("tick.ranked_universe_empty", universe_id=settings.ranked_universe)
+    return listed_tickers([*settings.universe, *ranked], settings.benchmark)
 
 
 def _run_tick_body(
@@ -872,7 +971,7 @@ def _run_tick_body(
         raise ValueError("portfolio books need the accounts schema; run `stonks db init`")
 
     clock = _PhaseClock()
-    pit = PitSession(lake)
+    pit = PitSession(lake, listed=_listed_names(settings, lake, as_of))
     # 1. signal phase: every active strategy scored once.
     with TickDeadline(
         lake, settings.signal_timeout_seconds, "scoring the strategies", _SIGNAL_LIMIT
@@ -911,6 +1010,7 @@ def _run_tick_body(
         statuses=(statuses := {h.id: h.status for h in registry.list_all()}),
         active=frozenset(sid for sid, st in statuses.items() if st == "active"),
         price_holds=_price_holds(state, as_of),
+        data_stale=_data_stale(lake, registry, settings, as_of),
         _pit=pit,
     )
     _expect_consumers(run)
@@ -969,6 +1069,7 @@ def _run_tick_body(
     # 3. model books, strictly after the real ledgers committed, then hooks.
     with run.limited(settings.signal_timeout_seconds, "the test books", _SIGNAL_LIMIT):
         shadow_summary = _shadow_phase(run)
+    _alert_unscored(run)
     with run.limited(settings.book_timeout_seconds, "the daily checks", _BOOK_LIMIT):
         _record_signal_phase(run)
         notify_signals = _notify_signals(run)
@@ -1008,7 +1109,8 @@ def _run_tick_body(
     summary.update(_run_facts(settings, dry_run, lake))
     if status == "noop":
         # REQ-PORT-CON-18: a first-time user's empty book is a calm day
-        summary.setdefault("decision", NOTHING_TO_TRADE)
+        failed = any(r.summary.get("reason") == "not_scored" for r in results)
+        summary.setdefault("decision", NOT_SCORED if failed else NOTHING_TO_TRADE)
     note = prices_job_note(state, as_of)
     if note is not None:
         summary["prices_job"] = note
@@ -1163,7 +1265,9 @@ def book_strategies(
     approve and auto subscriptions, except at a live broker, where only
     approve and auto ones place orders: paper money must never reach a real
     account. An approve or auto subscription trades only while its strategy
-    is ``active`` (BE-01; ``active`` names them, ``None`` skips the check)."""
+    is ``active`` (BE-01; ``active`` names them, ``None`` skips the check).
+    A strategy that stopped with its owner asked about its positions
+    (``book.stopped``) decides nothing."""
     if book.legacy or book.spec.strategy_weights is None:
         return list(scored)
     live = trades_live(book, settings)
@@ -1177,6 +1281,7 @@ def book_strategies(
         s
         for s, w in book.spec.strategy_weights.items()
         if w > 0
+        and s not in book.stopped
         and (not live or at_broker(s))
         and (active is None or not at_broker(s) or s in active)
     ]
@@ -1193,13 +1298,31 @@ def inactive_auto(book: TickBook, active: Collection[str]) -> list[str]:
 
 
 def _book_strategies(run: _TickRun, book: TickBook) -> list[str]:
-    return book_strategies(book, list(run.signals.scores), run.settings, run.active)
+    return book_strategies(book, run.signals.strategy_ids, run.settings, run.active)
 
 
 def _needs_shadow_signals(run: _TickRun) -> bool:
     wanted = {s for b in run.plan.books if not b.legacy for s in _book_strategies(run, b)}
     wanted |= {s.strategy_id for s in run.plan.notify}
-    return bool(wanted - set(run.signals.scores))
+    return bool(wanted - set(run.signals.strategy_ids))
+
+
+def _not_scored(
+    run: _TickRun, signals: SignalSet, strategy_ids: Sequence[str]
+) -> dict[str, ScoreFailure]:
+    """What ``strategy_ids`` could not score today. One that is missing from
+    the signals altogether (the scoring of the strategies on trial broke) is
+    a failure too, never "no opinion". A retired one is not scored on
+    purpose, and its holdings follow their own rule."""
+    out = {sid: signals.unscored[sid] for sid in strategy_ids if sid in signals.unscored}
+    for sid in strategy_ids:
+        if (
+            sid not in signals.scores
+            and sid not in out
+            and run.statuses.get(sid) in ("active", "shadow")
+        ):
+            out[sid] = ScoreFailure("the strategy was not scored")
+    return out
 
 
 def _expect_consumers(run: _TickRun) -> None:
@@ -1330,13 +1453,12 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     actions = load_corporate_actions(lake, [*held_tickers(portfolio.positions), *working.values()])
     applied = []
     plan: CorporateActionPlan | None = None
+    events: PlanRun | None = None
     if scope is not None and ledger_enabled(state):
         # the per-portfolio ledger: by ex-date, once, late rows included (TO-05)
         plan = plan_corporate_actions(state, lake, actions, portfolio_id=scope, as_of=as_of)
         if not external:
-            applied = apply_plan(
-                portfolio, plan, withholding_rate=settings.dividend_withholding_rate
-            )
+            events = PlanRun(portfolio, plan, withholding_rate=settings.dividend_withholding_rate)
         for event in plan.deferred:
             log.warning("tick.corporate_action_deferred", **event_as_dict(event))
         if plan.deferred and not dry_run:
@@ -1379,17 +1501,11 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             as_of=as_of,
             withholding_rate=settings.dividend_withholding_rate,
         )
-    for record in applied:
-        log.info("tick.corporate_action", **record_as_dict(record))
-    corporate_summary: dict[str, Any] = (
-        {"corporate_actions": [record_as_dict(r) for r in applied]} if applied else {}
-    )
-    if plan is not None and plan.deferred:
-        corporate_summary["deferred_corporate_actions"] = [event_as_dict(e) for e in plan.deferred]
 
     # P21: a paper book's orders decided at an earlier close fill now, at
     # the next session's open, as in a backtest. The next decision replaces
-    # whatever did not fill (production.paper_fills).
+    # whatever did not fill (production.paper_fills). After a gap the events
+    # and the fills are taken in date order.
     deferred = not external and settings.paper_fills == "next_open"
     paper = PaperSweep()
     if deferred:
@@ -1402,9 +1518,19 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             make_broker=lambda held_now: _paper_broker(held_now, settings, book),
             actions=actions,
             hold=_halt_hold(state, as_of, book),
+            before_day=events.through if events is not None else None,
         )
         working = {cid: t for cid, t in working.items() if cid not in paper.settled}
     paper_summary = paper.as_dict()
+    if events is not None:
+        applied = events.finish()
+    for record in applied:
+        log.info("tick.corporate_action", **record_as_dict(record))
+    corporate_summary: dict[str, Any] = (
+        {"corporate_actions": [record_as_dict(r) for r in applied]} if applied else {}
+    )
+    if plan is not None and plan.deferred:
+        corporate_summary["deferred_corporate_actions"] = [event_as_dict(e) for e in plan.deferred]
 
     # 19.10: protective stops. A simulated book's working stops fill from
     # the bars since they were placed, before anything decides (the stop
@@ -1424,17 +1550,40 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         for order, fill in stop_fills:
             log.info("tick.stop_filled", client_id=order.client_id, price=fill.price)
 
+    persisted: int | None = None
+
     def persist_corporate_actions() -> int:
-        """Record the handled events and split-adjust the working orders;
-        call inside the transaction that writes this tick's snapshot.
+        """Record the handled events and split-adjust the working orders,
+        once per run. A simulated book calls it inside the transaction that
+        writes this tick's snapshot, before its stops are synced: a stop
+        left at the old price would sell the new shares at once.
         Returns how many rows changed (a noop tick then still snapshots)."""
-        now = _iso_now()
-        if plan is None:
-            return adjust_working_orders(
-                state, list(working), actions, since=since, as_of=as_of, now=now
-            )
-        record_plan(state, plan, applied, portfolio_id=portfolio_id, tick_id=tick_id, now=now)
-        return len(plan.due) + adjust_orders_for_splits(state, list(working), plan.splits, now=now)
+        nonlocal persisted
+        if persisted is None:
+            now = _iso_now()
+            if plan is None:
+                persisted = adjust_working_orders(
+                    state, list(working), actions, since=since, as_of=as_of, now=now
+                )
+            else:
+                record_plan(
+                    state,
+                    plan,
+                    applied,
+                    portfolio_id=portfolio_id,
+                    tick_id=tick_id,
+                    as_of=as_of,
+                    now=now,
+                )
+                persisted = len(plan.due) + adjust_orders_for_splits(
+                    state, list(working), plan.splits, now=now
+                )
+        return persisted
+
+    if external and plan is not None and not dry_run:
+        # the account shows the events already, so no snapshot has to agree
+        with state.transaction():
+            persist_corporate_actions()
 
     held = held_tickers(portfolio.positions)
     book_prices = load_prices(
@@ -1445,6 +1594,22 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         max_staleness_days=settings.max_price_staleness_days,
     )
     prices = book_prices.prices
+    real_money = trades_real_money(get_stage(state, portfolio_id)) or (
+        is_default and settings.broker_mode == "live"
+    )
+    vendor = (
+        # REQ-DATA-LOSS-2: real money opens only on its own source's bars
+        watch_book(
+            lake,
+            [*universe, *held],
+            settings.live.price_sources,
+            SYSTEM_CLOCK.now(),
+            state=state,
+            as_of=as_of,
+        )
+        if real_money
+        else None
+    )
     # BE-02: a connected account may hold the user's own positions. The auto
     # book decides and sizes on what it owns (its fill ledger) and never
     # trades the rest; the snapshot still marks the whole account.
@@ -1542,6 +1707,9 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         )
 
     def gate() -> Any:
+        if not dry_run:
+            # before the gates read the halts: a source that is back lifts its own
+            sync_vendor_halt(state, portfolio_id, vendor, on=as_of)
         return run_gates(
             GateContext(
                 state=state,
@@ -1552,6 +1720,12 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 policy=book.spec.risk,
                 parent_portfolio_id=book.parent_id,
                 fx_loader=lambda codes: load_fx_rates(lake, codes),
+                prices=PriceEvidence(
+                    stale=stale_positions(
+                        [*held, *manual_holdings], book_prices.fresh, book_prices.last_dates
+                    ),
+                    vendor=vendor,
+                ),
             ),
             log,
         )
@@ -1561,7 +1735,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             return {}
         return {"halted": {"halt": verdict.halt, "gate": verdict.gate, "reason": verdict.reason}}
 
-    def noop(reason: str) -> BookResult:
+    def noop(reason: str, extra: Mapping[str, Any]) -> BookResult:
         run.check_time()  # an interrupted read must not pass for a calm day
         halt_summary: dict[str, Any] = {}
         stop_summary: dict[str, Any] = {}
@@ -1578,11 +1752,12 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 for order, fill in stop_fills:
                     _record_order(state, order, status="filled", portfolio_id=scope)
                     _record_fill(state, fill, portfolio_id=scope)
+                changed = persist_corporate_actions()
                 if not external:
                     stop_summary = sync_stops(
                         portfolio.positions, _ledger_fills(stop_fills), verdict
                     )
-                if persist_corporate_actions() or applied or stop_fills or paper.outcomes:
+                if changed or applied or stop_fills or paper.outcomes:
                     _snapshot_portfolio(
                         state, tick_id, account, snapshot_marks(prices), as_of, portfolio_id=scope
                     )
@@ -1594,7 +1769,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             len(stop_fills) + paper.fills if not dry_run else 0,
             {
                 "reason": reason,
-                "decision": NOTHING_TO_TRADE,
+                "decision": NOT_SCORED if reason == "not_scored" else NOTHING_TO_TRADE,
+                **extra,
                 **_bar_sessions(book_prices),
                 **halt_summary,
                 **corporate_summary,
@@ -1608,6 +1784,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     strategy_ids = _book_strategies(run, book)
     signal_set = run.all_signals() if _needs_shadow_signals(run) else run.signals
     run.require_scoring(strategy_ids)
+    unscored = _not_scored(run, signal_set, strategy_ids)
     book_scores = signal_set.for_book(book.spec.allow_short)
     signals = {
         sid: without_sleeve(_in_universe(book_scores[sid], book.spec.universe), engine_sleeve)
@@ -1620,10 +1797,13 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         else ConstructionSettings.from_mapping(book.spec.construction)
     )
     asset_classes = _asset_classes(lake, [*universe, *portfolio.positions])
+    buyable = _buyable(book_prices, settings.bars_due) - run.price_holds
+    if vendor is not None:
+        buyable -= vendor.held_back(buyable)
     market = MarketView(
         as_of=as_of,
         prices=prices,
-        buyable=_buyable(book_prices, settings.bars_due) - run.price_holds,
+        buyable=buyable,
         volumes=book_prices.volumes,
         asset_classes=asset_classes,
         vols_annual=({} if construction.is_single_winner else run.vols([*universe, *held])),
@@ -1670,10 +1850,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             )
     #: The broker's own borrow source (19.14), read once per book.
     located: BorrowSource | None = None
-    if external:
-        # 19.8: a book at a real broker gives the live safeguards and the
-        # account rules its live context (the account, quotes, the owner's
-        # allocation, today's sent notional). They do nothing without it.
+    if external or settings.paper_controls:
         base = risk_context or RiskContext(
             portfolio=portfolio,
             prices=prices,
@@ -1683,9 +1860,19 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             as_of=as_of,
             allow_short=book.spec.allow_short,
         )
+        if not external:
+            # REQ-PORT-PRE-9: the paper soak tests the order controls that
+            # will guard real money
+            base = replace(base, paper=paper_controls(state, portfolio_id, as_of))
+        risk_context = base
+    if external:
+        # 19.8: a book at a real broker gives the live safeguards and the
+        # account rules its live context (the account, quotes, the owner's
+        # allocation, today's sent notional). They do nothing without it.
+        assert risk_context is not None
         live_tickers = {t for scores in signals.values() for t in scores} | set(held)
         risk_context = replace(
-            base,
+            risk_context,
             live=_live_context(run, book, broker, sorted(live_tickers), external_holdings),
         )
         if book.spec.allow_short:
@@ -1699,18 +1886,35 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         # the equity curve is the whole account's: the drawdown rules add the
         # holdings the book does not own back to today's value
         risk_context = replace(risk_context, outside_positions=dict(external_holdings))
+    # REQ-FLOW-BLOCK-18: a stop counts from the price this book paid. Its
+    # fills say it, the ones this run just made included.
+    just_filled = [o.fill for o in paper.outcomes if o.fill] + [f for _, f in stop_fills]
+    portfolio.entries = book_entries(
+        lake,
+        [*ledger_entry_fills(state, scope), *map(as_entry_fill, just_filled)],
+        portfolio.positions,
+        as_of,
+        bar_dates=book_prices.bar_dates,
+        actions=actions,
+    )
+    no_entry = unknown_entries(portfolio.entries)
+    owners: dict[str, dict[str, float]] = {}
+    if run.scoped:
+        swept = [f.order_client_id for f in just_filled]
+        owners = holding_shares(state, portfolio_id, portfolio.positions, as_of, just_filled=swept)
     book_input = BookInput(
         portfolio=portfolio,
         construction=construction,
         risk=book.spec.risk,
         strategy_weights=None if book.legacy else book.spec.strategy_weights,
         risk_overrides=book.spec.risk_overrides,
-        prior_attribution=(load_attribution(state, portfolio_id, as_of) if run.scoped else {}),
+        prior_attribution=owners,
         costs=settings.fill_costs,
         risk_context=risk_context,
         allow_short=book.spec.allow_short,
         lots=_book_lots(settings, broker if external else None),
         currency=book_currency,
+        unscored=unscored,
     )
     candidates = None if book.legacy else set(strategy_ids)
 
@@ -1736,12 +1940,14 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     # subscription ends. The legacy single book keeps its old rule: holdings
     # whose owners all left active are kept (``no_active_owner``).
     members = set() if book.legacy else set(book.spec.strategy_weights or {})
+    # REQ-STRAT-XA-2: one back On trial whose owner was asked is held or sold
+    # the same way, and its follow stays for the owner to restart.
     retired = sorted(sid for sid in members if run.statuses.get(sid) == "retired")
+    wound = sorted({*retired, *(members & set(book.stopped))})
     retired_owned: dict[str, str] = {}
     exits: list[Order] = []
-    if retired and run.scoped and held:
-        owners = _holding_owners(state, portfolio_id, held, book_input.prior_attribution)
-        retired_owned = {t: sid for t, sid in owners.items() if sid in retired}
+    if wound and run.scoped and held:
+        retired_owned = {t: sid for t, sid in _main_owners(owners, held).items() if sid in wound}
         exits = _retired_exit_orders(
             state, book, retired_owned, portfolio.positions, make_id=make_id, log=log
         )
@@ -1760,9 +1966,12 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     except Exception as exc:  # the explanation is a nicety, the trade is not
         log.warning("tick.explain_failed", error=repr(exc))
         decisions = None
+    kept = still_held(pipeline.held_unscored, exits, portfolio.positions)
+    not_scored = _hold_unscored(run, book, unscored, kept, log)
     if pipeline.reason is not None and not exits:
+        _note_data_held(run, portfolio_id, pipeline.stale_buys)
         _record_decisions(run, portfolio_id, decisions)
-        return noop(pipeline.reason)
+        return noop(pipeline.reason, not_scored)
     winner_id = pipeline.decided_by
     if winner_id is not None and not pipeline.exit_only:
         log.info(
@@ -1794,12 +2003,16 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         if external_skipped:
             log.warning("tick.external_holdings_skipped", tickers=external_skipped)
 
+    held_by_data = set(pipeline.stale_buys)
     halt = gate()
     if halt is not None:
         log.warning("tick.portfolio_halted", halt=halt.halt, gate=halt.gate, reason=halt.reason)
         # A halt keeps only position-reducing orders (sells of longs, covers).
         before_halt = {o.ticker for o in proposed}
+        openings = {o.ticker for o in proposed if not _reduces(o)}
         proposed = [] if halt.halt == "all" else [o for o in proposed if _reduces(o)]
+        # A kill switch or a breaker would have held them anyway.
+        held_by_data = held_by_data | openings if _data_halt(halt) else set()
         if decisions is not None:
             decisions = mark_decisions(
                 decisions,
@@ -1819,6 +2032,12 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     proposed, decisions = _gate_stopped_strategies(
         demoted, STRATEGY_DEMOTED_GATE, proposed, decisions, log
     )
+    # REQ-DATA-LOSS-7: a strategy whose index membership, fundamentals or
+    # calendars stopped updating opens nothing; its exits go on.
+    proposed, decisions = _gate_stopped_strategies(
+        set(run.data_stale), DATA_STALE_GATE, proposed, decisions, log
+    )
+    _note_data_held(run, portfolio_id, held_by_data)
     if decisions is not None:
         decisions = mark_decisions(decisions, outside, "scope")
         decisions = mark_decisions(decisions, external_skipped, "external")
@@ -1857,7 +2076,19 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         target_weights=pipeline.target_book.weights,
         volumes=book_prices.volumes,
         asset_classes=asset_classes,
+        notes=strategy_decision_notes(signal_set.instances),
+        attribution=pipeline.attribution,
     )
+    # REQ-DATA-GOV-5: each order links the data it used (bar session,
+    # source and run, the day's price check).
+    if orders_with_tick:
+        priced = {
+            o.ticker: book_prices.bar_dates[o.ticker]
+            for o in orders_with_tick
+            if o.ticker in book_prices.bar_dates
+        }
+        lineage = data_lineage(lake, state, priced, as_of)
+        orders_with_tick = stamp_lineage(orders_with_tick, lineage)
     open_conflicts: list[dict[str, str]] = []
     if external:
         orders_with_tick, open_conflicts = _drop_open_order_conflicts(
@@ -1884,6 +2115,10 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     #: ``status_reason`` per client id (simulated partial fills).
     reasons: dict[str, str] = {}
 
+    #: The quotes the live safeguards read for this decision.
+    live = risk_context.live if risk_context is not None else None
+    live_quotes = live.quotes if live is not None else {}
+
     def place_external(order: Order) -> None:
         """The order row is committed as 'pending' *before* the broker sees
         the order, so no crash can leave a submitted order unrecorded: the
@@ -1895,6 +2130,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         nonlocal placed, fills_count, any_failure
         with state.transaction():
             _record_order(state, order, status="pending", portfolio_id=scope)
+            record_arrival_quote(state, order.client_id, live_quotes.get(order.ticker))
         try:
             sender.place_order(order)
         except OrderRejectedError as exc:
@@ -2039,6 +2275,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 subscription_ids=book.subscription_ids,
                 scoped=run.scoped,
                 adjustments=tuple(risk_adjustments),
+                owners=owners,
             ),
             log,
         )
@@ -2139,7 +2376,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 body=f"The broker rejected {counted(len(rejected), 'order')}: {name_some(rejected)}",
                 # the run, so a second batch on one day still notifies
                 key=f"rejected:{portfolio_id}:{tick_id}",
-                deep_link=f"/orders?tick={quote(str(tick_id), safe='')}&status=not_filled",
+                # the runbook section, whose button opens this run's refused orders
+                deep_link=f"/help/runbooks?tick={quote(str(tick_id), safe='')}#refused-order",
                 urgency="high",
             )
 
@@ -2162,11 +2400,23 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 if exit_strategy_id
                 else {}
             ),
+            **not_scored,
             "stale_buys_dropped": pipeline.stale_buys,
+            **_fallback_buys(pipeline.stale_buys, vendor),
             **_bar_sessions(book_prices),
             **({"fx_missing": pipeline.fx_missing} if pipeline.fx_missing else {}),
             **(pipeline.lots.summary() if pipeline.lots is not None else {}),
             **({"price_check_held": sorted(run.price_holds)} if run.price_holds else {}),
+            **(
+                {"data_stale": {k: list(v) for k, v in stale_strategies.items()}}
+                if (
+                    stale_strategies := {
+                        k: v for k, v in run.data_stale.items() if k in strategy_ids
+                    }
+                )
+                else {}
+            ),
+            **({"entry_price_unknown": no_entry} if no_entry else {}),
             **({"outside_universe_skipped": outside} if outside else {}),
             **({"external_holdings_skipped": external_skipped} if external_skipped else {}),
             **({"retired_exits": sorted(o.ticker for o in exits)} if exits else {}),
@@ -2316,7 +2566,7 @@ def _unreconciled(run: _TickRun, book: TickBook, unresolved: Sequence[str]) -> B
             key=(
                 f"unreconciled:{book.portfolio_id}:{run.as_of.isoformat()}:{batch_key(unresolved)}"
             ),
-            deep_link="/orders",
+            deep_link="/help/runbooks#stuck-order",
             urgency="high",
         )
     return BookResult(
@@ -2469,6 +2719,37 @@ def _alert_owner(
         )
     except Exception as exc:
         run.log.error("tick.owner_alert_failed", portfolio_id=portfolio_id, error=str(exc))
+
+
+def _data_halt(verdict: Any) -> bool:
+    """Only missing or disputed prices hold the orders: no kill switch, no
+    breaker and no stuck run is behind the halt."""
+    return (
+        bool(verdict.halts)
+        and all(h["kind"] == "operational" for h in verdict.halts)
+        and halted_by_data(verdict.reason)
+    )
+
+
+def _note_data_held(run: _TickRun, portfolio_id: str, tickers: Collection[str]) -> None:
+    """Tell the portfolio's owner, and nobody else, that new orders of theirs
+    waited for a price (REQ-DATA-INT-3). The data alert itself goes to the
+    admins through the notifier. One note per run and set of tickers."""
+    if run.dry_run or not tickers:
+        return
+    names = sorted(set(tickers))
+    _alert_owner(
+        run,
+        portfolio_id,
+        category="order",
+        title="New buys are waiting for a good price",
+        body=(
+            f"Stonks has no price it trusts for {name_some(names)}, so nothing new was opened"
+            " there. Sells still go out."
+        ),
+        key=f"data_held:{portfolio_id}:{run.as_of.isoformat()}:{batch_key(names)}",
+        deep_link="/data",
+    )
 
 
 def _notify_awaiting(run: _TickRun, portfolio_id: str, ticket_ids: Sequence[str]) -> None:
@@ -2634,6 +2915,7 @@ def load_tick_plan(
             " WHERE s.enabled = 1 AND u.status = 'active' ORDER BY s.created_at, s.id"
         )
     ]
+    stopped = stopped_follows(state)
     global_construction = settings.construction.as_mapping()
     books: list[TickBook] = []
 
@@ -2652,6 +2934,7 @@ def load_tick_plan(
             global_construction=global_construction,
             default_initial_cash=settings.initial_cash,
             owner_risk=owner_risk or None,
+            stopped=stopped,
         )
         if not spec.strategy_weights and not (keep_holdings and holds_positions(portfolio.id)):
             return
@@ -2673,6 +2956,11 @@ def load_tick_plan(
                 mode=mode,
                 account=account,
                 parent_id=parent,
+                stopped={
+                    s.strategy_id: stopped[s.id]
+                    for s in own
+                    if s.id in stopped and s.strategy_id in (spec.strategy_weights or {})
+                },
             )
         )
 
@@ -2688,7 +2976,11 @@ def load_tick_plan(
         own = [s for s in subs if s.portfolio_id == portfolio.id]
         if trades_at_broker(portfolio):
             # approve and auto subscriptions share the broker account's book
-            add(portfolio, [s for s in own if s.mode.trades_live], owner_risk, "auto")
+            live = [s for s in own if s.mode.trades_live]
+            # positions waiting for an answer need no run of their own: the
+            # account opens when something runs on it or is to be sold
+            if any(not s.auto_paused or stopped.get(s.id) == "exit" for s in live):
+                add(portfolio, live, owner_risk, "auto")
         # The simulated default portfolio keeps its book while it holds
         # positions, so corporate actions apply with no strategy subscribed.
         keep = portfolio.id == DEFAULT_PORTFOLIO_ID and not trades_at_broker(portfolio)
@@ -2736,31 +3028,13 @@ def _pause_on_broker_error(
     return replace(outcome, summary={**outcome.summary, "auto_paused": paused})
 
 
-def _holding_owners(
-    state: SqliteState,
-    portfolio_id: str,
-    held: Sequence[str],
-    prior: Mapping[str, Mapping[str, float]],
-) -> dict[str, str]:
-    """The strategy that owns each held ticker: the largest share of its
-    last attribution, else the strategy behind its latest fill here."""
-    owners: dict[str, str] = {}
-    for ticker in held:
-        shares: Mapping[str, float] = prior.get(ticker) or {}
-        if shares:
-            owners[ticker] = min(shares, key=lambda sid, s=shares: (-abs(s[sid]), sid))
-    rest = [t for t in held if t not in owners]
-    if rest:
-        marks = ",".join("?" for _ in rest)
-        rows = state.sql(
-            "SELECT ticker, strategy_id FROM orders WHERE portfolio_id = ? AND strategy_id IS NOT"
-            f" NULL AND status IN ('filled', 'partially_filled') AND ticker IN ({marks})"
-            " ORDER BY updated_at DESC, created_at DESC, rowid DESC",
-            [portfolio_id, *rest],
-        )
-        for r in rows:
-            owners.setdefault(r["ticker"], r["strategy_id"])
-    return owners
+def _main_owners(shares: Mapping[str, Mapping[str, float]], held: Sequence[str]) -> dict[str, str]:
+    """The strategy with the largest share in each held ticker."""
+    return {
+        t: min(shares[t], key=lambda sid, s=shares[t]: (-abs(s[sid]), sid))
+        for t in held
+        if shares.get(t)
+    }
 
 
 def _retired_exit_orders(
@@ -2803,6 +3077,10 @@ def _retired_exits(state: SqliteState, book: TickBook, retired: Sequence[str]) -
 
     out: set[str] = set()
     for sid in retired:
+        if sid in book.stopped:
+            if book.stopped[sid] == "exit":
+                out.add(sid)
+            continue
         sub_id = book.subscription_ids.get(sid)
         state_of = choice_for_subscription(state, sub_id) if sub_id else None
         if state_of in (None, "exit"):
@@ -3015,6 +3293,45 @@ def _client_id_fn(as_of: date, portfolio_id: str) -> Callable[[str | None, str, 
     return make
 
 
+#: The gate name decisions and logs carry for REQ-DATA-LOSS-7.
+DATA_STALE_GATE = "data_stale"
+
+
+def _data_stale(
+    lake: DuckDBLake, registry: StrategyRegistry, settings: TickSettings, as_of: date
+) -> dict[str, tuple[DataKind, ...]]:
+    """REQ-DATA-LOSS-7: each strategy that reads index membership,
+    fundamentals or calendars past their set age, with the stale kinds. A
+    read that fails holds nothing and is logged."""
+    if not settings.data_age.enabled:
+        return {}
+    try:
+        index = settings.universe_id is not None and settings.universe_id in index_universe_ids(
+            lake
+        )
+        reads = {
+            h.id: kinds_for_strategy(h.class_path, h.params, index_universe=index)
+            for h in registry.list_all()
+            if h.status != "retired"
+        }
+        reads = {sid: kinds for sid, kinds in reads.items() if kinds}
+        if not reads:
+            return {}
+        now = datetime.combine(as_of + timedelta(days=1), time(), UTC)
+        stale = stale_kinds(last_updates(lake), now, settings.data_age)
+    except Exception as exc:
+        _log.warning("tick.data_age_unreadable", error=str(exc))
+        return {}
+    held: dict[str, tuple[DataKind, ...]] = {
+        sid: tuple(k for k in kinds if k in stale)
+        for sid, kinds in reads.items()
+        if any(k in stale for k in kinds)
+    }
+    if held:
+        _log.warning("tick.data_stale", strategies={k: list(v) for k, v in held.items()})
+    return held
+
+
 def _price_holds(state: SqliteState, as_of: date) -> frozenset[str]:
     """Roadmap 23.6: the tickers the day's price check held. A read that
     fails holds nothing and is logged (the stale-price guard still runs)."""
@@ -3032,6 +3349,66 @@ def _price_holds(state: SqliteState, as_of: date) -> frozenset[str]:
 
 #: ``summary.decision`` of a book (or a tick) that had nothing to trade.
 NOTHING_TO_TRADE = "nothing to trade"
+#: ``summary.decision`` of a book (or a tick) that decided nothing because
+#: its strategies could not be scored. Never read as a calm day.
+NOT_SCORED = "not scored, so nothing was sold"
+
+
+def _hold_unscored(
+    run: _TickRun,
+    book: TickBook,
+    unscored: Mapping[str, ScoreFailure],
+    held: Sequence[str],
+    log: Any,
+) -> dict[str, Any]:
+    """Say what a book holds because it could not be scored: the book's
+    summary, a log line and the owner's alert. Nothing when all was scored."""
+    failed = sorted(sid for sid, failure in unscored.items() if failure.whole)
+    if not failed and not held:
+        return {}
+    log.warning("tick.not_scored", strategies=failed, held=list(held))
+    if held and not run.dry_run:
+        count = counted(len(held), "position")
+        _alert_owner(
+            run,
+            book.portfolio_id,
+            category="risk",
+            title="Positions held",
+            body=(
+                f"Stonks could not score {count} today, so it did not sell "
+                f"{'it' if len(held) == 1 else 'them'}: {name_some(held)}. "
+                "Check the strategy, or sell by hand if you want to."
+            ),
+            key=f"not_scored:{book.portfolio_id}:{run.as_of.isoformat()}",
+            urgency="high",
+        )
+    return {"not_scored": {"strategies": failed, "held": list(held)}}
+
+
+def _alert_unscored(run: _TickRun) -> None:
+    """Tell the operators which strategies could not be scored today. The
+    raw errors stay in the log and no holding is named. Never raises."""
+    signals = run.signals if run._shadow is None else run.signals.merged(run._shadow)
+    failed = sorted(sid for sid, failure in signals.unscored.items() if failure.whole)
+    if not failed or run.dry_run:
+        return
+    _safe_notify(
+        run.notifier,
+        Notification(
+            level="warning",
+            title="strategies not scored",
+            message=(
+                f"{counted(len(failed), 'strategy')} could not be scored, so the "
+                f"positions they own are held: {name_some(failed)}"
+            ),
+            fields={
+                "tick_id": run.tick_id,
+                "as_of": run.as_of.isoformat(),
+                "strategies": len(failed),
+            },
+        ),
+        run.log,
+    )
 
 
 def _bar_sessions(book: PriceBook) -> dict[str, Any]:
@@ -3041,6 +3418,13 @@ def _bar_sessions(book: PriceBook) -> dict[str, Any]:
     for ticker, day in sorted(book.bar_dates.items()):
         by_day.setdefault(day.isoformat(), []).append(ticker)
     return {"bar_sessions": by_day} if by_day else {}
+
+
+def _fallback_buys(dropped: Sequence[str], vendor: VendorWatch | None) -> dict[str, Any]:
+    """The dropped buys whose newest price came from a source real money
+    does not open on (REQ-DATA-LOSS-2). Nothing when there are none."""
+    names = [t for t in dropped if vendor is not None and t in vendor.other_source]
+    return {"fallback_buys_dropped": names} if names else {}
 
 
 def _buyable(book: PriceBook, due: Mapping[str, date] | None) -> frozenset[str]:
@@ -3146,7 +3530,10 @@ def _shadow_phase(run: _TickRun) -> dict[str, Any]:
         shadow_held = sorted(
             {*shadow_held_tickers(state), *version_held_tickers(state, version_books)}
         )
-        shadow_actions = load_corporate_actions(lake, shadow_held)
+        stores = [shadow_book(h.id) for s in statuses for h in run.registry.list_all(status=s)]
+        stores += [b.store for b in version_books]
+        waiting = {w.order.ticker for b in stores for w in b.working(state)}
+        shadow_actions = load_corporate_actions(lake, [*shadow_held, *waiting])
         book = load_prices(
             lake,
             settings.universe,
@@ -3184,6 +3571,7 @@ def _shadow_phase(run: _TickRun) -> dict[str, Any]:
             statuses=statuses,
             risk_context=base_context,
             lake=lake,
+            unscored=shadow.unscored,
         )
     except Exception as exc:
         log.error("tick.shadow_failed", error=str(exc), error_type=type(exc).__name__)
@@ -3241,6 +3629,7 @@ def _version_book_phase(
             corporate_actions=actions,
             risk_context=base_context,
             lake=run.lake,
+            unscored=signals.unscored,
         )
     except Exception as exc:
         run.log.error("tick.version_books_failed", error=str(exc), error_type=type(exc).__name__)
@@ -3278,6 +3667,7 @@ def _record_signal_phase(run: _TickRun) -> None:
             run.lake,
             scored.scores,
             scored.instances,
+            unscored=scored.unscored,
             tick_id=run.tick_id,
             as_of=run.as_of,
             max_price_staleness_days=run.settings.max_price_staleness_days,
@@ -3556,9 +3946,17 @@ def _record_order(
         # status is also a state). A re-record (a rerun resubmitting a
         # rejected order) starts the order's life again from that state.
         extra["state"] = status
+    reset = ",\n            state = excluded.state" if has_state else ""
+    if "sent_at" in ledger_columns(state, "orders"):
+        # Sent again after it ended: it is for the session after this send,
+        # not the one of its first (``session_over``).
+        extra["sent_at"] = now
+        reset += (
+            ",\n            sent_at = CASE WHEN orders.status IN ('rejected', 'cancelled')"
+            " THEN excluded.sent_at ELSE orders.sent_at END"
+        )
     extra_col = "".join(f", {c}" for c in extra)
     extra_val = ", ?" * len(extra)
-    reset_state = ",\n            state = excluded.state" if has_state else ""
     state.execute(
         f"""
         INSERT INTO orders
@@ -3569,7 +3967,7 @@ def _record_order(
         ON CONFLICT (client_id) DO UPDATE SET
             status = excluded.status,
             status_reason = excluded.status_reason,
-            updated_at = excluded.updated_at{reset_state}
+            updated_at = excluded.updated_at{reset}
           WHERE orders.status IS NOT excluded.status
              OR orders.status_reason IS NOT excluded.status_reason
         """,

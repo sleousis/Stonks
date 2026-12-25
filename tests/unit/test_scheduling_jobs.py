@@ -69,6 +69,7 @@ def test_default_jobs_build():
         "options_expiry_watch",
         "live_gate_days",
         "ingest_borrow",
+        "ingest_fx",
         "engine_start",
         "engine_stop",
         "live_margin",
@@ -79,6 +80,7 @@ def test_default_jobs_build():
         "halt_cancels",
         "assistant_purge",
         "controls_review",
+        "data_plan_reminders",
         "account_cleanup",
         "retention",
         "lab_stalls",
@@ -87,6 +89,7 @@ def test_default_jobs_build():
         "strategy_reviews",
         "pnl_agreement",
         "ingest_funds",
+        "estimates_refresh",
         "slo_report",
         "api_housekeeping",
         "offsite_backup",
@@ -320,9 +323,11 @@ def test_idempotent_data_jobs_retry_three_times_by_default():
     assert retrying == {
         "ingest_prices",
         "ingest_funds",
+        "estimates_refresh",
         "ingest_metadata",
         "calendars_refresh",
         "universes_refresh",
+        "ingest_fx",
     }
     assert {by_name[n].retries for n in retrying} == {3}
     # Trading jobs never retry on their own: a late order is worse than none.
@@ -337,3 +342,32 @@ def test_retries_are_bounded_and_the_backoff_is_positive():
     with pytest.raises(ValidationError):
         SchedulerConfig(retry_backoff_seconds=[0])
     assert SchedulerConfig().retry_backoff_seconds == [30.0, 120.0, 300.0]
+
+
+@pytest.mark.parametrize(
+    ("key", "plan", "params", "source"),
+    [
+        (None, "all_in_one", {}, "yahoo"),
+        ("k", "free", {}, "yahoo"),  # the free plan serves no splits or dividends
+        ("k", "all_in_one", {}, "eodhd"),
+        ("k", "all_in_one", {"source": "yahoo"}, "yahoo"),
+        ("k", "free", {"source": "eodhd"}, "eodhd"),
+    ],
+)
+def test_the_metadata_job_reads_a_source_that_serves_splits(key, plan, params, source):
+    from stonks.config import Settings
+    from stonks.scheduling.jobs import metadata_request
+
+    settings = Settings()
+    settings.sources.eodhd.api_key = key
+    settings.ensure.plans = {"eodhd": plan}
+    request = metadata_request(_run_ctx(settings, **params), ["AAPL.US"])
+    assert request["source"] == source
+    assert {"dividends", "splits"} <= set(request["parts"])
+    # EODHD charges ten calls for the company's details, Yahoo none
+    assert ("profile" in request["parts"]) == (source == "yahoo")
+
+
+def test_the_shipped_metadata_job_names_no_source():
+    [job] = [j for j in SchedulerConfig().jobs if j.name == "ingest_metadata"]
+    assert "source" not in job.params

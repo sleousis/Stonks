@@ -46,6 +46,22 @@ describe('the step list model', () => {
     expect(sentenceOf(block('size'), d, CATALOGUE)).toContain('100%');
   });
 
+  it('says the market filter of a Hold in words (REQ-STRAT-STUDIO-21)', () => {
+    const d = doc();
+    const hold = d.blocks!.find((b) => b.id === 'hold')!;
+    expect(sentenceOf(hold, d, CATALOGUE)).not.toContain('buys only while');
+    hold.set = {
+      ...hold.set,
+      market_above_average: true,
+      market_ticker: 'QQQ.US',
+      market_average: 100,
+      calm_vix_at_most: 25,
+    };
+    expect(sentenceOf(hold, d, CATALOGUE)).toContain(
+      'It buys only while QQQ.US is above its 100-day average and the VIX is at most 25.',
+    );
+  });
+
   it('shows the first state that applies, and Check this never as Needs setup', () => {
     const check = {
       ready: false,

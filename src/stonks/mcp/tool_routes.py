@@ -38,11 +38,12 @@ def tool_route_calls(modules: Iterable[ModuleType] = MODULES) -> dict[str, tuple
     """``{tool name: its REST calls}`` for every tool of ``modules``, old
     tool names included."""
     out: dict[str, tuple[RouteCall, ...]] = {}
+    known: dict[str, _Source] = {}
     for module in modules:
         for value in vars(module).values():
             if isinstance(value, tuple):
                 out.update({r.name: (("GET", r.path),) for r in value if isinstance(r, RouteRead)})
-        source = _Source.read(module)
+        source = _Source.read(module, known)
         for node in source.functions.values():
             if _is_tool(node):
                 out[node.name] = tuple(dict.fromkeys(source.calls(node, {}, frozenset())))
@@ -69,11 +70,18 @@ class _Source:
 
     module: ModuleType
     functions: Mapping[str, _FunctionNode]
+    #: Every module read so far in this pass, by name: a helper's module is
+    #: parsed once, not again for each call to it.
+    known: dict[str, _Source]
 
     @classmethod
-    def read(cls, module: ModuleType) -> _Source:
+    def read(cls, module: ModuleType, known: dict[str, _Source]) -> _Source:
+        if (done := known.get(module.__name__)) is not None and done.module is module:
+            return done
         tree = ast.parse(inspect.getsource(module))
-        return cls(module, {n.name: n for n in ast.walk(tree) if isinstance(n, _FunctionNode)})
+        functions = {n.name: n for n in ast.walk(tree) if isinstance(n, _FunctionNode)}
+        known[module.__name__] = source = cls(module, functions, known)
+        return source
 
     def calls(self, fn: _FunctionNode, given: _Names, seen: frozenset[str]) -> Iterator[RouteCall]:
         """The REST calls ``fn`` and its helpers make."""
@@ -107,7 +115,7 @@ class _Source:
         if not isinstance(value, FunctionType) or not value.__module__.startswith("stonks.mcp"):
             return None
         module = inspect.getmodule(value)
-        home = _Source.read(module) if module else None
+        home = _Source.read(module, self.known) if module else None
         return home if home and name in home.functions else None
 
     def _bound(self, call: ast.Call, target: _FunctionNode, names: _Names) -> _Names:

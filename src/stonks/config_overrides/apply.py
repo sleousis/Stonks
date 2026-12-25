@@ -54,8 +54,10 @@ def read_value(settings: Any, key: str) -> Any:
 
 def apply_override(settings: Any, key: str, value: Any) -> Any:
     """``settings`` with ``key`` set to ``value``. :class:`NotEditable` for a
-    key outside the catalog; pydantic's ``ValidationError`` for a bad value."""
-    if find_setting(settings, key) is None:
+    key outside the catalog; ``ValueError`` (pydantic's ``ValidationError``)
+    for a bad value or one this machine refuses."""
+    entry = find_setting(settings, key)
+    if entry is None:
         raise NotEditable(key)
     section, *path = key.split(".")
     current = getattr(settings, section)
@@ -73,7 +75,10 @@ def apply_override(settings: Any, key: str, value: Any) -> Any:
     rebuilt = type(current).model_validate(data)
     if secrets:
         rebuilt = rebuilt.model_copy(update=secrets)
-    return settings.model_copy(update={section: rebuilt})
+    out = settings.model_copy(update={section: rebuilt})
+    if entry.refuses and (why := entry.refuses(read_value(out, key))):
+        raise ValueError(why)
+    return out
 
 
 def _secret_fields(section: BaseModel) -> dict[str, Any]:
@@ -104,4 +109,13 @@ def with_overrides(settings: Any) -> Any:
     from stonks.config_overrides.store import load_override_values
 
     values = load_override_values(settings.state.path)
-    return apply_overrides(settings, values)[0] if values else settings
+    out = apply_overrides(settings, values)[0] if values else settings
+    return with_stored_gateways(out)
+
+
+def with_stored_gateways(settings: Any) -> Any:
+    """``settings`` with the IBKR gateways people took for their own login
+    (REQ-EXEC-CONN-10). Like an override they live in the state DB."""
+    from stonks.connections.gateway_claims import settings_with_claims
+
+    return settings_with_claims(settings)
