@@ -35,7 +35,13 @@ def open_problem(path: str | Path, exc: BaseException) -> str:
     path = Path(path)
     text = " ".join(str(exc).split())
     low = text.lower()
-    if isinstance(exc, LakeLocked) or is_lock_conflict(exc) or "being used by another" in low:
+    if "invalidated" in low:
+        # DuckDB gave the open database up after an error it could not undo
+        why = (
+            "a storage error stopped it, often a full disk. Check the free space. "
+            "The app opens it again by itself once nothing uses it any more"
+        )
+    elif isinstance(exc, LakeLocked) or is_lock_conflict(exc) or "being used by another" in low:
         why = "another process has it open. Close that process and the app picks the file up"
     elif "newer version" in low or "version number" in low:
         why = (

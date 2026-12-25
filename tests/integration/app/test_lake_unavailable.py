@@ -3,6 +3,7 @@ it serves, says which file and why, and picks the file up when it is fixed."""
 
 from __future__ import annotations
 
+import duckdb
 import pytest
 from fastapi.testclient import TestClient
 
@@ -118,3 +119,84 @@ def test_a_migration_that_fails_still_stops_the_start(settings, monkeypatch):
     monkeypatch.setattr(DuckDBLake, "migrate", refuse)
     with pytest.raises(RuntimeError, match="refusing"):
         AppContext(settings).start()
+
+
+def _lose_the_lake(context: AppContext) -> None:
+    """A checkpoint that cannot be written, as on a full disk: DuckDB gives
+    up the database every connection of this process shares."""
+    with context.lake() as lake:
+        lake.con.execute("CREATE OR REPLACE TABLE scratch AS SELECT * FROM range(1000)")
+        lake.con.execute("PRAGMA debug_checkpoint_abort='before_header'")
+        lake.con.execute("CHECKPOINT")
+
+
+@pytest.fixture
+def running(settings):
+    context = AppContext(settings)
+    context.start()
+    yield context
+    context.close()
+
+
+def test_a_database_lost_while_running_opens_again_by_itself(running):
+    with running.lake() as lake:
+        lake.con.execute("CREATE TABLE kept AS SELECT 7 AS n")
+    with pytest.raises(duckdb.FatalException):
+        _lose_the_lake(running)
+    # nothing else holds the broken database, so the next use opens a new one
+    with running.lake() as lake:
+        assert lake.con.execute("SELECT n FROM kept").fetchall() == [(7,)]
+    assert running.lake_problem is None and running.started
+
+
+def test_a_lost_database_shows_until_it_is_open_again(running, monkeypatch):
+    """A connection still open on the broken database keeps DuckDB from
+    opening a new one. Until it closes the app says so, and the health
+    probes with it."""
+    with running.lake() as busy:
+        with pytest.raises(duckdb.FatalException):
+            _lose_the_lake(running)
+        problem = running.lake_problem
+        assert problem is not None and "opens it again by itself" in problem
+        assert not running.started
+        with pytest.raises(LakeUnavailableError, match="storage error"), running.lake():
+            pass
+        assert busy.con is not None
+    monkeypatch.setattr(context_mod, "LAKE_RETRY_SECONDS", 0.0)
+    with running.lake() as lake:
+        assert lake.con.execute("SELECT 1").fetchall() == [(1,)]
+    assert running.lake_problem is None and running.started
+
+
+def test_a_loss_the_caller_kept_to_itself_is_found_at_the_next_use(running):
+    """Many jobs log a failed unit and go on, so the error never reaches the
+    context. The next open meets the broken database and replaces it."""
+    with running.lake() as lake:
+        try:
+            lake.con.execute("CREATE TABLE scratch AS SELECT * FROM range(1000)")
+            lake.con.execute("PRAGMA debug_checkpoint_abort='before_header'")
+            lake.con.execute("CHECKPOINT")
+        except duckdb.Error:
+            pass
+    with running.lake() as lake:
+        assert lake.con.execute("SELECT 1").fetchall() == [(1,)]
+    assert running.lake_problem is None
+
+
+def test_an_ordinary_error_does_not_close_a_good_lake(running):
+    with pytest.raises(duckdb.CatalogException), running.lake() as lake:
+        lake.con.execute("SELECT * FROM no_such_table")
+    assert running.lake_problem is None and running.started
+
+
+def test_the_readiness_probe_turns_red_while_the_database_is_lost(settings):
+    app = create_app(settings)
+    with TestClient(app, client=LOOPBACK, headers=AUTH, base_url="http://127.0.0.1") as client:
+        assert client.get("/api/health/ready").status_code == 200
+        context = app.state.services.context
+        with context.lake():
+            with pytest.raises(duckdb.FatalException):
+                _lose_the_lake(context)
+            assert client.get("/api/health/ready").status_code == 503
+            blocks = client.get("/api/health/report").json()["degraded_blocks"]
+            assert blocks[0]["block"] == "lake"

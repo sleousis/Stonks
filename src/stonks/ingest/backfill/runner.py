@@ -84,6 +84,7 @@ from stonks.ingest.pipeline import _SOFT_FAIL_EXCEPTIONS
 from stonks.ingest.redact import format_exception
 from stonks.ingest.sources.base import QuotaExceededError, RateLimitedError, UnknownSymbolError
 from stonks.logging import get_logger
+from stonks.store.failures import lake_lost
 from stonks.store.ingest_runs import recover_interrupted_ingest_runs
 
 _log = get_logger("stonks.ingest.backfill.runner")
@@ -568,7 +569,9 @@ class BackfillRunner:
         """Store the fetched units. A write that raises is tried again one
         unit at a time, so only the unit that cannot be stored fails (and
         a poison unit cannot stop every later run). Units a run died while
-        writing are written on their own from the start."""
+        writing are written on their own from the start. A write that lost
+        the lake ends the run: no later unit could be stored, and the run's
+        connection would keep the app from opening the lake again."""
         suspects = [i for i in ok if i.unit.crashes > 0]
         batch = [i for i in ok if i.unit.crashes == 0]
         outcomes: dict[str, Outcome] = {}
@@ -582,6 +585,8 @@ class BackfillRunner:
         try:
             return self._guarded_write(phase, ok)
         except Exception as exc:
+            if lake_lost(exc):
+                raise
             if len(ok) == 1:
                 return {ok[0].unit.key: self._write_failed(phase, ok[0], exc)}
         outcomes: dict[str, Outcome] = {}
@@ -589,13 +594,16 @@ class BackfillRunner:
             try:
                 outcomes.update(self._guarded_write(phase, [item]))
             except Exception as exc:
+                if lake_lost(exc):
+                    raise
                 outcomes[item.unit.key] = self._write_failed(phase, item, exc)
         return outcomes
 
     def _guarded_write(self, phase: BackfillPhase, ok: list[_Fetched]) -> dict[str, Outcome]:
         """One ``phase.write`` with its units marked in flight around it. A
-        Python exception or an interrupt clears the mark; only a process
-        that dies inside the write leaves it for the next run."""
+        Python exception or an interrupt clears the mark. A process that dies
+        inside the write leaves it for the next run, and so does a write that
+        lost the lake."""
         state = self._ctx.state
         units = [i.unit for i in ok]
         # the gate opens before the units are marked: one that refuses
@@ -604,8 +612,9 @@ class BackfillRunner:
             state.begin_write(units)
             try:
                 outcomes = phase.write(self._ctx, [(i.unit, i.payload) for i in ok])
-            except (Exception, KeyboardInterrupt, SystemExit):
-                state.end_write(units)
+            except (Exception, KeyboardInterrupt, SystemExit) as exc:
+                if not lake_lost(exc):
+                    state.end_write(units)
                 raise
             state.end_write(units)
             # a step that gives way is stored before the lane is let go, so

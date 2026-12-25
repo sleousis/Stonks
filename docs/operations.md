@@ -398,6 +398,7 @@ The app tries the file again by itself, at most every 15 seconds, so fixing the 
 - **Another process has it open.** Close that process (often a `stonks` command or a notebook).
 - **A newer DuckDB wrote it.** Update Stonks, or restore a backup this version wrote.
 - **The file is damaged.** Follow [runbooks/restore.md](runbooks/restore.md). Never delete the file or its `.wal` first.
+- **A storage error stopped it.** This one can happen while the app runs, most often on a full disk. DuckDB then refuses every later read and write of the process. Free some space. The app lets go of the broken database and opens the file again by itself. A job that is still using the old connection holds it back, so wait for that job to end or stop it. A backfill that loses the lake ends at once and shows as failed. Start it again, and the units it was writing run again.
 
 Two cases still stop the start. A migration that fails on a lake that did open means the code and the data do not fit. The deployer's rehearsal of a new release (`docs/deploy.md`) must fail on a lake it cannot open, so a bad release never goes live.
 

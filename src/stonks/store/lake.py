@@ -557,11 +557,13 @@ class DuckDBLake:
             if is_lock_conflict(exc):
                 raise LakeLocked(self._path) from None
             raise
-        # Pin the session to UTC so tz-aware inputs (e.g. UTC intraday
-        # timestamps from EODHD) aren't silently shifted into the host's
-        # local time when they land in naive-TIMESTAMP columns.
-        self._con.execute("SET TimeZone = 'UTC'")
         try:
+            # Pin the session to UTC so tz-aware inputs (e.g. UTC intraday
+            # timestamps from EODHD) aren't silently shifted into the host's
+            # local time when they land in naive-TIMESTAMP columns. The first
+            # statement: on a database DuckDB gave up it fails, and a
+            # connection left open here would keep that database alive.
+            self._con.execute("SET TimeZone = 'UTC'")
             # memory_limit, spill folder and threads (store/duck.py): DuckDB's
             # default would let the lake take 80 percent of RAM inside the app.
             apply_limits(self._con)
