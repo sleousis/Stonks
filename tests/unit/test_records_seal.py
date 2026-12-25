@@ -559,6 +559,24 @@ def test_the_cli_seals_shows_and_verifies(state, cli):
     assert json.loads(bad.output)["first"]["session"] == "2027-01-07"
 
 
+def test_the_cli_shows_each_month_against_the_brokers_statement(state, cli):
+    """REQ-LEAD-SEAL-7: from the record's first month on."""
+    record = _declare(state)
+    for month, status, n in (("2020-01", "checked", 0), ("2027-01", "differs", 2)):
+        items = [
+            {"kind": "fee", "key": str(i), "ours": 1.0, "broker": 2.0, "detail": "x"}
+            for i in range(n)
+        ]
+        state.execute(
+            "INSERT INTO broker_month_checks (portfolio_id, month, status, differences,"
+            " items_json, checked_at) VALUES (?, ?, ?, ?, ?, 'x')",
+            [PF, month, status, n, json.dumps(items)],
+        )
+    out = cli("show", record.id).output
+    assert "2027-01: 2 items differ from the broker's statement" in out, out
+    assert "2020-01" not in out
+
+
 def test_the_cli_refuses_a_start_before_tomorrow(state, cli):
     result = cli(
         "declare", "--portfolio", PF, "--name", "x", "--benchmark", "SPY.US",
