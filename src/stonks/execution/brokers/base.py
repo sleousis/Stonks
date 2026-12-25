@@ -513,6 +513,15 @@ def broker_capabilities(broker: object) -> frozenset[str]:
     return frozenset(have)
 
 
+def ensure_broker_ready(broker: object | None) -> None:
+    """Connect a broker that connects on first use (IBKR's ``ensure_ready``),
+    so a gateway that is down raises here, once, and not again for every
+    order. A broker without the check is taken as ready."""
+    check = getattr(broker, "ensure_ready", None)
+    if callable(check):
+        check()
+
+
 def close_broker(broker: object | None) -> None:
     """Close a broker built for one request (its gateway session, say).
     A broker without ``close`` has nothing to release. Never raises: the

@@ -108,6 +108,8 @@ class IbAsyncClient:
         self._pacing = pacing or TokenBucket(_PACE_RATE, _PACE_BURST)
         self._sleep = sleep
         self._lock = threading.Lock()
+        #: One attempt at a time: brokers on several threads share a session.
+        self._connecting = threading.Lock()
         self._link_ok = True
         self._competing = False
         self._last_error: tuple[int, str] | None = None
@@ -158,10 +160,15 @@ class IbAsyncClient:
         return bool(self._thread.call(self.ib.isConnected, self.endpoint.request_timeout))
 
     def connect(self) -> None:
+        self.connect_within(self.endpoint.reconnect_deadline)
+
+    def connect_within(self, deadline: float) -> None:
+        """Connect, trying again with backoff for up to ``deadline`` seconds
+        (0: one try)."""
         if self._connected():
             return
         kwargs: dict[str, Any] = {
-            "deadline_seconds": self.endpoint.reconnect_deadline,
+            "deadline_seconds": deadline,
             "retry_on": (IbConnectionError,),
             "on_retry": _log_retry,
         }
@@ -170,6 +177,11 @@ class IbAsyncClient:
         retry_until(self._connect_once, **kwargs)
 
     def _connect_once(self) -> None:
+        with self._connecting:
+            if not self._connected():
+                self._open()
+
+    def _open(self) -> None:
         ep = self.endpoint
         try:
             self._thread.run(

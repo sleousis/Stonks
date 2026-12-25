@@ -19376,6 +19376,11 @@
             "title": "Cancels",
             "type": "array"
           },
+          "cancels_failed_elsewhere": {
+            "default": 0,
+            "title": "Cancels Failed Elsewhere",
+            "type": "integer"
+          },
           "cancels_pending": {
             "items": {
               "type": "string"

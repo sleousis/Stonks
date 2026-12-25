@@ -54,6 +54,7 @@ from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.live_record import LiveRecordView
+from stonks.app.manual_orders import api_broker
 from stonks.app.portfolio import PortfolioView
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
@@ -98,6 +99,7 @@ from stonks.production.live.unprotected import (
     unprotected_positions,
 )
 from stonks.production.ownership import ledger_positions_at, managed_view
+from stonks.production.portfolio_broker import is_system_book
 from stonks.production.rules import RiskAdjustment
 from stonks.store.state import SqliteState
 
@@ -724,7 +726,7 @@ class LiveService:
             broker = (
                 self._brokers(portfolio)
                 if self._brokers is not None
-                else _open_broker(self._ctx, portfolio)
+                else api_broker(self._ctx, portfolio)
             )
         except Exception as exc:
             return None, str(exc)
@@ -763,7 +765,7 @@ class LiveService:
             broker = (
                 self._brokers(portfolio)
                 if self._brokers is not None
-                else _open_broker(self._ctx, portfolio)
+                else api_broker(self._ctx, portfolio)
             )
         except Exception as exc:
             return BrokerCapabilitiesView(
@@ -1366,8 +1368,7 @@ class LiveService:
     def _facts(self, state: SqliteState, portfolio: Portfolio) -> GateFacts:
         settings = self._ctx.settings
         return GateFacts(
-            broker_linked=portfolio.kind == "broker"
-            or (portfolio.id == DEFAULT_PORTFOLIO_ID and settings.brokers.kind != "simulated"),
+            broker_linked=portfolio.kind == "broker" or is_system_book(settings, portfolio.id),
             allocation_set=get_allocation(state, portfolio.id) is not None,
             profile_set=get_profile(state, portfolio.id) is not None,
             stops_on=stop_settings_for(state, settings.production.risk, portfolio.id)(None).enabled,
@@ -1443,22 +1444,6 @@ class LiveService:
     @classmethod
     def _owned(cls, state: SqliteState, principal: Principal, portfolio_id: str) -> str:
         return cls._portfolio(state, principal, portfolio_id).id
-
-
-def _open_broker(context: AppContext, portfolio: Portfolio) -> Any:
-    """The broker of a live portfolio, opened on the API's own session
-    (roadmap 19.17), or ``None`` for a paper portfolio."""
-    from stonks.app.manual_orders import connection_trader
-
-    settings = context.settings
-    external_default = portfolio.id == DEFAULT_PORTFOLIO_ID and settings.brokers.kind != "simulated"
-    if portfolio.kind == "broker":
-        return connection_trader(context, portfolio)
-    if not external_default:
-        return None
-    from stonks.execution.brokers import make_broker
-
-    return make_broker(settings, Book(cash=0.0), ibkr_role="api")
 
 
 def _path_view(path: RealMoneyPath, calendar: str) -> RealMoneyPathView:
