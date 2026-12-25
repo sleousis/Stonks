@@ -130,8 +130,12 @@ describe('IntradaySheet (REQ-LEAD-INTRA-1)', () => {
     expect(el.textContent).toContain('Add at least one ticker.');
     // The strategy comes first, or a phone would open the ticker list over it.
     document.body.append(el);
+    // jsdom has no showModal and will not focus inside a closed dialog: open it as a browser does.
+    const dialog = el.querySelector('dialog')!;
+    dialog.setAttribute('open', '');
     focusFirstInvalid(el.querySelector<HTMLElement>('form.sheet-form')!);
     expect(document.activeElement?.getAttribute('name')).toBe('intraday-strategy');
+    dialog.removeAttribute('open');
     el.querySelector<HTMLInputElement>('input[value="intraday_momentum"]')!.click();
     setTickers(fixture, 'intraday-tickers', ['AAPL.US', 'MSFT.US']);
     type('#intraday-loss', '1.5');

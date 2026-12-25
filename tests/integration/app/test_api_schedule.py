@@ -370,7 +370,7 @@ def test_intraday_jobs_say_what_keeps_them_from_running(settings, seeded, fake_s
 
     assert off("engine_start") == off("engine_stop") == "no_intraday_portfolio"
     settings.engine.books = [
-        EngineBookSettings(portfolio_id="pf_default", strategies=["intraday_orb"])
+        EngineBookSettings(id="day", portfolio_id="pf_default", strategies=["intraday_orb"])
     ]
     assert off("engine_start") is None and off("stream_final") is None
     settings.streaming.enabled = False
