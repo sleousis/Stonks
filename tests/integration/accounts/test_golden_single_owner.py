@@ -8,7 +8,7 @@ tick. Every tick result, ledger row (orders, fills, snapshots, shadow books,
 tick runs), the P&L series and the rendered HTML report must be identical,
 byte for byte. The one exception is the panel of an approved strategy: it
 reads the strategy's own sleeve (REQ-STRAT-GATE-17), which only the upgraded
-install keeps, so those days are checked on their own.
+install keeps, so the sleeves are checked on their own.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from stonks.production import tick as tick_mod
 from stonks.production.golive import load_paper_period
 from stonks.production.pnl import load_pnl
 from stonks.production.risk import RiskPolicy
+from stonks.production.risk_metrics import PORTFOLIO_BOOK
 from stonks.production.tick import TickSettings, run_tick
 from stonks.registry import artifact as artifact_mod
 from stonks.registry import store as registry_mod
@@ -148,6 +149,15 @@ def _scenario(root: Path, lake, monkeypatch, ids: _TickIds, *, upgrade: bool) ->
         for table in ("orders", "fills", "portfolio_snapshots"):
             owners = {r[0] for r in state.sql(f"SELECT portfolio_id FROM {table}")}
             assert owners == {"pf_default"}, table
+        # What a strategy buys after the upgrade is its own sleeve from then on.
+        rows = state.sql(
+            "SELECT strategy_id, as_of FROM risk_snapshots WHERE strategy_id <> ?", [PORTFOLIO_BOOK]
+        )
+        assert {(r["strategy_id"], date.fromisoformat(r["as_of"])) for r in rows} == {
+            ("bh_down", DAYS[1]),
+            ("bh_down", DAYS[2]),
+            ("bh_flat", DAYS[2]),
+        }
     state.close()
     return results, snap
 
@@ -166,9 +176,10 @@ def test_upgrade_to_accounts_changes_nothing(tmp_path, lake_trending, monkeypatc
     assert legacy["orders"] and legacy["fills"] and legacy["shadow_decisions"]
     assert len(legacy["pnl"]) == len(DAYS)
 
-    # The approved strategy's own record starts with the upgrade.
-    assert legacy.pop("sleeve_days") == []
-    assert upgraded.pop("sleeve_days") == DAYS[1:]
+    # The approved strategy bought its holding before the upgrade, when nothing
+    # recorded whose a holding is. No sleeve is no trial record, never the
+    # shared book.
+    assert legacy["sleeve_days"] == upgraded["sleeve_days"] == []
 
     assert upgraded_results == legacy_results
     for key in legacy:
