@@ -3441,6 +3441,8 @@ def halts_kill(
         )
     )
     console.print(f"[red]trading stopped[/red]: halt #{view.id} ({view.scope}, {view.halt})")
+    if left := view.not_cancelled():
+        console.print(f"[yellow]{left}[/yellow]")
 
 
 @halts_app.command("resume")

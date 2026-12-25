@@ -92,3 +92,25 @@ def test_a_rehearsal_is_checked_at_the_broker_and_recorded(client, settings, peo
     gate = client.get(f"/api/portfolios/{pid}/live/gate-report", headers=alice).json()
     check = next(c for c in gate["checks"] if c["name"] == "rehearsal_gateway_restart")
     assert check["passed"] is False and "failed" in check["detail"]
+
+
+def test_a_rehearsal_reads_the_linked_broker_and_closes_it(client, settings, people, monkeypatch):
+    """The check opens the portfolio's own broker and closes its session."""
+    alice = people["alice"]["headers"]
+    pid = _portfolio(settings, people["alice"], "gateway_readonly", "broker_paper")
+    asked: list[str] = []
+    closed: list[bool] = []
+
+    class Linked:
+        def close(self) -> None:
+            closed.append(True)
+
+    def opened(_context, portfolio):
+        asked.append(portfolio.id)
+        return Linked()
+
+    monkeypatch.setattr("stonks.app.manual_orders.api_broker", opened)
+    url = f"/api/portfolios/{pid}/live/rehearsals"
+    got = client.post(url, json={"kind": "gateway_restart"}, headers=alice)
+    assert got.status_code == 200, got.text
+    assert asked == [pid] and closed == [True]

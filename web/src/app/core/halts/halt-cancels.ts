@@ -24,11 +24,6 @@ export function cancelNextStep(c: Pick<HaltCancel, 'next_step'>): string | null 
 /** [status, one order, several orders] in the order the line names them. */
 const COUNTS: readonly [HaltCancel['status'], string, string][] = [
   [
-    'failed',
-    msg('1 order at your broker is NOT cancelled.'),
-    msg('{n} orders at your broker are NOT cancelled.'),
-  ],
-  [
     'waiting',
     msg('1 order at your broker is being cancelled.'),
     msg('{n} orders at your broker are being cancelled.'),
@@ -46,19 +41,45 @@ const COUNTS: readonly [HaltCancel['status'], string, string][] = [
   ['filled', msg('1 order filled first.'), msg('{n} orders filled first.')],
 ];
 
+type Cancels = Pick<HaltView, 'cancels' | 'cancels_failed_elsewhere'>;
+
+/** How many of your orders came to `status`. */
+const count = (h: Cancels, status: HaltCancel['status']) =>
+  (h.cancels ?? []).filter((c) => c.status === status).length;
+
+const counted = (n: number, one: string, many: string) =>
+  n === 0 ? '' : n === 1 ? t(one) : t(many, { n });
+
+/**
+ * The orders Stop trading could not cancel, or nothing: yours, then how many
+ * in other people's portfolios for an admin or the deputy who stopped them
+ * all. Those are a number only, because their orders are private.
+ */
+export function notCancelledText(h: Cancels): string {
+  return [
+    counted(
+      count(h, 'failed'),
+      msg('1 order at your broker is NOT cancelled.'),
+      msg('{n} orders at your broker are NOT cancelled.'),
+    ),
+    counted(
+      h.cancels_failed_elsewhere ?? 0,
+      msg("1 order in another person's portfolio is NOT cancelled."),
+      msg("{n} orders in other people's portfolios are NOT cancelled."),
+    ),
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 /**
  * "1 order at your broker is NOT cancelled. 2 orders at your broker are
  * cancelled.": what came of the cancels so far, failures first. Empty when
  * Stop trading had nothing to cancel.
  */
-export function haltCancelText(h: Pick<HaltView, 'cancels'>): string {
-  const all = h.cancels ?? [];
-  return COUNTS.map(([status, one, many]) => {
-    const n = all.filter((c) => c.status === status).length;
-    return n === 0 ? null : n === 1 ? t(one) : t(many, { n });
-  })
-    .filter((line) => line !== null)
-    .join(' ');
+export function haltCancelText(h: Cancels): string {
+  const rest = COUNTS.map(([status, one, many]) => counted(count(h, status), one, many));
+  return [notCancelledText(h), ...rest].filter(Boolean).join(' ');
 }
 
 /** How long after a cancel went out its answer is watched closely. */

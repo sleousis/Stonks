@@ -12,6 +12,8 @@ import time
 import pytest
 
 from stonks.app.halts import HaltService, KillSwitchRequest
+from stonks.execution import cancel
+from stonks.execution.brokers.base import BrokerUnavailableError
 from stonks.production import send_lock as locks
 from stonks.production.halt_cancels import cancel_outcomes
 from stonks.production.halts import list_halts
@@ -84,6 +86,67 @@ def test_a_send_that_outlasts_the_wait_is_queued_for_the_retry_job(
     rows = _audit(settings, "kill_switch.cancel_orders")
     assert json.loads(rows[-1]["details_json"])["failed"] == ["slow"]
     assert live_halts.get(people["owner"], view.id).cancels_pending == ["slow"]
+
+
+def test_a_dead_gateway_still_waits_for_the_send_in_flight(
+    services, people, broker, settings, monkeypatch
+):
+    """The run that sends may reach the gateway while the press cannot: what
+    it sent by the end of its send is queued too."""
+
+    def down() -> None:
+        raise BrokerUnavailableError("gateway down")
+
+    monkeypatch.setattr(broker, "ensure_ready", down, raising=False)
+    halts = HaltService(services.context, brokers=lambda p: broker if p == "pf_default" else None)
+    _pending_order(settings, "before")
+    started = threading.Event()
+    midway: list[dict[str, str]] = []
+
+    def send() -> None:
+        with SqliteState(settings.state.path) as state, locks.send_lock(state, "pf_default"):
+            started.set()
+            threading.Event().wait(0.5)
+            # another open console already reads what could not be cancelled
+            midway.extend(
+                {c.client_id: c.status for c in v.cancels} for v in halts.list(people["owner"])
+            )
+            _pending_order(settings, "last")
+
+    sender = threading.Thread(target=send)
+    sender.start()
+    assert started.wait(5)
+    view = halts.engage_kill(people["owner"], KillSwitchRequest(scope="global", reason="stop"))
+    sender.join()
+    assert midway == [{"before": "failed"}]
+    assert sorted(view.cancels_pending) == ["before", "last"]
+    assert broker.cancelled == []
+
+
+def test_a_send_that_ends_while_the_press_looks_is_cancelled_too(
+    live_halts, people, broker, settings, monkeypatch
+):
+    """The press reads that nothing is working, and right then the send in
+    flight writes its last order and ends."""
+    look = cancel.working_order_ids
+    late: list[str] = []
+    with SqliteState(settings.state.path) as state:
+        assert locks._try_take(state, "pf_default", "the submit job", locks.LEASE)
+
+    def looked(state, portfolio_id, **kwargs):
+        found = look(state, portfolio_id, **kwargs)
+        if portfolio_id == "pf_default" and not late:
+            late.append("late")
+            _pending_order(settings, "late")
+            broker.set("late", "pending", 0.0, None)
+            with SqliteState(settings.state.path) as other:
+                locks._release(other, "pf_default", "the submit job")
+        return found
+
+    monkeypatch.setattr(cancel, "working_order_ids", looked)
+    live_halts.engage_kill(people["owner"], KillSwitchRequest(scope="global", reason="stop"))
+    assert broker.cancelled == ["late"]
+    assert _order_status(settings, "late") == "cancelled"
 
 
 def test_with_no_send_running_the_press_does_not_wait(live_halts, people, broker, settings):

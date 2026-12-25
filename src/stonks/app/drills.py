@@ -19,10 +19,13 @@ import tempfile
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from stonks.accounts import Scope
+from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.context import AppContext
-from stonks.config import Settings, StateConfig
+from stonks.config import BrokersConfig, Settings, StateConfig
+from stonks.execution.brokers.base import close_broker
 from stonks.execution.reconcile import StartupReconcile
 from stonks.production.drills import (
     DRILL_ACTOR,
@@ -34,6 +37,7 @@ from stonks.production.drills import (
     record_drill,
     run_kill_switch_drill,
 )
+from stonks.production.portfolio_broker import open_api_broker, open_portfolio_broker
 from stonks.production.soak import SoakReport, soak_report
 from stonks.store.state import SqliteState
 
@@ -103,13 +107,26 @@ def _scratch_drill(
 ) -> DrillReport:
     from stonks.app.halts import HaltService, KillSwitchRequest
 
-    drill_broker = broker if broker is not None else SimulatedWorkingBroker()
+    drill_broker: Any = broker if broker is not None else SimulatedWorkingBroker()
     with tempfile.TemporaryDirectory(prefix="stonks-drill-", ignore_cleanup_errors=True) as tmp:
+        # no broker of ``[brokers]`` either: the drill never opens a real one
         scratch = settings.model_copy(
-            update={"state": StateConfig(path=Path(tmp) / "state.sqlite")}
+            update={
+                "state": StateConfig(path=Path(tmp) / "state.sqlite"),
+                "brokers": BrokersConfig(),
+            }
         )
         context = AppContext(scratch)
-        service = HaltService(context, brokers=lambda _portfolio_id: drill_broker)
+
+        def lookup(portfolio_id: str) -> object | None:
+            """The kill switch's own rule, with the drill's broker in place
+            of the linked connection."""
+            with context.state() as state:
+                return open_portfolio_broker(
+                    scratch, state, portfolio_id, session="api", trader=lambda _: drill_broker
+                )
+
+        service = HaltService(context, brokers=lookup)
 
         def engage(_state: SqliteState) -> int:
             view = service.engage_kill(
@@ -120,6 +137,10 @@ def _scratch_drill(
 
         with context.state() as state:
             state.migrate()
+            # the drill's portfolio trades at a broker, like a linked one
+            state.execute(
+                "UPDATE portfolios SET kind = 'broker' WHERE id = ?", [DEFAULT_PORTFOLIO_ID]
+            )
             return run_kill_switch_drill(
                 state,
                 drill_broker,
@@ -158,13 +179,14 @@ def reconcile_portfolio(
     the submit job does before it sends (``startup_reconcile``). ``None``
     when the portfolio trades at no external broker. It only reads the
     broker, it never sends or cancels."""
-    from stonks.app.halts import settings_brokers
     from stonks.execution.reconcile import startup_reconcile
 
-    context = AppContext(settings)
-    broker = (brokers or settings_brokers(context))(portfolio_id)
-    if broker is None:
-        return None
-    with context.state() as state:
+    with AppContext(settings).state() as state:
         state.migrate()
-        return startup_reconcile(broker, state, portfolio_id=portfolio_id)  # type: ignore[arg-type]
+        broker = brokers(portfolio_id) if brokers else open_api_broker(settings, portfolio_id)
+        if broker is None:
+            return None
+        try:
+            return startup_reconcile(broker, state, portfolio_id=portfolio_id)  # type: ignore[arg-type]
+        finally:
+            close_broker(broker)

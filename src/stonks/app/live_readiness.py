@@ -30,6 +30,7 @@ from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK, today
+from stonks.execution.brokers.base import close_broker
 from stonks.production.live.downtime import DowntimeError, DowntimeHold, confirm_hold, holds
 from stonks.production.live.rehearsals import (
     Rehearsal,
@@ -205,35 +206,38 @@ class LiveReadinessService:
         with self._ctx.state() as state:
             portfolio = self._portfolio(state, principal, portfolio_id)
         broker = self._broker(portfolio)
-        with self._ctx.state() as state:
-            settings_for = stop_settings_for(
-                state, self._ctx.settings.production.risk, portfolio.id
-            )
-            checks = verify_rehearsal(
-                state,
-                portfolio.id,
-                body.kind,
-                broker,
-                settings_for=settings_for,
-                today=today(SYSTEM_CLOCK),
-            )
-            found = record_rehearsal(
-                state,
-                portfolio.id,
-                body.kind,
-                checks,
-                ran_by=actor or principal.actor,
-                note=body.note,
-            )
+        try:
+            with self._ctx.state() as state:
+                settings_for = stop_settings_for(
+                    state, self._ctx.settings.production.risk, portfolio.id
+                )
+                checks = verify_rehearsal(
+                    state,
+                    portfolio.id,
+                    body.kind,
+                    broker,
+                    settings_for=settings_for,
+                    today=today(SYSTEM_CLOCK),
+                )
+                found = record_rehearsal(
+                    state,
+                    portfolio.id,
+                    body.kind,
+                    checks,
+                    ran_by=actor or principal.actor,
+                    note=body.note,
+                )
+        finally:
+            close_broker(broker)
         return _rehearsal_view(found)
 
     def _broker(self, portfolio: Portfolio) -> Any:
         if self._brokers is not None:
             return self._brokers(portfolio)
-        from stonks.app.live import _open_broker
+        from stonks.app.manual_orders import api_broker
 
         try:
-            return _open_broker(self._ctx, portfolio)
+            return api_broker(self._ctx, portfolio)
         except Exception:  # an unreachable broker fails the gateway check
             return None
 

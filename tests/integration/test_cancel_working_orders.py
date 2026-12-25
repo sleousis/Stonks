@@ -8,8 +8,13 @@ from dataclasses import replace
 
 import pytest
 
-from stonks.execution.brokers.base import OrderCanceller
-from stonks.execution.cancel import CANCEL_REASON, cancel_working_orders
+from stonks.execution.brokers.base import BrokerUnavailableError, OrderCanceller
+from stonks.execution.cancel import (
+    CANCEL_REASON,
+    CancelSummary,
+    cancel_working_orders,
+    sweep_after_sends,
+)
 from tests.integration.test_reconcile import (
     FakeStateBroker,
     fills_for,
@@ -259,3 +264,111 @@ def test_a_failed_global_cancel_leaves_the_rows_failed(state):
     summary = cancel_working_orders(broker, state, portfolio_id="pf_default", global_fallback=True)
     assert summary.failed == ("b1",)
     assert order_row(state, "b1")["status"] == "pending"
+
+
+# ---- nothing left working goes unsaid ----------------------------------------------
+
+
+@pytest.mark.parametrize("listed", [False, True])
+def test_an_order_left_working_after_nothing_to_cancel_is_reported(state, listed):
+    """The broker does not list the order yet (its submit timed out), or it
+    refuses the cancel while the order still works."""
+    broker = CancellingBroker()
+    insert_order(state, "a")
+    _pf_default(state)
+    if listed:
+        broker.set("a", "pending", 0.0, None)
+        broker.cancel_order = lambda _cid: False  # type: ignore[method-assign]
+    summary = cancel_working_orders(broker, state, portfolio_id="pf_default")
+    assert (summary.cancelled, summary.not_cancelled, summary.failed) == ((), (), ("a",))
+    assert order_row(state, "a")["status"] == "pending"
+
+
+def test_an_unlisted_order_alone_never_cancels_everything(state):
+    """The global cancel also hits orders placed by hand, so only a cancel
+    that failed asks for it. It then covers the unlisted order too."""
+    broker = GlobalCancellingBroker()
+    insert_order(state, "unlisted")
+    _pf_default(state)
+    summary = cancel_working_orders(broker, state, portfolio_id="pf_default", global_fallback=True)
+    assert summary.failed == ("unlisted",) and broker.global_cancels == 0
+
+    insert_order(state, "b1")
+    _pf_default(state)
+    broker.set("b1", "pending", 0.0, None)
+    broker.cancel_errors = {"b1"}
+    summary = cancel_working_orders(broker, state, portfolio_id="pf_default", global_fallback=True)
+    assert broker.global_cancels == 1
+    assert (summary.cancelled, summary.failed) == (("b1",), ("unlisted",))
+
+
+class SilentBroker(CancellingBroker):
+    """Does not answer for the orders in ``silent``."""
+
+    def __init__(self, silent: set[str]) -> None:
+        super().__init__()
+        self.silent = silent
+        self.asked: list[str] = []
+
+    def cancel_order(self, client_id: str) -> bool:
+        self.asked.append(client_id)
+        if client_id in self.silent:
+            raise BrokerUnavailableError("no answer in time")
+        return super().cancel_order(client_id)
+
+
+def _five(state, broker) -> list[str]:
+    ids = [f"o{n}" for n in range(5)]
+    for client_id in ids:
+        insert_order(state, client_id)
+        broker.set(client_id, "pending", 0.0, None)
+    _pf_default(state)
+    return ids
+
+
+def test_a_broker_that_stopped_answering_is_not_asked_about_every_order(state):
+    broker = SilentBroker({f"o{n}" for n in range(1, 5)})
+    ids = _five(state, broker)
+    results: dict[str, str] = {}
+    first = cancel_working_orders(
+        broker, state, portfolio_id="pf_default", on_result=results.__setitem__
+    )
+    assert broker.asked == ["o0", "o1", "o2"]
+    # the orders it was not asked about have their result too, at once
+    assert results == {"o0": "cancelled", **dict.fromkeys(ids[1:], "failed")}
+    assert first.unreachable and first.cancelled == ("o0",)
+    assert list(first.failed) == ids[1:]
+    # the second sweep of the press does not start over
+    again = sweep_after_sends(broker, state, first, portfolio_id="pf_default")
+    assert broker.asked == ["o0", "o1", "o2"]
+    assert again.cancelled == ("o0",) and list(again.failed) == ids[1:]
+
+
+def test_one_answer_that_did_not_come_does_not_hold_back_the_rest(state):
+    broker = SilentBroker({"o1", "o3"})
+    _five(state, broker)
+    summary = cancel_working_orders(broker, state, portfolio_id="pf_default")
+    assert broker.asked == ["o0", "o1", "o2", "o3", "o4"]
+    assert not summary.unreachable
+    assert summary.cancelled == ("o0", "o2", "o4") and summary.failed == ("o1", "o3")
+
+
+def test_the_second_sweep_keeps_an_accepted_cancel_that_is_not_done_yet(state):
+    """The broker took the cancel and still lists the order. Asked again it
+    has nothing more to cancel, which is no failure."""
+    broker = CancellingBroker()
+    insert_order(state, "a")
+    _pf_default(state)
+    broker.set("a", "pending", 0.0, None)
+    insert_order(state, "b")
+    _pf_default(state)
+    broker.set("b", "filled", 10.0, 100.0)
+    first = CancelSummary(cancelled=("a",))
+    broker.cancel_order = lambda _cid: False  # type: ignore[method-assign]
+    results: dict[str, str] = {}
+    summary = sweep_after_sends(
+        broker, state, first, portfolio_id="pf_default", on_result=results.__setitem__
+    )
+    assert summary.cancelled == ("a",) and summary.failed == ()
+    assert summary.not_cancelled == ("b",)
+    assert results == {"a": "cancelled", "b": "gone"}

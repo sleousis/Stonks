@@ -80,6 +80,16 @@ describe('DeputyPage (REQ-OPS-ABS-1, REQ-OPS-ABS-2)', () => {
     expect(p.button().textContent).toContain('Send the stop again');
   });
 
+  it('says how many orders the stop left at a broker, and nothing when none is', async () => {
+    kill.mockResolvedValue(halt({ cancels_failed_elsewhere: 2 }));
+    const p = render();
+    expect(p.el.textContent).not.toContain('NOT cancelled');
+    await p.press();
+    expect(p.el.querySelector('.callout')!.textContent!.trim()).toBe(
+      "2 orders in other people's portfolios are NOT cancelled. Stonks tries again every few minutes.",
+    );
+  });
+
   it('sends nothing when the question is answered no', async () => {
     confirm.mockResolvedValue(false);
     await render().press();
