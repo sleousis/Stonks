@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from stonks.accounts import AccountsError, Scope
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.notify.worker import BURST_HELD
 from stonks.store.state import SqliteState
 
@@ -80,7 +81,7 @@ def deliveries(state: SqliteState, scope: Scope, *, now: datetime | None = None)
     first."""
     if scope.is_service:
         raise AccountsError("service principals have no notifications")
-    cutoff = _iso((now or datetime.now(UTC)) - timedelta(days=HISTORY_DAYS))
+    cutoff = _iso((now or SYSTEM_CLOCK.now()) - timedelta(days=HISTORY_DAYS))
     rows = state.sql(
         "SELECT d.id, d.channel, o.category, o.title, d.status, d.attempts, d.created_at,"
         " d.sent_at, d.updated_at, d.last_error"

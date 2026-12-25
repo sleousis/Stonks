@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Mapping
-from datetime import UTC, datetime
 from typing import Any
 
 from stonks.accounts.audit import AuditLog, iso_now
@@ -20,6 +19,7 @@ from stonks.accounts.models import (
     UserStatus,
     stored_role,
 )
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.zones import DEFAULT_ZONE, known_zone
 from stonks.store.state import SqliteState
 
@@ -107,7 +107,7 @@ class UserRepository:
                 # account is off, and no backlog once it is back
                 # (REQ-NOTIF-ROLE-6).
                 cancel_queued(
-                    self._state, user_id, reason="recipient disabled", now=datetime.now(UTC)
+                    self._state, user_id, reason="recipient disabled", now=SYSTEM_CLOCK.now()
                 )
             self._audit.record(
                 actor,

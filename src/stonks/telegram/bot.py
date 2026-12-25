@@ -18,6 +18,7 @@ import threading
 from datetime import UTC, datetime
 
 from stonks.app.context import AppContext
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.telegram.api import (
     HttpTelegramApi,
@@ -144,7 +145,7 @@ class HostedTelegramBot:
     def _mark_refused(self) -> None:
         try:
             with self._ctx.state() as state:
-                mark_refused(state, now=datetime.now(UTC))
+                mark_refused(state, now=SYSTEM_CLOCK.now())
         except Exception as exc:  # never let the mark stop the loop
             _log.error("telegram.mark_refused_failed", error_type=type(exc).__name__)
 
