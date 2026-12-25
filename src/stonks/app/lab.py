@@ -874,6 +874,9 @@ class LabRunView(BaseModel):
     ensure_job_id: str | None = None
     #: The parameter heatmap around the tuned set (``heatmap`` option).
     heatmap: HeatmapView | None = None
+    data_as_of: date | None = Field(
+        default=None, description="The day of the last bar the run read (REQ-DATA-LOSS-3)."
+    )
     #: What the tuner did with a search larger than the budget, in plain
     #: words (a grid it sampled, REQ-LAB-TUNE-10), else ``None``.
     search_note: str | None = None
@@ -882,9 +885,6 @@ class LabRunView(BaseModel):
     #: A rule strategy's summary, as on a backtest's result, over the
     #: validation window.
     summary: FlowResultView | None = None
-    data_as_of: date | None = Field(
-        default=None, description="The day of the last bar the run read (REQ-DATA-LOSS-3)."
-    )
 
 
 def _last_bar_day(manifest: Mapping[str, Any]) -> date | None:

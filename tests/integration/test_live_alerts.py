@@ -89,7 +89,13 @@ def test_a_runaway_halt_reaches_the_admins_without_the_book(state, book):
 # ---- the cost gap -------------------------------------------------------------------
 
 
-def _orders(state, pid, n, *, price, start=0):
+def _orders(state, pid, n, *, price, start=0, strategy=None, order_type="limit", algo=None):
+    if strategy:
+        state.execute(
+            "INSERT INTO strategies (id, class_path, params_json, status, created_at, updated_at)"
+            " VALUES (?, 'x:Y', '{}', 'shadow', '2026-01-01', '2026-01-01')",
+            [strategy],
+        )
     for i in range(start, start + n):
         day = DAY - timedelta(days=1)
         at = f"{day.isoformat()}T{i // 60:02d}:{i % 60:02d}:00+00:00"
@@ -97,9 +103,19 @@ def _orders(state, pid, n, *, price, start=0):
         state.execute(
             "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
             " portfolio_id, created_at, updated_at, decision_price, decided_at,"
-            " expected_cost_bps) VALUES (?, 'A.US', 'buy', 10, 'limit', 'filled', ?, ?, ?,"
-            " 100, ?, 2)",
-            [f"o{i}", pid, at, at, at],
+            " expected_cost_bps, strategy_id, exec_algo, stop_price)"
+            " VALUES (?, 'A.US', 'buy', 10, ?, 'filled', ?, ?, ?, 100, ?, 2, ?, ?, ?)",
+            [
+                f"o{i}",
+                order_type,
+                pid,
+                at,
+                at,
+                at,
+                strategy,
+                algo,
+                90 if order_type == "stop" else None,
+            ],
         )
         state.execute(
             "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
@@ -115,10 +131,14 @@ def test_twenty_costly_fills_tell_the_owner_and_the_admins_once(state, book):
     bob, ada, pid = book
     _live(state, pid)
     _orders(state, pid, 19, price=100.2)
-    assert check_tca_gap(state, pid, DAY, SETTINGS) is None
+    assert check_tca_gap(state, pid, DAY, SETTINGS) == []
     _orders(state, pid, 1, price=100.2, start=19)
     found = check_tca_gap(state, pid, DAY, SETTINGS)
-    assert found is not None and found.mean_bps == pytest.approx(18, abs=0.5)
+    assert [(g.scope, g.key) for g in found] == [
+        ("portfolio", ""),
+        ("order_type", "collared_limit"),
+    ]
+    assert found[0].mean_bps == pytest.approx(18, abs=0.5)
     check_tca_gap(state, pid, DAY, SETTINGS)  # the next run says nothing new
     [owner] = _outbox(state, bob)
     [admin] = _outbox(state, ada)
@@ -128,15 +148,65 @@ def test_twenty_costly_fills_tell_the_owner_and_the_admins_once(state, book):
     _orders(state, pid, 20, price=100.2, start=20)  # twenty more: say it again
     check_tca_gap(state, pid, DAY, SETTINGS)
     assert len(_outbox(state, bob)) == 2
+    _orders(state, pid, 5, price=100.2, start=40)  # only five more: nothing new
+    check_tca_gap(state, pid, DAY, SETTINGS)
+    assert len(_outbox(state, bob)) == 2
+
+
+def test_the_alert_names_the_strategy_and_the_order_type(state, book):
+    """REQ-BOOKS-TCA-10, REQ-EXEC-TCA-5: one strategy and one algo cost too
+    much while the rest of the portfolio is cheap, and one notification
+    names both."""
+    bob, ada, pid = book
+    _live(state, pid)
+    _orders(state, pid, 20, price=100.3, strategy="slow_trend", algo="twap")
+    _orders(state, pid, 40, price=99.9, start=20, strategy="steady")
+    found = check_tca_gap(state, pid, DAY, SETTINGS)
+    assert [(g.scope, g.key) for g in found] == [
+        ("strategy", "slow_trend"),
+        ("order_type", "algo:twap"),
+    ]
+    [owner] = _outbox(state, bob)
+    assert owner["body"].startswith("Some orders of Growth cost 28.0 bps more")
+    assert "Strategy: Slow trend (28.0 bps)." in owner["body"]
+    assert "Order type: twap algo (28.0 bps)." in owner["body"]
+    [admin] = _outbox(state, ada)
+    assert "trend" not in admin["body"] and "twap" not in admin["body"]
+
+
+def test_a_mixed_portfolio_gap_still_names_the_order_types(state, book):
+    """No order type has 20 fills of its own yet, so the alert lists them."""
+    bob, _, pid = book
+    _live(state, pid)
+    _orders(state, pid, 12, price=100.2)
+    _orders(state, pid, 8, price=100.2, start=12, order_type="stop")
+    [found] = check_tca_gap(state, pid, DAY, SETTINGS)
+    assert found.scope == "portfolio"
+    [owner] = _outbox(state, bob)
+    assert "Order types: limit with a price collar, stop." in owner["body"]
+
+
+def test_an_alert_that_could_not_be_sent_is_tried_again(state, book):
+    bob, _, pid = book
+    _live(state, pid)
+    _orders(state, pid, 20, price=100.2)
+
+    def broken(_event):
+        raise RuntimeError("no outbox")
+
+    assert check_tca_gap(state, pid, DAY, SETTINGS, broken)
+    assert _outbox(state, bob) == []
+    check_tca_gap(state, pid, DAY, SETTINGS)
+    assert len(_outbox(state, bob)) == 1
 
 
 def test_costs_inside_the_band_or_on_paper_say_nothing(state, book):
     bob, _, pid = book
     _orders(state, pid, 20, price=100.2)
-    assert check_tca_gap(state, pid, DAY, SETTINGS) is None  # paper
+    assert check_tca_gap(state, pid, DAY, SETTINGS) == []  # paper
     _live(state, pid)
-    assert check_tca_gap(state, pid, DAY, TcaAlertSettings(band_bps=25)) is None
-    assert check_tca_gap(state, pid, DAY, TcaAlertSettings(enabled=False)) is None
+    assert check_tca_gap(state, pid, DAY, TcaAlertSettings(band_bps=25)) == []
+    assert check_tca_gap(state, pid, DAY, TcaAlertSettings(enabled=False)) == []
     assert _outbox(state, bob) == []
 
 

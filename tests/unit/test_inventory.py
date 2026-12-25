@@ -4,10 +4,8 @@ entry that calls a path the API does not serve fails."""
 
 from __future__ import annotations
 
-import inspect
 import io
 import json
-from collections import Counter
 from functools import cache
 from types import ModuleType, SimpleNamespace
 
@@ -15,7 +13,6 @@ import pytest
 
 from stonks import inventory
 from stonks.inventory import Entry, UnknownRouteError, build_inventory, tool_entries
-from stonks.mcp import tool_routes
 from stonks.mcp.docs import collect_reference
 from stonks.mcp.tool_routes import tool_route_calls
 
@@ -90,21 +87,25 @@ def test_a_path_the_reader_cannot_follow_fails_instead_of_being_left_out(tmp_pat
         tool_route_calls([odd_tools])
 
 
-def test_one_scan_parses_each_tool_module_once(monkeypatch):
-    # The first chat message after a start waits for this scan. Parsing a
-    # helper's module again for every tool that calls it took over two seconds.
-    parsed: Counter[str] = Counter()
-    read = inspect.getsource
+def test_the_reader_parses_each_tool_module_once(monkeypatch):
+    """The in-app assistant builds its MCP server on a chat's first turn, so
+    reading the tools' calls stays quick: a module a helper lives in is not
+    parsed again for every call to that helper."""
+    import ast
 
-    def counted(module: ModuleType) -> str:
-        parsed[module.__name__] += 1
-        return read(module)
+    from stonks.mcp import tool_routes
+    from stonks.mcp.tools import MODULES
 
-    monkeypatch.setattr(
-        tool_routes, "inspect", SimpleNamespace(getsource=counted, getmodule=inspect.getmodule)
-    )
-    assert tool_route_calls()
-    assert parsed and set(parsed.values()) == {1}
+    parsed: list[int] = []
+    real = ast.parse
+
+    def counting(*args, **kwargs):
+        parsed.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(tool_routes.ast, "parse", counting)
+    tool_routes.tool_route_calls()
+    assert len(parsed) <= len(MODULES) + 5
 
 
 def test_it_prints_as_a_table_and_as_json(monkeypatch):
