@@ -102,5 +102,12 @@ def test_other_portfolios_and_later_decisions_do_not_count(ledger):
     ledger.order("A", "old", "2026-03-10")
     ledger.order("A", "new", "2026-03-19")
     assert ledger.owners(as_of=date(2026, 3, 12), A=1.0) == {"A": {"old": 1.0}}
+    ledger.state.execute(
+        "INSERT INTO users (id, display_name, role, created_at) VALUES ('u_x', 'x', 'trader', 'x')"
+    )
+    ledger.state.execute(
+        "INSERT INTO portfolios (id, owner_id, name, kind, created_at)"
+        " VALUES ('pf_x', 'u_x', 'x', 'simulated', 'x')"
+    )
     ledger.order("B", "new", "2026-03-19", portfolio="pf_x")
     assert ledger.owners(B=1.0) == {}

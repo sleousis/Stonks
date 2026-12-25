@@ -235,12 +235,13 @@ def _portfolio(state, method, *strategy_ids) -> str:
     return pid
 
 
-def _run_days(env, settings, first, last) -> list[dict]:
-    """One run per session from ``first`` to ``last``, and their summaries."""
+def _run_days(env, settings, first, last, *, follows=True) -> list[dict]:
+    """One run per session from ``first`` to ``last``, and their summaries.
+    Without ``follows`` it is the one book that trades every active strategy."""
     lake, state, registry = env
     out = []
     for day in pd.bdate_range(first, last):
-        plan = load_tick_plan(state, settings)
+        plan = load_tick_plan(state, settings) if follows else None
         result = run_tick(state, lake, registry, settings, as_of=day.date(), plan=plan)
         out.append(_summary(state, result.tick_id))
     return out
@@ -264,7 +265,8 @@ def test_a_broken_strategy_does_not_keep_the_others_from_selling(env, followed):
         if followed:
             ensure_default_subscription(state, sid)
 
-    summaries = _run_days(env, build_tick_settings(Settings(), UNIVERSE), "2026-03-17", AS_OF)
+    settings = build_tick_settings(Settings(), UNIVERSE)
+    summaries = _run_days(env, settings, "2026-03-17", AS_OF, follows=followed)
 
     assert _sells(state) == ["UP.US"]
     assert _positions(state) == {}
