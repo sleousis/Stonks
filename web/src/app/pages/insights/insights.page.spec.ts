@@ -315,7 +315,7 @@ describe('InsightsPage', () => {
       total_value_base: null,
       notes: [
         'JPY holdings are left out of the EUR total until an exchange rate is loaded.',
-        'Returns are left out until an exchange rate for a GBP deposit or withdrawal is loaded.',
+        'Returns and drawdown are left out until an exchange rate for a GBP deposit or withdrawal is loaded.',
       ],
     };
     setup();
@@ -328,7 +328,7 @@ describe('InsightsPage', () => {
     // The value beside them is what could be converted, so nothing says there is none.
     expect(el.textContent).not.toContain('there is no total');
     const notes = el.querySelector('.notes')?.textContent ?? '';
-    expect(notes).toContain('Returns are left out');
+    expect(notes).toContain('Returns and drawdown are left out');
     expect(notes).not.toContain('JPY holdings are left out');
   });
 

@@ -98,7 +98,7 @@ def test_a_flow_with_no_rate_leaves_the_risk_figures_empty_and_says_so(settings,
             [pid],
         )
     view = services.insights.insights(pid)
-    assert view.risk.history is None
+    assert view.risk.history is None and view.risk.flow_fx_missing == "CHF"
     assert view.fx_missing == ["CHF"]
     note = "Returns and drawdown are left out until an exchange rate for a CHF deposit"
     assert any(n.startswith(note) for n in view.notes)

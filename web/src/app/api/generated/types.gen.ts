@@ -26628,6 +26628,12 @@ export type RiskSummaryView = {
 export type RiskView = {
     concentration: Concentration;
     /**
+     * Flow Fx Missing
+     *
+     * The currency of a deposit or withdrawal with no FX rate, which leaves history null.
+     */
+    flow_fx_missing?: string | null;
+    /**
      * From the portfolio's own daily values, deposits and withdrawals taken out; null with under three days, or while one of those has no FX rate.
      */
     history: RiskStats | null;

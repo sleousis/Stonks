@@ -107,6 +107,9 @@ export function limitRows(
   const exposure = insights?.exposure ?? null;
   const stats = insights?.risk.holdings ?? insights?.risk.history ?? null;
   const drawdown = insights?.risk.history?.current_drawdown ?? null;
+  // An all-cash book reads 0% here. One whose holdings are all left out has no reading.
+  const leftOut = (insights?.unpriced.length ?? 0) + (insights?.unconverted?.length ?? 0);
+  const none = conc?.holdings === 0 && !leftOut ? 0 : null;
   // A cap of 100% of the book caps nothing.
   const cap = policy?.max_weight_per_ticker ?? null;
   const maxTicker = cap != null && cap < 1 ? cap : null;
@@ -114,7 +117,7 @@ export function limitRows(
   const topWeight = row(
     'top_weight',
     msg('Largest holding'),
-    conc?.top_weight ?? null,
+    conc?.top_weight ?? none,
     maxTicker,
     pct,
   );
@@ -133,7 +136,7 @@ export function limitRows(
     row(
       'sector',
       msg('Largest sector'),
-      alloc ? largest(alloc.sector) : null,
+      alloc ? (largest(alloc.sector) ?? none) : null,
       rules.sector_cap?.max_weight_per_sector ?? null,
       pct,
     ),

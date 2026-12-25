@@ -1258,7 +1258,8 @@ flowchart LR
   and the VaR violation ratio from `GET /api/risk/live` against its 0.5 to
   1.5 band. At 80% of a limit a row reads "Near the limit". The status is
   always written out next to the meter. A holding the readings leave out, for
-  want of a price or an exchange rate, is named under the list. A limit whose
+  want of a price or an exchange rate, is named under the list, and an old
+  exchange rate is dated there. A limit whose
   measure could not be read says "No reading", never "Within limit", and the
   page lead counts it.
 - **Your own limits.** The rows use `GET /api/risk/limits` `effective`:

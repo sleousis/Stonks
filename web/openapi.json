@@ -48230,6 +48230,18 @@
           "concentration": {
             "$ref": "#/components/schemas/Concentration"
           },
+          "flow_fx_missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of a deposit or withdrawal with no FX rate, which leaves history null.",
+            "title": "Flow Fx Missing"
+          },
           "history": {
             "anyOf": [
               {

@@ -100,6 +100,11 @@ class RiskView(BaseModel):
         description="From the portfolio's own daily values, deposits and withdrawals taken "
         "out; null with under three days, or while one of those has no FX rate."
     )
+    flow_fx_missing: str | None = Field(
+        default=None,
+        description="The currency of a deposit or withdrawal with no FX rate, which leaves "
+        "history null.",
+    )
     holdings: RiskStats | None = Field(
         description="Today's weights applied to the last year of price returns; null "
         "without enough prices."
@@ -476,6 +481,7 @@ class InsightsService:
             day_change=headline,
             risk=RiskView(
                 history=None if flow_missing else realized_risk(points, flows),
+                flow_fx_missing=flow_missing or None,
                 holdings=self._holdings_risk(book, returns),
                 concentration=concentration(book),
                 returns_as_of=returns_as_of,

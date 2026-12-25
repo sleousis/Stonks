@@ -55,6 +55,24 @@ describe('limitRows', () => {
     expect(loading['positions'].status).toBe('unknown');
   });
 
+  it('reads an all-cash book as nothing held, and one it could not value as unread', () => {
+    const cash = {
+      ...INSIGHTS,
+      allocation: { ...INSIGHTS.allocation, sector: [{ key: 'cash', value: 100, weight: 1 }] },
+      risk: {
+        ...INSIGHTS.risk,
+        concentration: { ...INSIGHTS.risk.concentration, holdings: 0, top_weight: null },
+      },
+    } as typeof INSIGHTS;
+    const policy = { ...POLICY, rules: { sector_cap: { max_weight_per_sector: 0.4 } } };
+    const held = byKey(limitRows({ ...cash, unpriced: [], unconverted: [] }, policy));
+    expect(held['top_weight']).toMatchObject({ now: '0.0%', status: 'ok' });
+    expect(held['sector']).toMatchObject({ now: '0.0%', status: 'ok' });
+    const unread = byKey(limitRows({ ...cash, unpriced: [], unconverted: ['7203.TSE'] }, policy));
+    expect(unread['top_weight'].status).toBe('unknown');
+    expect(unread['sector'].status).toBe('unknown');
+  });
+
   it('shows no readings while the inputs load', () => {
     const rows = limitRows(null, null);
     expect(rows.every((r) => r.usage === null)).toBe(true);

@@ -162,6 +162,7 @@ describe('RiskPage', () => {
       risk: {
         ...INSIGHTS.risk,
         history: null,
+        flow_fx_missing: 'CHF',
         holdings: { ...INSIGHTS.risk.holdings!, volatility: 0.1 },
       },
     };
@@ -172,6 +173,9 @@ describe('RiskPage', () => {
     const drawdown = rows.find((r) => r.textContent?.includes('Drawdown from the peak'))!;
     expect(drawdown.querySelector('.limit-status')?.textContent).toBe('No reading');
     expect(lead()).toContain(`1 of ${rows.length} limits has no reading.`);
+    expect(el.querySelector('app-left-out-note')?.textContent).toContain(
+      'until an exchange rate for a CHF deposit or withdrawal is loaded.',
+    );
     expect(lead()).not.toContain('limits are clear');
   });
 
@@ -320,6 +324,13 @@ describe('RiskPage', () => {
     await flushAll();
     expect(el.textContent).toContain('You have set none of your own.');
     expect(el.querySelector('a[href^="/going-live"]')).toBeNull();
+  });
+
+  it('says when an old exchange rate is behind the readings (REQ-BOOKS-ST-3)', async () => {
+    insights = { ...INSIGHTS, stale_day: null, fx_stale_day: '2026-11-20' };
+    await flushAll();
+    const note = el.querySelector('app-stale-note')?.textContent;
+    expect(note).toContain('An exchange rate behind these figures was more than a week old');
   });
 
   it('dates old readings and retries one failed panel (REQ-BOOKS-ST-3, REQ-BOOKS-X-5)', async () => {

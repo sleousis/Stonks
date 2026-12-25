@@ -10842,6 +10842,7 @@ One book on one day. Figures are fractions of ``value``; a loss is positive. ``s
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `concentration` | [Concentration](#concentration) | yes |  |
+| `flow_fx_missing` | string \| null | no | The currency of a deposit or withdrawal with no FX rate, which leaves history null. |
 | `history` | [RiskStats](#riskstats) \| null | yes | From the portfolio's own daily values, deposits and withdrawals taken out; null with under three days, or while one of those has no FX rate. |
 | `holdings` | [RiskStats](#riskstats) \| null | yes | Today's weights applied to the last year of price returns; null without enough prices. |
 | `returns_as_of` | date \| null | yes | Last price day behind holdings risk and beta. |

@@ -20,7 +20,7 @@ import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { strategyDisplayName } from '../../shared/strategy-names';
-import { LeftOutNote, STALE_FIGURES, StaleNote } from '../../shared/ui/figure-notes';
+import { LeftOutNote, STALE_FIGURES, STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -119,6 +119,7 @@ export class RiskPage {
     this.book() === 'ready' ? { portfolio: this.portfolioCtx.selectedId() } : undefined,
   );
   protected readonly staleText = STALE_FIGURES;
+  protected readonly staleRate = STALE_RATE;
   protected readonly live = resource({
     params: () => this.bookParams(),
     loader: () => this.riskApi.live(),
@@ -166,10 +167,18 @@ export class RiskPage {
     const effective = this.mine.hasValue() ? this.mine.value().effective : system;
     return limitRows(this.insights.hasValue() ? this.insights.value() : null, effective, system);
   });
-  /** Holdings the readings leave out for want of a price or an exchange rate. */
-  protected readonly partial = computed(() =>
-    this.insights.hasValue() ? leftOutTexts(this.insights.value()) : [],
-  );
+  /** What the readings leave out for want of a price or an exchange rate. */
+  protected readonly partial = computed(() => {
+    if (!this.insights.hasValue()) return [];
+    const v = this.insights.value();
+    const currency = v.risk.flow_fx_missing;
+    if (!currency) return leftOutTexts(v);
+    const flow = t(
+      'The drawdown is left out until an exchange rate for a {currency} deposit or withdrawal is loaded.',
+      { currency },
+    );
+    return [...leftOutTexts(v), flow];
+  });
   /** Only the measures that have a limit get a row. */
   protected readonly limited = computed(() => this.rows().filter((r) => r.status !== 'none'));
   /** The rest, folded into one sentence. */

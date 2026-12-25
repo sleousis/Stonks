@@ -2069,6 +2069,7 @@
   "Drawdown breaker": "Διακόπτης πτώσης",
   "drawdown breaker": "διακόπτης πτώσης",
   "Drawdown duration": "Διάρκεια πτώσης",
+  "The drawdown is left out until an exchange rate for a {currency} deposit or withdrawal is loaded.": "Η πτώση από την κορυφή δεν υπολογίζεται μέχρι να φορτωθεί ισοτιμία για μια κατάθεση ή ανάληψη σε {currency}.",
   "Drawdown from the peak": "Πτώση από την κορυφή",
   "Drawdown stays below 1.5x the backtest worst or the Monte Carlo limit.": "Η πτώση μένει κάτω από 1,5 φορές τη χειρότερη της ιστορικής δοκιμής ή το όριο Monte Carlo.",
   "Drawing": "Σχεδίαση",
