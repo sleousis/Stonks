@@ -322,6 +322,8 @@ One day is one pass of `options/live/strategies.py`. It uses the live path for e
 
 - **Why the evidence is per fingerprint.** Another delta or another stock is another strategy. Changing a setting starts the count again.
 - **Why chains must be real.** Generated chains come from our own pricer, so a strategy that sells what the pricer likes always looks good on them.
+- **What a day is.** A closed US session since the strategy started, done once. A run by hand at noon is skipped, so it does not use the day up, and past days cannot be run in a row to make up the 20.
+- **After a stop.** Nothing new opens. A real account's options still close before expiry in the `options_live` job. A paper portfolio stays in this job until its last option is closed, and those days are no evidence.
 - **What it does not do.** It never opens index options settled in cash, never sells a naked option and never buys shares in a real account.
-- **State.** Migration 144: `option_strategy_runs`, `option_strategy_days`, `option_strategy_combos`, `option_backtests`, `option_documents`. Days, orders, backtests and documents are append-only.
+- **State.** Migration 147: `option_strategy_runs`, `option_strategy_days`, `option_strategy_combos`, `option_backtests`, `option_documents`. Days, orders, backtests and documents are append-only.
 - **Tests.** `tests/integration/test_options_strategies_paper.py`, `tests/integration/test_options_strategies_real.py`, `tests/integration/app/multiuser/test_option_strategies_api.py`.

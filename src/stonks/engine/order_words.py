@@ -61,6 +61,10 @@ _WHY: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+#: How a refusal by the engine's own price band starts (``price_collar.py``).
+PRICE_BAND_PREFIX = "price band: "
+
+
 @dataclass(frozen=True)
 class RejectedOrder:
     """One refused order, for the owner."""
@@ -73,8 +77,13 @@ class RejectedOrder:
 
 
 def refused_words(side: str, ticker: str, raw: str | None) -> str:
-    """Why the broker refused to ``side`` ``ticker``, as one or two plain
-    sentences."""
+    """Why ``side`` ``ticker`` was refused, as one or two plain sentences:
+    by the broker, or by the price band before it was sent."""
+    if (raw or "").startswith(PRICE_BAND_PREFIX):
+        return (
+            f"Stonks did not send this order to {side} {ticker}. Its price moved too far, "
+            "or there was no price to check it against."
+        )
     head = f"The broker refused this order to {side} {ticker}"
     text = _REASON.sub("", _CODE.sub("", raw or ""))
     for pattern, why in _WHY:
@@ -123,7 +132,8 @@ def notify_engine_reject(
             dedupe_key=(
                 f"engine-rejected:{portfolio_id}:{on.isoformat()}:{order.ticker}:{order.side}"
             ),
-            deep_link=f"/orders/{quote(order.client_id, safe='')}",
+            # the runbook section, whose button opens this order
+            deep_link=f"/help/runbooks?order={quote(order.client_id, safe='')}#refused-order",
             portfolio_id=portfolio_id,
         )
         (publish or configured_router(state).publish)(event)

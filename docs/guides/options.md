@@ -81,6 +81,9 @@ three checks below it say what is missing before real money:
 2. 20 trading days on paper,
 3. one option it opened on paper that reached its expiry.
 
+When you stop a strategy it opens nothing new, and what it holds still
+closes before its expiry.
+
 When all three are done, start it from the **Real-money settings** of your
 own portfolio, under Options strategy. You give a reason and a code, and
 each order still waits for your approval. The order shows the most the whole

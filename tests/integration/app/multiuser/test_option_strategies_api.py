@@ -91,6 +91,22 @@ def test_a_bad_start_says_why(client, people, body, text):
     assert text in got.json()["detail"]
 
 
+def test_a_paper_portfolio_in_another_currency_is_refused(client, settings, people):
+    """Options trade in dollars. A paper book in euro would add the two up."""
+    alice = people["alice"]
+    with SqliteState(settings.state.path) as state:
+        scope = Scope(user_id=alice["id"], role=alice["role"])
+        pid = (
+            PortfolioRepository(state)
+            .create(scope, name="Euro paper", base_currency="EUR", initial_cash=50_000.0)
+            .id
+        )
+    got = client.post(
+        "/api/options/runs", json={**BODY, "portfolio_id": pid}, headers=alice["headers"]
+    )
+    assert got.status_code == 409 and "US dollars" in got.json()["detail"]
+
+
 def test_another_persons_run_reads_as_missing(client, people):
     run = start(client, people["alice"])
     bob = people["bob"]["headers"]

@@ -76,7 +76,8 @@ def start(state, lake, *, leave_out: str = "", strategy="vertical_spread", param
     """The run on the live book, and a gateway that quotes what it picks."""
     owner = Scope(user_id="usr_owner", role="admin")
     paper = PortfolioStore(state).create(owner, name="Options paper", initial_cash=50_000.0).id
-    tested = runs.start_run(state, paper, strategy, params, [NAME], actor=OWNER)
+    began = FakeClock(IN_WINDOW - timedelta(days=60))
+    tested = runs.start_run(state, paper, strategy, params, [NAME], actor=OWNER, clock=began)
     write_evidence(
         state,
         tested.id,
@@ -87,7 +88,9 @@ def start(state, lake, *, leave_out: str = "", strategy="vertical_spread", param
         [NAME],
         leave_out=leave_out,
     )
-    run = runs.start_run(state, PID, strategy, params, [NAME], actor=OWNER, reason="tested")
+    run = runs.start_run(
+        state, PID, strategy, params, [NAME], actor=OWNER, reason="tested", clock=began
+    )
     return run, gateway(lake, run)
 
 
@@ -252,6 +255,25 @@ def test_the_brokers_own_refusal_is_remembered_for_the_next_day(book, lake):
     assert "the broker refused" in str(buy_refusal(book, PID, [NAME]))
     record_document(book, PID, NAME, known=True, note="now listed under Documents", actor=OWNER)
     assert buy_refusal(book, PID, [NAME]) is None
+
+
+def test_the_two_passes_of_an_evening_keep_their_own_reasons(book, lake):
+    """The expiry pass and the strategy pass run the same evening. Neither
+    wipes why the other left an order out (REQ-ADV-OPTRISK-7)."""
+    from stonks.portfolio.explain import TickerDecision
+    from stonks.production.decisions import load_decisions, record_decisions
+
+    record_decisions(
+        book,
+        tick_id=f"options:{AS_OF.isoformat()}",
+        portfolio_id=PID,
+        as_of=AS_OF,
+        decisions=[TickerDecision(ticker="MSFT.US", step="risk_rule", outcome="kept_out")],
+    )
+    _, gw = start(book, lake)
+    record_document(book, PID, NAME, known=True, note="seen it", actor=OWNER)
+    run_day(book, lake, gw)
+    assert "MSFT.US" in {d.decision.ticker for d in load_decisions(book, PID)}
 
 
 def test_the_level_and_the_admin_switch_still_decide(book, lake):

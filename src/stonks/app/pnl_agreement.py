@@ -5,7 +5,8 @@ is read from the journal, from tax (before wash sales) and from the period
 report. Journal and tax are compared to the cent per trade currency, and
 all three in the portfolio's base currency (:mod:`stonks.insights.realised`).
 A difference goes to the admins as one warning per portfolio and day.
-Nothing changes: the check only reports.
+Nothing changes: the check only reports. Shares only a holdings export
+explains are left out of all three: nobody knows what they cost.
 
 All three count Stonks' own fills, shares and options, and the trades a
 broker sync or a CSV import brought (:mod:`stonks.connections.outside_trades`).

@@ -162,6 +162,9 @@ def test_ask_and_stream(browse, stack, viewport):
     expect(send_button(page)).to_have_attribute("data-mode", "stop")
     expect(page.locator("app-status-line")).not_to_be_empty()
     expect(page.locator("app-message-answer [aria-busy='true']")).to_have_count(1)
+    # From the first words on: until then only the timer moves, and a slow
+    # disk on the runner can hold the turn's first writes for seconds.
+    expect(answers(page).last).to_contain_text("Paragraph 1", timeout=20_000)
     first = len(answers(page).last.inner_text())
     page.wait_for_timeout(1200)
     assert len(answers(page).last.inner_text()) > first, "the answer did not grow while streaming"

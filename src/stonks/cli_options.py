@@ -450,7 +450,9 @@ def paper_stop(
 @app.command("paper-day")
 @through_app(app_writes.options_paper_day)
 def paper_day(
-    as_of: str | None = typer.Option(None, "--as-of", help="YYYY-MM-DD, default today (UTC)"),
+    as_of: str | None = typer.Option(
+        None, "--as-of", help="YYYY-MM-DD, default the last closed session"
+    ),
 ) -> None:
     """Run one day of every running options strategy now (the
     ``options_strategies`` job). A day is done once."""

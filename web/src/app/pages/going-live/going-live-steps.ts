@@ -223,7 +223,7 @@ function gatewayStep(f: GoingLiveFacts): GoingLiveStep | null {
   }
   if (f.gateways === undefined) return checking('gateway', title);
   const health = f.isAdmin ? { label: t('Open Health'), path: '/health' } : null;
-  if (!f.gateways.configured || f.gateways.gateways.length === 0) {
+  if (!f.gateways.configured) {
     return {
       key: 'gateway',
       title,
@@ -234,7 +234,7 @@ function gatewayStep(f: GoingLiveFacts): GoingLiveStep | null {
       link: health,
     };
   }
-  const mine = f.gateways.gateways.find((g) => g.your_portfolios.includes(f.portfolio.name));
+  const mine = f.gateways.portfolios?.find((g) => g.portfolio_id === f.portfolio.id);
   if (!mine) {
     return {
       key: 'gateway',
@@ -247,7 +247,7 @@ function gatewayStep(f: GoingLiveFacts): GoingLiveStep | null {
     };
   }
   const live = mine.mode === 'live';
-  if (!mine.connected) {
+  if (mine.status !== 'connected') {
     return {
       key: 'gateway',
       title,

@@ -331,17 +331,20 @@ class OptionStrategyService:
 
     def run_day(self, principal: Principal, as_of: date | None = None) -> OptionStrategiesDayView:
         """One day of every running strategy, by hand or for the
-        scheduler's API backend."""
+        scheduler's API backend. Without a day, the last closed session."""
+        from stonks.options.live.strategies import last_session
+
         require(principal, Permission.OPERATIONS_RUN)
-        return self.evaluate(as_of or SYSTEM_CLOCK.now().date())
+        live = self._ctx.settings.production.live
+        return self.evaluate(as_of or last_session(live, SYSTEM_CLOCK))
 
     def evaluate(self, as_of: date) -> OptionStrategiesDayView:
-        from stonks.options.live.strategies import run_option_strategies
+        from stonks.options.live.strategies import day_runs, run_option_strategies
         from stonks.production.settings_builder import submit_broker_opener
 
         settings = self._ctx.settings
         with self._ctx.state() as state:
-            if not list_runs(state, running_only=True):
+            if not day_runs(state):
                 return OptionStrategiesDayView(as_of=as_of, runs=0, skipped=True)
             with self._ctx.lake() as lake:
                 out = run_option_strategies(
@@ -423,6 +426,11 @@ def refuse_strategy_book(state: SqliteState, portfolio_id: str) -> None:
 def _refuse_paper_book(state: SqliteState, book: Portfolio) -> None:
     if book.status != "active":
         raise ConflictError("this portfolio is archived")
+    if book.base_currency != "USD":
+        raise ConflictError(
+            "options trade in US dollars, so their paper portfolio must too: leave the portfolio"
+            " out and a new one is made"
+        )
     if not is_paper_book(state, book.id):
         raise ConflictError(
             "a strategy starts on paper in a simulated portfolio of its own, not in the default one"

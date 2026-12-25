@@ -9,6 +9,7 @@ same underlyings (``strategy_runs.fingerprint``):
    takes an earlier pass back.
 2. **Paper days.** It ran on paper for at least :data:`MIN_PAPER_DAYS`
    trading days with real stored quotes, in the same trader's portfolios.
+   Days after it was stopped, when only its positions close, do not count.
 3. **One full expiry.** A contract it opened on paper reached its expiry
    date while the same run was still going.
 
@@ -30,6 +31,10 @@ from stonks.store.state import SqliteState
 
 #: Trading days on paper before real money (REQ-LEAD-OPT-2).
 MIN_PAPER_DAYS = 20
+
+#: A day ``d`` of a run ``r`` that counts: real stored quotes, and done
+#: before the strategy was stopped.
+_COUNTS = "d.status = 'ok' AND (r.stopped_at IS NULL OR d.recorded_at <= r.stopped_at)"
 
 StepId = Literal["backtest", "paper_days", "expiry"]
 #: What a step found, for a caller that words it itself (the console's
@@ -172,7 +177,7 @@ def _paper_days(state: SqliteState, owner_id: str | None, mark: str) -> Evidence
         "SELECT COUNT(DISTINCT d.as_of) AS n FROM option_strategy_runs r"
         " JOIN portfolios p ON p.id = r.portfolio_id AND p.kind = 'simulated'"
         " AND p.id <> 'pf_default' AND p.owner_id = ?"
-        " JOIN option_strategy_days d ON d.run_id = r.id AND d.status = 'ok'"
+        f" JOIN option_strategy_days d ON d.run_id = r.id AND {_COUNTS}"
         " WHERE r.fingerprint = ?",
         [owner_id, mark],
     )[0]
@@ -191,7 +196,7 @@ def _expiry(state: SqliteState, owner_id: str | None, mark: str) -> EvidenceStep
     rows = state.sql(
         "SELECT MIN(c.first_expiry) AS expiry, MAX(CASE WHEN c.first_expiry <= ("
         "   SELECT MAX(d.as_of) FROM option_strategy_days d WHERE d.run_id = r.id"
-        "   AND d.status = 'ok') THEN 1 ELSE 0 END) AS passed"
+        f"   AND {_COUNTS}) THEN 1 ELSE 0 END) AS passed"
         " FROM option_strategy_runs r"
         " JOIN portfolios p ON p.id = r.portfolio_id AND p.kind = 'simulated'"
         " AND p.id <> 'pf_default' AND p.owner_id = ?"

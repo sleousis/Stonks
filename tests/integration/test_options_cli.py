@@ -114,6 +114,10 @@ def test_a_strategy_runs_on_paper_from_the_shell(data_dir):
     found = json.loads(listed.stdout)[0]
     assert found["paper"] and found["underlyings"] == ["X.US"] and found["starting_cash"] == 5000
 
+    early = run("paper-day", "--as-of", DAYS[-1].isoformat())
+    assert early.exit_code == 0 and "before the strategy started" in early.output
+    with SqliteState(data_dir / "state.sqlite") as state:  # as if it had started then
+        state.execute("UPDATE option_strategy_runs SET started_at = '2025-01-02T08:00:00+00:00'")
     day = run("paper-day", "--as-of", DAYS[-1].isoformat())
     assert day.exit_code == 0, day.output
     after = json.loads(run("runs", *who, "--json").stdout)[0]

@@ -9,6 +9,7 @@ import type {
   IngestRunView,
   InstrumentView,
   Page,
+  PriceFreshness,
 } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
@@ -45,9 +46,28 @@ const COVERAGE = page<CoverageRow>([
     rows: 280,
     source: 'yahoo',
     run_id: 7,
+    freshness: 'fresh',
+    missed_sessions: 0,
   },
-  { ticker: 'MSFT.US', interval: '1d', first_bar: daysAgo(400), last_bar: daysAgo(40), rows: 250 },
+  {
+    ticker: 'MSFT.US',
+    interval: '1d',
+    first_bar: daysAgo(400),
+    last_bar: daysAgo(40),
+    rows: 250,
+    freshness: 'old',
+    missed_sessions: 28,
+  },
 ]);
+
+const FRESH: PriceFreshness = {
+  tickers: 9000,
+  fresh: 8999,
+  behind: 1,
+  fresh_to: '2026-12-03',
+  oldest: '2026-11-02',
+  stored: 9400,
+};
 
 const RUNS = page<IngestRunView>([
   {
@@ -160,16 +180,11 @@ describe('DataPage', () => {
     ]);
     (await nextRequest(http, '/api/data/holds')).flush(HOLDS);
     (await nextRequest(http, '/api/market/instruments')).flush(INSTRUMENTS);
-    // The coverage panel and the freshness lead (daily series) both read coverage.
-    const seen: string[] = [];
-    for (let i = 0; i < 100 && seen.length < 2; i++) {
-      for (const r of http.match((x) => x.url.split('?')[0] === '/api/market/coverage')) {
-        seen.push(r.request.urlWithParams);
-        r.flush(COVERAGE);
-      }
-      await tick(1);
-    }
-    expect(seen.find((u) => u.includes('interval=1d'))).toContain('limit=500');
+    // One small answer for the lead and one page of rows (REQ-DATA-PERF-1).
+    (await nextRequest(http, '/api/market/price-freshness')).flush(FRESH);
+    const coverage = await nextRequest(http, '/api/market/coverage');
+    expect(coverage.request.urlWithParams).toContain('limit=25');
+    coverage.flush(COVERAGE);
     (await nextRequest(http, '/api/sources')).flush([
       { id: 'eodhd', configured: true, default: true, detail: null },
     ]);
@@ -197,19 +212,23 @@ describe('DataPage', () => {
     expect(header.querySelector('app-updated-ago')).not.toBeNull();
   });
 
-  it('opens the Prices, Backfill and Data quality views from one tab row', () => {
+  it('opens the Prices and Data quality views from one tab row', () => {
     const tabs = [...el.querySelectorAll('app-data-tabs a')].map((a) => a.getAttribute('href'));
-    expect(tabs).toEqual(['/data', '/data/backfill', '/ops/data-quality']);
+    // Backfill is for admins, as its route is. Data quality is for everyone.
+    expect(tabs).toEqual(['/data', '/ops/data-quality']);
   });
 
   it('leads with price freshness and warns when tickers failed', () => {
-    expect(el.querySelector('.standfirst')?.textContent).toMatch(/fresh daily prices/);
+    expect(el.querySelector('.standfirst')?.textContent).toContain(
+      '8999 of 9000 tickers have fresh daily prices. 1 is behind, the oldest at 2026-11-02.',
+    );
     expect(el.querySelector('.standfirst')?.textContent).not.toContain('The last update of');
     const strip = el.querySelector('.summary-strip')!;
     expect(strip.textContent).toContain('Tickers failed');
     expect(strip.textContent).toContain('Partly done');
     const band = el.querySelector('.band-warn')!;
     expect(band.textContent).toContain('The last update had tickers that failed.');
+    expect(band.querySelector('a[href="/ops/data-quality"]')).not.toBeNull();
   });
 
   it('shows coverage with a freshness pill per series', () => {
@@ -217,6 +236,7 @@ describe('DataPage', () => {
     expect(coverage.textContent).toContain('AAPL.US');
     expect(coverage.textContent).toContain('Fresh');
     expect(coverage.textContent).toContain('Old');
+    expect(coverage.querySelector('.behind')?.textContent).toBe('28 trading days behind');
     // The Prices count shows on phones too, as before the redesign.
     const prices = [...coverage.querySelectorAll('td')].find(
       (td) => (td as HTMLElement).dataset['label'] === 'Prices',
@@ -359,5 +379,40 @@ describe('DataPage', () => {
       reqs.some((u) => u.includes('/api/market/coverage') && u.includes('ticker=AAPL.US')),
     ).toBe(true);
     await settle();
+  });
+
+  it('keeps the last good data on screen with its age when a refresh fails (REQ-DATA-SURF-12)', async () => {
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
+    el.ownerDocument.dispatchEvent(new Event('visibilitychange'));
+    const broken = { status: 500, statusText: 'Server Error' };
+    const failed = new Set<string>();
+    for (let i = 0; i < 60; i++) {
+      for (const r of http.match(() => true)) {
+        failed.add(r.request.url.split('?')[0]);
+        const lead = r.request.url.includes('price-freshness');
+        if (lead) r.flush(FRESH);
+        else r.flush({ title: 'x', status: 500, detail: 'boom' }, broken);
+      }
+      await tick(1);
+      fixture.detectChanges();
+    }
+    expect(failed).toContain('/api/market/coverage');
+    for (const [panel, text] of [
+      ['app-coverage-panel', 'MSFT.US'],
+      ['app-instrument-search', 'Apple Inc'],
+      ['app-ingest-runs-panel', 'Partly done'],
+      ['app-data-jobs-panel', 'Borrow rates'],
+    ]) {
+      const part = el.querySelector(panel)!;
+      expect(part.textContent, panel).toContain(text);
+      expect(part.querySelector('app-error-state'), panel).toBeNull();
+      const note = part.querySelector('app-refresh-note')!;
+      expect(note.textContent, panel).toMatch(
+        /Could not refresh. This is what loaded (5m ago|just now)/,
+      );
+      expect(note.querySelector('[data-tone="warn"]'), panel).not.toBeNull();
+      expect(note.querySelector('button')?.textContent, panel).toContain('Try again');
+    }
+    later.mockRestore();
   });
 });

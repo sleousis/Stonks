@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { allItems, unwrap } from './api-call';
 import {
   checkConnectionKey,
+  claimConnectionGateway,
   completeConnectionPortal,
   confirmWithdrawalOff,
   connectWithKeys,
@@ -10,12 +11,15 @@ import {
   getConnection,
   linkConnectionAccount,
   listConnectionAccounts,
+  listConnectionGateways,
   listConnections,
   listProviders,
+  releaseConnectionGateway,
   startConnectionPortal,
   syncConnection,
 } from './generated/sdk.gen';
 import type {
+  ClaimGatewayRequest,
   CompleteConnectionPortalData,
   ConfirmWithdrawalOffRequest,
   ConnectWithKeysRequestWritable,
@@ -46,6 +50,19 @@ export class ConnectionsService {
     return allItems((query) =>
       unwrap(listConnectionAccounts({ path: { connection_id: connectionId }, query })),
     );
+  }
+
+  /** IB Gateways for your own IBKR login: yours and the ones free to take. */
+  gateways() {
+    return unwrap(listConnectionGateways());
+  }
+
+  claimGateway(body: ClaimGatewayRequest) {
+    return unwrap(claimConnectionGateway({ body }));
+  }
+
+  async releaseGateway(name: string): Promise<void> {
+    await unwrap(releaseConnectionGateway({ path: { name } }));
   }
 
   connectWithKeys(body: ConnectWithKeysRequestWritable) {

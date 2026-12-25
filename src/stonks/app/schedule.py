@@ -727,9 +727,9 @@ class ScheduleService:
                 if "model_retrain" in actions:
                     facts["learning"] = self._has_learning_strategy(state)
                 if "options_strategies" in actions:
-                    from stonks.options.live.strategy_runs import list_runs
+                    from stonks.options.live.strategies import day_runs
 
-                    facts["option_strategies"] = bool(list_runs(state, running_only=True))
+                    facts["option_strategies"] = bool(day_runs(state))
         except Exception as exc:
             _log.warning("schedule.install_facts_failed", error_type=type(exc).__name__)
         return facts

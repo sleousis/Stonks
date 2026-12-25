@@ -157,6 +157,7 @@ class StrategyDay:
         pid = self.run.portfolio_id
         if self.paper:
             ledger = replay(state, pid, initial_cash, actions=self.data.actions, until=self.as_of)
+            ledger.cash = account.cash  # the paper broker's, less any tax on dividends
             return ledger, ()
         ledger = replay(state, pid, 0.0, until=self.as_of, only_runs=True)
         gone = clip_to_account(ledger, account.positions)
@@ -173,6 +174,8 @@ class StrategyDay:
     def decide(self, state: SqliteState, account: Portfolio, initial_cash: float) -> Decision:
         ledger, notes = self.book(state, account, initial_cash)
         groups = tuple(dict(g.legs) for g in ledger.groups.values())
+        if not self.run.running:
+            return Decision((), groups, notes)
         if self.missing:
             text = f"no stored option quotes for {', '.join(self.missing)} on {self.as_of}"
             return Decision((), groups, (*notes, text))

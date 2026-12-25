@@ -208,7 +208,7 @@ def test_a_trip_notification_names_the_portfolio_and_opens_the_halts_page(state)
     assert row["body"] == "New orders are blocked for Jamie's paper portfolio. Stopped by me."
     assert "pf_" not in row["body"]
     [halt] = state.sql("SELECT id FROM risk_halts")
-    assert row["deep_link"] == f"/ops/halts?halt={halt['id']}"
+    assert row["deep_link"] == f"/help/runbooks?halt={halt['id']}#stop-trading"
 
 
 def test_a_global_trip_notification_says_every_portfolio(state):

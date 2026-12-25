@@ -75,6 +75,7 @@ def test_create_list_show_and_members(client):
         "as_of": "2026-01-02",
         "tickers": ["FLAT.US", "UP.US"],
         "count": 2,
+        "as_of_default": False,
     }
 
 
@@ -288,6 +289,11 @@ def test_members_default_to_the_utc_date(client, monkeypatch):
     )
     members = client.get("/api/universes/utc/members").json()
     assert members["as_of"] == "2031-05-06"
+    # REQ-UNIV-SET-14: the answer says the date is the UTC default, so a
+    # page or a tool never shows it unlabelled.
+    assert members["as_of_default"] is True
+    asked = client.get("/api/universes/utc/members", params={"as_of": "2031-05-05"}).json()
+    assert asked["as_of_default"] is False
 
 
 def test_files_over_their_cap_are_a_409_that_names_it(client):
@@ -313,3 +319,65 @@ def test_files_over_their_cap_are_a_409_that_names_it(client):
     )
     assert history.status_code == 409, history.text[:300]
     assert "at most 20 MB" in history.json()["detail"]
+
+
+def test_coverage_counts_members_per_year_and_warns_when_history_thins(client, monkeypatch):
+    """REQ-UNIV-SET-20: members on 30 June of each year against today's
+    count, with a plain warning when the history names fewer going back."""
+    from datetime import UTC, datetime
+
+    from stonks.app import universes as universes_mod
+    from stonks.core.clock import FixedClock
+
+    monkeypatch.setattr(
+        universes_mod, "SYSTEM_CLOCK", FixedClock(datetime(2026, 3, 10, 12, tzinfo=UTC))
+    )
+    tickers = [f"T{i}.US" for i in range(10)]
+    spans = [{"ticker": t, "start_date": "2025-01-02"} for t in tickers[:5]]
+    spans += [{"ticker": t, "start_date": "2024-01-02"} for t in tickers[5:]]
+    body = {"id": "thin", "kind": "list", "spec": {"spans": spans}}
+    assert client.post("/api/universes", json=body, headers=AUTH).status_code == 201
+    done = _wait(client, client.post("/api/universes/thin/refresh", headers=AUTH).json()["id"])
+    assert done["status"] == "succeeded", done["error"]
+
+    cov = client.get("/api/universes/thin/coverage").json()
+    assert cov["expected"] == 10
+    assert [(y["year"], y["as_of"], y["members"], y["thin"]) for y in cov["years"]] == [
+        (2024, "2024-06-30", 5, True),
+        (2025, "2025-06-30", 10, False),
+        (2026, "2026-03-10", 10, False),
+    ]
+    assert cov["years"][0]["share"] == 0.5
+    assert cov["thin_until"] == 2024
+    assert "5 members in 2024 against 10 today" in cov["warning"]
+
+    plain = {"id": "plain", "kind": "list", "spec": {"tickers": ["UP.US"]}}
+    assert client.post("/api/universes", json=plain, headers=AUTH).status_code == 201
+    _wait(client, client.post("/api/universes/plain/refresh", headers=AUTH).json()["id"])
+    flat = client.get("/api/universes/plain/coverage").json()
+    assert [y["year"] for y in flat["years"]] == [2026] and flat["warning"] is None
+    assert client.get("/api/universes/nope/coverage").status_code == 404
+
+
+def test_a_universe_is_stale_two_closes_after_its_refresh(client, monkeypatch):
+    """REQ-UNIV-SET-26: the view carries the last refresh time and marks
+    it stale once two session closes have passed without a refresh."""
+    from datetime import datetime, timedelta
+
+    from stonks.app import universes as universes_mod
+    from stonks.core.clock import FixedClock
+
+    body = {"id": "aging", "kind": "list", "spec": {"tickers": ["UP.US"]}}
+    assert client.post("/api/universes", json=body, headers=AUTH).status_code == 201
+    assert client.get("/api/universes/aging").json()["stale"] is False  # never filled
+    _wait(client, client.post("/api/universes/aging/refresh", headers=AUTH).json()["id"])
+    fresh = client.get("/api/universes/aging").json()
+    assert fresh["stale"] is False and fresh["stale_reason"] is None
+    refreshed = datetime.fromisoformat(fresh["refreshed_at"].replace("Z", "+00:00"))
+
+    monkeypatch.setattr(universes_mod, "SYSTEM_CLOCK", FixedClock(refreshed + timedelta(days=20)))
+    old = client.get("/api/universes/aging").json()
+    assert old["stale"] is True
+    assert old["stale_reason"] == "Not refreshed for two market days or more."
+    listed = {u["id"]: u for u in client.get("/api/universes").json()["items"]}
+    assert listed["aging"]["stale"] is True

@@ -50,6 +50,7 @@ from stonks.connections.base import (
     RateLimit,
     mask_number,
 )
+from stonks.connections.gateway_claims import usable_gateways
 from stonks.connections.registry import register_provider
 from stonks.connections.settings import ConnectionsConfig
 from stonks.execution.brokers.base import (
@@ -216,6 +217,16 @@ class IbkrConnection(BrokerConnection):
             raise ProviderNotConfigured(
                 "ibkr needs an IB Gateway under [brokers.ibkr.gateways] (deploy/ibkr/README.md)"
             )
+
+    @classmethod
+    def check_access(
+        cls, credentials: Credentials, config: ConnectionsConfig, user_id: str | None
+    ) -> None:
+        """One person's gateway never serves another (REQ-EXEC-CONN-10). A
+        gateway that is not theirs reads like one that does not exist."""
+        name = credentials["gateway"].strip()
+        if name not in usable_gateways(config.ibkr, user_id):
+            raise ProviderError(f"you have no IB Gateway named {name!r}", status=404)
 
     @classmethod
     def open(cls, credentials: Credentials, context: ProviderContext) -> Self:

@@ -20,6 +20,14 @@ are checked first.
 
 A day counts as paper evidence only when every underlying had real stored
 quotes. A day without them is recorded as such, and settles what expired.
+Only a closed session since the strategy started is a day: a run by hand at
+noon does not use the day up, and past days cannot be run in a row to make
+up a month of evidence.
+
+A **stopped** strategy opens nothing more. A real account's expiry closes
+stay with the ``options_live`` job. A paper portfolio has no other keeper,
+so :func:`day_runs` keeps it in this job until its last option is closed,
+and none of those days is evidence.
 """
 
 from __future__ import annotations
@@ -129,7 +137,8 @@ def run_option_strategies(
         withholding,
     )
     out: list[StrategyOutcome] = []
-    for run in reversed(list_runs(state, running_only=True)):
+    closed = _not_closed(job)
+    for run in day_runs(state):
         rows = state.sql(
             "SELECT p.base_currency, p.initial_cash FROM portfolios p"
             " JOIN users u ON u.id = p.owner_id"
@@ -138,8 +147,51 @@ def run_option_strategies(
         )
         if not rows:
             continue
+        why = closed
+        if why is None and as_of < date.fromisoformat(run.started_at[:10]):
+            why = f"{as_of} is before the strategy started"
+        if why is not None:
+            out.append(StrategyOutcome(run.id, run.portfolio_id, run.strategy, "skipped", why))
+            continue
         out.append(_one(job, run, rows[0]))
     return out
+
+
+def day_runs(state: SqliteState) -> list[OptionStrategyRun]:
+    """The strategies with a day to do, oldest first: every running one, and
+    a stopped one on paper while its portfolio still holds options. One the
+    system stopped at a split has none: its options cannot be followed."""
+    every = list_runs(state)
+    out = [r for r in every if r.running]
+    looked_at = {r.portfolio_id for r in out}
+    for run in every:  # newest first: the last one of a portfolio keeps its book
+        if run.portfolio_id in looked_at:
+            continue
+        looked_at.add(run.portfolio_id)
+        if run.stopped_by == ACTOR:
+            continue
+        if is_paper_book(state, run.portfolio_id) and replay(state, run.portfolio_id, 0.0).options:
+            out.append(run)
+    return sorted(out, key=lambda r: r.started_at)
+
+
+def last_session(live: LiveSettings, clock: Clock) -> date:
+    """The newest US session that has closed."""
+    from stonks.scheduling.calendar import get_calendar
+
+    return get_calendar(live.submit.calendar).last_closed(clock.now()).date
+
+
+def _not_closed(job: _Job) -> str | None:
+    """Why ``as_of`` is no day to run, or ``None`` for a closed session."""
+    from stonks.scheduling.calendar import get_calendar
+
+    session = get_calendar(job.live.submit.calendar).session(job.as_of)
+    if session is None:
+        return f"the US market was closed on {job.as_of}"
+    if job.clock.now() < session.close:
+        return f"the US market has not closed yet on {job.as_of}"
+    return None
 
 
 def _one(job: _Job, run: OptionStrategyRun, portfolio: Any) -> StrategyOutcome:
@@ -207,6 +259,9 @@ def _paper_day(
     )
     since = days[-1].as_of if days else date.fromisoformat(run.started_at[:10])
     split = split_since(day.data.actions, broker.ledger(), since, job.as_of)
+    if split is not None and not run.running:
+        why = f"{split} split, and a paper book cannot follow its options through that"
+        return StrategyOutcome(run.id, pid, run.strategy, "skipped", why)
     if split is not None:
         why = (
             f"{split} split while the paper book held it. The option contracts change then, and"
@@ -348,9 +403,8 @@ def _record(
 
 
 def running_underlyings(state: SqliteState) -> set[str]:
-    """What every running strategy needs stored chains for, its open
-    positions included."""
+    """What the strategies with a day to do need stored chains for."""
     out: set[str] = set()
-    for run in list_runs(state, running_only=True):
+    for run in day_runs(state):
         out |= set(run.underlyings)
     return out

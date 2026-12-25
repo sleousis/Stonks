@@ -14,6 +14,7 @@ from stonks.accounts.portfolios import PortfolioStore
 from stonks.accounts.scope import Scope
 from stonks.core.clock import FakeClock
 from stonks.options.live import strategy_runs as runs
+from stonks.options.live.book import replay
 from stonks.options.live.evidence import MIN_PAPER_DAYS, evidence_of, record_backtest
 from stonks.options.live.settings import OptionsLiveSettings
 from stonks.options.live.strategies import run_option_strategies
@@ -59,7 +60,7 @@ def evening(day: date) -> datetime:
     return datetime(day.year, day.month, day.day, 22, 30, tzinfo=UTC)
 
 
-def run_day(state, lake, day, **settings):
+def run_day(state, lake, day, *, at=None, **settings):
     def no_broker(pid):
         raise AssertionError(f"a paper run never opens the broker of {pid}")
 
@@ -69,7 +70,7 @@ def run_day(state, lake, day, **settings):
         no_broker,
         settings=OptionsLiveSettings(**settings),
         as_of=day,
-        clock=FakeClock(evening(day)),
+        clock=FakeClock(at or evening(day)),
         publish=lambda event: pytest.fail("a paper run sends no notice"),
     )
 
@@ -202,6 +203,49 @@ def test_a_stopped_strategy_opens_nothing_more(state, lake, paper):
 
     refused = option_refusals(state, paper, list_tickets(state))
     assert len(refused) == 2 and "has stopped" in next(iter(refused.values()))
+
+
+def test_a_stopped_strategy_still_closes_what_it_holds(state, lake, paper):
+    """The console says so when a trader stops one: nothing new opens, and
+    what is open is closed before its expiry."""
+    run = start(state, paper)
+    days = iter(DAYS)
+    for day in days:
+        run_day(state, lake, day)
+        if replay(state, paper, 0.0).options:
+            break
+    counted = len(runs.run_days(state, run.id))
+    runs.stop_run(
+        state, run.id, actor="user:usr_owner", reason="enough", clock=FakeClock(evening(day))
+    )
+    before = {t.client_id for t in list_tickets(state)}
+    assert XYZ in snapshot_underlyings(state)  # its chains are still needed
+    out = [o for day in days for o in run_day(state, lake, day)]
+    assert replay(state, paper, 0.0).options == {}
+    # it was looked after until the last position was gone, and no longer
+    assert 0 < len(out) < len(DAYS) - counted and {o.status for o in out} == {"ok"}
+    after = [t for t in list_tickets(state) if t.client_id not in before]
+    assert after and {t.order.decision_context["combo_effect"] for t in after} == {"close"}
+    # a day after the stop is no evidence for the strategy
+    steps = {s.id: s for s in evidence_of(state, "usr_owner", run.fingerprint).steps}
+    assert steps["paper_days"].have == counted and not steps["expiry"].done
+
+
+@pytest.mark.parametrize(
+    ("day", "at", "why"),
+    [
+        (DAYS[0], datetime(2026, 1, 5, 15, 0, tzinfo=UTC), "has not closed"),
+        (date(2026, 1, 10), evening(date(2026, 1, 10)), "was closed"),
+        (date(2026, 1, 2), evening(DAYS[0]), "before the strategy started"),
+    ],
+)
+def test_only_a_closed_session_since_the_start_is_a_day(state, lake, paper, day, at, why):
+    """A run by hand at noon must not use the day up, and days from before
+    the start must not add up to a month of evidence in a minute."""
+    run = start(state, paper)
+    [out] = run_day(state, lake, day, at=at)
+    assert out.status == "skipped" and why in str(out.reason)
+    assert runs.run_days(state, run.id) == [] and list_tickets(state) == []
 
 
 def test_the_risk_rules_of_the_live_path_apply(state, lake, paper):
