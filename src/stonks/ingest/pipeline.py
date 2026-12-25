@@ -64,6 +64,7 @@ from stonks.store.bars import BarPartitionUnreadable, TickerCaseClashError
 from stonks.store.corporate_actions import (
     actions_failed_on,
     clear_actions_failure,
+    new_events,
     record_actions_failure,
 )
 from stonks.store.failures import storage_failure
@@ -658,16 +659,32 @@ class IngestPipeline:
             units=[({"ticker": f, "filer": f}, partial(ingest, f)) for f in filers],
         )
 
-    def run_metadata(self, tickers: Sequence[str]) -> IngestRunResult:
+    def run_metadata(
+        self, tickers: Sequence[str], parts: Collection[CompanyPart] = ()
+    ) -> IngestRunResult:
         """Pull the extended fundamentals bundle per ticker (profile, dividends,
         insiders, news + sentiment, analyst estimates + ratings, shares
         outstanding, employee count, segmentations) and upsert each non-empty
-        part into its matching lake table."""
+        part into its matching lake table. ``parts`` narrows it to those
+        parts, plus the profile of a ticker the lake has no name for. What
+        arrived is stored even when another part failed, and the ticker then
+        counts as failed."""
+        chosen = frozenset(parts)
+        brings_actions = not chosen or bool({"dividends", "splits"} & chosen)
+        named = self._lake.named_instruments(tickers) if chosen else set()
 
         def ingest(ticker: str) -> dict[str, Any]:
-            with self._actions_fetch(ticker):
-                bundle = self._source.fetch_metadata(ticker)
+            with self._actions_fetch(ticker) if brings_actions else nullcontext():
+                if chosen:
+                    asked: set[CompanyPart] = {*chosen}
+                    if ticker not in named:
+                        asked.add("profile")
+                    bundle = self._source.fetch_metadata_parts(ticker, asked)
+                else:
+                    bundle = self._source.fetch_metadata(ticker)
                 self._upsert_bundle(bundle)
+                _refuse_missing(ticker, bundle, "splits", "dividends")
+            _refuse_missing(ticker, bundle)
             return {"kinds_found": _non_empty_parts(bundle)}
 
         return self._run_units(
@@ -694,6 +711,8 @@ class IngestPipeline:
                     self._upsert_bundle(data.metadata)
                     if data.fund_holdings:
                         self._lake.upsert_fund_holdings(_rows_to_df(data.fund_holdings))
+                _refuse_missing(ticker, data.metadata, "splits", "dividends")
+            _refuse_missing(ticker, data.metadata)
             return {"kinds_found": _non_empty_parts(data.metadata)}
 
         return self._run_units(
@@ -727,8 +746,7 @@ class IngestPipeline:
                 self._lake.upsert_instrument_profile(_rows_to_df([bundle.profile]))
             if bundle.ticker_snapshot is not None:
                 self._lake.upsert_ticker_snapshots(_rows_to_df([bundle.ticker_snapshot]))
-            self._lake.upsert_dividends(_rows_to_df(bundle.dividends))
-            self._lake.upsert_stock_splits(_rows_to_df(bundle.splits))
+            self._upsert_events(bundle)
             self._lake.upsert_insider_transactions(_rows_to_df(bundle.insider_transactions))
             self._lake.upsert_news(_rows_to_df(bundle.news))
             self._lake.upsert_news_sentiment(_rows_to_df(bundle.news_sentiment))
@@ -754,6 +772,32 @@ class IngestPipeline:
             if bundle.commodity_contract is not None:
                 self._lake.upsert_commodity_contract(_rows_to_df([bundle.commodity_contract]))
             self._lake.upsert_bond_yields(_rows_to_df(bundle.bond_yields))
+
+    def _upsert_events(self, bundle: MetadataBundle) -> None:
+        """Store the bundle's splits and dividends, each event once
+        (:func:`~stonks.store.corporate_actions.new_events`)."""
+        tickers = {r.ticker for r in (*bundle.splits, *bundle.dividends)}
+        stored: dict[tuple[str, str], dict[date, float]] = {}
+        for r in self._lake.get_corporate_actions(sorted(tickers)).to_dict("records"):
+            stored.setdefault((r["ticker"], r["kind"]), {})[r["ex_date"]] = float(r["value"])
+        corrects = not self._source.events_fill_gaps_only
+        for ticker in tickers:
+            splits = new_events(
+                [r for r in bundle.splits if r.ticker == ticker],
+                stored.get((ticker, "split"), {}),
+                day=lambda r: r.date,
+                value=lambda r: r.ratio,
+                correct_known=corrects,
+            )
+            dividends = new_events(
+                [r for r in bundle.dividends if r.ticker == ticker],
+                stored.get((ticker, "dividend"), {}),
+                day=lambda r: r.ex_date,
+                value=lambda r: r.amount,
+                correct_known=corrects,
+            )
+            self._lake.upsert_stock_splits(_rows_to_df(splits))
+            self._lake.upsert_dividends(_rows_to_df(dividends))
 
     def _run_bars(
         self,
@@ -1389,6 +1433,14 @@ def _rows_to_df(rows: Iterable) -> pd.DataFrame:
     if not data:
         return pd.DataFrame()
     return pd.DataFrame(data)
+
+
+def _refuse_missing(ticker: str, bundle: MetadataBundle, *only: CompanyPart) -> None:
+    """Raise when the source could not read a part of ``bundle`` (one of
+    ``only`` when given), so a gap never reads as "there are none"."""
+    missing = [p for p in bundle.failed_parts if not only or p in only]
+    if missing:
+        raise DataSourceError(f"{ticker}: no answer for {' or '.join(missing)}")
 
 
 def _non_empty_parts(bundle: MetadataBundle) -> list[str]:

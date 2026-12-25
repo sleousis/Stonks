@@ -6,6 +6,7 @@ the lake (the quote would still be in the pre-event basis)."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date
 
 import pandas as pd
@@ -235,3 +236,255 @@ def test_a_working_order_placed_after_the_ex_date_is_not_rescaled(env):
         for r in state.sql("SELECT client_id, quantity FROM orders WHERE status = 'pending'")
     }
     assert rows == {"2026-03-17:x:FLAT.US:buy": 8.0, "2026-03-19:x:FLAT.US:buy": 6.0}
+
+
+# ---- the first night after a gap ---------------------------------------------------
+
+
+def _order(state, client_id, qty, created_at, *, protective=0, stop_price=None):
+    state.execute(
+        "INSERT INTO orders (client_id, tick_id, ticker, side, quantity, order_type,"
+        " stop_price, protective, status, created_at, updated_at)"
+        " VALUES (?, 't0', 'FLAT.US', 'sell', ?, ?, ?, ?, 'pending', ?, ?)",
+        [
+            client_id,
+            qty,
+            "stop" if stop_price else "market",
+            stop_price,
+            protective,
+            created_at,
+            created_at,
+        ],
+    )
+
+
+def test_a_split_and_a_later_dividend_missed_in_the_same_gap_agree_on_the_shares(env):
+    """Neither row was there while the book ran on. The dividend is paid on
+    the shares the split made, not on the count the snapshots still show."""
+    lake, state, _, _ = env
+    for day in ("2026-03-17", "2026-03-18", "2026-03-19"):
+        _snapshot(state, day, {"FLAT.US": 10.0})
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+    _dividend(lake, "FLAT.US", DIVIDEND_EX, 0.5)
+
+    _tick(env, date(2026, 3, 20))
+
+    positions, cash = _latest(state)
+    assert positions == {"FLAT.US": 20.0}
+    assert cash == pytest.approx(20 * 0.5)
+
+
+def test_two_splits_missed_in_the_same_gap_multiply(env):
+    lake, state, _, _ = env
+    for day in ("2026-03-17", "2026-03-18", "2026-03-19"):
+        _snapshot(state, day, {"FLAT.US": 10.0})
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+    _split(lake, "FLAT.US", DIVIDEND_EX, 3.0)
+
+    _tick(env, date(2026, 3, 20))
+
+    assert _latest(state)[0] == {"FLAT.US": 60.0}
+
+
+def test_a_late_split_before_one_already_applied_counts_in_todays_shares(env):
+    lake, state, _, _ = env
+    for day in ("2026-03-17", "2026-03-18"):
+        _snapshot(state, day, {"FLAT.US": 10.0})
+    _split(lake, "FLAT.US", DIVIDEND_EX, 3.0)
+    _tick(env, DIVIDEND_EX)
+    assert _latest(state)[0] == {"FLAT.US": 30.0}
+
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)  # the earlier one arrives last
+    _tick(env, date(2026, 3, 20))
+
+    assert _latest(state)[0] == {"FLAT.US": 60.0}
+
+
+def test_an_old_split_never_touches_an_order_placed_after_it(env):
+    """A manual order has no day in its id and a stop carries its entry's
+    day, so both are judged by when they were placed. The full history of a
+    ticker reaches the lake at once on the first night."""
+    lake, state, _, _ = env
+    _snapshot(state, "2026-03-17", {"FLAT.US": 10.0})
+    _snapshot(state, "2026-03-19", {"FLAT.US": 10.0})
+    _order(state, "manual:pf_default:old", 5, "2026-03-17T20:00:00+00:00")
+    _order(state, "manual:pf_default:new", 5, "2026-03-19T15:00:00+00:00")
+    _order(
+        state,
+        "2026-03-10:x:FLAT.US:buy:stop:2",
+        5,
+        "2026-03-19T15:00:00+00:00",
+        protective=1,
+        stop_price=1.0,
+    )
+    _split(lake, "FLAT.US", date(2014, 6, 9), 7.0)
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+
+    _tick(env, date(2026, 3, 20))
+
+    # of any status: this book has no stop policy, so the tick takes the stop down
+    rows = {
+        r["client_id"]: r["quantity"] for r in state.sql("SELECT client_id, quantity FROM orders")
+    }
+    assert rows == {
+        "manual:pf_default:old": 10.0,
+        "manual:pf_default:new": 5.0,
+        "2026-03-10:x:FLAT.US:buy:stop:2": 5.0,
+    }
+
+
+def test_shares_bought_in_the_gap_before_the_split_are_split_too(env):
+    """The scheduler was down from the 16th to the 20th. The order of the
+    16th fills at the open of the 17th, two days of events pass, and the new
+    shares went through them like the old ones."""
+    lake, state, registry, sid = env
+    _snapshot(state, "2026-03-16", {"FLAT.US": 10.0}, cash=1_000.0)
+    state.execute(
+        "INSERT INTO orders (client_id, tick_id, strategy_id, ticker, side, quantity,"
+        " order_type, status, created_at, updated_at, decided_at, portfolio_id)"
+        " VALUES ('2026-03-16:x:FLAT.US:buy', 't0', ?, 'FLAT.US', 'buy', 4, 'market',"
+        " 'pending', ?, ?, ?, 'pf_default')",
+        [sid, *["2026-03-16T21:45:00+00:00"] * 3],
+    )
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+    _dividend(lake, "FLAT.US", DIVIDEND_EX, 0.5)
+
+    # as the shipped config fills a paper book
+    next_open = replace(SETTINGS, paper_fills="next_open")
+    run_tick(state, lake, registry, next_open, as_of=date(2026, 3, 20))
+
+    [fill] = state.sql("SELECT quantity, price FROM fills")
+    assert fill["quantity"] == 4.0  # in the shares of the day it filled
+    positions, cash = _latest(state)
+    assert positions == {"FLAT.US": 28.0}
+    fees = state.sql("SELECT SUM(fee) AS fee FROM fills")[0]["fee"] or 0.0
+    assert cash == pytest.approx(1_000.0 - 4 * fill["price"] - fees + 28 * 0.5)
+
+
+def test_a_dividend_quoted_in_pence_is_credited_in_pounds(env):
+    lake, state, _, _ = env
+    lake.con.execute("UPDATE instruments SET currency = 'GBX' WHERE id = 'FLAT.US'")
+    _snapshot(state, "2026-03-17", {"FLAT.US": 10.0})
+    _dividend(lake, "FLAT.US", DIVIDEND_EX, 35.0)
+    lake.con.execute("UPDATE dividends SET currency = NULL")
+
+    _tick(env, date(2026, 3, 20))
+
+    assert _latest(state)[1] == pytest.approx(10 * 0.35)
+
+
+def test_a_dividend_named_in_pounds_is_not_scaled_again(env):
+    lake, state, _, _ = env
+    lake.con.execute("UPDATE instruments SET currency = 'GBX' WHERE id = 'FLAT.US'")
+    _snapshot(state, "2026-03-17", {"FLAT.US": 10.0})
+    _dividend(lake, "FLAT.US", DIVIDEND_EX, 0.35)
+    lake.con.execute("UPDATE dividends SET currency = 'GBP'")
+
+    _tick(env, date(2026, 3, 20))
+
+    assert _latest(state)[1] == pytest.approx(10 * 0.35)
+
+
+def test_a_dividend_named_in_pence_is_credited_in_pounds_whatever_the_quote_is_in(env):
+    lake, state, _, _ = env
+    lake.con.execute("UPDATE instruments SET currency = 'GBP' WHERE id = 'FLAT.US'")
+    _snapshot(state, "2026-03-17", {"FLAT.US": 10.0})
+    _dividend(lake, "FLAT.US", DIVIDEND_EX, 35.0)
+    lake.con.execute("UPDATE dividends SET currency = 'GBX'")
+
+    _tick(env, date(2026, 3, 20))
+
+    assert _latest(state)[1] == pytest.approx(10 * 0.35)
+
+
+def test_a_split_handled_under_another_vendors_date_is_not_applied_again(env):
+    """After a switch to another lake the same split may be dated a day
+    apart. The book went through it already."""
+    lake, state, _, _ = env
+    _snapshot(state, "2026-03-16", {"FLAT.US": 10.0})
+    _split(lake, "FLAT.US", date(2026, 3, 17), 2.0)
+    _tick(env, date(2026, 3, 17))
+    assert _latest(state)[0] == {"FLAT.US": 20.0}
+
+    lake.con.execute("DELETE FROM stock_splits")
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+    _tick(env, SPLIT_EX)
+
+    assert _latest(state)[0] == {"FLAT.US": 20.0}
+
+
+# ---- model books -------------------------------------------------------------------
+
+
+@pytest.fixture
+def model(env):
+    lake, state, registry, _ = env
+    return _register(registry, OtherHolder, status="shadow")
+
+
+class OtherHolder(Holder):
+    """A second strategy, so the model book is not the active one's."""
+
+
+def _model_snapshot(state, sid, as_of, positions, cash=0.0):
+    state.execute(
+        "INSERT OR IGNORE INTO tick_runs (id, started_at, status) VALUES ('t0', 'x', 'ok')"
+    )
+    state.execute(
+        "INSERT INTO shadow_portfolio_snapshots"
+        " (tick_id, strategy_id, as_of, taken_at, cash, positions_json, total_value)"
+        " VALUES ('t0', ?, ?, 'x', ?, ?, 0)",
+        [sid, as_of, cash, json.dumps(positions)],
+    )
+
+
+def _model(state, sid):
+    row = state.sql(
+        "SELECT * FROM shadow_portfolio_snapshots WHERE strategy_id = ?"
+        " ORDER BY as_of DESC, id DESC LIMIT 1",
+        [sid],
+    )[0]
+    return json.loads(row["positions_json"]), row["cash"], row["total_value"]
+
+
+def test_a_model_book_gets_a_split_that_arrives_a_day_late(env, model):
+    """One failed night at the vendor must not cost the model book the split."""
+    lake, state, _, _ = env
+    _model_snapshot(state, model, "2026-03-17", {"FLAT.US": 10.0})
+    _tick(env, SPLIT_EX)  # the row is not there yet
+
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+    for as_of in (date(2026, 3, 19), date(2026, 3, 19), date(2026, 3, 20)):
+        _tick(env, as_of)
+        assert _model(state, model)[0] == {"FLAT.US": 20.0}
+
+
+def test_a_model_book_waits_for_the_ex_date_bar(env, model):
+    """DOWN.US has no bar after 2026-04-01: doubling the shares at the old
+    quote would double the book."""
+    lake, state, _, _ = env
+    _model_snapshot(state, model, "2026-04-01", {"DOWN.US": 10.0})
+    _split(lake, "DOWN.US", date(2026, 4, 2), 2.0)
+
+    _tick(env, date(2026, 4, 2))
+    assert _model(state, model)[0] == {"DOWN.US": 10.0}
+    assert _model(state, model)[2] == pytest.approx(600.0)
+
+    _bars(lake, "DOWN.US", "2026-04-03", "2026-04-03", 30.0)
+    _tick(env, date(2026, 4, 3))
+    assert _model(state, model)[0] == {"DOWN.US": 20.0}
+    assert _model(state, model)[2] == pytest.approx(600.0)
+
+
+def test_events_a_model_book_already_ran_past_are_not_replayed(env, model):
+    """Whether the old rule applied an event before the book's last snapshot
+    is not recorded, so nothing at or before it is applied again."""
+    lake, state, _, _ = env
+    _model_snapshot(state, model, "2026-03-17", {"FLAT.US": 10.0})
+    _model_snapshot(state, model, "2026-03-19", {"FLAT.US": 20.0})  # applied back then
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+    _dividend(lake, "FLAT.US", DIVIDEND_EX, 0.5)
+
+    _tick(env, date(2026, 3, 20))
+
+    assert _model(state, model)[:2] == ({"FLAT.US": 20.0}, 0.0)

@@ -193,6 +193,42 @@ def test_a_portfolio_can_turn_stops_on_for_itself(world):
     assert stops(world, world.live) == []
 
 
+@pytest.mark.parametrize(("book", "ratio"), [("live", 4.0), ("live", 0.1), ("sim", 0.1)])
+def test_a_stop_moves_with_the_split_and_never_sits_at_the_old_price(world, book, ratio):
+    """A long at 190 with a stop near 180 splits 4:1 and trades near 48. A
+    stop still at 180 would sell the whole position at once. After a reverse
+    split a stop left behind protects nothing."""
+    tick(world, DAY1)
+    portfolio_id = getattr(world, book)
+    # the fake broker's fills carry today's date, the splits go by the fill's day
+    world.state.execute("UPDATE fills SET filled_at = ?", [f"{DAY1}T20:00:00+00:00"])
+    [before] = stops(world, portfolio_id)
+
+    [close] = world.lake.sql("SELECT close FROM prices WHERE ticker = 'UP.US' AND date = ?",
+                             [DAY1])["close"]  # fmt: skip
+    after_split = close / ratio
+    world.lake.upsert_prices(pd.DataFrame([{
+        "ticker": "UP.US", "date": DAY2, "open": after_split, "high": after_split,
+        "low": after_split, "close": after_split, "adj_close": after_split,
+        "volume": 1_000_000}]))  # fmt: skip
+    world.lake.upsert_stock_splits(
+        pd.DataFrame([{"ticker": "UP.US", "date": DAY2, "ratio": ratio}])
+    )
+    # the broker shows its account in new shares already
+    [account] = world.book.accounts
+    world.book.positions[account.id] = [
+        replace(p, quantity=p.quantity * ratio) for p in world.book.positions[account.id]
+    ]
+    world.book.quotes["UP.US"] /= ratio
+    tick(world, DAY2)
+
+    working = [s for s in stops(world, portfolio_id) if s["status"] == "pending"]
+    [stop] = working
+    assert stop["stop_price"] == pytest.approx(before["stop_price"] / ratio)
+    assert stop["quantity"] == pytest.approx(position(world, portfolio_id, "UP.US"))
+    assert stop["stop_price"] < after_split
+
+
 def test_a_dry_run_places_no_stop(world):
     plan = load_tick_plan(world.state, SETTINGS_ON, traders=world.traders)
     run_tick(world.state, world.lake, world.registry, SETTINGS_ON, as_of=DAY1, plan=plan,

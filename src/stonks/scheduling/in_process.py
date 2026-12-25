@@ -49,6 +49,7 @@ from stonks.scheduling.jobs import (
     ingest_universe,
     job_is_scoped,
     job_universe,
+    metadata_request,
     no_estimates,
     no_fund_lists,
     no_gateways,
@@ -155,13 +156,7 @@ def in_process_ingest_metadata(ctx: RunContext) -> JobOutcome:
     if closed is not None:
         return closed
     job = ex.services.ingest.submit(
-        IngestRequest.model_validate(
-            {
-                "kind": "metadata",
-                "source": str(ctx.params.get("source", "eodhd")),
-                "tickers": universe,
-            }
-        ),
+        IngestRequest.model_validate(metadata_request(ctx, universe)),
         # the price ingest and the tick wait for the splits (SCHED-20)
         priority=True,
     )

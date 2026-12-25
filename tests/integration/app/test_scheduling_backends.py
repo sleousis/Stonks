@@ -11,6 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stonks.api import create_app
+from stonks.ingest.metadata_bundle import MetadataBundle
+from stonks.ingest.schemas import StockSplitRow
 from stonks.notify import Notification, Notifier
 from stonks.scheduling.api_backend import ApiExecutor
 from stonks.scheduling.api_client import SchedulerApiClient
@@ -20,6 +22,7 @@ from stonks.scheduling.jobs import JobSpec, RunContext
 from stonks.scheduling.runs import RunStore
 from stonks.scheduling.scheduler import InstanceLock, Scheduler
 from stonks.scheduling.triggers import Fire, SessionTrigger
+from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from tests.integration.app.conftest import API_TOKEN
 
@@ -139,6 +142,30 @@ def test_in_process_tick_and_ingest(settings, services):
     # asset classes come from the lake here: UP.US is an equity, closed on Thanksgiving
     ctx, _ = _ctx(settings, ex, "tick", date(2026, 11, 26), tickers=["UP.US"])
     assert ex.execute(ctx).detail["reason"] == "market_closed"
+
+
+@pytest.mark.parametrize("backend", ["api", "in_process"])
+def test_the_metadata_job_stores_the_splits_the_next_tick_applies(
+    settings, seeded, fake_source, monkeypatch, request, backend
+):
+    seen: list[set[str]] = []
+
+    def fetch(ticker, parts):
+        seen.append(set(parts))
+        split = StockSplitRow(ticker=ticker, date=date(2026, 4, 1), ratio=2.0)
+        return MetadataBundle(splits=(split,))
+
+    monkeypatch.setattr(fake_source, "fetch_metadata_parts", fetch, raising=False)
+    if backend == "api":
+        ex = request.getfixturevalue("api_executor")
+    else:
+        ex = InProcessExecutor(request.getfixturevalue("services"))
+    ctx, _ = _ctx(settings, ex, "ingest_metadata", date(2026, 4, 1), tickers=["UP.US"])
+    out = ex.execute(ctx)
+    assert out.status == "succeeded", out.detail
+    assert seen == [{"profile", "dividends", "splits"}]
+    with DuckDBLake(settings.lake.path) as lake:
+        assert len(lake.sql("SELECT * FROM stock_splits WHERE ticker = 'UP.US'")) == 1
 
 
 @pytest.mark.parametrize(("as_of", "buys"), [(date(2026, 4, 2), 0), (date(2026, 4, 1), 1)])

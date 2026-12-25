@@ -11441,6 +11441,10 @@ export type IngestStart = {
      */
     pairs?: Array<string>;
     /**
+     * Parts
+     */
+    parts?: Array<'profile' | 'dividends' | 'splits' | 'market_cap' | 'news' | 'sentiment' | 'insiders'>;
+    /**
      * Reason
      *
      * Why, kept in the audit log. Required when a person asks, 422 without it.

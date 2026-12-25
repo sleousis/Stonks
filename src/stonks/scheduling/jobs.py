@@ -27,7 +27,7 @@ from __future__ import annotations
 import os
 import threading
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -593,6 +593,26 @@ def price_source(ctx: RunContext) -> str:
     from stonks.ingest.sources.registry import scheduled_source_id
 
     return str(ctx.params.get("source") or scheduled_source_id(ctx.settings.sources))
+
+
+def metadata_request(ctx: RunContext, tickers: Sequence[str]) -> dict[str, Any]:
+    """The ``ingest_metadata`` job's ingest request: the splits and dividends
+    the tick needs. The source is the job's ``source`` param, else EODHD on a
+    paid plan with its key set (the free plan serves neither), else Yahoo.
+
+    Yahoo refreshes the company's details too. EODHD charges ten calls a
+    ticker for those and two for the events, and the price ingest right after
+    needs what a running backfill left of the day's calls. So there the
+    pipeline asks for the details of new tickers only."""
+    from stonks.ingest.sources.registry import KEYLESS_SOURCE_ID
+
+    source = price_source(ctx)
+    if not ctx.params.get("source") and ctx.settings.ensure.plans.get(source, "free") == "free":
+        source = KEYLESS_SOURCE_ID
+    parts = ["dividends", "splits"]
+    if source == KEYLESS_SOURCE_ID:
+        parts.insert(0, "profile")
+    return {"kind": "metadata", "source": source, "tickers": list(tickers), "parts": parts}
 
 
 def briefing_outcome(view: dict[str, Any]) -> JobOutcome:

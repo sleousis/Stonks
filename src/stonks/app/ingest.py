@@ -25,6 +25,7 @@ from stonks.config import SourceLicence
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
 from stonks.ingest.key_refusals import KEY_REFUSED_MESSAGE, is_refused
+from stonks.ingest.metadata_bundle import MetadataPart
 from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
 from stonks.ingest.redact import format_exception
 from stonks.ingest.sources.registry import (
@@ -114,9 +115,14 @@ class IngestRequest(BaseModel):
     target_interval: str | None = None
     #: First day of the intraday bars (``all_intervals`` only). Default: ``since``.
     intraday_since: date | None = None
+    #: Only these parts of each company's data (``metadata`` only), e.g.
+    #: ``splits``. Empty: every part.
+    parts: list[MetadataPart] = []
 
     @model_validator(mode="after")
     def _check(self) -> Self:
+        if self.parts and self.kind != "metadata":
+            raise ValueError("parts is only supported for kind='metadata'")
         if self.kind == "borrow":
             from stonks.ingest.sources.ibkr_borrow import resolve_markets
 
@@ -483,7 +489,7 @@ class IngestService:
             return pipeline.run_fundamentals(tickers)
         if req.kind == "funds":
             return pipeline.run_fund_holdings(tickers)
-        return pipeline.run_metadata(tickers)
+        return pipeline.run_metadata(tickers, req.parts)
 
     @staticmethod
     def _uses_source(req: IngestRequest) -> bool:

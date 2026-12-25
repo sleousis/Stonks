@@ -13,8 +13,8 @@ from stonks.core.types import Portfolio
 from stonks.production.corporate_actions import (
     CorporateActionPlan,
     PlannedAction,
+    PlanRun,
     _base_quantity,
-    apply_plan,
 )
 
 EX = date(2026, 3, 18)
@@ -52,14 +52,14 @@ def _plan(event, base: float) -> CorporateActionPlan:
 
 def test_tick_dividend_on_a_short_is_debited_in_full() -> None:
     p = Portfolio(cash=100.0, positions={"X": -10.0})
-    [rec] = apply_plan(p, _plan(Dividend("X", EX, 0.5), -10.0), withholding_rate=0.3)
+    [rec] = PlanRun(p, _plan(Dividend("X", EX, 0.5), -10.0), withholding_rate=0.3).finish()
     assert rec.cash_delta == pytest.approx(-5.0)
     assert p.cash == pytest.approx(95.0)
 
 
 def test_tick_split_on_a_short() -> None:
     p = Portfolio(cash=100.0, positions={"X": -10.0})
-    [rec] = apply_plan(p, _plan(Split("X", EX, 3.0), -10.0))
+    [rec] = PlanRun(p, _plan(Split("X", EX, 3.0), -10.0)).finish()
     assert p.positions == {"X": -30.0}
     assert rec.quantity_after == -30.0
 
@@ -68,16 +68,16 @@ def test_tick_split_never_flips_the_sign() -> None:
     # Held -2 now, but the base was -10 (covered 8 since): a reverse split
     # 1:10 would take -2 + (0.1 - 1) x -10 = +7; it stops at flat.
     p = Portfolio(cash=0.0, positions={"X": -2.0})
-    apply_plan(p, _plan(Split("X", EX, 0.1), -10.0))
+    PlanRun(p, _plan(Split("X", EX, 0.1), -10.0)).finish()
     assert p.positions == {}
     q = Portfolio(cash=0.0, positions={"X": 2.0})
-    apply_plan(q, _plan(Split("X", EX, 0.1), 10.0))
+    PlanRun(q, _plan(Split("X", EX, 0.1), 10.0)).finish()
     assert q.positions == {}
 
 
 def test_tick_zero_base_is_skipped() -> None:
     p = Portfolio(cash=1.0, positions={"X": -1.0})
-    assert apply_plan(p, _plan(Dividend("X", EX, 1.0), 0.0)) == []
+    assert PlanRun(p, _plan(Dividend("X", EX, 1.0), 0.0)).finish() == []
 
 
 def test_base_quantity_is_signed_for_shorts() -> None:

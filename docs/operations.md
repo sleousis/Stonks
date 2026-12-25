@@ -204,7 +204,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | Job | When | Deadline |
 |-----|------|----------|
 | `universes_refresh`: refresh stored universes and fill their recent bars | close + 20 min | none |
-| `ingest_metadata`: splits, dividends and other metadata for the universe and every held ticker, from Yahoo | close + 25 min | 60 min |
+| `ingest_metadata`: splits, dividends and company details for the universe and every held ticker, from EODHD on a paid plan and from Yahoo otherwise | close + 25 min | 60 min |
 | `ingest_prices`: last 7 days of daily bars for `[production].universe`, every held ticker, and tickers with a price alert or on a watchlist (see [What the daily ingest covers](#what-the-daily-ingest-covers)) | close + 30 min | 60 min |
 | `ingest_borrow`: IBKR's short stock files into `borrow_rates` (`[sources.ibkr_borrow] markets`) | close + 35 min | none |
 | `account_cleanup`: delete accounts never confirmed, expired data exports, old sign-up limits and spent links ([signup.md](signup.md)) | 04:30 UTC daily | none |
@@ -1889,15 +1889,25 @@ In the lab, the `pool_correlation` survival test refuses a strategy whose valida
 
 ## Splits and dividends
 
-Before a real book decides, the tick applies the splits and cash dividends of its holdings, once per portfolio. The `corporate_action_ledger` table records each one.
+The `ingest_metadata` job brings new splits and dividends into the lake every trading day. It reads EODHD when its key is set and `[ensure.plans] eodhd` is a paid plan, else Yahoo. Name one yourself with the job's `params.source`. EODHD costs 2 calls a ticker a day, and 10 more once for a ticker with no company details yet. Yahoo refreshes the details every day.
+
+- A dividend is stored as the cash one share paid on its own ex-date. Yahoo restates dividends for later splits, so Stonks undoes that. Yahoo only fills gaps and never changes a stored event.
+- One event is stored once. If a second source dates it up to four days apart with the same value, the stored one stays.
+- When a source cannot say whether there was a split or dividend, the ticker counts as failed and the next run asks again. An endpoint your plan does not cover counts as failed too.
+
+Before a book decides, the tick applies the splits and cash dividends of its holdings, once per book. The `corporate_action_ledger` table records each one.
 
 - An event applies once its ex-date is on or before the tick's date, even when its row reached the lake after the ex-date tick.
 - It acts on the shares held at the close before the ex-date. Shares bought later were bought at post-split prices and are not scaled. A position closed in between is skipped.
+- After a gap of several days, events and paper fills are taken in date order. Shares bought in the gap before the ex-date get the event too. A dividend that arrives together with an earlier split is paid on the new shares.
+- An event on or before a book's first snapshot is left out, so a ticker's full history can arrive in one night without touching a running book.
+- A dividend quoted in pence is paid in pounds.
+- A protective stop moves to the new shares and price before the run looks at the stops.
 - It waits, and alerts, until the lake has a bar for the ticker on or after the ex-date. Before that the price is still the old one.
-- Working orders decided before a split's ex-date are resized. Fills already booked for them move to post-split shares too, as the broker reports them. An external broker's account already shows the event, so only the ledger row is written.
+- Working orders decided before a split's ex-date are resized. A manual order and a protective stop go by the day they were placed. Fills already booked for them move to post-split shares too, as the broker reports them. An external broker's account already shows the event, so only the ledger row is written.
 - Events on or before a portfolio's last snapshot at the upgrade count as done.
 
-Model books still apply the events between their last snapshot and the tick.
+Model books follow the same rules and keep their rows in the same table under `model:<book>`. Their record starts with their first run on this version. An event they missed before that is not repaired.
 
 ## Signals and automation modes
 

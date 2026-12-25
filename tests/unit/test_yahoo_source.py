@@ -21,19 +21,23 @@ NOW = datetime(2026, 9, 25, 20, 0, tzinfo=UTC)
 
 
 class FakeTicker:
-    def __init__(self, symbol, frames, info, calls, splits=None, split_calls=None):
+    def __init__(self, symbol, frames, info, calls, splits=None, split_calls=None, dividends=None):
         self.symbol = symbol
         self._frames = frames
         self._info = info
         self._calls = calls
         self._splits = splits
         self._split_calls = split_calls if split_calls is not None else []
+        self._dividends = dividends
 
     def get_splits(self, period="max"):
         self._split_calls.append(self.symbol)
         if self._splits is None:
             return pd.Series(dtype=float)
         return self._splits
+
+    def get_dividends(self, period="max"):
+        return pd.Series(dtype=float) if self._dividends is None else self._dividends
 
     def history(self, **kwargs):
         self._calls.append((self.symbol, kwargs))
@@ -51,15 +55,24 @@ class FakeTicker:
 
 
 class FakeYF:
-    def __init__(self, frames=None, info=None, splits=None):
+    def __init__(self, frames=None, info=None, splits=None, dividends=None):
         self.frames = list(frames or [])
         self.info = info if info is not None else {}
         self.splits = splits
+        self.dividends = dividends
         self.calls: list = []
         self.split_calls: list = []
 
     def __call__(self, symbol):
-        return FakeTicker(symbol, self.frames, self.info, self.calls, self.splits, self.split_calls)
+        return FakeTicker(
+            symbol,
+            self.frames,
+            self.info,
+            self.calls,
+            self.splits,
+            self.split_calls,
+            self.dividends,
+        )
 
 
 def make_source(fake, **kwargs):
@@ -489,6 +502,127 @@ def test_fetch_metadata_crypto_profile():
     assert profile.exchange == "CC"
     assert profile.currency == "USD"
     assert profile.sector is None
+
+
+EQUITY = {"quoteType": "EQUITY", "currency": "USD"}
+
+
+def _events(rows: dict[datetime, float], tz="America/New_York"):
+    return pd.Series(list(rows.values()), index=pd.DatetimeIndex(list(rows)).tz_localize(tz))
+
+
+def test_fetch_metadata_brings_splits_and_dividends_per_share_of_the_ex_date():
+    """Yahoo restates a dividend for the splits after it: 0.10 was 0.80
+    before a 2:1 and a 4:1. One paid on a split's own day already counts
+    the new shares."""
+    fake = FakeYF(
+        info=EQUITY,
+        splits=_events({datetime(2020, 8, 31): 4.0, datetime(2024, 6, 10): 2.0}),
+        dividends=_events(
+            {
+                datetime(2020, 5, 8): 0.10,
+                datetime(2020, 8, 31): 0.11,
+                datetime(2024, 6, 10): 0.25,
+                datetime(2025, 2, 7): 0.26,
+            }
+        ),
+    )
+    bundle = make_source(fake).fetch_metadata("AAPL.US")
+    assert [(s.ticker, s.date, s.ratio) for s in bundle.splits] == [
+        ("AAPL.US", date(2020, 8, 31), 4.0),
+        ("AAPL.US", date(2024, 6, 10), 2.0),
+    ]
+    assert [(d.ex_date, d.amount, d.currency) for d in bundle.dividends] == [
+        (date(2020, 5, 8), 0.8, "USD"),
+        (date(2020, 8, 31), 0.22, "USD"),
+        (date(2024, 6, 10), 0.25, "USD"),
+        (date(2025, 2, 7), 0.26, "USD"),
+    ]
+    assert bundle.failed_parts == ()
+
+
+def test_event_days_are_the_exchange_s_own():
+    fake = FakeYF(info=EQUITY, splits=_events({datetime(2026, 4, 1): 5.0}, tz="Asia/Tokyo"))
+    [split] = make_source(fake).fetch_metadata("0700.HK").splits
+    assert split.date == date(2026, 4, 1)
+
+
+@pytest.mark.parametrize("answer", ["splits", "dividends"])
+def test_a_missing_event_history_is_a_failure_not_an_empty_one(answer):
+    class Missing(FakeYF):
+        def __call__(self, symbol):
+            ticker = super().__call__(symbol)
+            setattr(ticker, f"get_{answer}", lambda period="max": None)
+            return ticker
+
+    with pytest.raises(YahooDataSourceError, match="history"):
+        make_source(Missing(info=EQUITY)).fetch_metadata("AAPL.US")
+
+
+def test_prices_are_not_stored_split_adjusted_when_the_splits_are_unknown():
+    class Missing(FakeYF):
+        def __call__(self, symbol):
+            ticker = super().__call__(symbol)
+            ticker.get_splits = lambda period="max": None
+            return ticker
+
+    with pytest.raises(YahooDataSourceError, match="split history"):
+        list(make_source(Missing(frames=[daily_frame()])).fetch_prices("AAPL.US"))
+
+
+def _adjusted_frame(tz, closes, paid):
+    """Daily bars whose adjusted close drops by ``paid`` (row -> amount)."""
+    days = pd.bdate_range("2026-04-01", periods=len(closes)).tz_localize(tz)
+    factor, factors = 1.0, [1.0] * len(closes)
+    for i in range(len(closes) - 1, -1, -1):
+        factors[i] = factor
+        if i in paid:
+            factor *= 1.0 - paid[i] / closes[i - 1]
+    close = pd.Series(closes, index=days)
+    frame = pd.DataFrame(dict.fromkeys(("Open", "High", "Low", "Close"), close))
+    frame["Adj Close"] = close * factors
+    frame["Volume"] = 1_000
+    return days, frame
+
+
+def test_a_london_dividend_is_in_the_unit_the_price_is_quoted_in():
+    """Yahoo serves some London dividends in pounds and some in pence. The
+    adjusted close tells what was paid in pence."""
+    days, frame = _adjusted_frame("Europe/London", [500.0, 502.0, 480.0, 490.0], {2: 21.5})
+    for served in (0.215, 21.5):
+        fake = FakeYF(
+            frames=[frame],
+            info={"quoteType": "EQUITY", "currency": "GBp"},
+            dividends=pd.Series([served], index=days[2:3]),
+        )
+        [paid] = make_source(fake).fetch_metadata("VOD.LSE").dividends
+        assert (paid.ex_date, paid.currency) == (days[2].date(), "GBp")
+        assert paid.amount == pytest.approx(21.5)
+
+
+def test_a_dividend_paid_in_another_currency_is_turned_into_the_quote_s():
+    days, frame = _adjusted_frame("Europe/Berlin", [50.0, 50.0, 49.0], {1: 1.2})
+    fake = FakeYF(
+        frames=[frame],
+        info={"quoteType": "EQUITY", "currency": "EUR"},
+        dividends=pd.DataFrame({"Dividends": [1.4], "currency": ["USD"]}, index=days[1:2]),
+    )
+    [paid] = make_source(fake).fetch_metadata("SHL.XETRA").dividends
+    assert paid.amount == pytest.approx(1.2)
+    assert paid.currency == "EUR"
+
+
+def test_the_events_survive_a_failed_profile_page():
+    fake = FakeYF(info=ValueError("no page"), splits=_events({datetime(2026, 4, 1): 2.0}))
+    bundle = make_source(fake).fetch_metadata("AAPL.US")
+    assert bundle.profile is None and len(bundle.splits) == 1
+    assert bundle.failed_parts == ("profile",)
+
+
+def test_crypto_has_no_splits_or_dividends_to_ask_for():
+    fake = FakeYF(info={"quoteType": "CRYPTOCURRENCY", "currency": "USD"})
+    make_source(fake).fetch_metadata("BTC-USD.CC")
+    assert fake.split_calls == []
 
 
 def test_fetch_metadata_empty_info_raises_soft_fail():

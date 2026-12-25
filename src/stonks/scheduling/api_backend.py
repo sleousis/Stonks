@@ -48,6 +48,7 @@ from stonks.scheduling.jobs import (
     ingest_universe,
     job_is_scoped,
     job_universe,
+    metadata_request,
     no_estimates,
     no_fund_lists,
     no_gateways,
@@ -285,11 +286,7 @@ def api_ingest_metadata(ctx: RunContext) -> JobOutcome:
     closed = closed_day_outcome(ctx, universe, {})
     if closed is not None:
         return closed
-    body = {
-        "kind": "metadata",
-        "source": str(ctx.params.get("source", "eodhd")),
-        "tickers": universe,
-    }
+    body = metadata_request(ctx, universe)
     job_id, status, error, result = _run_job(
         ex, "/api/ingest/runs", _with_reason(ctx, body), "/api/ingest/jobs/{job_id}/result"
     )
