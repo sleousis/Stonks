@@ -347,3 +347,32 @@ def test_a_follow_that_stopped_trading_keeps_its_exiting_parent(world, change):
     parent = get_parent(world.state, ticket.client_id)
     assert parent.state_reason is None
     assert [s["status"] for s in parent.slices] == ["sent", "planned"]
+
+
+def _pause_the_book(world) -> None:
+    from stonks.accounts import PortfolioRepository, Scope
+
+    PortfolioRepository(world.state).set_status(
+        Scope.service("t"), world.live, "paused", reason="away for a week"
+    )
+
+
+def test_a_paused_portfolio_cancels_its_opening_parent(world):
+    """REQ-ACCT-PF-5: the pause also pauses the follow, so a buy in parts ends."""
+    ticket = _ticket_with(world, "twap", {"end_minutes": 60, "slices": 2})
+    _submit(world, IN_WINDOW)
+    _pause_the_book(world)
+    assert _work(world, OPEN + timedelta(minutes=1)).sent == 0
+    assert get_parent(world.state, ticket.client_id).state == "cancelled"
+    assert world.book.orders == {}
+
+
+def test_a_paused_portfolio_holds_its_exiting_parent(world):
+    """REQ-ACCT-PF-5: an exit in parts waits, and goes on after a resume."""
+    ticket = _exiting_parent(world)
+    _pause_the_book(world)
+    run = _work(world, OPEN + timedelta(minutes=1))
+    assert (run.sent, run.portfolios[0].held) == (0, 1)
+    parent = get_parent(world.state, ticket.client_id)
+    assert parent.state_reason is None
+    assert [s["status"] for s in parent.slices] == ["planned", "planned"]

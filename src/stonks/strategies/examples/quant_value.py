@@ -55,7 +55,7 @@ from stonks.features import fundamentals as fx
 from stonks.features.momentum import is_quarter_rebalance_day
 from stonks.portfolio.base import ConstructionInput, get_constructor
 from stonks.strategies._common import as_datetime
-from stonks.strategies._fundamentals import FundamentalsReader, is_intraday
+from stonks.strategies._fundamentals import FUNDAMENTAL_TABLES, FundamentalsReader, is_intraday
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
     CrossSectionMemo,
@@ -243,6 +243,9 @@ class QuantValue(BaseStrategy):
     premise = "mean_reversion"
     label_horizon_bars = 252
     required_history_bars = 1
+    #: Statements, and the sector labels the excluded sectors are read from
+    #: (REQ-LEAD-HIST-2: its results show how point in time they are).
+    data_tables = (*FUNDAMENTAL_TABLES, "instrument_sector_versions")
 
     def __init__(self, params: Any) -> None:
         super().__init__(params)

@@ -120,4 +120,5 @@ export const DATA_JOB_TITLES = [
   msg('Borrow rates'),
   msg('Backfill top-up'),
   msg('Option chains'),
+  msg('Analyst estimates'),
 ];

@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { AssistantConversationsService } from '../../../api/assistant-conversations.service';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { ToastService } from '../../../core/notify/toast.service';
-import { CHAT_TABS, ChatListStore } from './chat-list-store';
+import { CHAT_TABS, ChatListStore, TITLE_WAIT_MS } from './chat-list-store';
 import { COPY } from './copy';
 import { chat } from './testing';
 
@@ -290,6 +290,87 @@ describe('ChatListStore', () => {
   it('CHAT-LIST-6 and CHAT-LIST-13: message search returns hits', async () => {
     await store.searchMessages('sharpe');
     expect(store.hits()?.[0].conversationId).toBe('b');
+  });
+
+  describe('titles beyond the loaded pages', () => {
+    const old = chat('old', '2026-01-05T08:00:00Z', { title: 'Old drawdown' });
+    const filed = chat('filed', '2026-01-04T08:00:00Z', {
+      title: 'Filed drawdown',
+      archived: true,
+    });
+    interface Filter {
+      q?: string;
+      archived?: boolean;
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      api['page'].mockImplementation(async (_offset: number, filter: Filter = {}) => ({
+        items: !filter.q
+          ? [chat('a', '2026-12-06T08:00:00Z')]
+          : filter.q !== 'drawdown'
+            ? []
+            : [filter.archived ? filed : old],
+        nextCursor: null,
+      }));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('CHAT-LIST-7 and CHAT-LIST-13: a title search asks the server too, archived chats included', async () => {
+      await store.load();
+      store.findTitles(' drawdown ');
+      expect(store.findingTitles()).toBe(true);
+      await vi.advanceTimersByTimeAsync(TITLE_WAIT_MS);
+      expect(store.findingTitles()).toBe(false);
+      expect(api['page']).toHaveBeenCalledWith(0, { q: 'drawdown' });
+      expect(api['page']).toHaveBeenCalledWith(0, { q: 'drawdown', archived: true });
+      expect(store.chats().map((c) => c.id)).toEqual(['a', 'old', 'filed']);
+      // An archived chat found this way is not counted as one of the list's.
+      expect(store.count()).toBe(2);
+      // A refresh of the list during the search finds them again.
+      await store.load();
+      await vi.advanceTimersByTimeAsync(TITLE_WAIT_MS);
+      expect(store.chats().map((c) => c.id)).toEqual(['a', 'old', 'filed']);
+    });
+
+    it('CHAT-LIST-13: fast typing asks once, for the last words', async () => {
+      await store.load();
+      api['page'].mockClear();
+      store.findTitles('dr');
+      store.findTitles('drawdown');
+      await vi.advanceTimersByTimeAsync(TITLE_WAIT_MS);
+      expect(api['page'].mock.calls.map((c) => c[1].q)).toEqual(['drawdown', 'drawdown']);
+      store.findTitles('');
+      expect(store.findingTitles()).toBe(false);
+    });
+
+    it('CHAT-LIST-13: a failed title search leaves the loaded chats to search', async () => {
+      await store.load();
+      api['page'].mockRejectedValue(new Error('offline'));
+      store.findTitles('drawdown');
+      await vi.advanceTimersByTimeAsync(TITLE_WAIT_MS);
+      expect(store.findingTitles()).toBe(false);
+      expect(store.state()).toBe('ready');
+      expect(store.chats().map((c) => c.id)).toEqual(['a']);
+    });
+  });
+
+  it('CHAT-LIST-6: a slow answer never replaces a newer search', async () => {
+    let first!: (hits: unknown[]) => void;
+    api['search'].mockReturnValueOnce(new Promise((done) => (first = done)));
+    const slow = store.searchMessages('old words');
+    await store.searchMessages('sharpe');
+    first([]);
+    await slow;
+    expect(store.hits()).toHaveLength(1);
+    // Typing again drops an answer still on its way.
+    api['search'].mockReturnValueOnce(new Promise((done) => (first = done)));
+    const late = store.searchMessages('late');
+    store.clearSearch();
+    first([]);
+    await late;
+    expect(store.hits()).toBeNull();
+    expect(store.searching()).toBe(false);
   });
 
   it('CHAT-LIST-8: marks follow a refresh', async () => {

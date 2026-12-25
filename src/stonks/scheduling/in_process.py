@@ -43,10 +43,13 @@ from stonks.scheduling.jobs import (
     briefing_outcome,
     build_job_specs,
     closed_day_outcome,
+    estimates_body,
     fund_lists_body,
+    fx_body,
     ingest_universe,
     job_is_scoped,
     job_universe,
+    no_estimates,
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
@@ -191,6 +194,29 @@ def in_process_ingest_funds(ctx: RunContext) -> JobOutcome:
     return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
 
 
+@IN_PROCESS_ACTIONS.register("ingest_fx")
+def in_process_ingest_fx(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action, on the server's ``lake_write`` lane."""
+    from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
+
+    ex = _executor(ctx)
+    job = ex.services.ingest.submit(IngestRequest.model_validate(fx_body(ctx)))
+    return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
+
+
+@IN_PROCESS_ACTIONS.register("estimates_refresh")
+def in_process_estimates_refresh(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action, on the server's ``lake_write`` lane."""
+    from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
+
+    body = estimates_body(ctx)
+    if body is None:
+        return no_estimates()
+    ex = _executor(ctx)
+    job = ex.services.ingest.submit(IngestRequest.model_validate(body))
+    return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
+
+
 @IN_PROCESS_ACTIONS.register("options_chain_snapshot")
 def in_process_options_chain_snapshot(ctx: RunContext) -> JobOutcome:
     """Like the ``api`` action, on the server's ``lake_write`` lane."""
@@ -247,6 +273,15 @@ def in_process_restore_drill(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import restore_drill_action
 
     return restore_drill_action(ctx)
+
+
+@IN_PROCESS_ACTIONS.register("speed_check")
+def in_process_speed_check(ctx: RunContext) -> JobOutcome:
+    """Makes the snapshot fresh through the server's own lake, then times
+    reads on the copy (REQ-OPS-PERF-13)."""
+    from stonks.scheduling.local import speed_check_outcome
+
+    return speed_check_outcome(ctx, _executor(ctx).open_lake)
 
 
 @IN_PROCESS_ACTIONS.register("report")

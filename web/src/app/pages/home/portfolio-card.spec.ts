@@ -145,6 +145,15 @@ describe('PortfolioCard', () => {
     );
   });
 
+  it('names the day of an old exchange rate (REQ-BOOKS-FX-9)', async () => {
+    const el = await render(
+      [book({ id: 'pf_1', name: 'Main', is_default: true, base_currency: 'EUR' })],
+      undefined,
+      { portfolio: { base_currency: 'EUR', total_value_base: 920, fx_stale_day: '2026-09-01' } },
+    );
+    expect(el.querySelector('app-stale-note')?.textContent).toContain(formatDate('2026-09-01'));
+  });
+
   it('shows no base line when the base currency is the one shown', async () => {
     const el = await render([book({ id: 'pf_1', name: 'Main', is_default: true })]);
     expect(el.textContent).not.toContain('Value in');

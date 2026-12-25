@@ -1,0 +1,10 @@
+kind = "new"
+link = "/lab"
+
+[title]
+en = "Hold a fixed mix, or switch with the market"
+el = "Κρατήστε ένα σταθερό μείγμα ή αλλάξτε ανάλογα με την αγορά"
+
+[body]
+en = "The Lab has two new simple strategies. Fixed mix holds the shares you type, such as 60% stocks and 40% bonds, and trades back to them when you choose. Market switch asks one question about the market and holds one group of names for a yes and another for a no."
+el = "Το Εργαστήριο έχει δύο νέες απλές στρατηγικές. Η Fixed mix κρατά τα ποσοστά που γράφετε, για παράδειγμα 60% μετοχές και 40% ομόλογα, και επιστρέφει σε αυτά όποτε επιλέξετε. Η Market switch θέτει μία ερώτηση για την αγορά και κρατά μία ομάδα τίτλων όταν η απάντηση είναι ναι και άλλη όταν είναι όχι."

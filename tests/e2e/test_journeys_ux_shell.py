@@ -361,8 +361,11 @@ def test_add_person_preselects_trader_with_a_line_per_role(browse, stack):
     expect(page.get_by_role("heading", level=1)).to_have_text("People")
     page.get_by_role("button", name="Add person").click()
     form = page.locator("#add-user")
-    radios = form.get_by_role("radio")
-    expect(radios).to_have_count(4)
+    expect(form.get_by_role("group", name="Role").get_by_role("radio")).to_have_count(4)
+    # An invite link is the default way in (REQ-UX-HELP-8).
+    ways = form.get_by_role("group", name="How they get in").get_by_role("radio")
+    expect(ways).to_have_count(2)
+    expect(ways.first).to_be_checked()
     expect(form.get_by_role("radio", name=re.compile(r"^Trader"))).to_be_checked()
     expect(form).to_contain_text(
         "Viewer: sees everything and runs paper portfolios. No real money."

@@ -35,6 +35,7 @@ from stonks.app.context import AppContext
 from stonks.app.deprecation import NotesDeprecatedFields
 from stonks.app.ensure_parts import ensure_in_parts
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
+from stonks.app.evidence_views import EvidenceView, evidence_view
 from stonks.app.fair_tests import ASKED_END, FairTests, Flow, Sender, TestCheck, Watch
 from stonks.app.flow_result import (
     FlowResultView,
@@ -85,6 +86,7 @@ from stonks.ingest.wiring import build_ingest_pipeline
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import LabDataset, data_tickers, scoring_window
 from stonks.lab.ensure_shortfall import EnsureShortfall
+from stonks.lab.evidence import strategy_evidence
 from stonks.lab.governance import check_request_limits, check_sweep_limits, hypothesis_problem
 from stonks.lab.heatmap import HeatmapOptions
 from stonks.lab.manifest import backtest_fingerprint
@@ -511,6 +513,10 @@ class BacktestResult(BaseModel):
     #: with one next step (:mod:`stonks.app.flow_result`). ``None`` for a
     #: strategy that is not built from rules and in results made before it.
     summary: FlowResultView | None = None
+    #: How point in time the statements and estimates the strategy read
+    #: are, per year, with the members that had a value, active and
+    #: delisted apart (REQ-LEAD-HIST-2, -3). Null when it reads neither.
+    evidence: EvidenceView | None = None
 
     @computed_field(description="The day of the last bar the test read (REQ-DATA-LOSS-3).")
     @property
@@ -806,12 +812,17 @@ class PreflightView(BaseModel):
     #: True when there was no lake to look at.
     skipped: bool
     issues: list[PreflightIssueView]
+    #: How point in time the statements and estimates the strategy reads
+    #: are, per year, even when every year is (REQ-LEAD-HIST-2, -3). Null
+    #: when it reads neither.
+    evidence: EvidenceView | None = None
 
     @classmethod
     def of(cls, report: PreflightReport) -> PreflightView:
         return cls(
             ok=report.ok,
             skipped=report.skipped,
+            evidence=evidence_view(getattr(report, "evidence", None)),
             issues=[
                 PreflightIssueView(
                     code=i.code,
@@ -1947,12 +1958,21 @@ class LabService:
                     ),
                     strategy_id=strategy_id,
                 )
-                currency = price_currency(lake, _requested_universe(ran.request, lake))
+                names = _requested_universe(ran.request, lake)
+                currency = price_currency(lake, names)
+                evidence = strategy_evidence(
+                    lake, strategy, None, names, ran.request.start, ran.request.end
+                )
         result = backtest_result(ran.report, ran.interval, ran.request)
         if ran.summary is not None and not ran.summary.judged:
             result = unjudged(result)
         return result.model_copy(
-            update={"checks": ran.check, "currency": currency, "summary": ran.summary}
+            update={
+                "checks": ran.check,
+                "currency": currency,
+                "summary": ran.summary,
+                "evidence": evidence_view(evidence),
+            }
         )
 
     def cost_models(self) -> list[CostModelPreset]:

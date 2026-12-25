@@ -5,6 +5,7 @@ import {
   gatedModesLocked,
   lockedModesLine,
   paperProgress,
+  pausedNote,
 } from './follow-rules';
 
 describe('follow rules (FR-03, PO-02)', () => {
@@ -87,5 +88,60 @@ describe('gateChecklist (ACCT-UX-5)', () => {
       ['Broker portfolio', 'Failed, none linked'],
       ['Other check', 'Failed, Risk breach in the last 5 days.'],
     ]);
+  });
+});
+
+describe('why a follow is paused (ACCT-PF-5, SUB-12, SUB-14)', () => {
+  const note = (paused_reason: string | null, mode: 'auto' | 'approve' = 'auto') =>
+    pausedNote(sub({ mode, paused_reason }));
+
+  it('says nothing for a running follow', () => {
+    expect(note(null)).toBeNull();
+  });
+
+  it('names the mode that stopped', () => {
+    expect(note('portfolio_paused', 'approve')).toMatch(/^Approve each trade is paused\. /);
+    expect(note('portfolio_paused')).toBe(
+      'Automatic is paused. You paused its portfolio. Once the portfolio runs again, turn this follow off and on to start it.',
+    );
+  });
+
+  it('keeps the reason you typed when you archived the portfolio', () => {
+    expect(note('portfolio_archived: done: moved to IBKR')).toContain(
+      'You put its portfolio in the archive: “done: moved to IBKR”.',
+    );
+  });
+
+  it('says what happened to the strategy', () => {
+    expect(note('strategy_not_active: shadow')).toBe(
+      'Automatic is paused. The strategy went back on trial. It can start again once the strategy is approved.',
+    );
+    expect(note('strategy_not_active: retired')).toContain('The strategy was stopped.');
+    expect(note('strategy_not_active: missing')).toContain('The strategy is not approved.');
+  });
+
+  it('says what happened at the broker and how to start again', () => {
+    const again = 'To start it again, turn this follow off and on.';
+    expect(note('connection_removed')).toBe(
+      `Automatic is paused. Its broker connection was removed. ${again}`,
+    );
+    expect(note('broker_drift: report 12 found 2 unexplained items')).toContain(
+      'The holdings at the broker do not match the ones in Stonks.',
+    );
+    expect(note('broker_error: TimeoutError: no answer')).toBe(
+      `Automatic is paused. The broker gave an error: TimeoutError: no answer. ${again}`,
+    );
+    expect(note('broker_error')).toContain('The broker gave an error. ');
+  });
+
+  it('says what happened to your account', () => {
+    expect(note('user_viewer')).toContain('Your account could no longer trade.');
+    expect(note('user_disabled')).toContain('Your account was turned off.');
+  });
+
+  it('shows a reason it does not know as it is', () => {
+    expect(note('paused by an admin')).toBe(
+      `Automatic is paused. Paused by an admin. ${'To start it again, turn this follow off and on.'}`,
+    );
   });
 });
