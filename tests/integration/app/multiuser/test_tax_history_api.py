@@ -15,7 +15,8 @@ import pandas as pd
 import pytest
 
 from stonks.accounts import PortfolioRepository, Role, Scope
-from stonks.core.corporate_actions import CorporateActionRecord, Dividend, Split
+from stonks.backtest.corporate_actions import CorporateActionRecord
+from stonks.core.corporate_actions import Dividend, Split
 from stonks.ingest.pipeline import _rows_to_df
 from stonks.ingest.schemas import TickerProfile
 from stonks.production.corporate_actions import CorporateActionPlan, PlannedAction, record_plan

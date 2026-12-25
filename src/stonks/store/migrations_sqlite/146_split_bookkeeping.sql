@@ -11,6 +11,9 @@
 -- 3. fills.split_factor: the splits a fill's quantity and price were moved
 --    through while its order was still working. quantity / split_factor and
 --    price * split_factor are the trade as it was made.
+--
+-- two-way: it only adds columns and a table, and fills the new column. An
+-- older release reads every row as before.
 
 ALTER TABLE corporate_action_ledger ADD COLUMN booked_on TEXT;   -- ISO date
 

@@ -193,7 +193,7 @@ def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
             return closed
         result = build_ingest_pipeline(
             ctx.settings, source, lake, source_factory=build_source
-        ).run_metadata(universe, request["parts"])
+        ).run_metadata(request["tickers"], request["parts"])
     detail = {
         "ingest_run_id": result.run_id,
         "ingest_status": result.status,

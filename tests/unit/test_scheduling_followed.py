@@ -187,7 +187,7 @@ def test_of_a_broker_account_only_what_stonks_bought_counts(settings):
     with SqliteState(settings.state.path) as state:
         owner = _user(state, "ann")
         account = PortfolioRepository(state).create(
-            Scope(owner, is_admin=False), name="account", kind="broker"
+            Scope(owner, Role.TRADER), name="account", kind="broker"
         )
         _hold(state, account.id, {"OURS.US": 5.0, "THEIRS.XX": 9.0})
         state.execute(

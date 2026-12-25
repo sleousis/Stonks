@@ -8,7 +8,7 @@ from datetime import date, datetime
 import pytest
 
 from stonks.backtest.corporate_actions import apply_to_portfolio, dividend_cash
-from stonks.core.corporate_actions import CorporateActions, Dividend, Split
+from stonks.core.corporate_actions import Dividend, Split
 from stonks.core.types import Portfolio
 from stonks.production.corporate_actions import (
     CorporateActionPlan,
@@ -81,21 +81,17 @@ def test_tick_zero_base_is_skipped() -> None:
 
 
 def test_base_quantity_is_signed_for_shorts() -> None:
-    actions = CorporateActions.from_events([Split("X", date(2026, 3, 16), 2.0)])
-    history = [(date(2026, 3, 13), {"X": -5.0}), (date(2026, 3, 17), {"X": -10.0})]
+    splits = [Split("X", date(2026, 3, 16), 2.0)]
+    held = [(date(2026, 3, 13), -5.0), (date(2026, 3, 17), -10.0)]
     # The latest snapshot before the ex-date is -10 (already post-split).
-    assert _base_quantity(history, Dividend("X", EX, 1.0), actions) == -10.0
+    assert _base_quantity(held, Dividend("X", EX, 1.0), splits) == -10.0
     # From the 13th: -5 scaled by the 2:1 split on the 16th.
-    early = [(date(2026, 3, 13), {"X": -5.0})]
-    assert _base_quantity(early, Dividend("X", EX, 1.0), actions) == -10.0
+    early = [(date(2026, 3, 13), -5.0)]
+    assert _base_quantity(early, Dividend("X", EX, 1.0), splits) == -10.0
 
 
 def test_base_quantity_is_zero_after_a_flip() -> None:
-    history = [
-        (date(2026, 3, 13), {"X": -5.0}),
-        (date(2026, 3, 20), {"X": 5.0}),  # flipped long after the ex-date
-    ]
-    assert _base_quantity(history, Dividend("X", EX, 1.0), CorporateActions()) == 0.0
-    assert (
-        _base_quantity([(date(2026, 3, 13), {})], Dividend("X", EX, 1.0), CorporateActions()) == 0.0
-    )
+    # flipped long after the ex-date
+    held = [(date(2026, 3, 13), -5.0), (date(2026, 3, 20), 5.0)]
+    assert _base_quantity(held, Dividend("X", EX, 1.0), []) == 0.0
+    assert _base_quantity([(date(2026, 3, 13), 0.0)], Dividend("X", EX, 1.0), []) == 0.0
