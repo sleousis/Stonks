@@ -56,6 +56,7 @@ describe('permissions', () => {
     const deputy: MeView = { ...TRADER, role: 'deputy', scopes: ['read', 'stop'] };
     const held = (Object.keys(POLICY) as (keyof typeof POLICY)[]).filter((p) => allowed(deputy, p));
     expect(held.sort()).toEqual([
+      'access.end',
       'account.delete',
       'account.export',
       'account.self',

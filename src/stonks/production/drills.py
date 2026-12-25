@@ -7,7 +7,8 @@ seam:
 
 1. ``place_working_order``: one tiny buy limit far below the market, so it
    cannot fill, is written to the ledger and placed at the broker;
-2. ``engage_kill``: the global kill switch in stop-all mode (``engage``,
+2. ``engage_kill``: the global kill switch in stop-all mode, done within
+   the 5 seconds the first cancel may take (REQ-PORT-HALT-9; ``engage``,
    by default :func:`engage_global_kill`: the halt row plus
    :func:`stonks.execution.cancel.cancel_working_orders`, the same calls
    ``HaltService.engage_kill`` makes);
@@ -48,6 +49,7 @@ from stonks.execution.brokers.base import (
 from stonks.execution.cancel import cancel_working_orders
 from stonks.execution.reconcile import reconcile_order
 from stonks.logging import get_logger
+from stonks.production.halt_cancels import FIRST_CANCEL_SECONDS
 from stonks.production.halts import clear_halt, get_halt, list_halts, trip_halt
 from stonks.production.hooks import GateContext, run_gates
 from stonks.store.state import SqliteState
@@ -390,9 +392,15 @@ def run_kill_switch_drill(
         nonlocal halt_id, engaged_at
         engaged_at = clock()
         halt_id = engage(state)
+        took = clock() - engaged_at
         halt = get_halt(state, halt_id)
         ok = halt.kind == "kill" and halt.scope == "global" and halt.halt == "all"
-        return ok, f"halt #{halt.id} ({halt.kind}, {halt.scope}, {halt.halt})"
+        detail = f"halt #{halt.id} ({halt.kind}, {halt.scope}, {halt.halt})"
+        if took > FIRST_CANCEL_SECONDS:
+            # engage returns with every cancel asked for: later than the
+            # target means the first one may have gone out too late
+            return False, f"{detail}, but the cancels took {took:.1f}s (at most 5s)"
+        return ok, detail
 
     def blocked() -> tuple[bool, str]:
         sent_before = len(getattr(broker_state, "orders", {}) or {})

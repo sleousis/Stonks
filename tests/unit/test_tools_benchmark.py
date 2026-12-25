@@ -183,6 +183,34 @@ def test_the_ingest_section_stores_one_bar_per_ticker_and_day(tmp_path):
     assert out["seconds_per_1000_tickers"] == pytest.approx(out["seconds"] / 4 * 1000, rel=0.01)
 
 
+def test_the_ingest_section_runs_on_the_parquet_store(tmp_path):
+    """Performance plan row 9: the store the owner's lake runs on."""
+    from stonks.store.lake import DuckDBLake
+
+    out = benchmark.bench_ingest(3, history_days=30, runs=2, backend="parquet", keep=tmp_path)
+    assert out["backend"] == "parquet"
+    assert out["bars_stored"] == 6 and out["tickers_failed"] == 0
+    with DuckDBLake(tmp_path / "lake.duckdb", read_only=True) as lake:
+        assert lake.bar_backend == "parquet"
+    assert list((tmp_path / "bars").rglob("*.parquet"))
+
+
+def test_the_history_section_stores_every_year_of_new_tickers(tmp_path):
+    """Performance plan row 9: a backfill's whole-history write."""
+    out = benchmark.bench_ingest_history(2, years=3, runs=2, keep=tmp_path)
+    assert out["backend"] == "parquet" and out["years"] == 3
+    # two runs of two new tickers, three years of business days each
+    assert out["bars_stored"] == 2 * 2 * 3 * benchmark.TRADING_DAYS
+    assert out["tickers_failed"] == 0
+    assert out["seconds_per_ticker"] == pytest.approx(out["seconds"] / 2, rel=0.01)
+
+
+def test_the_history_section_also_runs_on_the_duckdb_table(tmp_path):
+    out = benchmark.bench_ingest_history(1, years=1, runs=1, backend="duckdb", keep=tmp_path)
+    assert out["bars_stored"] == benchmark.TRADING_DAYS
+    assert not (tmp_path / "bars").exists()
+
+
 def test_the_tickets_section_approves_every_batch(tmp_path):
     out = benchmark.bench_tickets(5, batches=3, backlog=10, keep=tmp_path)
     assert out["batch"] == 5
@@ -221,8 +249,10 @@ def test_the_rules_section_times_each_template(tmp_path):
 def test_the_parser_knows_the_throughput_sections():
     sections = (
         "ingest",
+        "ingest-history",
         "bars",
         "risk",
+        "construction",
         "tickets",
         "registry",
         "imports",
@@ -234,6 +264,8 @@ def test_the_parser_knows_the_throughput_sections():
     )
     for section in sections:
         assert benchmark.build_parser().parse_args([section]).section == section
+    args = benchmark.build_parser().parse_args(["ingest", "--backend", "parquet"])
+    assert args.backend == "parquet"
 
 
 def test_the_imports_section_previews_commits_and_undoes_one_statement(tmp_path):
@@ -243,6 +275,23 @@ def test_the_imports_section_previews_commits_and_undoes_one_statement(tmp_path)
     assert out["new"] == out["rows_added"] == out["duplicates_again"] == 60
     assert out["over_budget"] == []
     assert out["preview_seconds"] > 0 and out["commit_seconds"] > 0
+
+
+def test_the_construction_section_times_a_book_with_every_rule_on():
+    """REQ-PORT-CON-20. The 500 tickers are timed by hand and in the gate."""
+    out = benchmark.bench_construction(40, 3, repeats=1)
+    assert set(out["seconds_by_constructor"]) == set(benchmark.CONSTRUCTION_METHODS)
+    assert all(n > 0 for n in out["orders_by_constructor"].values())  # the rules let it trade
+    assert out["seconds"] == out["seconds_by_constructor"][out["slowest"]]
+    # the time itself is not asserted: a busy test machine can pass 2 s on one run
+    assert isinstance(out["over_budget"], list) and benchmark.CONSTRUCTION_BUDGET == 2.0
+
+
+def test_the_construction_section_warns_over_budget_and_never_fails(monkeypatch, capsys):
+    monkeypatch.setattr("stonks.logging.configure_logging", lambda **_: None)
+    monkeypatch.setattr(benchmark, "CONSTRUCTION_BUDGET", 0.0)
+    assert benchmark.main(["construction", "--count", "20", "--strategy-count", "2"]) == 0
+    assert "warning: build_orders with" in capsys.readouterr().err
 
 
 def test_the_imports_section_warns_over_budget_and_never_fails(monkeypatch, capsys):

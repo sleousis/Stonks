@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 
+import pandas as pd
 import pytest
 from typer.testing import CliRunner
 
@@ -115,6 +116,20 @@ def test_dataset_export(runner, workdir):
     assert out.exit_code == 0, out.output
     header = (workdir / "data.csv").read_text().splitlines()[0]
     assert header == "timestamp,ticker,KMID,ROC5,label"
+    ranked = runner.invoke(
+        app,
+        ["factors", "dataset", "ROC5", "--universe-id", "fac", "--start", "2026-01-05",
+         "--end", "2026-03-31", "--out", "ranked.csv", "--normalize", "rank"],
+    )  # fmt: skip
+    assert ranked.exit_code == 0, ranked.output
+    values = pd.read_csv(workdir / "ranked.csv")["ROC5"].dropna()
+    assert values.between(0, 1).all() and values.max() == 1.0
+    unknown = runner.invoke(
+        app,
+        ["factors", "dataset", "ROC5", "--universe-id", "fac", "--start", "2026-01-05",
+         "--end", "2026-03-31", "--out", "x.csv", "--normalize", "minmax"],
+    )  # fmt: skip
+    assert unknown.exit_code != 0
     wrong = runner.invoke(
         app,
         ["factors", "dataset", "KMID", "--tickers", "A", "--start", "2026-01-05",
@@ -146,3 +161,18 @@ def test_bench_labels_factors_and_counts_trials(runner, workdir):
     dry = runner.invoke(app, [*args, "--no-record", "--json", "bench3.json"])
     assert dry.exit_code == 0, dry.output
     assert json.loads((workdir / "bench3.json").read_text())["run_id"] is None
+
+
+def test_sources(runner, workdir):
+    out = runner.invoke(
+        app, ["factors", "sources", "ROC20", "--ticker", TICKERS[0], "--as-of", "2026-03-02"]
+    )
+    assert out.exit_code == 0, out.output
+    assert "reads no statements" in out.output
+    as_json = runner.invoke(
+        app,
+        ["factors", "sources", "piotroski_f", "--ticker", TICKERS[0], "--as-of", "2026-03-02",
+         "--json"],
+    )  # fmt: skip
+    assert as_json.exit_code == 0, as_json.output
+    assert json.loads(as_json.output)["sources"] == []

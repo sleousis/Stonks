@@ -110,3 +110,53 @@ def test_write_dataset_to_csv_and_parquet(lake, tmp_path):
     assert len(back) == len(data)
     with pytest.raises(ValueError, match="parquet"):
         write_dataset(data, tmp_path / "d.xlsx")
+
+
+# ---- REQ-UNIV-FAC-13: cross-sectional normalization fitted on the date alone ---------
+
+
+def _window():
+    return PanelRequest(tuple(TICKERS), date(2024, 4, 1), date(2024, 8, 1))
+
+
+def test_rank_normalization_ranks_each_date_and_leaves_the_label(lake):
+    factors = resolve_factors("ROC5,MA20")
+    raw = factor_dataset(factors, lake, _window(), label_horizon=1)
+    ranked = factor_dataset(factors, lake, _window(), label_horizon=1, normalize="rank")
+    assert list(ranked.columns) == ["ROC5", "MA20", "label"]
+    pd.testing.assert_series_equal(ranked["label"], raw["label"])
+    for _, day in ranked.groupby(level="timestamp"):
+        assert sorted(day["ROC5"].dropna()) == pytest.approx([1 / 3, 2 / 3, 1.0])
+    expected = raw["MA20"].groupby(level="timestamp").rank(pct=True)
+    pd.testing.assert_series_equal(ranked["MA20"], expected, check_names=False)
+
+
+def test_zscore_normalization_has_mean_zero_and_unit_spread_each_date(lake):
+    factors = resolve_factors("ROC5")
+    z = factor_dataset(factors, lake, _window(), label_horizon=None, normalize="zscore")
+    by_day = z["ROC5"].groupby(level="timestamp")
+    assert np.allclose(by_day.mean(), 0.0, atol=1e-12)
+    assert np.allclose(by_day.std(ddof=0), 1.0)
+
+
+def test_normalization_never_reads_a_later_date(lake):
+    """Each date is fitted on its own names only: the rows up to a date are
+    the same whether the window ends there or months later (P12)."""
+    factors = resolve_factors("ROC5,MA20")
+    short = PanelRequest(tuple(TICKERS), date(2024, 4, 1), date(2024, 5, 31))
+    for how in ("rank", "zscore"):
+        a = factor_dataset(factors, lake, short, label_horizon=None, normalize=how)
+        b = factor_dataset(factors, lake, _window(), label_horizon=None, normalize=how)
+        pd.testing.assert_frame_equal(a, b.loc[a.index])
+
+
+def test_a_date_where_every_name_ties_scores_zero(lake):
+    """KMID is the same for every name here (open is 0.995 of close): a
+    z-score of a flat cross-section is 0, never a division by zero."""
+    z = factor_dataset(resolve_factors("KMID"), lake, _window(), normalize="zscore")
+    assert np.allclose(z["KMID"], 0.0)
+
+
+def test_an_unknown_normalization_is_refused(lake):
+    with pytest.raises(ValueError, match="normalize"):
+        factor_dataset(resolve_factors("KMID"), lake, _window(), normalize="minmax")  # type: ignore[arg-type]

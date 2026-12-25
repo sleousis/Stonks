@@ -164,14 +164,34 @@ def _open_key(alert: MonitorAlert) -> str:
     return f"{KEY_PREFIX}:{alert.key}:{alert.since}"
 
 
+#: The runbook of each monitor warning kind (REQ-OPS-HLT-12). The rest
+#: get the general one.
+RUNBOOKS: dict[str, str] = {
+    "disk_low": "docs/runbooks/disk-full.md",
+    "disk_trend": "docs/runbooks/disk-full.md",
+}
+
+
+#: The same general runbook as ``production.health.GENERAL_RUNBOOK``.
+GENERAL_RUNBOOK = "docs/runbooks/health-check-failed.md"
+
+
+def runbook_for(key: str) -> str:
+    return RUNBOOKS.get(key.split(":", 1)[0], GENERAL_RUNBOOK)
+
+
 def alert_events(alerts: MonitorAlerts) -> list[Event]:
-    """One warning event per active warning (criticals are Gatus's)."""
+    """One warning event per active warning (criticals are Gatus's). The
+    body says what broke, that nothing was stopped, and the runbook."""
     return [
         Event(
             category="system",
             level="warning",
             title=a.title,
-            body=f"{a.body} Details on the Health page.",
+            body=(
+                f"{a.body} Nothing was stopped. Details on the Health page."
+                f" Runbook: {runbook_for(a.key)}"
+            ),
             audience=Audience.admins(),
             dedupe_key=_open_key(a),
             deep_link=DEEP_LINK,
@@ -203,7 +223,10 @@ def backup_event(newest: datetime | None, now: datetime, late_hours: float) -> E
         category="system",
         level="warning",
         title="The last backup is old",
-        body=f"The newest backup is {hours} hours old. Check the backup job on the Schedule page.",
+        body=(
+            f"The newest backup is {hours} hours old. Nothing was stopped. Check the backup job"
+            " on the Schedule page. Runbook: docs/runbooks/restore.md"
+        ),
         audience=Audience.admins(),
         dedupe_key=f"{KEY_PREFIX}:backup_late:{newest.isoformat()}",
         deep_link="/ops/schedule",

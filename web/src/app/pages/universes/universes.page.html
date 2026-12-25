@@ -6,7 +6,7 @@
       class="btn btn-primary"
       [attr.aria-expanded]="creating()"
       aria-controls="create-panel"
-      (click)="creating.set(!creating())"
+      (click)="toggleCreate()"
     >
       {{ creating() ? ('Close form' | t) : ('New universe' | t) }}
     </button>
@@ -26,6 +26,7 @@
         mode="create"
         [universes]="universes.hasValue() ? universes.value() : []"
         [advanced]="isAdmin()"
+        [startKind]="startKind()"
         (saved)="created($event)"
         (cancelled)="creating.set(false)"
       />
@@ -40,7 +41,7 @@
       <app-stat-tile
         [label]="'Need a refresh' | t"
         [value]="'' + s.behind"
-        [detail]="s.behind ? ('changed or never filled' | t) : ('all up to date' | t)"
+        [detail]="s.behind ? ('changed, out of date or never filled' | t) : ('all up to date' | t)"
       />
       <app-stat-tile [label]="'Last refresh' | t" [value]="s.last" />
     </div>
@@ -83,9 +84,21 @@
         <app-empty-state
           [title]="'No universes yet' | t"
           [message]="
-            'Create one with New universe. Lab runs and the daily trading run can then use it.' | t
+            'A universe is the list of tickers a strategy may trade or be tested on, with every past member kept. Start from a screen or from a market index.'
+              | t
           "
-        />
+        >
+          @if (canEdit()) {
+            <div class="first-steps">
+              <button type="button" class="btn btn-primary" (click)="startAs('rule')">
+                {{ 'Create from a screen' | t }}
+              </button>
+              <button type="button" class="btn" (click)="startAs('index')">
+                {{ 'Import an index' | t }}
+              </button>
+            </div>
+          }
+        </app-empty-state>
       } @else {
         @let rows = shown();
         <app-data-table
@@ -111,6 +124,9 @@
               <span class="num">{{ u.refreshed_at | dateTime }}</span>
               @if (stale(u)) {
                 <span class="stale">{{ 'Changed since' | t }}</span>
+              }
+              @if (u.stale && !u.refresh_failed_at) {
+                <span class="stale out-of-date">{{ 'Out of date' | t }}</span>
               }
             }
             @if (u.refresh_failed_at) {

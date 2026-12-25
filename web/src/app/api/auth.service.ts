@@ -11,6 +11,7 @@ import {
 import { allItems, unwrap } from './api-call';
 import {
   acceptConsents,
+  acceptInvite,
   addPasskey,
   cancelMfaRecovery,
   changePassword,
@@ -20,6 +21,7 @@ import {
   confirmMfaEnrolment,
   confirmMfaRecovery,
   createApiToken,
+  endOtherAccess,
   forgotPassword,
   getContact,
   getLegalDocument,
@@ -53,7 +55,12 @@ import {
   verifyMfa,
   verifyPasskey,
 } from './generated/sdk.gen';
-import type { MfaCodeRequest, PasswordChangeRequest, TokenCreateRequest } from './models';
+import type {
+  AccessEndRequest,
+  MfaCodeRequest,
+  PasswordChangeRequest,
+  TokenCreateRequest,
+} from './models';
 
 /**
  * Sign-in, second factor, the caller's identity and their API tokens
@@ -155,6 +162,21 @@ export class AuthService {
 
   changePassword(body: PasswordChangeRequest) {
     return unwrap(changePassword({ body }));
+  }
+
+  /** The same at the first sign-in, where the screen explains a refusal itself. Silent. */
+  changeFirstPassword(body: PasswordChangeRequest) {
+    return unwrap(changePassword({ body, headers: SILENT_HEADERS }));
+  }
+
+  /** Choose a first password with an invite link's token (REQ-UX-HELP-8). Silent. */
+  acceptInvite(token: string, password: string) {
+    return unwrap(acceptInvite({ body: { token, password }, headers: SILENT_HEADERS }));
+  }
+
+  /** Revoke every API token of yours, unlink Telegram, or both (REQ-ACCT-AUTH-11). */
+  endOtherAccess(body: AccessEndRequest) {
+    return unwrap(endOtherAccess({ body }));
   }
 
   regenerateRecoveryCodes() {

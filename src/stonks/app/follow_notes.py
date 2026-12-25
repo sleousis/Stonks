@@ -1,7 +1,8 @@
-"""What a portfolio does differently with a rule strategy, said before a
-person follows it (REQ-FLOW-TEST-3).
+"""What a portfolio does differently with a strategy that picks its own sizes,
+said before a person follows it (REQ-FLOW-TEST-3).
 
-A backtest trades a rule strategy with its own stops and sizes. A portfolio
+A backtest trades a rule strategy, a fixed mix or a market switch with its own
+stops and sizes. A portfolio
 does so only when its construction is ``single_winner``: every other one sizes
 the book itself from the strategies' scores
 (:mod:`stonks.portfolio.pipeline`). And in ``single_winner`` the best raw
@@ -11,6 +12,7 @@ compete fairly.
 
 from __future__ import annotations
 
+from importlib import import_module
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -24,7 +26,9 @@ from stonks.auth.principal import Principal
 from stonks.portfolio.settings import ConstructionSettings
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH
 
-__all__ = ["FollowNotes", "PortfolioNotes", "follow_notes"]
+__all__ = ["FollowNotes", "PortfolioNotes", "follow_notes", "has_own_sizes"]
+
+_SHIPPED = "stonks.strategies.examples."
 
 
 class PortfolioNotes(BaseModel):
@@ -51,7 +55,7 @@ def follow_notes(context: AppContext, principal: Principal, strategy_id: str) ->
         handle = next((h for h in registry.list_all() if h.id == strategy_id), None)
         if handle is None:
             raise NotFoundError(f"no strategy with id {strategy_id!r}")
-        if not _trades_rules(handle.class_path, handle.params):
+        if not has_own_sizes(handle.class_path, handle.params):
             return FollowNotes(portfolios=[])
         others: dict[str, set[str]] = {}
         for sub in SubscriptionRepository(state).list_for_user(principal.scope):
@@ -74,10 +78,24 @@ def follow_notes(context: AppContext, principal: Principal, strategy_id: str) ->
         return FollowNotes(portfolios=out)
 
 
-def _trades_rules(class_path: str, params: dict[str, Any]) -> bool:
-    """A rule strategy, bare or inside a wrapper. Read from the stored
-    params: nothing is loaded."""
+def has_own_sizes(class_path: str, params: dict[str, Any]) -> bool:
+    """A rule strategy, or a shipped strategy that says ``sizes_itself``, bare
+    or inside a wrapper. Only shipped strategies are loaded, never a person's
+    own Python."""
     inner: Any = class_path
-    while inner and inner != RULE_STRATEGY_CLASS_PATH:
+    while inner:
+        if inner == RULE_STRATEGY_CLASS_PATH or _shipped_says_so(inner):
+            return True
         inner, params = params.get("inner_class_path"), params.get("inner_params") or {}
-    return inner == RULE_STRATEGY_CLASS_PATH
+    return False
+
+
+def _shipped_says_so(class_path: Any) -> bool:
+    if not isinstance(class_path, str) or not class_path.startswith(_SHIPPED):
+        return False
+    module, _, name = class_path.partition(":")
+    try:
+        cls = getattr(import_module(module), name, None)
+    except ImportError:  # a strategy that is no longer shipped
+        return False
+    return bool(getattr(cls, "sizes_itself", False))

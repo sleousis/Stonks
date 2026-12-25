@@ -12,7 +12,7 @@ import json
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 from urllib.parse import urlsplit
 
 from stonks.logging import get_logger
@@ -43,10 +43,21 @@ class Notification:
         return out
 
 
+class AlertLimiter(Protocol):
+    """Decides what a sending channel sends (``notify.ops_limit``)."""
+
+    def admit(self, channel: str, notification: Notification) -> Notification | None: ...
+
+
 class Notifier(ABC):
     #: True for backends that record every notification (the alerts store):
     #: :class:`CompositeNotifier` then skips its ``min_level`` filter for them.
     receives_all_levels: bool = False
+    #: True for backends that reach a person (webhook, outbox): the
+    #: composite's limiter holds back repeats and bursts (REQ-OPS-HLT-15).
+    rate_limited: bool = False
+    #: The channel name the limiter counts under.
+    channel: str = ""
 
     def notify(self, notification: Notification) -> None:
         try:
@@ -73,17 +84,27 @@ class CompositeNotifier(Notifier):
     (except for children that set ``receives_all_levels``). Each child is isolated: one failing backend doesn't stop the others."""
 
     def __init__(
-        self, children: Sequence[Notifier], min_level: NotificationLevel = "warning"
+        self,
+        children: Sequence[Notifier],
+        min_level: NotificationLevel = "warning",
+        *,
+        limiter: AlertLimiter | None = None,
     ) -> None:
         self.children = list(children)
         self.min_level = min_level
+        #: Holds back repeats and bursts on the ``rate_limited`` children.
+        self.limiter = limiter
 
     def _send(self, notification: Notification) -> None:
         below = LEVEL_ORDER[notification.level] < LEVEL_ORDER[self.min_level]
         for child in self.children:
             if below and not child.receives_all_levels:
                 continue
-            child.notify(notification)
+            outgoing: Notification | None = notification
+            if self.limiter is not None and child.rate_limited:
+                outgoing = self.limiter.admit(child.channel or type(child).__name__, notification)
+            if outgoing is not None:
+                child.notify(outgoing)
 
 
 def redact_url(url: str) -> str:

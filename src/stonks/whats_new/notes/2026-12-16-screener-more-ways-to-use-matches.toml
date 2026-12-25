@@ -1,0 +1,10 @@
+kind = "better"
+link = "/screener"
+
+[title]
+en = "More from your screens"
+el = "Περισσότερα από τα φίλτρα σας"
+
+[body]
+en = "Screens now cover momentum, moving averages, trading activity and how a share moves with the market. Download the matches as a spreadsheet, add some or all to a watchlist at once, and see how recent the prices are. A screen that finds nothing says which filter to loosen."
+el = "Τα φίλτρα καλύπτουν πλέον τη δυναμική, τους κινητούς μέσους όρους, τη δραστηριότητα συναλλαγών και το πώς κινείται μια μετοχή με την αγορά. Κατεβάστε τα αποτελέσματα ως υπολογιστικό φύλλο, προσθέστε μερικά ή όλα σε λίστα παρακολούθησης με μία κίνηση και δείτε πόσο πρόσφατες είναι οι τιμές. Ένα φίλτρο που δεν βρίσκει τίποτα λέει ποιο φίλτρο να χαλαρώσετε."

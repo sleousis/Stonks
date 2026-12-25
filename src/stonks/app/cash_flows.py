@@ -48,6 +48,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.accounts import NotFound, Role, Scope, owned_portfolio
 from stonks.accounts import Portfolio as AccountPortfolio
 from stonks.accounts.audit import AuditLog, iso_now
+from stonks.accounts.portfolios import PortfolioArchived, refuse_archived
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.auth.errors import PermissionDenied
@@ -245,7 +246,7 @@ class CashFlowService:
         if isinstance(who, Principal):
             require(who, Permission.PORTFOLIO_MANAGE)
         with self._ctx.state() as state:
-            self._owned(state, who, portfolio_id)
+            _refuse_archived(self._owned(state, who, portfolio_id))
             found = next((f for f in recorded_flows(state, portfolio_id) if f.id == flow_id), None)
         if found is None:
             raise NotFoundError(f"no recorded deposit or withdrawal {flow_id} in this portfolio")
@@ -283,6 +284,7 @@ class CashFlowService:
             raise ConflictError("a cash flow cannot be dated in the future")
         with self._ctx.state() as state:
             account = self._owned(state, who, portfolio_id)
+            _refuse_archived(account)
             if account.kind == "broker" or get_stage(state, portfolio_id) in REAL_MONEY:
                 raise ConflictError(_FROM_SYNC)
             if plan is not None:
@@ -415,6 +417,14 @@ class CashFlowService:
             return owned_portfolio(state, _scope(who), portfolio_id)
         except NotFound as exc:
             raise NotFoundError(str(exc)) from None
+
+
+def _refuse_archived(account: AccountPortfolio) -> None:
+    """An archived portfolio is read-only (REQ-ACCT-PF-5)."""
+    try:
+        refuse_archived(account)
+    except PortfolioArchived as exc:
+        raise ConflictError(str(exc)) from None
 
 
 def _check_plan_deposit(state: SqliteState, portfolio_id: str, plan: tuple[str, date]) -> None:

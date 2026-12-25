@@ -389,16 +389,17 @@ READS = {
     "data quarantine list",
     "db info", "factors bench", "factors check", "factors dataset", "factors list",
     "factors rank-gap", "factors ranking list", "factors ranking scores", "factors ranking show",
-    "factors ranktest", "factors ranktest-verify", "factors show", "factors tearsheet",
+    "factors ranktest", "factors ranktest-verify", "factors show", "factors sources",
+    "factors tearsheet",
     "factors values", "ingest exchanges",
     "lab ic",
     "lab importance", "lab objectives", "lab tuners", "live preview", "options backtest",
     "options chain", "options covered-calls", "options strategies", "options stress",
     "options surface", "orders list", "orders preview", "plan preview", "pnl",
     "report", "retention show", "screener list", "screener metrics", "screener run", "tax dividends",
-    "tax gains", "tax lots", "tax pack", "tca calibrate", "tca intraday", "universe history",
-    "universe list", "universe listed", "universe members", "universe show", "registry swap-check",
-    "registry calibration",
+    "tax gains", "tax lots", "tax pack", "tca calibrate", "tca intraday", "universe coverage",
+    "universe history", "universe list", "universe listed", "universe members", "universe show",
+    "registry swap-check", "registry calibration", "ops away",
 }  # fmt: skip
 #: Write the state database only, which takes many writers, so they work
 #: next to the running app.
@@ -406,6 +407,7 @@ STATE_ONLY_GROUPS = {
     "algos", "halts", "imports", "journal", "live", "price-alerts", "reconcile", "registry",
     "screener", "settings", "starter", "tca", "tax", "telegram", "tickets", "users", "cash-flows",
     "golive", "assistant", "backup", "schedule", "ingest backfill", "security", "record",
+    "ideas",
 }  # fmt: skip
 #: The lake work of these is the running app's own, so there is nothing to
 #: send: it migrates at start and fills the benchmarks after every run.
@@ -438,13 +440,15 @@ def test_every_command_is_classified():
     assert unknown == set()
 
 
-@pytest.mark.parametrize("line", ["tca refresh", "db info", "universe list"])
+@pytest.mark.parametrize(
+    "line", ["tca refresh", "db info", "universe list", "universe coverage sp500"]
+)
 def test_the_rest_end_with_one_sentence(app, monkeypatch, capsys, line):
     monkeypatch.setattr("sys.argv", ["stonks", *line.split()])
     with pytest.raises(SystemExit) as code:
         cli.main()
     assert code.value.code == 3
-    out = capsys.readouterr().out
+    out = capsys.readouterr().err
     assert "running app" in out and "Traceback" not in out
     assert app.calls == []
 

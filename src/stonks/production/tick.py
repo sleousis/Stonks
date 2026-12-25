@@ -107,6 +107,14 @@ from stonks.execution.reconcile import (
 )
 from stonks.factors.style import safe_style_exposures, uses_style_model
 from stonks.fx import FxRates, load_fx_rates
+from stonks.ingest.data_dependencies import (
+    DataAgeSettings,
+    DataKind,
+    index_universe_ids,
+    kinds_for_strategy,
+    last_updates,
+    stale_kinds,
+)
 from stonks.lifecycle.calibration import track_calibration
 from stonks.logging import get_logger, log_context
 from stonks.notify import Notification, Notifier
@@ -161,7 +169,7 @@ from stonks.production.financing import (
     record_accrual,
     short_account,
 )
-from stonks.production.halts import active_halts, halts_enabled
+from stonks.production.halts import active_halts, halted_by_data, halts_enabled
 from stonks.production.hooks import (
     GateContext,
     NotifySignal,
@@ -174,6 +182,7 @@ from stonks.production.hooks import (
 from stonks.production.hooks.attribution import load_attribution
 from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.production.live.context import LiveContext
+from stonks.production.live.paper_controls import paper_controls
 from stonks.production.live.runaway import runaway_reason
 from stonks.production.live.settings import LiveSettings
 from stonks.production.live.stages import get_stage, trades_real_money
@@ -190,6 +199,7 @@ from stonks.production.live.stops import (
     tag_exits,
 )
 from stonks.production.monitor_settings import RiskMonitorSettings
+from stonks.production.order_lineage import data_lineage, stamp_lineage
 from stonks.production.ownership import (
     drop_unowned_crossings,
     managed_view,
@@ -227,7 +237,12 @@ from stonks.production.shadow import (
 from stonks.production.signals import record_signals, signals_recorded
 from stonks.production.strategy_stops import GATE as STRATEGY_STOP_GATE
 from stonks.production.strategy_stops import gate_stopped, stopped_strategies
-from stonks.production.tca import annotate_orders, decision_values, tca_recorded
+from stonks.production.tca import (
+    annotate_orders,
+    decision_values,
+    record_arrival_quote,
+    tca_recorded,
+)
 from stonks.production.tick_deadline import TickDeadline, TickTimeoutError
 from stonks.production.tick_lock import tick_lock
 from stonks.production.tickets import (
@@ -340,6 +355,9 @@ class TickSettings:
     decay: DecaySettings = field(default_factory=DecaySettings)
     #: ``[production.feature_drift]``: read by the ``feature_drift`` tick hook.
     feature_drift: FeatureDriftSettings = field(default_factory=FeatureDriftSettings)
+    #: REQ-DATA-LOSS-7: past these ages index membership, fundamentals or
+    #: calendars hold the strategies that read them from opening anything.
+    data_age: DataAgeSettings = field(default_factory=DataAgeSettings)
 
     #: ``[production.decisions]``: why a ticker did or did not trade (23.7).
     decisions: DecisionSettings = field(default_factory=DecisionSettings)
@@ -372,6 +390,11 @@ class TickSettings:
     #: passes ``[production] paper_fills`` (``next_open`` by default); a
     #: direct construction keeps ``close``.
     paper_fills: PaperFillMode = "close"
+    #: ``[production] paper_controls`` (REQ-PORT-PRE-9): a paper book runs
+    #: the notional caps, the share cap and the price band as a live book
+    #: does. ``build_tick_settings`` passes it (on by default); a direct
+    #: construction leaves it off.
+    paper_controls: bool = False
     #: ``[backtest.execution]``: the fill model paper books fill through
     #: at the next open, the one backtests use.
     execution: ExecutionSettings = _IMMEDIATE_FILLS
@@ -631,7 +654,7 @@ def _run_tick(
                 plan=plan,
                 order_sink=order_sink if dry_run else None,
             )
-    except Exception as exc:
+    except (Exception, KeyboardInterrupt) as exc:  # Ctrl+C in the shell closes it too
         log.error("tick.error", error=str(exc), error_type=type(exc).__name__)
         try:
             _close_tick(
@@ -771,6 +794,10 @@ class _TickRun:
     #: Tickers the second-source price check held on this day (roadmap
     #: 23.6): not buyable, closes still go out.
     price_holds: frozenset[str] = frozenset()
+    #: REQ-DATA-LOSS-7: strategies whose index membership, fundamentals or
+    #: calendars are past their set age, with those kinds. They open
+    #: nothing new, their exits go on.
+    data_stale: Mapping[str, tuple[DataKind, ...]] = field(default_factory=dict)
     #: The time limit of the phase running now (REQ-PORT-TICK-10).
     deadline: TickDeadline | None = None
     _shadow: SignalSet | None = None
@@ -926,6 +953,7 @@ def _run_tick_body(
         statuses=(statuses := {h.id: h.status for h in registry.list_all()}),
         active=frozenset(sid for sid, st in statuses.items() if st == "active"),
         price_holds=_price_holds(state, as_of),
+        data_stale=_data_stale(lake, registry, settings, as_of),
         _pit=pit,
     )
     _expect_consumers(run)
@@ -1716,10 +1744,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             )
     #: The broker's own borrow source (19.14), read once per book.
     located: BorrowSource | None = None
-    if external:
-        # 19.8: a book at a real broker gives the live safeguards and the
-        # account rules its live context (the account, quotes, the owner's
-        # allocation, today's sent notional). They do nothing without it.
+    if external or settings.paper_controls:
         base = risk_context or RiskContext(
             portfolio=portfolio,
             prices=prices,
@@ -1729,9 +1754,19 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             as_of=as_of,
             allow_short=book.spec.allow_short,
         )
+        if not external:
+            # REQ-PORT-PRE-9: the paper soak tests the order controls that
+            # will guard real money
+            base = replace(base, paper=paper_controls(state, portfolio_id, as_of))
+        risk_context = base
+    if external:
+        # 19.8: a book at a real broker gives the live safeguards and the
+        # account rules its live context (the account, quotes, the owner's
+        # allocation, today's sent notional). They do nothing without it.
+        assert risk_context is not None
         live_tickers = {t for scores in signals.values() for t in scores} | set(held)
         risk_context = replace(
-            base,
+            risk_context,
             live=_live_context(run, book, broker, sorted(live_tickers), external_holdings),
         )
         if book.spec.allow_short:
@@ -1810,6 +1845,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         log.warning("tick.explain_failed", error=repr(exc))
         decisions = None
     if pipeline.reason is not None and not exits:
+        _note_data_held(run, portfolio_id, pipeline.stale_buys)
         _record_decisions(run, portfolio_id, decisions)
         return noop(pipeline.reason)
     winner_id = pipeline.decided_by
@@ -1843,12 +1879,16 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         if external_skipped:
             log.warning("tick.external_holdings_skipped", tickers=external_skipped)
 
+    held_by_data = set(pipeline.stale_buys)
     halt = gate()
     if halt is not None:
         log.warning("tick.portfolio_halted", halt=halt.halt, gate=halt.gate, reason=halt.reason)
         # A halt keeps only position-reducing orders (sells of longs, covers).
         before_halt = {o.ticker for o in proposed}
+        openings = {o.ticker for o in proposed if not _reduces(o)}
         proposed = [] if halt.halt == "all" else [o for o in proposed if _reduces(o)]
+        # A kill switch or a breaker would have held them anyway.
+        held_by_data = held_by_data | openings if _data_halt(halt) else set()
         if decisions is not None:
             decisions = mark_decisions(
                 decisions,
@@ -1868,6 +1908,12 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     proposed, decisions = _gate_stopped_strategies(
         demoted, STRATEGY_DEMOTED_GATE, proposed, decisions, log
     )
+    # REQ-DATA-LOSS-7: a strategy whose index membership, fundamentals or
+    # calendars stopped updating opens nothing; its exits go on.
+    proposed, decisions = _gate_stopped_strategies(
+        set(run.data_stale), DATA_STALE_GATE, proposed, decisions, log
+    )
+    _note_data_held(run, portfolio_id, held_by_data)
     if decisions is not None:
         decisions = mark_decisions(decisions, outside, "scope")
         decisions = mark_decisions(decisions, external_skipped, "external")
@@ -1907,6 +1953,16 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         volumes=book_prices.volumes,
         asset_classes=asset_classes,
     )
+    # REQ-DATA-GOV-5: each order links the data it used (bar session,
+    # source and run, the day's price check).
+    if orders_with_tick:
+        priced = {
+            o.ticker: book_prices.bar_dates[o.ticker]
+            for o in orders_with_tick
+            if o.ticker in book_prices.bar_dates
+        }
+        lineage = data_lineage(lake, state, priced, as_of)
+        orders_with_tick = stamp_lineage(orders_with_tick, lineage)
     open_conflicts: list[dict[str, str]] = []
     if external:
         orders_with_tick, open_conflicts = _drop_open_order_conflicts(
@@ -1933,6 +1989,10 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     #: ``status_reason`` per client id (simulated partial fills).
     reasons: dict[str, str] = {}
 
+    #: The quotes the live safeguards read for this decision.
+    live = risk_context.live if risk_context is not None else None
+    live_quotes = live.quotes if live is not None else {}
+
     def place_external(order: Order) -> None:
         """The order row is committed as 'pending' *before* the broker sees
         the order, so no crash can leave a submitted order unrecorded: the
@@ -1944,6 +2004,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         nonlocal placed, fills_count, any_failure
         with state.transaction():
             _record_order(state, order, status="pending", portfolio_id=scope)
+            record_arrival_quote(state, order.client_id, live_quotes.get(order.ticker))
         try:
             sender.place_order(order)
         except OrderRejectedError as exc:
@@ -2188,7 +2249,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 body=f"The broker rejected {counted(len(rejected), 'order')}: {name_some(rejected)}",
                 # the run, so a second batch on one day still notifies
                 key=f"rejected:{portfolio_id}:{tick_id}",
-                deep_link=f"/orders?tick={quote(str(tick_id), safe='')}&status=not_filled",
+                # the runbook section, whose button opens this run's refused orders
+                deep_link=f"/help/runbooks?tick={quote(str(tick_id), safe='')}#refused-order",
                 urgency="high",
             )
 
@@ -2217,6 +2279,15 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             **({"fx_missing": pipeline.fx_missing} if pipeline.fx_missing else {}),
             **(pipeline.lots.summary() if pipeline.lots is not None else {}),
             **({"price_check_held": sorted(run.price_holds)} if run.price_holds else {}),
+            **(
+                {"data_stale": {k: list(v) for k, v in stale_strategies.items()}}
+                if (
+                    stale_strategies := {
+                        k: v for k, v in run.data_stale.items() if k in strategy_ids
+                    }
+                )
+                else {}
+            ),
             **({"outside_universe_skipped": outside} if outside else {}),
             **({"external_holdings_skipped": external_skipped} if external_skipped else {}),
             **({"retired_exits": sorted(o.ticker for o in exits)} if exits else {}),
@@ -2366,7 +2437,7 @@ def _unreconciled(run: _TickRun, book: TickBook, unresolved: Sequence[str]) -> B
             key=(
                 f"unreconciled:{book.portfolio_id}:{run.as_of.isoformat()}:{batch_key(unresolved)}"
             ),
-            deep_link="/orders",
+            deep_link="/help/runbooks#stuck-order",
             urgency="high",
         )
     return BookResult(
@@ -2519,6 +2590,37 @@ def _alert_owner(
         )
     except Exception as exc:
         run.log.error("tick.owner_alert_failed", portfolio_id=portfolio_id, error=str(exc))
+
+
+def _data_halt(verdict: Any) -> bool:
+    """Only missing or disputed prices hold the orders: no kill switch, no
+    breaker and no stuck run is behind the halt."""
+    return (
+        bool(verdict.halts)
+        and all(h["kind"] == "operational" for h in verdict.halts)
+        and halted_by_data(verdict.reason)
+    )
+
+
+def _note_data_held(run: _TickRun, portfolio_id: str, tickers: Collection[str]) -> None:
+    """Tell the portfolio's owner, and nobody else, that new orders of theirs
+    waited for a price (REQ-DATA-INT-3). The data alert itself goes to the
+    admins through the notifier. One note per run and set of tickers."""
+    if run.dry_run or not tickers:
+        return
+    names = sorted(set(tickers))
+    _alert_owner(
+        run,
+        portfolio_id,
+        category="order",
+        title="New buys are waiting for a good price",
+        body=(
+            f"Stonks has no price it trusts for {name_some(names)}, so nothing new was opened"
+            " there. Sells still go out."
+        ),
+        key=f"data_held:{portfolio_id}:{run.as_of.isoformat()}:{batch_key(names)}",
+        deep_link="/data",
+    )
 
 
 def _notify_awaiting(run: _TickRun, portfolio_id: str, ticket_ids: Sequence[str]) -> None:
@@ -3078,6 +3180,45 @@ def _client_id_fn(as_of: date, portfolio_id: str) -> Callable[[str | None, str, 
         )
 
     return make
+
+
+#: The gate name decisions and logs carry for REQ-DATA-LOSS-7.
+DATA_STALE_GATE = "data_stale"
+
+
+def _data_stale(
+    lake: DuckDBLake, registry: StrategyRegistry, settings: TickSettings, as_of: date
+) -> dict[str, tuple[DataKind, ...]]:
+    """REQ-DATA-LOSS-7: each strategy that reads index membership,
+    fundamentals or calendars past their set age, with the stale kinds. A
+    read that fails holds nothing and is logged."""
+    if not settings.data_age.enabled:
+        return {}
+    try:
+        index = settings.universe_id is not None and settings.universe_id in index_universe_ids(
+            lake
+        )
+        reads = {
+            h.id: kinds_for_strategy(h.class_path, h.params, index_universe=index)
+            for h in registry.list_all()
+            if h.status != "retired"
+        }
+        reads = {sid: kinds for sid, kinds in reads.items() if kinds}
+        if not reads:
+            return {}
+        now = datetime.combine(as_of + timedelta(days=1), time(), UTC)
+        stale = stale_kinds(last_updates(lake), now, settings.data_age)
+    except Exception as exc:
+        _log.warning("tick.data_age_unreadable", error=str(exc))
+        return {}
+    held: dict[str, tuple[DataKind, ...]] = {
+        sid: tuple(k for k in kinds if k in stale)
+        for sid, kinds in reads.items()
+        if any(k in stale for k in kinds)
+    }
+    if held:
+        _log.warning("tick.data_stale", strategies={k: list(v) for k, v in held.items()})
+    return held
 
 
 def _price_holds(state: SqliteState, as_of: date) -> frozenset[str]:

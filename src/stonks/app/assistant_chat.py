@@ -21,6 +21,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import anyio
+import anyio.to_thread
 
 from stonks.app import assistant_chat_versions as versions_of
 from stonks.app import assistant_previews
@@ -37,6 +38,7 @@ from stonks.app.assistant_chat_build import (
 )
 from stonks.app.assistant_chat_journal import ChatJournalMixin
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
+from stonks.app.assistant_chat_share import ChatShareMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
 from stonks.app.assistant_refs import gone_refs, mark_gone
 from stonks.app.assistant_safety import across_users, chat_halts
@@ -243,7 +245,12 @@ def _now_ms() -> int:
 
 
 class AssistantChatService(
-    ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatUpdateMixin, ChatJournalMixin
+    ChatExtrasMixin,
+    MentionsMixin,
+    ChatAdminMixin,
+    ChatUpdateMixin,
+    ChatJournalMixin,
+    ChatShareMixin,
 ):
     def __init__(self, context: AppContext, legacy: Any = None) -> None:
         self._ctx = context
@@ -325,11 +332,13 @@ class AssistantChatService(
     async def serve(self) -> AsyncIterator[AssistantChatService]:
         """Run the turn runtime for the app's lifetime (the API lifespan),
         and check the model server's version (CHAT-PERF-7) and loaded
-        context (CHAT-MEM-1) beside it: the checks never hold the start."""
+        context (CHAT-MEM-1) and build the tool list (CHAT-MCP-6) beside it:
+        none of them holds the start."""
         async with self.runtime.serve(), self.accept_continues(), anyio.create_task_group() as tg:
             tg.start_soon(self.check_server_version)
             if self.config.enabled:
                 self.runtime.spawn(self._startup_context_check, "context_check")
+                self.runtime.spawn(self._startup_tool_index, "tool_index")
             try:
                 yield self
             finally:
@@ -400,6 +409,14 @@ class AssistantChatService(
 
     async def _startup_context_check(self) -> None:
         await self.check_context()
+
+    async def _startup_tool_index(self) -> None:
+        """Build the shared tool list now, off the event loop. The first
+        build loads the whole MCP package: left to the first message, it made
+        that message and every other page wait for seconds."""
+        from stonks.assistant import tool_index
+
+        await anyio.to_thread.run_sync(tool_index.tool_index, abandon_on_cancel=True)
 
     @asynccontextmanager
     async def _model_gate(

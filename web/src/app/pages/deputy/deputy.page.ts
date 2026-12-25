@@ -4,12 +4,13 @@ import { HaltsService } from '../../api/halts.service';
 import type { HaltView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { BROKER_RUNBOOK_URL } from '../../core/halts/broker-runbook';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { toApiError } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { OutagesService } from '../../core/status/outages.service';
-import { BROKER_RUNBOOK_URL, KILL_ANSWER_MS } from '../../shared/ui/kill-sheet';
+import { KILL_ANSWER_MS } from '../../shared/ui/kill-sheet';
 import { outageText } from '../../shell/shell-notices';
 import { PublicSheet } from '../signup/public-sheet';
 

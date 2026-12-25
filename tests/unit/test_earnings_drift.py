@@ -79,7 +79,7 @@ def _lake(future: bool) -> DuckDBLake:
     db.migrate()
     frame = pd.DataFrame(_rows(future))
     db.con.register("_e", frame)
-    db.con.execute("INSERT INTO earnings_calendar SELECT * FROM _e")
+    db.con.execute("INSERT INTO earnings_calendar BY NAME SELECT * FROM _e")
     db.con.unregister("_e")
     return db
 
@@ -207,7 +207,7 @@ def busy():
     db.migrate()
     frame = _busy_calendar()
     db.con.register("_e", frame)
-    db.con.execute("INSERT INTO earnings_calendar SELECT * FROM _e")
+    db.con.execute("INSERT INTO earnings_calendar BY NAME SELECT * FROM _e")
     db.con.unregister("_e")
     yield db, frame
     db.close()

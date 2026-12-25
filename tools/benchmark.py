@@ -8,9 +8,11 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark lab [--presets quick,standard,promotion --workers 1]
     uv run python -m tools.benchmark api [--seconds 15]
     uv run python -m tools.benchmark memory
-    uv run python -m tools.benchmark ingest [--count 5000]
+    uv run python -m tools.benchmark ingest [--count 5000 --backend duckdb|parquet]
+    uv run python -m tools.benchmark ingest-history [--count 20 --years 27 --backend parquet]
     uv run python -m tools.benchmark bars [--count 50]
     uv run python -m tools.benchmark risk [--positions 100]
+    uv run python -m tools.benchmark construction [--count 500 --strategy-count 10]
     uv run python -m tools.benchmark tickets [--batch 50]
     uv run python -m tools.benchmark registry [--count 10000 --versions 100]
     uv run python -m tools.benchmark imports [--count 20000]
@@ -38,12 +40,19 @@ Sections:
 - ``memory``: the API's resident memory idle and with one lab run inside it
   (REQ-QUAL-PERF-9).
 - ``ingest``: seconds for the daily prices ingest of N tickers, one new bar
-  each, into a lake with a year of history (REQ-DATA-STORE-16).
+  each, into a lake with a year of history (REQ-DATA-STORE-16), on the
+  DuckDB bar table or (``--backend parquet``) the Parquet store.
+- ``ingest-history``: seconds to ingest the whole daily history of N new
+  tickers (27 years by default), on the Parquet store unless
+  ``--backend duckdb``.
 - ``bars``: p95 of ``GET /api/market/bars`` for 20 years of daily bars on
   the Parquet store, alone and during an ingest (REQ-DATA-STORE-15,
   REQ-DATA-PERF-3).
 - ``risk``: seconds for the whole risk step of one book with every optional
   rule on, and its slowest rule (REQ-PORT-RULE-23).
+- ``construction``: seconds of ``build_orders`` for one book over 500
+  tickers with 10 strategies, per constructor, against a 2 s budget
+  (REQ-PORT-CON-20). Over budget prints a warning and still exits 0.
 - ``tickets``: p50 and p95 seconds to approve a batch of tickets, broker
   time excluded (REQ-EXEC-TKT-17).
 - ``registry``: read times and row checks of the registry with N strategies
@@ -89,6 +98,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import math
 import os
 import platform
 import shutil
@@ -103,13 +113,15 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import asdict, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
 
 MB = 1024 * 1024
 TRADING_DAYS = 252
+#: The bar stores a lake can keep its bars in (``stonks.store.lake``).
+BarBackendName = Literal["duckdb", "parquet"]
 
 
 # ---- seeding --------------------------------------------------------------------------
@@ -518,12 +530,19 @@ def bench_source(closes: Mapping[str, float]) -> Any:
 
 
 def bench_ingest(
-    n_tickers: int = 5000, *, history_days: int = 260, runs: int = 3, keep: Path | None = None
+    n_tickers: int = 5000,
+    *,
+    history_days: int = 260,
+    runs: int = 3,
+    backend: BarBackendName = "duckdb",
+    keep: Path | None = None,
 ) -> dict[str, Any]:
     """Seconds for the daily prices ingest of ``n_tickers`` (one new bar each)
     into a lake that already holds ``history_days`` of bars: the pipeline's
     quality check, the adjustment check and the indexed upsert
-    (REQ-DATA-STORE-16). One run per business day after the seeded history."""
+    (REQ-DATA-STORE-16). One run per business day after the seeded history.
+    ``backend`` is the bar store: the DuckDB table or the Parquet files the
+    owner's lake uses (performance plan row 9)."""
     from stonks.ingest.pipeline import IngestPipeline
     from stonks.store.lake import DuckDBLake
 
@@ -532,6 +551,9 @@ def bench_ingest(
         path = root / "lake.duckdb"
         names = tickers(n_tickers)
         seed_lake(path, names, history_days, end=end)
+        if backend == "parquet":
+            with DuckDBLake(path) as lake:
+                lake.migrate_bars_to_parquet()
         source = bench_source(last_closes(path))
         days = [d.date() for d in pd.bdate_range(start=end, periods=runs + 1)][1:]
         seconds: list[float] = []
@@ -549,12 +571,100 @@ def bench_ingest(
         return {
             "tickers": n_tickers,
             "history_days": history_days,
+            "backend": backend,
             "runs": runs,
             "bars_stored": stored,
             "tickers_failed": failed,
             "seconds": round(min(seconds), 3),
             "seconds_max": round(max(seconds), 3),
             "seconds_per_1000_tickers": round(min(seconds) / n_tickers * 1000, 3),
+        }
+
+
+def history_source(years: int, *, end: date) -> Any:
+    """A vendor that answers ``years`` of daily bars for any ticker: what a
+    backfill fetches for a ticker new to the lake."""
+    from stonks.ingest.schemas import FinancialStatementsBundle, RawPriceBar
+    from stonks.ingest.sources.base import DataSource, DataSourceError
+
+    days = [d.date() for d in pd.bdate_range(end=end, periods=years * TRADING_DAYS)]
+
+    class HistorySource(DataSource):
+        source_id = "bench"
+
+        def list_tickers(self, exchange: str) -> list[str]:
+            return []
+
+        def fetch_prices(
+            self, ticker: str, since: date | None = None, until: date | None = None
+        ) -> list[RawPriceBar]:
+            rng = np.random.default_rng(sum(map(ord, ticker)))
+            close = 50.0 * np.exp(np.cumsum(rng.normal(0.0004, 0.015, len(days))))
+            return [
+                RawPriceBar(
+                    ticker=ticker,
+                    date=day,
+                    open=float(c),
+                    high=float(c) * 1.01,
+                    low=float(c) * 0.99,
+                    close=float(c),
+                    adj_close=float(c),
+                    volume=1_000_000,
+                )
+                for day, c in zip(days, close, strict=True)
+                if (since is None or day >= since) and (until is None or day <= until)
+            ]
+
+        def fetch_fundamentals(self, ticker: str) -> FinancialStatementsBundle:
+            raise DataSourceError("the benchmark source has prices only")
+
+    return HistorySource()
+
+
+def bench_ingest_history(
+    n_tickers: int = 20,
+    *,
+    years: int = 27,
+    runs: int = 2,
+    backend: BarBackendName = "parquet",
+    keep: Path | None = None,
+) -> dict[str, Any]:
+    """Seconds to ingest the whole daily history (``years`` of bars) of
+    ``n_tickers`` tickers new to the lake, the way a backfill fills it. On
+    the Parquet store each ticker writes one file per year (performance
+    plan rows 9 and 28). Every run takes new tickers into the same lake."""
+    from stonks.ingest.pipeline import IngestPipeline
+    from stonks.store.lake import DuckDBLake
+
+    end = date(2026, 9, 25)
+    source = history_source(years, end=end)
+    with workdir(keep) as root:
+        path = root / "lake.duckdb"
+        seed_lake(path, [], 0, end=end)
+        if backend == "parquet":
+            with DuckDBLake(path) as lake:
+                lake.migrate_bars_to_parquet()
+        seconds: list[float] = []
+        failed = 0
+        with DuckDBLake(path) as lake:
+            pipeline = IngestPipeline(source, lake, clock=lambda: datetime(2027, 1, 4, tzinfo=UTC))
+            for run in range(runs):
+                names = [f"H{run}{i:04d}.US" for i in range(n_tickers)]
+                started = time.perf_counter()
+                result = pipeline.run_prices(names)
+                seconds.append(time.perf_counter() - started)
+                failed += result.tickers_failed
+            stored = int(lake.sql("SELECT count(*) AS n FROM prices")["n"].iloc[0])
+        return {
+            "tickers": n_tickers,
+            "years": years,
+            "backend": backend,
+            "runs": runs,
+            "bars_stored": stored,
+            "tickers_failed": failed,
+            "seconds": round(min(seconds), 3),
+            "seconds_max": round(max(seconds), 3),
+            "seconds_per_ticker": round(min(seconds) / n_tickers, 3),
         }
 
 
@@ -746,7 +856,7 @@ def risk_book(n_positions: int = 100, *, bars: int = 260, seed: int = 11) -> dic
         )
         prices[ticker] = float(close[-1])
     positions = {t: round(1_500.0 / prices[t], 2) for t in held}
-    portfolio = Portfolio(cash=50_000.0, positions=positions)
+    portfolio = Portfolio(cash=200_000.0, positions=positions)
     equity = portfolio.total_value(prices)
     curve = [(d.date(), equity * (1.0 + 0.0002 * i)) for i, d in enumerate(days)]
     orders: list[Order] = []
@@ -818,6 +928,106 @@ def bench_risk(n_positions: int = 100, *, repeats: int = 5) -> dict[str, Any]:
         "seconds_max": round(max(seconds), 4),
         "slowest_rule": slowest,
         "slowest_rule_seconds": round(timings[slowest], 4) if slowest else 0.0,
+    }
+
+
+# ---- construction ---------------------------------------------------------------------
+
+#: The budget of REQ-PORT-CON-20, in seconds, on the reference PC.
+CONSTRUCTION_BUDGET = 2.0
+_SHIPPED_CONFIG = Path(__file__).resolve().parents[1] / "config" / "default.toml"
+#: The constructors timed: the shipped default, a plain one and the two
+#: that work out a covariance matrix of every name.
+CONSTRUCTION_METHODS = ("single_winner", "equal_weight_top_n", "erc", "hrp")
+
+
+class _BenchDecider:
+    """Buys its best picks in equal parts (the ``single_winner`` route)."""
+
+    def decide(
+        self, my_picks: Sequence[tuple[float, str]], portfolio: Any, prices: Any, as_of: Any
+    ) -> list[Any]:
+        top = my_picks[:20]
+        return [_order(t, "buy", portfolio.cash / len(top) / prices[t]) for _, t in top]
+
+
+def bench_construction(
+    n_tickers: int = 500,
+    n_strategies: int = 10,
+    *,
+    methods: Sequence[str] = CONSTRUCTION_METHODS,
+    repeats: int = 3,
+) -> dict[str, Any]:
+    """Seconds of ``build_orders`` for one book with every ticker scored by
+    every strategy and the shipped risk rules on (REQ-PORT-CON-20): best of
+    ``repeats`` per constructor, and the slowest of them."""
+    from stonks.config import load_settings
+    from stonks.portfolio.pipeline import BookInput, MarketView, build_orders, vols_from_history
+    from stonks.portfolio.settings import ConstructionSettings
+
+    held = max(1, n_tickers // 50)
+    # names and bars for every ticker
+    book = risk_book(n_tickers)
+    names = tickers(n_tickers)
+    history = {t: book["context"].history[t] for t in names}
+    prices = {t: book["prices"][t] for t in names}
+    positions = {t: book["portfolio"].positions[t] for t in names[:held]}
+    portfolio = type(book["portfolio"])(cash=200_000.0, positions=positions)
+    rng = np.random.default_rng(5)
+    signals = {
+        f"s{i:02d}": dict(zip(names, rng.normal(0.01, 0.02, n_tickers).tolist(), strict=True))
+        for i in range(n_strategies)
+    }
+    closes = pd.DataFrame({t: frame["close"] for t, frame in history.items()})
+    market = MarketView(
+        as_of=book["context"].as_of,
+        prices=prices,
+        volumes=dict.fromkeys(names, 1_000_000.0),
+        asset_classes=dict.fromkeys(names, "equity"),
+        vols_annual=vols_from_history(history),
+        returns_history=closes.pct_change().iloc[1:],
+    )
+    policy = load_settings(_SHIPPED_CONFIG).production.risk
+    equity = portfolio.total_value(prices)
+    context = replace(
+        book["context"],
+        # flat at this book's value, so the drawdown rules let it open
+        equity_curve=[(day, equity) for day, _ in book["context"].equity_curve],
+        portfolio=portfolio,
+        prices=prices,
+        policy=policy,
+        history=history,
+    )
+    seconds: dict[str, float] = {}
+    orders: dict[str, int] = {}
+    for method in methods:
+        inputs = BookInput(
+            portfolio=portfolio,
+            construction=ConstructionSettings(method=method),
+            risk=policy,
+            risk_context=context,
+        )
+        best = math.inf
+        for _ in range(max(1, repeats)):
+            started = time.perf_counter()
+            result = build_orders(signals, inputs, market, strategies=lambda _sid: _BenchDecider())
+            best = min(best, time.perf_counter() - started)
+            orders[method] = len(result.orders)
+        seconds[method] = round(best, 4)
+    slowest = max(seconds, key=seconds.__getitem__)
+    over = [
+        f"build_orders with {m} took {s:.2f} s, over the {CONSTRUCTION_BUDGET:g} s budget"
+        for m, s in seconds.items()
+        if s > CONSTRUCTION_BUDGET
+    ]
+    return {
+        "tickers": n_tickers,
+        "strategies": n_strategies,
+        "seconds_by_constructor": seconds,
+        "orders_by_constructor": orders,
+        "slowest": slowest,
+        "seconds": seconds[slowest],
+        "over_budget": over,
     }
 
 
@@ -1690,8 +1900,10 @@ SECTIONS = (
     "api",
     "memory",
     "ingest",
+    "ingest-history",
     "bars",
     "risk",
+    "construction",
     "tickets",
     "registry",
     "imports",
@@ -1717,7 +1929,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--out", type=Path, default=None, help="also write JSON here")
     parser.add_argument("--tickers", type=int, default=50, help="storage: tickers")
-    parser.add_argument("--years", type=int, default=5, help="storage: years of daily bars")
+    parser.add_argument(
+        "--years",
+        type=int,
+        default=None,
+        help="storage: years of daily bars (5); ingest-history: years per ticker (27)",
+    )
+    parser.add_argument(
+        "--backend",
+        choices=["duckdb", "parquet"],
+        default=None,
+        help="ingest (duckdb) and ingest-history (parquet): the bar store",
+    )
     parser.add_argument("--strategies", default="1,5,20", help="tick: active strategies")
     parser.add_argument("--portfolios", default="1,5,20", help="tick: portfolios")
     parser.add_argument(
@@ -1735,6 +1958,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--clients", type=int, default=None, help="api (4) and reads (20): concurrent clients"
     )
     parser.add_argument("--positions", type=int, default=100, help="risk, preview: positions")
+    parser.add_argument(
+        "--strategy-count", type=int, default=10, help="construction: strategies of the book"
+    )
     parser.add_argument("--batch", type=int, default=50, help="tickets: tickets per approval")
     parser.add_argument("--versions", type=int, default=100, help="registry: versions each")
     parser.add_argument(
@@ -1750,9 +1976,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--count",
         type=int,
         default=None,
-        help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000); books: fills (5000); rules, permutations: tickers (10); "
-        "books-tick: fills (50000)",
+        help="ingest: tickers (5000); ingest-history: tickers (20); bars: tickers (50); "
+        "construction: tickers (500); registry: strategies (10000); imports: rows (20000); "
+        "books: fills (5000); books-tick: fills (50000); rules, permutations: tickers (10)",
     )
     return parser
 
@@ -1765,7 +1991,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     report: dict[str, Any] = {"machine": machine()}
     wanted = {"storage", "tick", "lab", "api"} if args.section == "all" else {args.section}
     if "storage" in wanted:
-        report["storage"] = bench_storage(args.tickers, args.years)
+        report["storage"] = bench_storage(args.tickers, args.years or 5)
     if "tick" in wanted:
         report["tick"] = bench_tick(
             _ints(args.strategies), _ints(args.portfolios), ticks=args.ticks
@@ -1779,11 +2005,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     if "memory" in wanted:
         report["memory"] = bench_memory()
     if "ingest" in wanted:
-        report["ingest"] = bench_ingest(args.count or 5000)
+        report["ingest"] = bench_ingest(args.count or 5000, backend=args.backend or "duckdb")
+    if "ingest-history" in wanted:
+        report["ingest_history"] = bench_ingest_history(
+            args.count or 20, years=args.years or 27, backend=args.backend or "parquet"
+        )
     if "bars" in wanted:
         report["bars"] = bench_bars(args.count or 50)
     if "risk" in wanted:
         report["risk"] = bench_risk(args.positions)
+    if "construction" in wanted:
+        report["construction"] = bench_construction(args.count or 500, args.strategy_count)
+        for warning in report["construction"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     if "tickets" in wanted:
         report["tickets"] = bench_tickets(args.batch)
     if "registry" in wanted:

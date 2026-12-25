@@ -9,10 +9,10 @@ the admin named by ``stonks --as``, and is audited."""
 from __future__ import annotations
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_common
+from stonks.cli_common import console
 
 app = typer.Typer(help="Master key rotation for stored secrets", no_args_is_help=True)
 
@@ -35,7 +35,6 @@ def rewrap_command(
     table = Table("secrets", "re-wrapped", "already current", "cannot open")
     for column in report.columns:
         table.add_row(column.name, str(column.rewrapped), str(column.current), str(column.failed))
-    console = Console()
     console.print(table)
     verb = "would be re-wrapped" if dry_run else "re-wrapped"
     console.print(f"{report.rewrapped} {verb} under key {report.active_key_id}")

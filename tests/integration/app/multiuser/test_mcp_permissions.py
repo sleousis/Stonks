@@ -534,6 +534,9 @@ CASES: dict[str, Case] = {
     "tca_summary": _c("GET", "/api/tca/summary", lambda i: {"portfolio_id": i["portfolio"]}),
     "trade_journal": _c("GET", "/api/tca/journal", lambda i: {"portfolio_id": i["portfolio"]}),
     "order_tca": _c("GET", "/api/tca/orders/{client_id}", lambda i: {"client_id": "nope"}),
+    "get_execution_quality": _c(
+        "GET", "/api/tca/quality", lambda i: {"portfolio_id": i["portfolio"], "month": "2026-03"}
+    ),
     "get_tca_summary": _c("GET", "/api/tca/summary", lambda i: {"portfolio_id": i["portfolio"]}),
     "list_trade_journal": _c("GET", "/api/tca/journal", lambda i: {"portfolio_id": i["portfolio"]}),
     "get_order_tca": _c("GET", "/api/tca/orders/{client_id}", lambda i: {"client_id": "nope"}),
@@ -563,6 +566,9 @@ CASES: dict[str, Case] = {
     "get_universe": _c("GET", "/api/universes/{universe_id}", lambda i: {"universe_id": "u_perm"}),
     "get_universe_history": _c(
         "GET", "/api/universes/{universe_id}/history", lambda i: {"universe_id": "u_perm"}
+    ),
+    "get_universe_coverage": _c(
+        "GET", "/api/universes/{universe_id}/coverage", lambda i: {"universe_id": "u_perm"}
     ),
     "list_universe_exchanges": _c("GET", "/api/universes/exchanges"),
     "update_universe": _c(
@@ -733,6 +739,11 @@ CASES: dict[str, Case] = {
         "POST",
         "/api/factors/values",
         lambda i: {"factor": "KMID", "universe": ["UP.US"], "as_of": "2026-04-01"},
+    ),
+    "get_factor_value_sources": _c(
+        "POST",
+        "/api/factors/sources",
+        lambda i: {"factor": "KMID", "ticker": "UP.US", "as_of": "2026-04-01"},
     ),
     "run_ingest": _c(
         "POST",

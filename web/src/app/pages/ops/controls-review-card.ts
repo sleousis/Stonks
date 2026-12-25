@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 
 import { ControlsReviewService } from '../../api/controls-review.service';
-import type { ControlsReviewView, LimitLineView } from '../../api/models';
+import type { ControlsReviewView, LimitLineView, SoakLineView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { formatDate, formatDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
@@ -38,6 +38,27 @@ export function tripSummary(view: Pick<ControlsReviewView, 'trips'>): string {
   const counts = new Map<string, number>();
   for (const trip of view.trips) counts.set(trip.kind, (counts.get(trip.kind) ?? 0) + 1);
   return [...counts.entries()].map(([k, n]) => `${n} ${kindWord(k)}`).join(', ');
+}
+
+/** The newest restore test in words: "Passed, 6 Dec 2026, in 3 min" (REQ-OPS-XC-11). */
+export function restoreSummary(
+  view: Pick<ControlsReviewView, 'last_restore'>,
+  when: (iso: string) => string,
+): string {
+  const r = view.last_restore;
+  if (!r) return t('Never run.');
+  const minutes = Math.max(1, Math.round(r.duration_seconds / 60));
+  const result = r.ok ? t('Passed') : t('Failed');
+  return t('{result}, {when}, in {minutes} min', { result, when: when(r.ran_at), minutes });
+}
+
+/** One real-money portfolio's quarter in words: orders, rejects and what the soak found. */
+export function bookSummary(book: SoakLineView): string {
+  const counts = t('Orders: {orders}, rejected: {rejected}', {
+    orders: book.orders,
+    rejected: book.rejected,
+  });
+  return book.findings.length ? `${counts}. ${book.findings.join('. ')}` : counts;
 }
 
 /** A halt kind in the console language; the raw kind in English, as before. */
@@ -81,7 +102,7 @@ function kindWord(kind: string): string {
         @let r = review.value();
         <p class="intro">
           {{
-            'Once a quarter: check every limit and its last change, the halts that tripped, and run the Stop trading drill. Then sign it off. Nothing is blocked while it waits.'
+            'Once a quarter: check every limit and its last change, the halts that tripped, the restore test and each real-money portfolio, and run the Stop trading drill. Then sign it off. Nothing is blocked while it waits.'
               | t
           }}
         </p>
@@ -125,6 +146,31 @@ function kindWord(kind: string): string {
                   {{ 'Run' | t }} <code>{{ drill }}</code>
                   <app-copy-button [text]="drill" [label]="'drill command' | t" />
                 </span>
+              }
+            </dd>
+          </div>
+          <div>
+            <dt>{{ 'Restore test' | t }}</dt>
+            <dd>
+              {{ restore(r) }}
+              @if (!r.restore_current) {
+                <span class="muted">{{ 'None passed in the last three months.' | t }}</span>
+              }
+            </dd>
+          </div>
+          <div>
+            <dt>{{ 'Real-money portfolios' | t }}</dt>
+            <dd>
+              @if (r.live_books.length) {
+                <ul class="book-list">
+                  @for (b of r.live_books; track b.portfolio_id) {
+                    <li>
+                      <strong>{{ b.name }}</strong> {{ book(b) }}
+                    </li>
+                  }
+                </ul>
+              } @else {
+                {{ 'No portfolio trades real money.' | t }}
               }
             </dd>
           </div>
@@ -203,6 +249,11 @@ function kindWord(kind: string): string {
       margin: 0;
       overflow-wrap: anywhere;
     }
+    .book-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
     .drill-run {
       display: inline-flex;
       flex-wrap: wrap;
@@ -237,6 +288,7 @@ export class ControlsReviewCard {
   protected readonly drill = DRILL_COMMAND;
   protected readonly value = limitValue;
   protected readonly trips = tripSummary;
+  protected readonly book = bookSummary;
   protected readonly due = computed(() => this.review.hasValue() && this.review.value().due);
 
   protected day(iso: string): string {
@@ -245,6 +297,10 @@ export class ControlsReviewCard {
 
   protected when(iso: string): string {
     return formatDateTime(iso);
+  }
+
+  protected restore(view: ControlsReviewView): string {
+    return restoreSummary(view, formatDateTime);
   }
 
   async signOff(): Promise<void> {

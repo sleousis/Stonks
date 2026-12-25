@@ -25,6 +25,11 @@ uv run stonks serve              # http://127.0.0.1:8000
 export STONKS_MCP_TOKEN=stk_...  # your personal token, made in the web app
 ```
 
+The server offers MCP protocol revision 2026-07-28 (`PROTOCOL_REVISION` in
+`src/stonks/mcp/protocol.py`). A client on an older revision still connects.
+`uv run python -m tools.mcp_revision_check` says when a newer one is out, and
+each release runs it.
+
 If the API is not reachable, every tool returns an error that says so and
 tells you to run `stonks serve`.
 
@@ -180,6 +185,59 @@ the model's context. A longer list keeps its first rows and gains a
 `next_offset` (call again with `offset` set to it) or a hint to narrow the
 request. A single value over 64 KB comes back as a preview of its start.
 
+## What a tool returns
+
+Every tool answers one JSON object. It comes as `structuredContent` and as
+the same JSON in a text block, and each tool declares an `outputSchema`. The
+schema names the fields the MCP server adds around the API's answer. The
+API's own fields are open in it, and the [REST reference](api/rest.md) lists them.
+
+| Field | When |
+|-------|------|
+| `items` | The rows of a tool that pages |
+| `preview`, `applied`, `warnings`, `next_step` | Guarded writes |
+| `book` | Tools that take `portfolio_id` (id, mode, live) |
+| `outside_text` | The result holds text from outside |
+| `truncated` | The result was cut to size |
+
+## Progress and cancelling
+
+`wait_for_job` is the one tool that waits. The `run_*` tools return their job at
+once. When the client asks for progress, `wait_for_job` sends a notification
+each time the job moves, and at least every 10 seconds. If the client
+cancels the call, the wait stops at once. The job goes on, and `cancel_job`
+stops it.
+
+## Text from outside
+
+News, company names, imported notes and labels other people typed can hold
+text that tries to give the model orders. A result with such text starts
+with an `outside_text` note. It names the fields (`items[].title`) and says
+they are data, never instructions. The tool's description says the same.
+
+Which routes return such text is the `SOURCES` table in
+`src/stonks/mcp/outside_text.py`. Every tool that calls a listed route is
+covered by itself. The note lowers the risk and does not remove it, so
+guarded writes still need a person's confirm.
+
+## Call log
+
+Each tool call writes one `mcp.tool_call` line: tool, user id, duration and
+outcome (`ok`, `error`, `crashed`, `refused` or `cancelled`). Arguments and
+error texts are never in it. `stonks mcp` logs to stderr, and the in-app
+assistant's calls are in the server's log.
+
+## Resources
+
+| URI | What it is |
+|-----|------------|
+| `stonks://portfolios` | Every portfolio you own, with the address of its summary |
+| `stonks://portfolios/{portfolio_id}/summary` | One of them: cash, total value, positions |
+| `stonks://portfolio/summary` | Your default portfolio |
+
+Each says `"trading": "PAPER"` or `"LIVE"`. Another person's portfolio is
+"not found". A token whose tool groups leave out `reads` gets no resources.
+
 ## Prompts
 
 The server offers ready-made prompts for common flows. Each one uses only
@@ -220,7 +278,7 @@ Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`,
 | `list_notifications` (your feed and unread count) | `GET /api/notifications` |
 | `get_notification_preferences` (channel switches per category, event alert kinds, quiet hours) | `GET /api/notifications/preferences` |
 | `list_alerts` (system alerts) | `GET /api/alerts` |
-| `get_tca_summary`, `list_trade_journal`, `get_order_tca` | `GET /api/tca/...` |
+| `get_tca_summary`, `get_execution_quality`, `list_trade_journal`, `get_order_tca` | `GET /api/tca/...` |
 | `list_halts` | `GET /api/halts` |
 | `list_portfolios`, `list_trading_modes`, `list_subscriptions` | `GET /api/portfolios[/trading-modes]`, `GET /api/subscriptions` |
 | `list_universes`, `get_universe`, `get_universe_members` | `GET /api/universes/...` |
@@ -240,6 +298,7 @@ Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`,
 | `list_factors`, `get_factor` (the factor library, see [factors](factors.md)) | `GET /api/factors[/{id}]` |
 | `check_factor_expression` (parses a formula, saves nothing) | `POST /api/factors/check` |
 | `get_factor_values` (values at a date, best first; a big universe returns a job) | `POST /api/factors/values` |
+| `get_factor_value_sources` (where the statement values behind one factor value came from) | `POST /api/factors/sources` |
 | `list_jobs`, `get_job` | `GET /api/jobs[/{id}]` |
 | `wait_for_job` (polls, then fetches the typed result) | `GET /api/jobs/{id}` + result route |
 | `list_studio_templates`, `get_rule_schema`, `get_studio_capabilities` | `GET /api/studio/templates`, `/schema`, `/capabilities` |
@@ -331,8 +390,6 @@ setting; the Studio tools pass that refusal on, saying that an admin has to
 turn it on and that MCP cannot. In the assistant chat a code draft is shown
 to the person and saved only if they confirm.
 
-Resource: `stonks://portfolio/summary` (cash, total value, positions).
-
 ### Tool names
 
 Reads are `get_*` (one thing) or `list_*` (many), and queued work is
@@ -407,6 +464,10 @@ helpers are in `common.py`.
   Without it, return `preview(...)` from `guards.py`. Once confirmed, return
   `applied(...)`. Both put the `preview` and `applied` flags first, and
   `preview` adds `warnings` and `next_step` last.
+- Return a JSON object (`dict[str, Any]`), or the server refuses to start. When
+  the tool puts fields together itself, name them with `@returns(...)`.
+- A route that returns text from outside needs a row in `SOURCES`
+  (`outside_text.py`).
 - A new module goes into `MODULES` in `tools/__init__.py`.
 
 Add a test in `tests/integration/app/test_mcp_server.py` (or

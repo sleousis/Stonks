@@ -22,13 +22,14 @@ import {
   TableCell,
   type TableColumn,
 } from '../../shared/ui/data-table/data-table';
-import { keepLatest } from '../../shared/ui/data-table/keep-latest';
+import { keepRows, loadedAt } from '../../shared/ui/data-table/keep-latest';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { EmptyDataHints } from './empty-data';
 import { intervalLabel, writerLabel } from './data-labels';
-import { FRESHNESS_LABEL, FRESHNESS_TONE, type Freshness, freshnessOf } from './freshness';
+import { FRESHNESS_LABEL, FRESHNESS_TONE, type Freshness, behindText } from './freshness';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -38,10 +39,6 @@ const INTRADAY = /^\d+(m|h)$/;
 export interface CoveragePick {
   ticker: string;
   interval: string;
-}
-
-interface CoverageView extends CoverageRow {
-  freshness: Freshness;
 }
 
 /** "2026-09-25" for daily/weekly bars, a local date and time for intraday. */
@@ -78,6 +75,7 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
     LoadingState,
     EmptyState,
     ErrorState,
+    RefreshNote,
     RouterLink,
   ],
   styleUrls: ['./data-shared.scss'],
@@ -131,7 +129,10 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
           </div>
         </div>
       }
-      @if (list.error(); as err) {
+      @if (page() && list.error()) {
+        <app-refresh-note [at]="readAt()" (retry)="list.reload()" />
+      }
+      @if (page() ? null : list.error(); as err) {
         <app-error-state
           [title]="'Could not load coverage' | t"
           [error]="err"
@@ -202,6 +203,9 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
               [tone]="tone[row.freshness]"
               [label]="label[row.freshness] | t"
             />
+            @if (behind(row); as why) {
+              <span class="behind" [attr.data-tone]="tone[row.freshness]">{{ why }}</span>
+            }
           </ng-template>
           <ng-template appRowDetail [appRowDetailOf]="rows()" let-row>
             <dl class="detail-facts">
@@ -235,6 +239,15 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
     </section>
   `,
   styles: `
+    .behind {
+      display: block;
+      margin-top: var(--space-1);
+      color: var(--warn);
+      font-size: var(--text-xs);
+    }
+    .behind[data-tone='negative'] {
+      color: var(--loss);
+    }
     .detail-facts {
       display: flex;
       flex-wrap: wrap;
@@ -268,6 +281,7 @@ export class CoveragePanel {
   protected readonly pageSize = PAGE_SIZE;
   protected readonly tone = FRESHNESS_TONE;
   protected readonly label = FRESHNESS_LABEL;
+  protected readonly behind = behindText;
   protected readonly freshnessValues = FRESHNESS;
   protected readonly intervalText = intervalLabel;
   protected readonly bar = barTime;
@@ -300,7 +314,10 @@ export class CoveragePanel {
     loader: ({ params }) => this.market.coverage(params),
   });
   /** The last loaded page stays on screen while the next one loads. */
-  protected readonly page = keepLatest(this.list);
+  protected readonly page = keepRows(this.list, () =>
+    [this.ticker(), this.q(), this.freshness()].join('|'),
+  );
+  protected readonly readAt = loadedAt(this.list);
 
   /** Every series fits on one page: the browser sorts and finds what is the same in every row. */
   protected readonly clientMode = computed(() => {
@@ -308,14 +325,9 @@ export class CoveragePanel {
     return !!this.ticker() || (!!page && page.offset === 0 && page.total <= PAGE_SIZE);
   });
 
-  protected readonly rows = computed<CoverageView[]>(() => {
-    const page = this.page();
-    if (!page) return [];
-    const now = new Date();
-    return page.items.map((r) => ({ ...r, freshness: freshnessOf(r.last_bar, r.interval, now) }));
-  });
+  protected readonly rows = computed<CoverageRow[]>(() => this.page()?.items ?? []);
 
-  protected readonly columns: TableColumn<CoverageView>[] = [
+  protected readonly columns: TableColumn<CoverageRow>[] = [
     { key: 'ticker', label: msg('Ticker'), mobile: 'title', format: 'ticker', hoist: 'never' },
     {
       key: 'freshness',
@@ -349,8 +361,8 @@ export class CoveragePanel {
       display: (r) => barTime(r.first_bar, r.interval),
     },
   ];
-  protected readonly key = (r: CoverageView) => `${r.ticker}|${r.interval}`;
-  protected readonly rowLabel = (r: CoverageView) => `${r.ticker} ${intervalLabel(r.interval)}`;
+  protected readonly key = (r: CoverageRow) => `${r.ticker}|${r.interval}`;
+  protected readonly rowLabel = (r: CoverageRow) => `${r.ticker} ${intervalLabel(r.interval)}`;
 
   protected sortBy(sort: SortState): void {
     // The server has no freshness column: the age of the last price orders the same way.

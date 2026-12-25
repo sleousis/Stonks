@@ -161,7 +161,7 @@ _TEXT: dict[MarginLevel, tuple[str, str]] = {
     "call": (
         "Margin call",
         "The account is below its maintenance margin. The broker may sell positions now. "
-        "Add cash or close positions at the broker. See the margin runbook.",
+        "Add cash or close positions at the broker.",
     ),
 }
 
@@ -192,7 +192,9 @@ def _alert(
         f"{settings.reduce_cushion:.0%}). {advice}",
         audience=Audience.owner_of(check.portfolio_id),
         dedupe_key=f"margin:{check.portfolio_id}:{check.level}:{today(clock).isoformat()}",
-        deep_link=f"/profile/live/{check.portfolio_id}",
+        deep_link=f"/profile/live/{check.portfolio_id}"
+        if check.level == "warn"
+        else "/help/runbooks#margin-call",
         portfolio_id=check.portfolio_id,
     )
     try:

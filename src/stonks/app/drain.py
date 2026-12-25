@@ -79,6 +79,11 @@ def set_exit_hook(hook: Callable[[], None] | None) -> None:
     _EXIT_HOOK = hook
 
 
+def exit_hook_set() -> bool:
+    """True inside ``stonks serve``, which can leave by itself."""
+    return _EXIT_HOOK is not None
+
+
 class Participant(Protocol):
     """One block's part in a drain (``app/drain_participants/<name>.py``)."""
 
@@ -429,6 +434,33 @@ class DrainController:
             hook()
             return self._status(self._row(row["id"]))
 
+    def end_session(self, reason: str) -> DrainStatus | None:
+        """Windows is ending the session (REQ-OPS-CD-61): whatever state the
+        drain reached, save the restart manifest and leave. Jobs still
+        running end ``interrupted`` with ``reason``, the rest resume after
+        the next start, and nothing is recorded as a crash."""
+        status: DrainStatus | None = None
+        with self._guard:
+            self._evaluate()
+            row = self._active_row()
+            if row is not None:
+                status = self._status(row)
+                manifest = json.dumps([i.model_dump(mode="json") for i in self._items(status)])
+                self._set_state(row["id"], "exiting", manifest_json=manifest)
+                self.exit_requested.set()
+        try:
+            stopped = self._services.runner.store.interrupt_running(reason)
+        except Exception as exc:  # the stop goes on; the next start closes them
+            _log.error("drain.session_end_jobs_failed", error=str(exc))
+            stopped = 0
+        _log.warning(
+            "drain.session_end", drain_id=row["id"] if row is not None else None, jobs=stopped
+        )
+        hook = self._hook()
+        if hook is not None:
+            hook()
+        return None if row is None else self._status(self._row(row["id"]))
+
     def force(self, reason: str, phrase: str, *, actor: str) -> DrainStatus:
         """Console Force (REQ-OPS-CD-56): park what can park, ask long jobs
         to stop, then exit after a short grace (a deploy's drain is left to
@@ -618,6 +650,9 @@ class DrainController:
 
     def _lift(self, drain_id: str, state_name: DrainStateName, why: str) -> None:
         self._set_state(drain_id, state_name)
+        deploys = getattr(self._services, "deploys", None)
+        if deploys is not None:
+            deploys.clear_banner()  # the update was put off (CD-30)
         self._force_at = None
         self._overridden = frozenset()
         self._exit_after = None

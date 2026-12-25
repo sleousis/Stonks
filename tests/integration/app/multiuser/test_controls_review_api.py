@@ -16,6 +16,9 @@ def test_admins_read_and_sign_off_the_quarter(client, settings, people):
     body = view.json()
     assert body["due"] is True and body["signed_off"] is None
     assert any(x["key"] == "production.risk.enabled" for x in body["limits"])
+    # REQ-OPS-XC-11: business continuity is part of the same record
+    assert body["last_restore"] is None and body["restore_current"] is False
+    assert isinstance(body["live_books"], list)
     refused = client.post(f"{URL}/sign-off", json={}, headers=people["alice"]["headers"])
     assert refused.status_code == 403
     done = client.post(f"{URL}/sign-off", json={"notes": "all limits checked"}, headers=ada)
