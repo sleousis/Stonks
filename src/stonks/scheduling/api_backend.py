@@ -399,6 +399,14 @@ def api_restore_drill(ctx: RunContext) -> JobOutcome:
     return restore_drill_action(ctx)
 
 
+@API_ACTIONS.register("speed_check")
+def api_speed_check(ctx: RunContext) -> JobOutcome:
+    """The lab worker's newest snapshot: the lake files are the server's."""
+    from stonks.scheduling.local import speed_check_action
+
+    return speed_check_action(ctx)
+
+
 @API_ACTIONS.register("report")
 def api_report(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import report_action

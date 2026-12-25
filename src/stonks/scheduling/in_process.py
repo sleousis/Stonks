@@ -260,6 +260,15 @@ def in_process_restore_drill(ctx: RunContext) -> JobOutcome:
     return restore_drill_action(ctx)
 
 
+@IN_PROCESS_ACTIONS.register("speed_check")
+def in_process_speed_check(ctx: RunContext) -> JobOutcome:
+    """Makes the snapshot fresh through the server's own lake, then times
+    reads on the copy (REQ-OPS-PERF-13)."""
+    from stonks.scheduling.local import speed_check_outcome
+
+    return speed_check_outcome(ctx, _executor(ctx).open_lake)
+
+
 @IN_PROCESS_ACTIONS.register("report")
 def in_process_report(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import report_action

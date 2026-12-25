@@ -8,7 +8,8 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark lab [--presets quick,standard,promotion --workers 1]
     uv run python -m tools.benchmark api [--seconds 15]
     uv run python -m tools.benchmark memory
-    uv run python -m tools.benchmark ingest [--count 5000]
+    uv run python -m tools.benchmark ingest [--count 5000 --backend duckdb|parquet]
+    uv run python -m tools.benchmark ingest-history [--count 20 --years 27 --backend parquet]
     uv run python -m tools.benchmark bars [--count 50]
     uv run python -m tools.benchmark risk [--positions 100]
     uv run python -m tools.benchmark construction [--count 500 --strategy-count 10]
@@ -39,7 +40,11 @@ Sections:
 - ``memory``: the API's resident memory idle and with one lab run inside it
   (REQ-QUAL-PERF-9).
 - ``ingest``: seconds for the daily prices ingest of N tickers, one new bar
-  each, into a lake with a year of history (REQ-DATA-STORE-16).
+  each, into a lake with a year of history (REQ-DATA-STORE-16), on the
+  DuckDB bar table or (``--backend parquet``) the Parquet store.
+- ``ingest-history``: seconds to ingest the whole daily history of N new
+  tickers (27 years by default), on the Parquet store unless
+  ``--backend duckdb``.
 - ``bars``: p95 of ``GET /api/market/bars`` for 20 years of daily bars on
   the Parquet store, alone and during an ingest (REQ-DATA-STORE-15,
   REQ-DATA-PERF-3).
@@ -108,13 +113,15 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import asdict, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
 
 MB = 1024 * 1024
 TRADING_DAYS = 252
+#: The bar stores a lake can keep its bars in (``stonks.store.lake``).
+BarBackendName = Literal["duckdb", "parquet"]
 
 
 # ---- seeding --------------------------------------------------------------------------
@@ -523,12 +530,19 @@ def bench_source(closes: Mapping[str, float]) -> Any:
 
 
 def bench_ingest(
-    n_tickers: int = 5000, *, history_days: int = 260, runs: int = 3, keep: Path | None = None
+    n_tickers: int = 5000,
+    *,
+    history_days: int = 260,
+    runs: int = 3,
+    backend: BarBackendName = "duckdb",
+    keep: Path | None = None,
 ) -> dict[str, Any]:
     """Seconds for the daily prices ingest of ``n_tickers`` (one new bar each)
     into a lake that already holds ``history_days`` of bars: the pipeline's
     quality check, the adjustment check and the indexed upsert
-    (REQ-DATA-STORE-16). One run per business day after the seeded history."""
+    (REQ-DATA-STORE-16). One run per business day after the seeded history.
+    ``backend`` is the bar store: the DuckDB table or the Parquet files the
+    owner's lake uses (performance plan row 9)."""
     from stonks.ingest.pipeline import IngestPipeline
     from stonks.store.lake import DuckDBLake
 
@@ -537,6 +551,9 @@ def bench_ingest(
         path = root / "lake.duckdb"
         names = tickers(n_tickers)
         seed_lake(path, names, history_days, end=end)
+        if backend == "parquet":
+            with DuckDBLake(path) as lake:
+                lake.migrate_bars_to_parquet()
         source = bench_source(last_closes(path))
         days = [d.date() for d in pd.bdate_range(start=end, periods=runs + 1)][1:]
         seconds: list[float] = []
@@ -554,12 +571,100 @@ def bench_ingest(
         return {
             "tickers": n_tickers,
             "history_days": history_days,
+            "backend": backend,
             "runs": runs,
             "bars_stored": stored,
             "tickers_failed": failed,
             "seconds": round(min(seconds), 3),
             "seconds_max": round(max(seconds), 3),
             "seconds_per_1000_tickers": round(min(seconds) / n_tickers * 1000, 3),
+        }
+
+
+def history_source(years: int, *, end: date) -> Any:
+    """A vendor that answers ``years`` of daily bars for any ticker: what a
+    backfill fetches for a ticker new to the lake."""
+    from stonks.ingest.schemas import FinancialStatementsBundle, RawPriceBar
+    from stonks.ingest.sources.base import DataSource, DataSourceError
+
+    days = [d.date() for d in pd.bdate_range(end=end, periods=years * TRADING_DAYS)]
+
+    class HistorySource(DataSource):
+        source_id = "bench"
+
+        def list_tickers(self, exchange: str) -> list[str]:
+            return []
+
+        def fetch_prices(
+            self, ticker: str, since: date | None = None, until: date | None = None
+        ) -> list[RawPriceBar]:
+            rng = np.random.default_rng(sum(map(ord, ticker)))
+            close = 50.0 * np.exp(np.cumsum(rng.normal(0.0004, 0.015, len(days))))
+            return [
+                RawPriceBar(
+                    ticker=ticker,
+                    date=day,
+                    open=float(c),
+                    high=float(c) * 1.01,
+                    low=float(c) * 0.99,
+                    close=float(c),
+                    adj_close=float(c),
+                    volume=1_000_000,
+                )
+                for day, c in zip(days, close, strict=True)
+                if (since is None or day >= since) and (until is None or day <= until)
+            ]
+
+        def fetch_fundamentals(self, ticker: str) -> FinancialStatementsBundle:
+            raise DataSourceError("the benchmark source has prices only")
+
+    return HistorySource()
+
+
+def bench_ingest_history(
+    n_tickers: int = 20,
+    *,
+    years: int = 27,
+    runs: int = 2,
+    backend: BarBackendName = "parquet",
+    keep: Path | None = None,
+) -> dict[str, Any]:
+    """Seconds to ingest the whole daily history (``years`` of bars) of
+    ``n_tickers`` tickers new to the lake, the way a backfill fills it. On
+    the Parquet store each ticker writes one file per year (performance
+    plan rows 9 and 28). Every run takes new tickers into the same lake."""
+    from stonks.ingest.pipeline import IngestPipeline
+    from stonks.store.lake import DuckDBLake
+
+    end = date(2026, 9, 25)
+    source = history_source(years, end=end)
+    with workdir(keep) as root:
+        path = root / "lake.duckdb"
+        seed_lake(path, [], 0, end=end)
+        if backend == "parquet":
+            with DuckDBLake(path) as lake:
+                lake.migrate_bars_to_parquet()
+        seconds: list[float] = []
+        failed = 0
+        with DuckDBLake(path) as lake:
+            pipeline = IngestPipeline(source, lake, clock=lambda: datetime(2027, 1, 4, tzinfo=UTC))
+            for run in range(runs):
+                names = [f"H{run}{i:04d}.US" for i in range(n_tickers)]
+                started = time.perf_counter()
+                result = pipeline.run_prices(names)
+                seconds.append(time.perf_counter() - started)
+                failed += result.tickers_failed
+            stored = int(lake.sql("SELECT count(*) AS n FROM prices")["n"].iloc[0])
+        return {
+            "tickers": n_tickers,
+            "years": years,
+            "backend": backend,
+            "runs": runs,
+            "bars_stored": stored,
+            "tickers_failed": failed,
+            "seconds": round(min(seconds), 3),
+            "seconds_max": round(max(seconds), 3),
+            "seconds_per_ticker": round(min(seconds) / n_tickers, 3),
         }
 
 
@@ -1795,6 +1900,7 @@ SECTIONS = (
     "api",
     "memory",
     "ingest",
+    "ingest-history",
     "bars",
     "risk",
     "construction",
@@ -1823,7 +1929,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--out", type=Path, default=None, help="also write JSON here")
     parser.add_argument("--tickers", type=int, default=50, help="storage: tickers")
-    parser.add_argument("--years", type=int, default=5, help="storage: years of daily bars")
+    parser.add_argument(
+        "--years",
+        type=int,
+        default=None,
+        help="storage: years of daily bars (5); ingest-history: years per ticker (27)",
+    )
+    parser.add_argument(
+        "--backend",
+        choices=["duckdb", "parquet"],
+        default=None,
+        help="ingest (duckdb) and ingest-history (parquet): the bar store",
+    )
     parser.add_argument("--strategies", default="1,5,20", help="tick: active strategies")
     parser.add_argument("--portfolios", default="1,5,20", help="tick: portfolios")
     parser.add_argument(
@@ -1859,9 +1976,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--count",
         type=int,
         default=None,
-        help="ingest: tickers (5000); bars: tickers (50); construction: tickers (500); "
-        "registry: strategies (10000); imports: rows (20000); books: fills (5000); "
-        "books-tick: fills (50000); rules, permutations: tickers (10)",
+        help="ingest: tickers (5000); ingest-history: tickers (20); bars: tickers (50); "
+        "construction: tickers (500); registry: strategies (10000); imports: rows (20000); "
+        "books: fills (5000); books-tick: fills (50000); rules, permutations: tickers (10)",
     )
     return parser
 
@@ -1874,7 +1991,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     report: dict[str, Any] = {"machine": machine()}
     wanted = {"storage", "tick", "lab", "api"} if args.section == "all" else {args.section}
     if "storage" in wanted:
-        report["storage"] = bench_storage(args.tickers, args.years)
+        report["storage"] = bench_storage(args.tickers, args.years or 5)
     if "tick" in wanted:
         report["tick"] = bench_tick(
             _ints(args.strategies), _ints(args.portfolios), ticks=args.ticks
@@ -1888,7 +2005,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if "memory" in wanted:
         report["memory"] = bench_memory()
     if "ingest" in wanted:
-        report["ingest"] = bench_ingest(args.count or 5000)
+        report["ingest"] = bench_ingest(args.count or 5000, backend=args.backend or "duckdb")
+    if "ingest-history" in wanted:
+        report["ingest_history"] = bench_ingest_history(
+            args.count or 20, years=args.years or 27, backend=args.backend or "parquet"
+        )
     if "bars" in wanted:
         report["bars"] = bench_bars(args.count or 50)
     if "risk" in wanted:
