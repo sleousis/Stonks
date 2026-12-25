@@ -2,10 +2,10 @@
 
 One JSON lines file per day under the engine's control folder
 (``sessions/<day>.jsonl``). A ``start`` line holds the books and settings a
-run began with, then every decision of a book is one line: what it held
-and which strategy owned its exit, its intraday risk state, the tickers
-that missed minutes, the orders it decided, those it sent and those the
-broker refused. After the close :mod:`stonks.engine.parity` replays the day
+run began with, then every decision of a book is one line: what it held,
+what that cost and which strategy owned its exit, its intraday risk state,
+the tickers that missed minutes, the orders it decided, those it sent and
+those the broker refused. After the close :mod:`stonks.engine.parity` replays the day
 against it.
 
 Writing never stops the engine. A log that fails is a day that cannot be
@@ -21,6 +21,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from stonks.core.entries import PositionEntry
 from stonks.core.types import Order, Portfolio
 from stonks.engine.sessions import SessionRules
 from stonks.engine.step import StepBook
@@ -142,6 +143,7 @@ class SessionLog:
             "book": d.book_id,
             "cash": held.cash,
             "positions": held.positions,
+            "entries": _entries_out(held),
             "owner": d.exit_owner,
             "equity": [[t.isoformat(), v] for t, v in new_equity],
             "sent_at": [t.isoformat() for t in new_sent],
@@ -155,6 +157,25 @@ class SessionLog:
 
 def _order_out(order: Order) -> list[Any]:
     return [order.client_id, order.ticker, str(order.side), float(order.quantity)]
+
+
+def _entries_out(held: Portfolio) -> dict[str, list[Any]] | None:
+    """What each position cost: a stop counts from it (REQ-FLOW-BLOCK-18)."""
+    if held.entries is None:
+        return None
+    return {
+        t: [e.price, e.opened_at.isoformat() if e.opened_at else None, e.unit]
+        for t, e in held.entries.items()
+    }
+
+
+def _entries_in(raw: dict[str, list[Any]] | None) -> dict[str, PositionEntry] | None:
+    if raw is None:
+        return None
+    return {
+        t: PositionEntry(price, datetime.fromisoformat(at) if at else None, float(unit))
+        for t, (price, at, unit) in raw.items()
+    }
 
 
 def _book_out(book: StepBook) -> dict[str, Any]:
@@ -219,7 +240,11 @@ def read_log(path: Path) -> list[LoggedRun]:
             LoggedDecision(
                 at=datetime.fromisoformat(raw["at"]),
                 book_id=raw["book"],
-                portfolio=Portfolio(cash=float(raw["cash"]), positions=dict(raw["positions"])),
+                portfolio=Portfolio(
+                    cash=float(raw["cash"]),
+                    positions=dict(raw["positions"]),
+                    entries=_entries_in(raw.get("entries")),
+                ),
                 owner=raw["owner"],
                 equity=tuple((datetime.fromisoformat(t), float(v)) for t, v in raw["equity"]),
                 sent_at=tuple(datetime.fromisoformat(t) for t in raw["sent_at"]),
