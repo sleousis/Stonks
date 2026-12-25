@@ -217,11 +217,20 @@ def _parsed(name: str, text: str) -> list[Any] | None:
     return [json.loads(text)] if name.endswith(".json") else None
 
 
-def _without_receipts(value: Any) -> Any:
-    """Receipts are random text, where a one-letter ticker always shows."""
+#: Values that are random by nature. In a receipt a one-letter ticker always
+#: shows, and a hash that ends in ``5cad`` reads as Canadian dollars. One is
+#: passed over only when it has exactly its own shape, checked by ``KEYS``.
+_RANDOM = frozenset({"receipt", "record", "private_hash", "prev_hash", "public_hash"})
+
+
+def _without_random(value: Any) -> Any:
     if isinstance(value, dict):
-        return {k: _without_receipts(v) for k, v in value.items() if k != "receipt"}
-    return [_without_receipts(v) for v in value] if isinstance(value, list) else value
+        return {
+            k: _without_random(v)
+            for k, v in value.items()
+            if not (k in _RANDOM and isinstance(v, str) and KEYS[k](v))
+        }
+    return [_without_random(v) for v in value] if isinstance(value, list) else value
 
 
 def privacy_problems(
@@ -238,7 +247,7 @@ def privacy_problems(
         parsed = _parsed(f.name, text)
         if parsed is not None:
             _json_problems(f.name, parsed, out)
-            text = json.dumps(_without_receipts(parsed), ensure_ascii=False)
+            text = json.dumps(_without_random(parsed), ensure_ascii=False)
         if _EMAIL.search(text):
             out.add(f"{f.name}: an email")
         if _MONEY.search(text):

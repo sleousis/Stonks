@@ -381,6 +381,24 @@ def test_a_planted_secret_is_found_and_never_repeated(state, record, planted, ki
     assert planted not in " ".join(problems)
 
 
+def test_a_hash_that_reads_like_canadian_dollars_is_no_amount(state, record):
+    """A sealed hash never changes, so taking one for an amount would keep
+    its record from ever being published."""
+    words = private_words(state, record)
+    entry = {
+        "record": "rec_0123456789a15cad",
+        "private_hash": "0" * 60 + "5cad",
+        "prev_hash": "cad4" + "0" * 60,
+        "public_hash": "f" * 60 + "0cad",
+    }
+    for name in ("entries.jsonl", "record.json"):
+        files = PublicFiles((PublicFile(name, json.dumps(entry).encode()),))
+        assert privacy_problems(files, words) == []
+    # only a value that has the shape of a hash is passed over
+    odd = PublicFiles((PublicFile("record.json", b'{"public_hash": "5 CAD"}'),))
+    assert "record.json: an amount of money" in privacy_problems(odd, words)
+
+
 def test_a_new_key_in_a_public_file_is_refused(state, record):
     files = PublicFiles((PublicFile("record.json", b'{"cash_value": 5}'),))
     [problem] = privacy_problems(files, private_words(state, record))
