@@ -11,11 +11,12 @@ from stonks.production.trading_moments import (
     close_between,
     first_execution,
     market_line,
+    session_over,
     session_phase,
     submit_window_opens,
     ticker_calendar,
 )
-from stonks.scheduling.calendar import get_calendar
+from stonks.scheduling.calendar import CalendarRangeError, get_calendar
 
 
 @pytest.fixture(scope="module")
@@ -106,3 +107,48 @@ def test_mkt_6_the_turn_line_marks_the_opening_auction_and_the_close(nyse):
 def test_a_ticker_with_no_calendar_gives_none():
     assert ticker_calendar("NOSUFFIX") is None
     assert ticker_calendar("AAPL.US") is not None
+
+
+# ---- the session an order was sent for -----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("placed", "day_order", "auction_order"),
+    [
+        # 2026-12-24 is a half day (14:30 to 18:00 UTC), then a holiday and a weekend
+        (datetime(2026, 12, 24, 14, 0, tzinfo=UTC), True, True),  # before the open
+        (datetime(2026, 12, 24, 14, 30, tzinfo=UTC), True, False),  # missed the auction
+        (datetime(2026, 12, 24, 17, 59, tzinfo=UTC), True, False),
+        (datetime(2026, 12, 24, 18, 0, tzinfo=UTC), False, False),  # the early close
+        (datetime(2026, 12, 25, 12, 0, tzinfo=UTC), False, False),
+        (datetime(2026, 12, 28, 13, 0, tzinfo=UTC), False, False),
+    ],
+)
+def test_an_orders_session_is_over_by_the_calendar(nyse, placed, day_order, auction_order):
+    monday = datetime(2026, 12, 28, 13, 30, tzinfo=UTC)  # an hour before the open
+    assert session_over(nyse, placed, monday, opening_auction=False) is day_order
+    assert session_over(nyse, placed, monday, opening_auction=True) is auction_order
+
+
+def test_a_session_under_way_is_not_over(nyse):
+    placed = datetime(2026, 12, 15, 14, 0, tzinfo=UTC)
+    during = datetime(2026, 12, 15, 20, 59, tzinfo=UTC)
+    after = datetime(2026, 12, 15, 21, 0, tzinfo=UTC)
+    assert not session_over(nyse, placed, during, opening_auction=True)
+    assert session_over(nyse, placed, after, opening_auction=True)
+
+
+@pytest.mark.parametrize("opening_auction", [True, False])
+def test_a_market_that_never_closes_has_no_auction_to_wait_for(opening_auction):
+    always = get_calendar("24/7")
+    now = datetime(2026, 12, 26, 13, 30, tzinfo=UTC)  # a Saturday
+    yesterday = datetime(2026, 12, 25, 21, 0, tzinfo=UTC)
+    today = datetime(2026, 12, 26, 0, 5, tzinfo=UTC)
+    assert session_over(always, yesterday, now, opening_auction=opening_auction)
+    assert not session_over(always, today, now, opening_auction=opening_auction)
+
+
+def test_a_day_outside_the_calendar_is_never_guessed(nyse):
+    far = datetime(2090, 1, 1, tzinfo=UTC)
+    with pytest.raises(CalendarRangeError):
+        session_over(nyse, far, far, opening_auction=False)

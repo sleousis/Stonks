@@ -147,6 +147,9 @@ def test_eod_flags_stuck_orders_and_missing_commissions_without_halting():
     items = eod_items(stuck=[ledger("c1", "accepted")], missing_commission=["0001.0001"])
     assert kinds(items) == [("commission_missing", "0001.0001"), ("stuck_order", "c1")]
     assert not any(i.material for i in items)
+    # it may have been sent the evening before, so the words name no day
+    [stuck] = [i for i in items if i.kind == "stuck_order"]
+    assert stuck.detail == "a AAPL.US order is still accepted after the session it was sent for"
 
 
 def test_report_status():
