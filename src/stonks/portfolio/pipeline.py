@@ -418,7 +418,12 @@ def _single_winner(
     if book.allow_short:
         decided = _split_at_zero(decided, book.portfolio, _supports_short(decider))
     keep = unscored_holdings(
-        book.portfolio, book.unscored, book.prior_attribution, signals, decider=winner
+        book.portfolio,
+        book.unscored,
+        book.prior_attribution,
+        signals,
+        decider=winner,
+        decided=decided,
     )
     proposed = hold_decided(
         decided, book.portfolio, market.prices, keep, limit=constructor.settings.max_gross
@@ -729,15 +734,20 @@ def _book_fx(
 def _in_book_currency(
     book: BookInput, market: MarketView, fx: BookFx
 ) -> tuple[BookInput, MarketView]:
-    """The book and market with every price in the book's currency. A
-    ticker with no rate keeps its own price: only its closes can trade."""
+    """The book and market with every price in the book's currency, what
+    each position cost included. A ticker with no rate keeps its own price:
+    only its closes can trade."""
     if fx.missing:
         _log.warning("pipeline.fx_missing", currency=fx.currency, missing=dict(fx.missing))
     market = replace(market, prices=fx.convert_prices(market.prices))
     context = book.risk_context
     if context is not None:
         context = replace(context, prices=fx.convert_prices(context.prices), fx=fx)
-    return replace(book, risk_context=context), market
+    portfolio = book.portfolio
+    if portfolio.entries is not None:
+        entries = {t: e.converted(fx.rate(t) or 1.0) for t, e in portfolio.entries.items()}
+        portfolio = replace(portfolio, entries=entries)
+    return replace(book, portfolio=portfolio, risk_context=context), market
 
 
 def _scale_order(order: Order, rate: float) -> Order:

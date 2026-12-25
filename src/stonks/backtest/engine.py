@@ -215,6 +215,7 @@ from stonks.backtest.report import (
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.cancel import checkpoint
 from stonks.core.corporate_actions import CorporateActionsProvider, Split
+from stonks.core.entries import OpenLots, naive_utc
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
 from stonks.core.protocols import Strategy
@@ -382,6 +383,8 @@ class Backtester:
         self._attribution: dict[str, dict[str, float]] = {}
         self._fill_owner: dict[str, tuple[int, str]] = {}
         self._fill_seq = 0
+        #: What the book paid for each open position, at the real fills.
+        self._open_lots = OpenLots()
         self._membership: dict[str, list[tuple[date, date | None]]] | None = None
         self._raw_closes: dict[str, dict[date, float]] = {}
         # P14: each ticker's ``instruments.delisted_date`` and the tickers
@@ -417,6 +420,7 @@ class Backtester:
         self.activity = Activity()
         self._scorers = [TickerScorer(s) for s in self._strategies]
         self._equity, self._attribution, self._fill_owner, self._fill_seq = [], {}, {}, 0
+        self._open_lots = OpenLots()
         self._pit = PitSession(self._lake, listed=self._config.listed_tickers)
         self.target_books = {}
         self.decision_prices = {}
@@ -660,6 +664,7 @@ class Backtester:
             for action in schedule.due(ticker, bar_date):
                 if isinstance(action, Split):
                     pending = adjust_orders_for_split(pending, action)
+                    self._open_lots.split(ticker, action.ratio)
                     rescale = getattr(self._broker, "rescale_cost", None)
                     if callable(rescale):
                         rescale(ticker, action.ratio)
@@ -741,6 +746,7 @@ class Backtester:
             dropped = tuple(o.client_id for o in pending if o.ticker == ticker)
             pending = [o for o in pending if o.ticker != ticker]
             del portfolio.positions[ticker]
+            self._open_lots.drop(ticker)
             portfolio.cash += quantity * price
             self._delisted.add(ticker)
             _log.info(
@@ -806,6 +812,10 @@ class Backtester:
                 waiting.append(order)
                 continue
             fill = self._broker.place_order(order, decided_at=self._decided_at.get(order.client_id))
+            if fill is not None:
+                self._open_lots.fill(
+                    fill.ticker, fill.signed_quantity, fill.price, naive_utc(fill.filled_at)
+                )
             if fill is not None and order.strategy_id is not None:
                 self._fill_seq += 1
                 self._fill_owner[order.ticker] = (self._fill_seq, order.strategy_id)
@@ -900,6 +910,8 @@ class Backtester:
         members = self._members_on(as_of)
         tradable = [t for t in self._config.universe if members is None or t in members]
         portfolio = self._broker.fetch_portfolio()
+        # stops count from the price of the real buy, as in production
+        portfolio.entries = self._open_lots.entries(portfolio.positions)
         if self._config.construction_settings is not None:
             self._pipeline_lots = None
             orders = self._decide_with_pipeline(as_of, prices, tradable)
@@ -1066,7 +1078,7 @@ class Backtester:
             failure = failures[index]
             if failure is not None:  # what it could not score it does not sell
                 key = str(index)
-                keep = unscored_holdings(portfolio, {key: failure}, {}, [key])
+                keep = unscored_holdings(portfolio, {key: failure}, {}, [key], decided=decided)
                 decided = hold_decided(decided, portfolio, prices, keep)
             if self._config.allow_short and not getattr(strategy, "supports_short", False):
                 decided = [

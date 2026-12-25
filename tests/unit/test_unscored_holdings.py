@@ -16,7 +16,12 @@ from stonks.portfolio.explain import explain
 from stonks.portfolio.pipeline import BookInput, ConstructionSettings, MarketView, build_orders
 from stonks.portfolio.unscored import still_held, unscored_holdings, without_closes
 from stonks.production.rules import RiskContext
-from stonks.strategies.soft_fail import ScoreFailure, TickerScorer, score_tickers
+from stonks.strategies.soft_fail import (
+    PRICE_EXIT,
+    ScoreFailure,
+    TickerScorer,
+    score_tickers,
+)
 
 AS_OF = date(2026, 3, 20)
 PRICES = {"X": 10.0, "Y": 20.0, "Z": 50.0, "H": 5.0}
@@ -452,6 +457,22 @@ def test_an_owner_that_left_the_book_does_not_decide():
     # the strategy that decides alone needs a score for what it sells
     alone = unscored_holdings(portfolio, {"good": on("H")}, owned, ["good"], decider="good")
     assert alone == {"H"}
+
+
+def test_a_strategys_own_stop_price_needs_no_score():
+    portfolio = Portfolio(cash=0.0, positions={"H": 1.0, "Y": 1.0})
+    owned = {"H": {"good": 1.0}, "Y": {"good": 1.0}}
+    decided = [
+        Order("a", "H", "sell", 1.0, decision_context=PRICE_EXIT),
+        Order("b", "Y", "sell", 1.0),
+    ]
+
+    def kept(unscored):
+        return unscored_holdings(portfolio, unscored, owned, ["good"], decided=decided)
+
+    assert kept({"good": on("H", "Y")}) == {"Y"}
+    # a strategy that could not run at all does not decide by its price either
+    assert kept({"good": BROKEN}) == {"H", "Y"}
 
 
 def test_closes_are_dropped_and_adds_are_kept():

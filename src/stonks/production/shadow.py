@@ -46,12 +46,14 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.core.corporate_actions import CorporateActions
+from stonks.core.entries import EntryFill
 from stonks.core.protocols import Strategy
 from stonks.core.types import Fill, Order, Portfolio
 from stonks.execution.orders import make_client_id
 from stonks.logging import get_logger
 from stonks.portfolio.unscored import hold_decided, unscored_holdings
 from stonks.production.corporate_actions import apply_corporate_actions
+from stonks.production.entries import as_entry_fill, book_entries
 from stonks.production.prices import drop_stale_opens, held_tickers
 from stonks.production.risk import RiskContext, apply_risk, model_book_risk_context
 from stonks.registry.store import StrategyRegistry
@@ -252,10 +254,20 @@ def _evaluate_one(
     strategy = strategies(strategy_id)
 
     orders: list[Order] = []
+    if lake is not None:
+        # a stop counts from the price this book paid, as in the real tick
+        portfolio.entries = book_entries(
+            lake,
+            [*book.entry_fills(state), *(as_entry_fill(o.fill) for o in settled if o.fill)],
+            portfolio.positions,
+            as_of,
+        )
     if picks or held_tickers(portfolio.positions):
         decided = strategy.decide(picks, portfolio, prices, as_of)
         if failure is not None:
-            keep = unscored_holdings(portfolio, {strategy_id: failure}, {}, [strategy_id])
+            keep = unscored_holdings(
+                portfolio, {strategy_id: failure}, {}, [strategy_id], decided=decided
+            )
             decided = hold_decided(decided, portfolio, prices, keep)
         proposed, _ = drop_stale_opens(decided, fresh, portfolio.positions)
         risk_result = apply_risk(
@@ -402,6 +414,26 @@ class BookStore:
         )
         return [
             (r["ticker"], r["side"], float(r["quantity"]), date.fromisoformat(r["as_of"]))
+            for r in rows
+        ]
+
+    def entry_fills(self, state: SqliteState) -> list[EntryFill]:
+        """The book's filled decisions with the price each paid, oldest
+        first (``core.entries``)."""
+        day = "COALESCE(filled_on, as_of)" if self._has_filled_on(state) else "as_of"
+        rows = state.sql(
+            f"SELECT ticker, side, quantity, price, {day} AS day FROM {self.decisions}"
+            f" WHERE {self._where} AND status = 'filled' AND price IS NOT NULL"
+            f" ORDER BY {day}, id",
+            self._args,
+        )
+        return [
+            EntryFill(
+                ticker=r["ticker"],
+                quantity=float(r["quantity"]) * (1.0 if r["side"] == "buy" else -1.0),
+                price=float(r["price"]),
+                at=datetime.fromisoformat(r["day"]),
+            )
             for r in rows
         ]
 

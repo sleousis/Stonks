@@ -37,17 +37,21 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
 from stonks.backtest.calendar import calendar_for_universe
+from stonks.backtest.corporate_actions import CorporateActionSchedule
 from stonks.backtest.report import BacktestReport, compute_report, periods_per_year
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.clock import FakeClock
+from stonks.core.corporate_actions import Split
+from stonks.core.entries import OpenLots, naive_utc
 from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy
-from stonks.core.types import AssetClass, Order
+from stonks.core.types import AssetClass, Order, Portfolio
 from stonks.engine.driver import BarClose, DriverStats, EventDriver
 from stonks.engine.sessions import NO_HALTS, HaltTable, SessionRules
 from stonks.engine.step import DecisionStep, StepBook, StepDecision
 from stonks.logging import get_logger
 from stonks.portfolio.settings import ConstructionSettings
+from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.streaming.sources.lake_bars import LakeBarSource
 
 if TYPE_CHECKING:
@@ -133,6 +137,7 @@ class IntradayBacktester:
         self._parts: dict[str, int] = {}
         self._marks: dict[str, float] = {}
         self._traded: set[str] = set()
+        self._open_lots = OpenLots()
         self._equity_dates: list[datetime] = []
         self._equity: list[float] = []
 
@@ -163,7 +168,7 @@ class IntradayBacktester:
             [book],
             self._lake,
             universe=config.universe,
-            portfolio=lambda _book: self._broker.fetch_portfolio(),
+            portfolio=lambda _book: self._priced_book(),
             interval=config.interval,
             on_decision=self._queue,
             threshold=config.threshold,
@@ -174,6 +179,9 @@ class IntradayBacktester:
         asset_classes: dict[str, AssetClass] = step.asset_classes  # type: ignore[assignment]
         self._broker.set_asset_classes(asset_classes)
         self._broker.set_interval(config.interval)
+        self._actions = CorporateActionSchedule(
+            LakeCorporateActions(self._lake).load(list(config.universe))
+        )
         driver.register(self._on_bar_close, name="fills", priority=-10)
         driver.register(step, name=step.name)
         self.driver_stats = driver.run(list(config.universe))
@@ -194,10 +202,21 @@ class IntradayBacktester:
 
     # ---- handlers ------------------------------------------------------------------
 
+    def _priced_book(self) -> Portfolio:
+        """The book with what each position cost, for the strategies' stops."""
+        portfolio = self._broker.fetch_portfolio()
+        portfolio.entries = self._open_lots.entries(portfolio.positions)
+        return portfolio
+
     def _on_bar_close(self, event: BarClose) -> None:
         """Fills at this bar's opens, then marks and equity at its closes."""
         as_of = (event.at - event.interval.to_timedelta()).astimezone(UTC).replace(tzinfo=None)
         self._broker.accrue(as_of)
+        for bar in event.bars:
+            # the shares held do not follow a split here, the price paid does
+            for action in self._actions.due(bar.ticker, as_of.date()):
+                if isinstance(action, Split):
+                    self._open_lots.split(bar.ticker, action.ratio, shares=False)
         if self._pending:
             self._pending = self._fill(event, as_of)
         for bar in event.bars:
@@ -233,6 +252,9 @@ class IntradayBacktester:
             fill = self._broker.place_order(order, decided_at=self._decided_at.get(order.client_id))
             if fill is not None:
                 self._step.record_fill(BOOK_ID, order.ticker, order.strategy_id)
+                self._open_lots.fill(
+                    fill.ticker, fill.signed_quantity, fill.price, naive_utc(fill.filled_at)
+                )
             rest = self._broker.unfilled_quantity(order.client_id)
             if rest > 0:
                 waiting.append(self._carry(order, rest, as_of))

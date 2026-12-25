@@ -9,6 +9,7 @@ from stonks.core.types import Order
 from stonks.sandbox import SandboxTimeout
 from stonks.strategies._common import close_all_positions, equal_weight_new_picks
 from stonks.strategies.examples.momentum import Momentum
+from stonks.strategies.rule_based import RuleStrategy
 
 
 class RaisesOnDown(Momentum):
@@ -115,6 +116,34 @@ class DropsUpTheNextDay(Planned):
 
     id = "drops_up_the_next_day"
     plan = {"UP.US": ("2026-03-17", "2026-03-17")}
+
+
+class RulesRaiseOnDownFromFebruary(RuleStrategy):
+    """A rule strategy that cannot score DOWN.US from February on. ``stop``
+    is its stop-loss, as a part of the price paid."""
+
+    parallel_scoring = False
+
+    def __init__(self, stop: float | None) -> None:
+        close = {"type": "indicator", "id": "close"}
+        spec = {
+            "version": 1,
+            "name": "Everything with a price",
+            "interval": "1d",
+            "universe": {"asset_classes": ["equity"]},
+            "indicators": [{"id": "close", "kind": "close"}],
+            "entry": {"type": "compare", "left": close, "op": ">=", "right": close},
+            "exit_when_entry_false": True,
+            "rank": {"by": "close", "order": "desc"},
+            "sizing": {"max_positions": 2, "allocation": 0.9},
+            "risk": {} if stop is None else {"stop_loss_pct": stop},
+        }
+        super().__init__({"spec": spec})
+
+    def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+        if ticker == "DOWN.US" and f"{as_of:%Y-%m}" >= "2026-02":
+            raise ZeroDivisionError("no volume")
+        return super().estimate_return(ticker, as_of, lake)
 
 
 class ShortsDownThenBuysUp(Momentum):

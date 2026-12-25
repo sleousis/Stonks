@@ -5,7 +5,9 @@ failed score looks the same from the outside, so the strategies' failures
 (:class:`~stonks.strategies.soft_fail.ScoreFailure`) travel with the book,
 and a position nobody could judge today is held: no order made from the
 signals reduces it. Buying more of it, risk rules, protective stops, halts
-and a flatten window still act, because they come from somewhere else.
+and a flatten window still act, because they come from somewhere else. A
+strategy's own stop price still sells a name it could not score, because it
+needs no score.
 
 A position belongs to the strategies with a share in it. It is held when one
 of them could not score it, or, while no strategy of the book is known to own
@@ -28,7 +30,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 
 from stonks.core.types import Order, Portfolio
-from stonks.strategies.soft_fail import ScoreFailure
+from stonks.strategies.soft_fail import ScoreFailure, is_price_exit
 
 _EPS = 1e-12
 #: An order cut to less than this part of itself is not sent.
@@ -42,13 +44,17 @@ def unscored_holdings(
     strategies: Collection[str],
     *,
     decider: str | None = None,
+    decided: Sequence[Order] = (),
 ) -> frozenset[str]:
     """The held tickers to keep, see the module doc. ``owners`` are each
     ticker's strategy shares and ``strategies`` the book's strategies, scored
-    or not. ``decider`` is the one that decides alone."""
+    or not. ``decider`` is the one that decides alone. ``decided`` is what
+    the strategies want to trade: a name one of them sells at its own stop
+    price is let go, unless a strategy behind it failed as a whole."""
     if not unscored:
         return frozenset()
     known = {*strategies, *unscored}
+    price_exits = {o.ticker for o in decided if is_price_exit(o)}
     keep: set[str] = set()
     for ticker, quantity in portfolio.positions.items():
         if abs(quantity) <= _EPS:
@@ -57,7 +63,9 @@ def unscored_holdings(
         judges = judges or set(unscored)
         if decider is not None:
             judges.add(decider)
-        if any(sid in unscored and unscored[sid].covers(ticker) for sid in judges):
+        failures = [unscored[sid] for sid in judges if sid in unscored]
+        failures = [failure for failure in failures if failure.covers(ticker)]
+        if failures and (ticker not in price_exits or any(f.whole for f in failures)):
             keep.add(ticker)
     return frozenset(keep)
 

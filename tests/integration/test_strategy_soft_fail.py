@@ -29,6 +29,7 @@ from tests.fixtures.flaky import (
     RaisesOnAll,
     RaisesOnDown,
     RaisesOnUpFromFebruary,
+    RulesRaiseOnDownFromFebruary,
     ShortsDownThenBuysUp,
 )
 from tests.fixtures.governance import seed_status
@@ -73,6 +74,22 @@ def test_a_backtest_keeps_a_held_ticker_it_could_not_score(lake_trending, method
     _, fills = run_backtest_with_fills(RaisesOnUpFromFebruary(PARAMS), ds, ds.full_window)
     assert {f.ticker for f in fills} == {"UP.US"}
     assert {f.side for f in fills} == {"buy"}
+
+
+@pytest.mark.parametrize("method", [None, "single_winner"])
+@pytest.mark.parametrize(("stop", "sold"), [(0.3, {"DOWN.US"}), (None, set())])
+def test_a_stop_price_still_sells_what_could_not_be_scored(lake_trending, method, stop, sold):
+    """The strategy's own stop needs the price and what was paid, not a score.
+    DOWN.US is bought near 100 and is 30% lower in the middle of February. Any
+    other sale of it waits until it is scored again."""
+    from stonks.portfolio.settings import ConstructionSettings
+
+    ds = _dataset(lake_trending, ["DOWN.US", "FLAT.US"])
+    if method is not None:
+        ds.construction = ConstructionSettings(method=method)
+    _, fills = run_backtest_with_fills(RulesRaiseOnDownFromFebruary(stop), ds, ds.full_window)
+    february = [f for f in fills if f.side == "sell" and f"{f.filled_at:%Y-%m}" >= "2026-02"]
+    assert {f.ticker for f in february} == sold
 
 
 @pytest.mark.parametrize("method", [None, "single_winner", "equal_weight_top_n"])

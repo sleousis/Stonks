@@ -28,17 +28,34 @@ phase, its worker processes and the replay.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
+from stonks.core.types import Order
 from stonks.features.forecasters._pretrained import ModelUnavailableError
 from stonks.logging import get_logger
 from stonks.sandbox.base import SandboxCallError, SandboxError
 
-__all__ = ["ScoreFailure", "TickerScorer", "is_ticker_failure", "score_tickers"]
+__all__ = [
+    "PRICE_EXIT",
+    "ScoreFailure",
+    "TickerScorer",
+    "is_price_exit",
+    "is_ticker_failure",
+    "score_tickers",
+]
 
 _log = get_logger("stonks.strategies.soft_fail")
+
+#: The ``decision_context`` of a sale a strategy decides from the price and
+#: what was paid alone: its own stop-loss, trailing stop or take-profit. It
+#: needs no score, so a failed one never holds it back.
+PRICE_EXIT: Mapping[str, Any] = {"price_exit": True}
+
+
+def is_price_exit(order: Order) -> bool:
+    return bool((order.decision_context or {}).get("price_exit"))
 
 
 def is_ticker_failure(exc: Exception) -> bool:
