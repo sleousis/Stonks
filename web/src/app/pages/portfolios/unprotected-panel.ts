@@ -15,6 +15,7 @@ import { formatDateTime, formatNumber, formatPercent } from '../../core/format/f
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { brokerWords } from '../../shared/broker-words';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { ErrorState } from '../../shared/ui/states';
 
@@ -36,7 +37,8 @@ const REASONS: Record<Reason, string> = {
 
 export function reasonText(p: Pick<UnprotectedPositionView, 'reason' | 'detail'>): string {
   const text = t(REASONS[p.reason]);
-  return p.detail ? `${text} ${p.detail}` : text;
+  const detail = brokerWords(p.detail);
+  return detail ? `${text} ${detail}` : text;
 }
 
 /** The quantity with no stop, always positive. */

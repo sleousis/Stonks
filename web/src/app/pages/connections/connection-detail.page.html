@@ -60,7 +60,7 @@
           </div>
         </dl>
         @if (c.last_error) {
-          <p class="problem callout" data-tone="loss" role="alert">{{ c.last_error }}</p>
+          <p class="problem callout" data-tone="loss" role="alert">{{ words(c.last_error) }}</p>
         }
       }
 
@@ -100,7 +100,7 @@
             <app-status-pill [status]="r.status" [label]="syncLabel[r.status] | t" />
           </h3>
           @if (r.error) {
-            <p class="problem callout" data-tone="loss">{{ r.error }}</p>
+            <p class="problem callout" data-tone="loss">{{ words(r.error) }}</p>
           }
           <p>
             {{ 'Found' | t }} <span class="num">{{ r.accounts_seen }}</span>
@@ -125,7 +125,7 @@
                     }}</span>
                   }
                   @if (p.error) {
-                    <span class="problem-inline">{{ p.error }}</span>
+                    <span class="problem-inline">{{ words(p.error) }}</span>
                   }
                 </li>
               }

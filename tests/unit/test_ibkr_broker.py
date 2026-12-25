@@ -18,6 +18,7 @@ from stonks.execution.brokers.base import (
 )
 from stonks.execution.brokers.ibkr.broker import IbkrBroker, account_state
 from stonks.execution.brokers.ibkr.client import IbAccountValue, IbSnapshot, IbWhatIf
+from stonks.execution.refusals import NO_REASON, SENTENCES, refusal_sentence
 from tests.fakes.ib_gateway import AAPL, BRKB, MSFT, T0, FakeIbGateway, stock
 
 TOYOTA = stock(4321, "7203", currency="JPY", primary="TSEJ")
@@ -311,6 +312,25 @@ def test_rejection_carries_ibkr_text():
     # review item (c): IBKR's Inactive is a dead order, never unknown forever
     state = broker.get_order_state("t1-s1-AAPL.US-buy")
     assert state is not None and state.state == "rejected" and state.status == "rejected"
+
+
+@pytest.mark.parametrize(
+    ("code", "text", "reason"),
+    [
+        (203, "Not for you.", "not_allowed"),  # the code says it
+        (201, "Order rejected - reason:The available funds are insufficient", "not_enough_money"),
+        (None, "", None),
+    ],
+)
+def test_a_late_rejection_brings_its_reason(code, text, reason):
+    """REQ-LEAD-BRK-9: IBKR takes the order and refuses it afterwards."""
+    broker, gw = make()
+    broker.place_order(buy())
+    gw.set_status("t1-s1-AAPL.US-buy", "Inactive", text, code)
+    state = broker.get_order_state("t1-s1-AAPL.US-buy")
+    assert state is not None and state.state == "rejected"
+    expected = SENTENCES[reason] if reason else NO_REASON
+    assert refusal_sentence(state.reason, state.refusal) == expected
 
 
 def test_duplicate_order_id_rechecks_by_order_ref():

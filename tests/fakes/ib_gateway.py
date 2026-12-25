@@ -337,9 +337,11 @@ class FakeIbGateway:
     def set_cancel_origin(self, order_ref: str, origin: CancelOrigin | None) -> None:
         self._put(replace(self.trade(order_ref), cancel_origin=origin))
 
-    def set_status(self, order_ref: str, status: str, reason: str | None = None) -> None:
+    def set_status(
+        self, order_ref: str, status: str, reason: str | None = None, code: int | None = None
+    ) -> None:
         t = self.trade(order_ref)
-        self._put(replace(t, status=status, reason=reason))
+        self._put(replace(t, status=status, reason=reason, reason_code=code))
 
     def add_manual_order(self, symbol_details: IbContractDetails, quantity: float) -> IbTrade:
         """An order placed by hand in TWS: no orderRef."""

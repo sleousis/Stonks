@@ -71,6 +71,8 @@ from stonks.execution.order_state import (
     state_from_status,
     unknown_orders,
 )
+from stonks.execution.refusals import refusal_sentence
+from stonks.ingest.redact import redact_secrets
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.store.state import SqliteState
@@ -295,7 +297,24 @@ def reconcile_order(
                 [status, broker_state.broker_order_id, _iso(now), client_id, status,
                  broker_state.broker_order_id],
             )  # fmt: skip
+        if target == "rejected":
+            _explain_rejection(state, broker_state)
     return OrderSync(updated=revived or cur.rowcount > 0, fill_inserted=fill is not None)
+
+
+def _explain_rejection(state: SqliteState, broker_state: BrokerOrderState) -> None:
+    """Say why the broker rejected an order it had taken first, once, in
+    plain words (REQ-LEAD-BRK-9). A reason already stored stays."""
+    cur = state.execute(
+        "UPDATE orders SET status_reason = ? WHERE client_id = ? AND status_reason IS NULL",
+        [refusal_sentence(broker_state.reason, broker_state.refusal), broker_state.client_id],
+    )
+    if cur.rowcount:
+        _log.warning(
+            "reconcile.rejected_by_broker",
+            client_id=broker_state.client_id,
+            error=redact_secrets(broker_state.reason or ""),
+        )
 
 
 def never_arrived(state: SqliteState, client_id: str) -> bool:

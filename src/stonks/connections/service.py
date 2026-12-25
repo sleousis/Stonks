@@ -75,6 +75,7 @@ from stonks.connections.models import (
 from stonks.connections.ratelimit import limiter_for
 from stonks.connections.registry import enabled_provider, provider_classes
 from stonks.connections.settings import ConnectionsConfig
+from stonks.connections.words import ACCOUNT_GONE, NOT_FINISHED, connection_words
 from stonks.logging import get_logger
 from stonks.security import SecretBox, SecretBoxError
 from stonks.store.state import SqliteState
@@ -388,7 +389,7 @@ class ConnectionService:
                 self._state.execute(
                     "UPDATE broker_connections SET pending_state_hash = NULL,"
                     " pending_expires_at = NULL, last_error = ?, updated_at = ? WHERE id = ?",
-                    ["the connection was not completed at the provider", _iso(now), connection_id],
+                    [NOT_FINISHED, _iso(now), connection_id],
                 )
                 self._audit.record(
                     scope.actor, "connection.connect_abandoned", "broker_connection",
@@ -803,7 +804,8 @@ class ConnectionService:
         now: datetime,
     ) -> SyncResult:
         failures = record.consecutive_failures + 1
-        message = _short(str(error))
+        message = _short(str(error))  # for the log and the audit log
+        words = _short(connection_words(error))
         auth = isinstance(error, ProviderAuthError)
         retry_after = error.retry_after if isinstance(error, RateLimited) else None
         next_at = None if auth else _iso(now + backoff(failures, retry_after))
@@ -812,7 +814,7 @@ class ConnectionService:
                 "UPDATE broker_connections SET status = ?, last_sync_status = 'error',"
                 " last_error = ?, consecutive_failures = ?, next_sync_at = ?, updated_at = ?"
                 " WHERE id = ?",
-                ["error" if auth else record.status, message, failures, next_at, _iso(now),
+                ["error" if auth else record.status, words, failures, next_at, _iso(now),
                  record.id],
             )  # fmt: skip
             paused = 0
@@ -839,7 +841,7 @@ class ConnectionService:
         _log.warning("connections.sync_failed", connection_id=record.id, provider=record.provider,
                      error=message, auth=auth, failures=failures)  # fmt: skip
         return SyncResult(
-            connection_id=record.id, status="error", error=message, next_sync_at=next_at
+            connection_id=record.id, status="error", error=words, next_sync_at=next_at
         )
 
     def _pause_auto(self, portfolio_ids: list[str], reason: str, now: datetime) -> int:
@@ -1146,7 +1148,7 @@ def _fetch(job: _Job, context: ProviderContext) -> _Fetch:
             for target in job.targets:
                 pf = _PortfolioFetch(target)
                 if target.account_id not in known:
-                    pf.error = f"account {target.account_id} is no longer on this connection"
+                    pf.error = ACCOUNT_GONE
                 else:
                     pf.balances = conn.balances(target.account_id)
                     pf.positions = conn.positions(target.account_id)

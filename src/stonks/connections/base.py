@@ -100,6 +100,21 @@ class ProviderAuthError(ProviderError):
     """Credentials were refused or revoked: the user has to reconnect."""
 
 
+class UnknownGateway(ProviderError):
+    """The connection names a gateway this install does not have."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, status=404)
+
+
+class KeyCannotTrade(ProviderError):
+    """The connection's key works but may only read: trading needs a key
+    with that permission."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, status=403)
+
+
 class RateLimited(ProviderError):
     """The provider (or our own limiter) said slow down."""
 

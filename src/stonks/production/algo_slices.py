@@ -61,6 +61,7 @@ from stonks.execution.brokers.base import (
 )
 from stonks.execution.order_state import TERMINAL, can_transition, mark_unknown, write_state
 from stonks.execution.reconcile import reconcile_order, reconcile_orders
+from stonks.execution.refusals import rejection_words
 from stonks.logging import get_logger
 from stonks.production.halts import active_halts
 from stonks.store.state import SqliteState
@@ -682,7 +683,7 @@ def send_child(
         broker.place_order(child)
     except OrderRejectedError as exc:
         _log.warning("algo_slices.child_rejected", client_id=cid, error=str(exc))
-        write_state(state, cid, "rejected", reason=str(exc)[:500], clock=clock)
+        write_state(state, cid, "rejected", reason=rejection_words(exc), clock=clock)
         return False
     except Exception as exc:
         _log.warning("algo_slices.child_no_answer", client_id=cid, error=str(exc))

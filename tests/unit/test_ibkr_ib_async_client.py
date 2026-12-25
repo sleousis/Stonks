@@ -392,6 +392,7 @@ def test_completed_trades_use_the_filled_quantity_and_log_reason(pair):
                   [TradeLogEntry(NOW, "Inactive", "no funds", 201)])  # fmt: skip
     ib.completed = [trade]
     (t,) = c.completed_trades()
+    assert t.reason_code == 201
     assert (t.action, t.filled, t.perm_id, t.status, t.reason, t.avg_fill_price) == (
         "SELL",
         5.0,

@@ -48,6 +48,7 @@ from stonks.connections.base import (
     ProviderNotConfigured,
     ProviderUnavailable,
     RateLimit,
+    UnknownGateway,
     mask_number,
 )
 from stonks.connections.registry import register_provider
@@ -224,7 +225,7 @@ class IbkrConnection(BrokerConnection):
         try:
             _, gw = pick_gateway(config, gateway=name)
         except BrokerError as exc:
-            raise ProviderError(str(exc), status=404) from None
+            raise UnknownGateway(str(exc)) from None
         factory = _shared(context.transport or default_client_factory)
         flex = context.extra.get("flex")
         if flex is None:

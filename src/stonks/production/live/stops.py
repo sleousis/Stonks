@@ -70,6 +70,7 @@ from stonks.execution.order_state import (
     write_state,
 )
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order
+from stonks.execution.refusals import rejection_words
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns
 from stonks.production.rules._stop_settings import ProtectiveStopSettings
@@ -633,7 +634,7 @@ def send_stop_plan(
             broker.place_order(order)  # type: ignore[attr-defined]
         except OrderRejectedError as exc:
             _log.warning("stops.rejected", client_id=cid, error=str(exc))
-            write_state(state, cid, "rejected", reason=str(exc)[:500], clock=clock)
+            write_state(state, cid, "rejected", reason=rejection_words(exc), clock=clock)
             failed.append(cid)
             continue
         except Exception as exc:

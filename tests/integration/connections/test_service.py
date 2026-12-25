@@ -23,6 +23,7 @@ from stonks.connections.providers import fake
 from stonks.connections.providers.fake import book_for, fake_position
 from stonks.connections.service import ConnectionService
 from stonks.connections.settings import ConnectionsConfig
+from stonks.connections.words import ACCOUNT_GONE, LOGIN_REFUSED, NOT_FINISHED
 from stonks.security import KeyRing, SecretBox, generate_key
 
 from .conftest import ADMIN
@@ -234,7 +235,11 @@ def test_auth_failure_marks_error_and_pauses_auto_subscriptions(service, alice, 
     book_for(TOKEN).fail = ProviderAuthError("token revoked")
     result = service.sync(alice, rec.id)
     assert result.status == "error"
-    assert "revoked" in (result.error or "")
+    assert result.error == LOGIN_REFUSED == service.get(alice, rec.id).last_error
+    [event] = state.sql(
+        "SELECT details_json FROM audit_log WHERE action = 'connection.sync_failed'"
+    )
+    assert "token revoked" in event["details_json"]  # the broker's own words stay in the log
     after = service.get(alice, rec.id)
     assert (after.status, after.last_sync_status, after.consecutive_failures) == (
         "error", "error", 1,
@@ -269,7 +274,7 @@ def test_missing_account_makes_a_partial_sync(service, alice, state):
     book.accounts = []
     result = service.sync(alice, rec.id)
     assert result.status == "partial"
-    assert "fake-acc-1" in (result.portfolios[0].error or "")
+    assert result.portfolios[0].error == ACCOUNT_GONE
 
 
 def test_sync_due_runs_only_due_active_connections(service, alice, bob, clock):
@@ -349,7 +354,7 @@ def test_abandoned_portal_stays_pending(service, alice):
         alice, link.connection_id, _state_from(link.url), outcome="ABANDONED"
     )
     assert rec.status == "pending"
-    assert "not completed" in (rec.last_error or "")
+    assert rec.last_error == NOT_FINISHED
 
 
 # ---- disconnect -----------------------------------------------------------------

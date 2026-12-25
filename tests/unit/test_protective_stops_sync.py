@@ -182,6 +182,8 @@ def test_a_rejected_stop_is_rejected_and_reported_failed(state):
                           StopPlan(place=(order,)), portfolio_id=PF)  # fmt: skip
     assert sync.failed == ("e1:stop",) and sync.placed == ()
     assert current_state(state, "e1:stop") == "rejected"
+    [row] = state.sql("SELECT status_reason FROM orders WHERE client_id = 'e1:stop'")
+    assert row["status_reason"] == 'The reason given was: "no shares".'
 
 
 def test_a_stop_with_no_answer_is_unknown_until_reconciled(state):

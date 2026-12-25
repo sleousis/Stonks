@@ -35,6 +35,7 @@ from stonks.execution.order_state import (
     write_state,
 )
 from stonks.execution.reconcile import reconcile_order
+from stonks.execution.refusals import rejection_words
 from stonks.logging import get_logger
 from stonks.options.live.orders import combo_from_legs, combo_size
 from stonks.production.tickets import Ticket, set_ticket_status
@@ -152,11 +153,12 @@ def send_combo(
         broker.place_combo(combo)
     except OrderRejectedError as exc:
         _log.warning("submit.combo_rejected", combo_id=combo.client_id, error=str(exc))
+        why = rejection_words(exc)
         with state.transaction():
             for t in legs:
                 revive_never_arrived(state, t.client_id, now())
-                write_state(state, t.client_id, "rejected", reason=str(exc)[:500], clock=clock)
-                set_ticket_status(state, t.id, "failed", now=now(), reason=str(exc))
+                write_state(state, t.client_id, "rejected", reason=why, clock=clock)
+                set_ticket_status(state, t.id, "failed", now=now(), reason=why)
         return "failed"
     except Exception as exc:
         _log.warning("submit.combo_no_answer", combo_id=combo.client_id, error=str(exc))

@@ -30,6 +30,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { haltBlockedText } from '../../core/halts/halt-view';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { brokerClause } from '../../shared/broker-words';
 import { AlertPrices } from '../../shared/ui/alert-prices';
 import { ErrorState } from '../../shared/ui/states';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -1534,7 +1535,7 @@ export class ManualTicketPage implements OnInit {
     if (r.status === 'rejected') {
       return t('Order for {ticker} was rejected: {reason}.', {
         ticker: r.ticker,
-        reason: r.reason ?? t('no reason given'),
+        reason: brokerClause(r.reason) ?? t('no reason given'),
       });
     }
     return t('Placed the order for {quantity} {ticker}. It is working.', values);

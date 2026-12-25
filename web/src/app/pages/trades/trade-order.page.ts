@@ -17,6 +17,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatNumber, formatQuantity } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { brokerWords } from '../../shared/broker-words';
 import { DateTimePipe, MoneyPipe, QtyPipe } from '../../shared/format.pipes';
 import { WriteError } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -100,6 +101,7 @@ export class TradeOrderPage {
   });
   /** The Orders table's words and tones for the order's status. */
   protected readonly statusView = orderStatusView;
+  protected readonly words = brokerWords;
 
   protected readonly entry = computed<JournalEntryView | null>(() =>
     this.order.hasValue() ? this.order.value() : null,

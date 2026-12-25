@@ -14,6 +14,7 @@ from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
 from stonks.config import LakeConfig, RiskPolicy, Settings, StateConfig
 from stonks.core.types import Order, Portfolio
 from stonks.execution.brokers.base import BrokerOrderState
+from stonks.execution.refusals import SENTENCES
 from stonks.ingest.pipeline import _rows_to_df
 from stonks.ingest.schemas import TickerProfile
 from stonks.production.halts import trip_halt
@@ -401,7 +402,7 @@ def test_broker_book_places_pending_then_cancel(state, lake, tick, portfolio_id,
 def test_broker_rejection_is_recorded(state, lake, tick, portfolio_id, owner):
     book = _book(portfolio_id, owner, broker=WorkingBroker(reject=True))
     out = place_manual_order(state, lake, _order(portfolio_id, owner), book, tick, now=NOW)
-    assert out.status == "rejected" and out.reason == "account blocked"
+    assert out.status == "rejected" and out.reason == SENTENCES["account_blocked"]
 
 
 def test_change_cancels_and_replaces(state, lake, tick, portfolio_id, owner):

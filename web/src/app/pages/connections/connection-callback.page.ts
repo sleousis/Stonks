@@ -14,6 +14,7 @@ import { errorMessage } from '../../core/http/api-error';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { brokerWords } from '../../shared/broker-words';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -92,7 +93,8 @@ class IncompleteReturn extends Error {
                 [label]="statusLabel[r.connection.status] | t"
               />
               {{
-                r.connection.last_error ?? ('The connection was not finished at the broker.' | t)
+                words(r.connection.last_error) ??
+                  ('The connection was not finished at the broker.' | t)
               }}
               {{ 'Start connecting again from the connections page.' | t }}
             </p>
@@ -152,6 +154,7 @@ export class ConnectionCallbackPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   protected readonly portfolios = inject(PortfolioContextService);
   protected readonly statusLabel = CONNECTION_STATUS_LABEL;
+  protected readonly words = brokerWords;
   protected readonly message = errorMessage;
 
   private readonly query = computed(() => {

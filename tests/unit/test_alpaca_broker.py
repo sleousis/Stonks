@@ -26,6 +26,7 @@ from stonks.execution.brokers.base import (
     OrderRejectedError,
     UnsupportedTickerError,
 )
+from stonks.execution.refusals import SENTENCES, rejection_words
 
 
 def api_error(status: int, code: int = 0, message: str = "boom") -> APIError:
@@ -392,10 +393,37 @@ def test_retries_are_bounded(broker, client):
 
 
 def test_non_retryable_error_raises_immediately(broker, client):
-    client.submit_errors = [api_error(403, 40310000, "insufficient buying power")]
-    with pytest.raises(BrokerError, match="insufficient buying power"):
+    client.submit_errors = [api_error(403, 0, "forbidden.")]  # the keys, not the order
+    with pytest.raises(BrokerError, match="forbidden") as err:
         broker.place_order(order())
+    assert not isinstance(err.value, OrderRejectedError)
     assert len(client.submitted) == 1
+
+
+def test_a_403_with_alpacas_trading_code_is_a_refusal(broker, client):
+    """REQ-LEAD-BRK-9."""
+    client.submit_errors = [api_error(403, 40310000, "insufficient buying power")]
+    with pytest.raises(OrderRejectedError, match="insufficient buying power") as err:
+        broker.place_order(order())
+    assert rejection_words(err.value) == SENTENCES["not_enough_money"]
+    assert len(client.submitted) == 1
+
+
+def test_a_refused_retry_finds_the_order_that_went_out_first(broker, client):
+    """The answer to the first try was lost and Alpaca refuses the retry
+    because the first try already holds the money."""
+    accept = client.submit_order
+
+    def lost_then_refused(data):
+        if not client.submitted:
+            accept(data)
+            raise api_error(503)
+        client.submitted.append(data)
+        raise api_error(403, 40310000, "insufficient buying power")
+
+    client.submit_order = lost_then_refused
+    broker.place_order(order())
+    assert len(client.submitted) == 2 and len(client.orders) == 1
 
 
 # ---- get_order_state --------------------------------------------------------

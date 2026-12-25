@@ -73,7 +73,8 @@ def whole_shares(order: Order) -> int:
     shares = math.floor(order.quantity + 1e-9)
     if shares < 1:
         raise OrderRejectedError(
-            f"{order.ticker}: {order.quantity} is below one share (IBKR orders are whole shares)"
+            f"{order.ticker}: {order.quantity} is below one share (IBKR orders are whole shares)",
+            reason="too_small",
         )
     return shares
 
@@ -82,13 +83,15 @@ def snap_price(price: float, tick: float, *, side: str | None) -> float:
     """``price`` on the tick grid. A buy rounds down and a sell up (never a
     worse price than asked). ``side=None`` rounds to the nearest tick."""
     if not (math.isfinite(price) and price > 0):
-        raise OrderRejectedError(f"price {price!r} is not a positive number")
+        raise OrderRejectedError(f"price {price!r} is not a positive number", reason="incomplete")
     step = Decimal(str(tick))
     rounding = {"buy": ROUND_FLOOR, "sell": ROUND_CEILING}.get(side or "", ROUND_HALF_UP)
     ticks = (Decimal(str(price)) / step).to_integral_value(rounding=rounding)
     snapped = float(ticks * step)
     if snapped <= 0:
-        raise OrderRejectedError(f"price {price} rounds to zero on a tick of {tick}")
+        raise OrderRejectedError(
+            f"price {price} rounds to zero on a tick of {tick}", reason="price_step"
+        )
     return snapped
 
 
@@ -110,14 +113,19 @@ def _time_in_force(
         tif = order.time_in_force or "day"
         if tif not in INTRADAY_TIFS:
             raise OrderRejectedError(
-                f"{order.client_id}: an intraday book sends day orders only, not {tif}"
+                f"{order.client_id}: an intraday book sends day orders only, not {tif}",
+                reason="order_type",
             )
         return tif
     tif = order.time_in_force or ("day" if is_stop else settings.default_time_in_force)
     if tif == "gtc" and not is_stop:
-        raise OrderRejectedError(f"{order.client_id}: good-till-cancelled is only for stop orders")
+        raise OrderRejectedError(
+            f"{order.client_id}: good-till-cancelled is only for stop orders", reason="order_type"
+        )
     if tif == "opg" and is_stop:
-        raise OrderRejectedError(f"{order.client_id}: a stop cannot join the opening auction")
+        raise OrderRejectedError(
+            f"{order.client_id}: a stop cannot join the opening auction", reason="order_type"
+        )
     return tif
 
 
@@ -136,9 +144,13 @@ def to_ib_order(
     order (see the module doc). Raises ``OrderRejectedError`` for anything
     this phase does not send."""
     if order.outside_rth:
-        raise OrderRejectedError(f"{order.client_id}: orders outside regular hours are refused")
+        raise OrderRejectedError(
+            f"{order.client_id}: orders outside regular hours are refused", reason="order_type"
+        )
     if not account:
-        raise OrderRejectedError(f"{order.client_id}: no IBKR account to trade")
+        raise OrderRejectedError(
+            f"{order.client_id}: no IBKR account to trade", reason="no_account"
+        )
     shares = whole_shares(order)
     mag = max(1, price_magnifier)
     tick = to_ib_price(spec.tick_size, mag)
@@ -165,7 +177,8 @@ def to_ib_order(
         else:
             raise OrderRejectedError(
                 f"{order.client_id}: an opening market order needs a reference price for its "
-                "collar (decision_price)"
+                "collar (decision_price)",
+                reason="no_price",
             )
     elif order.order_type == "limit":
         assert order.limit_price is not None  # Order checks it
@@ -173,7 +186,9 @@ def to_ib_order(
         limit = snap_price(ib(order.limit_price), tick, side=order.side)
     else:
         if order.stop_price is None:
-            raise OrderRejectedError(f"{order.client_id}: a stop order needs stop_price")
+            raise OrderRejectedError(
+                f"{order.client_id}: a stop order needs stop_price", reason="incomplete"
+            )
         aux = snap_price(ib(order.stop_price), tick, side=None)
         if order.order_type == "stop":
             order_type = "STP"
@@ -205,13 +220,16 @@ def _algo(order: Order, is_stop: bool) -> tuple[str | None, tuple[tuple[str, str
     if name is None or order.algo is None:
         return None, ()
     if is_stop:
-        raise OrderRejectedError(f"{order.client_id}: a stop order cannot use the {name} algo")
+        raise OrderRejectedError(
+            f"{order.client_id}: a stop order cannot use the {name} algo", reason="order_type"
+        )
     if order.time_in_force not in (None, "day"):
         raise OrderRejectedError(
-            f"{order.client_id}: an algo order is a day order, not {order.time_in_force}"
+            f"{order.client_id}: an algo order is a day order, not {order.time_in_force}",
+            reason="order_type",
         )
     try:
         native = native_of(order.algo)
     except AlgoParamsError as exc:
-        raise OrderRejectedError(f"{order.client_id}: {exc}") from None
+        raise OrderRejectedError(f"{order.client_id}: {exc}", reason="order_type") from None
     return native.strategy, native.params

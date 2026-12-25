@@ -149,6 +149,8 @@ class _Sent:
     order_ids: list[int] = field(default_factory=list[int])
     #: Units of close legs eToro refused.
     refused_units: float = 0.0
+    #: What eToro said about the last refused leg.
+    refused_words: str | None = None
     #: Close legs with no eToro order id yet: the order stays unknown.
     unclear: list[_Leg] = field(default_factory=list[_Leg])
     #: Close legs the account shows executed, with no order id:
@@ -386,25 +388,32 @@ class EtoroBroker:
 
     def _open(self, order: Order, inst: EtoroInstrument) -> None:
         if self._opens_refused is not None and order.position_effect != "close":
-            raise OrderRejectedError(self._opens_refused)
+            raise OrderRejectedError(self._opens_refused, reason="real_money_off")
         if order.position_effect == "close":
             raise OrderRejectedError(
-                "eToro shorts are CFDs, which Stonks does not open: there is no short to cover"
+                "eToro shorts are CFDs, which Stonks does not open: there is no short to cover",
+                reason="short_off",
             )
         rules = self._rules(inst)
         if not rules.allow_open:
-            raise OrderRejectedError(f"eToro does not allow opening {order.ticker} now")
+            raise OrderRejectedError(
+                f"eToro does not allow opening {order.ticker} now", reason="not_offered"
+            )
         if not rules.real_long:
             raise OrderRejectedError(
                 f"eToro offers {order.ticker} only as a CFD or with leverage, which Stonks"
-                " does not trade"
+                " does not trade",
+                reason="not_offered",
             )
         units = order.quantity
         if rules.whole_units and not _whole(units):
-            raise OrderRejectedError(f"eToro trades {order.ticker} in whole units only")
+            raise OrderRejectedError(
+                f"eToro trades {order.ticker} in whole units only", reason="whole_shares"
+            )
         if rules.max_units is not None and units > rules.max_units + QTY_EPSILON:
             raise OrderRejectedError(
-                f"{units:g} units is above eToro's {rules.max_units:g} per order"
+                f"{units:g} units is above eToro's {rules.max_units:g} per order",
+                reason="too_large",
             )
         body: dict[str, Any] = {
             "action": "open",
@@ -442,13 +451,15 @@ class EtoroBroker:
         if not (order.ticker.endswith(".US") or order.ticker.endswith("-USD.CC")):
             raise OrderRejectedError(
                 f"eToro sizes {order.ticker} by amount only, which Stonks converts for USD"
-                " instruments only"
+                " instruments only",
+                reason="not_offered",
             )
         ask = self._ask(inst.id)
         amount = round(order.quantity * ask, 2)
         if rules.min_exposure is not None and amount < rules.min_exposure:
             raise OrderRejectedError(
-                f"{amount:.2f} USD is below eToro's minimum of {rules.min_exposure:g} USD"
+                f"{amount:.2f} USD is below eToro's minimum of {rules.min_exposure:g} USD",
+                reason="too_small",
             )
         return amount
 
@@ -462,14 +473,16 @@ class EtoroBroker:
                 ask = num(row.get("ask"))
                 if ask is not None and ask > 0:
                     return ask
-        raise OrderRejectedError("eToro sent no price to size the order by amount")
+        raise OrderRejectedError(
+            "eToro sent no price to size the order by amount", reason="no_price"
+        )
 
     # ---- closes --------------------------------------------------------------------------
 
     def _close(self, order: Order, inst: EtoroInstrument) -> None:
         if order.position_effect == "open":
             raise OrderRejectedError(
-                "Stonks does not open short positions at eToro (they are CFDs)"
+                "Stonks does not open short positions at eToro (they are CFDs)", reason="short_off"
             )
         snap = self._read("portfolio", self._account.snapshot)
         held = sorted(
@@ -480,7 +493,8 @@ class EtoroBroker:
         if order.quantity > total + QTY_EPSILON:
             raise OrderRejectedError(
                 f"cannot sell {order.quantity:g} {order.ticker}: the account holds {total:g}"
-                " in plain positions, and Stonks never sells short at eToro"
+                " in plain positions, and Stonks never sells short at eToro",
+                reason="not_enough_shares",
             )
         plan = _close_plan(held, order.quantity)
         if (
@@ -488,7 +502,8 @@ class EtoroBroker:
             and not self._rules(inst).allow_partial_close
         ):
             raise OrderRejectedError(
-                f"eToro does not allow closing part of a {order.ticker} position"
+                f"eToro does not allow closing part of a {order.ticker} position",
+                reason="whole_position",
             )
         planned_at = self._clock()
         legs = [
@@ -505,7 +520,8 @@ class EtoroBroker:
             _log.warning("etoro.close_plan_not_recorded", client_id=order.client_id,
                          error=type(exc).__name__)  # fmt: skip
             raise OrderRejectedError(
-                "the close could not be recorded before sending, so nothing was sent"
+                "the close could not be recorded before sending, so nothing was sent",
+                reason="not_recorded",
             ) from None
         for i, ((position, units), leg) in enumerate(zip(plan, legs, strict=True)):
             body = {"InstrumentId": inst.id, "UnitsToDeduct": units}
@@ -531,6 +547,7 @@ class EtoroBroker:
                 _log.warning("etoro.close_leg_refused", client_id=order.client_id,
                              error=str(exc))  # fmt: skip
                 sent.refused_units += leg.units
+                sent.refused_words = str(exc)
                 continue
             close = obj(obj(answer).get("orderForClose"))
             order_id = integer(close.get("orderID"), default=0)
@@ -614,6 +631,7 @@ class EtoroBroker:
             avg_fill_price=notional / units if units > QTY_EPSILON else None,
             updated_at=_time(info.get("lastUpdate")) or self._clock(),
             state=state,
+            reason=_said(status) or _said(info),
         )
 
     def _close_state(self, client_id: str, sent: _Sent) -> BrokerOrderState:
@@ -623,6 +641,7 @@ class EtoroBroker:
         notional = sum(u * price for _, u, price in sent.settled)
         working = False
         rejected = 0
+        said: str | None = sent.refused_words
         for order_id in sent.order_ids:
             try:
                 info = obj(self._client.get("close order", f"{self._paths.close_info}/{order_id}"))
@@ -639,6 +658,7 @@ class EtoroBroker:
             )
             if integer(info.get("errorCode"), default=0) != 0:
                 rejected += 1
+                said = _said(info) or said
             elif filled <= QTY_EPSILON and integer(info.get("statusID"), default=0) not in (7, 8):
                 working = True
         state: OrderState
@@ -665,6 +685,7 @@ class EtoroBroker:
             avg_fill_price=notional / units if units > QTY_EPSILON else None,
             updated_at=self._clock(),
             state=state,
+            reason=said,
         )
 
     def _lookup(self, params: dict[str, Any]) -> dict[str, Any] | None:
@@ -681,21 +702,24 @@ class EtoroBroker:
 
     def _check_static(self, order: Order) -> None:
         if not order.client_id:
-            raise OrderRejectedError("an eToro order needs a client id")
+            raise OrderRejectedError("an eToro order needs a client id", reason="incomplete")
         if order.order_type != "market":
             raise OrderRejectedError(
-                f"eToro takes market orders only through Stonks (not {order.order_type})"
+                f"eToro takes market orders only through Stonks (not {order.order_type})",
+                reason="order_type",
             )
         if order.outside_rth:
-            raise OrderRejectedError("orders outside regular hours are refused")
+            raise OrderRejectedError(
+                "orders outside regular hours are refused", reason="order_type"
+            )
         if order.quantity <= 0 or not math.isfinite(order.quantity):
-            raise OrderRejectedError("the quantity must be positive")
+            raise OrderRejectedError("the quantity must be positive", reason="incomplete")
 
     def _resolve(self, ticker: str) -> EtoroInstrument:
         try:
             return self._read("instrument", lambda: self._catalog.resolve(self._client, ticker))
         except UnsupportedTickerError as exc:
-            raise OrderRejectedError(str(exc)) from None
+            raise OrderRejectedError(str(exc), reason="not_offered") from None
 
     def _instruments(self, ids: list[int]) -> dict[int, EtoroInstrument]:
         if not ids:
@@ -724,7 +748,9 @@ class EtoroBroker:
         found = rows(obj(data).get("eligibilities"))
         row = next((r for r in found if integer(r.get("instrumentId")) == inst.id), None)
         if row is None:
-            raise OrderRejectedError(f"eToro sent no trading rules for {inst.symbol}")
+            raise OrderRejectedError(
+                f"eToro sent no trading rules for {inst.symbol}", reason="not_offered"
+            )
         configs = rows(row.get("leverageConfigs"))
         rules = _Eligibility(
             instrument_id=inst.id,
@@ -899,6 +925,13 @@ def _order_error(op: str, exc: ProviderError) -> BrokerError:
     if exc.status is not None and 400 <= exc.status < 500:
         return OrderRejectedError(f"eToro refused the order: {exc}")
     return _broker_error(op, exc)
+
+
+def _said(info: dict[str, Any]) -> str | None:
+    """eToro's words for a failed order. It publishes no list of its error
+    codes, only this text (the order information reference, 2026-12-25)."""
+    text = info.get("errorMessage")
+    return text if isinstance(text, str) and text.strip() else None
 
 
 def _whole(units: float) -> bool:

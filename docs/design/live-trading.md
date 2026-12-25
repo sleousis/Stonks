@@ -286,7 +286,7 @@ The client runs `ib_async` on its own event loop in one thread per gateway (`ses
 | 1101, 1102 | link restored (1101 means market data lost) | resume, re-subscribe snapshots |
 | 2104, 2106, 2158 | data farm OK | info only, never an error |
 | 10197 | competing session (someone logged in with the same user) | `BrokerUnavailable` plus a high-urgency alert that names the cause |
-| 201 | order rejected | `OrderRejectedError` with IBKR's text |
+| 201 | order rejected | `OrderRejectedError`, stored as one plain sentence with the reason ([operations](../operations.md#when-a-broker-refuses)) |
 | 110 | price does not fit the minimum tick | bug in our rounding: reject and alert the admin |
 | 354 | no market data subscription | quote marked missing, band falls back |
 | 103 | duplicate order id | re-sync the next valid id, then re-check by `orderRef` before any retry |

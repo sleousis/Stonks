@@ -72,6 +72,7 @@ from stonks.execution.brokers.base import OrderCanceller, OrderRejectedError, Or
 from stonks.execution.order_state import mark_unknown, unknown_orders, write_state
 from stonks.execution.orders import classify_all
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order, reconcile_orders
+from stonks.execution.refusals import rejection_words
 from stonks.fx import load_fx_rates
 from stonks.logging import get_logger
 from stonks.portfolio.lots import LotRule, book_lot_rule
@@ -919,10 +920,10 @@ def _place_at_broker(
     try:
         broker.place_order(decided)
     except OrderRejectedError as exc:
-        _record_order(
-            state, decided, status="rejected", reason=str(exc), portfolio_id=book.portfolio_id
-        )
-        return replace(result, status="rejected", reason=str(exc))
+        _log.warning("manual_order.rejected", client_id=decided.client_id, error=str(exc))
+        why = rejection_words(exc)
+        _record_order(state, decided, status="rejected", reason=why, portfolio_id=book.portfolio_id)
+        return replace(result, status="rejected", reason=why)
     except Exception as exc:
         # It may or may not have reached the broker: the row turns
         # ``unknown`` and the reconciliation gate stays shut until the next

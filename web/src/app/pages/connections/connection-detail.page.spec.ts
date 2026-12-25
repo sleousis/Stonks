@@ -7,6 +7,8 @@ import type { PortfolioRef } from '../../api/portfolios.service';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { activeLanguage } from '../../core/i18n/language';
+import { loadGreek } from '../../core/i18n/translate';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, page, tick } from '../../../testing/http';
@@ -36,7 +38,11 @@ describe('ConnectionDetailPage', () => {
     return [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
   }
 
-  async function setUp(allowed = true, accountsFail = false): Promise<void> {
+  async function setUp(
+    allowed = true,
+    accountsFail = false,
+    last_error: string | null = null,
+  ): Promise<void> {
     confirm = vi.fn().mockResolvedValue(true);
     TestBed.configureTestingModule({
       providers: [
@@ -58,7 +64,7 @@ describe('ConnectionDetailPage', () => {
     fixture.detectChanges();
     (await nextRequest(http, '/api/connections/providers')).flush([ALPACA]);
     (await nextRequest(http, '/api/connections/con_1')).flush(
-      connection({ last_sync_at: new Date().toISOString(), last_sync_status: 'ok' }),
+      connection({ last_sync_at: new Date().toISOString(), last_sync_status: 'ok', last_error }),
     );
     const accounts = await nextRequest(http, '/api/connections/con_1/accounts');
     if (accountsFail) {
@@ -77,7 +83,10 @@ describe('ConnectionDetailPage', () => {
     await settle();
   }
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    activeLanguage.set('en');
+    http.verify();
+  });
 
   it('shows the connection, its accounts and the portfolio each feeds', async () => {
     await setUp();
@@ -169,6 +178,17 @@ describe('ConnectionDetailPage', () => {
     (await nextRequest(http, '/api/connections/con_1')).flush(connection());
     (await nextRequest(http, '/api/connections/con_1/accounts')).flush([account()]);
     await settle();
+  });
+
+  it('says in Greek why the broker refused the login (REQ-LEAD-BRK-9)', async () => {
+    await loadGreek();
+    activeLanguage.set('el');
+    const last_error =
+      'The broker did not accept these login details. Check them, then connect the broker again.';
+    await setUp(true, false, last_error);
+    expect(el.querySelector('.problem')?.textContent).toBe(
+      'Ο χρηματιστής δεν δέχτηκε αυτά τα στοιχεία σύνδεσης. Ελέγξτε τα και μετά συνδέστε ξανά τον χρηματιστή.',
+    );
   });
 
   it('asks before disconnecting, naming the provider, then goes back to the list', async () => {

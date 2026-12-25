@@ -39,6 +39,7 @@ from stonks.connections.base import (
     Credentials,
     ExternalAccount,
     ExternalPosition,
+    KeyCannotTrade,
     ProviderContext,
     ProviderError,
     RateLimit,
@@ -230,9 +231,8 @@ class EtoroConnection(BrokerConnection):
         if self._scopes and not any(
             s.endswith(tail.format(env=self.env)) for s in self._scopes for tail in _WRITE_SCOPES
         ):
-            raise ProviderError(
-                f"this eToro key cannot trade: make a {self.env} key with Write permission",
-                status=403,
+            raise KeyCannotTrade(
+                f"this eToro key cannot trade: make a {self.env} key with Write permission"
             )
         broker = EtoroBroker(
             self._account,

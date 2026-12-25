@@ -99,6 +99,7 @@ from stonks.execution.brokers.ibkr.contracts import (
 from stonks.execution.brokers.ibkr.errors import (
     OrderOwnedElsewhereError,
     classify,
+    refusal_reason,
     refuses_auction,
     to_broker_error,
 )
@@ -357,7 +358,7 @@ class IbkrBroker:
             return
         reason = read_only_refusal(stage)
         if reason is not None:
-            raise StageRefusedError(reason)
+            raise StageRefusedError(reason, reason="read_only")
 
     def login_check(self) -> LoginCheck:
         """Connect, check the account and read the server time. The health
@@ -500,21 +501,25 @@ class IbkrBroker:
         that is shortable with enough shares to lend (roadmap 19.3)."""
         if not self.allow_short or self.account_type != "margin":
             raise OrderRejectedError(
-                f"short sale of {order.ticker} refused: this IBKR account trades long only"
+                f"short sale of {order.ticker} refused: this IBKR account trades long only",
+                reason="short_off",
             )
         if self.borrow is None:
             raise OrderRejectedError(
-                f"short sale of {order.ticker} refused: no borrow source to check the locate"
+                f"short sale of {order.ticker} refused: no borrow source to check the locate",
+                reason="short_off",
             )
         quote = self.borrow.quote(order.ticker, today(self.clock))
         if quote is None or not quote.shortable:
             raise OrderRejectedError(
-                f"short sale of {order.ticker} refused: IBKR has no shares to borrow"
+                f"short sale of {order.ticker} refused: IBKR has no shares to borrow",
+                reason="no_short",
             )
         if quote.available_shares is not None and quote.available_shares < order.quantity:
             raise OrderRejectedError(
                 f"short sale of {order.ticker} refused: IBKR can lend "
-                f"{quote.available_shares:g} shares, the order needs {order.quantity:g}"
+                f"{quote.available_shares:g} shares, the order needs {order.quantity:g}",
+                reason="no_short",
             )
 
     def reconcile(self) -> list[Fill]:
@@ -572,6 +577,8 @@ class IbkrBroker:
             filled_quantity=filled,
             avg_fill_price=avg if filled > 0 else None,
             state=state,
+            reason=trade.reason,
+            refusal=refusal_reason(trade.reason_code),
         )
 
     def cancel_order(self, client_id: str) -> bool:

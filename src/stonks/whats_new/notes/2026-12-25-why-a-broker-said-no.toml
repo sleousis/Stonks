@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "When a broker says no, see why"
+el = "Όταν ο χρηματιστής αρνείται, δείτε γιατί"
+
+[body]
+en = "If your broker refuses an order or your login details, Stonks now tells you the reason in one plain sentence, in English or Greek. For example: the account does not have enough money for this order. Before, you saw the broker's own codes."
+el = "Αν ο χρηματιστής σας αρνηθεί μια εντολή ή τα στοιχεία σύνδεσής σας, το Stonks σας λέει πλέον τον λόγο με μία απλή πρόταση, στα ελληνικά ή στα αγγλικά. Για παράδειγμα: ο λογαριασμός δεν έχει αρκετά χρήματα για αυτή την εντολή. Πριν βλέπατε τους κωδικούς του χρηματιστή."

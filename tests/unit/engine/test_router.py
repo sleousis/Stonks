@@ -225,17 +225,17 @@ def test_broker_rejection_ends_the_order_rejected(state, clock):
         (
             "IBKR 201 during place_order: Order rejected - reason:The available funds in DU1234567"
             " are insufficient",
-            "because the account does not have enough money for it",
+            "The account does not have enough money for this order.",
         ),
-        ("IBKR 110 during place_order: The price does not conform", "because its price does not"),
-        ("IBKR 203: The security is not available or allowed for this account", "does not allow"),
-        ("IBKR 201 during place_order: Cannot trade DU1234567 now", 'It said: "Cannot trade'),
-        ("", "It gave no reason"),
+        ("IBKR 110 during place_order: The price does not conform", "The price does not fit"),
+        ("IBKR 203: The security is not available or allowed for this account", "is not allowed"),
+        ("IBKR 201 during place_order: Cannot trade DU1234567 now", 'given was: "Cannot trade'),
+        ("", "The broker gave no reason."),
     ],
 )
 def test_a_refusal_reads_as_a_plain_sentence(raw, why):
     text = refused_words("buy", "A.US", raw)
-    assert text.startswith("The broker refused this order to buy A.US")
+    assert text.startswith("The broker refused this order to buy A.US. ")
     assert why in text and text.endswith(".")
     assert "IBKR 201" not in text and "DU1234567" not in text
 
@@ -248,8 +248,9 @@ def test_a_rejection_reaches_the_ledger_and_the_owner_in_plain_words(state, cloc
     router.start()
     router.route([buy()])
     reason = order_row(state, "c1")["status_reason"]
-    assert reason == 'The broker refused this order to buy A.US. It said: "no such ticker".'
-    assert heard == [RejectedOrder("c1", "buy", "A.US", reason)]
+    assert reason == 'The reason given was: "no such ticker".'
+    alert = f"The broker refused this order to buy A.US. {reason}"
+    assert heard == [RejectedOrder("c1", "buy", "A.US", alert)]
 
 
 def test_a_failing_listener_never_stops_the_router(state, clock):
@@ -293,7 +294,9 @@ def test_a_late_rejection_at_the_broker_is_heard_once(state, clock):
         router.on_bar_close(close_of(minute, sbar(minute, ticker="AAPL.US")))
     assert current_state(state, "c1") == "rejected"
     assert [(o.client_id, o.ticker) for o in heard] == [("c1", "AAPL.US")]
-    assert order_row(state, "c1")["status_reason"].startswith("The broker refused this order")
+    reason = order_row(state, "c1")["status_reason"]
+    assert reason == 'The reason given was: "rejected after the fact".'
+    assert heard[0].reason == f"The broker refused this order to buy AAPL.US. {reason}"
 
 
 def test_the_owner_gets_one_alert_per_ticker_and_day_without_amounts(state):

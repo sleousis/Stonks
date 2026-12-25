@@ -38,6 +38,7 @@ from stonks.connections.models import (
 )
 from stonks.connections.service import ConnectionService
 from stonks.connections.settings import ConnectionsConfig
+from stonks.connections.words import connection_words
 from stonks.logging import get_logger
 from stonks.security import SecretBox, SecretBoxError
 
@@ -234,7 +235,9 @@ def _config_from(context: AppContext) -> ConnectionsConfig:
 @contextmanager
 def translate_errors() -> Iterator[None]:
     """Domain errors -> app errors. Messages from the connections layer are
-    already credential-free (see ``connections.service``)."""
+    already credential-free (see ``connections.service``). A provider's
+    answer becomes one plain sentence (``connections.words``), and its own
+    text goes to the log."""
     try:
         yield
     except NotFound as exc:
@@ -242,9 +245,11 @@ def translate_errors() -> Iterator[None]:
     except ProviderNotConfigured as exc:
         raise ConfigurationError(str(exc)) from None
     except ProviderAuthError as exc:
-        raise ValidationError(str(exc)) from None
+        _log.warning("connections.login_refused", error=str(exc))
+        raise ValidationError(connection_words(exc)) from None
     except ProviderError as exc:
-        raise ProviderUnavailableError(str(exc)) from None
+        _log.warning("connections.provider_error", error=str(exc))
+        raise ProviderUnavailableError(connection_words(exc)) from None
     except ConnectionInUse as exc:
         raise ConflictError(str(exc)) from None
     except (ConnectionsError, AccountsError) as exc:

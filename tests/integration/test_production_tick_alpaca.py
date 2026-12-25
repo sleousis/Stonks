@@ -19,6 +19,7 @@ from stonks.core.protocols import SurvivalReport
 from stonks.core.types import Portfolio
 from stonks.execution.brokers import AlpacaBroker
 from stonks.execution.brokers.base import BrokerError
+from stonks.execution.refusals import SENTENCES
 from stonks.production.settings_builder import build_tick_runtime
 from stonks.production.tick import TickSettings, run_tick
 from stonks.registry.store import StrategyRegistry
@@ -418,7 +419,7 @@ def test_submit_error_leaves_the_row_pending_for_the_next_reconcile(env):
     from tests.unit.test_alpaca_broker import api_error
 
     _, state, _, sid, client, _, _ = env
-    client.submit_errors.append(api_error(403, 40310000, "forbidden"))
+    client.submit_errors.append(api_error(403, 0, "forbidden."))
     result = _tick(env)
 
     assert result.status == "partial"
@@ -434,7 +435,7 @@ def test_pre_trade_rejection_records_its_reason(env):
     _tick(env)
     [row] = _orders(state)
     assert row["status"] == "rejected"
-    assert "ACCOUNT_CLOSED" in row["status_reason"]
+    assert row["status_reason"] == SENTENCES["account_blocked"]
 
 
 def test_the_second_risk_pass_never_places_a_forced_sell_twice(env):

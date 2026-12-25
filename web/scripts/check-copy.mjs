@@ -104,6 +104,8 @@ export const ALLOW = {
   // Admins only: the drill command an operator copies for the controls review (PORT8).
   'src/app/pages/ops/controls-review-card.ts': ['cli'],
   'src/app/shell/shell-commands.ts': ['kill-switch'],
+  // The code the server stores on a cancelled order, matched to show plain words instead.
+  'src/app/shared/broker-words.ts': ['kill-switch'],
   // Admins only: the one setting that connects the Platform tab to the monitor.
   'src/app/pages/health/platform-state.ts': ['env'],
   // Names people gave: a universe, a factor, an engine or an engine book.

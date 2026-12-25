@@ -308,6 +308,43 @@ Optional Compose profiles need memory on top of the rows above ([deploy.md](depl
 - The model server does not fit a small VM. Run it on a home server with 16 to 32 GB RAM or a GPU, or point `STONKS_AI_BASE_URL` at a model endpoint elsewhere.
 - A home mini PC with 16 GB RAM (Intel N100 class) holds the core, both gateways and a lab worker.
 
+## What live trading costs a month
+
+The full monthly bill for one trader, with market data included. Prices come from each company's own page, read on 2026-12-25, without VAT. They change, so read the page before you pay.
+
+| What you pay for | Needed for | Price a month | Page |
+|---|---|---|---|
+| Stonks | Everything | Free | |
+| EODHD All-in-one | Prices, statements, news and calendars | USD 99.99, or USD 999.90 a year | [eodhd.com/pricing](https://eodhd.com/pricing) |
+| EODHD end of day plan | Daily prices only, in place of the plan above | USD 19.99, or USD 199.00 a year | [eodhd.com/pricing](https://eodhd.com/pricing) |
+| Interactive Brokers account | Stocks and options at IBKR | Free. Each order has a fee, see below | [Commissions](https://www.interactivebrokers.ie/en/pricing/commissions-home.php) |
+| IBKR live US stock quotes ("US Securities Snapshot and Futures Value Bundle") | Checking an order's price against a live quote | USD 10.00. Free in a month with USD 30 of commissions | [Market data](https://www.interactivebrokers.ie/en/pricing/market-data-pricing.php) |
+| IBKR live US option quotes ("OPRA Top of Book") | Live options | USD 1.50. Free in a month with USD 20 of commissions | [Market data](https://www.interactivebrokers.ie/en/pricing/market-data-pricing.php) |
+| eToro account and its prices | Stocks at eToro | Free. Each order has a fee, see below | [eToro fees](https://www.etoro.com/trading/fees/) |
+| Your own PC | Running Stonks at home | The power it uses | |
+| A small rented server | Running Stonks in the cloud | From about EUR 5.50 to 6, see [Recommended sizes](#recommended-sizes) | [Hetzner cloud](https://www.hetzner.com/cloud/) |
+
+Added up, at home and with no commission discount:
+
+| Setup | A month |
+|---|---|
+| No broker, daily prices from the free source | 0 |
+| eToro stocks, EODHD All-in-one | USD 99.99 |
+| IBKR stocks, EODHD All-in-one | USD 109.99 |
+| IBKR stocks and options, EODHD All-in-one | USD 111.49 |
+| IBKR stocks and options and eToro stocks, EODHD All-in-one | USD 111.49 |
+
+- **Live stock quotes at IBKR are optional.** Without them IBKR sends late prices. Stonks marks them as delayed, never counts them as live, and allows a smaller price gap on the order.
+- **Live options need the option quotes.** Stonks never prices a live option order from a late quote.
+- **The IBKR prices are for a private person.** IBKR also wants at least USD 500 in the account, on top of the fees, before it turns a subscription on. A quote for a market outside the US is a separate subscription.
+- **Options history is extra.** EODHD sells US options data as a separate subscription. Only option research needs it, see [options](design/options.md).
+- **Coins are not in the table.** Stonks cannot place an order at a crypto exchange yet.
+
+Fees per order come on top and depend on how much you trade:
+
+- IBKR, US stocks, tiered: USD 0.0035 a share, at least USD 0.35 an order. Euro area stocks, tiered: 0.05% of the trade, at least EUR 1.25 an order. Exchange and clearing fees are extra.
+- eToro, stocks: USD 1 or 2 to open and again to close, by country and exchange. Taking money out of a USD account costs USD 5, and changing currency costs extra.
+
 ## Limits
 
 - **DuckDB has one writer.** Only the API process opens the lake read-write. Ingests and data fetches share one lane and run one at a time. A short lake write from a request waits up to 60 s for that lane and then answers 503 `lake_busy` with `Retry-After`. The in-app backfill gives the lane up after each batch, so a queued ingest starts after one batch. Other processes read copies: the lab worker reads a snapshot, and CLI writes go through the API. More API processes would need a different lake, so grow the VM before adding processes.

@@ -264,7 +264,7 @@ class FakeTrader:
             return None  # a duplicate submission is a no-op, as the Broker contract asks
         price = self._book.quotes.get(order.ticker)
         if price is None:
-            raise OrderRejectedError(f"no quote for {order.ticker}")
+            raise OrderRejectedError(f"no quote for {order.ticker}", reason="no_price")
         if order.order_type in ("stop", "stop_limit"):
             # a stop waits at the broker until the market reaches it
             self._book.resting[order.client_id] = (self._account_id, order)

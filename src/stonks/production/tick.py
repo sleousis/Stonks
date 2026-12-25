@@ -105,6 +105,7 @@ from stonks.execution.reconcile import (
     startup_reconcile,
     utc_iso,
 )
+from stonks.execution.refusals import rejection_words
 from stonks.factors.style import safe_style_exposures, uses_style_model
 from stonks.fx import FxRates, load_fx_rates
 from stonks.lifecycle.calibration import track_calibration
@@ -1948,7 +1949,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             sender.place_order(order)
         except OrderRejectedError as exc:
             log.warning("tick.order.rejected", ticker=order.ticker, error=str(exc))
-            _record_order(state, order, status="rejected", reason=str(exc), portfolio_id=scope)
+            why = rejection_words(exc)
+            _record_order(state, order, status="rejected", reason=why, portfolio_id=scope)
             outcomes.append((order, "rejected", None))
             return
         except Exception as exc:

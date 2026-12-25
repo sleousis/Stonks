@@ -53,7 +53,7 @@ from stonks.execution.brokers.ibkr.client import (
     IbTrade,
 )
 from stonks.execution.brokers.ibkr.contracts import ResolvedContract
-from stonks.execution.brokers.ibkr.errors import classify, to_broker_error
+from stonks.execution.brokers.ibkr.errors import classify, refusal_reason, to_broker_error
 from stonks.execution.brokers.ibkr.options import (
     combo_contract,
     matches,
@@ -173,7 +173,9 @@ def place_combo(broker: IbkrBroker, combo: ComboOrder) -> None:
     if len(combo.legs) == 1:
         leg_order = combo.leg_orders()[0]
         if combo.net_limit is None:
-            raise OrderRejectedError(f"{combo.client_id}: a combo needs a net limit")
+            raise OrderRejectedError(
+                f"{combo.client_id}: a combo needs a net limit", reason="incomplete"
+            )
         price = abs(combo.net_limit) / combo.legs[0].ratio
         order = Order(
             client_id=leg_order.client_id,
@@ -276,6 +278,8 @@ def leg_state(broker: IbkrBroker, client_id: str) -> BrokerOrderState | None:
         filled_quantity=filled,
         avg_fill_price=avg,
         state=state,
+        reason=trade.reason,
+        refusal=refusal_reason(trade.reason_code),
     )
 
 
@@ -330,7 +334,9 @@ def what_if_combo(broker: IbkrBroker, combo: ComboOrder) -> MarginPreview:
     if len(resolved) == 1:
         leg = combo.leg_orders()[0]
         if combo.net_limit is None:
-            raise OrderRejectedError(f"{combo.client_id}: a combo needs a net limit")
+            raise OrderRejectedError(
+                f"{combo.client_id}: a combo needs a net limit", reason="incomplete"
+            )
         order = Order(
             client_id=leg.client_id,
             ticker=leg.ticker,

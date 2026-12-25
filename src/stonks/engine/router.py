@@ -88,12 +88,14 @@ from stonks.execution.order_state import (
 )
 from stonks.execution.reconcile import (
     NON_TERMINAL_STATUSES,
+    NOT_FOUND_REASON,
     ReconcileSummary,
     StartupReconcile,
     reconcile_order,
     reconcile_orders,
     startup_reconcile,
 )
+from stonks.execution.refusals import rejection_words
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_filter
 from stonks.store.state import SqliteState
@@ -151,7 +153,8 @@ def as_day_order(order: Order) -> Order:
     tif = order.time_in_force or "day"
     if tif not in INTRADAY_TIFS:
         raise OrderRejectedError(
-            f"{order.client_id}: an intraday book sends day orders only, not {tif}"
+            f"{order.client_id}: an intraday book sends day orders only, not {tif}",
+            reason="order_type",
         )
     return order if order.time_in_force == tif else replace(order, time_in_force=tif)
 
@@ -339,9 +342,10 @@ class IntradayRouter:
             self.broker.place_order(order)
         except OrderRejectedError as exc:
             self._log.warning("router.rejected", client_id=cid, error=str(exc))
-            reason = refused_words(order.side, order.ticker, str(exc))
-            write_state(self.state, cid, "rejected", reason=reason, clock=self.clock)
-            self._heard_reject(RejectedOrder(cid, order.side, order.ticker, reason))
+            why = rejection_words(exc)
+            write_state(self.state, cid, "rejected", reason=why, clock=self.clock)
+            words = refused_words(order.side, order.ticker, why)
+            self._heard_reject(RejectedOrder(cid, order.side, order.ticker, words))
             return RouteAck(cid, order.ticker, "rejected", "rejected", str(exc))
         except Exception as exc:
             # it may or may not have reached the broker: nothing more is
@@ -431,7 +435,13 @@ class IntradayRouter:
                     [reason, r["client_id"]],
                 )
             if ended == "rejected":
-                self._heard_reject(RejectedOrder(r["client_id"], r["side"], r["ticker"], reason))
+                # an order that never arrived was not refused: its own words
+                words = (
+                    reason
+                    if reason == NOT_FOUND_REASON
+                    else refused_words(r["side"], r["ticker"], reason)
+                )
+                self._heard_reject(RejectedOrder(r["client_id"], r["side"], r["ticker"], words))
 
     def _heard_reject(self, order: RejectedOrder) -> None:
         if self.on_reject is None:

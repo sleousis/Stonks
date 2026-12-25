@@ -19,6 +19,7 @@ import tests.integration.test_tick_modes as modes
 from stonks.config import RiskPolicy
 from stonks.connections.base import ProviderError
 from stonks.core.clock import FakeClock
+from stonks.execution.refusals import SENTENCES
 from stonks.logging import get_logger
 from stonks.production.halts import clear_halt, list_halts, trip_halt
 from stonks.production.live.settings import LiveSettings
@@ -413,8 +414,10 @@ def test_a_broker_rejection_fails_the_ticket(world):
     result = _submit(world, IN_WINDOW)
     assert result.sent == 0 and result.portfolios[0].failed == 1
     [ticket] = list_tickets(world.state, portfolio_ids=[world.live])
-    assert ticket.status == "failed" and "no quote" in (ticket.status_reason or "")
+    assert ticket.status == "failed" and ticket.status_reason == SENTENCES["no_price"]
     assert _live_row(world, ticket.client_id) == ("rejected", "rejected")
+    [row] = [o for o in world.orders(world.live) if o["client_id"] == ticket.client_id]
+    assert row["status_reason"] == SENTENCES["no_price"]
 
 
 def test_a_provider_outage_at_submit_leaves_the_tickets(world):

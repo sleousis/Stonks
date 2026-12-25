@@ -536,10 +536,7 @@ def from_trade(t: Any, *, completed_status: str | None = None) -> IbTrade:
     filled = _opt(status.filled) or 0.0
     if filled <= 0:
         filled = _opt(order.filledQuantity) or 0.0
-    reason = next(
-        (str(e.message) for e in reversed(list(t.log or [])) if getattr(e, "errorCode", 0)),
-        None,
-    )
+    last_error = next((e for e in reversed(list(t.log or [])) if getattr(e, "errorCode", 0)), None)
     action: IbAction = "BUY" if str(order.action).upper() == "BUY" else "SELL"
     avg = _opt(status.avgFillPrice)
     return IbTrade(
@@ -554,7 +551,8 @@ def from_trade(t: Any, *, completed_status: str | None = None) -> IbTrade:
         avg_fill_price=avg if avg else None,
         tif=_text(order.tif),
         account=_text(order.account),
-        reason=reason,
+        reason=None if last_error is None else str(last_error.message),
+        reason_code=None if last_error is None else int(last_error.errorCode),
         cancel_origin=cancel_origin(completed_status),
         client_id=int(order.clientId) if order.clientId is not None else None,
     )

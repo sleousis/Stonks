@@ -3,6 +3,7 @@ import type { TicketStatus, TicketView } from '../../api/tickets.service';
 import { formatDateTime, marketDateTime } from '../../core/format/format';
 import { haltHolding, haltKindText } from '../../core/halts/halt-view';
 import { msg, t } from '../../core/i18n/translate';
+import { brokerWords } from '../../shared/broker-words';
 import { type RuleNumbers, ruleNumbersText } from '../../shared/rule-numbers';
 import type { PillForm, PillTone } from '../../shared/ui/status-pill';
 
@@ -174,7 +175,7 @@ export function ticketStatusDetail(
     }
     case 'failed':
       return ticket.status_reason
-        ? t('Refused by the broker: {why}', { why: ticket.status_reason })
+        ? t('Refused by the broker: {why}', { why: brokerWords(ticket.status_reason) })
         : t('Refused by the broker. No reason came back.');
     default:
       return ticket.status_reason || null;

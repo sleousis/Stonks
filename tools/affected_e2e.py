@@ -375,7 +375,11 @@ AREAS: tuple[Area, ...] = (
     ),
     Area(
         "connections",
-        tests=("test_journeys_comforts.py", "test_journeys_portfolio.py"),
+        tests=(
+            "test_journeys_comforts.py",
+            "test_journeys_portfolio.py",
+            "test_journeys_broker_route_phone.py",
+        ),
         pages=("connections",),
         services=("connections", "statement-imports"),
         routers=("connections", "statement_imports", "brokers"),

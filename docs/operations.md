@@ -1392,6 +1392,18 @@ uv run stonks tickets approve tkt_0123abcd tkt_4567ef01 --reason "checked"   # a
 uv run stonks tickets reject tkt_0123abcd --reason "price moved"
 ```
 
+### When a broker refuses
+
+A refusal reads as one plain sentence, in English and Greek, on Orders, Approvals, Trades, Portfolios and Broker connections (REQ-LEAD-BRK-9).
+
+- `orders.status_reason` holds the English sentence, for example "The account does not have enough money for this order." The console translates it. The sentences and the reasons are in `src/stonks/execution/refusals.py`.
+- Interactive Brokers sends a code, and `REFUSAL_REASONS` in `src/stonks/execution/brokers/ibkr/errors.py` gives each refusal code its reason. eToro publishes no list of its codes and Alpaca sends text, so Stonks reads their words.
+- Words Stonks does not know are quoted without codes or account numbers: 'The reason given was: "..."'. No words at all reads "The broker gave no reason."
+- A refused login, a key that only reads and a broker that does not answer have their own sentences in `src/stonks/connections/words.py`.
+- The broker's own text stays in the log, and for a connection in the audit log too. Search the log for the order's `client_id` or its ticker.
+
+To add a sentence, add it to `SENTENCES` and give it Greek in `web/src/app/core/i18n/el.json`. `tests/unit/test_broker_refusals.py` fails on a reason or an IBKR code without one.
+
 ### Reconciliation and drift
 
 The broker is the source of truth. `live_sod_check` and `live_eod_check` reconcile every portfolio listed on a gateway, and a submit window waits for the same check (`submit`). Each check books the fills first, then compares the broker with the ledger and stores a report.

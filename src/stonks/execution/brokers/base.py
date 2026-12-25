@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from stonks.core.types import Fill, Order, OrderSide, OrderStatus
+from stonks.execution.refusals import RefusalReason
 
 if TYPE_CHECKING:
     from stonks.execution.borrow import BorrowSource
@@ -65,8 +66,15 @@ class LiveTradingRefusedError(RuntimeError):
 
 
 class OrderRejectedError(BrokerError):
-    """A pre-trade check refused the order before it was sent (blocked
-    account, untradable asset, quantity below the broker minimum, ...)."""
+    """The order was refused: by a pre-trade check before it was sent
+    (blocked account, untradable asset, quantity below the broker minimum)
+    or by the broker's answer. The message is for the log. ``reason`` names
+    why when the adapter knows it, and people read the plain sentence for it
+    (``execution.refusals.rejection_words``, REQ-LEAD-BRK-9)."""
+
+    def __init__(self, message: str = "", *, reason: RefusalReason | None = None) -> None:
+        self.reason: RefusalReason | None = reason
+        super().__init__(message)
 
 
 class StageRefusedError(OrderRejectedError, LiveTradingRefusedError):
@@ -140,6 +148,11 @@ class BrokerOrderState:
     #: The fine state when the broker reports one (``status`` is the
     #: coarse one every broker gives).
     state: OrderState | None = None
+    #: Why the broker rejected the order, in its own words (for the log).
+    #: Only read when the order is rejected.
+    reason: str | None = None
+    #: The same as a :data:`RefusalReason`, when the adapter knows it.
+    refusal: RefusalReason | None = None
 
 
 QTY_EPSILON = 1e-9

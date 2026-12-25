@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import type { ProblemDetails } from '../../api/generated/types.gen';
 import { msg, t } from '../i18n/translate';
 import { ERROR_CODES } from './error-codes.gen';
-import { codeAction, nextStep, speaksApi, withNextStep } from './next-step';
+import { codeAction, nextStep, speaksApi, translatedWithNextStep } from './next-step';
 
 export interface FieldError {
   field: string;
@@ -339,7 +339,8 @@ function plainMessage(raw: string, status: number, code: string | null, wait: nu
   if (!text || speaksApi(text) || BARE_STATUS.has(bare) || /^[a-z]+(?:_[a-z]+)+$/.test(bare)) {
     return codeCopy(code ?? bare) ?? statusHint(status);
   }
-  return withNextStep(text, nextStep(status, code, wait));
+  // A broker's refusal is a sentence of the catalogue, so it reads in Greek too.
+  return translatedWithNextStep(text, nextStep(status, code, wait));
 }
 
 /** "start_date" and "tickers.0" read "Start date" and "Tickers". */
