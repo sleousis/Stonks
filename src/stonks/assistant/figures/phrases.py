@@ -72,6 +72,12 @@ _OWN = re.compile(
 _BENCHMARK = re.compile(
     r"\b(?:benchmark|index|market|s&p|nasdaq|buy[- ]and[- ]hold|δεικτ\w+|αγορα\w?)\b"
 )
+#: "lost 12,345": the figure is how much it moved, not where it went.
+_MOVED_BY = re.compile(
+    r"\b(?:lost|gained|made|earned|εχασ\w+|κερδισ\w+)\s+"
+    r"(?:(?:you|us|about|around|roughly|nearly|only|just|σασ|περιπου|μονο)\s+)*"
+    r"(?:(?:usd|eur|gbp)\s+)?[*_~≈$€£\s]*$"
+)
 #: "35.1 vs 28.4": the second figure is of something else.
 CONTRAST = re.compile(r"\W*(?:vs|versus|against|compared (?:with|to)|than|εναντι|αντι)\b")
 #: A comma or a dash between two parts of a sentence.
@@ -149,6 +155,11 @@ def says_latest(text: str) -> bool:
     return _LATEST.search(text) is not None
 
 
+def says_moved_by(text: str) -> bool:
+    """Whether the words right before a figure make it a gain or a loss."""
+    return _MOVED_BY.search(text) is not None
+
+
 def says_average(text: str) -> bool:
     return _AVERAGE.search(_NOT_AN_AVERAGE.sub(_blank, text)) is not None
 
@@ -192,6 +203,7 @@ __all__ = [
     "says_extreme",
     "says_latest",
     "says_loss",
+    "says_moved_by",
     "says_own",
     "says_some_time",
     "unit_of_figure",

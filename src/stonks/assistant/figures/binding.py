@@ -240,7 +240,8 @@ class FigureIndex:
         if not measures.agree(said, _measures_of(fact)) or _other_kind(claim, fact):
             # a word for many things ("cost") is wrong only when the data
             # holds that too: a "cost" of 1,250 may be what the data calls a value
-            if not all(self._holds(m, claim) for m in said if measures.BY_ID[m].vague):
+            seen = all(self._holds(m, claim) for m in said if measures.BY_ID[m].vague)
+            if not seen and not _never_the_same(claim, fact):
                 return None
             # "gain" is how it moved: the word that names the measure says more
             return Mismatch("measure", min(said, key=lambda m: (m == "gain", m)))
@@ -343,6 +344,18 @@ def _other_kind(claim: Claim, fact: Fact) -> bool:
     if _measures_of(fact) or claim.unit or not said or "any" in said | {fact.unit}:
         return False
     return fact.unit not in said
+
+
+def _never_the_same(claim: Claim, fact: Fact) -> bool:
+    """Whether the words rule a figure out without a better one in the data:
+    "lost 12,345" is no cash or price, and "12,345 trades" are no money."""
+    if fact.worded:
+        return False
+    if claim.moved_by and claim.measures == {"gain"}:
+        return measures.is_level(fact.measures)
+    said = {measures.BY_ID[m].unit for m in claim.measures - {"gain"}}
+    held = {measures.BY_ID[m].unit for m in fact.measures}
+    return said == {"count"} and held == {"money"} and not claim.unit
 
 
 def _is_average(key: str) -> bool:

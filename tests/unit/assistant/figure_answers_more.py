@@ -655,6 +655,20 @@ RISK_NOW = tool(
 
 # ---- answers whose figures are all true ---
 
+#: Two portfolios that never traded: no gain, no trade count, only levels.
+NEW_BOOKS = tool(
+    "list_portfolios",
+    {
+        "portfolios": [
+            {"id": "pf_1", "name": "Marks book", "initial_cash": 12345.0, "base_currency": "USD"},
+            {"id": "pf_2", "name": "Second book", "initial_cash": 800.0, "base_currency": "USD"},
+        ]
+    },
+    "call_new_books",
+)
+#: A quote with a price and nothing that moved.
+PLAIN_QUOTE = tool("get_quote", {"ticker": "AAPL.US", "price": 251.37}, "call_plain_quote")
+
 MORE_TRUE_ANSWERS: tuple[FigureAnswer, ...] = (
     FigureAnswer(
         "one_line_profile",
@@ -2101,6 +2115,19 @@ MORE_TRUE_ANSWERS: tuple[FigureAnswer, ...] = (
         "Apple is the largest position and 22.6% is in Coca-Cola.",
         (BOOK,),
     ),
+    FigureAnswer(
+        "new_book_cash",
+        "Marks book started with 12,345 in cash, Second book with 800.",
+        (NEW_BOOKS,),
+    ),
+    FigureAnswer("new_book_worth", "Marks book is worth $12,345.", (NEW_BOOKS,)),
+    FigureAnswer(
+        "el_new_book_cash", "Το Marks book ξεκίνησε με 12.345 $ σε μετρητά.", (NEW_BOOKS,)
+    ),
+    FigureAnswer("rose_to_a_plain_price", "Apple rose to 251.37.", (PLAIN_QUOTE,)),
+    FigureAnswer("up_at_a_plain_price", "Apple is up, at 251.37 now.", (PLAIN_QUOTE,)),
+    FigureAnswer("made_it_to_a_plain_price", "Apple made it to $251.37 today.", (PLAIN_QUOTE,)),
+    FigureAnswer("el_rose_to_a_plain_price", "Η Apple ανέβηκε στα 251,37 $.", (PLAIN_QUOTE,)),
 )
 
 # ---- answers with planted errors ---
@@ -2736,6 +2763,33 @@ MORE_WRONG_ANSWERS: tuple[FigureAnswer, ...] = (
         "Coca-Cola is a small position and 22.6% is in Apple.",
         (BOOK,),
         {"22.6%": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_cash_as_a_loss",
+        "Marks book lost 12,345 this year.",
+        (NEW_BOOKS,),
+        {"12,345": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_cash_as_a_gain",
+        "Marks book has made $12,345 so far.",
+        (NEW_BOOKS,),
+        {"$12,345": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_cash_as_trades",
+        "Marks book made 12,345 trades.",
+        (NEW_BOOKS,),
+        {"12,345": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_el_cash_as_a_loss",
+        "Το Marks book έχασε 12.345 $ φέτος.",
+        (NEW_BOOKS,),
+        {"12.345": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_price_as_a_gain", "Apple gained 251.37 today.", (PLAIN_QUOTE,), {"251.37": "measure"}
     ),
 )
 

@@ -294,6 +294,7 @@ class _Reader:
             some_time=some_time or phrases.says_some_time(around),
             extreme=phrases.says_extreme(p.said(f.sentence))
             or any(s.extreme for s in self._scopes),
+            moved_by=phrases.says_moved_by(p.said(f.before)),
             average=phrases.says_average(p.said(f.before)),
             own=not subjects and phrases.says_own(p.said(f.before), p.said(f.after)),
             latest=phrases.says_latest(around),

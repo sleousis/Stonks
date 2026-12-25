@@ -14,7 +14,7 @@ matches at a place wins, so "price to earnings" comes before "price".
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from functools import cache, lru_cache
 from typing import Literal
@@ -256,6 +256,8 @@ MEASURES: tuple[Measure, ...] = (
 BY_ID: dict[str, Measure] = {m.id: m for m in MEASURES}
 #: Measures that are a gain or a loss already: "the average winner made 182.40".
 SIDED = frozenset({"drawdown", "win", "loss"})
+#: What something stands at, which nobody wins or loses as such.
+_LEVELS = frozenset({"cash", "buying_power", "value", "price", "market_cap", "cost_basis"})
 
 _WORDS = re.compile("|".join(f"(?P<{m.id}>(?<!\\w)(?:{m.words}))" for m in MEASURES if m.words))
 _KEYS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
@@ -340,6 +342,11 @@ def fits(said: str, held: str) -> bool:
     return said in up or held in _line(said) or any(said in BY_ID[m].also for m in up)
 
 
+def is_level(held: Collection[str]) -> bool:
+    """Whether a value is only what something stands at: cash, a price."""
+    return bool(held) and all(_LEVELS.intersection(_line(m)) for m in held)
+
+
 def narrows(said: str, held: str) -> bool:
     """Whether ``said`` is one kind of ``held``: "average cost" for a price."""
     return said != held and held in _line(said)
@@ -380,6 +387,7 @@ __all__ = [
     "agree",
     "fits",
     "in_words",
+    "is_level",
     "is_signed",
     "key_words",
     "label_of",

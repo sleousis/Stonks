@@ -41,6 +41,8 @@ class Claim:
     some_time: bool = False
     #: It names an end of a range ("the highest", "between").
     extreme: bool = False
+    #: The figure is how much was won or lost ("lost 12,345"), not a level.
+    moved_by: bool = False
     #: It says the figure is an average.
     average: bool = False
     #: It is said of the person's own portfolio or strategy.

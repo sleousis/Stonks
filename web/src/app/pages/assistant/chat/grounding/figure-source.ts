@@ -113,9 +113,10 @@ function what(s: FigureSource, lead?: string): string {
 /** "Source: Prices, AAPL.US, Close, 14 Dec, as of 15 Dec, 22:00" (CHAT-GRND-1). */
 export function sourceWords(s: FigureSource, timeZone: string): string {
   if (s.file) return COPY['C-GRND-22'](what(s, s.file));
-  const at = s.asOf ? dayMonth(s.asOf, timeZone, wordsLocale(), true) : t('now');
   // What the tool was asked about stands in when the row has no name of its own.
-  return COPY['C-GRND-3'](s.tool, what(s, s.ticker || s.row ? undefined : s.key), at);
+  const held = what(s, s.ticker || s.row ? undefined : s.key);
+  if (!s.asOf) return COPY['C-GRND-28'](s.tool, held);
+  return COPY['C-GRND-3'](s.tool, held, dayMonth(s.asOf, timeZone, wordsLocale(), true));
 }
 
 /** What the data says about a figure the answer got wrong (CHAT-GRND-2). */

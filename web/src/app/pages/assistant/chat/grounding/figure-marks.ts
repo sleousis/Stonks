@@ -316,6 +316,34 @@ export const FIGURE_STYLES = `
     color: var(--muted);
     font-size: var(--text-xs);
   }
+  /* In a table cell the note stands under its figure and wraps: one long
+     line would push the figure out of view. */
+  td .fig-note {
+    display: block;
+    max-width: 26ch;
+    font-family: var(--font-sans);
+    white-space: normal;
+  }
+  td.num .fig-note {
+    margin-left: auto;
+  }
+  @media (max-width: 479.98px) {
+    /* A stacked row is a label and a value (md-table): the marker stays
+       beside its figure, the note takes the line below both. */
+    tr td:has(.fig-src, .fig-flag) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+    }
+    tr td:has(.fig-src, .fig-flag)::before {
+      flex: 0 0 max(6rem, 40%);
+    }
+    tr td .fig-note {
+      flex: 0 0 100%;
+      max-width: none;
+      margin: 0;
+    }
+  }
   .fig-act:focus-visible,
   .fig-src:focus-visible,
   .fig-flag:focus-visible {

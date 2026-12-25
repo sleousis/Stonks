@@ -172,7 +172,9 @@ flowchart LR
 - `measures.py` lists the measures in one place: their names in English and
   Greek, the result keys that hold them, their unit and which one is a kind of
   another. A word for many things ("cost", "value") counts against a figure only
-  when the data also holds that measure.
+  when the data also holds that measure. Two cases need no better figure in the
+  data: "lost 12,345" is never a level such as cash or a price, and "12,345
+  trades" is never money.
 - A sentence, title or note in a tool result is read with the same reader as the
   answer (`told.py`), so a figure a tool also says in words cannot be mixed up
   either. A sentence that is not clear holds nothing against a figure.
@@ -182,7 +184,6 @@ flowchart LR
 - `tests/unit/assistant/test_figures_measured.py` counts the errors both ways.
   A new form of an answer goes into `figure_answers_more.py`, with its true
   figures and its planted errors, before the reader changes.
-
 - Many results hold only `KO.US` while the answer says "Coca-Cola". The loop asks
   the lake for the names of the turn's tickers (`app/assistant_names.py`), for one
   second at most. With no answer the check runs with the codes, and is less sharp

@@ -5758,6 +5758,7 @@
   "Sorted by {label}, descending. The best stays first.": "Ταξινόμηση κατά {label}, φθίνουσα. Η καλύτερη μένει πρώτη.",
   "Sortino ratio": "Δείκτης Sortino",
   "Source": "Πηγή",
+  "Source: {tool}, {key}, as of now": "Πηγή: {tool}, {key}, τώρα",
   "Source: {tool}, {key}, as of {time}": "Πηγή: {tool}, {key}, στις {time}",
   "Source: your file {what}": "Πηγή: το αρχείο σας {what}",
   "In the data this is {what}.": "Στα δεδομένα αυτό είναι: {what}.",

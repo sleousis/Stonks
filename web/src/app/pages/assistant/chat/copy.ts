@@ -247,6 +247,7 @@ const EN = {
   'C-GRND-25': (what: string) => t('In the data this is above zero: {what}.', { what }),
   'C-GRND-26': msg('Show data'),
   'C-GRND-27': msg('It is close to a figure in the data, but the answer does not say which one.'),
+  'C-GRND-28': (tool: string, key: string) => t('Source: {tool}, {key}, as of now', { tool, key }),
   'C-GRND-forecast': msg('Model forecast'),
   'C-GRND-backtest': msg('Backtest, not a promise'),
 
