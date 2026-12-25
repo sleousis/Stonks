@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Find any chat by its title"
+el = "Βρείτε κάθε συνομιλία από τον τίτλο της"
+
+[body]
+en = "Search chats now looks at all your chats, old and archived ones too. Archived chats show under their own heading, and capital letters and Greek accents no longer matter."
+el = "Η αναζήτηση κοιτάζει πλέον όλες τις συνομιλίες σας, και τις παλιές και τις αρχειοθετημένες. Οι αρχειοθετημένες εμφανίζονται κάτω από δική τους επικεφαλίδα και τα κεφαλαία ή οι τόνοι δεν παίζουν πια ρόλο."

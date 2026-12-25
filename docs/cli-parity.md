@@ -176,6 +176,8 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/assistant/conversations/{conversation_id}/queue/{item_id}/hold` | - |
 | `POST /api/assistant/conversations/{conversation_id}/restore` | - |
 | `PUT /api/assistant/conversations/{conversation_id}/seen` | - |
+| `DELETE /api/assistant/conversations/{conversation_id}/share` | - |
+| `POST /api/assistant/conversations/{conversation_id}/share` | - |
 | `POST /api/assistant/conversations/{conversation_id}/summarize` | - |
 | `DELETE /api/assistant/freeze` | - |
 | `POST /api/assistant/memories` | - |
@@ -205,8 +207,10 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/assistant/turns/{turn_id}/retry` | - |
 | `POST /api/assistant/turns/{turn_id}/stop` | - |
 | `POST /api/assistant/warm` | - |
+| `POST /api/auth/access/end` | - |
 | `POST /api/auth/alert-email/confirm` | - |
 | `POST /api/auth/consents` | - |
+| `POST /api/auth/invite/accept` | - |
 | `POST /api/auth/login` | - |
 | `POST /api/auth/logout` | - |
 | `PATCH /api/auth/me` | - |
@@ -236,10 +240,12 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/auth/tokens` | `stonks users deploy-token` |
 | `DELETE /api/auth/tokens/{token_id}` | - |
 | `POST /api/auth/users` | `stonks users create` |
+| `POST /api/auth/users/invite` | - |
 | `DELETE /api/auth/users/{user_id}` | `stonks users delete` |
 | `PATCH /api/auth/users/{user_id}` | `stonks users set-role`, `stonks users disable`, `stonks users enable` |
 | `POST /api/auth/users/{user_id}/approve` | `stonks users approve` |
 | `PUT /api/auth/users/{user_id}/email` | - |
+| `POST /api/auth/users/{user_id}/invite` | - |
 | `DELETE /api/auth/users/{user_id}/mfa` | `stonks users reset-2fa` |
 | `POST /api/auth/users/{user_id}/password` | `stonks users reset-password` |
 | `PATCH /api/auth/users/{user_id}/quotas` | - |
@@ -275,6 +281,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `DELETE /api/factors/rankings/{ranking_id}` | `stonks factors ranking delete` |
 | `PATCH /api/factors/rankings/{ranking_id}` | - |
 | `POST /api/factors/rankings/{ranking_id}/scores` | - |
+| `POST /api/factors/sources` | - |
 | `POST /api/factors/tearsheets` | - |
 | `POST /api/factors/values` | - |
 | `POST /api/factors/values/jobs` | - |
@@ -370,8 +377,10 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/portfolios/{portfolio_id}/live/stage/demote` | `stonks live stage demote` |
 | `POST /api/portfolios/{portfolio_id}/live/stage/promote` | `stonks live stage promote` |
 | `PUT /api/portfolios/{portfolio_id}/live/stops` | - |
+| `PUT /api/portfolios/{portfolio_id}/risk-limits` | - |
 | `POST /api/portfolios/{portfolio_id}/shares` | - |
 | `DELETE /api/portfolios/{portfolio_id}/shares/{share_id}` | - |
+| `PUT /api/portfolios/{portfolio_id}/status` | - |
 | `PUT /api/portfolios/{portfolio_id}/trading-scope` | - |
 | `POST /api/price-alerts` | `stonks price-alerts create` |
 | `POST /api/price-alerts/evaluate` | `stonks price-alerts run` |
@@ -431,6 +440,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/symbol-changes` | - |
 | `PUT /api/tax/lots/picks` | - |
 | `PUT /api/tax/settings` | `stonks tax settings` |
+| `POST /api/tax/year/rebuild` | - |
 | `PUT /api/tca/notes/{note_id}` | `stonks tca edit-note` |
 | `POST /api/tca/orders/{client_id}/notes` | `stonks tca note` |
 | `DELETE /api/telegram/link` | `stonks telegram unlink` |

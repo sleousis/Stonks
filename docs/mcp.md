@@ -298,6 +298,7 @@ Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`,
 | `list_factors`, `get_factor` (the factor library, see [factors](factors.md)) | `GET /api/factors[/{id}]` |
 | `check_factor_expression` (parses a formula, saves nothing) | `POST /api/factors/check` |
 | `get_factor_values` (values at a date, best first; a big universe returns a job) | `POST /api/factors/values` |
+| `get_factor_value_sources` (where the statement values behind one factor value came from) | `POST /api/factors/sources` |
 | `list_jobs`, `get_job` | `GET /api/jobs[/{id}]` |
 | `wait_for_job` (polls, then fetches the typed result) | `GET /api/jobs/{id}` + result route |
 | `list_studio_templates`, `get_rule_schema`, `get_studio_capabilities` | `GET /api/studio/templates`, `/schema`, `/capabilities` |

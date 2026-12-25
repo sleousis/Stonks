@@ -53,6 +53,7 @@ from stonks.app.serialize import UtcDatetime
 from stonks.app.strategy_names import strategy_authors, strategy_names
 from stonks.auth.policy import Permission, require, require_consent
 from stonks.auth.principal import Principal
+from stonks.core.clock import Clock
 from stonks.store.state import SqliteState
 
 ModeName = Literal["notify", "paper", "approve", "auto"]
@@ -138,14 +139,19 @@ def _errors() -> Iterator[None]:
 
 
 class SubscriptionService:
-    def __init__(self, context: AppContext) -> None:
+    def __init__(self, context: AppContext, *, clock: Clock | None = None) -> None:
         self._ctx = context
+        #: The app clock the auto checklist reads "today" from (REQ-ACCT-SUB-13).
+        self._clock = clock
+
+    def _repo(self, state: SqliteState) -> SubscriptionRepository:
+        return SubscriptionRepository(state, clock=self._clock)
 
     def list(self, principal: Principal) -> list[SubscriptionView]:
         """Your subscriptions, oldest first."""
         require(principal, Permission.READ)
         with self._ctx.state() as state, _errors():
-            repo = SubscriptionRepository(state)
+            repo = self._repo(state)
             return [
                 self._view(state, repo, principal, s) for s in repo.list_for_user(principal.scope)
             ]
@@ -160,7 +166,7 @@ class SubscriptionService:
                 state, principal, request.portfolio_id
             ):
                 require(principal, Permission.PORTFOLIO_TRADE)
-            repo = SubscriptionRepository(state)
+            repo = self._repo(state)
             sub = repo.subscribe(
                 principal.scope,
                 strategy_id=request.strategy_id,
@@ -178,7 +184,7 @@ class SubscriptionService:
         require(principal, Permission.PAPER_MANAGE)
         scope = principal.scope
         with self._ctx.state() as state, _errors():
-            repo = SubscriptionRepository(state)
+            repo = self._repo(state)
             sub = repo.get(scope, subscription_id)
             if not _only_stops(sub, request):
                 require_consent(principal)

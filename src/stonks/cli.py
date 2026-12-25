@@ -35,6 +35,7 @@ from stonks.cli_common import (
 )
 from stonks.cli_forward import RunningApp, through_app
 from stonks.config import Settings, configured_secrets, load_settings
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 from stonks.core.types import AssetClass
 from stonks.ingest.pipeline import IngestRunResult
@@ -754,8 +755,11 @@ def ingest_tvl(
 @ingest_app.command("fx")
 @through_app(app_writes.ingest_fx, audit="ingest.start")
 def ingest_fx(
-    pairs: str = typer.Option(
-        ..., "--pairs", help="comma-separated currency pairs, e.g. EURUSD,GBPUSD (base then quote)"
+    pairs: str | None = typer.Option(
+        None,
+        "--pairs",
+        help="comma-separated currency pairs, e.g. EURUSD,GBPUSD (base then quote); "
+        "default: every pair the portfolios need",
     ),
     since: str | None = typer.Option(
         None, "--since", help="earliest day (YYYY-MM-DD)", callback=_validate_iso_date
@@ -767,15 +771,16 @@ def ingest_fx(
         callback=_validate_source,
     ),
 ) -> None:
-    """Pull daily FX rates into ``fx_rates``. Each pair is
-    one unit of the ``ingest_runs`` row, so a bad pair never blocks the rest."""
+    """Pull daily FX rates into ``fx_rates``: the pairs you name, or with
+    none the ones the portfolios need (what the daily ``ingest_fx`` job does).
+    Each pair is one unit of the ``ingest_runs`` row, so a bad pair never blocks the rest."""
     from stonks.ingest.fx import parse_pairs
 
     try:
-        pair_list = parse_pairs(pairs)
+        pair_list = parse_pairs(pairs) if pairs is not None else []
     except ValueError as exc:
         raise typer.BadParameter(str(exc), param_hint="--pairs") from None
-    if not pair_list:
+    if pairs is not None and not pair_list:
         raise typer.BadParameter("--pairs requires at least one pair", param_hint="--pairs")
     settings = _settings()
     source = _build_source(settings, source_id)
@@ -783,7 +788,19 @@ def ingest_fx(
     with _open_lake(settings.lake.path) as lake:
         lake.migrate()
         pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_fx_rates(pair_list, since=since_d)
+        starts = None
+        if pairs is None:
+            from stonks.fx.needs import needed_conversions, pairs_to_load
+
+            with SqliteState(settings.state.path) as state:
+                today = SYSTEM_CLOCK.now().date()
+                starts = pairs_to_load(lake, needed_conversions(state, lake, today=today))
+            pair_list = list(starts)
+            if not pair_list:
+                typer.echo("no exchange rate needed: every holding is in its base currency")
+                return
+        # a first day you give wins over each pair's own
+        result = pipeline.run_fx_rates(pair_list, since=since_d, starts=None if since_d else starts)
     _print_result(result)
 
 
@@ -900,6 +917,9 @@ def ingest_edgar(
     until_d = date.fromisoformat(until) if until else None
     with _open_lake(settings.lake.path) as lake:
         lake.migrate()
+        from stonks.ingest.sec_match import delisted_us_ciks
+
+        source.use_ciks(delisted_us_ciks(lake))  # delisted names (REQ-LEAD-HIST-11)
         pipeline = build_ingest_pipeline(settings, source, lake)
         if "filings" in chosen:
             forms = list(settings.sources.edgar.forms) or None
@@ -1766,7 +1786,8 @@ def users_create(
         help="viewer | trader | admin | deputy",
     ),
 ) -> None:
-    """Add a person. They set up their second factor at the first sign-in."""
+    """Add a person with a first password. At the first sign-in they set up
+    their second factor and choose their own password."""
     from stonks.accounts import Role
     from stonks.auth.prompt import read_new_password
 
@@ -1823,6 +1844,37 @@ def users_enable(
         lambda: svc.update_user_from_shell(email, status="active", actor=cli_common.shell_actor())
     )
     console.print(f"{info.user.id} is active")
+
+
+#: Typed before ``users sign-out --all`` ends every session.
+SIGN_OUT_ALL_PHRASE = "SIGN EVERYONE OUT"
+
+
+@users_app.command("sign-out")
+def users_sign_out(
+    email: str | None = typer.Option(None, "--email", help="the person's sign-in email"),
+    everyone: bool = typer.Option(False, "--all", help="everyone (asks for typed words)"),
+) -> None:
+    """End every browser session of a person, or of everyone with --all
+    (REQ-ACCT-SESS-9). They sign in again with the password and a code.
+    Their API tokens go on. Nobody is disabled."""
+    if (email is None) == (not everyone):
+        raise typer.BadParameter("give --email or --all, not both", param_hint="--email")
+    svc = _auth_service(_settings())
+    actor = cli_common.shell_actor()
+    if email is not None:
+        count = _users_call(lambda: svc.sign_out_from_shell(email, actor=actor))
+        console.print(f"signed out of {counted(count, 'session')}")
+        return
+    typed = typed_phrase(
+        f"This ends every browser session of everyone. Type {SIGN_OUT_ALL_PHRASE}",
+        unchanged="nobody was signed out",
+    )
+    if typed.strip() != SIGN_OUT_ALL_PHRASE:
+        console.print("[red]the words did not match[/red]: nobody was signed out")
+        raise typer.Exit(1)
+    people, sessions = _users_call(lambda: svc.sign_out_everyone_from_shell(actor=actor))
+    console.print(f"ended {counted(sessions, 'session')}, people signed out: {people}")
 
 
 #: Typed before ``users reset-2fa --all`` clears every second factor.
@@ -2103,6 +2155,11 @@ def audit_filed_facts_cmd(
     tolerance: float = typer.Option(0.005, "--tolerance", min=0.0, help="0.005 is 0.5%"),
     min_match_rate: float = typer.Option(0.99, "--min-match-rate", min=0.0, max=1.0),
     misses_csv: Path | None = _MISSES_CSV_OPT,
+    sample: bool = typer.Option(
+        False,
+        "--sample",
+        help="the fixed sample: 200 US companies, 50 of them delisted, five line items",
+    ),
 ) -> None:
     """Check the statement figures stored as filed against the SEC's own
     data set for the same filings (REQ-LEAD-HIST-10). Reads the lake only.
@@ -2114,7 +2171,17 @@ def audit_filed_facts_cmd(
     reference = read_financial_statement_data_set(data_set)
     lake = DuckDBLake(lake_path or _settings().lake.path, read_only=True)
     try:
-        stored = lake.get_filed_facts(_parse_tickers(tickers) if tickers else None)
+        if sample:
+            from stonks.store.filed_facts_sample import SAMPLE_LINE_ITEMS, choose_sample
+
+            chosen = choose_sample(lake)
+            console.print(
+                f"sample: {len(chosen.active)} active and {len(chosen.delisted)} delisted"
+                + (f" ({chosen.delisted_short} delisted short)" if chosen.delisted_short else "")
+            )
+            stored = lake.get_filed_facts(chosen.tickers, line_items=SAMPLE_LINE_ITEMS)
+        else:
+            stored = lake.get_filed_facts(_parse_tickers(tickers) if tickers else None)
     finally:
         lake.close()
     result = check_filed_facts(
@@ -3767,6 +3834,12 @@ app.add_typer(settings_app, name="settings")
 from stonks.cli_starter import app as starter_app  # noqa: E402
 
 app.add_typer(starter_app, name="starter")
+
+# ---- built-in ideas and their stored results (REQ-LEAD-IDEA-1, -2) -------------
+
+from stonks.cli_ideas import app as ideas_app  # noqa: E402
+
+app.add_typer(ideas_app, name="ideas")
 
 # ---- restart the running app without losing work (REQ-OPS-CD-55) ---------------
 
