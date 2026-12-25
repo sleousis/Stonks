@@ -33,7 +33,8 @@ from tests.integration.test_live_checks_cash import (
     set_cash,
 )
 
-YESTERDAY = MON - timedelta(days=1)
+#: Thursday: its orders were for sessions that ended before Monday's check.
+THURSDAY = MON - timedelta(days=4)
 
 
 class LedgerBroker:
@@ -67,7 +68,7 @@ class CancellingBroker(LedgerBroker):
 
 
 def stale_order(state, client_id=CID, fine="accepted"):
-    insert_order(state, client_id, created=YESTERDAY)
+    insert_order(state, client_id, created=THURSDAY)
     state.execute("UPDATE orders SET state = ? WHERE client_id = ?", [fine, client_id])
 
 
@@ -92,8 +93,8 @@ def test_only_orders_the_broker_works_are_cancelled(state):
     broker = CancellingBroker(True)
     result = sod(state, broker)
     assert broker.asked == ["working"]
-    [item] = result.report.explained
-    assert (item.kind, item.key, item.explained) == ("stale_order", "working", True)
+    [item] = result.report.items
+    assert (item.kind, item.key, item.explained) == ("stale_order", "working", False)
     # a broker that cannot report order states leaves the ledger's view
     assert item.broker == "accepted"
 
@@ -101,10 +102,11 @@ def test_only_orders_the_broker_works_are_cancelled(state):
 def test_a_refused_cancel_is_reported_not_explained(state):
     stale_order(state)
     result = sod(state, CancellingBroker(BrokerError("order is locked")))
-    [item] = result.report.explained
+    assert result.report.explained == ()
+    [item] = result.report.items
     assert (item.kind, item.explained, item.material) == ("stale_order", False, False)
     assert "the cancel failed: order is locked" in item.detail
-    assert result.status == "clean"
+    assert result.status == "warn"
 
 
 def test_a_cancel_the_broker_does_not_answer_is_an_outage(state):
