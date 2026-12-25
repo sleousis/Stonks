@@ -14,6 +14,7 @@ import { StatTile } from '../ui/stat-tile';
 import { StatusPill } from '../ui/status-pill';
 import { ParamHeatmap } from './param-heatmap';
 import { FlowResult } from './flow-result';
+import { EvidenceSection } from './evidence-section';
 import { PreflightIssues } from './preflight-issues';
 import { TestCheckNote } from './test-check-note';
 import { neededReports, testHint, testLabel, testReason } from './survival-tests';
@@ -124,6 +125,7 @@ function paramText(v: unknown): string {
     NgTemplateOutlet,
     ValueText,
     FigureGrid,
+    EvidenceSection,
     FlowResult,
     HelpTip,
     ParamHeatmap,
@@ -234,6 +236,7 @@ function paramText(v: unknown): string {
 
       @if (r.preflight) {
         <app-preflight-issues [preflight]="r.preflight" />
+        <app-evidence-section [evidence]="r.preflight.evidence" [coverage]="null" />
       }
       @if (r.search_note) {
         <p class="search-note">

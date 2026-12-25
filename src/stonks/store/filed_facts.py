@@ -17,13 +17,14 @@ __all__ = ["FIGURE_KEY", "as_filed_values"]
 FIGURE_KEY = ("ticker", "issuer_cik", "concept", "unit", "period_start", "period_end")
 
 
-def as_filed_values(versions: pd.DataFrame) -> pd.DataFrame:
+def as_filed_values(versions: pd.DataFrame, *, first: bool = False) -> pd.DataFrame:
     """Per figure, the latest version in ``versions`` (by ``known_at``,
-    then accession number), sorted by ticker, line item and period end."""
+    then accession number), or the ``first`` one, sorted by ticker, line
+    item and period end."""
     if versions.empty:
         return versions
     ordered = versions.sort_values(["known_at", "accession_number"], kind="stable")
-    latest = ordered.drop_duplicates(subset=list(FIGURE_KEY), keep="last")
-    return latest.sort_values(["ticker", "line_item", "period_end"], kind="stable").reset_index(
+    chosen = ordered.drop_duplicates(subset=list(FIGURE_KEY), keep="first" if first else "last")
+    return chosen.sort_values(["ticker", "line_item", "period_end"], kind="stable").reset_index(
         drop=True
     )

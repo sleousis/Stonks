@@ -84,6 +84,8 @@
   <app-data-jobs-panel *appSection class="jobs" [refresh]="refreshKey()" />
 </div>
 
+<app-history-panel *appSection />
+
 @if (session.can('operations.run')) {
   <app-option-storage-panel *appSection />
 }

@@ -37,6 +37,7 @@ from stonks.app.assistant_chat_build import (
 )
 from stonks.app.assistant_chat_journal import ChatJournalMixin
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
+from stonks.app.assistant_chat_share import ChatShareMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
 from stonks.app.assistant_refs import gone_refs, mark_gone
 from stonks.app.assistant_safety import across_users, chat_halts
@@ -243,7 +244,12 @@ def _now_ms() -> int:
 
 
 class AssistantChatService(
-    ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatUpdateMixin, ChatJournalMixin
+    ChatExtrasMixin,
+    MentionsMixin,
+    ChatAdminMixin,
+    ChatUpdateMixin,
+    ChatJournalMixin,
+    ChatShareMixin,
 ):
     def __init__(self, context: AppContext, legacy: Any = None) -> None:
         self._ctx = context

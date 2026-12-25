@@ -21,6 +21,7 @@ import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { InviteLinkSheet } from './invite-link-sheet';
 import { PersonActions } from './person-actions';
 import {
   CONNECTION,
@@ -52,6 +53,7 @@ import { ROLES } from './roles';
     LoadingState,
     StatusPill,
     ResetPasswordSheet,
+    InviteLinkSheet,
     TranslatePipe,
   ],
   templateUrl: './person.page.html',
@@ -110,6 +112,7 @@ export class PersonPage {
       enable: () => this.actions.toggleStatus(p, this.reload),
       approve: () => this.actions.approve(p, this.reload),
       resend_confirmation: () => this.actions.resendConfirmation(p, this.reload),
+      resend_invite: () => this.actions.reinvite(p, this.reload),
       unlock: () => this.actions.unlock(p, this.reload),
       send_test: () => this.actions.sendTest(p, this.reload),
     };
