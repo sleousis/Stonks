@@ -228,4 +228,9 @@ describe('AssistantMetricsPage', () => {
     expect(cells).toEqual(['Alice', '12', '2', '1', '1', '0', '3']);
     expect(el.querySelectorAll('.people .flagged')).toHaveLength(1);
   });
+
+  it('CHAT-PRIV-10: shows no use by person section when nobody used the assistant', async () => {
+    const { el } = await render();
+    expect(el.querySelector('#people-title')).toBeNull();
+  });
 });
