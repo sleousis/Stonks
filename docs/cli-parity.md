@@ -113,6 +113,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks users reset-2fa` | `DELETE /api/auth/users/{user_id}/mfa` |
 | `stonks users reset-password` | `POST /api/auth/users/{user_id}/password` |
 | `stonks users set-role` | `PATCH /api/auth/users/{user_id}` |
+| `stonks users sign-out` | `POST /api/people/{user_id}/sign-out` |
 
 ## Commands that only exist in the shell
 
@@ -123,17 +124,18 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks backup restore-snapshot` | It fills a new data folder on the server before an app runs there. |
 | `stonks db init` | The app migrates both databases itself when it starts. |
 | `stonks factors bench` | It only counts its trials in the ledger. The app has no bench job yet. |
-| `stonks factors rank-gap` | It only counts its trials in the ledger. The app has no job for it yet. |
+| `stonks factors rank-gap` | It only counts its two runs in the ledger. The app has no job for it yet. |
 | `stonks factors ranktest` | It only counts its test in the ledger. The app has no rank test job yet. |
 | `stonks halts drill` | It works on a scratch copy and a simulated broker, so nothing real stops. |
+| `stonks ideas run` | It tests the shipped ideas on a copy of the lake. The results are files of the source code. |
 | `stonks live reconcile` | The app does it by itself before it sends orders. |
 | `stonks mcp` | It is a client of the app. |
 | `stonks reconcile settle-stop` | A rare repair from the drift runbook. A person types what they read at the broker. |
-| `stonks record correct` | A correction needs a written reason and is sealed on the server. |
-| `stonks record declare` | A record is declared on the server, before its first session. |
-| `stonks record seal` | The trading run seals every record itself. This catches up by hand. |
-| `stonks record stamp` | The hourly job sends them. This only does it now. |
-| `stonks record timestamps` | The switch for outside timestamps is set on the server. |
+| `stonks record correct` | The operator writes the reason for a changed session. |
+| `stonks record declare` | The app has no page for declared records yet. The operator declares one. |
+| `stonks record seal` | The app seals every record itself after each session. |
+| `stonks record stamp` | The app sends the due timestamps itself every hour. |
+| `stonks record timestamps` | The operator decides whether a hash leaves the server. |
 | `stonks security rewrap` | It needs the old and the new master key, which only the server has. |
 | `stonks serve` | It is the app. |
 | `stonks telegram poll` | The app runs the bot itself. |
@@ -361,7 +363,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/orders/{client_id}/cancel` | `stonks orders cancel` |
 | `POST /api/orders/{client_id}/change` | `stonks orders change` |
 | `POST /api/people/{user_id}/confirmation-email` | - |
-| `POST /api/people/{user_id}/sign-out` | - |
+| `POST /api/people/{user_id}/sign-out` | `stonks users sign-out` |
 | `POST /api/people/{user_id}/test-notification` | - |
 | `POST /api/people/{user_id}/unlock` | - |
 | `POST /api/planner/confirm` | `stonks plan confirm` |

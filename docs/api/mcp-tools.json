@@ -4825,7 +4825,39 @@
         "type": "object"
       },
       "name": "get_factor_value_sources",
-      "needs_confirm": false
+      "needs_confirm": false,
+      "output_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "preview": {
+            "description": "start of a result over the cap",
+            "type": "string"
+          },
+          "truncated": {
+            "description": "an object when the result was cut to 50 rows or 64 KB",
+            "properties": {
+              "next_offset": {
+                "type": "integer"
+              },
+              "note": {
+                "type": "string"
+              },
+              "returned": {
+                "type": "integer"
+              },
+              "rows": {
+                "type": "integer"
+              }
+            },
+            "type": [
+              "object",
+              "boolean"
+            ]
+          }
+        },
+        "title": "get_factor_value_sources result",
+        "type": "object"
+      }
     },
     {
       "annotations": {

@@ -1,0 +1,10 @@
+kind = "better"
+audience = "admins"
+
+[title]
+en = "Strategies written as code need Linux"
+el = "Οι στρατηγικές σε κώδικα θέλουν Linux"
+
+[body]
+en = "Strategies that people write as code stay off until you turn them on. You can now do that only when Stonks runs on Linux. On other computers the setting tells you why it stays off."
+el = "Οι στρατηγικές που γράφει κάποιος σε κώδικα μένουν κλειστές μέχρι να τις ενεργοποιήσετε. Πλέον αυτό γίνεται μόνο όταν το Stonks τρέχει σε Linux. Σε άλλους υπολογιστές η ρύθμιση σας λέει γιατί μένει κλειστή."

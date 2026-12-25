@@ -636,6 +636,8 @@ evidence grade. Empty sources for a factor on prices.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
+Adds: `preview`, `truncated`.
+
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `factor` | string | yes |  | a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1' |
