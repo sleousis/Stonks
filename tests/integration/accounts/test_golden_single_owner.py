@@ -6,7 +6,9 @@ Two identical installs trade the same days. One stays on the pre-accounts
 schema (009); the other is migrated to 010 between its first and second
 tick. Every tick result, ledger row (orders, fills, snapshots, shadow books,
 tick runs), the P&L series and the rendered HTML report must be identical,
-byte for byte.
+byte for byte. The one exception is the panel of an approved strategy: it
+reads the strategy's own sleeve (REQ-STRAT-GATE-17), which only the upgraded
+install keeps, so those days are checked on their own.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from stonks.config import GoLivePolicy
 from stonks.core.protocols import SurvivalReport
 from stonks.production import shadow as shadow_mod
 from stonks.production import tick as tick_mod
+from stonks.production.golive import load_paper_period
 from stonks.production.pnl import load_pnl
 from stonks.production.risk import RiskPolicy
 from stonks.production.tick import TickSettings, run_tick
@@ -107,9 +110,14 @@ def _snapshot(state: SqliteState, registry: StrategyRegistry) -> dict:
         ]
     out["pnl"] = [dataclasses.astuple(r) for r in load_pnl(state)]
     report = build_report(
-        state, registry, GoLivePolicy(), now=datetime.fromisoformat(FIXED_NOW).astimezone(UTC)
+        state,
+        registry,
+        GoLivePolicy(),
+        strategy_ids=[h.id for h in registry.list_all() if h.status != "active"],
+        now=datetime.fromisoformat(FIXED_NOW).astimezone(UTC),
     )
     out["report_html"] = render_html(report)
+    out["sleeve_days"] = [r.day for r in load_paper_period(state, registry, "mom").rows]
     return out
 
 
@@ -157,6 +165,10 @@ def test_upgrade_to_accounts_changes_nothing(tmp_path, lake_trending, monkeypatc
     assert all(r["orders_placed"] > 0 for r in legacy_results[: len(DAYS)])
     assert legacy["orders"] and legacy["fills"] and legacy["shadow_decisions"]
     assert len(legacy["pnl"]) == len(DAYS)
+
+    # The approved strategy's own record starts with the upgrade.
+    assert legacy.pop("sleeve_days") == []
+    assert upgraded.pop("sleeve_days") == DAYS[1:]
 
     assert upgraded_results == legacy_results
     for key in legacy:
