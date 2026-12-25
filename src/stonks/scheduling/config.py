@@ -36,8 +36,18 @@ SchedulerBackend = Literal["auto", "api", "in_process", "local"]
 SchedulerLane = Literal["trading", "general"]
 TRADING_LANE: SchedulerLane = "trading"
 GENERAL_LANE: SchedulerLane = "general"
-#: The jobs a trading day depends on: prices in, the tick, orders out.
-DEFAULT_TRADING_ACTIONS: tuple[str, ...] = ("ingest_prices", "tick", "live_submit")
+#: The jobs a trading day depends on: splits and prices in, the price alerts
+#: and the second price check on them, the tick, orders out. One lane keeps
+#: them in that order, so a slow price ingest holds the others back instead of
+#: letting them read an old lake.
+DEFAULT_TRADING_ACTIONS: tuple[str, ...] = (
+    "ingest_metadata",
+    "ingest_prices",
+    "price_alerts",
+    "price_check",
+    "tick",
+    "live_submit",
+)
 ResolvedBackend = Literal["api", "in_process", "local"]
 
 
@@ -83,7 +93,7 @@ class JobConfig(BaseModel):
     #: ``report``, ``universes_refresh``, ``backup``, ``connections_sync``,
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
-    #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
+    #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``, ``speed_check``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
     #: ``notification_digest``, ``sample_check``, ``record_timestamps``).
@@ -155,6 +165,8 @@ def default_jobs() -> list[JobConfig]:
     the kill switch could not send while the gateway was down, and skips
     while none is pending. ``backfill_topup`` (03:30 UTC, off by default) tops
     up the backfilled lake through the API's lake writer.
+    ``speed_check`` (Sunday 07:00 UTC, off by default) times bar reads on a
+    read-only snapshot of the full lake and records them.
     ``options_chain_snapshot`` (close plus 70 minutes, off by default)
     stores the end-of-day option chains of every held and watched
     underlying.
@@ -192,6 +204,10 @@ def default_jobs() -> list[JobConfig]:
             trigger=SessionTriggerConfig(offset_minutes=25),
             params={"source": "yahoo"},
             retries=3,
+            # Prices and the tick wait for it on the trading lane: it stops
+            # retrying past the deadline, and a hung source lets go.
+            deadline_minutes=60,
+            timeout_minutes=60,
         ),
         JobConfig(
             name="ingest_prices",
@@ -213,6 +229,7 @@ def default_jobs() -> list[JobConfig]:
             name="price_alerts",
             action="price_alerts",
             trigger=SessionTriggerConfig(offset_minutes=40),
+            timeout_minutes=10,  # the tick waits for it on the trading lane
         ),
         # Saved screens with an alert, on the same closes (roadmap 23.17).
         JobConfig(
@@ -227,6 +244,7 @@ def default_jobs() -> list[JobConfig]:
             name="price_check",
             action="price_check",
             trigger=SessionTriggerConfig(offset_minutes=42),
+            timeout_minutes=20,  # the tick waits for it on the trading lane
         ),
         JobConfig(
             name="tick",
@@ -581,6 +599,18 @@ def default_jobs() -> list[JobConfig]:
             action="backfill_topup",
             trigger=DailyTriggerConfig(at=time(3, 30)),
             params={"phases": ["daily_topup"], "max_calls": 20_000},
+            enabled=False,
+        ),
+        # REQ-OPS-PERF-13: bar reads timed on a read-only snapshot of the full
+        # lake, recorded next to it (docs/capacity.md "Weekly speed check").
+        # Off until an admin turns it on under Schedule (owner decision of
+        # 2026-12-21): the snapshot copies the small tables of the lake.
+        JobConfig(
+            name="speed_check",
+            action="speed_check",
+            trigger=DailyTriggerConfig(at=time(7, 0), weekdays=[6]),
+            params={"tickers": 50},
+            catch_up="none",
             enabled=False,
         ),
         # End-of-day option chains of every held and watched underlying,

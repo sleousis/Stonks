@@ -21,6 +21,8 @@ The actions call the same services as the CLI:
   second source, both match rates stored, an alert under the gates;
 - ``restore_drill``: the monthly restore drill from that bucket, else from
   the newest local backup.
+- ``speed_check``: the weekly read timings on the newest read-only lake
+  snapshot (REQ-OPS-PERF-13), skipped while there is none.
 - ``price_alerts``: every person's price alert rules checked against the
   latest closes (roadmap 20.2);
 - ``screen_alerts``: every due saved-screen alert run on the day's data,
@@ -70,6 +72,7 @@ from stonks.scheduling.jobs import (
     closed_day_outcome,
     ensure_window,
     fund_lists_body,
+    ingest_universe,
     job_is_scoped,
     job_universe,
     no_fund_lists,
@@ -140,7 +143,7 @@ def ingest_prices_action(ctx: RunContext) -> JobOutcome:
     from stonks.ingest.wiring import build_ingest_pipeline
     from stonks.store.lake import DuckDBLake
 
-    universe = job_universe(ctx, lake_members(ctx))
+    universe = ingest_universe(ctx, lake_members(ctx), watched=True)
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     lookback = int(ctx.params.get("lookback_days", 7))
@@ -168,13 +171,13 @@ def ingest_prices_action(ctx: RunContext) -> JobOutcome:
 
 @register_action("ingest_metadata")
 def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
-    """Metadata for the universe: splits and dividends among it, which the
-    tick applies to held positions (TO-05)."""
+    """Metadata for the universe and every held ticker: splits and dividends
+    among it, which the tick applies to held positions (TO-05)."""
     from stonks.ingest.sources.registry import DEFAULT_SOURCE_ID
     from stonks.ingest.wiring import build_ingest_pipeline
     from stonks.store.lake import DuckDBLake
 
-    universe = job_universe(ctx, lake_members(ctx))
+    universe = ingest_universe(ctx, lake_members(ctx))
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     source = build_source(str(ctx.params.get("source", DEFAULT_SOURCE_ID)), ctx.settings.sources)
@@ -511,6 +514,41 @@ def restore_drill_action(ctx: RunContext) -> JobOutcome:
         "problems": result.problems[:5],
     }
     return JobOutcome("succeeded" if result.ok else "failed", detail)
+
+
+def speed_check_outcome(ctx: RunContext, open_lake: Any = None) -> JobOutcome:
+    """The weekly speed check on a read-only snapshot of the lake
+    (REQ-OPS-PERF-13). ``open_lake`` is the app's own lake, which makes the
+    snapshot fresh; without it the check reads the lab worker's newest
+    snapshot and skips when there is none from the last week. It never
+    opens the live lake itself."""
+    from stonks.ops.speed_check import (
+        DEFAULT_MAX_AGE_MINUTES,
+        DEFAULT_TICKERS,
+        NoSnapshotError,
+        run_speed_check,
+    )
+
+    params = ctx.params
+    try:
+        result = run_speed_check(
+            ctx.settings,
+            open_lake=open_lake,
+            tickers=int(params.get("tickers", DEFAULT_TICKERS)),
+            max_age_minutes=float(params.get("snapshot_max_age_minutes", DEFAULT_MAX_AGE_MINUTES)),
+            now=ctx.now,
+        )
+    except NoSnapshotError:
+        return JobOutcome("skipped", {"reason": "no_snapshot"})
+    detail = result.as_dict()
+    detail.pop("sample")
+    return JobOutcome("succeeded", detail)
+
+
+@register_action("speed_check")
+def speed_check_action(ctx: RunContext) -> JobOutcome:
+    """Reads the newest lab snapshot only: no server here to make one."""
+    return speed_check_outcome(ctx)
 
 
 @register_action("price_alerts")
