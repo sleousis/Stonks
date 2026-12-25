@@ -2009,6 +2009,98 @@ MORE_TRUE_ANSWERS: tuple[FigureAnswer, ...] = (
         "Your portfolio moves a bit more than the market (beta 1.12). Volatility is 18.3% a year and the worst fall was 11.2%.",
         (RISK,),
     ),
+    FigureAnswer(
+        "el_apple_line",
+        "Η Apple διαπραγματεύεται στα 251,37 δολάρια, με P/E 28,4 και μερισματική απόδοση 0,45%.",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "el_best_and_worst",
+        "Η NVIDIA έχει την υψηλότερη απόδοση 12 μηνών (38,7%), ενώ η Microsoft έχασε 4,3%.",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "el_worth_and_cash",
+        "Το χαρτοφυλάκιό σας αξίζει 12.484,42 $. Έχετε 3.120,55 $ σε μετρητά.",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "el_two_positions",
+        "Η θέση στην Apple έχει κέρδος 605,02 $ (10,2%), η Coca-Cola ζημιά 159,75 $ (5,4%).",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "el_positions_table",
+        "| Μετοχή | Τιμή | Κέρδος/Ζημιά |\n|---|---|---|\n| Apple | 251,37 $ | +605,02 $ |\n| Coca-Cola | 62,85 $ | -159,75 $ |",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "el_monday_and_year",
+        "Τη Δευτέρα η αξία έπεσε κατά 86,31 $ ή 0,69%. Από την αρχή του έτους είστε στο +9,32%.",
+        (PNL,),
+    ),
+    FigureAnswer(
+        "el_backtest_line",
+        "Η στρατηγική είχε ετήσια απόδοση 14,2%, δείκτη Sharpe 0,94 και μέγιστη πτώση 18,7%.",
+        (BACKTEST,),
+    ),
+    FigureAnswer(
+        "el_trades_and_wins", "Έκανε 214 συναλλαγές και το 56,1% ήταν κερδοφόρες.", (BACKTEST,)
+    ),
+    FigureAnswer(
+        "el_two_closes",
+        "Η Apple έκλεισε την Παρασκευή στα 250,86 $ και τη Δευτέρα στα 251,37 $.",
+        (WEEK,),
+    ),
+    FigureAnswer(
+        "el_volume_of_a_day", "Ο όγκος στις 11 Δεκεμβρίου ήταν 46,3 εκατ. μετοχές.", (WEEK,)
+    ),
+    FigureAnswer(
+        "el_two_months", "Το επιτόκιο ήταν 3,63% τον Νοέμβριο, από 3,88% τον Οκτώβριο.", (MACRO,)
+    ),
+    FigureAnswer(
+        "el_microsoft_beat",
+        "Τα κέρδη ανά μετοχή της Microsoft ήταν 3,72 $, έναντι πρόβλεψης 3,65 $.",
+        (EARNINGS,),
+    ),
+    FigureAnswer(
+        "el_breadth_and_highs",
+        "Σήμερα ανέβηκαν 312 μετοχές και έπεσαν 178. Νέα υψηλά έκαναν 41.",
+        (BREADTH,),
+    ),
+    FigureAnswer(
+        "el_two_sectors_moved", "Η τεχνολογία κέρδισε 1,42% και η ενέργεια έχασε 0,87%.", (SECT,)
+    ),
+    FigureAnswer(
+        "el_two_weights",
+        "Το μεγαλύτερο μέρος, 52,2%, είναι στην Apple και το 22,6% στην Coca-Cola.",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "el_bought_and_sold",
+        "Αγοράσατε τη Nvidia στα 141,20 $ και την πουλήσατε στα 171,80 $, με κέρδος 306 $.",
+        (JOURNAL,),
+    ),
+    FigureAnswer(
+        "el_costs_of_orders",
+        "Οι εντολές σας κόστισαν συνολικά 38,45 $, από τα οποία 21 $ ήταν προμήθειες.",
+        (TCA,),
+    ),
+    FigureAnswer(
+        "el_company_list",
+        "- **Apple:** P/E 28,4, τιμή 251,37 $\n- **SAP:** P/E 46,9, τιμή 234,50 €",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "weight_right_before_its_name",
+        "The largest part, 52.2%, is in Apple and 22.6% in Coca-Cola.",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "weight_after_another_name",
+        "Apple is the largest position and 22.6% is in Coca-Cola.",
+        (BOOK,),
+    ),
 )
 
 # ---- answers with planted errors ---
@@ -2566,6 +2658,85 @@ MORE_WRONG_ANSWERS: tuple[FigureAnswer, ...] = (
         {"$171.80": "ticker"},
     ),
     FigureAnswer("wrong_volatility_is_beta", "Volatility is 1.12%.", (RISK,), {"1.12%": "measure"}),
+    FigureAnswer(
+        "wrong_el_pe_of_another", "Το P/E της Apple είναι 35,1.", (SCREEN,), {"35,1": "ticker"}
+    ),
+    FigureAnswer(
+        "wrong_el_gain_of_year",
+        "Η Microsoft κέρδισε 4,3% σε 12 μήνες.",
+        (SCREEN,),
+        {"4,3%": "sign"},
+    ),
+    FigureAnswer(
+        "wrong_el_price_is_pe", "Η τιμή της NVIDIA είναι 52,3 $.", (SCREEN,), {"52,3": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_el_cash_is_total", "Έχετε 12.484,42 $ σε μετρητά.", (BOOK,), {"12.484,42": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_el_coke_gain", "Η Coca-Cola σας άφησε κέρδος 159,75 $.", (BOOK,), {"159,75": "sign"}
+    ),
+    FigureAnswer(
+        "wrong_el_pe_table",
+        "| Μετοχή | P/E |\n|---|---|\n| Apple | 35,1 |\n| Microsoft | 28,4 |",
+        (SCREEN,),
+        {"35,1": "ticker", "28,4": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_el_monday_rose", "Τη Δευτέρα η αξία ανέβηκε κατά 86,31 $.", (PNL,), {"86,31": "sign"}
+    ),
+    FigureAnswer(
+        "wrong_el_sharpe", "Ο δείκτης Sharpe είναι 1,31.", (BACKTEST,), {"1,31": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_el_friday_close",
+        "Η Apple έκλεισε την Παρασκευή στα 249,15 $.",
+        (WEEK,),
+        {"249,15": "date"},
+    ),
+    FigureAnswer(
+        "wrong_el_rate_month", "Το επιτόκιο ήταν 3,88% τον Νοέμβριο.", (MACRO,), {"3,88%": "date"}
+    ),
+    FigureAnswer(
+        "wrong_el_breadth",
+        "Έπεσαν 312 μετοχές και ανέβηκαν 178.",
+        (BREADTH,),
+        {"312": "sign", "178": "sign"},
+    ),
+    FigureAnswer("wrong_el_energy_rose", "Η ενέργεια κέρδισε 0,87%.", (SECT,), {"0,87%": "sign"}),
+    FigureAnswer(
+        "wrong_el_weight_of_another", "Το 52,2% είναι στην Coca-Cola.", (BOOK,), {"52,2%": "ticker"}
+    ),
+    FigureAnswer(
+        "wrong_el_sold_at", "Πουλήσατε τη Nvidia στα 141,20 $.", (JOURNAL,), {"141,20": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_el_fees_are_total", "Πληρώσατε 38,45 $ σε προμήθειες.", (TCA,), {"38,45": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_el_return_is_drawdown",
+        "Η ετήσια απόδοση της στρατηγικής είναι 18,7%.",
+        (BACKTEST,),
+        {"18,7%": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_el_price_of_another",
+        "Η SAP διαπραγματεύεται στα 251,37 €.",
+        (SCREEN,),
+        {"251,37": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_el_yield",
+        "Η μερισματική απόδοση της Microsoft είναι 4,3%.",
+        (SCREEN,),
+        {"4,3%": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_weight_after_another_name",
+        "Coca-Cola is a small position and 22.6% is in Apple.",
+        (BOOK,),
+        {"22.6%": "ticker"},
+    ),
 )
 
 #: Planted errors the check still takes as true: an estimate given as the

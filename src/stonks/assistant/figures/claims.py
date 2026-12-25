@@ -35,6 +35,7 @@ from stonks.assistant.figures.page import (
     Context,
     Names,
     Page,
+    Subject,
     Word,
     one_of_each,
     together,
@@ -51,6 +52,14 @@ _AFTER_END = re.compile(
 )
 _AFTER_CHARS = 70
 _FROM_THE = re.compile(r"(?:from|at|απο)\s+(?:(?:the|την?|τον?|τισ|τα)\s+)?")
+#: "3,120.55 in cash" in Greek: the same word also means "to".
+_IN_THE = re.compile(r"σε\s+")
+#: "22.6% is in KO": the name right after a figure, once an "and" is past the last one.
+_RIGHT_AT = re.compile(
+    r"[*_`)\s]*(?:(?:is|are|ειναι)\s+)?(?:in|on|of|for|στην?|στον?|στο|στα|τησ|του|για)\s+"
+    r"(?:(?:the|την?|τον?|το)\s+)?"
+)
+_NEXT_PART = re.compile(r"\b(?:and|while|whereas|but|και|ενω|αλλα)\b")
 _AND = re.compile(r"\s*(?:(?:and|or|to|και|η|εωσ)\s|[-–])\s*[$€£]?")
 _CLOSERS = re.compile(r"[*_`)]*\s*")
 #: Nothing but an opening bracket up to the next figure.
@@ -241,7 +250,7 @@ class _Reader:
             return (at + 1, close) if close > 0 else (start, start)
         limit = min(end, start + _AFTER_CHARS)
         stop = next(
-            (c.start() for c in _AFTER_END.finditer(folded, start, limit) if not self._of_name(c)),
+            (c.start() for c in _AFTER_END.finditer(folded, start, limit) if not self._goes_on(c)),
             limit,
         )
         opened = folded.rfind("(", start, stop)
@@ -249,10 +258,15 @@ class _Reader:
             stop = opened  # "181 each (cost basis 1,810)": of the next figure
         return start, stop
 
-    def _of_name(self, cut: re.Match[str]) -> bool:
-        """Whether a "from" is followed by a name: "6.76 USD from AAPL.US"."""
-        name = _FROM_THE.match(self._p.folded, cut.start())
-        return name is not None and any(s.start == name.end() for s in self._p.subjects)
+    def _goes_on(self, cut: re.Match[str]) -> bool:
+        """Whether a "from" is followed by a name, "6.76 USD from AAPL.US", or
+        a Greek "in" by a measure: "38,45 $ σε προμήθειες"."""
+        p = self._p
+        name = _FROM_THE.match(p.folded, cut.start())
+        if name is not None:
+            return any(s.start == name.end() for s in p.subjects)
+        what = _IN_THE.match(p.folded, cut.start())
+        return what is not None and any(w.start == what.end() for w in p.words)
 
     def _claim(self, f: _Figure, said: _Said) -> Claim:
         p, m = self._p, f.mention
@@ -291,9 +305,9 @@ class _Reader:
         """The tickers or rows a figure is about, and whether that is sure."""
         p = self._p
         before = [s for s in within(p.subjects, f.before) if s.start not in said.used]
-        if before:
-            return together(before), True
         behind = within(p.subjects, f.after)
+        if before and not (behind and self._is_next(f, before[-1], behind[0])):
+            return together(before), True
         if behind:
             said.used.update(s.start for s in behind)
             return together(behind), True
@@ -305,6 +319,15 @@ class _Reader:
         if _IN_CASH.match(p.folded, f.mention.start + len(f.mention.text)):
             subjects = frozenset(e for e in subjects if e[0] != TICKER_KIND)
         return subjects, sure
+
+    def _is_next(self, f: _Figure, before: Subject, behind: Subject) -> bool:
+        """Whether a figure goes with the name right after it: "AAPL is the
+        largest and 22.6% is in KO"."""
+        folded, end = self._p.folded, f.mention.start + len(f.mention.text)
+        return (
+            _RIGHT_AT.fullmatch(folded, end, behind.start) is not None
+            and _NEXT_PART.search(folded, before.end, f.mention.start) is not None
+        )
 
     def _carried(self, f: _Figure, said: _Said) -> tuple[frozenset[Entity], bool]:
         """The tickers or rows named for the figure before, in the lines above

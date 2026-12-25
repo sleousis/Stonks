@@ -212,6 +212,15 @@ def test_a_company_name_loses_its_legal_ending():
     assert set(walk.names) == {"KO.US", "KO", "Coca-Cola Company", "Coca-Cola"}
 
 
+def test_a_name_in_capitals_is_known_as_a_sentence_writes_it():
+    rows = [
+        {"ticker": "NVDA.US", "name": "NVIDIA Corporation"},
+        {"ticker": "IBM.US", "name": "IBM Corp"},
+    ]
+    known = walk_tools([ToolData("c1", "x", {}, rows)]).names
+    assert "Nvidia" in known and "Ibm" not in known
+
+
 def test_the_tickers_of_the_results_are_found_wherever_they_stand():
     data = ToolData(
         "c1", "get_x", {"tickers": ["KO.US"]}, {"rows": [{"ticker": "MSFT.US"}], "AAPL.US": 1}

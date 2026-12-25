@@ -3,12 +3,12 @@ true figures it marks as not checked, and planted errors it takes as true.
 Counted over the answers of ``figure_answers.py`` and ``figure_answers_more.py``
 and over every eval case of the assistant.
 
-The answers of ``figure_answers_more.py`` were written in eleven groups after
+The answers of ``figure_answers_more.py`` were written in twelve groups after
 the reader. Run unseen, the groups had 5.6%, 15.5%, 8.7%, 9.0%, 2.9%, 1.0%, 0%,
-4.6%, 1.3%, 0% and 0% of their true figures marked, and what they showed was then
-fixed. The last three groups had 68 planted errors of kinds the reader had not
-seen, and 20 of them were missed at first. What is still missed is in
-``KNOWN_GAPS``. New forms of an answer belong there.
+4.6%, 1.3%, 0%, 0% and 2.1% (all Greek) of their true figures marked, and what
+they showed was then fixed. The last four groups had 88 planted errors, and 23 of
+them were missed at first. So a new kind of answer does worse than the counts
+below. What is still missed is in ``KNOWN_GAPS``.
 """
 
 from __future__ import annotations

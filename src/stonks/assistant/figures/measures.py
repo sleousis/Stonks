@@ -230,9 +230,9 @@ MEASURES: tuple[Measure, ...] = (
             r"(?:avg |average )?fill(?:ed)? price", parent="price",
             also=("entry_price", "exit_price", "avg_cost"), vague=True),
     Measure("entry_price", "Entry price", "money",
-            r"entry price|bought\s+(?:\w+\s+){0,2}at|in at|τιμη αγορασ|αγορασ\w+ στ\w+", r"entry(?: price| px)?",
+            r"entry price|bought\s+(?:\w+\s+){0,2}at|in at|τιμη αγορασ|αγορασ\w+ στ\w+|αγορασ\w+\s+(?:\w+\s+){0,2}στα", r"entry(?: price| px)?",
             parent="price", also=("fill_price",), vague=True),
-    Measure("exit_price", "Exit price", "money", r"exit price|sold\s+(?:\w+\s+){0,2}at|out at|τιμη πωλησησ",
+    Measure("exit_price", "Exit price", "money", r"exit price|sold\s+(?:\w+\s+){0,2}at|out at|τιμη πωλησησ|πουλησ\w+\s+(?:\w+\s+){0,2}στα",
             r"exit(?: price| px)?", parent="price", also=("fill_price",), vague=True),
     Measure("price", "Price", "money",
             r"(?:share |stock )?prices?\b|priced at|trad(?:es|ed|ing) (?:at|near|around|for)\b(?! (?:an? |its |about )*(?:\w+ )?(?:p\s?/|pe\b|multiple))"
