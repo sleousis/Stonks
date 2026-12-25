@@ -94,6 +94,10 @@ OUTAGE = {
     "owner": "/help/runbooks?portfolio=pf_default#broker-outage",
     "admins": "/help/runbooks#broker-outage",
 }
+LOGIN = {
+    "owner": "/help/runbooks?portfolio=pf_default#gateway-login",
+    "admins": "/help/runbooks#gateway-login",
+}
 OWNER_AND_ADMINS = {"owner": "/profile/live/pf_default", "admins": "/health"}
 
 
@@ -189,7 +193,7 @@ def test_the_reminder_goes_once_per_audience_and_week(state):
     keys = {e.dedupe_key for e in sent}
     assert keys == {"ibkr_reauth:2026-W40:pf:pf_default", "ibkr_reauth:2026-W40:admins"}
     assert all(e.urgency == "normal" for e in sent)
-    assert links(sent) == OWNER_AND_ADMINS
+    assert links(sent) == LOGIN
 
 
 def test_targets_from_config_and_secrets_refused():
