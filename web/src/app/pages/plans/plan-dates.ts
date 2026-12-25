@@ -21,7 +21,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
-import { STATE_WORDS, sharesText } from './plan-text';
+import { STATE_WORDS, reasonText, sharesText } from './plan-text';
 
 /** A line being marked: which mark, and what the person typed. */
 interface Marking {
@@ -69,6 +69,7 @@ export class PlanDates {
   readonly changed = output<void>();
 
   protected readonly t = t;
+  protected readonly reasonText = reasonText;
   protected readonly busy = signal(false);
   protected readonly marking = signal<Marking | null>(null);
   protected readonly markError = signal<string | null>(null);
@@ -102,7 +103,7 @@ export class PlanDates {
       });
     }
     if (line.status === 'refused') return line.note ?? t('Refused');
-    if (line.status === 'skipped') return line.reason ? t(line.reason) : t('Skipped');
+    if (line.status === 'skipped') return line.reason ? reasonText(line.reason) : t('Skipped');
     return t('about {shares} at {price}', {
       shares: sharesText(line.shares),
       price: this.price(line.price),
@@ -210,6 +211,7 @@ export class PlanDates {
       price,
       shares: m.mark === 'changed' ? shares : null,
       fee: m.fee ? Number(m.fee) : null,
+      currency: this.plan().terms.currency,
       ...(counted ? { counted } : {}),
     };
     this.markError.set(null);

@@ -47,6 +47,11 @@ describe('checkLevel', () => {
     expect(checkLevel(check('freshness:NEW.US', false, 'no daily bars'))).toBe('critical');
   });
 
+  it('is a warning for a coin a little past its limit', () => {
+    const detail = 'latest bar 2026-09-22 (3d old, max 2d)';
+    expect(checkLevel(check('coin_freshness:BTC-USD.CC', false, detail))).toBe('warning');
+  });
+
   it('is critical for stuck ticks and stuck ingest runs', () => {
     expect(checkLevel(check('stuck_ticks', false, 'running > 30m: t1'))).toBe('critical');
     expect(checkLevel(check('stuck_ingest_runs', false, 'running > 60m: #3 (prices)'))).toBe(
@@ -155,6 +160,8 @@ describe('check names and meanings', () => {
   it('names per-ticker and gateway checks, and writes unknown ids in words', () => {
     expect(checkTitle('freshness:AAPL.US')).toBe('Freshness of AAPL.US');
     expect(checkMeaning('freshness:AAPL.US')).toBe(checkMeaning('freshness'));
+    expect(checkTitle('coin_freshness:BTC-USD.CC')).toBe('Freshness of BTC-USD.CC');
+    expect(checkMeaning('coin_freshness:BTC-USD.CC')).toBe(checkMeaning('coin_freshness'));
     expect(checkTitle('broker:paper')).toBe('Broker gateway paper');
     expect(checkTitle('something_new')).toBe('Something new');
     expect(checkMeaning('something_new')).toBeNull();

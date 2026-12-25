@@ -26,12 +26,21 @@ from typing import Any
 from stonks.accounts import NotFound, Role, Scope, owned_portfolio
 from stonks.accounts import Portfolio as AccountPortfolio
 from stonks.app.context import AppContext
+from stonks.app.drain_gates import OrderHeld
+from stonks.app.errors import BusyError, LakeUnavailableError
 from stonks.backtest.costs import CostModel, FixedCostModel
 from stonks.core.corporate_actions import Split
 from stonks.logging import get_logger
 from stonks.notify.events import Event
 from stonks.plans.books import AT_BROKER, PlanBook, plan_book, stage_sends
-from stonks.plans.runner import Fill, PlanRow, Ticketed, plan_client_key
+from stonks.plans.runner import (
+    Fill,
+    PlanRow,
+    PlanStopped,
+    PlanWaits,
+    Ticketed,
+    plan_client_key,
+)
 from stonks.plans.sizing import BuyRules
 from stonks.plans.stops import TickerStop
 from stonks.portfolio.lots import LotSettings
@@ -43,7 +52,7 @@ from stonks.scheduling.calendar import (
 )
 from stonks.store.state import SqliteState
 
-__all__ = ["SUSPENDED_SESSIONS", "AppPlanActions", "paper_portfolio_id"]
+__all__ = ["SUSPENDED_SESSIONS", "AppPlanActions", "paper_portfolio_id", "trades_at_broker"]
 
 _log = get_logger("stonks.app.plan_actions")
 
@@ -62,6 +71,20 @@ def paper_portfolio_id(state: SqliteState, account: AccountPortfolio, *, create:
     if account.kind != "broker":
         return account.id
     return ensure_paper_account(state, account, create=create).id
+
+
+def trades_at_broker(ctx: AppContext, state: SqliteState, portfolio_id: str, kind: str) -> bool:
+    """Whether orders of a portfolio go to a broker or trade real money: a
+    broker portfolio, a real-money live stage, or the default portfolio while
+    the installation trades it at a broker."""
+    from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
+    from stonks.production.live.stages import REAL_MONEY, get_stage
+
+    return (
+        kind == "broker"
+        or get_stage(state, portfolio_id) in REAL_MONEY
+        or (portfolio_id == DEFAULT_PORTFOLIO_ID and ctx.settings.brokers.kind != "simulated")
+    )
 
 
 class AppPlanActions:
@@ -211,6 +234,17 @@ class AppPlanActions:
     def _account(self, plan: PlanRow) -> AccountPortfolio:
         return owned_portfolio(self._state, Scope.service("plans"), plan.portfolio_id)
 
+    def _paper_book(self, plan: PlanRow) -> tuple[AccountPortfolio, str]:
+        """The plan's portfolio and the simulated book it buys on. Checked
+        again on every date: a portfolio can move to real money after its
+        plan was made, and a plan on paper never follows it."""
+        account = self._account(plan)
+        if account.kind != "broker" and trades_at_broker(
+            self._ctx, self._state, account.id, account.kind
+        ):
+            raise PlanStopped("the plan's portfolio is no longer simulated")
+        return account, paper_portfolio_id(self._state, account, create=True)
+
     def deposit(self, plan: PlanRow, due: date, amount: float, day: date) -> int:
         """The date's deposit, made by the plan for its owner through
         :meth:`~stonks.app.cash_flows.CashFlowService.record_for_plan`,
@@ -221,8 +255,7 @@ class AppPlanActions:
         users = self._state.sql("SELECT role FROM users WHERE id = ?", [plan.owner_id])
         if not users:
             raise LookupError(f"the owner of plan {plan.id} is gone")
-        account = self._account(plan)
-        book = paper_portfolio_id(self._state, account, create=True)
+        account, book = self._paper_book(plan)
         # a paper account is not one a person opens, so the plan's service does
         who = (
             Scope(user_id=plan.owner_id, role=Role(users[0]["role"]))
@@ -239,26 +272,41 @@ class AppPlanActions:
             flow_date=day,
         )
         if done.flow is None:
-            raise RuntimeError("a trading run is working. The date is worked at the next run")
+            raise PlanWaits("a trading run is working. The date is worked at the next run")
         return int(done.flow.id or 0)
 
     def buy(self, plan: PlanRow, due: date, ticker: str, shares: float, day: date) -> Fill:
-        from stonks.app.manual_orders import ManualOrderRequest
+        """The buy goes through the manual order path with every rule and
+        halt. A large manual order asks the person to type its amount back
+        (REQ-PORT-PRE-14). The person set this one when they saved the plan,
+        and it is never for more than the date's list, so the plan confirms
+        it. A limit that leaves room for less buys less, and the rest of the
+        money is carried."""
+        from stonks.app.manual_orders import LargeOrderUnconfirmedError, ManualOrderRequest
 
         if self._services is None:
             raise RuntimeError("buying needs the app's order service")
-        key = plan_client_key(plan.id, due, ticker)
-        result = self._services.manual_orders.place(
-            Scope.service("plans"),
-            ManualOrderRequest(
-                portfolio_id=paper_portfolio_id(self._state, self._account(plan), create=True),
-                ticker=ticker,
-                side="buy",
-                quantity=shares,
-                reason=f"Regular investing: {plan.label}, date {due.isoformat()}",
-                client_id=key,
-            ),
+        _, book = self._paper_book(plan)
+        if self._state.sql("SELECT 1 FROM tick_runs WHERE status = 'running' LIMIT 1"):
+            raise PlanWaits("a trading run is working. The date is worked at the next run")
+        place, who = self._services.manual_orders.place, Scope.service("plans")
+        order = ManualOrderRequest(
+            portfolio_id=book,
+            ticker=ticker,
+            side="buy",
+            quantity=shares,
+            reason=f"Regular investing: {plan.label}, date {due.isoformat()}",
+            client_id=plan_client_key(plan.id, due, ticker),
+            allow_reduce=True,
         )
+        try:
+            try:
+                result = place(who, order)
+            except LargeOrderUnconfirmedError as exc:
+                amount = exc.large.notional
+                result = place(who, order.model_copy(update={"confirm_amount": amount}))
+        except (OrderHeld, BusyError, LakeUnavailableError) as exc:
+            raise PlanWaits(str(exc)) from None
         if result.status in ("filled", "partially_filled"):
             found = self._fills(plan, result.client_id, ticker, day)
             if found is not None:
@@ -290,34 +338,41 @@ class AppPlanActions:
             return None
         rate = self._to_plan(plan, ticker, day)
         paid = sum(float(r["quantity"]) * float(r["price"]) for r in rows) / shares
-        fees = sum(float(r["fee"] or 0.0) * rate(r["fee_currency"]) for r in rows)
+        unit = rate(None)
+        fees = sum(float(r["fee"] or 0.0) * (rate(r["fee_currency"]) or 1.0) for r in rows)
         filled_on = datetime.fromisoformat(rows[-1]["filled_at"])
         return Fill(
             "filled",
             client_id,
             shares,
-            paid * rate(None),
+            paid * unit if unit is not None else None,
             fee=round(fees, 6),
             day=filled_on.date(),
         )
 
-    def _to_plan(self, plan: PlanRow, ticker: str, day: date) -> Callable[[str | None], float]:
+    def _to_plan(
+        self, plan: PlanRow, ticker: str, day: date
+    ) -> Callable[[str | None], float | None]:
         """The rate from a currency (``None``: the ticker's own) into the
-        plan's. A currency with no rate counts one to one, as the paper
-        ledger does."""
+        plan's, or ``None`` when there is none now. The order is out by then,
+        so a lake that cannot be read is no reason to fail."""
         from stonks.fx import load_fx_rates
         from stonks.fx.units import instrument_currencies
 
         target = plan.terms.currency
-        with self._ctx.lake() as lake:
-            own = instrument_currencies(lake, [ticker]).get(ticker, target)
-            rates = load_fx_rates(lake, {own, target, "USD"}, end=day)
+        own, rates = None, None
+        try:
+            with self._ctx.lake() as lake:
+                own = instrument_currencies(lake, [ticker]).get(ticker, target)
+                rates = load_fx_rates(lake, {own, target, "USD"}, end=day)
+        except Exception as exc:
+            _log.warning("plans.fill_price.no_rate", ticker=ticker, error=type(exc).__name__)
 
-        def rate(currency: str | None) -> float:
+        def rate(currency: str | None) -> float | None:
             code = currency or own
             if code == target:
                 return 1.0
-            return rates.rate(code, target, day) or 1.0
+            return rates.rate(code, target, day) if rates is not None and code else None
 
         return rate
 

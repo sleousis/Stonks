@@ -65,6 +65,7 @@ RESULT_ROUTES: dict[str, str] = {
     "universe_ensure": "/api/universes/ensure/{id}/result",
     "model_retrain": "/api/model-versions/jobs/{id}/result",
     "lab_verify": "/api/lab/verify/jobs/{id}/result",
+    "ideas_recheck": "/api/ideas/recheck/jobs/{id}/result",
     "options_backtest": "/api/options/backtests/{id}/result",
 }
 

@@ -11,7 +11,7 @@ from typing import Any
 from stonks.core.corporate_actions import Split
 from stonks.notify.events import Event
 from stonks.plans.books import PlanBook
-from stonks.plans.runner import Fill, PlanRow, Ticketed, plan_client_key
+from stonks.plans.runner import Fill, PlanRow, PlanWaits, Ticketed, plan_client_key
 from stonks.plans.sizing import BuyRules
 from stonks.plans.stops import TickerStop
 from stonks.plans.store import create_plan
@@ -32,6 +32,8 @@ class FakeBook:
     deposit_calls: int = 0
     events: list[Event] = field(default_factory=list)
     refuse: set[str] = field(default_factory=set)
+    #: ``deposit`` or a ticker that only has to wait (a trading run works)
+    wait: set[str] = field(default_factory=set)
     fee: float = 0.0
     stopped: dict[str, TickerStop] = field(default_factory=dict)
     split_events: list[Split] = field(default_factory=list)
@@ -59,6 +61,8 @@ class FakeBook:
 
     def deposit(self, plan: PlanRow, due: date, amount: float, day: date) -> int:
         self.deposit_calls += 1
+        if "deposit" in self.wait:
+            raise PlanWaits("a trading run is working")
         key = (plan.id, due)
         if key not in self.deposits:  # the app finds its own earlier deposit
             self.deposits[key] = len(self.deposits) + 1
@@ -69,6 +73,8 @@ class FakeBook:
         key = plan_client_key(plan.id, due, ticker)
         if ticker in self.refuse:
             raise RuntimeError("a risk rule refused it")
+        if ticker in self.wait:
+            raise PlanWaits("a trading run is working")
         self.orders.setdefault(key, (ticker, shares))
         return Fill("filled", key, self.orders[key][1], self.quotes[ticker], fee=self.fee)
 

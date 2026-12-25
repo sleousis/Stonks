@@ -17,6 +17,10 @@ Schedules (a registry, :data:`COMMISSIONS`; a new one is one function):
 - ``ibkr_tiered``: IBKR Pro Tiered. A per-share rate that falls with the
   month's volume (``monthly_shares`` picks the tier), the same minimum and
   cap, plus exchange and clearing fees per share on top.
+- ``crypto_exchange``: the maker or taker fee, minimum and cap of the crypto
+  route in ``[backtest.costs.commissions.crypto]``, or the highest planned
+  first-tier taker fee when none is chosen (REQ-LEAD-COIN-1,
+  :mod:`stonks.backtest.crypto_fees`).
 
 When the percent cap is below the minimum, the cap wins, as IBKR's pricing
 page states. The simulator charges per fill, so an order that fills over
@@ -39,7 +43,7 @@ non-decreasing in quantity.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -140,6 +144,49 @@ class UsRegulatoryFees(BaseModel):
     cat_per_share: float = Field(default=0.000035, ge=0.0)
 
 
+class CryptoExchangeChoice(BaseModel):
+    """``[backtest.costs.commissions.crypto]``: the crypto route whose fees
+    the ``crypto_exchange`` schedule charges (REQ-LEAD-COIN-1).
+
+    ``exchange`` names a route in :mod:`stonks.backtest.crypto_fees`.
+    ``None`` charges the highest first-tier taker fee among the planned
+    routes. ``liquidity`` says whether fills take liquidity (market orders,
+    the simulator's fills) or add it (resting limit orders)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    exchange: str | None = None
+    liquidity: Literal["taker", "maker"] = "taker"
+
+    @field_validator("exchange")
+    @classmethod
+    def _known_exchange(cls, name: str | None) -> str | None:
+        if name is not None:
+            from stonks.backtest.crypto_fees import exchange_fees
+
+            try:
+                exchange_fees(name)
+            except KeyError as exc:
+                raise ValueError(str(exc.args[0])) from None
+        return name
+
+    def rate_bps(self) -> float:
+        """The route's rate in bps, before any minimum or cap."""
+        from stonks.backtest.crypto_fees import exchange_fees, highest_planned_taker_bps
+
+        if self.exchange is None:
+            return highest_planned_taker_bps()
+        return exchange_fees(self.exchange).rate_bps(self.liquidity)
+
+    def fee(self, value: float) -> float:
+        """The fee of one order of ``value`` in the quote currency."""
+        from stonks.backtest.crypto_fees import exchange_fees
+
+        if self.exchange is None:
+            return abs(value) * self.rate_bps() / 10_000.0
+        return exchange_fees(self.exchange).fee(value, self.liquidity)
+
+
 class CommissionSettings(BaseModel):
     """``[backtest.costs.commissions]``: the rates of every schedule. An
     asset class picks its schedule with ``commission``."""
@@ -149,6 +196,7 @@ class CommissionSettings(BaseModel):
     ibkr_fixed: IbkrFixedFees = IbkrFixedFees()
     ibkr_tiered: IbkrTieredFees = IbkrTieredFees()
     us_regulatory: UsRegulatoryFees = UsRegulatoryFees()
+    crypto: CryptoExchangeChoice = CryptoExchangeChoice()
     #: Scales every commission and regulatory fee (1.0 = as published). The
     #: cost stress (P19) raises it with ``CostModelSettings.scaled``.
     commission_multiplier: float = Field(default=1.0, ge=0.0)
@@ -193,6 +241,11 @@ def _ibkr_tiered(trade: Trade, fill_price: float, settings: CommissionSettings) 
     value = shares * fill_price
     broker = _per_share(shares, s.rate(), s.minimum, s.max_fraction * value)
     return broker + shares * (s.exchange_per_share + s.clearing_per_share)
+
+
+@commission("crypto_exchange")
+def _crypto_exchange(trade: Trade, fill_price: float, settings: CommissionSettings) -> float:
+    return settings.crypto.fee(abs(trade.quantity) * fill_price)
 
 
 def commission_fee(

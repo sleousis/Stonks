@@ -25,7 +25,11 @@ from stonks.plans.terms import MixTarget, PlanTerms
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.plans.runner import PlanRow
 
+#: How much of a date's list is bought or to buy.
+Buys = Literal["all", "some", "none"]
+
 __all__ = [
+    "Buys",
     "broker_silent_event",
     "cleared_event",
     "due_event",
@@ -69,22 +73,25 @@ def _names_key(stops: Sequence[TickerStop]) -> str:
 
 
 def due_event(
-    plan: PlanRow, terms: PlanTerms, due: date, *, book: PlanBook, buys: bool = True
+    plan: PlanRow, terms: PlanTerms, due: date, *, book: PlanBook, buys: Buys = "all"
 ) -> Event:
     """The one message of a worked date. A plan that buys says whose money
-    it is (PAPER or LIVE). ``buys`` is whether anything is bought or to buy:
-    a date that bought nothing says so."""
+    it is (PAPER or LIVE). ``buys`` is how much of the list is bought or to
+    buy: a date that bought nothing, or not everything, says so."""
     event = _due(plan, terms, due, at_broker=book in AT_BROKER, buys=buys)
     if book == "own":
         return event
     return replace(event, portfolio_id=plan.portfolio_id, live=book == "real")
 
 
-def _due(plan: PlanRow, terms: PlanTerms, due: date, *, at_broker: bool, buys: bool) -> Event:
+def _due(plan: PlanRow, terms: PlanTerms, due: date, *, at_broker: bool, buys: Buys) -> Event:
     if terms.acts == "remind":
-        title, body = "Plan due", _due_by_hand(terms, due.isoformat(), buys)
+        title, body = "Plan due", _due_by_hand(terms, due.isoformat(), buys != "none")
     elif terms.acts == "ask":
-        title, body = "Plan asks first", _due_asks(terms, due.isoformat(), at_broker, buys)
+        title, body = (
+            "Plan asks first",
+            _due_asks(terms, due.isoformat(), at_broker, buys != "none"),
+        )
     else:
         title, body = "Plan worked", _due_worked(terms, due.isoformat(), at_broker, buys)
     return _event(
@@ -131,7 +138,7 @@ def _due_asks(terms: PlanTerms, day: str, at_broker: bool, buys: bool) -> str:
     return f"The list for {day} waits for your yes. Without it nothing is bought."
 
 
-def _due_worked(terms: PlanTerms, day: str, at_broker: bool, buys: bool) -> str:
+def _due_worked(terms: PlanTerms, day: str, at_broker: bool, buys: Buys) -> str:
     if not isinstance(terms.target, MixTarget):
         return (
             f"The deposit of {day} is on the portfolio for {terms.target.strategy_id} to invest"
@@ -140,11 +147,16 @@ def _due_worked(terms: PlanTerms, day: str, at_broker: bool, buys: bool) -> str:
     if at_broker:
         return (
             f"The orders for {day} are ready and go to your broker before the market opens."
-            if buys
+            if buys != "none"
             else _no_order(day)
         )
-    if buys:
+    if buys == "all":
         return f"The deposit and the buys of {day} are on the portfolio."
+    if buys == "some":
+        return (
+            f"The deposit of {day} is on the portfolio and some of the mix was bought. The rest of"
+            " the money is carried to the next date. Open the plan to see why."
+        )
     return (
         f"The deposit of {day} is on the portfolio, and nothing was bought. Open the plan to"
         " see why."

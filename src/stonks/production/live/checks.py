@@ -56,6 +56,7 @@ from stonks.execution.brokers.base import (
     OrderCanceller,
     OrderStateSource,
 )
+from stonks.execution.brokers.symbols import is_crypto_ticker
 from stonks.execution.drift import (
     WORKING,
     BookedFill,
@@ -717,7 +718,7 @@ def _diff(
     or external holdings."""
     held = without_siblings(state, broker.fetch_portfolio().positions, siblings, actions)
     owned = owned_positions(state, portfolio_id, actions)
-    whole = frozenset(held) if whole_shares_only(broker) else frozenset()
+    whole = whole_share_tickers(broker, held)
     items, external_positions = position_drift(
         owned, held, allow_manual=allow_manual, whole_shares=whole
     )
@@ -754,6 +755,14 @@ def whole_shares_only(broker: object) -> bool:
     holds was bought outside Stonks (REQ-LEAD-BUY-10). A broker says so
     with ``whole_shares_only = True``."""
     return getattr(broker, "whole_shares_only", False) is True
+
+
+def whole_share_tickers(broker: object, tickers: Iterable[str]) -> frozenset[str]:
+    """The holdings the broker takes whole shares of only. A part of a coin
+    is normal, so a coin is compared to the last unit at every broker."""
+    if not whole_shares_only(broker):
+        return frozenset()
+    return frozenset(t for t in tickers if not is_crypto_ticker(t))
 
 
 def _served(broker: Broker) -> tuple[str, ...]:

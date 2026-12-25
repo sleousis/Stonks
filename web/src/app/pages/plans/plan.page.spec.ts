@@ -40,11 +40,13 @@ function plan(over: Partial<PlanView> = {}): PlanView {
       due_date: '2026-05-31',
       trade_date: '2026-06-01',
       skipped: false,
+      currency: 'EUR',
       amount: 200,
       carried: 12.5,
       lines: [
         {
           ticker: 'AAA.XETRA',
+          currency: 'EUR',
           trade_date: '2026-06-01',
           shares: 1,
           money: 127.5,
@@ -55,6 +57,7 @@ function plan(over: Partial<PlanView> = {}): PlanView {
         },
         {
           ticker: 'BBB.XETRA',
+          currency: 'EUR',
           trade_date: '2026-06-01',
           shares: 0,
           money: 85,
@@ -81,6 +84,7 @@ function day(over: Partial<PlanDateView> = {}): PlanDateView {
     state: 'reminded',
     book: 'own',
     version: 1,
+    currency: 'EUR',
     amount: 200,
     carried_in: 0,
     carried_out: 12.5,
@@ -88,6 +92,7 @@ function day(over: Partial<PlanDateView> = {}): PlanDateView {
     lines: [
       {
         ticker: 'AAA.XETRA',
+        currency: 'EUR',
         trade_date: '2026-04-30',
         shares: 1,
         money: 120,
@@ -101,6 +106,7 @@ function day(over: Partial<PlanDateView> = {}): PlanDateView {
       },
       {
         ticker: 'BBB.XETRA',
+        currency: 'EUR',
         trade_date: '2026-04-30',
         shares: 2,
         money: 80,
@@ -149,6 +155,14 @@ describe('PlanPage', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
+  function type(id: string, value: string): void {
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector<HTMLInputElement>(`[id="${id}"]`)!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
   it('says when, what it buys, what it costs, what is carried and whose money it is', async () => {
     const el = await render();
     const next = el.querySelector<HTMLElement>('section[aria-labelledby="next-title"]')!;
@@ -190,6 +204,38 @@ describe('PlanPage', () => {
     (await nextRequest(http, '/api/plans/pln_1')).flush(plan());
     (await nextRequest(http, '/api/plans/pln_1/dates')).flush([day()]);
     await tick();
+  });
+
+  it('offers no mark to a person who may not manage plans', async () => {
+    vi.spyOn(TestBed.inject(SessionService), 'can').mockReturnValue(false);
+    const el = await render();
+    const dates = el.querySelector<HTMLElement>('section[aria-labelledby="dates-title"]')!;
+    const marks = [...dates.querySelectorAll<HTMLButtonElement>('button')].filter((b) =>
+      ['Done', 'Changed', 'Skipped'].includes(b.textContent!.trim()),
+    );
+    expect(marks.length).toBe(3);
+    expect(marks.every((b) => b.disabled)).toBe(true);
+  });
+
+  it('sends what you paid with the currency of the plan', async () => {
+    const el = await render();
+    button(el.querySelector('app-plan-dates')!, 'Done').click();
+    await settle();
+    type('mark-price-BBB.XETRA', '41.5');
+    button(el.querySelector('.mark')!, 'Save').click();
+    const url = '/api/plans/pln_1/dates/2026-04-30/lines/BBB.XETRA';
+    const req = await nextRequest(http, url, 'POST');
+    expect(req.request.body).toEqual({
+      mark: 'done',
+      price: 41.5,
+      shares: null,
+      fee: null,
+      currency: 'EUR',
+    });
+    req.flush(day().lines![1]);
+    (await nextRequest(http, '/api/plans/pln_1')).flush(plan());
+    (await nextRequest(http, '/api/plans/pln_1/dates')).flush([day()]);
+    await settle();
   });
 
   it('pauses with one tap and a confirm', async () => {
@@ -259,11 +305,6 @@ describe('PlanPage', () => {
     button(el.querySelector('app-plan-dates')!, 'Changed').click();
     fixture.detectChanges();
     const path = '/api/plans/pln_1/dates/2026-04-30/lines/BBB.XETRA';
-    const type = (id: string, value: string) => {
-      const input = el.querySelector<HTMLInputElement>(`[id="${id}"]`)!;
-      input.value = value;
-      input.dispatchEvent(new Event('input'));
-    };
     type('mark-shares-BBB.XETRA', '2');
     type('mark-price-BBB.XETRA', '400');
     fixture.detectChanges();
@@ -291,6 +332,7 @@ describe('PlanPage', () => {
       price: 400,
       shares: 2,
       fee: null,
+      currency: 'EUR',
       counted: 'old',
     });
     req.flush(day().lines![1]);

@@ -81,10 +81,17 @@ def change_plan(
     state: SqliteState, plan_id: str, terms: PlanTerms, *, actor: str, today: date
 ) -> PlanRow:
     """A new version from the next due date (of the new terms) that has no
-    row yet."""
+    row yet. A plan keeps its currency: the money its dates carry is in it.
+    How it acts and where it buys may change: each date keeps its book, so
+    what a list was bought with by hand is never counted as what the plan
+    holds on paper or at a broker (:mod:`stonks.plans.books`)."""
     plan = load_plan(state, plan_id)
     if plan.status == "ended":
         raise ValueError("an ended plan cannot change")
+    if terms.currency != plan.terms.currency:
+        raise ValueError(
+            f"a plan keeps its currency ({plan.terms.currency}): end this one and make a new plan"
+        )
     old = versions(state, plan_id)
     worked = state.sql(
         "SELECT MAX(due_date) AS d FROM invest_plan_dates WHERE plan_id = ?", [plan_id]

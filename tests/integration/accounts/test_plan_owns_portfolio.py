@@ -86,6 +86,25 @@ def test_a_mix_plan_refuses_a_strategy_that_trades_in_its_portfolio(book):
         assert follows_trading(s, pid) == ["s2"]
 
 
+def test_a_follow_that_was_off_cannot_come_back_beside_a_mix_plan(book):
+    path, alice, pid = book
+    with SqliteState(path) as s:
+        subs = SubscriptionRepository(s)
+        follow = subs.subscribe(alice, strategy_id="s1", portfolio_id=pid, mode=Mode.PAPER)
+        subs.disable(alice, follow.id)
+        create_plan(
+            s,
+            owner_id=alice.user_id,
+            portfolio_id=pid,
+            terms=_terms(MIX),
+            actor="t",
+            today=TODAY,
+        )
+        with pytest.raises(AccountsError, match="never both"):
+            subs.enable(alice, follow.id)
+        assert follows_trading(s, pid) == []
+
+
 def test_a_strategy_plan_sits_beside_its_follow(book):
     path, alice, pid = book
     with SqliteState(path) as s:

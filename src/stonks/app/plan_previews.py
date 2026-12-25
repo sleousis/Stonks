@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
 
@@ -76,12 +77,13 @@ def next_lines(
     state: SqliteState,
     actions: AppPlanActions,
     plan: PlanRow,
+    terms: PlanTerms,
     view: PlanNextView,
     today: date,
 ) -> PlanNextView:
-    """The next date with what it would buy at today's prices
-    (REQ-LEAD-EASE-2). A lake that cannot answer leaves the list out."""
-    terms = plan.terms
+    """The next date with what it would buy at today's prices, on the
+    ``terms`` that apply to it (REQ-LEAD-EASE-2). A lake that cannot answer
+    leaves the list out."""
     if not isinstance(terms.target, MixTarget):
         return view
     book = plan_book(state, plan.portfolio_id, terms)
@@ -95,7 +97,7 @@ def next_lines(
             amount=terms.amount,
             stopped=open_stops(state, plan.id).keys() & set(terms.tickers),
             reserved=runner.reserved(state, plan.id, book),
-            rules=_page_rules(actions, plan, book),
+            rules=_page_rules(actions, replace(plan, terms=terms), book),
         )
     except Exception as exc:  # the page still shows the date and the amount
         _log.warning("plans.preview.no_prices", plan_id=plan.id, error=type(exc).__name__)
@@ -126,6 +128,7 @@ def _with_lines(
         lines.append(
             PlanBuyLineView(
                 ticker=line.ticker,
+                currency=terms.currency,
                 trade_date=open_day(view.due_date, actions.calendar(line.ticker)),
                 shares=line.shares,
                 money=line.money,
@@ -189,6 +192,7 @@ def preview_terms(
         due_date=due,
         trade_date=runner.ready_day(terms, due, actions),
         skipped=False,
+        currency=terms.currency,
         amount=terms.amount,
         carried=carried,
     )

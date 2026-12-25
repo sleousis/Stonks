@@ -100,8 +100,8 @@ from stonks.production.tickets import (
     due_tickets,
     expire_due,
     set_ticket_status,
-    submit_calendar,
     sync_submitted,
+    ticket_calendar,
 )
 from stonks.store.state import SqliteState
 
@@ -357,7 +357,13 @@ def _submit_with(
     gapped = [t for t in sendable if t.client_id in reasons]
     if gapped:
         log.warning("submit.held_by_gap", tickets=[t.id for t in gapped])
-        _alert_gaps(state, portfolio_id, gapped, reasons, clock, run.publish)
+        coins = [t for t in gapped if ticket_calendar(run.live.submit, t.ticker) == "24/7"]
+        others = [t for t in gapped if t not in coins]
+        for held_now, is_coins in ((others, False), (coins, True)):
+            if held_now:
+                _alert_gaps(
+                    state, portfolio_id, held_now, reasons, clock, run.publish, coins=is_coins
+                )
 
     unknown_held: list[str] = []
     halted_late = 0
@@ -384,7 +390,7 @@ def _submit_with(
     for ticket in sendable:
         if ticket.client_id in reasons or _waits([ticket]):
             continue
-        calendar = submit_calendar(run.live.submit, ticket.ticker)
+        calendar = ticket_calendar(run.live.submit, ticket.ticker)
         outcome = _send(state, broker, ticket, clock, calendar=calendar)
         sent += outcome == "sent"
         failed += outcome == "failed"
@@ -505,20 +511,28 @@ def _alert_gaps(
     reasons: Mapping[str, str],
     clock: Clock,
     publish: Publish | None,
+    *,
+    coins: bool = False,
 ) -> None:
+    """Tell the owner what the gap check held. Coins have their own window
+    (REQ-LEAD-COIN-3), so they get their own alert: a coin held just after
+    midnight never hides a stock held before that day's open."""
     from stonks.notify.events import Audience, Event
     from stonks.notify.router import configured_router
 
+    title = "Coin orders held" if coins else "Orders held before the open"
+    until = "before their window closes" if coins else "before the open"
+    key = "preopen_gap:coins" if coins else "preopen_gap"
     event = Event(
         category="risk",
         level="warning",
         urgency="high",
-        title="Orders held before the open",
+        title=title,
         body=f"{counted(len(tickets), 'opening order')} held at submit: "
-        f"{reasons[tickets[0].client_id]}. They are checked again before the open and go out "
+        f"{reasons[tickets[0].client_id]}. They are checked again {until} and go out "
         "only if they pass. Otherwise they expire and the next trading run decides afresh.",
         audience=Audience.owner_of(portfolio_id),
-        dedupe_key=f"preopen_gap:{portfolio_id}:{today(clock).isoformat()}",
+        dedupe_key=f"{key}:{portfolio_id}:{today(clock).isoformat()}",
         deep_link="/orders/approvals",
         portfolio_id=portfolio_id,
     )

@@ -303,6 +303,8 @@ class SubscriptionRepository:
         sub = self.get(scope, subscription_id)
         if sub.enabled is enabled:
             return sub
+        if enabled:
+            self._refuse_mix_plan(sub.portfolio_id, sub.mode)
         with self._state.transaction():
             self._state.execute(
                 "UPDATE subscriptions SET enabled = ?, updated_at = ? WHERE id = ?",

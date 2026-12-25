@@ -5,6 +5,7 @@ unanswered list (REQ-LEAD-MSG-3), tickers a plan stops buying
 
 from __future__ import annotations
 
+import itertools
 import re
 from datetime import date, timedelta
 
@@ -13,11 +14,12 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from stonks.accounts import Role
+from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
 from stonks.core.corporate_actions import Split
 from stonks.plans.books import paper_days, plan_book
 from stonks.plans.runner import (
     Fill,
+    PlanStopped,
     answer_date,
     carried,
     catch_up,
@@ -30,6 +32,7 @@ from stonks.plans.runner import (
 from stonks.plans.splits import SplitQuestion
 from stonks.plans.stops import TickerStop, open_stops
 from stonks.plans.store import set_status
+from stonks.production.live.stages import change_stage
 from stonks.store.state import SqliteState
 from tests.integration.auth.helpers import add_user
 from tests.unit.plan_helpers import FakeBook, Stop, make_plan, plan_dates, plan_lines, plan_terms
@@ -51,6 +54,27 @@ def state(tmp_path):
 
 def _book(**over) -> FakeBook:
     return FakeBook({"AAA.US": 40.0, "BBB.US": 25.0}, **over)
+
+
+def _to_stage(state, pid: str, *stages: str) -> None:
+    for stage in stages:
+        change_stage(
+            state,
+            pid,
+            stage,  # type: ignore[arg-type]
+            actor="t",
+            reason="r",
+            gate_report={"target": stage, "passed": True},
+        )
+
+
+def _broker_portfolio(state) -> str:
+    """A portfolio at a broker whose live stage is the broker's paper account."""
+    owner = Scope.for_user(UserRepository(state).get(state.owner))
+    pid = PortfolioRepository(state).create(owner, name="At a broker").id
+    state.execute("UPDATE portfolios SET kind = 'broker' WHERE id = ?", [pid])
+    _to_stage(state, pid, "gateway_readonly", "broker_paper")
+    return pid
 
 
 # ---- how a plan starts and what it may be (PLAN-3) -----------------------------------------
@@ -219,6 +243,85 @@ def test_pausing_while_the_money_is_awaited_buys_nothing(state) -> None:
     assert book.orders == {}
 
 
+def test_money_that_arrives_after_the_step_to_real_money_buys_for_real(state) -> None:
+    """The date waited for its money on the broker's paper account. The
+    portfolio moved to real money meanwhile, so what the date buys is real
+    and is never counted as paper."""
+    pid = _broker_portfolio(state)
+    plan = make_plan(state, portfolio_id=pid, acts="auto", book="broker")
+    book = _book(cash=0.0)
+    run_plans(state, book, DUE)
+    assert plan_dates(state, plan.id)["2026-03-02"]["book"] == "broker_paper"
+    _to_stage(state, pid, "live_small")
+    book.cash = 1_000.0
+    run_plans(state, book, date(2026, 3, 3))
+    book.fill_all()
+    run_plans(state, book, date(2026, 3, 4))
+    assert plan_dates(state, plan.id)["2026-03-02"]["book"] == "real"
+    assert holdings(state, plan.id, "real") == {"AAA.US": 2.0, "BBB.US": 4.0}
+    assert holdings(state, plan.id, "broker_paper") == {}
+
+
+def test_a_yes_that_meets_a_trading_run_is_kept_and_worked_next(state) -> None:
+    plan = make_plan(state, acts="ask")
+    book = _book()
+    run_plans(state, book, DUE)
+    book.wait.add("deposit")
+    assert answer_date(state, book, plan.id, DUE, DUE, yes=True) == "working"
+    assert book.deposits == {}
+    book.wait.clear()
+    run_plans(state, book, date(2026, 3, 3))
+    row = plan_dates(state, plan.id)["2026-03-02"]
+    assert row["state"] == "bought" and row["answer"] == "approved"
+    assert len(book.deposits) == 1 and len(book.orders) == 2
+
+
+def test_a_yes_a_plan_may_not_act_on_is_taken_back(state) -> None:
+    """The portfolio left the simulator after the list was sent: the person
+    is told why, and the list still waits, with nothing put in."""
+
+    class Moved(FakeBook):
+        def deposit(self, plan, due, amount, day):
+            raise PlanStopped("the plan's portfolio is no longer simulated")
+
+    plan = make_plan(state, acts="ask")
+    book = Moved({"AAA.US": 40.0, "BBB.US": 25.0})
+    run_plans(state, book, DUE)
+    with pytest.raises(PlanStopped, match="no longer simulated"):
+        answer_date(state, book, plan.id, DUE, DUE, yes=True)
+    row = plan_dates(state, plan.id)["2026-03-02"]
+    assert (row["state"], row["answer"]) == ("reminded", "waiting")
+    assert carried(state, plan.id, "paper") == 0
+
+
+def test_a_kept_yes_counts_its_days_from_the_yes(state) -> None:
+    """Asked on the 2nd and answered on the 20th: the yes is young, so the
+    date is not late. A yes no run could act on for a week ends missed."""
+    plan = make_plan(state, acts="ask")
+    book = _book()
+    run_plans(state, book, DUE)
+    book.wait.add("deposit")
+    answer_date(state, book, plan.id, DUE, date(2026, 3, 20), yes=True)
+    with state.transaction():
+        state.execute(
+            "UPDATE invest_plan_dates SET answered_at = '2026-03-20T10:00:00+00:00'"
+            " WHERE plan_id = ?",
+            [plan.id],
+        )
+    run_plans(state, book, date(2026, 3, 23))
+    assert plan_dates(state, plan.id)["2026-03-02"]["state"] == "working"
+    out = run_plans(state, book, date(2026, 3, 31))
+    row = plan_dates(state, plan.id)["2026-03-02"]
+    assert out.missed == 1 and row["state"] == "missed"
+    assert {ln["status"] for ln in plan_lines(state, plan.id, "2026-03-02").values()} == {"skipped"}
+    # a tap still buys it, at the day's prices, with a new list
+    book.wait.clear()
+    book.quotes["AAA.US"] = 50.0
+    assert catch_up(state, book, plan.id, DUE, date(2026, 3, 31)) == "reminded"
+    assert plan_lines(state, plan.id, "2026-03-02")["AAA.US"]["price"] == 50.0
+    assert answer_date(state, book, plan.id, DUE, date(2026, 3, 31), yes=True) == "bought"
+
+
 def test_ending_a_plan_still_reads_what_its_orders_did(state) -> None:
     plan = make_plan(state, acts="auto", book="broker")
     book = _book()
@@ -333,6 +436,14 @@ def test_a_date_that_bought_nothing_never_says_it_did(state, over, said, never) 
     assert said in event.body and never not in event.body
 
 
+def test_a_date_that_bought_a_part_of_the_mix_says_so(state) -> None:
+    make_plan(state, acts="auto")
+    book = _book(refuse={"BBB.US"})
+    run_plans(state, book, DUE)
+    [event] = book.events
+    assert "some of" in event.body.lower() and "the buys of" not in event.body
+
+
 def test_an_empty_reminder_list_is_not_called_ready(state) -> None:
     make_plan(state, amount=10.0)  # less than one share of either ticker
     book = _book()
@@ -359,6 +470,11 @@ URGING = re.compile(
 def test_no_plan_message_urges_or_names_an_amount(state) -> None:
     """Every message the plan can send: reminders, asks, repeats, worked and
     missed dates, short money, a stopped and a cleared ticker."""
+    numbers = itertools.count()
+
+    def pf() -> str:  # a portfolio has one fixed mix plan
+        return f"pf_{next(numbers)}"
+
     book = _book(cash=0.0)
     for over in (
         {},
@@ -367,19 +483,23 @@ def test_no_plan_message_urges_or_names_an_amount(state) -> None:
         {"acts": "auto", "book": "broker"},
         {"target": {"kind": "strategy", "strategy_id": "strat_x"}},
     ):
-        make_plan(state, amount=1234.0, **over)
-    make_plan(state, first_date=date(2026, 2, 2), today=date(2026, 2, 1), amount=1234.0)
+        make_plan(state, amount=1234.0, portfolio_id=pf(), **over)
+    feb = {"first_date": date(2026, 2, 2), "today": date(2026, 2, 1)}
+    make_plan(state, amount=1234.0, portfolio_id=pf(), **feb)
     book.stopped = {"BBB.US": TickerStop("BBB.US", "delisted", "it left its exchange")}
     run_plans(state, book, DUE)
     book.stopped = {}
     for day in range(3, 11):
         run_plans(state, book, date(2026, 3, day))
-    make_plan(state, acts="auto", book="broker", amount=1234.0, cadence="weekly")
+    weekly = {"book": "broker", "cadence": "weekly"}
+    make_plan(state, acts="auto", amount=1234.0, portfolio_id=pf(), **weekly)
     book.cash = None
     run_plans(state, book, date(2026, 3, 16))
-    make_plan(state, acts="auto", amount=1234.0, first_date=date(2026, 3, 17))
-    book.refuse = {"AAA.US", "BBB.US"}
-    run_plans(state, book, date(2026, 3, 17))
+    for day, refused in ((17, {"AAA.US", "BBB.US"}), (18, {"BBB.US"})):
+        first = date(2026, 3, day)
+        make_plan(state, acts="auto", amount=1234.0, first_date=first, portfolio_id=pf())
+        book.refuse = refused
+        run_plans(state, book, first)
     titles = set(book.titles())
     assert titles == {
         "Plan due",

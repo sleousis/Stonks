@@ -24,7 +24,7 @@
           }
         </div>
         @if (d.reason) {
-          <p class="reason">{{ d.reason | t }}</p>
+          <p class="reason">{{ reasonText(d.reason) }}</p>
         }
         @if (d.lines?.length) {
           <ul class="lines" role="list">

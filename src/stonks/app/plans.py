@@ -42,7 +42,7 @@ from stonks.app import plan_previews as previews
 from stonks.app.buyable import blocked_tickers, refusal
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
-from stonks.app.plan_actions import AppPlanActions
+from stonks.app.plan_actions import AppPlanActions, trades_at_broker
 from stonks.app.plan_changes import PlanSnapshot, require_plan_change
 from stonks.app.plan_views import (
     PlanAction,
@@ -72,7 +72,7 @@ from stonks.notify.events import Event
 from stonks.plans import drafts, runner
 from stonks.plans.books import paper_days, plan_book, stage_sends
 from stonks.plans.guard import follows_trading, mix_plan_on
-from stonks.plans.runner import PlanRow, RunSummary
+from stonks.plans.runner import PlanRow, PlanStopped, PlanWaits, RunSummary
 from stonks.plans.splits import SplitQuestion
 from stonks.plans.stops import open_stops
 from stonks.plans.store import change_plan, create_plan, set_status, skip_next
@@ -197,7 +197,7 @@ class PlanService:
         """Every date of the plan, newest first, each with its list."""
         require(principal, Permission.READ)
         with self._ctx.state() as state:
-            self._owned(state, principal, plan_id)
+            plan = self._owned(state, principal, plan_id)
             rows = state.sql(
                 "SELECT * FROM invest_plan_dates WHERE plan_id = ? ORDER BY due_date DESC",
                 [plan_id],
@@ -205,9 +205,10 @@ class PlanService:
             lines = state.sql(
                 "SELECT * FROM invest_plan_lines WHERE plan_id = ? ORDER BY ticker", [plan_id]
             )
+        unit = plan.terms.currency
         by_date: dict[str, list[PlanBuyLineView]] = {}
         for line in lines:
-            by_date.setdefault(line["due_date"], []).append(line_view(dict(line)))
+            by_date.setdefault(line["due_date"], []).append(line_view(dict(line), unit))
         return [
             PlanDateView(
                 due_date=date.fromisoformat(r["due_date"]),
@@ -218,6 +219,7 @@ class PlanService:
                 work_date=date.fromisoformat(r["work_date"]) if r["work_date"] else None,
                 late_days=int(r["late_days"] or 0),
                 version=int(r["version"]),
+                currency=unit,
                 amount=float(r["amount"] or 0.0),
                 carried_in=float(r["carried_in"] or 0.0),
                 carried_out=r["carried_out"],
@@ -351,6 +353,11 @@ class PlanService:
         today = self.today()
         with self._ctx.state() as state:
             plan = self._owned(state, principal, plan_id)
+            unit = plan.terms.currency
+            if body.currency is not None and body.currency != unit:
+                raise ValidationError(
+                    f"this plan is in {unit}. Type the price and the fee in {unit}"
+                )
             try:
                 # a split since the daily run counts too (REQ-LEAD-PLAN-12)
                 runner.refresh_splits(state, self._actions(state), plan, today)
@@ -380,9 +387,14 @@ class PlanService:
                 principal,
                 plan,
                 "plan.mark",
-                {"due_date": due.isoformat(), "ticker": ticker.upper(), **body.model_dump()},
+                {
+                    "due_date": due.isoformat(),
+                    "ticker": ticker.upper(),
+                    **body.model_dump(),
+                    "currency": unit,
+                },
             )
-        return line_view(row)
+        return line_view(row, unit)
 
     def answer(self, principal: Principal, plan_id: str, due: date, *, yes: bool) -> PlanDateView:
         """Yes or no to a paper list that asked first. At a broker the yes is
@@ -393,7 +405,7 @@ class PlanService:
             self._draft_only(state, principal, plan)
             try:
                 runner.answer_date(state, self._actions(state), plan_id, due, self.today(), yes=yes)
-            except ValueError as exc:
+            except (ValueError, PlanStopped) as exc:
                 raise ConflictError(str(exc)) from None
             details = {"due_date": due.isoformat(), "yes": yes}
             self._audit(state, principal, plan, "plan.answer", details)
@@ -407,7 +419,7 @@ class PlanService:
             self._draft_only(state, principal, plan)
             try:
                 runner.catch_up(state, self._actions(state), plan_id, due, self.today())
-            except ValueError as exc:
+            except (ValueError, PlanWaits, PlanStopped) as exc:
                 raise ConflictError(str(exc)) from None
             self._audit(state, principal, plan, "plan.catch_up", {"due_date": due.isoformat()})
         return self._date(principal, plan_id, due)
@@ -508,6 +520,8 @@ class PlanService:
 
     def run_view(self, principal: Principal, as_of: date | None = None) -> PlanRunView:
         day = as_of or self.today()
+        if day > self.today():
+            raise ValidationError("a plan date is worked when it has come, never before")
         out = self.run(principal, day)
         return PlanRunView(
             as_of=day,
@@ -581,18 +595,13 @@ class PlanService:
         self._check_buyable(state, account, terms, plan)
 
     def _check_acts(self, state: SqliteState, account: AccountPortfolio, terms: PlanTerms) -> None:
-        from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
-        from stonks.production.live.stages import REAL_MONEY, get_stage
-
-        external = self._ctx.settings.brokers.kind != "simulated"
-        if account.id == DEFAULT_PORTFOLIO_ID and external:
+        if account.kind != "broker" and trades_at_broker(
+            self._ctx, state, account.id, account.kind
+        ):
             raise ConflictError(
-                "this portfolio trades at the system's own broker, so a plan on it can only"
-                " remind you. Use a portfolio of its own"
+                "this portfolio trades real money or at the system's own broker, so a plan on it"
+                " can only remind you. Use a portfolio of its own"
             )
-        simulated = account.kind != "broker"
-        if simulated and get_stage(state, account.id) in REAL_MONEY:
-            raise ConflictError("this portfolio trades real money, so a plan can only remind you")
         if terms.currency != account.base_currency.upper():
             raise ValidationError(
                 f"a plan on this portfolio runs in its currency, {account.base_currency}"
@@ -787,18 +796,21 @@ class PlanService:
         drift = None
         broker: PlanBrokerPath | None = None
         if plan.status != "ended":
-            due = runner.next_date(state, plan, runner.versions(state, plan.id), self.today())
+            versions, today = runner.versions(state, plan.id), self.today()
+            due = runner.next_date(state, plan, versions, today)
             if due is not None:
+                terms = runner.terms_on(plan, versions, due)
                 nxt = PlanNextView(
                     due_date=due,
-                    trade_date=runner.ready_day(plan.terms, due, actions),
+                    trade_date=max(today, runner.ready_day(terms, due, actions)),
                     skipped=plan.skip_date == due,
-                    amount=plan.terms.amount,
+                    currency=terms.currency,
+                    amount=terms.amount,
                     carried=carried,
                 )
+                if full:
+                    nxt = previews.next_lines(self._ctx, state, actions, plan, terms, nxt, today)
             if full:
-                if nxt is not None:
-                    nxt = previews.next_lines(self._ctx, state, actions, plan, nxt, self.today())
                 drift = previews.drift_view(self._ctx, state, actions, plan, self.today())
                 broker = self._broker_path(state, plan)
         kept = runner.reserved(state, plan.id, book)

@@ -92,7 +92,7 @@ class JobConfig(BaseModel):
     #: A registered job action (``ingest_prices``, ``tick``, ``health``,
     #: ``report``, ``universes_refresh``, ``backup``, ``connections_sync``,
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
-    #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
+    #: ``model_retrain``, ``lab_verify``, ``ideas_recheck``, ``backfill_topup``,
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
@@ -141,8 +141,15 @@ def default_jobs() -> list[JobConfig]:
     ``lab_verify`` reruns every active strategy's lab result from its stored
     manifest on Sunday and alerts when a restatement moved one beyond
     ``[lab.verify] tolerance``; it skips while none is active.
+    ``ideas_recheck`` (Sunday 09:00 UTC) runs each built-in idea not checked
+    for 30 days on current data, so each is checked about once a month,
+    and skips while no idea has a stored result.
     ``live_submit`` (open minus 20 minutes) sends approved order tickets and
-    skips while none is open. ``live_submit_recheck`` (open minus 12) and
+    skips while none is open. ``crypto_live_submit`` (00:10 UTC every day),
+    ``crypto_live_submit_recheck`` (00:45) and ``crypto_live_submit_last_check``
+    (01:45) send the coin tickets in their own window, and ``crypto_reconcile``
+    (00:20 UTC every day) reconciles the real-money portfolios that hold
+    coins, weekends and holidays included. ``live_submit_recheck`` (open minus 12) and
     ``live_submit_last_check`` (open minus 5) check the held ones again. ``live_stops`` (open plus 30 minutes) places
     the protective stops of the entries that just filled, and skips while no
     live book turns stops on. ``stop_watch`` (every 5 minutes) alerts the
@@ -361,6 +368,13 @@ def default_jobs() -> list[JobConfig]:
             action="lab_verify",
             trigger=DailyTriggerConfig(at=time(7, 0), weekdays=[6]),
         ),
+        # REQ-LEAD-IDEA-3: weekly, so an idea that could not run is tried
+        # again soon. Each idea is due 30 days after its last check.
+        JobConfig(
+            name="ideas_recheck",
+            action="ideas_recheck",
+            trigger=DailyTriggerConfig(at=time(9, 0), weekdays=[6]),
+        ),
         JobConfig(
             name="ibkr_reauth_reminder",
             action="ibkr_reauth_reminder",
@@ -399,6 +413,38 @@ def default_jobs() -> list[JobConfig]:
             name="live_submit",
             action="live_submit",
             trigger=SessionTriggerConfig(anchor="open", offset_minutes=-20),
+            catch_up="none",
+        ),
+        # Live coin tickets go out after the 00:00 UTC close on all seven
+        # days, holidays included (REQ-LEAD-COIN-2), inside the window of
+        # [production.live.submit.crypto]: one send and two rechecks. Each
+        # skips while no ticket is open, and a stock ticket is never due then.
+        JobConfig(
+            name="crypto_live_submit",
+            action="live_submit",
+            trigger=DailyTriggerConfig(at=time(0, 10)),
+            catch_up="none",
+        ),
+        JobConfig(
+            name="crypto_live_submit_recheck",
+            action="live_submit",
+            trigger=DailyTriggerConfig(at=time(0, 45)),
+            catch_up="none",
+        ),
+        JobConfig(
+            name="crypto_live_submit_last_check",
+            action="live_submit",
+            trigger=DailyTriggerConfig(at=time(1, 45)),
+            catch_up="none",
+        ),
+        # Every real-money portfolio that holds coins is reconciled every
+        # day, weekends and holidays included (REQ-LEAD-COIN-4). Skips
+        # while none holds a coin.
+        JobConfig(
+            name="crypto_reconcile",
+            action="live_reconcile",
+            trigger=DailyTriggerConfig(at=time(0, 20)),
+            params={"kind": "adhoc", "only_live_coins": True},
             catch_up="none",
         ),
         # A ticket the first run held (the price gapped, no quote, a halt, the

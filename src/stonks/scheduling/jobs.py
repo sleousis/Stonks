@@ -345,6 +345,34 @@ def verify_outcome(result: Mapping[str, Any], job_id: str | None = None) -> JobO
     return JobOutcome("succeeded", detail)
 
 
+def recheck_body(ctx: RunContext) -> dict[str, Any]:
+    """The ``ideas_recheck`` request (``app.ideas_recheck.RecheckRequest``):
+    alert on a move, plus ``params.every_days`` and ``tolerance``."""
+    body: dict[str, Any] = {"alert": True}
+    if ctx.params.get("every_days") is not None:
+        body["every_days"] = int(ctx.params["every_days"])
+    if ctx.params.get("tolerance") is not None:
+        body["tolerance"] = float(ctx.params["tolerance"])
+    return body
+
+
+def recheck_outcome(result: Mapping[str, Any], job_id: str | None = None) -> JobOutcome:
+    """A recheck result (``RecheckResultView`` as JSON): failed when no due
+    idea could run, skipped when none was due. One idea that could not run
+    is tried again next week, and a moved result is news, not a failure:
+    its alert went out and its entry says what changed."""
+    keys = ("checked", "moved", "failed", "not_due", "no_result", "alerted")
+    detail = {k: result.get(k) for k in keys if k in result}
+    if job_id is not None:
+        detail["job_id"] = job_id
+    if result.get("failed") and not result.get("checked"):
+        return JobOutcome("failed", detail)
+    if not result.get("checked"):
+        reason = "nothing_due" if result.get("not_due") else "no_stored_results"
+        return JobOutcome("skipped", {**detail, "reason": reason})
+    return JobOutcome("succeeded", detail)
+
+
 def retrain_outcome(result: Mapping[str, Any], job_id: str | None = None) -> JobOutcome:
     """A retrain result (``RetrainResultView`` as JSON): failed when a fit
     failed, skipped when nothing needed a refit."""

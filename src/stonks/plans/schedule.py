@@ -23,7 +23,7 @@ import calendar as _calendar
 from datetime import date, timedelta
 from typing import Literal, get_args
 
-from stonks.scheduling.calendar import MarketCalendar
+from stonks.scheduling.calendar import CalendarRangeError, MarketCalendar
 
 __all__ = [
     "CADENCES",
@@ -89,10 +89,15 @@ def next_due(first: date, cadence: Cadence, on_or_after: date) -> date:
 
 
 def open_day(day: date, calendar: MarketCalendar) -> date:
-    """``day`` when the exchange trades on it, else its next open day."""
-    if calendar.is_trading_day(day):
+    """``day`` when the exchange trades on it, else its next open day. A day
+    past the calendar's range (about a year ahead for most exchanges) stays
+    as it is until its holidays are known."""
+    try:
+        if calendar.is_trading_day(day):
+            return day
+        return calendar.next_session(day).date
+    except CalendarRangeError:
         return day
-    return calendar.next_session(day).date
 
 
 def trading_days_after(calendar: MarketCalendar, day: date, until: date) -> int:

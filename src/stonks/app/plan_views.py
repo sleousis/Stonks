@@ -63,6 +63,7 @@ class PlanPreviewAsk(PlanCreate):
 
 class PlanBuyLineView(BaseModel):
     ticker: str
+    currency: str = Field(description="The currency of every money figure here, the plan's.")
     trade_date: date = Field(description="The open day of the ticker's exchange for the date.")
     shares: float = Field(description="About how many shares to buy.")
     money: float = Field(description="The money of the line, in the plan's currency.")
@@ -111,6 +112,7 @@ class PlanDateView(BaseModel):
     work_date: date | None = None
     late_days: int = 0
     version: int
+    currency: str = Field(description="The currency of every money figure here, the plan's.")
     amount: float = Field(description="The plan's amount put in on this date.")
     carried_in: float = Field(description="What earlier dates carried into this one.")
     carried_out: float | None = Field(default=None, description="What the plan carries after it.")
@@ -123,6 +125,7 @@ class PlanNextView(BaseModel):
     due_date: date = Field(description="The next due date.")
     trade_date: date = Field(description="The day it is worked: the next open day of the tickers.")
     skipped: bool = Field(description="You chose to skip this date.")
+    currency: str = Field(description="The currency of every money figure here, the plan's.")
     amount: float
     carried: float = Field(description="Money earlier dates carry into it.")
     lines: list[PlanBuyLineView] = Field(default_factory=list)
@@ -259,6 +262,11 @@ class PlanLineMark(BaseModel):
     )
     price: float | None = Field(default=None, gt=0, le=1e9, description="The price you paid.")
     fee: float | None = Field(default=None, ge=0, le=1e9, description="The fee you paid.")
+    currency: str | None = Field(
+        default=None,
+        pattern=r"^[A-Z]{3}$",
+        description="The currency of price and fee. It must be the plan's, which is the default.",
+    )
     counted: Literal["old", "new"] | None = Field(
         default=None,
         description="After a split: whether your numbers count shares from before it (old) or"
@@ -366,10 +374,11 @@ def aware(text: str) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
-def line_view(row: Mapping[str, Any]) -> PlanBuyLineView:
+def line_view(row: Mapping[str, Any], currency: str) -> PlanBuyLineView:
     entered = row["status"] in ("done", "changed")
     return PlanBuyLineView(
         ticker=row["ticker"],
+        currency=currency,
         trade_date=date.fromisoformat(row["trade_date"]),
         shares=float(row["shares"] or 0.0),
         money=float(row["money"] or 0.0),

@@ -22,6 +22,7 @@ multiplier.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -43,6 +44,45 @@ def market_of(ticker: str) -> str:
     an option contract id the one of its underlying."""
     symbol = ticker.split(":", 1)[0]
     return symbol.rsplit(".", 1)[-1].upper() if "." in symbol else "US"
+
+
+#: Words after the coin's name that make a symbol a perpetual swap
+#: (``BTC-PERP``, ``BTC-USD-SWAP``) or an undated future.
+_COIN_DERIVATIVE_WORDS = frozenset({"PERP", "PERPETUAL", "SWAP", "FUT", "FUTURE", "FUTURES"})
+#: Kraken Futures' product prefixes, always before an underscore
+#: (``PF_XBTUSD``, ``FI_XBTUSD_261225``).
+_KRAKEN_FUTURES = re.compile(r"^(PF|PI|FF|FI)_")
+#: A part that is an expiry date: ``261225``, ``20261225`` or ``25DEC26``.
+_EXPIRY = re.compile(r"^(\d{6}|\d{8}|\d{1,2}[A-Z]{3}\d{2})$")
+
+
+def is_crypto_derivative(symbol: str, asset_class: str | None = None) -> bool:
+    """Whether ``symbol`` names a coin derivative rather than a spot coin
+    (REQ-LEAD-COIN-23, LEAD18). Stonks offers no crypto perpetual futures
+    or coin futures for paper or live trading.
+
+    - CCXT writes a swap or a future as ``BASE/QUOTE:SETTLE`` (a spot pair
+      is ``BASE/QUOTE``). Option contract ids have no slash.
+    - Otherwise a coin's symbol is a derivative when a part after its first
+      is ``PERP``, ``SWAP`` or an expiry date, or when it starts with a
+      Kraken Futures prefix such as ``PF_``. The first part is the coin's
+      own name, and real spot coins are called PERP, SWAP and PI.
+    - A coin is a symbol of asset class ``crypto``, or with no class known
+      one with the ``.CC`` suffix or no exchange suffix at all. A stock may
+      be named anything, so ``PI.US`` or an ``equity`` symbol is never read
+      this way."""
+    text = symbol.strip().upper()
+    if "/" in text and ":" in text.split("/", 1)[1]:
+        return True
+    if asset_class is None:
+        if "." in text and not text.endswith(".CC"):
+            return False
+    elif asset_class != "crypto":
+        return False
+    if _KRAKEN_FUTURES.match(text):
+        return True
+    after = [p for p in re.split(r"[-_./]", text) if p][1:]
+    return any(p in _COIN_DERIVATIVE_WORDS or _EXPIRY.match(p) for p in after)
 
 
 #: What kind of contract the instrument is. ``spot`` covers shares, ETFs,
@@ -76,6 +116,8 @@ class InstrumentSpec:
             value = getattr(self, name)
             if not (math.isfinite(value) and value > 0):
                 raise ValueError(f"{name} must be positive, got {value}")
+        if self.asset_class == "crypto" and self.kind != "spot":
+            raise ValueError("a crypto instrument can only be spot (REQ-LEAD-COIN-23)")
         derivative = (self.underlying, self.expiry)
         if self.kind == "spot" and any(
             v is not None for v in (*derivative, self.strike, self.right)

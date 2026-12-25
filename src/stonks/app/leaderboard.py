@@ -13,6 +13,13 @@ placed in real books and how many survival tests passed. A strategy whose
 figures cannot be worked out is marked and never blanks the others
 (REQ-STRAT-STATE-7).
 
+A strategy almost the same as one listed above it (the same rules, or daily
+test returns that moved together) carries ``almost_same_as`` so a list folds
+it under that entry (REQ-LEAD-LIB-8, :mod:`stonks.app.strategy_twins`). The
+board also says how many strategies that finished their paper period did as
+well as their test suggested, every status counted (REQ-LEAD-LIB-9,
+:mod:`stonks.app.track_record`).
+
 A tear sheet is one strategy on one page: the same figures, the value curve,
 monthly returns, recent model-book trades, the survival verdicts from its
 lab run, the go-live report and the status history. It reads stored data
@@ -38,8 +45,17 @@ from stonks.app.strategies import StatusChangeView, StrategyDetail, StrategyServ
 from stonks.app.strategy_figures import FigureReader, StrategyFigures, may_read_details
 from stonks.app.strategy_names import StrategyNamed
 from stonks.app.strategy_trials import strategy_trials
+from stonks.app.strategy_twins import (
+    StrategyTwin,
+    TwinCandidate,
+    find_twins,
+    read_meta,
+    stored_test_returns,
+)
+from stonks.app.track_record import PaperEntry, TrackRecord, track_record
 from stonks.auth.principal import Principal
 from stonks.backtest import metrics
+from stonks.config import GoLivePolicy
 from stonks.core.protocols import needed
 from stonks.insights.models import MonthlyReturn
 from stonks.logging import get_logger
@@ -94,6 +110,9 @@ class LeaderboardRow(StrategyNamed):
     golive_passed: bool | None
     #: An approved strategy past its periodic review date (REQ-STRAT-MON-4).
     review_due: bool = False
+    #: The entry listed above that this one is almost the same as, so a list
+    #: folds it there (REQ-LEAD-LIB-8); null for an entry of its own.
+    almost_same_as: StrategyTwin | None = None
 
 
 class LeaderboardView(BaseModel):
@@ -101,6 +120,8 @@ class LeaderboardView(BaseModel):
     sort: SortKey
     #: Days of history behind the figures (the longest model book).
     as_of: date | None
+    #: Finished paper periods that did as well as their test (REQ-LEAD-LIB-9).
+    track_record: TrackRecord | None = None
 
 
 class TearSheetView(BaseModel):
@@ -237,7 +258,9 @@ class LeaderboardService:
         latest: date | None = None
         with self._ctx.state() as state:
             registry = self._ctx.registry_on(state)
-            handles = [h for h in registry.list_all() if include_retired or h.status != "retired"]
+            every = registry.list_all()
+            handles = [h for h in every if include_retired or h.status != "retired"]
+            record = _track_record(state, registry, every, self._ctx.settings.golive)
             reader = FigureReader(state, self._ctx.settings)
             model_trades = _counts(
                 state,
@@ -274,7 +297,15 @@ class LeaderboardService:
         rows.sort(key=lambda r: _sort_key(r, sort))
         for i, row in enumerate(rows, start=1):
             row.rank = i
-        return LeaderboardView(rows=rows, sort=sort, as_of=latest)
+        by_id = {h.id: h for h in handles}
+        try:
+            twins = find_twins([_twin_candidate(by_id[r.strategy_id]) for r in rows])
+        except Exception as exc:  # folding never blanks the board
+            _log.warning("leaderboard.twins_failed", error=type(exc).__name__)
+            twins = {}
+        for row in rows:
+            row.almost_same_as = twins.get(row.strategy_id)
+        return LeaderboardView(rows=rows, sort=sort, as_of=latest, track_record=record)
 
     def tear_sheet(self, strategy_id: str, principal: Principal | None = None) -> TearSheetView:
         detail = self._strategies.get(strategy_id)  # NotFoundError for an unknown id
@@ -385,6 +416,49 @@ def _row(
         golive_passed=None,
         review_due=due,
     )
+
+
+def _twin_candidate(handle: StrategyHandle) -> TwinCandidate:
+    return TwinCandidate(
+        strategy_id=handle.id,
+        class_path=handle.class_path,
+        params=handle.params,
+        returns=stored_test_returns(read_meta(handle.artifact_path)),
+    )
+
+
+def _track_record(
+    state: SqliteState,
+    registry: StrategyRegistry,
+    handles: Sequence[StrategyHandle],
+    policy: GoLivePolicy,
+) -> TrackRecord | None:
+    """Every strategy of every status. One whose test reports cannot be
+    read has no expectation, so it never counts as doing well. One whose
+    model book cannot be read is left out and logged. When nothing can be
+    worked out the board has no figure."""
+    entries: list[PaperEntry] = []
+    for h in handles:
+        try:
+            pnl = load_pnl(state, strategy_id=h.id)
+        except Exception as exc:
+            _log.warning("leaderboard.track_record_skipped", strategy_id=h.id, error=str(exc))
+            continue
+        try:
+            reports = list(registry.get_reports(h.id))
+        except Exception as exc:
+            _log.warning("leaderboard.track_record_reports", strategy_id=h.id, error=str(exc))
+            reports = []
+        entries.append(
+            PaperEntry(
+                status=h.status, points=[(r.day, r.total_value) for r in pnl], reports=reports
+            )
+        )
+    try:
+        return track_record(entries, policy)
+    except Exception as exc:  # the figure never blanks the board
+        _log.warning("leaderboard.track_record_failed", error=type(exc).__name__)
+        return None
 
 
 def _counts(state: SqliteState, query: str) -> dict[str, int]:

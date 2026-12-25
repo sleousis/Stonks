@@ -62,6 +62,7 @@ from stonks.app.run_limits import code_run_limit
 from stonks.app.serialize import FiniteFloat, UtcDatetime, finite, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyService, SurvivalReportView
 from stonks.app.strategy_access import record_job_author
+from stonks.app.strategy_twins import daily_test_returns
 from stonks.app.universe_access import UniverseAccess
 from stonks.backtest import metrics as bt_metrics
 from stonks.backtest.benchmark import (
@@ -1219,14 +1220,18 @@ def _execute_lab_run(
         if state is None:
             raise ValueError("registering a lab run needs the state store")
         with step("register", "Putting it on trial", weight=1):
-            registered = _register_result(settings, state, result, register)
+            registered = _register_result(settings, state, result, register, validation)
         _log.info(
             "lab.registered", run_id=result.run_id, strategy_id=registered, verdict=result.verdict
         )
     fitted: str | None = None
     if keep and state is not None and registered is None:
         artifacts = settings.registry.artifacts_dir
-        fitted = keep_fitted(StrategyRegistry(state=state, artifacts_dir=artifacts), result)
+        fitted = keep_fitted(
+            StrategyRegistry(state=state, artifacts_dir=artifacts),
+            result,
+            meta=_registration_meta(result, validation),
+        )
     summary: FlowResultView | None = None
     if flow is not None and check is not None:
         names = _requested_universe(request, lake)
@@ -1469,8 +1474,27 @@ def _keep_outcome(
         _log.warning("lab.outcome.not_saved", run_id=result.run_id, error=str(exc))
 
 
+def _registration_meta(result: LabRunResult, validation: BacktestReport | None) -> dict[str, Any]:
+    """The run's provenance for ``meta.json``, with the ``validation``
+    backtest's daily returns, so a list can fold strategies that are almost
+    the same (REQ-LEAD-LIB-8). A run put on trial later keeps the same."""
+    meta = dict(result.artifact_meta)
+    if validation is not None:
+        try:
+            meta["test_returns"] = daily_test_returns(
+                validation.equity_dates, validation.equity_curve
+            )
+        except Exception as exc:  # the returns only fold lists: never block registering
+            _log.warning("lab.test_returns_not_kept", run_id=result.run_id, error=str(exc))
+    return meta
+
+
 def _register_result(
-    settings: Any, state: Any, result: LabRunResult, register: RegisterFn | None
+    settings: Any,
+    state: Any,
+    result: LabRunResult,
+    register: RegisterFn | None,
+    validation: BacktestReport | None = None,
 ) -> str:
     """Register ``result``'s strategy as ``shadow`` with the run's
     provenance in ``meta.json`` and a ``status_changes`` row naming the run
@@ -1479,12 +1503,13 @@ def _register_result(
     with :class:`LabRegisterFailed` (REQ-LAB-RUN-16)."""
     reports = list(result.survival_reports)
     reason = registration_reason(result.run_id)
+    meta = _registration_meta(result, validation)
     try:
         if register is not None:
-            return register(result.strategy, reports, meta=result.artifact_meta, reason=reason)
+            return register(result.strategy, reports, meta=meta, reason=reason)
         registry = StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
         return registry.register(
-            result.strategy, reports, meta=result.artifact_meta, actor=LAB_ACTOR, reason=reason
+            result.strategy, reports, meta=meta, actor=LAB_ACTOR, reason=reason
         )
     except AppError:
         raise

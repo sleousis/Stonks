@@ -8,7 +8,7 @@ import pytest
 from stonks.app.reconcile import report_view
 from stonks.execution.brokers.ibkr.broker import IbkrBroker
 from stonks.production.halts import active_halts
-from stonks.production.live.checks import whole_shares_only
+from stonks.production.live.checks import whole_share_tickers, whole_shares_only
 from stonks.production.live.settings import LiveSettings
 from tests.fakes.ib_gateway import AAPL, MSFT, FakeIbGateway
 from tests.integration.test_live_checks import MON, PF, bought, check, ib_broker
@@ -47,3 +47,13 @@ def test_a_holding_made_outside_stonks_keeps_its_exact_quantity(state):
 def test_ibkr_says_it_takes_whole_shares_only():
     assert IbkrBroker.whole_shares_only is True
     assert not whole_shares_only(object())
+
+
+def test_a_part_of_a_coin_is_never_read_as_the_persons_fraction():
+    """Coins trade in parts, so a part Stonks does not know stays drift."""
+
+    class Whole:
+        whole_shares_only = True
+
+    assert whole_share_tickers(Whole(), ["AAPL.US", "BTC-USD.CC"]) == {"AAPL.US"}
+    assert whole_share_tickers(object(), ["AAPL.US"]) == frozenset()

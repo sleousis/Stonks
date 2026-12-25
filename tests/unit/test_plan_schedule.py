@@ -73,3 +73,11 @@ def test_trading_days_after_counts_sessions_after_a_day_up_to_another() -> None:
     assert trading_days_after(nyse, date(2026, 3, 2), date(2026, 3, 9)) == 5
     assert trading_days_after(nyse, date(2026, 3, 2), date(2026, 3, 2)) == 0
     assert trading_days_after(nyse, date(2026, 3, 9), date(2026, 3, 2)) == 0
+
+
+def test_a_day_past_the_exchange_calendar_stays_that_day() -> None:
+    """A calendar knows its holidays about a year ahead. A first date after
+    that is shown as it is, and moves once its holidays are known."""
+    far = date(2045, 1, 1)
+    assert open_day(far, get_calendar("XLON")) == far
+    assert open_day(far, get_calendar("XNYS")) == far

@@ -29,7 +29,15 @@ import { PlanDrafts } from './plan-drafts';
 import { PlanMix } from './plan-mix';
 import { PlanNext } from './plan-next';
 import { PlanReplay } from './plan-replay';
-import { ACTS, amountLine, moneyLine, planTitle, stampStage, targetLine } from './plan-text';
+import {
+  ACTS,
+  amountLine,
+  moneyLine,
+  planTitle,
+  reasonText,
+  stampStage,
+  targetLine,
+} from './plan-text';
 
 /**
  * One plan: when the next date is, what it will buy, what it costs, what is
@@ -151,7 +159,7 @@ import { ACTS, amountLine, moneyLine, planTitle, stampStage, targetLine } from '
             @for (s of p.stops; track s.ticker) {
               <li>
                 <span class="ticker">{{ s.ticker }}</span>
-                <span class="why">{{ s.reason }}</span>
+                <span class="why">{{ reasonText(s.reason) }}</span>
                 <span class="num muted">{{ kept(s, p) }}</span>
               </li>
             }
@@ -372,6 +380,7 @@ export class PlanPage {
   readonly id = input.required<string>();
 
   protected readonly t = t;
+  protected readonly reasonText = reasonText;
 
   readonly plan = resource({
     params: () => this.id(),

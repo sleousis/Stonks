@@ -55,6 +55,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.fx import load_fx_rates
 from stonks.insights.flows import RecordedFlow, flow_source, plan_actor, recorded_flows
+from stonks.plans.runner import deposit_note
 from stonks.production.live.stages import REAL_MONEY, get_stage
 from stonks.production.prices import load_prices
 from stonks.production.tick import _load_or_seed_portfolio, _snapshot_portfolio
@@ -221,7 +222,7 @@ class CashFlowService:
             amount=amount,
             currency=currency,
             flow_date=flow_date or due,
-            note=_plan_note(due),
+            note=deposit_note(due),
         )
         plan = (plan_actor(plan_id), due)
         for attempt in range(max(attempts, 1)):
@@ -421,19 +422,13 @@ class CashFlowService:
             raise NotFoundError(str(exc)) from None
 
 
-def _plan_note(due: date) -> str:
-    """The note of a plan's deposit: it names the due date, so a date worked
-    late is found again by it."""
-    return f"Plan deposit for {due.isoformat()}"
-
-
 def _check_plan_deposit(state: SqliteState, portfolio_id: str, plan: tuple[str, date]) -> None:
     """Raise :class:`_AlreadyDeposited` when the plan's date has its deposit."""
     actor, due = plan
     found = state.sql(
         "SELECT id FROM portfolio_cash_flows WHERE portfolio_id = ? AND created_by = ?"
         " AND note = ? AND kind = 'deposit' AND reverses_id IS NULL ORDER BY id LIMIT 1",
-        [portfolio_id, actor, _plan_note(due)],
+        [portfolio_id, actor, deposit_note(due)],
     )
     if found:
         raise _AlreadyDeposited(int(found[0]["id"]))

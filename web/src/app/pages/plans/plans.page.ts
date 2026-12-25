@@ -459,7 +459,9 @@ export class PlansPage {
     try {
       const plan = await this.api.create(body);
       this.toasts.success(
-        t('Plan saved. Its first date is {date}.', { date: formatDate(plan.next?.due_date) }),
+        t('Plan saved. Its first date is {date}.', {
+          date: formatDate(plan.next?.due_date ?? body.first_date),
+        }),
       );
       await this.router.navigate(['/plans', plan.id]);
     } catch (e) {

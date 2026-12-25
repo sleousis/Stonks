@@ -11,13 +11,16 @@ date up to today:
 1. **Not ready yet.** A due date on a closed day waits for the next open
    day of each ticker's exchange (:func:`ready_day`).
 2. **Paused or skipped.** A date of a paused plan, and the one date the
-   person chose to skip, ends ``skipped`` with the reason.
+   person chose to skip, ends ``skipped`` with the reason. So does a date
+   that was claimed and had put nothing in when the plan was paused or
+   ended, and a date of an archived portfolio. A person whose account is off
+   has no date worked.
 3. **Too late.** When more than :data:`CATCH_UP_TRADING_DAYS` trading days
-   have passed since the date was ready (Stonks was off), it ends
-   ``missed`` and the person is told. They can still buy it with one tap
-   (:func:`catch_up`). When several dates are open, only the latest is
-   worked and the older ones end ``missed``: an amount is never doubled
-   without a tap. A date at a broker whose stage or account checks do not
+   have passed since the date was ready (Stonks was off, or the date could
+   not be started), it ends ``missed`` and the person is told. They can
+   still buy it with one tap (:func:`catch_up`). When several dates are
+   open, only the latest is worked and the older ones end ``missed``: an
+   amount is never doubled without a tap. A date at a broker whose stage or account checks do not
    allow orders now ends ``missed`` too, with that reason.
 4. **Worked.** Otherwise the date is worked, in steps that each leave a
    mark in ``invest_plan_dates`` and ``invest_plan_lines``, so a second
@@ -28,7 +31,8 @@ date up to today:
    - **By hand** (Remind me): the list, then one message.
    - **On paper**: the deposit, the list, the buys, one message. Ask me
      first writes the list and the message and waits: :func:`answer_date`
-     makes the deposit and the buys, or closes the date.
+     makes the deposit and the buys, or closes the date. A step that only
+     has to wait (:class:`PlanWaits`) leaves the date open for the next run.
    - **At the broker**: the list, sized to the settled free cash the broker
      reports, then one order ticket per line, then one message. Ask me
      first holds the tickets for the person's approval. The date stays
@@ -53,11 +57,12 @@ and the next one is worked (P49).
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, Protocol
 
 from stonks.core.corporate_actions import Split
+from stonks.insights.flows import plan_actor
 from stonks.logging import get_logger
 from stonks.notify.events import Event
 from stonks.plans import messages
@@ -77,7 +82,9 @@ __all__ = [
     "Fill",
     "PlanActions",
     "PlanRow",
+    "PlanStopped",
     "PlanTotals",
+    "PlanWaits",
     "RunSummary",
     "Ticketed",
     "Version",
@@ -85,6 +92,7 @@ __all__ = [
     "carried",
     "catch_up",
     "close_date",
+    "deposit_note",
     "holdings",
     "load_plan",
     "mark_line",
@@ -95,6 +103,7 @@ __all__ = [
     "reserved",
     "run_plans",
     "scheduled_dates",
+    "terms_on",
     "totals",
     "versions",
 ]
@@ -109,7 +118,13 @@ REPEAT_AFTER_DAYS = 2
 DateState = Literal["working", "bought", "reminded", "carried", "skipped", "missed"]
 LineMark = Literal["done", "changed", "skipped"]
 
+#: A due date without a row is still the next one to be worked for this many
+#: days: a closed day moves it, and a stop of Stonks is caught up.
+_PENDING_DAYS = 10
+
 PAUSED = "the plan was paused"
+ENDED = "the plan ended"
+ARCHIVED = "the portfolio is archived"
 SKIPPED = "you skipped this date"
 LATER_WORKED = "a later date was worked, and two dates are never bought at once"
 DECLINED = "you said no to this date"
@@ -130,6 +145,24 @@ def _late(days: int) -> str:
         f"Stonks was off for {days} trading days after the date, more than"
         f" {CATCH_UP_TRADING_DAYS}, so nothing was bought"
     )
+
+
+def _not_started(days: int) -> str:
+    return (
+        f"the date could not be worked for {days} trading days, more than"
+        f" {CATCH_UP_TRADING_DAYS}, so nothing was bought"
+    )
+
+
+class PlanWaits(RuntimeError):
+    """The step cannot run right now (a trading run is working, or the app
+    prepares to restart). Nothing is refused: the date stays open and the
+    next run goes on from this step."""
+
+
+class PlanStopped(RuntimeError):
+    """The plan may not put money in any more: its portfolio left the
+    simulator. Said in words to a person who taps, logged by the run."""
 
 
 @dataclass(frozen=True)
@@ -162,6 +195,7 @@ class Fill:
     status: Literal["filled", "refused"]
     client_id: str | None
     shares: float = 0.0
+    #: In the plan's currency; ``None`` when no rate gives it.
     price: float | None = None
     reason: str | None = None
     fee: float = 0.0
@@ -205,12 +239,14 @@ class PlanActions(Protocol):
 
     def deposit(self, plan: PlanRow, due: date, amount: float, day: date) -> int:
         """Record the date's deposit on the paper book and return its id. A
-        second call for the same plan and date returns the first id."""
+        second call for the same plan and date returns the first id.
+        :class:`PlanWaits` when it has to wait."""
         ...
 
     def buy(self, plan: PlanRow, due: date, ticker: str, shares: float, day: date) -> Fill:
         """Buy ``shares`` on the paper book. A second call for the same plan,
-        date and ticker returns the first order."""
+        date and ticker returns the first order. :class:`PlanWaits` when it
+        has to wait, any other error refuses it."""
         ...
 
     def broker_blockers(self, plan: PlanRow) -> Sequence[str]:
@@ -337,10 +373,20 @@ def scheduled_dates(all_versions: Sequence[Version], end: date) -> list[tuple[da
 def next_date(
     state: SqliteState, plan: PlanRow, all_versions: Sequence[Version], today: date
 ) -> date | None:
-    """The next due date on or after ``today`` that has no row yet, or
-    ``None`` for an ended plan."""
+    """The next due date that has no row yet, or ``None`` for an ended plan.
+    A date of the last days that still waits (its exchange was closed, or
+    Stonks was off) comes first: it is the one the next run works."""
     if plan.status == "ended" or not all_versions:
         return None
+    if plan.status == "active":
+        yesterday = date.fromordinal(today.toordinal() - 1)
+        past = scheduled_dates(all_versions, yesterday)
+        if (
+            past
+            and (today - past[-1][0]).days <= _PENDING_DAYS
+            and _date_row(state, plan.id, past[-1][0]) is None
+        ):
+            return past[-1][0]
     latest = all_versions[-1]
     day = max(today, latest.effective_from)
     for _ in range(1000):
@@ -349,6 +395,12 @@ def next_date(
             return due
         day = date.fromordinal(due.toordinal() + 1)
     return None
+
+
+def terms_on(plan: PlanRow, all_versions: Sequence[Version], due: date) -> PlanTerms:
+    """The terms ``due`` is worked with: the version that applies to it."""
+    applying = [v for v in all_versions if v.effective_from <= due]
+    return applying[-1].terms if applying else plan.terms
 
 
 def ready_day(terms: PlanTerms, due: date, actions: PlanActions) -> date:
@@ -429,7 +481,10 @@ def _date_totals(state: SqliteState, row: Mapping[str, object]) -> PlanTotals:
     for line in lines:
         status = line["status"]
         if status == "ordered":
-            invested += _cents(float(line["filled_shares"] or 0.0) * float(line["fill_price"] or 0))
+            # a fill whose price is not known in the plan's currency still
+            # spent its money: about what the list said
+            paid = line["fill_price"] if line["fill_price"] is not None else line["price"]
+            invested += _cents(float(line["filled_shares"] or 0.0) * float(paid or 0.0))
             fees += _cents(line["fill_fee"])
         elif status in ("done", "changed"):
             shares = float(line["entered_shares"] or 0.0)
@@ -506,9 +561,10 @@ def run_plans(
         ids = [
             r["id"]
             for r in state.sql(
-                "SELECT id FROM invest_plans p WHERE status != 'ended' OR EXISTS (SELECT 1 FROM"
-                " invest_plan_dates d WHERE d.plan_id = p.id AND d.state = 'working')"
-                " ORDER BY created_at, id"
+                "SELECT p.id FROM invest_plans p JOIN users u ON u.id = p.owner_id"
+                " WHERE u.status = 'active' AND (p.status != 'ended' OR EXISTS (SELECT 1 FROM"
+                " invest_plan_dates d WHERE d.plan_id = p.id AND d.state = 'working'))"
+                " ORDER BY p.created_at, p.id"
             )
         ]
     else:
@@ -532,8 +588,9 @@ def _run_one(
     crash: Crash,
 ) -> None:
     plan = load_plan(state, plan_id)
+    archived = _archived(state, plan.portfolio_id)
     refresh_splits(state, actions, plan, today)
-    if plan.status != "ended":
+    if plan.status != "ended" and not archived:
         _refresh_stops(state, actions, plan, today)
     all_versions = versions(state, plan_id)
     open_dates: list[tuple[date, Version, date]] = []
@@ -542,7 +599,15 @@ def _run_one(
         if row is not None and row["state"] != "working":
             continue
         if row is not None:  # a run stopped half way, or orders at a broker
-            _continue(state, actions, plan, version, due, today, row, crash)
+            ended = _end_unstarted(state, actions, plan, version, due, today, row, archived)
+            if ended == "missed":
+                summary.missed += 1
+                _tell_missed(state, actions, plan, [due])
+                continue
+            if ended == "skipped":
+                summary.skipped += 1
+                continue
+            _work(state, actions, plan, version, due, today, crash)
             summary.worked += 1
             _count(summary, state, plan_id, due)
             continue
@@ -553,11 +618,13 @@ def _run_one(
             summary.waiting += 1
             continue
         open_dates.append((due, version, ready))
-    missed: list[date] = []
     candidates: list[tuple[date, Version, int]] = []
     for due, version, ready in open_dates:
         if plan.status == "paused":
             close_date(state, plan, version, due, today, "skipped", PAUSED)
+            summary.skipped += 1
+        elif archived:
+            close_date(state, plan, version, due, today, "skipped", ARCHIVED)
             summary.skipped += 1
         elif plan.skip_date == due:
             close_date(state, plan, version, due, today, "skipped", SKIPPED)
@@ -571,6 +638,7 @@ def _run_one(
             late = trading_days_after(_main_calendar(version.terms, actions), ready, today)
             candidates.append((due, version, late))
     if candidates:
+        missed: list[date] = []
         *older, (due, version, late) = candidates
         refusal = _refusal(state, actions, plan, version, late)
         for old_due, old_version, old_late in older:
@@ -579,6 +647,12 @@ def _run_one(
             close_date(state, plan, old_version, old_due, today, "missed", reason)
             summary.missed += 1
             missed.append(old_due)
+        if refusal is not None:
+            close_date(state, plan, version, due, today, "missed", refusal)
+            summary.missed += 1
+            missed.append(due)
+        if missed:  # before the work: a step that waits never hides it
+            _tell_missed(state, actions, plan, missed)
         if refusal is None:
             _close_unanswered(state, plan, due)
             _claim(state, plan, version, due, today, late)
@@ -586,17 +660,13 @@ def _run_one(
             _work(state, actions, plan, version, due, today, crash)
             summary.worked += 1
             _count(summary, state, plan_id, due)
-        else:
-            close_date(state, plan, version, due, today, "missed", refusal)
-            summary.missed += 1
-            missed.append(due)
-    if missed:
-        _tell_missed(state, actions, plan, missed)
+    if archived:
+        return
     _repeat(state, actions, plan, all_versions, today)
     _paper_day(state, actions, plan, today)
 
 
-def _continue(
+def _end_unstarted(
     state: SqliteState,
     actions: PlanActions,
     plan: PlanRow,
@@ -604,16 +674,31 @@ def _continue(
     due: date,
     today: date,
     row: Mapping[str, Any],
-    crash: Crash,
-) -> None:
-    """Go on with a date that is being worked. One that still waited for its
-    money at the broker ends when the plan was paused or ended meanwhile."""
-    job = _Job(state, actions, plan, version.terms, due, today, row["book"], crash)
-    if plan.status != "active" and row["book"] in AT_BROKER and not job.lines():
-        reason = PAUSED if plan.status == "paused" else "the plan ended"
-        job.mark(state="skipped", reason=reason, amount=0)
-        return
-    _work(state, actions, plan, version, due, today, crash)
+    archived: bool,
+) -> Literal["missed", "skipped"] | None:
+    """End a claimed date that has put nothing in and may not start any
+    more: its plan was paused or ended, its portfolio is archived, or it
+    could not start for too long. ``None``: go on with it. A date at a
+    broker counts the days it waits for its money itself
+    (:func:`_work_broker`), and a yes counts from the day it was given."""
+    if _started(state, plan.id, due, row):
+        return None
+    if archived or plan.status != "active":
+        reason = ARCHIVED if archived else PAUSED if plan.status == "paused" else ENDED
+        _give_up(state, plan.id, due, "skipped", reason)
+        return "skipped"
+    if row["book"] in AT_BROKER:
+        return None
+    since = (
+        date.fromisoformat(str(row["answered_at"])[:10])
+        if row["answer"] == "approved" and row["answered_at"]
+        else ready_day(version.terms, due, actions)
+    )
+    late = trading_days_after(_main_calendar(version.terms, actions), since, today)
+    if late <= CATCH_UP_TRADING_DAYS:
+        return None
+    _give_up(state, plan.id, due, "missed", _not_started(late))
+    return "missed"
 
 
 def _refusal(
@@ -630,6 +715,54 @@ def _refusal(
     return None
 
 
+def _archived(state: SqliteState, portfolio_id: str) -> bool:
+    rows = state.sql("SELECT status FROM portfolios WHERE id = ?", [portfolio_id])
+    return bool(rows) and rows[0]["status"] != "active"
+
+
+def _started(state: SqliteState, plan_id: str, due: date, row: Mapping[str, Any]) -> bool:
+    """Whether a date being worked did something already. On paper that is
+    its deposit, marked on the row or not (Ask me first writes the list
+    before the yes). Everywhere else it is the list."""
+    if row["deposit_flow_id"] is not None:
+        return True
+    if row["book"] != "paper":
+        key = [plan_id, due.isoformat()]
+        sql = "SELECT 1 FROM invest_plan_lines WHERE plan_id = ? AND due_date = ? LIMIT 1"
+        return bool(state.sql(sql, key))
+    return bool(
+        state.sql(
+            "SELECT 1 FROM portfolio_cash_flows WHERE created_by = ? AND note = ?"
+            " AND reverses_id IS NULL LIMIT 1",
+            [plan_actor(plan_id), deposit_note(due)],
+        )
+    )
+
+
+def _give_up(
+    state: SqliteState,
+    plan_id: str,
+    due: date,
+    final: Literal["missed", "skipped"],
+    reason: str | None,
+) -> None:
+    """A claimed date that never started ends, with nothing put in."""
+    with state.transaction():
+        state.execute(
+            "UPDATE invest_plan_dates SET state = ?, reason = ?, amount = 0,"
+            " updated_at = ? WHERE plan_id = ? AND due_date = ? AND state = 'working'",
+            [final, reason, _now(), plan_id, due.isoformat()],
+        )
+        _close_lines(state, plan_id, due)
+        _recarry(state, plan_id, due)
+
+
+def deposit_note(due: date) -> str:
+    """The note of a plan's deposit: it names the due date, so a date worked
+    late is found again by it."""
+    return f"Plan deposit for {due.isoformat()}"
+
+
 def _count(summary: RunSummary, state: SqliteState, plan_id: str, due: date) -> None:
     row = _date_row(state, plan_id, due)
     if row is not None:
@@ -639,7 +772,8 @@ def _count(summary: RunSummary, state: SqliteState, plan_id: str, due: date) -> 
 
 def catch_up(state: SqliteState, actions: PlanActions, plan_id: str, due: date, today: date) -> str:
     """Work a missed date because the person tapped it: once, and only a
-    date that was missed. Returns the date's final state."""
+    date that was missed. Returns the date's final state. When it cannot
+    start now it stays missed, so the person can tap it again."""
     plan = load_plan(state, plan_id)
     if plan.status == "ended":
         raise ValueError("the plan has ended")
@@ -655,7 +789,8 @@ def catch_up(state: SqliteState, actions: PlanActions, plan_id: str, due: date, 
         with state.transaction():
             cur = state.execute(
                 "UPDATE invest_plan_dates SET state = 'working', reason = NULL, work_date = ?,"
-                " carried_in = ?, amount = ?, book = ?, notified_at = NULL, updated_at = ?"
+                " carried_in = ?, amount = ?, book = ?, answer = NULL, answered_at = NULL,"
+                " repeated_at = NULL, notified_at = NULL, updated_at = ?"
                 " WHERE plan_id = ? AND due_date = ? AND state = 'missed'",
                 [
                     today.isoformat(),
@@ -669,7 +804,18 @@ def catch_up(state: SqliteState, actions: PlanActions, plan_id: str, due: date, 
             )
             if cur.rowcount != 1:
                 raise ValueError("the date is being worked already")
-    _work(state, actions, plan, version, due, today, _no_crash)
+            # a list written before the date was missed bought nothing
+            state.execute(
+                "DELETE FROM invest_plan_lines WHERE plan_id = ? AND due_date = ?",
+                [plan_id, due.isoformat()],
+            )
+    try:
+        _work(state, actions, plan, version, due, today, _no_crash)
+    except Exception:
+        left = _date_row(state, plan_id, due)
+        if row["state"] == "missed" and left and not _started(state, plan_id, due, left):
+            _give_up(state, plan_id, due, "missed", row["reason"])
+        raise
     final = _date_row(state, plan_id, due)
     return str(final["state"]) if final else "working"
 
@@ -718,9 +864,29 @@ def answer_date(
     if yes:
         refresh_splits(state, actions, plan, today)
         version = next(v for d, v in scheduled_dates(versions(state, plan_id), due) if d == due)
-        _work(state, actions, plan, version, due, today, _no_crash)
+        try:
+            _work(state, actions, plan, version, due, today, _no_crash)
+        except PlanWaits as exc:  # the yes is kept, and the next run goes on
+            _log.info("plans.answer.waits", plan_id=plan_id, reason=str(exc))
+        except PlanStopped:
+            _ask_again(state, plan_id, due)
+            raise
     final = _date_row(state, plan_id, due)
     return str(final["state"]) if final else "working"
+
+
+def _ask_again(state: SqliteState, plan_id: str, due: date) -> None:
+    """Take back a yes that could not be acted on: nothing was put in."""
+    row = _date_row(state, plan_id, due)
+    if row is None or _started(state, plan_id, due, row):
+        return
+    with state.transaction():
+        state.execute(
+            "UPDATE invest_plan_dates SET answer = 'waiting', answered_at = NULL,"
+            " state = 'reminded', updated_at = ? WHERE plan_id = ? AND due_date = ?"
+            " AND answer = 'approved' AND state = 'working'",
+            [_now(), plan_id, due.isoformat()],
+        )
 
 
 def _close_lines(state: SqliteState, plan_id: str, due: date) -> None:
@@ -959,6 +1125,7 @@ def _work_broker(job: _Job, row: Mapping[str, Any]) -> None:
     target = job.terms.target
     assert isinstance(target, MixTarget)
     if not job.lines():
+        job, row = _same_book(job, row)
         wanted = _money(row)
         cash = job.actions.free_cash(job.plan)
         spend = plan_spend(
@@ -1001,6 +1168,18 @@ def _work_broker(job: _Job, row: Mapping[str, Any]) -> None:
             _filled(job, line["ticker"], fill)
     if not job.lines("status = 'open'"):
         _finish(job)
+
+
+def _same_book(job: _Job, row: Mapping[str, Any]) -> tuple[_Job, Mapping[str, Any]]:
+    """The date on the book its orders go to now. A date that waited for its
+    money while the portfolio moved from the broker's paper account to real
+    money is a real-money date: what it buys is never counted as paper."""
+    book = plan_book(job.state, job.plan.portfolio_id, job.terms)
+    if book == row["book"] or book not in AT_BROKER:
+        return job, row
+    carry = carried(job.state, job.plan.id, book, before=job.due)
+    job.mark(book=book, carried_in=carry)
+    return replace(job, book=book), dict(row) | {"book": book, "carried_in": carry}
 
 
 def _lines(job: _Job, target: MixTarget, money: float) -> None:
@@ -1100,6 +1279,8 @@ def _orders(job: _Job) -> None:
         ticker = r["ticker"]
         try:
             fill = job.actions.buy(job.plan, job.due, ticker, float(r["shares"]), job.today)
+        except PlanWaits:
+            raise  # the line stays open, and the next run buys it
         except Exception as exc:  # a refused order carries its money
             fill = Fill(status="refused", client_id=None, reason=str(exc)[:300])
         job.crash(f"order:{ticker}")
@@ -1163,7 +1344,7 @@ def _carry_reason(job: _Job) -> str:
         f"{r['ticker']}: {REASONS.get(r['reason'] or '', r['note'] or 'the order was refused')}"
         for r in rows[:5]
     ]
-    return "carried to the next date. " + ", ".join(parts)
+    return "carried to the next date. " + "; ".join(parts)
 
 
 # ---- messages --------------------------------------------------------------------------
@@ -1194,7 +1375,10 @@ def _tell_once(job: _Job, row: Mapping[str, Any]) -> None:
     the details open in the app)."""
     if row["notified_at"] is not None:
         return
-    buys = bool(job.lines(_BUYS[job.terms.acts, job.book in AT_BROKER]))
+    buying = len(job.lines(_BUYS[job.terms.acts, job.book in AT_BROKER]))
+    buys: messages.Buys = "none"
+    if buying:
+        buys = "all" if buying == len(job.lines()) else "some"
     event = messages.due_event(job.plan, job.terms, job.due, book=job.book, buys=buys)
     if _publish(job.actions, job.plan, event):
         job.mark(notified_at=_now())
