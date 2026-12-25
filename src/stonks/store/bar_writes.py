@@ -189,8 +189,9 @@ def label_series(
     basis: VolumeBasis | None,
 ) -> None:
     """Label a whole stored series, ``first`` to ``last``, after its bars were
-    checked (``None`` takes the label off). Bars stored before migration 031 have no writer on record, so
-    they get a row of :data:`UNKNOWN_SOURCE` as old as the oldest known write."""
+    checked (``None`` takes the label off). Bars stored before migration 031
+    have no writer on record, so they get a row of :data:`UNKNOWN_SOURCE` as
+    old as the oldest known write."""
     con.execute(
         f"UPDATE {TABLE} SET volume_basis = ? WHERE ticker = ? AND interval = ?",
         [basis, ticker, interval],

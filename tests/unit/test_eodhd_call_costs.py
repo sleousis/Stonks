@@ -4,6 +4,7 @@ CLAUDE.md (1, 5, 10, 100 and 0 calls) are pinned here."""
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 from stonks.config import EodhdSourceConfig, load_settings
@@ -63,10 +64,11 @@ def test_costs_are_settings_the_source_and_the_ensure_estimate_use():
     assert isinstance(source, EodhdDataSource)
     assert source._costs == costs
 
-    gaps = {"AAPL.US": [1, 2], "MSFT.US": [1]}
-    assert estimate_calls(gaps, Interval.DAY_1) == 6
+    week = (date(2026, 12, 14), date(2026, 12, 18))
+    gaps = {"AAPL.US": [week, week], "MSFT.US": [week]}
+    assert estimate_calls(gaps, Interval.DAY_1) == 3
     assert estimate_calls(gaps, Interval.parse("1h")) == 15
-    assert estimate_calls(gaps, Interval.DAY_1, costs) == 12
+    assert estimate_calls(gaps, Interval.DAY_1, costs) == 6
     assert estimate_calls(gaps, Interval.parse("1h"), costs) == 21
 
 

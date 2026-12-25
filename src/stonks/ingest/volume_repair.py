@@ -30,6 +30,7 @@ import os
 import uuid
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
+from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -41,6 +42,7 @@ from stonks.core.interval import Interval
 from stonks.ingest.schemas import RawPriceBar
 from stonks.ingest.share_volume import refuse_other_basis
 from stonks.logging import get_logger
+from stonks.store.duck import connect_memory, registered
 from stonks.store.lake import DuckDBLake
 
 _log = get_logger("stonks.ingest.volume_repair")
@@ -270,9 +272,18 @@ def _write_backup(folder: Path, bars: pd.DataFrame, volumes: pd.Series) -> Path:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f")
     path = folder / f"{stamp}-{uuid.uuid4().hex[:8]}.parquet"
     part = path.with_suffix(".part")
-    frame.to_parquet(part, index=False)
+    target = str(part).replace("'", "''")
+    with closing(connect_memory()) as con, registered(con, "saved", frame):
+        con.execute(f"COPY saved TO '{target}' (FORMAT PARQUET)")
     os.replace(part, path)
     return path
+
+
+def read_backup(path: Path) -> pd.DataFrame:
+    """The ``ticker, timestamp, old_volume, new_volume`` of one backup file."""
+    names = ", ".join(_BACKUP_COLUMNS)
+    with closing(connect_memory()) as con:
+        return con.execute(f"SELECT {names} FROM read_parquet(?)", [str(path)]).fetchdf()
 
 
 def _rebuild_derived(lake: DuckDBLake, ticker: str) -> None:
@@ -289,8 +300,7 @@ def restore_volume(lake: DuckDBLake, tickers: Collection[str] | None = None) -> 
     wanted = None if tickers is None else set(tickers)
     restored: dict[str, int] = {}
     for path in sorted(backup_dir(lake).glob("*.parquet"), reverse=True):
-        saved = pd.read_parquet(path, columns=list(_BACKUP_COLUMNS))
-        for name, group in saved.groupby("ticker"):
+        for name, group in read_backup(path).groupby("ticker"):
             ticker = str(name)
             if wanted is not None and ticker not in wanted:
                 continue

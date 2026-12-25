@@ -17,7 +17,8 @@ refused (P49: never stall on a missing reading).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sized
+from collections.abc import Callable, Mapping, Sequence
+from datetime import date, timedelta
 
 from stonks.core.interval import Interval
 from stonks.ingest.ensure_settings import EodhdCallCosts, VendorBudgetSettings
@@ -31,18 +32,26 @@ _log = get_logger("stonks.ingest.vendor_budget")
 #: Vendor units per request when no costs are given: 1 for end-of-day bars,
 #: 5 for intraday (the measured EODHD costs in CLAUDE.md).
 _DEFAULT_COSTS = EodhdCallCosts()
+#: A daily range longer than this counts one request more, for the ticker's
+#: splits (``ingest/share_volume.py``). Most long histories hold a split or a
+#: large dividend and few recent ones do, so a short range counts once.
+_LONG_RANGE = timedelta(days=366)
 
 
 def estimate_calls(
-    gaps: Mapping[str, Sized], interval: Interval, costs: EodhdCallCosts | None = None
+    gaps: Mapping[str, Sequence[tuple[date, date]]],
+    interval: Interval,
+    costs: EodhdCallCosts | None = None,
 ) -> int:
     """Vendor units an ensure of ``gaps`` (missing ranges per ticker) costs:
-    one request per range, and for daily bars one more for the ticker's
-    splits (``ingest/share_volume.py``). An upper bound: bulk days answer
-    some, and most answers need no split list."""
+    one request per range, and one more for the splits of a long daily one.
+    An upper bound when bulk days answer some."""
     table = costs or _DEFAULT_COSTS
-    per = table.intraday if interval.is_intraday else 2 * table.other
-    return sum(len(ranges) for ranges in gaps.values()) * per
+    ranges = [r for held in gaps.values() for r in held]
+    if interval.is_intraday:
+        return len(ranges) * table.intraday
+    long = sum(end - start > _LONG_RANGE for start, end in ranges)
+    return (len(ranges) + long) * table.other
 
 
 class VendorBudgetExhausted(Exception):

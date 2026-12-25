@@ -4,6 +4,8 @@ REQ-UNIV-OPEN-4, REQ-DATA-ENS-9; Owner S6, DATA9)."""
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 
 from stonks.core.interval import Interval
@@ -68,6 +70,16 @@ def test_nothing_to_fetch_costs_nothing():
 
 
 def test_estimate_counts_each_gap_at_its_interval_cost():
-    gaps = {"A.US": [1, 2], "B.US": [1]}
-    assert estimate_calls(gaps, Interval.DAY_1) == 6
+    week = (date(2026, 12, 14), date(2026, 12, 18))
+    gaps = {"A.US": [week, week], "B.US": [week]}
+    assert estimate_calls(gaps, Interval.DAY_1) == 3
     assert estimate_calls(gaps, Interval.MIN_5) == 15
+
+
+def test_a_long_daily_history_also_counts_its_split_list():
+    """The free plan serves one year at most, so its small allowance never
+    pays for split lists it will hardly need."""
+    year, decade = (date(2025, 12, 24), date(2026, 12, 24)), (date(2016, 1, 4), date(2026, 12, 24))
+    assert estimate_calls({"A.US": [year]}, Interval.DAY_1) == 1
+    assert estimate_calls({"A.US": [decade]}, Interval.DAY_1) == 2
+    assert estimate_calls({"A.US": [decade]}, Interval.MIN_5) == 5

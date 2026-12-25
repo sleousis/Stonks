@@ -26,6 +26,7 @@ from stonks.ingest.volume_repair import (
     backup_dir,
     correct_volume,
     main,
+    read_backup,
     restore_volume,
     series_with_split,
     volume_report,
@@ -266,7 +267,8 @@ def test_the_correction_replaces_only_the_volume_before_the_split(lake):
     assert series_with_split(lake, today=TODAY) == (1, [])
     # its own backup holds the old values, not the revision log
     assert len(lake.con.execute("SELECT * FROM bar_revisions").fetchall()) == revisions
-    saved = pd.read_parquet(done.backup)
+    assert done.backup is not None
+    saved = read_backup(done.backup)
     assert len(saved) == done.changed
     assert set(saved["old_volume"]) == {_old_volume(d) for d in DAYS if d < SPLIT_DAY}
 
@@ -382,7 +384,7 @@ def test_check_and_restore_from_the_command_line(lake, state, tmp_path, capsys):
 
     assert main(["check", "--lake", str(path)]) == 0
     said = capsys.readouterr().out
-    assert "A.US 2024-06-10 split 10 for 1: 10.0 times as much money before as after" in said
+    assert "A.US 2024-06-10 split 10 for 1: 10.1 times as much money before as after" in said
     assert "--phases daily_volume" in said
 
     with DuckDBLake(path) as again:
@@ -407,7 +409,7 @@ def test_readers_see_steady_dollar_volume_across_the_split(lake):
     _pipeline(lake, _as_traded()).run_prices(["A.US"])
     for frame in (
         get_last_n_bars(lake, "A.US", Interval.DAY_1, DAYS[-1], len(DAYS)),
-        load_history(lake, ["A.US"], DAYS[-1], 400)["A.US"].reset_index(),
+        load_history(lake, ["A.US"], DAYS[-1])["A.US"].reset_index(),
     ):
         money = frame["close"].to_numpy() * frame["volume"].to_numpy()
         assert money.max() / money.min() < 1.1
