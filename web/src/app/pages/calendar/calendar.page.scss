@@ -282,6 +282,45 @@ app-data-plan-note {
   font-weight: var(--weight-medium);
 }
 
+/* A report date the company has not confirmed: a dashed tag, quieter than a fact. */
+.estimated {
+  padding: 0 5px;
+  border: 1px dashed var(--rule-control);
+  border-radius: var(--r-tag);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+/* The portfolios holding the ticker, each with its PAPER or LIVE stamp. */
+.holders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-1);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.holder {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.freshness {
+  margin: 0 0 var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.first-use-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .importance {
   color: var(--muted);
   font-size: var(--text-xs);

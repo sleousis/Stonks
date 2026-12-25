@@ -9,6 +9,7 @@ import {
   getHistoryCoverage,
   getIndexMembers,
   getMarketBreadth,
+  getPriceFreshness,
   listCoverage,
   listDataJobs,
   listIndices,
@@ -50,6 +51,11 @@ export class MarketService {
 
   coverage(query?: ListCoverageData['query']) {
     return unwrap(listCoverage({ query }));
+  }
+
+  /** How many tickers have current daily prices, counted on the server. */
+  priceFreshness() {
+    return unwrap(getPriceFreshness());
   }
 
   /** When each scheduled data job last worked. */

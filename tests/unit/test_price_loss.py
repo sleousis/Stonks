@@ -209,6 +209,44 @@ def test_health_halts_real_money_only_and_lifts_it(state, lake, monkeypatch, tmp
     assert not list_halts(state, on=NOW.date())
 
 
+def test_one_late_ticker_fails_health_and_stops_nobody_until_the_age_limit(state, lake):
+    """REQ-DATA-FRESH-2 and -4: a missed session fails the check at once. The
+    halt for everyone waits until the last bar is also too old."""
+    _bars(lake, "A.US", WED)
+    _bars(lake, "QUIET.US", TUE)
+    config = Settings().production.health
+
+    def health(now):
+        report = run_health(state, lake, ["A.US", "QUIET.US"], config, now=now)
+        return {c.name: c for c in report.checks}, list_halts(state, on=now.date())
+
+    checks, halts = health(NOW)
+    assert not checks["freshness:QUIET.US"].ok and checks["freshness:A.US"].ok
+    assert halts == []
+    # Sunday: Tuesday's bar is five days old, and four are allowed
+    _bars(lake, "A.US", "2026-03-20")
+    checks, [halt] = health(datetime(2026, 3, 22, 18, 0, tzinfo=UTC))
+    assert not checks["freshness:QUIET.US"].ok and checks["freshness:A.US"].ok
+    assert (halt.scope, halt.halt) == ("global", "buys") and "QUIET.US" in halt.reason
+
+
+def test_the_alert_says_trading_stopped_only_when_it_did(state, lake):
+    from stonks.production.health import check_health, notify_unhealthy
+
+    sent = []
+
+    class Box:
+        def notify(self, notification):
+            sent.append(notification)
+
+    config = Settings().production.health
+    _bars(lake, "QUIET.US", TUE)
+    notify_unhealthy(check_health(state, lake, ["QUIET.US"], config, now=NOW), Box())
+    sunday = datetime(2026, 3, 22, 18, 0, tzinfo=UTC)
+    notify_unhealthy(check_health(state, lake, ["QUIET.US"], config, now=sunday), Box())
+    assert [n.fields["trading_stopped"] for n in sent] == [False, True]
+
+
 def test_health_warns_while_a_fallback_is_in_use(state, lake):
     _bars(lake, "A.US", WED)
     _bars(lake, "B.US", WED, source="yahoo")

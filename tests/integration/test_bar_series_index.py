@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
+from time import perf_counter
 from types import SimpleNamespace
 
 import duckdb
@@ -352,7 +353,7 @@ def test_coverage_filters_sorts_and_sends_utc_times(tmp_path, backend):
         _fill(lk)
         # the text filter matches part of the ticker, any case
         assert _cov(lk, q="a.") == (3, [("A.US", "1d"), ("A.US", "1h"), ("A.US", "5m")])
-        # freshness by the age of the last bar, the same limits as the console
+        # freshness by the sessions of the ticker's exchange (REQ-DATA-FRESH-4)
         assert _cov(lk, freshness="fresh") == (3, [("A.US", "1h"), ("A.US", "5m"), ("ES=F", "5m")])
         assert _cov(lk, freshness="old") == (2, [("A.US", "1d"), ("B.US", "1d")])
         assert _cov(lk, freshness="stale") == (0, [])
@@ -366,6 +367,68 @@ def test_coverage_filters_sorts_and_sends_utc_times(tmp_path, backend):
         item = _market(lk).coverage(limit=1, offset=0).items[0]
         assert item.first_bar.tzinfo is UTC
         assert item.last_bar.tzinfo is UTC
+
+
+@pytest.mark.parametrize("backend", ["duckdb", "parquet"])
+def test_the_freshness_summary_counts_the_tickers_that_still_trade(tmp_path, backend):
+    """REQ-DATA-PERF-1: the Data page's first sentence from one small read.
+    REQ-DATA-FRESH-4: it and the coverage rows use the same rule."""
+    monday = datetime(2025, 1, 13, 12, tzinfo=UTC)
+    with DuckDBLake(tmp_path / "lake.duckdb", bar_backend=backend) as lk:
+        lk.migrate()
+        market = _market(lk)
+        empty = market.price_freshness(now=monday)
+        assert (empty.tickers, empty.stored, empty.fresh_to, empty.oldest) == (0, 0, None, None)
+        lk.upsert_prices(_daily("NOW.US", date(2025, 1, 6), 5))  # to Friday the 10th
+        lk.upsert_prices(_daily("LATE.US", date(2025, 1, 6), 3))  # Thursday was a holiday
+        lk.upsert_prices(_daily("OLD.LSE", date(2024, 12, 2), 3))
+        lk.upsert_prices(_daily("GONE.US", date(2020, 1, 6), 3))
+        lk.sql(
+            "INSERT INTO instruments (id, asset_class, is_delisted) VALUES ('GONE.US', 'equity', true)"
+        )
+        got = market.price_freshness(now=monday)
+        assert (got.tickers, got.fresh, got.behind, got.stored) == (3, 1, 2, 4)
+        assert got.fresh_to == date(2025, 1, 10)
+        assert got.oldest == date(2024, 12, 4)
+        rows = {r.ticker: r for r in market.coverage(limit=9, offset=0, now=monday).items}
+        assert (rows["NOW.US"].freshness, rows["NOW.US"].missed_sessions) == ("fresh", 0)
+        assert (rows["LATE.US"].freshness, rows["LATE.US"].missed_sessions) == ("stale", 1)
+        assert rows["OLD.LSE"].freshness == "old"
+        for label in ("fresh", "stale", "old"):
+            page = market.coverage(freshness=label, limit=9, offset=0, now=monday)
+            assert {r.ticker for r in page.items} == {
+                t for t, r in rows.items() if r.freshness == label
+            }
+
+
+def test_the_data_pages_first_reads_are_quick_on_a_full_size_index(tmp_path):
+    """REQ-DATA-PERF-1: the freshness sentence and the first page of rows
+    over 60,000 series. They take well under 0.2 s each. The bound leaves
+    room for a busy runner, and fails a read of every series' bars."""
+    with DuckDBLake(tmp_path / "lake.duckdb", bar_backend="parquet") as lk:
+        lk.migrate()
+        lk.upsert_prices(_daily("AAA.US", date(2025, 1, 6), 5))
+        lk.sql(
+            """
+            INSERT INTO bar_series
+            SELECT 'T' || n || '.' || ['US', 'LSE', 'XETRA', 'PA', 'TO', 'CC'][1 + n % 6],
+                   CASE WHEN n % 2 = 0 THEN '1d' ELSE '1w' END,
+                   TIMESTAMP '2000-01-03', TIMESTAMP '2025-01-10' - INTERVAL 1 DAY * (n % 9),
+                   6000, TIMESTAMP '2025-01-11'
+              FROM range(60000) t(n)
+            """
+        )
+        market = _market(lk)
+        now = datetime(2025, 1, 13, 12, tzinfo=UTC)
+        assert market.price_freshness(now=now).tickers == 30_001  # also builds the calendars
+        for read in (
+            lambda: market.price_freshness(now=now),
+            lambda: market.coverage(limit=25, offset=0, now=now),
+            lambda: market.coverage(freshness="stale", limit=25, offset=0, now=now),
+        ):
+            started = perf_counter()
+            read()
+            assert perf_counter() - started < 1.0
 
 
 def test_coverage_refuses_an_unknown_sort(parquet_lake):

@@ -239,6 +239,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `controls_review`: remind the admins of the quarterly controls review until it is signed off (see [Controls review](#controls-review)) | Monday 08:00 UTC | none |
 | `lab_stalls`: alert the owner and the admins, once, of a lab job with no progress for 30 minutes (see [Lab governance](#lab-governance)) | every 10 minutes | none |
 | `platform_alerts`: send the platform monitor's warnings and a stale-backup warning to the admins, once per episode; skips with no monitor token or during a deploy ([monitoring.md](monitoring.md#alerts)) | every 5 minutes | none |
+| `data_plan_reminders`: tell the admins 30, 7 and 1 days before a data plan's recorded end date, once per mark (see [Data plan](#data-plan-end-date-and-licence)). It skips while no end date is set | 08:20 UTC | none |
 | `strategy_reviews`: alert the admins, once per due date, of an approved strategy due for its periodic review (see [Lab governance](#lab-governance)), and record the hash of artifacts stored before hashes were kept | 08:15 UTC | none |
 | `ingest_funds`: the holdings list of every fund held in any portfolio into `fund_holdings` (see [look-through](look-through.md)). Skips on the free EODHD plan and when no fund is held | Saturday 04:30 UTC | none |
 | `ingest_fx`: the exchange rates the portfolios need into `fx_rates` (see [tax](tax.md#fx-rates)). Skips while every holding is in its portfolio's base currency | 02:30 UTC | none |
@@ -335,7 +336,7 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 
 | Check (console name) | Fails when | Setting (default) |
 |-------|------------|---------|
-| `freshness:<ticker>` (Price data is up to date) | The latest daily bar is older than N calendar days, or missing. | `max_bar_age_days` (4) |
+| `freshness:<ticker>` (Price data is up to date) | More than N sessions of the ticker's own exchange are missing, or there is no daily bar. A session counts once it closed 26 hours ago and a daily update ran after it, so holidays and weekends never count. An exchange without a known calendar falls back to calendar days. It opens the operational halt once the last bar is also older than `max_bar_age_days`, so one late ticker or a short outage stops nobody else. | `max_missed_sessions` (0), else `max_bar_age_days` (4) |
 | `stuck_ticks` (Stuck trading runs) | A tick has been `running` for more than N minutes. | `stuck_tick_minutes` (60) |
 | `stuck_ingest_runs` (Stuck data updates) | An ingest whose process still runs it has made no progress (no heartbeat) for more than N minutes. A long ingest that keeps going is not stuck. Rows left by a process that died are closed as `interrupted` instead (at start and on every health run). | `stuck_ingest_minutes` (180) |
 | `ingest_failures` (Recent data update failures) | An ingest failed in the last N hours. | `ingest_failure_lookback_hours` (24) |
@@ -796,6 +797,25 @@ adjustment_window_days = 30
 systematic_share = 0.5
 min_systematic_tickers = 3
 ```
+
+### Data plan end date and licence
+
+An admin records two things about each data plan under System, Settings, Data plan (REQ-DATA-LOSS-5, REQ-DATA-GOV-4):
+
+- **The day the plan ends** (`[ensure.plan_ends] eodhd = 2027-03-31`). The `data_plan_reminders` job tells every admin 30, 7 and 1 days before. A day missed while the PC was off still sends the reminder it falls under. Blank means the plan does not end.
+- **The licence class**, `personal` or `commercial` (`[sources.eodhd] licence`, shipped as `personal`, the same record the data sources list shows). The owner's personal EODHD plan serves the family install only (decision S4). The Settings page warns an admin, in the sign-up and data plan groups, while sign-up is not Closed, a source with a data plan is recorded as personal and someone signed in from a public internet address in the last 30 days. Sign-ins over Tailscale or the home network never count. Behind a proxy that hides the real address, the warning cannot see outside visitors.
+
+### Data that stops updating
+
+Index membership, company figures and calendars go stale in silence when a plan ends or a job stops (REQ-DATA-LOSS-7). Stonks reads when each last arrived from the `ingest_runs` ledger (a run that ended `ok` or `partial`) and, for index membership, the newest imported index list (`ingest/data_dependencies.py`).
+
+- A strategy's page, a screen's results and a universe's page show the date of each kind they read. A strategy reads the kinds of its declared tables (`data_tables`) and index membership when the tick trades an index universe. A screen or rule universe reads fundamentals when it uses a fundamental metric. An index universe reads index membership.
+- Past the age set in `[production.data_age]` (shipped 45 days for index membership, 120 for fundamentals, 14 for calendars), the date turns into a warning, and the daily tick opens nothing new for a strategy that reads that kind. Its exits go on. The tick summary lists the held strategies under `data_stale`, and each held decision names the gate `data_stale`.
+- A kind with no recorded update (data loaded by hand, a fresh install) shows no date and is never held. `enabled = false` keeps the dates and stops the hold. The intraday engine (off by default) does not read these ages.
+
+### The data behind each order
+
+Every order the tick decides names the data it used in `decision_context.data` (REQ-DATA-GOV-5, P42): the session of the daily bar its price came from, the source and ingest run that last wrote that series (`bar_series_writes`), and the day's second-source price check (`price_checks` id and this ticker's result). A busy lake or state leaves those fields empty and never stops the tick.
 
 ## Alerts
 
@@ -1791,7 +1811,7 @@ Once a quarter the admins review the risk controls. Nothing blocks while it wait
 
 - Every Sunday while an IB Gateway is set, the weekly IBKR login that needs your phone.
 - Orders waiting for approval, by their deadline.
-- A paid data plan that ends, from `[ensure] plan_ends` in your local config, for example `plan_ends = { eodhd = 2027-03-01 }`.
+- A paid data plan that ends, from the day set in Settings under Data plan (`[ensure.plan_ends] eodhd = 2027-03-01` in the config file).
 - A strategy review, the quarter's controls review and the yearly confirmation of where the keys are kept, when they fall due.
 
 Something already overdue is listed on the first day. Add `--json` for a list a script can read. It only reads, so it runs while the app runs. Then print the [owner-away page](runbooks/owner-away.md) for the person who stands in.
