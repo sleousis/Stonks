@@ -41,6 +41,7 @@ Existing fields keep their meaning: they are not converted.
 
 `GET /api/tax/exports/gains?year=2025` or `stonks tax gains --year 2025`. One row per lot sold in the year.
 
+- **Which trades count**: Stonks' own, those of a CSV import and those a broker sync brought. A trade that arrives twice counts once. A broker sync may start after you bought: the sale then has no purchase and reads as a short sale. The file names those tickers, and importing the older statements fixes them.
 - **FIFO** by default: a sale closes the oldest lots first.
 - **Specific lots**: set `lot_method` to `specific`, then pick the lots each sale closes with `PUT /api/tax/lots/picks`. What you did not pick is closed FIFO.
 - Fees are in the cost of a buy and come off the proceeds of a sale.

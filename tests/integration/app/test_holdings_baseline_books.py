@@ -17,6 +17,7 @@ from stonks.accounts import DEFAULT_OWNER_ID
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.journal import JournalService
+from stonks.app.pnl_agreement import PnlAgreementService
 from stonks.app.tax import TaxService
 from stonks.journal.ledger_cache import LEDGERS
 from stonks.store.lake import DuckDBLake
@@ -113,6 +114,20 @@ def test_trades_that_explain_the_export_add_no_opening_lot(settings, baseline):
     [gain] = _rows(tax.gains_csv(PF, 2026))
     assert gain["cost_basis"] == "3000.00" and gain["gain"] == "2500.00"
     assert gain["gap"] == ""
+
+
+def test_the_nightly_check_leaves_an_unknown_cost_out(settings, baseline):
+    """REQ-BOOKS-PNL-16: tax has no gain on the export's shares and the
+    journal counts from the export's price, which is no error to report. The
+    trades with a known cost are still compared."""
+    with SqliteState(settings.state.path) as state:
+        _activity(state, 9002, 10, 50.0, "2026-02-10")
+        _activity(state, 9003, -10, 60.0, "2026-02-20")
+    service = PnlAgreementService(AppContext(settings))
+    got = service.check(PF, date(2026, 1, 1), date(2026, 3, 31), "EUR")
+    assert got.result.agrees, got.detail()
+    assert got.result.journal == got.result.tax == {"EUR": 100.0}
+    assert got.result.base == {"journal": 100.0, "tax": 100.0, "report": 100.0}
 
 
 def test_the_journal_closes_a_trade_opened_by_the_export(settings, baseline):

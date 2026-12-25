@@ -192,8 +192,8 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | Job | When | Deadline |
 |-----|------|----------|
 | `universes_refresh`: refresh stored universes and fill their recent bars | close + 20 min | none |
-| `ingest_metadata`: splits, dividends and other metadata for the universe, from Yahoo | close + 25 min | none |
-| `ingest_prices`: last 7 days of daily bars for `[production].universe` | close + 30 min | 60 min |
+| `ingest_metadata`: splits, dividends and other metadata for the universe and every held ticker, from Yahoo | close + 25 min | 60 min |
+| `ingest_prices`: last 7 days of daily bars for `[production].universe`, every held ticker, and tickers with a price alert or on a watchlist (see [What the daily ingest covers](#what-the-daily-ingest-covers)) | close + 30 min | 60 min |
 | `ingest_borrow`: IBKR's short stock files into `borrow_rates` (`[sources.ibkr_borrow] markets`) | close + 35 min | none |
 | `account_cleanup`: delete accounts never confirmed, expired data exports, old sign-up limits and spent links ([signup.md](signup.md)) | 04:30 UTC daily | none |
 | `retention`: delete log files after 90 days, quarantined bars and ingest rows after 2 years, warn then erase accounts dormant 24 months; never the audit log, trades or bars ([retention.md](retention.md)) | 04:45 UTC daily | none |
@@ -230,7 +230,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `platform_alerts`: send the platform monitor's warnings and a stale-backup warning to the admins, once per episode; skips with no monitor token or during a deploy ([monitoring.md](monitoring.md#alerts)) | every 5 minutes | none |
 | `strategy_reviews`: alert the admins, once per due date, of an approved strategy due for its periodic review (see [Lab governance](#lab-governance)), and record the hash of artifacts stored before hashes were kept | 08:15 UTC | none |
 | `ingest_funds`: the holdings list of every fund held in any portfolio into `fund_holdings` (see [look-through](look-through.md)). Skips on the free EODHD plan and when no fund is held | Saturday 04:30 UTC | none |
-| `pnl_agreement`: compare each book's realised P&L of the year in the journal and in tax (before wash sales, Stonks' own share and option fills only, UK books left out because share matching differs from lots) and alert the admins, once a day, when they differ by a cent or more. Nothing changes | 05:15 UTC | none |
+| `pnl_agreement`: compare each book's realised P&L of the year in the journal, in tax (before wash sales, oldest lots first) and in the period report, per trade currency and in the book's own currency, synced and imported trades included, and alert the admins, once a day, when they differ by a cent or more. Nothing changes | 05:15 UTC | none |
 | `slo_report`: warn the admins when a quarter's error budget is spent, once per service level, and send the 28-day results once a week ([slo.md](slo.md)) | 08:30 UTC | none |
 | `options_expiry_watch`: alert on a short option still in the money on its expiry day (see Live options) | close - 60 min | none |
 | `live_gate_days`: the live stages' gate metrics for the session, and the real-money record's three returns (see Live trading) | close + 75 min | none |
@@ -276,6 +276,10 @@ Triggers:
 - `daily`: a wall-clock time in an IANA time zone, optionally only on `weekdays` or a `calendar`'s trading days. DST gaps and repeats run once.
 - `interval`: every `every_minutes` on a fixed grid from midnight UTC.
 
+### What the daily ingest covers
+
+`ingest_prices` and `ingest_metadata` take the production universe, then every ticker held in a portfolio that is not archived (a held option counts as its underlying). `ingest_prices` also takes tickers with a price alert and then tickers on watchlists, short lists first, at most 1,000 of them. Set `params.max_watched` on the job to change that (0 leaves them out). Nothing is added past `[ingest.requests] max_tickers`, and the log says how many were left out. A job with its own `params.tickers` covers only those.
+
 ### Market calendars
 
 Sessions come from `exchange_calendars` (wrapped in `scheduling/calendar.py`), with holidays, early closes and DST. Tickers map to calendars by suffix: `.US` is NYSE, `.LSE` London, `.XETRA` Xetra, `.COMM` CME, `.GBOND` a 24/5 calendar, and crypto (`.CC` or asset class `crypto`) trades 24/7. The tick and price ingest skip a day on which nothing in the universe trades. Turn that off per job with `params = { skip_closed_days = false }`.
@@ -300,7 +304,7 @@ Each fire is one `scheduled_runs` row keyed by job and run key (session date, lo
 
 **Time limits.** Every run has one. A job's own `timeout_minutes` applies when it is shorter than `[scheduler] job_timeout_minutes` (180). Past the limit the run is recorded `failed` with `timed_out` in its detail, one alert goes out, and the scheduler moves on to the next job. Python cannot stop the action itself, so it keeps going in the background. The job's next fire is skipped ("previous_run_still_running") until it ends. A timed out run is not retried.
 
-**Trading lane.** The scheduler runs jobs one at a time on two lanes. `ingest_prices`, `tick` and `live_submit` (`[scheduler] trading_actions`) run on the `trading` lane, its own thread. Everything else (backups, the backfill top-up, lab checks, reports) runs on the `general` lane. A long backup therefore never delays the tick. A job may name its lane with `lane = "trading"` or `lane = "general"`. The `local` backend writes the lake from the scheduler process with nothing else to keep two writers apart, so there the lanes take turns on one thread. Inside `stonks serve` the scheduled price ingest also goes first on the `lake_write` job lane: it starts as soon as the lake write running now ends, ahead of older waiting writes such as a lab ensure.
+**Trading lane.** The scheduler runs jobs one at a time on two lanes. `ingest_metadata`, `ingest_prices`, `price_alerts`, `price_check`, `tick` and `live_submit` (`[scheduler] trading_actions`) run on the `trading` lane, its own thread, in that order: a slow price ingest holds the others back, so none of them reads yesterday's prices. A list of your own in `trading_actions` replaces this one. By default `ingest_metadata` stops after 60 minutes, `price_alerts` after 10 and `price_check` after 20, so a source that hangs lets the tick go on. Everything else (backups, the backfill top-up, lab checks, reports) runs on the `general` lane. A long backup therefore never delays the tick. A job may name its lane with `lane = "trading"` or `lane = "general"`. The `local` backend writes the lake from the scheduler process with nothing else to keep two writers apart, so there the lanes take turns on one thread. Inside `stonks serve` the scheduled metadata and price ingests also go first on the `lake_write` job lane: each starts as soon as the lake write running now ends, ahead of older waiting writes such as a lab ensure.
 
 A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_runs` row at `running`, and the `stuck_ticks` check then holds the operational buy halt. The next start of the process that runs ticks (`stonks serve`, or the `local` scheduler) closes such rows as `error` ("interrupted"). Each running row names the host and process that run it, so a tick that is still running (a CLI tick, say) is left alone. A row from another host is closed once it is 12 hours old. The next health run then clears the halt. Run `stonks health` to clear it at once. A same-day rerun of the tick is safe.
 
@@ -332,6 +336,7 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `outside_watch` (Outside check) | A warning: a scheduler runs here and `HC_PING_SCHEDULER` is not set, so nothing outside the machine notices when it is off (REQ-OPS-HLT-10). It says only that an address is set, the outside service shows whether the calls arrive. | [deploy.md](deploy.md#outside-check) |
 | `access_rates` (Sign-ups and failed sign-ins) | Always shows sign-ups and failed sign-ins in the last 24 hours. A warning at N failed sign-ins (REQ-QUAL-OBS-6). | `failed_signin_warn_per_day` (50) |
 | `vendor_budget` (Data calls left today) | Always shows the vendor calls left today under `[ingest.backfill] daily_budget` and the vendor's own limit. A warning at zero (REQ-QUAL-OBS-6). | `[ingest.backfill]` |
+| `deputy` (Someone else can stop trading) | A warning while a portfolio trades real money and no active deputy with a second factor is named, or none signed in for this many days (REQ-OPS-ABS-1). It never names the person. | `deputy_sign_in_days` (90) |
 | `deploys` (Automatic updates) | A warning while automatic deploys are on and an update failed and left the app stopped, updates waited more than a day, or the deployer is silent. `stonks health` shows it too (REQ-OPS-CD-39). | `[deploy]` |
 | `mail_domain` (Mail address setup) | A warning: the domain of `STONKS_SMTP_FROM` has no SPF, DKIM or DMARC record in DNS (REQ-QUAL-OPEN-26). Read in the background every 6 hours. A DNS failure never warns. No check while email is not set up. | [signup.md](signup.md) |
 | `power` (Power) | A warning: the machine runs on its battery or UPS, or `expect_power_backup` is on and the system sees none (REQ-QUAL-PORT-7). Connect the UPS by USB so the system sees it. | `expect_power_backup` (false), `STONKS_EXPECT_POWER_BACKUP` |
@@ -735,7 +740,7 @@ flowchart LR
 - A gap on one ticker holds its opening orders for that day and alerts the operator. Sells and covers still go out.
 - When at least `systematic_share` of the compared tickers gap (and at least `min_systematic_tickers` were compared), the vendor is off: the global operational halt opens. The `price_check` health check keeps it open until a later check agrees, then the next health run clears it.
 - Held tickers of a portfolio on an IB Gateway are checked against IBKR's marks (closes only) with `use_broker_marks`. The rest go to `source`, Yahoo by default.
-- A ticker neither source prices is shown as unknown and never held.
+- A ticker neither source prices is shown as unknown and never held. So is a ticker whose close of the day is not in the lake yet when its other source is IBKR's marks: a mark is today's price, and yesterday's close differs from it on any normal day.
 - Every run is a `price_checks` row. Health shows the newest one, `GET /api/health/price-check` and the MCP tool `get_price_check` read it, and `POST /api/health/price-check/run` runs it (admins).
 
 ```toml
@@ -857,6 +862,7 @@ Each person keeps their own alert rules, on one ticker or on every ticker of one
 - A firing goes to the rule's owner through the notification router in the `price_alert` category: the feed, push, email, Telegram and their webhook, with their quiet hours and preferences. Turning price alerts off for a channel keeps strategy signals on it. It is recorded once per rule, ticker and bar, so a rerun sends nothing twice.
 - A new rule fires once, then turns itself off (`trigger_mode = "once"`). `every` fires on each crossing but waits `cooldown_hours` (24 by default) before a ticker fires again. `expires_on` is the last day a rule is checked; after it the rule turns off. Rules made before this kept firing every time.
 - Changing a rule's thresholds starts it fresh from the next price.
+- An alert on a ticker with no close in the last 7 days cannot fire. Its owner gets one notice a week that names those tickers.
 - Manage rules in the console, over MCP or the API (`/api/price-alerts`), or from the shell:
 
 ```bash
@@ -1712,6 +1718,16 @@ A restore after a lost machine needs the backup keys (`STONKS_BACKUP_KEYS`), the
 - The `key_locations` check warns until all three are recorded, and asks for a new confirmation every 365 days (`[production.health] key_location_confirm_days`).
 - The record is in the app, so it is gone while the app is down. Keep a paper copy with the printed [owner-away page](runbooks/owner-away.md).
 
+### A trader away from real money
+
+A person who has not signed in for 14 days while a portfolio they own trades real money (`live_small` or `live_scale`) gets a high alert, and one more each week they stay away (REQ-OPS-ABS-5, Owner OPS13 and S10).
+
+- Every trusted health run sends it: the scheduled health job, `stonks health` and the admin route. The read-only report does not.
+- Only that person hears of it. Admins get no copy and the health report says nothing about who is away.
+- Nobody's absence stops or limits trading, an admin's included. The alert opens no halt and holds no order.
+- A sign-in or use of a fully signed-in console session counts as being there. An API token does not. A person who never signed in counts from the day the account was made. A disabled or deleted account is left out.
+- The days are `[production.health] trader_away_days` (14).
+
 ### Controls review
 
 Once a quarter the admins review the risk controls. Nothing blocks while it waits.
@@ -1765,9 +1781,9 @@ A notice names the strategy, the rule and how many orders. It never names a port
 
 After each tick the quit rule checks every active strategy. It sums the strategy's share of each portfolio's P&L since promotion. When the drawdown of that P&L passes 1.5 times the backtest drawdown, or the Monte Carlo 95th percentile when it is lower, the admins get an `error` notification. `auto_demote` decides whether the strategy also moves to `shadow` with a logged reason. Left unset (the default), it demotes only a strategy someone follows in Automatic at a real-money portfolio. `true` always demotes, `false` never does. The strategy page shows the stop point and this setting side by side.
 
-### Retiring a strategy
+### Stopping a strategy
 
-Retiring asks each portfolio owner whose book holds the strategy's positions what to do with them (REQ-STRAT-XA-2). The question shows on Today and arrives as a notification. Until the owner answers, the tick holds the positions and the strategy trades them no more. "Sell at the next run" exits them at the next tick. "Keep them" leaves them in the portfolio for the owner to sell by hand. A reminder goes out after 3 days. Each question and answer is in the audit log. The API is `GET /api/retirement-choices` and `POST /api/retirement-choices/{id}/answer`. Demoting back to On trial does not ask yet.
+Retiring a strategy, or moving it back to On trial (by hand or by the quit rule), asks each portfolio owner whose book holds the strategy's positions what to do with them (REQ-STRAT-XA-2). The question shows on Today and arrives as a notification. Until the owner answers, the tick holds the positions and the strategy trades them no more. "Sell at the next run" exits them at the next tick. "Keep them" leaves them in the portfolio for the owner to sell by hand. A reminder goes out after 3 days. Each question and answer is in the audit log. The API is `GET /api/retirement-choices` and `POST /api/retirement-choices/{id}/answer`. The answer works at a broker too: the status change pauses the follow there, and "Sell at the next run" still sends closing orders for it, never an opening one. In approve mode the sale waits for your approval like any other order. The follow stays as it is until you restart it. Approving the strategy again withdraws an open question.
 
 ### Live risk
 
@@ -1839,7 +1855,7 @@ flowchart LR
 - Auto needs 20 paper days, an active strategy, a healthy connection that can trade, no halt, and a fresh second factor.
 - A broker error pauses the portfolio's auto subscriptions with a `paused_reason`, writes an audit row and tells the owner. A plain rejection pauses nothing. Resume by switching back to auto, which runs the checklist again.
 - Auto trades only an active strategy. When a strategy leaves `active` (demoted to shadow or retired), its auto subscriptions pause with `strategy_not_active: <status>`, an audit row and a notice to the owner. The tick also refuses, and pauses, any auto subscription whose strategy is not active. Notify subscriptions go on. A paper subscription that was running when the strategy went back to On trial opens nothing more, and its exits go on (REQ-EXEC-X-11). Following the strategy on paper again after the move, or one that was never approved, is a paper trial and trades.
-- A retired strategy exits its own holdings in each paper book that follows it, whatever the other strategies decided for those tickers. Once it holds nothing its subscription is turned off (audited as `service:system`). Its auto subscriptions pause instead, so real holdings wait for their owner.
+- A retired strategy exits its own holdings in each paper book that follows it, whatever the other strategies decided for those tickers. Once it holds nothing its subscription is turned off (audited as `service:system`). Its auto subscriptions pause instead, so real holdings wait for their owner, who is asked whether to sell or keep them.
 - An auto book trades only what it owns in the connected account. What it owns is its own net filled quantity per ticker (its fill ledger, carried through splits). Holdings you bought yourself are marked in the snapshot but never traded, and an order that would sell your own long or cover your own short is dropped (`external_holdings_skipped` in the tick summary). The book sizes on the account's cash plus its own positions. The legacy live default book of `[brokers].kind` still treats its whole account as its own, so keep that account dedicated.
 - Owner risk limits (`users.risk_policy_json`) tighten every portfolio the owner has. They can only make limits stricter.
 - The default book `pf_default` follows every active strategy. A promotion subscribes it to the strategy when it has no subscription yet: paper on the simulated broker, auto when `[brokers].kind` is an external broker. The row is audited as `service:system`. Migration 022 did the same once for the strategies already active. A subscription the owner turned off stays off.
@@ -2077,6 +2093,7 @@ The dump only reads the process. It does not pause or stop it, so take it before
 - [When the owner is away](runbooks/owner-away.md): one page to print, for a person with no technical knowledge
 - [Tick failed](runbooks/tick-failed.md)
 - [Data stale or bad](runbooks/data-stale.md)
+- [When EODHD is gone](vendor-loss.md)
 - [Back up and restore](runbooks/restore.md)
 - [Deploy failed](runbooks/deploy-failed.md)
 - [Broker outage](runbooks/broker-outage.md)

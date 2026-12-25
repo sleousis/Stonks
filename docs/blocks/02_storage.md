@@ -96,6 +96,7 @@ uv run python -m stonks.store.bars_migrate --rebuild-index   # stop stonks serve
 | 031 | `bar_series_writes`, `lake_restores`, `instrument_ids`, `instrument_id_changes` |
 | 032 | `universe_refresh_failures` |
 | 033 | `filed_fact_versions` (statement figures as filed, REQ-LEAD-HIST-8) |
+| 034 | `corporate_action_failures` (tickers whose last splits and dividends fetch failed) |
 
 ### Statement versions
 
