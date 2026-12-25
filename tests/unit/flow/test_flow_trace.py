@@ -9,6 +9,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
+from stonks.strategies.flow.blocks.decide_hold import trend_sign, vix_sign
 from stonks.strategies.flow.trace import apart, number
 from stonks.strategies.flow.values import (
     SeriesCache,
@@ -17,6 +18,7 @@ from stonks.strategies.flow.values import (
     ValuesRequest,
     block_values,
 )
+from stonks.strategies.rules.gate import NO_FILTER, GateDays
 from stonks.strategies.rules.sample import synthetic_bars
 from stonks.strategies.rules.series import NameBars
 from tests.unit.flow.kit import block, dip
@@ -518,6 +520,84 @@ def test_a_number_to_rank_by_with_no_value_is_the_reason_it_did_not_buy() -> Non
     assert trace["sentence"]["el"] != trace["sentence"]["en"]
     assert trace["first_no"] == "roe"
     assert "roe" in trace["path"]
+
+
+# ---- the market filter (REQ-STRAT-STUDIO-21) --------------------------------------------
+
+
+def _filtered() -> dict[str, Any]:
+    doc = _buys()
+    block(doc, "hold")["set"] |= {
+        "market_above_average": True,
+        "market_ticker": "MKT.US",
+        "market_average": 100,
+        "calm_vix_at_most": 27.5,
+    }
+    return doc
+
+
+def _with_market(market: GateDays | None, day: str, ticker: str) -> dict[str, Any]:
+    return block_values(
+        ValuesRequest(_filtered(), NAMES, ticker, day=day, market=market), cache=CACHE
+    )
+
+
+def test_a_buy_the_market_filter_held_back_is_never_called_bought() -> None:
+    """A test and the daily run buy nothing new on a day the filter is shut,
+    so the values may not either, and they say what held it back."""
+    day, ticker = _a_buy()
+    last = NAMES[0].timestamps[NAMES[0].count_upto(day) - 1]
+    both = GateDays(shut=frozenset({last}), signs=(trend_sign("MKT.US", 100), vix_sign(27.5)))
+    answer = _with_market(both, day, ticker)
+    trace = answer["trace"]
+    assert trace["decision"] == "not_bought"
+    assert trace["sentence"]["en"] == (
+        "Not bought: the buy rule said yes, but the market filter held back new buys, because "
+        "MKT.US was under its 100-day average and the VIX was over 27.5."
+    )
+    assert "το φίλτρο της αγοράς συγκράτησε τις νέες αγορές, επειδή" in trace["sentence"]["el"]
+    assert "27,5" in trace["sentence"]["el"]
+    assert trace["first_no"] == "hold"
+    hold = next(s for s in trace["steps"] if s["id"] == "hold")
+    assert hold["said"] == "no" and "Sells still go through" in hold["text"]["en"]
+    holdings = _block(answer, "hold")["holdings"]
+    assert holdings["bought"] == holdings["waiting"] == [] and ticker not in holdings["held"]
+
+    # With the filter open every answer is the one without it.
+    calm, plain = _with_market(NO_FILTER, day, ticker), _values(BUYS, day=day, ticker=ticker)
+    assert calm["trace"] == plain["trace"]
+    assert _block(calm, "hold")["holdings"] == _block(plain, "hold")["holdings"]
+
+
+def test_a_shut_market_filter_lets_sells_through() -> None:
+    for i in range(len(NAMES[0]) - 1, 560, -1):
+        plain = _block(_values(BUYS, day=_day(i)), "hold")["holdings"]
+        if plain["sold"]:
+            break
+    else:
+        raise AssertionError("no sale in the synthetic bars")
+    shut = GateDays(shut=frozenset({NAMES[0].timestamps[i]}), signs=(vix_sign(27.5),))
+    held_back = _block(_with_market(shut, _day(i), "N00.US"), "hold")["holdings"]
+    assert held_back["sold"] == plain["sold"]
+    assert held_back["bought"] == []
+
+
+def test_a_market_filter_that_held_back_every_buy_is_the_step_that_stopped_every_stock() -> None:
+    day, ticker = _a_buy()
+    always = GateDays(shut=frozenset(NAMES[0].timestamps), signs=(vix_sign(27.5),))
+    answer = _with_market(always, day, ticker)
+    assert _block(answer, "hold")["holdings"]["held"] == []
+    assert answer["stopped_by"]["id"] == "hold"
+    assert "the market filter held back every new buy" in answer["stopped_by"]["text"]["en"]
+    assert _with_market(NO_FILTER, day, ticker)["stopped_by"] is None
+
+
+def test_holdings_are_not_guessed_when_the_market_filter_could_not_be_worked_out() -> None:
+    day, ticker = _a_buy()
+    answer = _with_market(None, day, ticker)
+    assert _block(answer, "hold")["reason"] == "error"
+    assert answer["trace"] is None
+    assert isinstance(_block(answer, "rsi")["value"], float), "the other steps keep their values"
 
 
 # ---- the next day with a price -----------------------------------------------------------

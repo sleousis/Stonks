@@ -37,6 +37,7 @@ from stonks.strategies.flow.rules_v1 import nodes_of
 from stonks.strategies.flow.trace import Blocked, Day, Decision, Pairs, SoldWhy, Tracer
 from stonks.strategies.flow.words import Words
 from stonks.strategies.rules.company import CompanyFigures, CompanyReports
+from stonks.strategies.rules.gate import NO_FILTER, GateDays
 from stonks.strategies.rules.indicators import required_bars
 from stonks.strategies.rules.series import (
     NameBars,
@@ -175,6 +176,10 @@ class ValuesRequest:
     later: bool = False
     #: The trade of a test to explain.
     tested: TradeOfTest | None = None
+    #: What the market filter said, when the flow has one. Without it such a
+    #: flow has no holdings to show: leaving the filter out would call names
+    #: bought that a test holds back.
+    market: GateDays | None = None
 
 
 @dataclass
@@ -247,6 +252,7 @@ def block_values(
             document=tested.document,
             tested=replace(tested, document=None),
             later=False,
+            market=NO_FILTER,  # the buy is a fact: the filter let it through
         )
         answer["trace"] = block_values(then, cache=cache, cancelled=cancelled)["trace"]
     return answer
@@ -280,6 +286,8 @@ class _Work:
         self.truths: dict[str, dict[str, np.ndarray]] = {}
         #: The decision about the stock shown, from the holdings replay.
         self.day: Day | None = None
+        #: The market filter held back every new buy of the days shown.
+        self.market_shut = False
         #: ticker -> its rule at every bar shown, from the holdings replay.
         self.rules: dict[str, Any] = {}
         self.companies: dict[str, CompanyFigures] = {}
@@ -543,9 +551,21 @@ class _Work:
         tested = self.request.tested
         if tested is not None and tested.document is not None:
             tested = None  # the trade of other rules than these
-        members = self.request.members
-        found = _replay(rules, self.names, series, days, self.request.ticker, tested, members)
+        market = self.request.market if rules.regime is not None else NO_FILTER
+        if market is None:
+            raise ValueError("the market filter was not worked out")
+        found = _replay(
+            rules,
+            self.names,
+            series,
+            days,
+            self.request.ticker,
+            tested,
+            self.request.members,
+            market,
+        )
         self.day = found.pop("_day")
+        self.market_shut = found.pop("_market_shut")
         return found
 
     # ---- the day view: prices, signals and why -------------------------------------
@@ -639,7 +659,10 @@ class _Work:
                 n_names=len(self.names),
                 daily=self._daily(),
             )
-            return tracer.trace(self.day), tracer.stopped_by(self.truths, self.measures, len(days))
+            stopped = tracer.stopped_by(
+                self.truths, self.measures, len(days), market_shut=self.market_shut
+            )
+            return tracer.trace(self.day), stopped
         except Cancelled:
             raise
         except Exception:  # why is a help: the values stand without it
@@ -691,12 +714,14 @@ def _replay(
     ticker: str,
     tested: TradeOfTest | None = None,
     members: frozenset[str] | None = None,
+    market: GateDays = NO_FILTER,
 ) -> dict[str, Any]:
     """Equal places as ``RuleStrategy.decide`` fills them, on the closes.
     With ``tested`` the last day is a day a test bought ``ticker``: it starts
     from what the test held, and the buy is a fact. A name that is not among
     ``members`` counts among the ones that say buy and is never bought, so it
-    takes no place from the others."""
+    takes no place from the others. On a day the ``market`` filter was shut
+    nothing new is bought, and sells go through."""
     sizing, risk = rules.sizing, rules.risk
     by_day: dict[str, dict[np.datetime64, int]] = {}
     closes: dict[str, np.ndarray] = {}
@@ -710,6 +735,7 @@ def _replay(
     widths = {b.ticker: _trail_widths(rules, b, series[b.ticker].start) for b in names}
     why: dict[str, SoldWhy] = {}
     slots_free = 0
+    shut = kept_out = let_in = False
     fits = False
     stops: dict[str, float] = {}
     held: dict[str, float] = {}
@@ -779,6 +805,9 @@ def _replay(
             best.pop(t, None)
             stops.pop(t, None)
         slots = max(0, sizing.max_positions - len(held))
+        shut = day in market.shut
+        if shut:
+            slots = 0
         if sizing.top_k is not None:
             slots = min(slots, sizing.top_k)
         # A name sold today is not bought back today, as the engine decides.
@@ -789,6 +818,7 @@ def _replay(
             if t not in taken and t in prices and (members is None or t in members)
         ]
         slots_free = slots
+        kept_out = kept_out or (shut and bool(fresh))
         candidates = len(fresh)
         bought = fresh[:slots]
         fits = ticker in bought
@@ -798,6 +828,7 @@ def _replay(
         for t in bought:
             held[t] = best[t] = prices.get(t, math.nan)
             stops[t] = -math.inf
+        let_in = let_in or bool(bought)
         trades += len(bought) + len(sold)
     order: Sequence[str] = [*bought, *waiting]
     places: int | None = slots_free
@@ -817,6 +848,8 @@ def _replay(
         decision = "sold"
     elif ticker in held:
         decision = "held"
+    elif ticker in waiting and shut:
+        decision, blocked = "not_bought", "market"
     elif ticker in waiting:
         decision = "waiting"
     elif says and ticker not in prices:
@@ -833,7 +866,7 @@ def _replay(
         "free": max(0, sizing.max_positions - len(held)),
         "bought": bought,
         "sold": sorted(sold),
-        "waiting": waiting,
+        "waiting": [] if shut else waiting,  # they wait for a place, not for the market
         "candidates": candidates,
         "trades_per_year": round(trades / years, 1),
         "holds_ticker": ticker in held,
@@ -842,12 +875,14 @@ def _replay(
         "unpriced": sorted(t for t in held if t not in prices),
         "signals": signals,
         "ticker_says_buy": says,
+        "_market_shut": kept_out and not let_in,
         "_day": Day(
             decision=decision,
             order=order,
             slots=places,
             sold_why=why.get(ticker),
             blocked=blocked,
+            signs=market.signs if blocked == "market" else (),
             data_changed=tested is not None and not says,
         ),
     }

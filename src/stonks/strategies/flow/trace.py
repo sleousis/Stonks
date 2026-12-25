@@ -28,6 +28,7 @@ import numpy as np
 
 from stonks.strategies.flow import conditions
 from stonks.strategies.flow.base import Node
+from stonks.strategies.flow.blocks.decide_hold import sign_words
 from stonks.strategies.flow.words import Words, listed
 
 Decision = Literal["bought", "held", "sold", "waiting", "not_bought", "no_price", "not_member"]
@@ -37,8 +38,9 @@ Said = Literal["yes", "no", "unknown", "value"]
 SoldWhy = Literal["rule", "entry_false", "stop_loss", "take_profit", "trail"]
 
 #: Why a name whose buy rule said yes was no candidate: the sell rule said yes
-#: too, or the number the candidates are ranked by had no value.
-Blocked = Literal["sell_rule", "no_rank"]
+#: too, the number the candidates are ranked by had no value, or the market
+#: filter held back new buys.
+Blocked = Literal["sell_rule", "no_rank", "market"]
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,8 @@ class Day:
     sold_why: SoldWhy | None = None
     #: Not bought although the buy rule said yes.
     blocked: Blocked | None = None
+    #: The signs of the market filter that held back new buys on the day.
+    signs: Sequence[Mapping[str, Any]] = ()
     #: A test bought it, but on today's prices and reports the rule says no.
     data_changed: bool = False
 
@@ -373,7 +377,7 @@ class Tracer:
             lead = ([names.id] if names is not None else []) + before
         else:
             lead = self._ancestors(hold.inputs.get("buy"))
-            if day.decision in ("bought", "waiting") or day.blocked == "no_rank":
+            if day.decision in ("bought", "waiting") or day.blocked in ("no_rank", "market"):
                 lead += self._ancestors(hold.inputs.get("rank"))
             if day.blocked == "sell_rule":
                 lead += self._ancestors(hold.inputs.get("sell"))
@@ -519,6 +523,12 @@ class Tracer:
             return Words("It was already held.", "Ήταν ήδη στις θέσεις.")
         if day.decision == "sold":
             return self._sold_words(day)
+        if day.blocked == "market":
+            return Words(
+                "The market filter held back new buys on this day. Sells still go through.",
+                "Το φίλτρο της αγοράς συγκράτησε τις νέες αγορές αυτή την ημέρα. Οι πωλήσεις "
+                "γίνονται κανονικά.",
+            )
         if day.decision == "no_price":
             return Words(
                 "It said buy, but it had no price on this day.",
@@ -628,16 +638,27 @@ class Tracer:
                 "Δεν αγοράστηκε: είπε αγορά, αλλά δεν είχε τιμή αυτή την ημέρα.",
             )
         if day.blocked is not None:
-            return self._blocked_words(day.blocked)
+            return self._blocked_words(day.blocked, day.signs)
         return self._not_bought(first_no)
 
     def _blocker(self, blocked: Blocked) -> Node | None:
         """The block that kept a name out although the buy rule said yes."""
-        if self.hold is None:
-            return None
+        if self.hold is None or blocked == "market":
+            return self.hold  # its own setting
         return self.hold.inputs.get("sell" if blocked == "sell_rule" else "rank")
 
-    def _blocked_words(self, blocked: Blocked) -> Words:
+    def _blocked_words(self, blocked: Blocked, signs: Sequence[Mapping[str, Any]]) -> Words:
+        if blocked == "market":
+            held_back = Words(
+                "Not bought: the buy rule said yes, but the market filter held back new buys",
+                "Δεν αγοράστηκε: ο κανόνας αγοράς είπε ναι, αλλά το φίλτρο της αγοράς συγκράτησε "
+                "τις νέες αγορές",
+            )
+            if not signs:
+                return Words("{a}.", "{a}.").fill(a=held_back)
+            return Words("{a}, because {why}.", "{a}, επειδή {why}.").fill(
+                a=held_back, why=listed([sign_words(s) for s in signs])
+            )
         node = self._blocker(blocked)
         if blocked == "no_rank":
             subject = (
@@ -702,7 +723,8 @@ class Tracer:
                 "id": block_id,
                 "name": self.nodes[block_id].block.name.__dict__,
                 "said": "no"
-                if day.decision == "not_member" and block_id == first_no
+                if block_id == first_no
+                and (day.decision == "not_member" or day.blocked == "market")
                 else self._said(block_id),
                 "text": self._step(block_id, day).__dict__,
             }
@@ -723,29 +745,38 @@ class Tracer:
         truths: Mapping[str, Mapping[str, np.ndarray]],
         measures: Mapping[str, Mapping[str, Any]],
         n_days: int,
+        *,
+        market_shut: bool = False,
     ) -> dict[str, Any] | None:
         """Over the days shown, the first condition on the buy path that said
-        yes for none of the names, with a row it needed that never held."""
+        yes for none of the names, with a row it needed that never held. Else
+        the block whose market filter held back every buy (``market_shut``)."""
         hold = self.hold
         if hold is None:
             return None
+        shown = (
+            Words("In the {d} days shown", "Στις {d} ημέρες που φαίνονται")
+            if self.daily
+            else Words("In the {d} candles shown", "Στα {d} κεριά που φαίνονται")
+        ).fill(d=n_days)
         for block_id in self._ancestors(hold.inputs.get("buy")):
             per_name = truths.get(block_id)
             if per_name is None or any(bool(np.any(t == 1.0)) for t in per_name.values()):
                 continue
-            shown = (
-                Words("In the {d} days shown", "Στις {d} ημέρες που φαίνονται")
-                if self.daily
-                else Words("In the {d} candles shown", "Στα {d} κεριά που φαίνονται")
-            )
             text = Words(
                 "{shown}, this never said yes for any of these {n} stocks.",
                 "{shown}, αυτό δεν είπε ποτέ ναι για καμία από αυτές τις {n} μετοχές.",
-            ).fill(shown=shown.fill(d=n_days), n=len(per_name))
+            ).fill(shown=shown, n=len(per_name))
             row = self._never_row(self.nodes[block_id], measures)
             if row is not None:
                 text = Words("{a} {b}", "{a} {b}").fill(a=text, b=row)
             return {"id": block_id, "text": text.__dict__}
+        if market_shut:
+            text = Words(
+                "{shown}, the market filter held back every new buy.",
+                "{shown}, το φίλτρο της αγοράς συγκράτησε κάθε νέα αγορά.",
+            ).fill(shown=shown)
+            return {"id": hold.id, "text": text.__dict__}
         return None
 
     def _never_row(self, node: Node, measures: Mapping[str, Mapping[str, Any]]) -> Words | None:

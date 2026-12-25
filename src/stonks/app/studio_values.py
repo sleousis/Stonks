@@ -40,12 +40,16 @@ from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.logging import get_logger
+from stonks.strategies.flow.blocks.decide_hold import DecideHold
+from stonks.strategies.flow.checking import check
 from stonks.strategies.flow.document import FlowDocument
 from stonks.strategies.flow.rules_v1 import open_rules
 from stonks.strategies.flow.values import REASONS, TradeBook, TradeOfTest, ValuesRequest
 from stonks.strategies.flow.words import Words
 from stonks.strategies.rules.company import CompanyReports
+from stonks.strategies.rules.gate import GateDays, signs_showing
 from stonks.strategies.rules.series import NameBars
+from stonks.strategies.rules.spec import RegimeGate
 from stonks.values import Ticket, ValuesSettings, ValuesWorker
 from stonks.values.worker import FAILURES
 
@@ -55,6 +59,8 @@ _log = get_logger(__name__)
 _KEEP_SECONDS = 300.0
 _KEEP_NAMES = 400
 _KEEP_UNIVERSES = 32
+#: Bars before and after the ones shown whose market signs are asked for with them.
+_SIGNS_AHEAD = 60
 #: Seconds a name asked for with Fetch data is read again at each ask.
 _EXPECT_SECONDS = 3600.0
 _HISTORY_START = datetime(1900, 1, 1)
@@ -270,8 +276,9 @@ class FlowTrace(BaseModel):
     first_no: str | None = Field(
         default=None,
         description="Not bought: the first block that said no or did not know. The names block "
-        "when the stock is not one the strategy could choose, and the sell rule or the number it "
-        "ranks by when that kept it out although the buy rule said yes.",
+        "when the stock is not one the strategy could choose, and the sell rule, the number it "
+        "ranks by or the block with the market filter when that kept it out although the buy rule "
+        "said yes.",
     )
 
 
@@ -355,6 +362,10 @@ class StudioValues:
         self._bars: OrderedDict[tuple[str, str], tuple[float, NameBars | None]] = OrderedDict()
         self._reports: OrderedDict[str, tuple[float, CompanyReports]] = OrderedDict()
         self._names: OrderedDict[str, tuple[float, ChoosableNames]] = OrderedDict()
+        #: a market filter and candle -> the signs that showed on each bar asked for
+        self._signs: OrderedDict[str, tuple[float, dict[np.datetime64, tuple[int, ...]]]] = (
+            OrderedDict()
+        )
         #: when Fetch data asked for a name, and the bars it had then
         self._expected: dict[tuple[str, str], tuple[float, int | None]] = {}
 
@@ -447,6 +458,8 @@ class StudioValues:
             reports: dict[str, CompanyReports] = {}
             if _reads_figures(document) or (ran is not None and _reads_figures(ran)):
                 reports = {b.ticker: self._company_reports(lake, b.ticker) for b in present}
+            shown = bars.get(ticker) if ticker is not None else None
+            market = self._market(lake, document, shown, until, interval)
         names = [
             ValueName(
                 ticker=t,
@@ -483,6 +496,7 @@ class StudioValues:
             reports=reports,
             later=request.later or tested is not None,
             tested=trade,
+            market=market,
         )
         owner = principal.user_id if principal is not None else "local"
         ticket = self.worker().submit(
@@ -497,6 +511,7 @@ class StudioValues:
                 reports,
                 job.later,
                 f"{request.test}:{request.bought}" if trade is not None else "",
+                market,
             ),
             job,
         )
@@ -558,6 +573,54 @@ class StudioValues:
                 had = None if kept is None else len(kept[1] or ())
                 waiting[ticker, interval.code] = (now, had)
             self._expected = waiting
+
+    def _market(
+        self,
+        lake: Callable[[], Any],
+        document: Mapping[str, Any],
+        bars: NameBars | None,
+        until: str,
+        interval: Interval,
+    ) -> GateDays | None:
+        """On which of the bars shown the flow's market filter held back new
+        buys, as a backtest asks it on each bar (REQ-STRAT-STUDIO-21).
+        ``None`` with no filter, and when it could not be worked out."""
+        gate = _gate_of(document)
+        if gate is None or bars is None:
+            return None
+        end = bars.count_upto(until)
+        start = max(0, end - self.settings.shown_bars)
+        key = json.dumps([gate.model_dump(mode="json"), interval.code], sort_keys=True)
+        now = time.monotonic()
+        with self._guard:
+            kept = self._signs.get(key)
+            if kept is None or now - kept[0] >= _KEEP_SECONDS:
+                kept = (now, {})
+            known = dict(kept[1])
+        if any(stamp not in known for stamp in bars.timestamps[start:end]):
+            # Some bars before them too, so a step back a few days opens no
+            # lake (REQ-FLOW-TRACE-4).
+            asked = [
+                stamp
+                for stamp in bars.timestamps[max(0, start - _SIGNS_AHEAD) : end + _SIGNS_AHEAD]
+                if stamp not in known
+            ]
+            try:
+                known |= signs_showing(gate, lake(), asked, interval)
+            except Exception:
+                _log.warning("flow_values_market_failed", exc_info=True)
+                return None
+            with self._guard:
+                self._signs[key] = (kept[0], known)
+                self._signs.move_to_end(key)
+                while len(self._signs) > _KEEP_UNIVERSES:
+                    self._signs.popitem(last=False)
+        stamps = bars.timestamps[start:end]
+        last = known[stamps[-1]] if len(stamps) else ()
+        return GateDays(
+            shut=frozenset(s for s in stamps if len(known[s]) >= gate.k),
+            signs=tuple(gate.conditions[i] for i in last),
+        )
 
     def _company_reports(self, lake: Callable[[], Any], ticker: str) -> CompanyReports:
         """Every version of ``ticker``'s reports. The worker shows each day
@@ -727,6 +790,20 @@ def _decided(bars: NameBars | None, filled: datetime) -> datetime | None:
     return bars.timestamps[before - 1].astype("datetime64[us]").item()
 
 
+def _gate_of(document: Mapping[str, Any]) -> RegimeGate | None:
+    """The market filter of the flow's rules, or ``None``. Only a flow whose
+    Hold block sets one is compiled."""
+    held = [
+        b.get("set") or {} for b in document.get("blocks", []) if b.get("kind") == DecideHold.kind
+    ]
+    if not any(
+        s.get("market_above_average") or s.get("calm_vix_at_most") is not None for s in held
+    ):
+        return None
+    rules = check(dict(document)).rules
+    return None if rules is None else rules.regime
+
+
 def _reads_figures(document: Mapping[str, Any]) -> bool:
     """The flow holds a company figure block."""
     from stonks.strategies.flow.measure import CompanyFigure
@@ -763,13 +840,15 @@ def _fingerprint(
     reports: Mapping[str, CompanyReports],
     later: bool = False,
     trade: str = "",
+    market: GateDays | None = None,
 ) -> str:
     """The same question on the same bars and reports: any that came since make
     a new one."""
     seen = [[b.ticker, len(b), str(b.timestamps[-1])] for b in bars if len(b)]
     filed = [[t, r.fingerprint] for t, r in reports.items()]
     asked = [revision, ticker, until, [n.ticker for n in names], later, trade]
-    raw = json.dumps([*asked, seen, filed])
+    shut = None if market is None else [sorted(map(str, market.shut)), len(market.signs)]
+    raw = json.dumps([*asked, seen, filed, shut])
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 

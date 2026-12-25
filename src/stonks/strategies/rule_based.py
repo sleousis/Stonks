@@ -73,6 +73,7 @@ from stonks.strategies._fundamentals import (
 )
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.rules.company import CompanyFigures, CompanyReports
+from stonks.strategies.rules.gate import showing
 from stonks.strategies.rules.interpreter import (
     FundamentalLookup,
     evaluate,
@@ -299,8 +300,7 @@ class RuleStrategy(BaseStrategy):
         # one answer per lake and day, kept with the lake it was read from
         key = ("regime_shut", self._key(as_of))
         if key not in ctx.memo:
-            hits = sum(bool(cond.triggered(as_of, ctx)) for cond in self._regime)
-            ctx.memo[key] = hits >= self.spec.regime.k
+            ctx.memo[key] = len(showing(self._regime, as_of, ctx)) >= self.spec.regime.k
         return ctx.memo[key]
 
     @classmethod

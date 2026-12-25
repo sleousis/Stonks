@@ -196,3 +196,27 @@ def test_a_test_of_another_draft_is_not_found(alice):
     mine, other = alice.draft(), alice.draft()
     job = _quick(alice, other)
     alice.send("POST", f"{DRAFTS}/{mine}/flow/values", 404, ticker="UP.US", test=job["id"])
+
+
+def test_a_market_filter_holds_back_the_same_buys_in_the_values_and_in_a_test(alice):
+    """REQ-STRAT-STUDIO-21: a test buys nothing while the market is under its
+    average, so the values may not show a stock as bought or held."""
+    draft_id = alice.draft()
+    ask = {"ticker": "UP.US", "own": ["UP.US"], "day": "2026-03-31"}
+
+    def hold(answer: dict[str, Any]) -> dict[str, Any]:
+        assert answer["status"] == "ready", answer.get("message")
+        return next(b for b in answer["blocks"] if b["id"] == "hold")["holdings"]
+
+    assert "UP.US" in hold(_values(alice, draft_id, **ask))["held"]
+    shut = {"market_above_average": True, "market_ticker": "DOWN.US", "market_average": 5}
+    alice.edit(draft_id, {"op": "set_fields", "id": "hold", "set": shut})
+    answer = _values(alice, draft_id, **ask)
+    assert hold(answer)["held"] == []
+    assert answer["trace"]["decision"] == "not_bought" and answer["trace"]["first_no"] == "hold"
+    assert "DOWN.US was under its 5-day average" in answer["trace"]["sentence"]["en"]
+
+    job = _finished(alice, _quick(alice, draft_id, own=["UP.US"]))
+    assert job["result"]["trade_count"] == 0
+    stopped = _values(alice, draft_id, test=job["id"])["stopped_by"]
+    assert stopped["id"] == "hold" and "market filter" in stopped["text"]["en"]
