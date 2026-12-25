@@ -10456,6 +10456,7 @@
   "Save the answer": "Αποθήκευση απάντησης",
   "The folder and the address of the public files are set in the config file, under records.publish.": "Ο φάκελος και η διεύθυνση των δημόσιων αρχείων ορίζονται στο αρχείο ρυθμίσεων, στο records.publish.",
   "Could not load your sealed records": "Δεν φορτώθηκαν τα σφραγισμένα ιστορικά σας",
+  "Could not load whether publishing is on": "Δεν φορτώθηκε αν η δημοσίευση είναι ενεργή",
   "Sealed record, {name}": "Σφραγισμένο ιστορικό, {name}",
   "Public": "Δημόσιο",
   "Only you see it": "Το βλέπετε μόνο εσείς",

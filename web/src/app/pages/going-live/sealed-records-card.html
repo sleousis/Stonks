@@ -230,7 +230,13 @@
                 </li>
               }
             </ul>
-            @if (gate.hasValue() && !gate.value().open) {
+            @if (gate.error(); as err) {
+              <app-error-state
+                [title]="'Could not load whether publishing is on' | t"
+                [error]="err"
+                (retry)="gate.reload()"
+              />
+            } @else if (gate.hasValue() && !gate.value().open) {
               <div class="closed" role="note">
                 <p>
                   <strong>{{ 'Publishing is off for this install.' | t }}</strong>

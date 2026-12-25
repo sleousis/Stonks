@@ -281,6 +281,36 @@ def test_a_host_that_refuses_leaves_no_row(state, record, settings, host_dir):
     assert publication(state, record.id) is None
 
 
+@pytest.mark.parametrize("published_before", [False, True])
+def test_a_publish_that_fails_half_way_changes_nothing_public(
+    state, record, settings, host_dir, monkeypatch, published_before
+):
+    from stonks.records.publish.hosts import folder
+
+    _open(state, record, settings)
+    page = host_dir / record.id
+    if published_before:
+        _publish(state, record, settings)
+    before = {f.name: f.read_bytes() for f in page.iterdir()} if published_before else {}
+    real, calls = folder.os.replace, []
+
+    def replace(src, dst):
+        calls.append(dst)
+        if len(calls) == 3:
+            raise OSError("disk full")
+        real(src, dst)
+
+    monkeypatch.setattr(folder.os, "replace", replace)
+    with pytest.raises(RecordError, match="could not be written"):
+        _publish(state, record, settings, label="Another label")
+    if published_before:
+        assert {f.name: f.read_bytes() for f in page.iterdir()} == before
+        assert publication(state, record.id).label == LABEL
+    else:
+        assert not page.exists()
+        assert publication(state, record.id) is None
+
+
 def test_withdraw_leaves_the_label_the_dates_and_the_word(state, record, settings, host_dir):
     _open(state, record, settings)
     _publish(state, record, settings)

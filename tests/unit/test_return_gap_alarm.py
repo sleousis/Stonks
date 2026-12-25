@@ -90,3 +90,19 @@ def test_switched_off_sends_nothing() -> None:
     off = ReturnGapAlertSettings(enabled=False)
     assert alert_return_gap(None, "pf_1", _splits([-30.0] * 20), off, sent.append) is None  # type: ignore[arg-type]
     assert sent == []
+
+
+def test_an_old_breach_is_not_told_again_once_its_message_is_pruned() -> None:
+    sent: list[Any] = []
+
+    class _State:
+        def sql(self, *_a: Any, **_k: Any) -> list[dict[str, Any]]:
+            return [{"name": "Family book"}]
+
+    breach = [-30.0] * 20
+    for quiet, told in ((80, True), (200, False)):
+        sent.clear()
+        splits = _splits(breach + [0.0] * quiet)
+        got = alert_return_gap(_State(), "pf_1", splits, ReturnGapAlertSettings(), sent.append)  # type: ignore[arg-type]
+        assert (got is not None) is told
+        assert bool(sent) is told

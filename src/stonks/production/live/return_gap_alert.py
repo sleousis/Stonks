@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from stonks.insights.return_gap import SessionSplit
 from stonks.production.live.alerts import Publish, portfolio_name, send_alerts
@@ -24,6 +24,10 @@ from stonks.store.state import SqliteState
 
 #: The dates named in an alert.
 TOP_DAYS = 3
+#: A breach that ended longer ago than this was told when it happened. The
+#: message is pruned after 180 days (``stonks.notify.retention``), and
+#: without this its owner would hear of the same old breach again.
+OLDEST = timedelta(days=90)
 
 
 @dataclass(frozen=True)
@@ -82,11 +86,11 @@ def alert_return_gap(
     publish: Publish | None = None,
 ) -> GapAlarm | None:
     """Tell the owner of ``portfolio_id`` about a breach, once per run of
-    windows. Returns what it found."""
+    windows. Returns the breach it told of."""
     if not settings.enabled:
         return None
     found = unexplained_alarm(splits, settings)
-    if found is None:
+    if found is None or found.window_end < max(s.day for s in splits) - OLDEST:
         return None
     from stonks.notify.events import Audience, Event
 

@@ -1,8 +1,10 @@
 """The ``folder`` host: public files in a folder that a static web host
 serves (a mounted bucket, a synced folder, a web server's own directory).
 
-Each record has its own folder inside it. A file is written beside the old
-one and moved over it, so a reader never meets half a page.
+Each record has its own folder inside it. Every file is written beside the
+old one first and then moved over it, so a reader never meets half a page.
+When a step fails the folder gets back what it held before: a publish that
+was refused leaves nothing public.
 """
 
 from __future__ import annotations
@@ -43,18 +45,38 @@ class FolderHost(PublicHost):
             # never made here: a missing folder is an unmounted disk or a typo
             raise PublicHostError("the folder for public files does not exist")
         target = self._root / slug
+        before: dict[str, bytes] = {}
         try:
             target.mkdir(exist_ok=True)
+            before = {f.name: f.read_bytes() for f in target.iterdir() if f.is_file()}
             for name, content in files.items():
-                part = target / f"{name}.part"
-                part.write_bytes(content)
-                os.replace(part, target / name)
+                (target / f"{name}.part").write_bytes(content)
+            for name in files:
+                os.replace(target / f"{name}.part", target / name)
             for old in target.iterdir():
                 if old.is_file() and old.name not in files:
                     old.unlink()
         except OSError as exc:
+            _put_back(target, before)
             # the raw error names a path on the server: for its log only
             _log.warning("records.publish_folder_failed", error=str(exc))
             raise PublicHostError(
                 "the public files could not be written, an admin finds the reason in the server log"
             ) from exc
+
+
+def _put_back(target: Path, before: Mapping[str, bytes]) -> None:
+    """Give ``target`` the files it held, and take away what is new."""
+    try:
+        if not target.is_dir():
+            return
+        for f in target.iterdir():
+            if f.is_file() and f.name not in before:
+                f.unlink()
+        for name, content in before.items():
+            if not (target / name).is_file() or (target / name).read_bytes() != content:
+                (target / name).write_bytes(content)
+        if not before:
+            target.rmdir()
+    except OSError as exc:
+        _log.error("records.publish_folder_not_restored", error=str(exc))

@@ -291,14 +291,15 @@ class _Ledger:
             " AND substr(f.filled_at, 1, 10) <= ? ORDER BY f.id",
             [portfolio_id, start, end],
         )
-        self._decisions: dict[tuple[str, str], str] = {
-            (r["as_of"][:10], r["ticker"]): r["step"]
-            for r in state.sql(
-                "SELECT as_of, ticker, step FROM trade_decisions WHERE portfolio_id = ?"
-                " AND as_of >= ? AND as_of < ? AND outcome IN ('trimmed', 'kept_out')",
-                [portfolio_id, start, end],
-            )
-        }
+        #: ``(day, step)`` per ticker, oldest first.
+        self._decisions: dict[str, list[tuple[str, str]]] = defaultdict(list)
+        for r in state.sql(
+            "SELECT as_of, ticker, step FROM trade_decisions WHERE portfolio_id = ?"
+            " AND as_of >= ? AND as_of < ? AND outcome IN ('trimmed', 'kept_out')"
+            " ORDER BY as_of",
+            [portfolio_id, start, end],
+        ):
+            self._decisions[r["ticker"]].append((r["as_of"][:10], r["step"]))
         self._changed = _first_change(state, portfolio_id, first_day)
         self._halts = _halt_spans(state, portfolio_id)
         self.tickers = {r["ticker"] for r in self._tickets} | {r["ticker"] for r in self._fills}
@@ -365,9 +366,9 @@ class _Ledger:
     def _why(self, ticker: str, side: str, w: _Window, *, short: float) -> Reason:
         """Why the shares sent differ from the replay's by ``short``."""
         since, until = w.before.isoformat(), w.day.isoformat()
-        for (as_of, name), step in self._decisions.items():
+        for as_of, step in self._decisions.get(ticker, ()):
             reason = _STEP_REASONS.get(step)
-            if reason is not None and name == ticker and since <= as_of < until:
+            if reason is not None and since <= as_of < until:
                 return reason
         if side == "buy" and short < 0 and self._halted(w):
             return "halted"

@@ -222,6 +222,29 @@ describe('SealedRecordsCard', () => {
     expect(button('Publish these files')).toBeUndefined();
   });
 
+  it('says when it cannot tell whether publishing is on, and asks again', async () => {
+    fixture = TestBed.createComponent(SealedRecordsCard);
+    fixture.componentRef.setInput('portfolioId', 'pf_b');
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+    (await nextRequest(http, '/api/portfolios/pf_b/records')).flush([RECORD]);
+    await settle();
+    (await nextRequest(http, '/api/records/publishing')).flush(
+      { type: 'about:blank', title: 'Error', status: 500, detail: 'x' },
+      { status: 500, statusText: 'Server Error' },
+    );
+    await settle();
+    await look();
+    expect(el.querySelector('.files app-error-state')).toBeTruthy();
+    expect(button('Publish these files')).toBeUndefined();
+    el.querySelector<HTMLButtonElement>('.files app-error-state button')!.click();
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/records/publishing')).flush(OPEN);
+    await settle();
+    expect(el.querySelector('.files app-error-state')).toBeNull();
+    expect(button('Publish these files')).toBeTruthy();
+  });
+
   it('withdraws after a question, and does nothing when the person says no', async () => {
     const shown = { public: true, label: 'x', address: 'https://r.example.org/', changed_at: 'x' };
     await render([{ ...RECORD, publication: shown }]);
