@@ -192,12 +192,12 @@ def test_what_is_missing_leaves_out_what_worked_later():
     running = {"id": "j", "kind": "lab_run", "status": "running", "progress": 0.2}
     payloads = [{"tool": "run_lab", "result": running}]
     assert last_answer.missing(trace, payloads, ["get_bars"]) == [
-        "Read a portfolio",
+        "Read your portfolio",
         "Read prices",
         "the lab run (still running when last checked)",
     ]
     ended = {"tool": "wait_for_job", "result": {"job": {**running, "status": "succeeded"}}}
-    assert last_answer.missing(trace, [*payloads, ended], []) == ["Read a portfolio"]
+    assert last_answer.missing(trace, [*payloads, ended], []) == ["Read your portfolio"]
 
 
 def test_the_answer_the_code_writes_holds_no_figure():

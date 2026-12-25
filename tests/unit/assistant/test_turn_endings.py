@@ -338,7 +338,7 @@ def test_calls_the_turn_has_no_time_for_are_not_run_and_named(tmp_path):
     assert [name for name, _ in bridge.calls] == ["get_bars"]
     assert _statuses(h, cid) == {"a": "done", "b": "not_run"}
     assert "ran out" in _tool_rows(h, cid)[1]["error"]
-    assert "Read a portfolio" in model.requests[-1][0][-1].content
+    assert "Read your portfolio" in model.requests[-1][0][-1].content
     assert _last(h, cid)["result"]["ending"] == "deadline"
 
 
@@ -424,7 +424,8 @@ def test_a_call_the_deadline_cut_in_the_stream_does_not_stay_running(tmp_path):
     clock = Clock()
 
     def names_a_call(n: int, _messages: list[ChatMessage]) -> Sequence[Any]:
-        return ["Let me look. ", 10.0, ToolCallDelta("c1", "get_bars"), 280.0, "never "]
+        cut = [ToolCallDelta("c1", "get_bars"), 280.0, ReasoningDelta("still at it")]
+        return ["Let me look. ", 10.0, *cut]
 
     model = ClockModel(clock, names_a_call)
     h = harness(tmp_path, model, clock=clock)
@@ -483,7 +484,7 @@ def test_a_loop_whose_summary_fails_still_says_what_ran(tmp_path):
     cid = h.conversation()
     _go(h, cid)
     assert _last(h, cid)["result"]["ending"] == "loop_detected"
-    assert "Read a portfolio" in _answer(h, cid).content
+    assert "Read your portfolio" in _answer(h, cid).content
 
 
 def test_the_last_answer_passes_the_claim_check(tmp_path):
@@ -491,7 +492,7 @@ def test_the_last_answer_passes_the_claim_check(tmp_path):
     clock = Clock()
     claim = "I have started a backtest for you."
     model = ClockModel(clock, _reads, closing=[claim, ModelTurn(claim, finish_reason="stop")])
-    bridge = JobBridge(runs=1, clock=clock, read_seconds=400)
+    bridge = JobBridge(runs=1, clock=clock, read_seconds=250)
     h = harness(tmp_path, model, bridge=bridge, clock=clock)
     cid = h.conversation()
     _go(h, cid)
@@ -521,8 +522,8 @@ def test_a_turn_whose_results_fill_the_context_goes_on(tmp_path):
     )
     bridge = FakeBridge()
     bridge.content["get_bars"] = {"note": "x" * 7000}
-    # the prompt and the tools take most of 16k: about 3 results of 2k fit
-    h = harness(tmp_path, model, bridge=bridge, num_ctx=16384, max_tokens=1024)
+    # the prompt may take 9.8k: 3k for the instructions and tools, about 2k a result
+    h = harness(tmp_path, model, bridge=bridge, num_ctx=12288, max_tokens=1024)
     cid = h.conversation()
     _go(h, cid)
     last = _last(h, cid)
