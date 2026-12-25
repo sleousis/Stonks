@@ -95,7 +95,7 @@ class Wrapper:
                 size = cells(ch)
                 self._row.append((role, ch, size))
                 self._used += size
-                if self._used > self._room and ch != " " and size:
+                while self._used > self._room and ch != " " and size:
                     done.append(self._break())
         return done
 
@@ -104,10 +104,16 @@ class Wrapper:
         if at:
             head, rest = self._row[:at], self._row[at + 1 :]
         else:
-            head, rest = self._row[:-1], self._row[-1:]
+            fits, used = 0, 0
+            for _, _, size in self._row:
+                used += size
+                if used > self._room:
+                    break
+                fits += 1
+            head, rest = self._row[: max(1, fits)], self._row[max(1, fits) :]
         out = self._line(head)
         self._prefix = [("", self._indent)] if self._indent else []
-        self._room = self._width - cells(self._indent)
+        self._room = max(2, self._width - cells(self._indent))  # one wide letter
         self._row = rest
         self._used = sum(size for _, _, size in rest)
         return out

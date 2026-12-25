@@ -128,6 +128,18 @@ def test_an_error_nobody_expected_ends_the_chat(monkeypatch: pytest.MonkeyPatch)
         sit(FakeApp(), work)
 
 
+def test_an_answer_that_breaks_the_reader_ends_the_chat(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*_: object, **__: object) -> None:
+        raise RuntimeError("odd event")
+
+    async def work(seat: Seat) -> None:
+        monkeypatch.setattr("stonks.terminal.transcript.Transcript.show", broken)
+        seat.keys.send_text("Go\r")
+
+    with pytest.raises(RuntimeError, match="odd event"):
+        sit(FakeApp(), work)
+
+
 def _pane(depth: ColorDepth | None = None, columns: int = 40) -> tuple[TtyPane, io.StringIO]:
     out = io.StringIO()
     return TtyPane(_output(out, columns, depth)), out

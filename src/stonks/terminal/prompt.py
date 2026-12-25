@@ -282,6 +282,7 @@ class ChatPrompt:
         """Move the seconds while an answer runs."""
         while True:
             await asyncio.sleep(1)
+            chat.check()
             if chat.running:
                 self.refresh()
 

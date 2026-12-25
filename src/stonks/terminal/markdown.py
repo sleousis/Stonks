@@ -63,7 +63,7 @@ class _Inline:
                 break
             for role, text in step:
                 add(out, role, text)
-                self._before = text[-1]
+                self._before = text[-1:] or self._before
         return out
 
     def _step(self, final: bool) -> Line | None:
@@ -115,8 +115,8 @@ class _Inline:
         self._raw = self._raw[match.end() :]
         label, url = match[1].replace("**", "").replace("`", ""), match[2]
         address = self._base + url if url.startswith("/") else url
-        if not address or address == label:
-            return [(self._style(), label or address)]
+        if not label or not address or address == label:
+            return [("accent", address) if not label else (self._style(), label)]
         return [(self._style(), label), ("", " ("), ("accent", address), ("", ")")]
 
     def _star(self, final: bool) -> Line | None:

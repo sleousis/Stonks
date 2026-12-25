@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from stonks.terminal.layout import Line, cells, cut_line, pad, plain, wrap
 from stonks.terminal.markdown import Markdown, render
@@ -72,6 +74,9 @@ def test_wrap_keeps_styles_and_a_hanging_indent() -> None:
 
 def test_wrap_breaks_a_word_longer_than_the_line() -> None:
     assert texts(wrap([("", "x" * 25)], 10)) == ["x" * 10, "x" * 10, "x" * 5]
+    rows = texts(wrap([("", "a " + "x" * 20 + " b")], 10, indent="  "))
+    assert rows == ["a", "  " + "x" * 8, "  " + "x" * 8, "  xxxx b"]
+    assert len(wrap([("", "日本" * 9)], 8, indent=" " * 12)) < 40
 
 
 @pytest.mark.parametrize("width", [30, 40, 80, 160])
@@ -80,6 +85,24 @@ def test_a_stream_reads_the_same_in_any_pieces(text: str, width: int) -> None:
     whole = render(text, width)
     for size in (1, 3, 7, 50):
         assert streamed(text, size, width) == whole
+
+
+#: What a model writes, also by mistake: every mark, whole, half or empty.
+PIECES = ("**", "*", "`", "```", "[", "](", ")", "[](x)", "![](a.png)", "[a](/b)", "\\", "_")
+PIECES += ("|", "| a | b |", "|---|---|", "# ", "- ", "1. ", "> ", "---", "\n", " ", "\t", "word")
+PIECES += ("Αξία", "日本", "12.5%", "x" * 30)
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    text=st.lists(st.sampled_from(PIECES), max_size=14).map("".join),
+    size=st.integers(1, 5),
+    width=st.sampled_from([20, 40, 80]),
+)
+def test_no_text_breaks_the_page(text: str, size: int, width: int) -> None:
+    whole = render(text, width)
+    assert texts(streamed(text, size, width)) == texts(whole)
+    assert all(cells(plain(line)) <= width for line in whole)
 
 
 @pytest.mark.parametrize("width", [30, 40, 80, 160])
@@ -103,6 +126,10 @@ def test_a_link_shows_its_address() -> None:
     assert plain(line) == "See the bank (https://evil.test/x)."
     [same] = render("[https://a.test](https://a.test)", 80)
     assert plain(same) == "https://a.test"
+
+
+def test_a_link_without_words_is_its_address() -> None:
+    assert texts(render("See [](https://a.test) and []().", 80)) == ["See https://a.test and ."]
 
 
 def test_a_page_of_the_console_gets_its_full_address() -> None:

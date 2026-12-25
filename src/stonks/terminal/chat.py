@@ -272,6 +272,13 @@ class Chat:
         self._following = asyncio.ensure_future(self._events(self.id, after))
         self._screen.refresh()
 
+    def check(self) -> None:
+        """Raise the error nobody expected, if one ended the following. The
+        answer would just stand still otherwise."""
+        task = self._following
+        if task is not None and task.done() and not task.cancelled():
+            task.result()
+
     def _on_lost(self, gone: bool) -> None:
         self._lost = gone
         self._screen.refresh()
