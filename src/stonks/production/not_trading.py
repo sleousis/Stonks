@@ -43,6 +43,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 
 import pandas as pd
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.instruments import market_of
 from stonks.core.interval import Interval
 from stonks.core.options import is_option_id
@@ -140,7 +141,7 @@ def find_not_trading(
         return {}
     last = _last_dates(lake, judged, as_of) if last_dates is None else last_dates
     end_of_day = datetime.combine(as_of + timedelta(days=1), time(), UTC)
-    at = min(now or datetime.now(UTC), end_of_day)
+    at = min(now or SYSTEM_CLOCK.now(), end_of_day)
     due = {t: _closed_before(t, names[t].asset_class, at) for t in judged}
     out: dict[str, NotTrading] = {}
     missing: list[str] = []

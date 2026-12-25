@@ -997,7 +997,7 @@ class PortfolioService:
         fails leaves the label out, never the portfolio."""
         if not last_dates:
             return {}
-        today = datetime.now(UTC).date()
+        today = SYSTEM_CLOCK.now().date()
         try:
             with self._ctx.lake() as lake:
                 daily = fetched_every_evening(lake, self._ctx.settings.production.universe, today)
