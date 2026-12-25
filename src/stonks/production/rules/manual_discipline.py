@@ -5,7 +5,7 @@ A person trading by hand can set limits on themselves, under
 (tighten only). Each one refuses a new manual entry:
 
 - ``require_stop_live``: an entry in a real-money book needs a protective
-  stop on the ticket;
+  stop on the ticket, at a broker that can hold one;
 - ``cooldown_minutes``: no new entry for this long after a manual exit at a
   loss (a revenge trade);
 - ``max_entries_per_day``: at most this many manual entries a day (UTC);
@@ -64,7 +64,8 @@ def _opens(order: Order, positions: dict[str, float]) -> bool:
 def refusal(settings: ManualDisciplineSettings, manual: ManualContext) -> Breach | None:
     """Why a new manual entry is refused now, or ``None``."""
     if settings.require_stop_live and manual.live and not manual.has_stop:
-        return Breach("a manual entry in a real-money book needs a protective stop")
+        why = f", and {manual.cannot_hold_stop}" if manual.cannot_hold_stop else ""
+        return Breach(f"a manual entry in a real-money book needs a protective stop{why}")
     last = manual.last_losing_exit_at
     if settings.cooldown_minutes is not None and last is not None:
         until = last + timedelta(minutes=settings.cooldown_minutes)

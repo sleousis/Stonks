@@ -2309,7 +2309,7 @@ One broker capability the portfolio needs (REQ-EXEC-BRK-18).
 |-------|------|----------|-------------|
 | `available` | boolean | yes |  |
 | `label` | string | yes |  |
-| `name` | "account" \| "what_if" \| "quotes" \| "borrow" \| "executions" | yes |  |
+| `name` | "account" \| "what_if" \| "quotes" \| "stops" \| "borrow" \| "executions" | yes |  |
 | `needed_for` | string | yes |  |
 | `status` | string | yes |  |
 | `when_missing` | string | yes |  |
@@ -6587,6 +6587,7 @@ One page of the instruments listed on ``as_of``.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `blocked` | string \| null | no |  |
 | `name` | string | yes |  |
 | `on` | boolean | yes |  |
 | `settings` | object | yes |  |
@@ -6627,10 +6628,13 @@ One page of the instruments listed on ``as_of``.
 | `accept_phrase` | string | no |  |
 | `accept_statement` | string | no |  |
 | `accepted_at` | date-time \| null | yes |  |
+| `broker` | string \| null | yes |  |
+| `broker_holds_stops` | boolean \| null | yes |  |
 | `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `portfolio_id` | string | yes |  |
 | `real_money` | boolean | yes |  |
+| `stop_note` | string \| null | yes |  |
 | `stops_on` | boolean | yes |  |
 | `stops_required` | boolean | yes |  |
 | `unprotected` | list[[UnprotectedPositionView](#unprotectedpositionview)] | yes |  |
@@ -6840,7 +6844,7 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `quantity` | number | yes |  |
 | `reason` | string | yes | Why you trade (recorded). |
 | `side` | "buy" \| "sell" | yes |  |
-| `stop_price` | number \| null | no | A protective stop for this entry: below a buy, above a short sale. A book at a broker gets a stop order once the entry fills. |
+| `stop_price` | number \| null | no | A protective stop for this entry: below a buy, above a short sale. A book at a broker gets a stop order once the entry fills, where the broker can hold one (stop_note says when it cannot). |
 | `target_price` | number \| null | no | Where you plan to take the profit (recorded). |
 | `ticker` | string | yes | Instrument id, e.g. AAPL.US |
 | `time_in_force` | "day" \| "gtc" \| null | no | day (the session) or gtc (until cancelled, stops only). Default: the broker's own. |
@@ -6873,6 +6877,7 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `reward_risk` | number \| null | no | The gain at the target over the loss at the stop. |
 | `side` | "buy" \| "sell" | yes |  |
 | `status` | "preview" \| "pending" \| "filled" \| "partially_filled" \| "rejected" \| "cancelled" | yes |  |
+| `stop_note` | string \| null | no | Why this broker cannot hold the planned stop, in one sentence that names it (eToro, Alpaca). The stop is then only recorded, and nothing sells at it. |
 | `stop_price` | number \| null | no | The protective stop planned. |
 | `target_price` | number \| null | no |  |
 | `ticker` | string | yes |  |
@@ -9435,6 +9440,7 @@ Pause, resume or archive one of your portfolios (REQ-ACCT-PF-5).
 | `prices_from` | date \| null | no | The day of the oldest price behind value (REQ-DATA-LOSS-4); null before the first snapshot. |
 | `stale` | boolean | no | The value rests on a price older than one trading day. |
 | `status` | "active" \| "paused" \| "archived" | yes |  |
+| `stop_note` | string \| null | no | Why no stop can wait at this portfolio's broker, in one sentence that names it (eToro, Alpaca); null where one can, and for a paper portfolio. |
 | `total_return` | number \| null | no | Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate. |
 | `total_return_label` | string \| null | no | What total_return is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02' (REQ-BOOKS-PNL-10). |
 | `trading` | "paper" \| "live" | yes |  |
@@ -14017,7 +14023,7 @@ One position, or a part of one, with no confirmed stop.
 | `detail` | string \| null | yes | The broker's words when it refused the stop. |
 | `holder` | "strategy" \| "by_hand" \| "outside" | yes |  |
 | `quantity` | number | yes | The holder's whole position. A short is negative. |
-| `reason` | "stops_off" \| "no_stop_asked" \| "not_placed" \| "unconfirmed" \| "refused" \| "ended" \| "partial" \| "paused" \| "option" \| "outside" | yes |  |
+| `reason` | "stops_off" \| "no_stop_asked" \| "broker_cannot" \| "not_placed" \| "unconfirmed" \| "refused" \| "ended" \| "partial" \| "paused" \| "option" \| "outside" | yes |  |
 | `share_of_portfolio` | number \| null | yes | The value with no stop over the portfolio's value (0.05 = 5%); null when there is no price or no exchange rate. |
 | `since` | date-time \| null | yes | Since when it has no stop; null when unknown. |
 | `ticker` | string | yes |  |

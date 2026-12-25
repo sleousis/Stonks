@@ -6,7 +6,7 @@ import type { LiveStopsView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, page, tick } from '../../../testing/http';
-import { book } from '../../../testing/portfolio-fixtures';
+import { ETORO_STOP_NOTE, book } from '../../../testing/portfolio-fixtures';
 import { UnprotectedPanel, bareQuantity, reasonText } from './unprotected-panel';
 
 const PAPER = book({ id: 'pf_1', name: 'Practice' });
@@ -18,6 +18,9 @@ const STOPS: LiveStopsView = {
   live: true,
   real_money: true,
   stops_on: true,
+  broker: 'Interactive Brokers',
+  broker_holds_stops: true,
+  stop_note: null,
   stops_required: false,
   accepted_at: null,
   unprotected: [
@@ -106,5 +109,10 @@ describe('UnprotectedPanel', () => {
   it('counts what no stop covers', () => {
     expect(bareQuantity({ quantity: -3, covered: 1 })).toBe(2);
     expect(reasonText({ reason: 'stops_off', detail: null })).toBe('Protective stops are off.');
+  });
+
+  it('names the broker that cannot hold a stop, and never promises one (REQ-EXEC-DOWN-10)', () => {
+    const text = reasonText({ reason: 'broker_cannot', detail: ETORO_STOP_NOTE });
+    expect(text).toBe(`${ETORO_STOP_NOTE}.`);
   });
 });

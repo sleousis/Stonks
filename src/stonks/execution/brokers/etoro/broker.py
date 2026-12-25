@@ -31,7 +31,9 @@ What it does, and refuses, follows ``docs/design/etoro.md``:
 Capabilities: ``OrderStateSource``, ``OrderCanceller``, ``AccountReader``,
 ``OpenOrderSource`` and ``LotSource`` (:meth:`EtoroBroker.lot_specs`: how
 each instrument trades, so a book is sized in the fractions eToro accepts,
-REQ-LEAD-BUY-7). ``real_money`` is true for a real account, so the
+REQ-LEAD-BUY-7). ``stop_support`` says no: Stonks places no protective stop
+at eToro, so the going-live check asks for the owner's written word
+(REQ-EXEC-DOWN-10). ``real_money`` is true for a real account, so the
 stage guard holds opening orders below the Real money stages.
 """
 
@@ -61,6 +63,7 @@ from stonks.execution.brokers.base import (
     OrderOutcomeUnknownError,
     OrderRejectedError,
     OrderState,
+    StopSupport,
     UnsupportedTickerError,
 )
 from stonks.execution.brokers.etoro._json import integer, num, obj, rows
@@ -181,6 +184,14 @@ class EtoroBroker:
 
     #: ``MarketOrdersOnly``: eToro rests no limit or stop order.
     market_orders_only = True
+    #: ``ProtectiveStopHolder``: eToro can keep a stop loss on a position,
+    #: but Stonks does not set one yet (``docs/design/etoro.md``, gaps).
+    stop_support = StopSupport(
+        "eToro",
+        holds=False,
+        why_not="it can only send market orders there, and a stop has to wait at the broker"
+        " until the price reaches it",
+    )
 
     def __init__(
         self,

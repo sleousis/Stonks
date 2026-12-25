@@ -175,6 +175,27 @@ def test_with_protective_stops_on_only_real_stop_outs_count():
     assert rule("stop_guard").apply(orders, guard)[0] == orders
 
 
+def test_losses_count_where_the_broker_cannot_hold_the_stops_that_are_on():
+    """REQ-EXEC-DOWN-10: at eToro no stop ever fills, so stops that are on
+    must not switch the cooldown off. ``count_losses`` false still does."""
+    on = {"protective_stops": {"enabled": True}}
+    orders = [strat(buy("A.US", 1.0))]
+
+    def kept(refuses, **cooldown):
+        live = LiveContext(
+            portfolio_id="pf",
+            closed_trades=(trade("A.US", 1, -5.0),),
+            refuses_stops=refuses,
+        )
+        rules = policy(**on, stop_cooldown={"cooldown_days": 5, **cooldown})
+        ctx = context(Portfolio(cash=1e6), PRICES, rules, live=live)
+        return rule("stop_cooldown").apply(orders, ctx)[0]
+
+    assert kept(refuses=True) == []
+    assert kept(refuses=False) == orders
+    assert kept(refuses=True, count_losses=False) == orders
+
+
 def test_count_losses_true_keeps_counting_losses_with_stops_on():
     orders = [strat(buy("A.US", 1.0))]
     ctx = ctx_with(
