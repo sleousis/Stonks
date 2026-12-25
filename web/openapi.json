@@ -18236,6 +18236,93 @@
         "title": "ForecastModelView",
         "type": "object"
       },
+      "ForecasterInfo": {
+        "description": "A forecasting model the lab can run (REQ-ADV-FCAST-12).",
+        "properties": {
+          "cutoff": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "inputs": {
+            "enum": [
+              "closes",
+              "ohlcv"
+            ],
+            "title": "Inputs",
+            "type": "string"
+          },
+          "install_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Install Hint"
+          },
+          "installed": {
+            "title": "Installed",
+            "type": "boolean"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pretrained": {
+            "title": "Pretrained",
+            "type": "boolean"
+          },
+          "weights_cached": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weights Cached"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "licence",
+          "cutoff",
+          "inputs",
+          "pretrained",
+          "installed",
+          "install_hint",
+          "weights_cached"
+        ],
+        "title": "ForecasterInfo",
+        "type": "object"
+      },
       "FundCoverage": {
         "properties": {
           "age_days": {
@@ -21119,7 +21206,7 @@
         "type": "object"
       },
       "IngestQualityView": {
-        "description": "A bar run's quality summary (``ingest_runs.quality_json``,\nREQ-DATA-ING-9): what was checked, set aside and warned about, and which\ntickers a fallback supplier served.",
+        "description": "A run's quality summary (``ingest_runs.quality_json``,\nREQ-DATA-ING-9): what was checked, set aside and warned about, and which\ntickers a fallback supplier served. An option run fills the quote counts.",
         "properties": {
           "bars_checked": {
             "default": 0,
@@ -21129,6 +21216,16 @@
           "bars_quarantined": {
             "default": 0,
             "title": "Bars Quarantined",
+            "type": "integer"
+          },
+          "quotes_checked": {
+            "default": 0,
+            "title": "Quotes Checked",
+            "type": "integer"
+          },
+          "quotes_flagged": {
+            "default": 0,
+            "title": "Quotes Flagged",
             "type": "integer"
           },
           "reasons": {
@@ -21263,6 +21360,17 @@
                 "type": "null"
               }
             ]
+          },
+          "rows_written": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows Written"
           },
           "source": {
             "title": "Source",
@@ -22681,6 +22789,78 @@
           "expires_at"
         ],
         "title": "InviteView",
+        "type": "object"
+      },
+      "IvRankView": {
+        "description": "IV rank and IV percentile of the at-the-money vol of one expiry\nbucket, from the stored daily history (REQ-ADV-OPTVIEW-7,\nREQ-ADV-OPTDATA-10). Point in time: only history days on or before the\nchain's day are read.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "bucket_days": {
+            "title": "Bucket Days",
+            "type": "integer"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "iv": {
+            "title": "Iv",
+            "type": "number"
+          },
+          "lookback_days": {
+            "title": "Lookback Days",
+            "type": "integer"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "min_days": {
+            "title": "Min Days",
+            "type": "integer"
+          },
+          "percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentile"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          }
+        },
+        "required": [
+          "bucket_days",
+          "as_of",
+          "iv",
+          "low",
+          "high",
+          "lookback_days",
+          "days",
+          "min_days"
+        ],
+        "title": "IvRankView",
         "type": "object"
       },
       "Job": {
@@ -32169,6 +32349,17 @@
             "title": "Models",
             "type": "array"
           },
+          "pricing_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Note"
+          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/OptionChainRow"
@@ -32187,9 +32378,19 @@
             ],
             "title": "Spot"
           },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          },
           "synthetic": {
             "title": "Synthetic",
             "type": "boolean"
+          },
+          "trading_days_old": {
+            "default": 0,
+            "title": "Trading Days Old",
+            "type": "integer"
           },
           "underlying": {
             "title": "Underlying",
@@ -32392,6 +32593,18 @@
             ],
             "title": "Long Delta"
           },
+          "priced_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priced On"
+          },
           "short_delta": {
             "anyOf": [
               {
@@ -32468,6 +32681,20 @@
             ],
             "title": "Currency"
           },
+          "dated": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PayoffPointView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dated"
+          },
           "legs": {
             "items": {
               "$ref": "#/components/schemas/PayoffLegView"
@@ -32504,9 +32731,37 @@
             "title": "Points",
             "type": "array"
           },
+          "priced_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priced On"
+          },
+          "pricing_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Note"
+          },
           "spot": {
             "title": "Spot",
             "type": "number"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
           },
           "stress": {
             "anyOf": [
@@ -32525,6 +32780,25 @@
           "synthetic": {
             "title": "Synthetic",
             "type": "boolean"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PayoffPointView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today"
+          },
+          "trading_days_old": {
+            "default": 0,
+            "title": "Trading Days Old",
+            "type": "integer"
           },
           "underlying": {
             "title": "Underlying",
@@ -32804,6 +33078,102 @@
         "title": "OptionUnderlyingView",
         "type": "object"
       },
+      "OptionVolatilityView": {
+        "description": "At-the-money term structure, one expiry's skew and the expected move\nto each expiry (REQ-ADV-OPTVIEW-6). Research only.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "iv_rank": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IvRankView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pricing_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Note"
+          },
+          "skew": {
+            "items": {
+              "$ref": "#/components/schemas/SkewPointView"
+            },
+            "title": "Skew",
+            "type": "array"
+          },
+          "skew_expiry": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skew Expiry"
+          },
+          "spot": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spot"
+          },
+          "synthetic": {
+            "title": "Synthetic",
+            "type": "boolean"
+          },
+          "term": {
+            "items": {
+              "$ref": "#/components/schemas/TermPointView"
+            },
+            "title": "Term",
+            "type": "array"
+          },
+          "underlying": {
+            "title": "Underlying",
+            "type": "string"
+          }
+        },
+        "required": [
+          "underlying",
+          "as_of",
+          "term",
+          "skew",
+          "synthetic"
+        ],
+        "title": "OptionVolatilityView",
+        "type": "object"
+      },
       "OptionsApprovalUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -32894,6 +33264,16 @@
       },
       "OptionsBacktestView": {
         "properties": {
+          "benchmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OptionsBenchmarkView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cagr": {
             "anyOf": [
               {
@@ -32932,6 +33312,22 @@
             "title": "Equity",
             "type": "array"
           },
+          "evidence": {
+            "default": false,
+            "title": "Evidence",
+            "type": "boolean"
+          },
+          "evidence_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Note"
+          },
           "fills": {
             "title": "Fills",
             "type": "integer"
@@ -32947,6 +33343,17 @@
             ],
             "title": "Final Return"
           },
+          "lab_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Run Id"
+          },
           "max_drawdown": {
             "anyOf": [
               {
@@ -32957,6 +33364,16 @@
               }
             ],
             "title": "Max Drawdown"
+          },
+          "min_real_quote_days": {
+            "default": 0,
+            "title": "Min Real Quote Days",
+            "type": "integer"
+          },
+          "real_quote_days": {
+            "default": 0,
+            "title": "Real Quote Days",
+            "type": "integer"
           },
           "rejected": {
             "title": "Rejected",
@@ -33000,6 +33417,17 @@
             "title": "Synthetic",
             "type": "boolean"
           },
+          "trials": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trials"
+          },
           "underlyings": {
             "items": {
               "type": "string"
@@ -33040,6 +33468,86 @@
           "verdict"
         ],
         "title": "OptionsBacktestView",
+        "type": "object"
+      },
+      "OptionsBenchmarkView": {
+        "description": "Buy and hold of the underlyings over the same days, from the same\nstarting cash split evenly (REQ-ADV-OPTBT-11).",
+        "properties": {
+          "cagr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cagr"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "equity": {
+            "items": {
+              "$ref": "#/components/schemas/EquityPointView"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "final_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Return"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "underlyings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Underlyings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "underlyings",
+          "equity"
+        ],
+        "title": "OptionsBenchmarkView",
         "type": "object"
       },
       "OptionsLevelView": {
@@ -40535,6 +41043,18 @@
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
+          },
+          "pricing_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One line when the options are priced at the flat fallback rate because no recent Treasury yields are stored (REQ-ADV-OPTPRICE-11).",
+            "title": "Pricing Note"
           },
           "theta": {
             "description": "Gain from one more calendar day (usually negative).",
@@ -50398,6 +50918,34 @@
         "title": "ScreenLink",
         "type": "object"
       },
+      "ScreenPresetView": {
+        "description": "A named starting screen (REQ-UNIV-SCR-21): open it, change it, save it.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/ScreenSpec"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "spec"
+        ],
+        "title": "ScreenPresetView",
+        "type": "object"
+      },
       "ScreenResult": {
         "properties": {
           "as_of": {
@@ -52765,6 +53313,38 @@
           "count"
         ],
         "title": "SignupsPendingView",
+        "type": "object"
+      },
+      "SkewPointView": {
+        "properties": {
+          "iv": {
+            "title": "Iv",
+            "type": "number"
+          },
+          "log_moneyness": {
+            "title": "Log Moneyness",
+            "type": "number"
+          },
+          "right": {
+            "enum": [
+              "call",
+              "put"
+            ],
+            "title": "Right",
+            "type": "string"
+          },
+          "strike": {
+            "title": "Strike",
+            "type": "number"
+          }
+        },
+        "required": [
+          "strike",
+          "log_moneyness",
+          "iv",
+          "right"
+        ],
+        "title": "SkewPointView",
         "type": "object"
       },
       "SkillDryRun": {
@@ -60269,6 +60849,80 @@
         "title": "TelegramLinkView",
         "type": "object"
       },
+      "TermPointView": {
+        "properties": {
+          "atm_iv": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Atm Iv"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "expected_move": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Move"
+          },
+          "expected_move_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Move Pct"
+          },
+          "expiry": {
+            "format": "date",
+            "title": "Expiry",
+            "type": "string"
+          },
+          "straddle": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Straddle"
+          },
+          "strike": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strike"
+          }
+        },
+        "required": [
+          "expiry",
+          "days"
+        ],
+        "title": "TermPointView",
+        "type": "object"
+      },
       "TestCheck": {
         "description": "What the count says of one result.",
         "properties": {
@@ -64569,6 +65223,18 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "signup_country": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signup Country"
           },
           "signup_place": {
             "anyOf": [
@@ -101180,6 +101846,87 @@
         ]
       }
     },
+    "/api/lab/forecasters": {
+      "get": {
+        "description": "Every forecasting model a lab run can name in ``model``: licence,\ncutoff, inputs (closes or OHLCV), whether it is installed on this\nserver and whether its weights are in the local cache.",
+        "operationId": "listLabForecasters",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ForecasterInfo"
+                  },
+                  "title": "Response Listlabforecasters",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Lab Forecasters",
+        "tags": [
+          "lab"
+        ]
+      }
+    },
     "/api/lab/ledger": {
       "get": {
         "description": "Recorded lab runs, newest first: the strategy class, hypothesis,\ntuner and budget, how many trials ran and the verdict. Shared across\nusers, like the strategy list, because trial counts are. Page with\n``limit`` and ``offset``, or with ``cursor`` (stable while new runs\nare recorded).",
@@ -108525,7 +109272,7 @@
     },
     "/api/options/payoff": {
       "post": {
-        "description": "One unit of a structure picked from a stored chain by delta and days\nto expiry, and its profit at expiry over a range of underlying prices,\nwith max loss, max gain and breakevens. A read sent as a POST.",
+        "description": "One unit of a structure picked from a stored chain by delta and days\nto expiry, and its profit at expiry over a range of underlying prices,\nwith max loss, max gain and breakevens. Also its value today and, with\n``priced_on``, on that day before expiry, from the pricing model. A\nread sent as a POST.",
         "operationId": "getOptionPayoff",
         "requestBody": {
           "content": {
@@ -108879,6 +109626,144 @@
           }
         ],
         "summary": "List Underlyings",
+        "tags": [
+          "options"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/options/volatility/{underlying}": {
+      "get": {
+        "description": "The at-the-money implied vol of each expiry, the move to each expiry\nthe straddle prices in, the skew of one expiry, and the IV rank and IV\npercentile of the chain's day over ``lookback_days`` calendar days of\nstored at-the-money vol history, from a stored chain. ``as_of`` picks\nthe last stored day on or before it; ``expiry`` picks the skew's expiry\n(nearest 30 days out by default).",
+        "operationId": "getOptionVolatility",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "underlying",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9._\\-]+$",
+              "title": "Underlying",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expiry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expiry"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lookback_days",
+            "required": false,
+            "schema": {
+              "default": 365,
+              "maximum": 1095,
+              "minimum": 30,
+              "title": "Lookback Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptionVolatilityView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Volatility",
         "tags": [
           "options"
         ],
@@ -119269,6 +120154,87 @@
           }
         ],
         "summary": "List Metrics",
+        "tags": [
+          "screener"
+        ]
+      }
+    },
+    "/api/screener/presets": {
+      "get": {
+        "description": "Named starting screens (value, momentum, quality, new 52-week highs,\ndividend income). Each spec opens as an editable screen.",
+        "operationId": "listScreenPresets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScreenPresetView"
+                  },
+                  "title": "Response Listscreenpresets",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Presets",
         "tags": [
           "screener"
         ]

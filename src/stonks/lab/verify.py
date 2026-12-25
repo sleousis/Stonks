@@ -20,7 +20,12 @@ the same answer on today's data? It takes the stored manifest of a lab run
    shorting, fills, construction, benchmark, embargo), scores the trial's
    params with the run's objective on the train window with the seed the
    trial ran with (``lab_trials.seed``), and compares with the stored
-   score.
+   score. An options backtest (``manifest["kind"]``) is backtested again
+   with the options backtester instead, and its stored option chains are
+   compared too (:mod:`stonks.options.reproduce`). A forecast strategy
+   reruns with the weights revision of each model the manifest recorded
+   (REQ-ADV-FCAST-16); when those weights are not on this server it says so
+   and does not score, or rerun its robustness tests, with other weights.
 
 With ``suite`` it also (4.) reruns the whole survival suite from the
 manifest's recipe (each test with its options and seed, the re-tuning tests
@@ -41,11 +46,13 @@ import importlib
 import json
 import math
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+from stonks.features.forecasters.runtime import pin_weights
 from stonks.lab.manifest import (
     changed_tables,
     code_change,
@@ -55,6 +62,7 @@ from stonks.lab.manifest import (
     refingerprint,
     restated_tickers,
 )
+from stonks.lab.parallel import run_max_workers
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 from stonks.store.restore_marks import restore_of
@@ -354,6 +362,21 @@ def verify(
         except Exception as exc:
             _log.warning("lab.verify.fingerprint_failed", target=target.target, error=str(exc))
             errors.append("the data it read could not be compared")
+    chains = manifest.get("chain_fingerprint")
+    if isinstance(chains, dict) and chains.get("window"):  # an options backtest
+        try:
+            from stonks.options.reproduce import chain_changes
+
+            moved_chains = chain_changes(lake, chains)
+            if moved_chains:
+                data_changed = True
+                changed = sorted({*changed, *moved_chains})
+                tables = sorted({*tables, "option_quotes"})
+            elif data_changed is None:
+                data_changed = False
+        except Exception as exc:
+            _log.warning("lab.verify.chains_failed", target=target.target, error=str(exc))
+            errors.append("the option chains it read could not be compared")
     stored_config = manifest.get("config_hash")
     config_changed = (
         None
@@ -375,18 +398,27 @@ def verify(
     ran_on = manifest.get("lake_restore")
 
     current_score: float | None = None
-    if target.stored_score is not None and target.objective:
+    pins, missing = weights_pins(manifest)
+    if missing:
+        errors.append(
+            "the model weights it ran with are not on this server (" + ", ".join(missing) + ")"
+        )
+    if target.stored_score is not None and target.objective and not missing:
         try:
-            current_score = _rescore(target, lake, settings, objectives)
+            with pin_weights(pins):
+                current_score = _rescore(target, lake, settings, objectives)
         except Exception as exc:
             _log.warning("lab.verify.rescore_failed", target=target.target, error=str(exc))
             errors.append("it could not be scored again")
     checks: list[SuiteCheck] = []
-    if suite:
+    if suite and not missing:
         try:
-            checks = rerun_suite(
-                target, lake=lake, settings=settings, objectives=objectives, ledger=ledger
-            )
+            # Worker processes do not see pinned weights, so with a pin the
+            # tests stay in this process.
+            with pin_weights(pins), run_max_workers(1) if pins else nullcontext():
+                checks = rerun_suite(
+                    target, lake=lake, settings=settings, objectives=objectives, ledger=ledger
+                )
         except Exception as exc:
             _log.warning("lab.verify.suite_failed", target=target.target, error=str(exc))
             errors.append("its robustness tests could not run again")
@@ -426,6 +458,45 @@ def verify(
         suite_changed=report.suite_changed,
     )
     return report
+
+
+def weights_pins(manifest: Mapping[str, Any]) -> tuple[dict[str, str], list[str]]:
+    """``(model -> revision to load, models whose recorded weights are not
+    here)`` from the manifest's ``forecasters`` block. A local weights
+    folder and a model's extra weights (Kronos's tokenizer) cannot be
+    pinned: they must still be what the run recorded."""
+    from stonks.features.forecasters._weights import cached_revision
+
+    pins: dict[str, str] = {}
+    missing: list[str] = []
+    models = manifest.get("forecasters")
+    if not isinstance(models, Mapping):
+        return pins, missing
+    for name, identity in models.items():
+        if not isinstance(identity, Mapping):
+            continue
+        model_id, revision = identity.get("model_id"), identity.get("revision")
+        if not model_id or not revision:
+            continue  # a baseline, or weights the run could not describe
+        model_id, revision = str(model_id), str(revision)
+        extra = identity.get("extra_weights")
+        moved = [
+            f"{name} {weight_id}@{str(ran)[:12]}"
+            for weight_id, ran in (extra.items() if isinstance(extra, Mapping) else ())
+            if ran and cached_revision(str(weight_id)) != ran
+        ]
+        if moved:
+            missing.extend(moved)
+            continue
+        if revision.startswith("local-"):
+            if cached_revision(model_id) != revision:
+                missing.append(f"{name} {model_id}")
+            continue
+        if cached_revision(model_id, revision) is None:
+            missing.append(f"{name} {model_id}@{revision[:12]}")
+            continue
+        pins[str(name)] = revision
+    return pins, missing
 
 
 def rerun_suite(
@@ -619,7 +690,10 @@ def _rescore(
     from stonks.lab.objectives import objective_factories
     from stonks.lab.parallel import _call_seeded, task_seeds
     from stonks.lab.tuning.base import _run_trial, _TrialState
+    from stonks.options.reproduce import OPTIONS_RUN_KIND, rescore
 
+    if target.manifest.get("kind") == OPTIONS_RUN_KIND:  # the options backtester
+        return rescore(target.manifest, target.params, lake)
     catalog = dict(objectives or objective_factories())
     make = catalog.get(str(target.objective))
     if make is None:

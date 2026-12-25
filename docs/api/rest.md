@@ -559,6 +559,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/lab/backtests/{job_id}/result` | Get Backtest Result | sign-in |  | [BacktestResult](#backtestresult) |
 | GET | `/api/lab/cost-models` | List Cost Models | sign-in |  | list[[CostModelPreset](#costmodelpreset)] |
 | GET | `/api/lab/ensure/{job_id}/result` | Get Lab Ensure Result | sign-in |  | [EnsureReport](#ensurereport) |
+| GET | `/api/lab/forecasters` | List Lab Forecasters | sign-in |  | list[[ForecasterInfo](#forecasterinfo)] |
 | GET | `/api/lab/ledger` | List Ledger Runs | `lab.run` |  | [CursorPage_LedgerRunView_](#cursorpage_ledgerrunview_) |
 | GET | `/api/lab/ledger/{run_id}` | Get Ledger Run | `lab.run` |  | [LedgerRunDetail](#ledgerrundetail) |
 | GET | `/api/lab/lockbox` | Get Lockbox | `data.read` |  | [LockboxView](#lockboxview) |
@@ -720,6 +721,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/options/strategies` | List Strategies | `data.read` |  | list[[OptionStrategyView](#optionstrategyview)] |
 | GET | `/api/options/structures` | List Structures | `data.read` |  | list[[OptionStructureView](#optionstructureview)] |
 | GET | `/api/options/underlyings` | List Underlyings | `data.read` |  | [Page_OptionUnderlyingView_](#page_optionunderlyingview_) |
+| GET | `/api/options/volatility/{underlying}` | Get Volatility | `data.read` |  | [OptionVolatilityView](#optionvolatilityview) |
 
 ## orders endpoints
 
@@ -900,6 +902,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/screener/jobs` | Submit Screen Job | `data.read` | [ScreenRunRequest](#screenrunrequest) | [Job](#job) |
 | GET | `/api/screener/jobs/{job_id}/result` | Get Screen Job Result | `data.read` |  | [ScreenResult](#screenresult) |
 | GET | `/api/screener/metrics` | List Metrics | sign-in |  | list[[MetricView](#metricview)] |
+| GET | `/api/screener/presets` | List Presets | sign-in |  | list[[ScreenPresetView](#screenpresetview)] |
 | POST | `/api/screener/run` | Run Screen | `data.read` | [ScreenRunRequest](#screenrunrequest) | [ScreenResult](#screenresult) |
 | GET | `/api/screener/screens` | List Screens | sign-in |  | [Page_SavedScreenView_](#page_savedscreenview_) |
 | POST | `/api/screener/screens` | Create Screen | `portfolio.manage` | [SavedScreenCreate](#savedscreencreate) | [SavedScreenView](#savedscreenview) |
@@ -4977,6 +4980,22 @@ One entry per portfolio of yours where following the strategy needs a word. Empt
 | `description` | string | yes |  |
 | `name` | string | yes |  |
 
+### ForecasterInfo
+
+A forecasting model the lab can run (REQ-ADV-FCAST-12).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cutoff` | date \| null | yes |  |
+| `description` | string | yes |  |
+| `inputs` | "closes" \| "ohlcv" | yes |  |
+| `install_hint` | string \| null | yes |  |
+| `installed` | boolean | yes |  |
+| `licence` | string \| null | yes |  |
+| `name` | string | yes |  |
+| `pretrained` | boolean | yes |  |
+| `weights_cached` | boolean \| null | yes |  |
+
 ### FundCoverage
 
 | Field | Type | Required | Description |
@@ -5547,12 +5566,14 @@ One index the picker can offer.
 
 ### IngestQualityView
 
-A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what was checked, set aside and warned about, and which tickers a fallback supplier served.
+A run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what was checked, set aside and warned about, and which tickers a fallback supplier served. An option run fills the quote counts.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `bars_checked` | integer | no |  |
 | `bars_quarantined` | integer | no |  |
+| `quotes_checked` | integer | no |  |
+| `quotes_flagged` | integer | no |  |
 | `reasons` | dict[str, integer] | no |  |
 | `supplied_by` | dict[str, string] | no |  |
 | `warned_tickers` | list[string] | no |  |
@@ -5579,6 +5600,7 @@ A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what
 | `id` | integer | yes |  |
 | `kind` | string | yes |  |
 | `quality` | [IngestQualityView](#ingestqualityview) \| null | no |  |
+| `rows_written` | integer \| null | no |  |
 | `source` | string | yes |  |
 | `started_at` | date-time | yes |  |
 | `status` | string \| null | yes |  |
@@ -5825,6 +5847,23 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 | `expires_at` | string | yes |  |
 | `link` | string \| null | yes |  |
 | `user` | [UserView](#userview) | yes |  |
+
+### IvRankView
+
+IV rank and IV percentile of the at-the-money vol of one expiry bucket, from the stored daily history (REQ-ADV-OPTVIEW-7, REQ-ADV-OPTDATA-10). Point in time: only history days on or before the chain's day are read.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `bucket_days` | integer | yes |  |
+| `days` | integer | yes |  |
+| `high` | number | yes |  |
+| `iv` | number | yes |  |
+| `lookback_days` | integer | yes |  |
+| `low` | number | yes |  |
+| `min_days` | integer | yes |  |
+| `percentile` | number \| null | no |  |
+| `rank` | number \| null | no |  |
 
 ### Job
 
@@ -7550,9 +7589,12 @@ A halt in force that an approval leaves in place (REQ-STRAT-XA-4). Someone else'
 | `expiries` | list[date] | yes |  |
 | `expiry` | date \| null | no |  |
 | `models` | list[string] | yes |  |
+| `pricing_note` | string \| null | no |  |
 | `rows` | list[[OptionChainRow](#optionchainrow)] | yes |  |
 | `spot` | number \| null | no |  |
+| `stale` | boolean | no |  |
 | `synthetic` | boolean | yes |  |
+| `trading_days_old` | integer | no |  |
 | `underlying` | string | yes |  |
 
 ### OptionGreekLimitsSettings
@@ -7589,6 +7631,7 @@ A halt in force that an approval leaves in place (REQ-STRAT-XA-4). Someone else'
 | `delta` | number \| null | no |  |
 | `dte` | integer | no |  |
 | `long_delta` | number \| null | no |  |
+| `priced_on` | date \| null | no |  |
 | `short_delta` | number \| null | no |  |
 | `structure` | string | yes |  |
 | `underlying` | string | yes |  |
@@ -7602,14 +7645,20 @@ A halt in force that an approval leaves in place (REQ-STRAT-XA-4). Someone else'
 | `breakevens` | list[number] | yes |  |
 | `cost` | number | yes |  |
 | `currency` | string \| null | no |  |
+| `dated` | list[[PayoffPointView](#payoffpointview)] \| null | no |  |
 | `legs` | list[[PayoffLegView](#payofflegview)] | yes |  |
 | `max_gain` | number \| null | no |  |
 | `max_loss` | number \| null | no |  |
 | `points` | list[[PayoffPointView](#payoffpointview)] | yes |  |
+| `priced_on` | date \| null | no |  |
+| `pricing_note` | string \| null | no |  |
 | `spot` | number | yes |  |
+| `stale` | boolean | no |  |
 | `stress` | [StressGridView](#stressgridview) \| null | no |  |
 | `structure` | string | yes |  |
 | `synthetic` | boolean | yes |  |
+| `today` | list[[PayoffPointView](#payoffpointview)] \| null | no |  |
+| `trading_days_old` | integer | no |  |
 | `underlying` | string | yes |  |
 
 ### OptionQuoteView
@@ -7660,6 +7709,23 @@ A halt in force that an approval leaves in place (REQ-STRAT-XA-4). Someone else'
 | `synthetic` | boolean | yes |  |
 | `underlying` | string | yes |  |
 
+### OptionVolatilityView
+
+At-the-money term structure, one expiry's skew and the expected move to each expiry (REQ-ADV-OPTVIEW-6). Research only.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `currency` | string \| null | no |  |
+| `iv_rank` | [IvRankView](#ivrankview) \| null | no |  |
+| `pricing_note` | string \| null | no |  |
+| `skew` | list[[SkewPointView](#skewpointview)] | yes |  |
+| `skew_expiry` | date \| null | no |  |
+| `spot` | number \| null | no |  |
+| `synthetic` | boolean | yes |  |
+| `term` | list[[TermPointView](#termpointview)] | yes |  |
+| `underlying` | string | yes |  |
+
 ### OptionsApprovalUpdate
 
 | Field | Type | Required | Description |
@@ -7684,14 +7750,20 @@ A halt in force that an approval leaves in place (REQ-STRAT-XA-4). Someone else'
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `benchmark` | [OptionsBenchmarkView](#optionsbenchmarkview) \| null | no |  |
 | `cagr` | number \| null | no |  |
 | `currency` | string \| null | no |  |
 | `days` | integer | yes |  |
 | `end` | date | yes |  |
 | `equity` | list[[EquityPointView](#equitypointview)] | yes |  |
+| `evidence` | boolean | no |  |
+| `evidence_note` | string \| null | no |  |
 | `fills` | integer | yes |  |
 | `final_return` | number \| null | no |  |
+| `lab_run_id` | string \| null | no |  |
 | `max_drawdown` | number \| null | no |  |
+| `min_real_quote_days` | integer | no |  |
+| `real_quote_days` | integer | no |  |
 | `rejected` | integer | yes |  |
 | `rejection_reasons` | dict[str, integer] | yes |  |
 | `sharpe` | number \| null | no |  |
@@ -7699,9 +7771,24 @@ A halt in force that an approval leaves in place (REQ-STRAT-XA-4). Someone else'
 | `start` | date | yes |  |
 | `strategy` | string | yes |  |
 | `synthetic` | boolean | yes |  |
+| `trials` | integer \| null | no |  |
 | `underlyings` | list[string] | yes |  |
 | `validation` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
 | `verdict` | "passed" \| "failed" \| "not_run" | yes |  |
+
+### OptionsBenchmarkView
+
+Buy and hold of the underlyings over the same days, from the same starting cash split evenly (REQ-ADV-OPTBT-11).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cagr` | number \| null | no |  |
+| `currency` | string \| null | no |  |
+| `equity` | list[[EquityPointView](#equitypointview)] | yes |  |
+| `final_return` | number \| null | no |  |
+| `max_drawdown` | number \| null | no |  |
+| `sharpe` | number \| null | no |  |
+| `underlyings` | list[string] | yes |  |
 
 ### OptionsLevelView
 
@@ -9336,6 +9423,7 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `oldest_quote` | date \| null | yes | The oldest option quote the figures rest on. Null without options. |
 | `option_positions` | integer | yes | Option positions in the book, priced or not. |
 | `portfolio_id` | string | yes |  |
+| `pricing_note` | string \| null | no | One line when the options are priced at the flat fallback rate because no recent Treasury yields are stored (REQ-ADV-OPTPRICE-11). |
 | `theta` | number | yes | Gain from one more calendar day (usually negative). |
 | `unknown` | list[string] | yes | Positions left out: no price, no quote, no usable vol or no FX rate. |
 | `vega` | number | yes | Gain when implied vol rises by one point. |
@@ -11300,6 +11388,17 @@ Turn an alert on for one of your saved screens, or change it.
 | `name` | string | yes |  |
 | `since` | date | yes |  |
 
+### ScreenPresetView
+
+A named starting screen (REQ-UNIV-SCR-21): open it, change it, save it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `description` | string | yes |  |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `spec` | [ScreenSpec](#screenspec) | yes |  |
+
 ### ScreenResult
 
 | Field | Type | Required | Description |
@@ -11787,6 +11886,15 @@ What the sign-up page needs before the person types anything.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `count` | integer | yes |  |
+
+### SkewPointView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `iv` | number | yes |  |
+| `log_moneyness` | number | yes |  |
+| `right` | "call" \| "put" | yes |  |
+| `strike` | number | yes |  |
 
 ### SkillDryRun
 
@@ -13230,6 +13338,18 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 | `linked_at` | date-time \| null | no |  |
 | `username` | string \| null | no | The linked chat's @username. |
 
+### TermPointView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `atm_iv` | number \| null | no |  |
+| `days` | integer | yes |  |
+| `expected_move` | number \| null | no |  |
+| `expected_move_pct` | number \| null | no |  |
+| `expiry` | date | yes |  |
+| `straddle` | number \| null | no |  |
+| `strike` | number \| null | no |  |
+
 ### TestCheck
 
 What the count says of one result.
@@ -14084,6 +14204,7 @@ Identity and status only. Admins never see holdings here.
 | `mfa_locked` | boolean | no |  |
 | `origin` | "admin" \| "self" | no |  |
 | `role` | [Role](#role) | yes |  |
+| `signup_country` | string \| null | no |  |
 | `signup_place` | string \| null | no |  |
 | `stale_tokens` | integer | no |  |
 | `status` | "active" \| "disabled" | yes |  |

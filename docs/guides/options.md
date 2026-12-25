@@ -7,6 +7,7 @@ trades options because of it.
 ```mermaid
 flowchart LR
   chains[Stored chains] --> chain[Chain with Greeks]
+  chains --> vol[Term structure and skew]
   chains --> payoff[Payoff and stress grid]
   chains --> covered[Covered call yield]
   chains --> backtest[Options backtest]
@@ -35,12 +36,27 @@ vendor. American options with a known dividend before expiry are priced
 with the dividend on its date, so the value of exercising just before it
 counts.
 
+Every Greek, IV and payoff word on the page has a small question mark
+beside it. Tap it to read the word in one line.
+
+## Read the volatility
+
+Below the chain, the Volatility section shows for each expiry the implied
+volatility of the option nearest today's price (the term structure) and the
+expected move: the price of the call plus the put at that strike, the move
+the market prices in by then. A rough guide, not a forecast. Beside it, the
+skew draws the implied volatility by strike for the expiry the chain shows.
+A higher left side means protection against a fall costs more.
+
 ## Draw a payoff and stress it
 
 Pick a structure (a covered call, a vertical spread, an iron condor and
 more), a target delta and days to expiry. Stonks picks the legs from the
 chain and draws the profit at expiry over a range of prices, with the max
-loss, max gain and breakevens.
+loss, max gain and breakevens. A second line shows what the position is
+worth today, priced at each option's own implied volatility. Pick a day in
+"Also value on" to add its line too, any day after the chain's day up to
+the first leg's expiry.
 
 Below the drawing, the stress grid reprices the structure today if the
 stock moves 5, 10 or 20 percent either way and volatility moves 10 points

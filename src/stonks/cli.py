@@ -2493,6 +2493,28 @@ def lab_tuners_cmd(as_json: bool = JSON_FLAG) -> None:
         typer.echo(f"{info.name:<12} {info.label}  (options: {options})")
 
 
+@lab_app.command("forecasters")
+def lab_forecasters_cmd(as_json: bool = JSON_FLAG) -> None:
+    """List the forecasting models: licence, cutoff, inputs and whether each
+    can run on this server (REQ-ADV-FCAST-12)."""
+    from stonks.app.forecast_fan import forecaster_catalog
+
+    if as_json:
+        print_json(forecaster_catalog())
+        return
+    for info in forecaster_catalog():
+        if not info.installed:
+            state = "not installed"
+        elif info.weights_cached is False:
+            state = "weights not downloaded"
+        else:
+            state = "ready"
+        cutoff = info.cutoff.isoformat() if info.cutoff else "-"
+        typer.echo(
+            f"{info.name:<14} {info.inputs:<7} {info.licence or '-':<11} {cutoff:<11} {state}"
+        )
+
+
 _LAB_COST_MODELS = ("config", "zero", "realistic", "ibkr_tiered", "ibkr_fixed")
 
 

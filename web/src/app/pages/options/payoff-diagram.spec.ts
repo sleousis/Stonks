@@ -1,7 +1,7 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 
 import type { OptionPayoffView } from '../../api/models';
-import { PAYOFF } from './options-test-fixtures';
+import { DATED_PAYOFF, PAYOFF } from './options-test-fixtures';
 import { PayoffDiagram } from './payoff-diagram';
 
 describe('PayoffDiagram', () => {
@@ -22,7 +22,7 @@ describe('PayoffDiagram', () => {
     expect(figures).toContain('Debit $200.00');
     expect(figures).toContain('$800.00');
     expect(figures).toContain('102');
-    const svg = el.querySelector('svg')!;
+    const svg = el.querySelector('figure.chart svg')!;
     expect(svg.getAttribute('role')).toBe('img');
     expect(svg.getAttribute('aria-label')).toBe(
       'Bull call spread on AAPL.US: Debit $200.00, max loss $200.00, max gain $800.00, breakeven $102.00.',
@@ -41,5 +41,36 @@ describe('PayoffDiagram', () => {
     expect(figures).toContain('Credit $120.00');
     expect(figures).toContain('Unlimited');
     expect(figures).toContain('None');
+  });
+
+  it('draws the value today and on the chosen date, named in a legend', () => {
+    render(DATED_PAYOFF);
+    expect(el.querySelector('path.line-today')!.getAttribute('d')).toMatch(/^M/);
+    expect(el.querySelector('path.line-dated')!.getAttribute('d')).toMatch(/^M/);
+    const legend = [...el.querySelectorAll('.legend li')].map((li) => li.textContent!.trim());
+    expect(legend[0]).toBe('At expiry');
+    expect(legend[1]).toContain('Today');
+    expect(legend[2]).toMatch(/^On /);
+    expect(el.textContent).toContain('Profit today at the current price: -$20.00.');
+    // OPTVIEW-11: every payoff term explains itself on tap.
+    const terms = [...el.querySelectorAll('app-help-tip button')].map((b) =>
+      b.getAttribute('aria-label'),
+    );
+    for (const term of [
+      'Cost to open',
+      'Max loss',
+      'Max gain',
+      'Breakeven price',
+      'Value before expiry',
+    ]) {
+      expect(terms).toContain(`What is ${term}?`);
+    }
+  });
+
+  it('says why only the expiry line shows when a leg has no vol', () => {
+    render({ ...PAYOFF, today: null, dated: null });
+    expect(el.querySelector('path.line-today')).toBeNull();
+    expect(el.querySelector('.legend')).toBeNull();
+    expect(el.textContent).toContain('Only the expiry line shows');
   });
 });

@@ -118,6 +118,15 @@ class MetricView(BaseModel):
     description: str
 
 
+class ScreenPresetView(BaseModel):
+    """A named starting screen (REQ-UNIV-SCR-21): open it, change it, save it."""
+
+    id: str
+    name: str
+    description: str
+    spec: ScreenSpec
+
+
 class ScreenRunRequest(BaseModel):
     """Run ``spec``, or one of your saved screens by ``screen_id``."""
 
@@ -290,6 +299,16 @@ class ScreenerService:
                 id=m.id, label=m.label, group=m.group, unit=m.unit, description=m.description
             )
             for m in all_metrics()
+        ]
+
+    @staticmethod
+    def presets() -> list[ScreenPresetView]:
+        """The named preset screens, in the order the console offers them."""
+        from stonks.screener.presets import screen_presets
+
+        return [
+            ScreenPresetView(id=p.id, name=p.name, description=p.description, spec=p.spec)
+            for p in screen_presets()
         ]
 
     def run(

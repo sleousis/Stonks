@@ -19,9 +19,17 @@ after its pretraining cutoff (``forecast_models`` tells the lab which
 model runs, and the preflight refuses earlier windows), and the lab adds
 the ``forecast_skill`` survival test, so the model must beat the random
 walk, ETS and Theta before the backtest counts. When the model's optional
-group is not installed the strategy cannot be scored and says why, which is
-not "no signal": what it holds is held. A forecast past its time budget is a
-failure of that ticker alone (ADV6).
+group is not installed, or its weights are not on this server, the strategy
+cannot be scored and says why, which is not "no signal": what it holds is
+held. A forecast past its time budget is a failure of that ticker alone
+(ADV6).
+
+While it runs in a job it reports the first load time of the weights and
+counts its forecast batches (REQ-ADV-FCAST-17). Every forecast it makes is
+kept for its decision: :meth:`decision_notes` hands the tick the model,
+its weights revision, the last bar of the context and when the forecast
+was made, and the tick stores them in the order's decision context
+(REQ-ADV-FCAST-19).
 """
 
 from __future__ import annotations
@@ -32,12 +40,18 @@ from typing import Any, ClassVar
 
 import numpy as np
 
+from stonks.core.clock import SYSTEM_CLOCK, iso_now
 from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import AssetClass, Features, Order, Portfolio
 from stonks.features.forecasters import Forecast, Forecaster, build_forecaster, forecaster_names
 from stonks.features.forecasters._pretrained import ModelUnavailableError, PretrainedForecaster
-from stonks.features.forecasters.runtime import BatchBudget, model_options, runtime_settings
+from stonks.features.forecasters.runtime import (
+    BatchBudget,
+    ForecastProgress,
+    model_options,
+    runtime_settings,
+)
 from stonks.logging import get_logger
 from stonks.strategies._common import LakeBarCaches
 from stonks.strategies.base import BaseStrategy
@@ -67,6 +81,11 @@ class ForecastSignal(BaseStrategy):
         self._bar_caches = LakeBarCaches()
         self._model: Forecaster | None = None
         self._budget: BatchBudget | None = None
+        self._progress: ForecastProgress | None = None
+        self._identity: dict[str, Any] | None = None
+        #: ``ticker -> forecast record`` of the decision date in ``_notes_day``.
+        self._notes: dict[str, dict[str, Any]] = {}
+        self._notes_day: Any = None
 
     @classmethod
     def parameter_spec(cls):
@@ -157,11 +176,14 @@ class ForecastSignal(BaseStrategy):
         state = dict(self.__dict__)
         state["_model"] = None
         state["_budget"] = None
+        state["_progress"] = None
         return state
 
     # ---- evaluation --------------------------------------------------------------
 
     def _forecast(self, ticker: str, as_of: Any, lake: Any) -> Forecast | None:
+        if self._notes_day != as_of:  # a day with no forecast keeps no old note
+            self._notes, self._notes_day = {}, as_of
         if lake is None:
             return None
         _, cutoff = session_cutoff(as_of)
@@ -177,9 +199,12 @@ class ForecastSignal(BaseStrategy):
             return None
         try:
             model = self.forecaster()
+            progress = self._progress_for(model)
             if isinstance(model, PretrainedForecaster):
                 model.model()  # weights load once, outside the batch budget
+                progress.loaded(model.load_seconds)
             context = bars.reset_index(drop=True)
+            progress.batch(ticker)
             forecast = self.budget().run(
                 ticker, lambda: model.predict(context, self.forecast_horizon)
             )
@@ -190,7 +215,36 @@ class ForecastSignal(BaseStrategy):
             raise
         if forecast is None:  # counted by the budget, and no answer is not "no signal"
             raise TimeoutError(f"the forecast of {ticker} passed its time budget")
+        self._remember(ticker, model, context, forecast)
         return forecast
+
+    def _progress_for(self, model: Forecaster) -> ForecastProgress:
+        if self._progress is None:
+            self._progress = ForecastProgress(model.name, getattr(model, "device", None))
+        return self._progress
+
+    def _remember(self, ticker: str, model: Forecaster, context: Any, forecast: Forecast) -> None:
+        """Keep what the forecast for ``ticker`` was made from (FCAST-19)."""
+        if self._identity is None:
+            self._identity = model.weights_identity()
+        end = context["timestamp"].iloc[-1] if "timestamp" in context.columns else None
+        r = forecast.log_return()
+        self._notes[ticker] = {
+            "model": self._identity.get("model"),
+            "model_id": self._identity.get("model_id"),
+            "weights_revision": self._identity.get("revision"),
+            "context_end": None if end is None else str(end),
+            "made_at": iso_now(SYSTEM_CLOCK),
+            "horizon": forecast.horizon,
+            "forecast_return": r if math.isfinite(r) else None,
+            "prob_up": forecast.prob_up(),
+        }
+
+    def decision_notes(self) -> dict[str, dict[str, Any]]:
+        """``ticker -> {"forecast": record}`` for the forecasts behind the
+        latest decision date: the tick stores each in the decision context
+        of that ticker's orders (REQ-ADV-FCAST-19)."""
+        return {t: {"forecast": dict(note)} for t, note in self._notes.items()}
 
     def extract_features(self, ticker: str, as_of: Any, lake: Any) -> Features:
         f = self._forecast(ticker, as_of, lake)
