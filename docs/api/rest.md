@@ -19,6 +19,36 @@ The Auth column names the permission a route checks (see `docs/security.md`).
 
 Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
 
+## Conventions
+
+Every route follows these rules. `tests/unit/test_api_conventions.py` and
+`tests/unit/test_api_etag.py` check them.
+
+- **List filters** (REQ-API-LIST-4). A filter is named after the field it
+  matches (`ticker`, `status`, `strategy_id`). `since` and `until` pick records
+  by when they happened, `start` and `end` the range of days a series covers
+  (bars, charts, calendar days). All four are dates or times, and `start`
+  comes with `end`. `sort` names a field from a fixed list and `dir` is `asc`
+  or `desc`. `limit` (at least 1) and `offset` page through a list, and the
+  answer gives `items`, `limit`, `offset` and `total`. Lists that grow
+  while you read (orders, fills, audit log, jobs, lab runs) also give
+  `next_cursor`: send it back as `cursor`.
+- **Jobs** (REQ-API-JOBS-2). A route that starts background work answers
+  `202 Accepted` with the job and a `Location` header to follow it
+  (`/api/jobs/{id}`).
+- **Unchanged reads** (REQ-API-MOB-3). A JSON read answers with an `ETag` and
+  `Cache-Control: private, no-cache`. Send the tag back in `If-None-Match`
+  and an unchanged answer is `304 Not Modified` with no body.
+- **Safe changes to shared records** (REQ-API-WRITE-3). The read of a
+  universe, watchlist, playbook, system setting or tax settings gives its
+  `ETag`. Send it in `If-Match` with the change: when someone changed the
+  record in between, the answer is `412` `precondition_failed` and nothing
+  is written. Without `If-Match` the change goes through.
+- **Open enums** (REQ-API-CONTRACT-9). A response enum (a job state, order
+  status or mode) can gain a value in any release. Show a value you do not
+  know as plain text. New values are listed under "New API values" in
+  `CHANGELOG.md`.
+
 ## account endpoints
 
 [Example with curl](https://sleousis.github.io/Stonks/examples.html#account)
@@ -177,6 +207,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/logout` | Logout | `auth.sign_in` |  |  |
 | GET | `/api/auth/me` | Me | sign-in |  | [MeView](#meview) |
 | PATCH | `/api/auth/me` | Update Me | `account.self` | [MeUpdateRequest](#meupdaterequest) | [MeView](#meview) |
+| PUT | `/api/auth/me/format` | Set My Format | `account.self` | [FormatRequest](#formatrequest) | [FormatView](#formatview) |
 | PUT | `/api/auth/me/language` | Set My Language | `account.self` | [LanguageRequest](#languagerequest) | [LanguageView](#languageview) |
 | GET | `/api/auth/me/real-money` | Get My Real Money | sign-in |  | [RealMoneyView](#realmoneyview) |
 | PUT | `/api/auth/me/timezone` | Set My Timezone | `account.self` | [TimezoneRequest](#timezonerequest) | [TimezoneView](#timezoneview) |
@@ -290,6 +321,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/charts/compare` | Compare Charts | sign-in |  | [CompareView](#compareview) |
 | GET | `/api/charts/forecast-models` | List Fan Models | `lab.run` |  | list[[ForecastModelView](#forecastmodelview)] |
 | GET | `/api/charts/{ticker}` | Get Chart | sign-in |  | [ChartView](#chartview) |
+| POST | `/api/charts/{ticker}/fetch` | Fetch Chart Data | `lab.run` |  | [Job](#job) |
 | GET | `/api/charts/{ticker}/forecast` | Get Forecast Fan | `lab.run` |  | [ForecastFanView](#forecastfanview) |
 
 ## connections endpoints
@@ -306,6 +338,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/connections/keys` | Connect With Keys | `connection.manage` | [ConnectWithKeysRequest](#connectwithkeysrequest) | [ConnectionView](#connectionview) |
 | POST | `/api/connections/portal` | Start Portal | `connection.manage` | [StartPortalRequest](#startportalrequest) | [PortalLinkView](#portallinkview) |
 | GET | `/api/connections/providers` | List Providers | sign-in |  | list[[ProviderView](#providerview)] |
+| POST | `/api/connections/sync` | Sync All Connections | `portfolio.manage` |  | [SyncAllView](#syncallview) |
 | GET | `/api/connections/{connection_id}` | Get Connection | sign-in |  | [ConnectionView](#connectionview) |
 | DELETE | `/api/connections/{connection_id}` | Delete Connection | `connection.manage` |  | [DisconnectView](#disconnectview) |
 | GET | `/api/connections/{connection_id}/accounts` | List Accounts | sign-in |  | [Page_BrokerAccountView_](#page_brokeraccountview_) |
@@ -532,6 +565,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/journal/orphaned-reviews` | List Orphaned Journal Reviews | sign-in |  | [Page_OrphanedReviewView_](#page_orphanedreviewview_) |
 | GET | `/api/journal/playbooks` | List Playbooks | sign-in |  | [Page_PlaybookView_](#page_playbookview_) |
 | POST | `/api/journal/playbooks` | Create Playbook | `portfolio.manage` | [PlaybookCreate](#playbookcreate) | [PlaybookView](#playbookview) |
+| GET | `/api/journal/playbooks/{playbook_id}` | Get Playbook | sign-in |  | [PlaybookView](#playbookview) |
 | PATCH | `/api/journal/playbooks/{playbook_id}` | Update Playbook | `portfolio.manage` | [PlaybookUpdate](#playbookupdate) | [PlaybookView](#playbookview) |
 | GET | `/api/journal/trades` | List Journal Trades | sign-in |  | [Page_JournalTradeView_](#page_journaltradeview_) |
 | GET | `/api/journal/trades/{trade_id}` | Get Journal Trade | sign-in |  | [JournalTradeDetailView](#journaltradedetailview) |
@@ -799,6 +833,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/portfolios` | Create Portfolio | `paper.manage` | [PortfolioCreate](#portfoliocreate) | [PortfolioSummaryView](#portfoliosummaryview) |
 | GET | `/api/portfolios/trading-modes` | List Trading Modes | `data.read` |  | [Page_TradingModeView_](#page_tradingmodeview_) |
 | PATCH | `/api/portfolios/{portfolio_id}` | Rename Portfolio | `paper.manage` | [PortfolioRename](#portfoliorename) | [PortfolioSummaryView](#portfoliosummaryview) |
+| DELETE | `/api/portfolios/{portfolio_id}` | Close Portfolio | `paper.manage` |  |  |
 | GET | `/api/portfolios/{portfolio_id}/books-history` | List Books History | `data.read` |  | [Page_BooksEntryView_](#page_booksentryview_) |
 | GET | `/api/portfolios/{portfolio_id}/cash-flows` | List Cash Flows | sign-in |  | [Page_CashFlowView_](#page_cashflowview_) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows` | Record Cash Flow | `portfolio.manage` | [CashFlowCreate](#cashflowcreate) | [CashFlowView](#cashflowview) |
@@ -1154,7 +1189,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/universes/refresh/{job_id}/result` | Get Refresh Result | sign-in |  | [UniverseRefreshView](#universerefreshview) |
 | GET | `/api/universes/{universe_id}` | Get Universe | sign-in |  | [UniverseView](#universeview) |
 | PUT | `/api/universes/{universe_id}` | Update Universe | `lab.run` | [UniverseUpdate](#universeupdate) | [UniverseView](#universeview) |
-| DELETE | `/api/universes/{universe_id}` | Delete Universe | `universe.admin` |  | [UniverseView](#universeview) |
+| DELETE | `/api/universes/{universe_id}` | Delete Universe | `universe.admin` |  |  |
 | GET | `/api/universes/{universe_id}/coverage` | Get Coverage | sign-in |  | [UniverseCoverage](#universecoverage) |
 | POST | `/api/universes/{universe_id}/ensure` | Ensure Data | `lab.run` | [EnsureDataRequest](#ensuredatarequest) | [Job](#job) |
 | GET | `/api/universes/{universe_id}/history` | Get History | sign-in |  | [Page_MembershipSpanView_](#page_membershipspanview_) |
@@ -1248,6 +1283,7 @@ it leaves a `request.refused` row in the audit log.
 | `link_invalid` | 400 | This link has expired or was replaced. | Ask for a new link. |
 | `link_used` | 400 | This link was already used. | Sign in, or ask for a new link. |
 | `live_portfolio` | 409 | A portfolio still trades real money. | Move each portfolio named in blockers off a live stage first. Audited. |
+| `locale_unknown` | 422 | The region format is not one Stonks knows. | Pick a region format from the list. |
 | `locked` | 409 | Your admin fixed the model for all chats. | Ask your admin if you need another model. |
 | `looks_like_a_key` | 422 | The text looks like a key, so it was not saved. | Write only where the key is kept, in words. |
 | `method_not_allowed` | 405 | This path does not take this method. | Check the API reference for the right method. |
@@ -1273,6 +1309,7 @@ it leaves a `request.refused` row in the audit log.
 | `pdf_locked` | 422 | The PDF is password protected. | Attach a copy without a password. |
 | `portfolio_name_mismatch` | 422 | The name you typed is not this portfolio's name. | Type the name exactly as shown. |
 | `portfolio_name_required` | 422 | Approve and auto need the portfolio's name typed. | Type the portfolio's name to confirm. |
+| `precondition_failed` | 412 | The item changed since you read it. | Read it again, then send your change based on the newer version. |
 | `price_moved` | 409 | The price moved too far since the draft was made. | Review the new price and make a new draft. |
 | `queue_full` | 409 | Too many messages wait in this chat. | Wait for one to run, or remove one. |
 | `queue_item_started` | 409 | That queued message already started. | Stop the turn instead. |
@@ -2401,6 +2438,15 @@ A side answer from the chat's context, with no tools, never saved.
 | `text` | string \| null | no |  |
 | `waiting` | boolean | no | Another answer holds the model: ask again in a moment. |
 
+### BulkFailure
+
+One item a bulk route could not act on.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `reason` | string | yes |  |
+
 ### CalendarBucketView
 
 | Field | Type | Required | Description |
@@ -2734,11 +2780,18 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 | `bars` | list[[BarView](#barview)] | yes |  |
 | `currency` | string \| null | no |  |
 | `data_as_of` | date \| null | yes | The day of the last bar shown; null with no bars (REQ-API-CORE-18). |
+| `day_change_since` | date-time \| null | no | Set while the newest bar's session is still open: the previous session's close on the ticker's own exchange, which the day change runs from (REQ-UX-DATA-4). Null once the session has closed. |
+| `delisted` | boolean | no | True when the name is delisted. |
+| `delisted_on` | date \| null | no | The day the name stopped trading; null while listed or unknown. |
 | `fills` | list[[ChartFillView](#chartfillview)] | yes |  |
 | `interval` | string | yes |  |
+| `last_session` | date \| null | no | The ticker's latest session on its own exchange that has closed; null when no calendar knows the ticker (REQ-UNIV-MKT-8). |
+| `name` | string \| null | no | The instrument's name, so the ticker is never the only label (REQ-UX-COPY-9); null when the lake does not know it. |
 | `portfolio_id` | string \| null | yes |  |
 | `signals` | list[[ChartSignalView](#chartsignalview)] | yes |  |
+| `stale` | boolean | no | True when the newest bar is older than last_session (a delisted name is never stale). |
 | `ticker` | string | yes |  |
+| `trading` | "paper" \| "live" \| null | no | Whether the fills' portfolio is paper or real money, so fill marks say so in text (REQ-UNIV-MKT-5); null without a portfolio. |
 | `truncated` | boolean | yes |  |
 
 ### ChatShareCreate
@@ -5098,6 +5151,18 @@ A forecasting model the lab can run (REQ-ADV-FCAST-12).
 | `pretrained` | boolean | yes |  |
 | `weights_cached` | boolean \| null | yes |  |
 
+### FormatRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `number_locale` | string \| null | yes |  |
+
+### FormatView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `number_locale` | string \| null | yes |  |
+
 ### FundCoverage
 
 | Field | Type | Required | Description |
@@ -7252,6 +7317,7 @@ Monte-Carlo permutation test settings (survival test ``permutation``).
 | `language` | "en" \| "el" \| null | no |  |
 | `mfa_enrolled` | boolean | yes |  |
 | `mfa_fresh` | boolean | yes |  |
+| `number_locale` | string \| null | no |  |
 | `passkeys` | integer | no |  |
 | `password_change_due` | boolean | no |  |
 | `role` | [Role](#role) | yes |  |
@@ -13182,6 +13248,15 @@ Map an instrument no ticker was found for to a ticker, by hand.
 | `rows_mapped` | integer | yes |  |
 | `ticker` | string | yes |  |
 
+### SyncAllView
+
+Every connection of the caller synced at once (REQ-API-ERR-10): ``ok`` holds each sync that worked (``status`` ``ok`` or ``partial``), ``failed`` each connection that could not sync, with the reason.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `failed` | list[[BulkFailure](#bulkfailure)] | yes |  |
+| `ok` | list[[SyncResultView](#syncresultview)] | yes |  |
+
 ### SyncResultView
 
 | Field | Type | Required | Description |
@@ -13698,6 +13773,7 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `decided_at` | date-time \| null | yes |  |
 | `decided_by` | string \| null | yes |  |
+| `decided_source` | "console" \| "telegram" \| "cli" \| "api" \| "assistant" \| "system" \| null | no | Where a person approved or rejected it (REQ-UX-XAREA-3): ``console``, ``telegram``, ``cli`` (the server's shell), ``api`` (a token) or ``assistant``. Null for an automatic decision, a shared reader and one made before this was recorded. |
 | `decided_with` | "code" \| "typed" \| null | no | How an approval was confirmed (REQ-UX-AUDIT-3): ``code`` with a fresh second factor in the browser, ``typed`` with the typed phrase on the server. Null for a rejection, an automatic decision and one made before this was recorded. |
 | `decision_reason` | string \| null | yes |  |
 | `estimated_costs` | [OrderCostEstimate](#ordercostestimate) \| null | no | The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8). |

@@ -40,6 +40,7 @@ import { FlowWhy } from './flow/flow-why';
 import { shortName } from './flow/flow-model';
 import { type RuleSpecDoc, toDoc } from './rule-spec';
 import { SpecJson } from './spec-json';
+import { warnBeforeUnload } from '../../core/router/unsaved-changes';
 
 export type DraftTab = 'build' | 'test' | 'ship';
 /** Edits save on their own once typing pauses this long. */
@@ -606,6 +607,6 @@ export class DraftPage {
   }
 
   protected onBeforeUnload(event: BeforeUnloadEvent): void {
-    if (this.dirty()) event.preventDefault();
+    warnBeforeUnload(event, this.dirty());
   }
 }

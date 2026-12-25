@@ -10,6 +10,7 @@ from fastapi import APIRouter, Body, Path, Response
 
 from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
@@ -199,3 +200,7 @@ def get_retrain_result(
 ) -> RetrainResultView:
     """The result of a succeeded retrain job (409 until it has succeeded)."""
     return services.jobs.typed_result(job_id, RETRAIN_JOB, RetrainResultView, principal)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

@@ -25,6 +25,7 @@ from stonks.app.calendar_feeds import CalendarFeedService
 from stonks.app.calendar_push import CalendarPushService
 from stonks.app.calendars import CalendarService
 from stonks.app.catalog import CatalogService, LabCatalogSource, StrategySource
+from stonks.app.charts import ChartFetchService
 from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
 from stonks.app.degraded import DegradedService
@@ -377,6 +378,8 @@ class Services:
     #: The stream inside the app (``[streaming] run_in_app``), writing
     #: through the lake-writer lane (REQ-ADV-STREAM-13).
     stream_host: StreamHostService = field(init=False)
+    #: "Fetch data" from a chart without prices (REQ-UNIV-MKT-10).
+    chart_fetch: ChartFetchService = field(init=False)
     #: The engine inside the app with ``[engine] run_in_app`` (REQ-ADV-STREAM-13).
     engine_host: EngineHostService = field(init=False)
     #: HTTP requests in progress, the order gate and the streaming chat
@@ -577,6 +580,7 @@ class Services:
         services.manual_orders.order_gate = services.order_gate
         services.tickets.order_gate = services.order_gate
         services.stream_host = StreamHostService(context, runner)
+        services.chart_fetch = ChartFetchService(context, runner)
         services.engine_host = EngineHostService(context, runner)
         return services
 

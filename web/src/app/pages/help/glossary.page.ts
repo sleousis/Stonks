@@ -13,6 +13,7 @@ import {
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { GLOSSARY, GLOSSARY_GROUPS } from '../../core/help/glossary';
+import { type HelpGuideId, helpTaskPath } from '../../core/help/tasks';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -26,6 +27,8 @@ export interface HelpTask {
   action: string;
   link: string;
   query?: Record<string, string>;
+  /** The task's own Help page with every step (REQ-UX-HELP-4), when it has one. */
+  guide?: HelpGuideId;
 }
 
 export const HELP_TASKS: readonly HelpTask[] = [
@@ -37,6 +40,7 @@ export const HELP_TASKS: readonly HelpTask[] = [
     ),
     action: msg('Open Stop and resume'),
     link: '/ops/halts',
+    guide: 'stop',
   },
   {
     id: 'approve',
@@ -47,6 +51,7 @@ export const HELP_TASKS: readonly HelpTask[] = [
     action: msg('Open Approvals'),
     link: '/orders',
     query: { tab: 'approvals' },
+    guide: 'approve',
   },
   {
     id: 'halt',
@@ -67,6 +72,16 @@ export const HELP_TASKS: readonly HelpTask[] = [
     link: '/help/runbooks',
   },
   {
+    id: 'test',
+    question: msg('Test an idea'),
+    answer: msg(
+      'Test a strategy on past prices in the Lab. A test places no order, and the result says whether it held up.',
+    ),
+    action: msg('Open the Lab'),
+    link: '/lab',
+    guide: 'test',
+  },
+  {
     id: 'follow',
     question: msg('Follow a strategy'),
     answer: msg(
@@ -76,6 +91,16 @@ export const HELP_TASKS: readonly HelpTask[] = [
     link: '/strategies',
   },
   {
+    id: 'signals',
+    question: msg('Get signals without a broker'),
+    answer: msg(
+      'Follow a strategy in Alerts only. You get its signals on your phone and nothing trades.',
+    ),
+    action: msg('Open Strategies'),
+    link: '/strategies',
+    guide: 'signals',
+  },
+  {
     id: 'live',
     question: msg('Trade with real money'),
     answer: msg(
@@ -83,6 +108,7 @@ export const HELP_TASKS: readonly HelpTask[] = [
     ),
     action: msg('Open Going live'),
     link: '/going-live',
+    guide: 'live',
   },
   {
     id: 'alerts',
@@ -120,9 +146,14 @@ export const HELP_TASKS: readonly HelpTask[] = [
           <li class="task" [attr.data-task]="t.id">
             <h3>{{ t.question | t }}</h3>
             <p>{{ t.answer | t }}</p>
-            <a class="text-link" [routerLink]="t.link" [queryParams]="t.query ?? null">{{
-              t.action | t
-            }}</a>
+            <span class="task-links">
+              @if (t.guide) {
+                <a class="text-link" [routerLink]="taskPath(t.guide)">{{ 'Read the steps' | t }}</a>
+              }
+              <a class="text-link" [routerLink]="t.link" [queryParams]="t.query ?? null">{{
+                t.action | t
+              }}</a>
+            </span>
           </li>
         }
       </ul>
@@ -361,8 +392,10 @@ export const HELP_TASKS: readonly HelpTask[] = [
       font-size: var(--text-md);
       line-height: var(--leading-body);
     }
-    .task .text-link {
-      justify-self: start;
+    .task-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1) var(--space-5);
     }
     .words-head {
       margin-bottom: var(--space-4);
@@ -566,6 +599,7 @@ export class GlossaryPage {
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
   private readonly pills = viewChild<ElementRef<HTMLElement>>('pills');
 
+  protected readonly taskPath = helpTaskPath;
   protected readonly query = signal('');
   protected readonly target = signal<string | null>(this.route.snapshot.fragment);
 

@@ -85,6 +85,8 @@
           <app-disclaimer />
         }
         <app-zone-note />
+        <!-- The market data provider, as its licence asks (REQ-QUAL-COMP-4). -->
+        <app-data-credit />
         <app-version-stamp />
         <!-- The notices and the contact page on every page (REQ-OPS-DEP-25). -->
         <nav class="legal-links" [attr.aria-label]="'Notices' | t">
@@ -115,3 +117,5 @@
 }
 <app-working-line />
 <app-toast-outlet />
+<!-- The one pair of live regions: halts at once, fills and phases politely (REQ-QUAL-A11Y-6). -->
+<app-live-region />

@@ -156,7 +156,7 @@ def test_delete(client):
     body = {"id": "gone", "kind": "list", "spec": {"tickers": ["UP.US"]}}
     client.post("/api/universes", json=body, headers=AUTH)
     resp = client.delete("/api/universes/gone", headers=AUTH)
-    assert resp.status_code == 200
+    assert resp.status_code == 204 and resp.content == b""
     assert client.get("/api/universes/gone").status_code == 404
 
 
@@ -319,6 +319,26 @@ def test_files_over_their_cap_are_a_409_that_names_it(client):
     )
     assert history.status_code == 409, history.text[:300]
     assert "at most 20 MB" in history.json()["detail"]
+
+
+def test_a_change_on_an_old_version_is_refused(client):
+    """REQ-API-WRITE-3: ``If-Match`` with a stale tag answers 412 and writes nothing."""
+    body = {"id": "tagged", "kind": "list", "name": "One", "spec": {"tickers": ["UP.US"]}}
+    assert client.post("/api/universes", json=body, headers=AUTH).status_code == 201
+    tag = client.get("/api/universes/tagged").headers["ETag"]
+    change = {"kind": "list", "name": "Two", "spec": {"tickers": ["UP.US"]}}
+    moved = client.put("/api/universes/tagged", json=change, headers=AUTH)
+    assert moved.status_code == 200 and moved.headers["ETag"] != tag
+    late = {"kind": "list", "name": "Three", "spec": {"tickers": ["UP.US"]}}
+    stale = client.put("/api/universes/tagged", json=late, headers={**AUTH, "If-Match": tag})
+    assert stale.status_code == 412 and stale.json()["code"] == "precondition_failed"
+    assert client.get("/api/universes/tagged").json()["name"] == "Two"
+    fresh = {**AUTH, "If-Match": moved.headers["ETag"]}
+    assert client.put("/api/universes/tagged", json=late, headers=fresh).status_code == 200
+    shared = client.put(
+        "/api/universes/tagged/sharing", json={"shared": True}, headers={**AUTH, "If-Match": tag}
+    )
+    assert shared.status_code == 412
 
 
 def test_coverage_counts_members_per_year_and_warns_when_history_thins(client, monkeypatch):

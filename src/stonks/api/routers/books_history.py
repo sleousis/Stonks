@@ -9,6 +9,7 @@ from fastapi import APIRouter, Path
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.books_history import BooksEntryView, BooksHistoryService
 from stonks.app.pagination import Page
@@ -39,3 +40,7 @@ def list_books_history(
     who, when and the values before and after."""
     owned = services.portfolio.resolve(principal, portfolio_id)
     return BooksHistoryService(services.context).list(owned, limit=page.limit, offset=page.offset)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

@@ -1237,6 +1237,15 @@ cli = { limited = "traders manage their own portfolios in the console" }
 mcp = { limited = "a person opens a book, an assistant should not" }
 
 [[capability]]
+id = "portfolios.close"
+domain = "portfolio"
+title = "Close a portfolio: archived, history kept"
+routes = ["DELETE /api/portfolios/{portfolio_id}"]
+console = { limited = "API only for now: the console's pause, resume and archive actions are REQ-ACCT-PF-5" }
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "a person closes a book, an assistant should not" }
+
+[[capability]]
 id = "portfolios.trading_scope"
 domain = "portfolio"
 title = "Choose the asset classes and markets a portfolio may open"
@@ -1539,7 +1548,7 @@ mcp = { limited = "get_journal_breakdown by mistake returns the same figures" }
 id = "journal.playbooks"
 domain = "journal"
 title = "Playbooks"
-routes = ["GET /api/journal/playbooks", "POST /api/journal/playbooks", "PATCH /api/journal/playbooks/{playbook_id}"]
+routes = ["GET /api/journal/playbooks", "GET /api/journal/playbooks/{playbook_id}", "POST /api/journal/playbooks", "PATCH /api/journal/playbooks/{playbook_id}"]
 console = ["listPlaybooks", "createPlaybook", "updatePlaybook"]
 cli = ["stonks journal playbooks", "stonks journal playbook-add", "stonks journal playbook-edit"]
 mcp = "list_playbooks"
@@ -2161,6 +2170,15 @@ cli = "python -m stonks.connections sync"
 mcp = "sync_connection"
 
 [[capability]]
+id = "connections.sync_all"
+domain = "connections"
+title = "Sync every connection at once: what worked and what failed, each with a reason"
+routes = ["POST /api/connections/sync"]
+console = { limited = "the Connections page syncs each connection from its own row; one call for all of them serves scripts and MCP clients" }
+cli = "python -m stonks.connections sync"
+mcp = "sync_all_connections"
+
+[[capability]]
 id = "connections.disconnect"
 domain = "connections"
 title = "Disconnect"
@@ -2205,6 +2223,15 @@ title = "Keep your console language (English or Greek) on your account"
 routes = ["PUT /api/auth/me/language"]
 console = "setMyLanguage"
 cli = { limited = "a console preference; the shell has no language" }
+mcp = { limited = "a console preference, set from a browser session" }
+
+[[capability]]
+id = "auth.number_format"
+domain = "accounts"
+title = "Keep your region format for figures and dates on your account"
+routes = ["PUT /api/auth/me/format"]
+console = "setMyFormat"
+cli = { limited = "a console preference; the shell prints machine formats" }
 mcp = { limited = "a console preference, set from a browser session" }
 
 [[capability]]
@@ -2780,6 +2807,15 @@ routes = ["GET /api/charts/{ticker}/forecast", "GET /api/charts/forecast-models"
 console = ["getForecastFan", "listFanModels"]
 cli = { limited = "a fan is visual; the lab runs forecasters on the shell" }
 mcp = { limited = "research only and drawn for people; agents use the lab" }
+
+[[capability]]
+id = "charts.fetch"
+domain = "data"
+title = "Fetch a ticker's missing daily bars from its chart (REQ-UNIV-MKT-10)"
+routes = ["POST /api/charts/{ticker}/fetch"]
+console = "fetchChartData"
+cli = { limited = "the shell fetches bars with stonks universe ensure and ingest prices" }
+mcp = { limited = "agents fetch data through a lab run with ensure_data" }
 
 [[capability]]
 id = "charts.compare"

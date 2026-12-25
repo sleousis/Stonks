@@ -125,6 +125,9 @@ def test_smoke_script_checks_size_drain_and_basics():
     assert "OOMKilled" in text
     assert "ExitCode" in text
     assert "137" in text
+    # The result must not depend on the time of day: a trading run due soon
+    # refuses the stop, so the check runs without that wait.
+    assert "trading_lead_minutes = 0" in text
     # The basics the old inline smoke test checked.
     assert "/app/web/dist/index.html" in text
     assert "stonks db init" in text

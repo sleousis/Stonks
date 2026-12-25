@@ -2,9 +2,12 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 
 import type { WatchlistView } from '../../api/models';
 import { WatchlistsService } from '../../api/watchlists.service';
+import { msg, t } from '../i18n/translate';
 import { readStored, stringCodec, writeStored } from '../storage/stored';
 
 const STORAGE_KEY = 'stonks.watchlist';
+/** The name of the list a first Watch tap starts. */
+const FIRST_LIST = msg('Watchlist');
 
 /**
  * Your watchlists and the one picked as a filter (Today, the charts). The
@@ -33,6 +36,65 @@ export class WatchlistContextService {
     const w = this.selected();
     return w ? new Set(w.tickers) : null;
   });
+
+  /** The list a Watch tap adds to: the picked list, else your first one (REQ-UX-NAV-10). */
+  readonly target = computed<WatchlistView | null>(
+    () => this.selected() ?? this.listSignal()[0] ?? null,
+  );
+
+  /** Does the Watch target list hold `ticker`? */
+  watching(ticker: string): boolean {
+    return this.target()?.tickers.includes(ticker.trim().toUpperCase()) ?? false;
+  }
+
+  /**
+   * One tap on Watch: add `ticker` to the target list, or take it off when
+   * the button said it is on it. With no list yet it starts one. Says which
+   * list changed, so the button can tell the reader.
+   *
+   * A save replaces the whole list, so the tap goes onto the lists as they
+   * are now, never onto a copy read earlier: a change made on another device
+   * stays, and a list that could not be read is never taken for "no list"
+   * (the read rejects and nothing is written).
+   */
+  async toggleWatch(ticker: string): Promise<{ added: boolean; list: string }> {
+    const name = ticker.trim().toUpperCase();
+    // What the button said when it was tapped: the tap means the opposite.
+    const shown = this.target();
+    const watched = this.watching(name);
+    await this.loading;
+    this.listSignal.set(await this.api.list(true));
+    this.stateSignal.set('ready');
+    if (shown && watched) return this.unwatch(name, shown);
+    const list = this.target();
+    if (!list) {
+      const made = await this.api.create({ name: t(FIRST_LIST), tickers: [name] });
+      this.listSignal.update((lists) => [...lists, made]);
+      return { added: true, list: made.name };
+    }
+    if (!list.tickers.includes(name)) await this.save(list.id, [...list.tickers, name]);
+    return { added: true, list: list.name };
+  }
+
+  /** Take `name` off the list the button showed, if that list still holds it. */
+  private async unwatch(
+    name: string,
+    shown: WatchlistView,
+  ): Promise<{ added: boolean; list: string }> {
+    const list = this.listSignal().find((w) => w.id === shown.id);
+    if (list?.tickers.includes(name)) {
+      await this.save(
+        list.id,
+        list.tickers.filter((x) => x !== name),
+      );
+    }
+    return { added: false, list: list?.name ?? shown.name };
+  }
+
+  private async save(id: string, tickers: string[]): Promise<void> {
+    const saved = await this.api.update(id, { tickers });
+    this.listSignal.update((lists) => lists.map((w) => (w.id === saved.id ? saved : w)));
+  }
 
   /** Read the lists once (`force` reads again). */
   load(force = false): Promise<void> {

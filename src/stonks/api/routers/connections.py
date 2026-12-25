@@ -15,6 +15,7 @@ from fastapi import APIRouter, Query
 
 from stonks.api.deps import SHOWN_ONCE, PageDep, ScopeDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.connections import (
     BrokerAccountView,
@@ -28,6 +29,7 @@ from stonks.app.connections import (
     PortalLinkView,
     ProviderView,
     StartPortalRequest,
+    SyncAllView,
     SyncResultView,
 )
 from stonks.app.pagination import Page, page_of
@@ -185,6 +187,20 @@ def link_account(
 
 
 @router.post(
+    "/sync",
+    response_model=SyncAllView,
+    operation_id="syncAllConnections",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def sync_all_connections(services: ServicesDep, scope: ScopeDep) -> SyncAllView:
+    """Sync every one of your connections now (read-only at the providers).
+    Answers 200 with ``ok`` (each sync that worked) and ``failed`` (each
+    connection that could not sync, with a plain reason), so one broker
+    that is down never hides the others."""
+    return services.connections.sync_all(scope)
+
+
+@router.post(
     "/{connection_id}/sync",
     response_model=SyncResultView,
     operation_id="syncConnection",
@@ -194,3 +210,7 @@ def sync_connection(connection_id: str, services: ServicesDep, scope: ScopeDep) 
     """Sync now (read-only at the provider). A provider failure is a 200
     with ``status = "error"``; the connection records it and backs off."""
     return services.connections.sync(scope, connection_id)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

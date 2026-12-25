@@ -6,6 +6,7 @@ from fastapi import APIRouter
 
 from stonks.api.deps import CursorPageDep, PortfolioIdDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.order_sync import OrderSyncView
 from stonks.app.orders import FillView, OrderView
@@ -74,3 +75,7 @@ def list_fills(
         portfolio_id=portfolio_id,
         cursor=page.cursor,
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

@@ -113,15 +113,15 @@ describe('retries', () => {
     controller.expectNone(URL);
   });
 
-  it('sends a keyed write again, with the same key, when the server was busy', () => {
+  it('sends a keyed write again, with the same key, while the server was still starting', () => {
     const answers: unknown[] = [];
     http.post(URL, { name: 'x' }).subscribe((v) => answers.push(v));
     const first = controller.expectOne(URL);
     const key = first.request.headers.get(IDEMPOTENCY_HEADER);
     expect(key).toBeTruthy();
-    first.flush(problem(503, 'state_busy'), {
+    first.flush(problem(503, 'starting'), {
       status: 503,
-      statusText: 'Busy',
+      statusText: 'Starting',
       headers: { 'Retry-After': '1' },
     });
     vi.advanceTimersByTime(1000);
@@ -136,6 +136,22 @@ describe('retries', () => {
     controller.expectOne(URL).flush({ id: 'p1' });
     expect(answers).toEqual([{ id: 'p1' }]);
     expect(toasts.toasts()).toEqual([]);
+  });
+
+  it('never sends a keyed write again when a busy store may have cut it short', () => {
+    // An order can be at the broker when the lock hits, so only the person repeats it.
+    for (const code of ['state_busy', 'lake_busy']) {
+      let failed: unknown = null;
+      http.post('/api/orders', {}).subscribe({ error: (e: unknown) => (failed = e) });
+      controller.expectOne('/api/orders').flush(problem(503, code), {
+        status: 503,
+        statusText: 'Busy',
+        headers: { 'Retry-After': '1' },
+      });
+      expect(failed).not.toBeNull();
+      vi.advanceTimersByTime(60_000);
+      controller.expectNone('/api/orders');
+    }
   });
 
   it('never sends a keyed write again after a timeout or a lost connection', () => {

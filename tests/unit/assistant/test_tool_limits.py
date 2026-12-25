@@ -99,6 +99,7 @@ def test_governance_and_data_loads_are_never_offered_by_name():
         "refresh_universe",
         "import_index_history",
         "sync_connection",
+        "sync_all_connections",
         "add_journal_note",
         "edit_journal_note",
         "place_order",

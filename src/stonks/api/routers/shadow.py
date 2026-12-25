@@ -6,6 +6,7 @@ from fastapi import APIRouter, Response
 
 from stonks.api.deps import PageDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
 from stonks.app.operations import PnlSeries, ShadowDecisionView, ShadowPnlSummary
@@ -56,3 +57,7 @@ def list_shadow_pnl(
 def get_shadow_pnl(strategy_id: str, services: ServicesDep, since: date | None = None) -> PnlSeries:
     """Daily P&L of one shadow strategy's virtual portfolio."""
     return services.operations.shadow_pnl(strategy_id, since=since)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

@@ -1,0 +1,9 @@
+kind = "fixed"
+
+[title]
+en = "Order previews no longer wait on a silent broker"
+el = "Η προεπισκόπηση εντολών δεν περιμένει πια έναν broker που δεν απαντά"
+
+[body]
+en = "When you preview the next orders of a real-money portfolio and your broker does not answer within 10 seconds, Stonks now stops waiting and tells you which broker is silent. Try again in a minute."
+el = "Όταν βλέπετε τις επόμενες εντολές ενός χαρτοφυλακίου με πραγματικά χρήματα και ο broker σας δεν απαντά μέσα σε 10 δευτερόλεπτα, το Stonks σταματά να περιμένει και σας λέει ποιος broker δεν απαντά. Δοκιμάστε ξανά σε ένα λεπτό."

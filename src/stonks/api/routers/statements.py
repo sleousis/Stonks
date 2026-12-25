@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page
 from stonks.app.statements import (
@@ -72,3 +73,7 @@ def review_statement_flag(
     ``statement_flag.reviewed``). It leaves the list until its figures
     change, also after the next audit."""
     return statements.review(principal, body, ip=client_ip(request))
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

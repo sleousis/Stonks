@@ -1552,6 +1552,20 @@ class AuthService:
                 principal.user_id, language, actor=principal.actor
             )
 
+    def set_number_locale(self, principal: Principal, locale: str | None) -> User:
+        """The signed-in person's region format for figures and dates, kept
+        on the account (REQ-QUAL-I18N-4)."""
+        from stonks.accounts.users import valid_number_locale
+
+        if locale is not None and not valid_number_locale(locale):
+            raise FieldError(
+                "number_locale", "locale_unknown", "pick a region format from the list"
+            )
+        with self._state() as state:
+            return UserRepository(state).set_number_locale(
+                principal.user_id, locale, actor=principal.actor
+            )
+
     def set_timezone(self, principal: Principal, timezone: str, *, only_if_unset: bool) -> User:
         """The signed-in person's IANA time zone, kept on the account."""
         if known_zone(timezone) is None:

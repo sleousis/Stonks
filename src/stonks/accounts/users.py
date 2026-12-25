@@ -5,12 +5,15 @@ checks (who may create or disable users) live in S2's policy, not here."""
 from __future__ import annotations
 
 import json
+import unicodedata
 import uuid
 from collections.abc import Mapping
 from typing import Any
 
 from stonks.accounts.audit import AuditLog, iso_now
 from stonks.accounts.models import (
+    NUMBER_LOCALE,
+    NUMBER_LOCALE_MAX,
     NotFound,
     Role,
     UiLanguage,
@@ -24,10 +27,17 @@ from stonks.store.state import SqliteState
 
 
 def normalize_email(email: str) -> str:
-    """The one spelling of an email we store and look up: trimmed and
-    lowercased. (The column is also ``COLLATE NOCASE``, so rows written
-    before this rule still match.)"""
-    return email.strip().lower()
+    """The one spelling of an email we store and look up: trimmed,
+    lowercased and in Unicode NFC, so an accent typed as one character or
+    as a letter plus a mark is the same address (REQ-QUAL-I18N-8). (The
+    column is also ``COLLATE NOCASE``, so rows written before this rule
+    still match.)"""
+    return unicodedata.normalize("NFC", email.strip()).lower()
+
+
+def valid_number_locale(locale: str) -> bool:
+    """A BCP 47 tag of the shape figures and dates are formatted with."""
+    return len(locale) <= NUMBER_LOCALE_MAX and NUMBER_LOCALE.fullmatch(locale) is not None
 
 
 class UserRepository:
@@ -118,6 +128,22 @@ class UserRepository:
             self._state.execute("UPDATE users SET language = ? WHERE id = ?", [language, user_id])
             self._audit.record(
                 actor, "user.language", "user", user_id, details={"language": language}
+            )
+        return self.get(user_id)
+
+    def set_number_locale(self, user_id: str, locale: str | None, *, actor: str) -> User:
+        """Keep the region format for figures and dates on the account
+        (REQ-QUAL-I18N-4), a BCP 47 tag such as ``de-DE``; None goes back to
+        following the browser."""
+        if locale is not None and not valid_number_locale(locale):
+            raise ValueError(f"not a locale tag: {locale[:40]!r}")
+        self.get(user_id)
+        with self._state.transaction():
+            self._state.execute(
+                "UPDATE users SET number_locale = ? WHERE id = ?", [locale, user_id]
+            )
+            self._audit.record(
+                actor, "user.number_locale", "user", user_id, details={"number_locale": locale}
             )
         return self.get(user_id)
 

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
@@ -264,3 +265,7 @@ def get_breadth(
     value with its age while a refresh runs, ``status: computing`` before
     the first value, ``failed`` with the reason (P49)."""
     return services.market.breadth(as_of=as_of)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

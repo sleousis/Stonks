@@ -23,6 +23,7 @@ from stonks.api.deps import (
     needs,
 )
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.people import PeopleService, PersonPage
@@ -268,3 +269,7 @@ def send_person_test_notification(
     """Send the person a test notification on every channel they turned on.
     One a minute."""
     return TestSentView(deliveries=people.send_test(principal, user_id, ip=client_ip(request)))
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router, "token"),)

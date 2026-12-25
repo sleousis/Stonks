@@ -549,7 +549,9 @@ def test_api_start_pause_resume_status(paid):
         resp = tc.post(
             "/api/ingest/backfill/start", json={"phases": PHASES, "reason": "r"}, headers=_headers()
         )
-        assert resp.status_code == 200, resp.text
+        # REQ-API-JOBS-2: accepted, with where to follow it.
+        assert resp.status_code == 202, resp.text
+        assert resp.headers["Location"] == "/api/ingest/backfill/status"
         assert resp.json()["running"] is True
         assert vendor.waiting.wait(WAIT)
         again = tc.post("/api/ingest/backfill/start", json={"reason": "r"}, headers=_headers())

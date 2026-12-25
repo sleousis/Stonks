@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 
 from stonks.api.deps import PageDep, PortfolioIdDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
 from stonks.app.pagination import Page, page_of
@@ -162,3 +163,7 @@ def list_journal_note_history(
     """Every saved text of a note on one of your orders, newest first, with
     who saved it and when. An edit never overwrites an earlier version."""
     return page_of(tca.note_history(principal, note_id), page)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

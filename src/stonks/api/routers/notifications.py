@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 
 from stonks.api.deps import SHOWN_ONCE, PageDep, ScopeDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.notifications import (
     AlertEmailUpdate,
@@ -372,3 +373,12 @@ def get_notification(
     """One of your notifications. The console shows its words on the page
     its link opens. 404 for another person's."""
     return services.notifications.get(scope, notification_id)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(push_router),
+    Mount(router),
+    # one-click email unsubscribe: the token is the only credential (RFC 8058)
+    Mount(unsubscribe_router, "public"),
+)

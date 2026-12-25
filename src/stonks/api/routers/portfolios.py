@@ -12,6 +12,7 @@ from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.follow_notes import FollowNotes, follow_notes
 from stonks.app.pagination import Page, page_of
@@ -95,6 +96,25 @@ def rename_portfolio(
     """Rename one of your portfolios (404 when it isn't yours). A broker
     portfolio needs the trader role."""
     return services.portfolio.rename(principal, portfolio_id, body)
+
+
+@router.delete(
+    "/{portfolio_id}",
+    status_code=204,
+    response_class=Response,
+    operation_id="closePortfolio",
+    dependencies=needs(Permission.PAPER_MANAGE),
+)
+def close_portfolio(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    """Close one of your portfolios: it is archived and stops trading, and
+    its orders, fills and snapshots stay for tax and the audit log. A
+    second delete answers 204 again. 409 while it still has working
+    orders, waiting tickets or a live stage, or when it is the default
+    portfolio. A broker portfolio needs the trader role."""
+    services.portfolio.close(principal, portfolio_id)
+    return Response(status_code=204)
 
 
 @router.put(
@@ -305,3 +325,10 @@ def update_subscription(
     ``step_up_required``) and a passing checklist, including 20 paper
     trading days (409 ``auto_blocked`` with ``blockers``)."""
     return services.subscriptions.update(principal, subscription_id, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(router),
+    Mount(subscriptions_router),
+)

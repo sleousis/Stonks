@@ -145,6 +145,17 @@ def test_full_sign_in_then_me_then_logout(remote, settings):
     assert remote.get("/api/auth/me").status_code == 401
 
 
+def test_signing_out_clears_the_reads_the_browser_kept(remote, settings):
+    """REQ-API-MOB-3 lets the browser keep reads to ask again with their
+    ETag, so a sign-out on a shared device must drop them."""
+    add_user(settings.state.path, "alice@example.com")
+    s = _sign_in(remote, "alice@example.com")
+    assert "private" in remote.get("/api/portfolios").headers["Cache-Control"]
+    out = remote.post("/api/auth/logout", headers=s["csrf"])
+    assert out.status_code == 204
+    assert out.headers["Clear-Site-Data"] == '"cache"'
+
+
 def test_second_login_verifies_with_code_or_recovery_code(app, settings):
     add_user(settings.state.path, "alice@example.com")
     with _client(app) as first:
@@ -705,6 +716,7 @@ def test_no_write_route_reads_or_changes_another_users_data(app, settings, auth,
     names Bob is exactly as it was, with nothing new added to his name."""
     settings.api.rate_ceiling_per_minute = 0  # a 429 would hide the routes after it
     path = settings.state.path
+    settings.api.rate_ceiling_per_minute = 0  # a 429 would hide the routes after it
     alice_id, bob_id = pair
     alice = _alice_headers(auth, alice_id)
     markers, ids = _seed_bob(app, path, bob_id)
@@ -891,6 +903,51 @@ def test_the_language_needs_the_csrf_header(remote, settings):
 
 def test_signed_out_cannot_set_a_language(remote):
     assert remote.put("/api/auth/me/language", json={"language": "el"}).status_code in (401, 403)
+
+
+# ---- region format on the account (REQ-QUAL-I18N-4) ----------------------------
+
+
+def test_me_has_no_region_format_until_the_person_picks_one(remote, settings):
+    add_user(settings.state.path, "alice@example.com")
+    _sign_in(remote, "alice@example.com")
+    assert remote.get("/api/auth/me").json()["number_locale"] is None
+
+
+def test_the_region_format_is_kept_on_the_account_and_audited(remote, settings):
+    uid = add_user(settings.state.path, "alice@example.com")
+    s = _sign_in(remote, "alice@example.com")
+    resp = remote.put("/api/auth/me/format", json={"number_locale": "de-DE"}, headers=s["csrf"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"number_locale": "de-DE"}
+    assert remote.get("/api/auth/me").json()["number_locale"] == "de-DE"
+    with SqliteState(settings.state.path) as state:
+        assert UserRepository(state).get(uid).number_locale == "de-DE"
+        audit = state.sql(
+            "SELECT details_json FROM audit_log WHERE action = 'user.number_locale'"
+            " AND target_id = ?",
+            [uid],
+        )
+    assert len(audit) == 1 and '"de-DE"' in audit[0]["details_json"]
+    cleared = remote.put("/api/auth/me/format", json={"number_locale": None}, headers=s["csrf"])
+    assert cleared.json() == {"number_locale": None}
+    assert remote.get("/api/auth/me").json()["number_locale"] is None
+
+
+@pytest.mark.parametrize("bad", ["", "x", "de_DE", "de-DE; DROP", "de-DE\n", "a" * 40, "12-34"])
+def test_a_region_format_that_is_no_locale_tag_is_refused(remote, settings, bad):
+    add_user(settings.state.path, "alice@example.com")
+    s = _sign_in(remote, "alice@example.com")
+    resp = remote.put("/api/auth/me/format", json={"number_locale": bad}, headers=s["csrf"])
+    assert resp.status_code == 422
+    assert remote.get("/api/auth/me").json()["number_locale"] is None
+
+
+def test_the_region_format_needs_the_csrf_header(remote, settings):
+    add_user(settings.state.path, "alice@example.com")
+    _sign_in(remote, "alice@example.com")
+    resp = remote.put("/api/auth/me/format", json={"number_locale": "de-DE"})
+    assert resp.status_code == 403
 
 
 # ---- time zone on the account (REQ-ACCT-ID-9) ------------------------------------------

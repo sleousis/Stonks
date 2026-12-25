@@ -13,6 +13,7 @@ from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded, person
 from stonks.app.live import (
@@ -379,3 +380,7 @@ def set_options_approval(
     with a reason. Needs a fresh second factor. It never turns options on
     by itself: the switch and the stage still apply."""
     return OptionsLiveService(services.context).set_level(principal, portfolio_id, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

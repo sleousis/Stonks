@@ -10,6 +10,7 @@ import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { provideApi } from '../../api/provide-api';
 import { TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
+import { SignupState } from './signup-state';
 import { SignupVerifyPage } from './verify.page';
 
 describe('SignupVerifyPage (5.5, REQ-ACCT-SIGNUP-10/11)', () => {
@@ -18,7 +19,7 @@ describe('SignupVerifyPage (5.5, REQ-ACCT-SIGNUP-10/11)', () => {
   let navigate: ReturnType<typeof vi.spyOn>;
   let replace: ReturnType<typeof vi.spyOn>;
 
-  function setup(fragment: string | null) {
+  function setup(fragment: string | null, before?: () => void) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -30,6 +31,7 @@ describe('SignupVerifyPage (5.5, REQ-ACCT-SIGNUP-10/11)', () => {
     controller = TestBed.inject(HttpTestingController);
     navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     replace = vi.spyOn(TestBed.inject(Location), 'replaceState');
+    before?.();
     fixture = TestBed.createComponent(SignupVerifyPage);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
@@ -118,6 +120,18 @@ describe('SignupVerifyPage (5.5, REQ-ACCT-SIGNUP-10/11)', () => {
     email.value = 'ana@example.com';
     email.dispatchEvent(new Event('input'));
     await settle();
+    button(el, 'Send new link').click();
+    const req = await nextRequest(controller, '/api/auth/signup/resend', 'POST');
+    expect(req.request.body).toEqual({ email: 'ana@example.com' });
+    req.flush(null, { status: 202, statusText: 'Accepted' });
+    await settle();
+  });
+
+  it('keeps the email typed at sign-up for a new link (REQ-QUAL-A11Y-8, WCAG 3.3.7)', async () => {
+    const el = setup(null, () => TestBed.inject(SignupState).remember('ana@example.com', 'Ana'));
+    await settle();
+    const email = el.querySelector<HTMLInputElement>('#verify-email')!;
+    expect(email.value).toBe('ana@example.com');
     button(el, 'Send new link').click();
     const req = await nextRequest(controller, '/api/auth/signup/resend', 'POST');
     expect(req.request.body).toEqual({ email: 'ana@example.com' });

@@ -29,7 +29,7 @@ import { mapSettledLimit } from '../../core/http/map-limit';
 import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
-import { STATUS_WORDS, modeLabel } from '../../shared/governance-labels';
+import { modeLabel, statusWord } from '../../shared/governance-labels';
 import { Disclaimer } from '../../shared/ui/disclaimer';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -617,7 +617,7 @@ export class StrategiesPage {
   /** "approved", "on trial" or "retired", for the empty filter message. */
   protected readonly filterWord = computed(() => {
     const status = this.statusFilter();
-    return status ? t(STATUS_WORDS[status]).toLowerCase() : '';
+    return statusWord(status).toLowerCase();
   });
 
   /** Every All-view read refreshes each minute while the tab is visible (F119). */

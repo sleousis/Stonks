@@ -6,6 +6,7 @@ REQ-API-JOBS-13, REQ-ACCT-TOK-10)."""
 from __future__ import annotations
 
 import sqlite3
+import threading
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -14,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from stonks.app.housekeeping import run_api_housekeeping
 from stonks.app.jobs import JobStore
-from stonks.app.upstream import UpstreamUnavailable, call_upstream
+from stonks.app.upstream import UpstreamSession, UpstreamUnavailable, call_upstream
 from stonks.store.state import SqliteState
 from tests.integration.app.conftest import AUTH, REMOTE
 
@@ -208,6 +209,33 @@ def test_an_unreachable_upstream_is_503_and_other_errors_pass_through():
     with pytest.raises(ValueError):
         call_upstream("EODHD", broken, timeout=1)
     assert call_upstream("EODHD", lambda: 7, timeout=1) == 7
+
+
+def test_an_upstream_session_makes_every_call_on_one_thread():
+    """A broker may keep a SQLite connection, which only works on the thread
+    that made it. The clean-up runs there too, after a late call, unwaited."""
+    order: list[str] = []
+    release, cleaned = threading.Event(), threading.Event()
+
+    def late() -> None:
+        release.wait(5)
+        order.append("late call")
+
+    def clean() -> None:
+        order.append("clean-up")
+        cleaned.set()
+
+    with UpstreamSession("IBKR", timeout=0.2) as session:
+        threads = {session(threading.get_ident) for _ in range(3)}
+        assert len(threads) == 1 and threading.get_ident() not in threads
+        with pytest.raises(UpstreamUnavailable, match="IBKR"):
+            session(late)
+        session.later(lambda: 1 / 0)  # a failed clean-up never stops the next one
+        session.later(clean)
+        assert order == []
+    release.set()
+    assert cleaned.wait(5)
+    assert order == ["late call", "clean-up"]
 
 
 # ---- job retention (REQ-API-JOBS-13) ------------------------------------------------------------

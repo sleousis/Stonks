@@ -9,6 +9,7 @@ from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import CursorPageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import CursorPage
 from stonks.app.trial_ledger import LedgerRunDetail, LedgerRunView
@@ -62,3 +63,7 @@ def get_ledger_run(
     """One recorded lab run with every trial (parameters, score, status)
     and the trial count of its class across all runs."""
     return services.ledger.run(principal, run_id)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

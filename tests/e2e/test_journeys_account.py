@@ -393,7 +393,7 @@ def test_help_task_cards_open_the_page_that_does_the_task(browse, stack, viewpor
     v = sign_in(browse, person)
     page = v.go("/help/glossary")
     tasks = page.locator("section", has=page.get_by_role("heading", name="How do I"))
-    expect(tasks.locator("li.task")).to_have_count(7)
+    expect(tasks.locator("li.task")).to_have_count(9)
     expect(page.get_by_role("heading", name="Words and figures")).to_be_visible()
     v.check_page(f"help-{who}")
 
@@ -412,6 +412,17 @@ def test_help_task_cards_open_the_page_that_does_the_task(browse, stack, viewpor
         expect(page).to_have_url(re.compile(url))
         expect(page.get_by_role("heading", level=1)).to_be_visible()
         expect(page.get_by_role("heading", level=1)).not_to_have_text("No access")
+
+    # REQ-UX-HELP-4: a task opens its own page of steps, which leads on to the console.
+    page = v.go("/help/glossary")
+    card = page.locator("li.task", has=page.get_by_role("heading", name="Test an idea"))
+    card.get_by_role("link", name="Read the steps").click()
+    expect(page).to_have_url(re.compile(r"/help/tasks/test$"))
+    expect(page.get_by_role("heading", level=1)).to_have_text("Test an idea")
+    expect(page.locator("ol.task-steps > li")).to_have_count(4)
+    v.check_page(f"help-task-{who}")
+    page.get_by_role("link", name="Open the Lab").click()
+    expect(page).to_have_url(re.compile(r"/lab"))
 
 
 # ---- What's new ----------------------------------------------------------------------

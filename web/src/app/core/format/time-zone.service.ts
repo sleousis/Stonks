@@ -17,6 +17,10 @@ import { FormatService } from './format.service';
  *   an admin set to be replaced (REQ-ACCT-AUTH-12).
  * - Signed out (or with an API token) the choice stays on this device.
  *
+ * The region format for figures and dates (REQ-QUAL-I18N-4) follows the
+ * account the same way: kept on it, applied after sign-in, gone at sign-out.
+ * It is never filled in from a device, so a new account follows the browser.
+ *
  * Instantiated at startup (app.config).
  */
 @Injectable({ providedIn: 'root' })
@@ -52,12 +56,15 @@ export class TimeZoneService {
       this.seen = null;
       this.waiting = null;
       this.format.setAccountZone(null);
+      this.format.setAccountLocale(null);
       return;
     }
-    const key = `${me.user_id}:${me.timezone ?? ''}`;
+    const locale = me.via === 'session' ? (me.number_locale ?? null) : null;
+    const key = `${me.user_id}:${me.timezone ?? ''}:${locale ?? ''}`;
     if (key === this.seen) return;
     this.seen = key;
     this.format.setAccountZone(me.timezone ?? null);
+    this.format.setAccountLocale(locale);
     // A deputy may not save one (REQ-OPS-ABS-2) and reads this device's zone.
     if (me.timezone === null && me.via === 'session' && me.role !== 'deputy') {
       void this.fillIn(me.user_id);
@@ -80,6 +87,29 @@ export class TimeZoneService {
       await this.auth.setTimezone(next);
     } catch (err) {
       if (this.format.accountZone() === next) this.format.setAccountZone(before);
+      throw err;
+    }
+  }
+
+  /**
+   * The person's region format for figures and dates; null means this
+   * device's. It shows at once. Signed in it is kept on the account only,
+   * so it never stays on a shared device after sign-out. Rejects when the
+   * account could not keep it, with the old format back.
+   */
+  async chooseLocale(locale: string | null): Promise<void> {
+    if (this.session.me()?.via !== 'session') {
+      this.format.update({ locale });
+      return;
+    }
+    const before = this.format.accountLocale();
+    this.format.setAccountLocale(locale);
+    try {
+      await this.auth.setFormat(locale);
+      // "Browser default" must win over a format this browser kept from before.
+      if (locale === null) this.format.update({ locale: null });
+    } catch (err) {
+      if (this.format.accountLocale() === locale) this.format.setAccountLocale(before);
       throw err;
     }
   }

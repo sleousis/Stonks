@@ -187,7 +187,7 @@ def test_a_second_delete_is_204_or_404_never_500(app, client, people, auth):
     body = {"id": "gone_u", "kind": "list", "spec": {"tickers": ["UP.US"]}}
     assert client.post("/api/universes", json=body, headers=ada["headers"]).status_code == 201
     first, second = _twice(client, "/api/universes/gone_u", ada["headers"])
-    assert first == 200 and second == 404
+    assert first == 204 and second == 404
     # an API token
     from stonks.accounts import Role
     from tests.integration.auth.helpers import session_principal
@@ -202,6 +202,40 @@ def test_a_second_delete_is_204_or_404_never_500(app, client, people, auth):
     assert created.status_code == 201, created.text
     first, second = _twice(client, f"{API}/{created.json()['id']}", alice["headers"])
     assert first == 204 and second in (204, 404)
+
+
+def test_a_portfolio_delete_closes_it_once_and_answers_204_again(client, people):
+    alice = people["alice"]
+    made = client.post(
+        "/api/portfolios", json={"name": "Spare", "initial_cash": 1000}, headers=alice["headers"]
+    )
+    assert made.status_code == 201, made.text
+    path = f"/api/portfolios/{made.json()['id']}"
+    # someone else's portfolio is not found, and stays open
+    assert client.delete(path, headers=people["bob"]["headers"]).status_code == 404
+    first, second = _twice(client, path, alice["headers"])
+    assert (first, second) == (204, 204)
+    mine = client.get("/api/portfolios", headers=alice["headers"]).json()["items"]
+    [closed] = [p for p in mine if p["id"] == made.json()["id"]]
+    # closed, not erased: its history stays for tax and the audit log
+    assert closed["status"] == "archived"
+    assert client.delete("/api/portfolios/pf_nope", headers=alice["headers"]).status_code == 404
+
+
+def test_a_portfolio_with_open_business_is_not_closed(client, people, monkeypatch):
+    """REQ-EXEC-X-11: no working orders, waiting tickets or live stage left
+    behind with no page to see them."""
+    alice = people["alice"]
+    made = client.post("/api/portfolios", json={"name": "Busy"}, headers=alice["headers"])
+    pid = made.json()["id"]
+    monkeypatch.setattr(
+        "stonks.connections.unlink_guard.unlink_blockers",
+        lambda state, ids: ["portfolio 'Busy' has 1 waiting ticket (approve or reject it first)"],
+    )
+    refused = client.delete(f"/api/portfolios/{pid}", headers=alice["headers"])
+    assert refused.status_code == 409 and "waiting ticket" in refused.json()["detail"]
+    mine = client.get("/api/portfolios", headers=alice["headers"]).json()["items"]
+    assert [p["status"] for p in mine if p["id"] == pid] == ["active"]
 
 
 # ---- refused writes are audited (REQ-API-WRITE-11) --------------------------------

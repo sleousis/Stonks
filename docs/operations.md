@@ -1329,6 +1329,7 @@ uv run python -m stonks.connections providers
 STONKS_CONNECT_API_KEY=... STONKS_CONNECT_SECRET_KEY=... uv run python -m stonks.connections connect alpaca
 uv run python -m stonks.connections link <connection> <account>
 uv run python -m stonks.connections sync --due        # every due connection
+uv run python -m stonks.connections sync --all        # every connection of the user, due or not
 uv run python -m stonks.connections rotate-keys       # after adding a new master key
 ```
 
@@ -2249,5 +2250,6 @@ The dump only reads the process. It does not pause or stop it, so take it before
 - [Gateway login expired](runbooks/gateway-reauth.md)
 - [Kill switch and drills](runbooks/kill-switch-drill.md)
 - [Lost device, leaked token or break-in](runbooks/security-incident.md)
+- [Personal data was lost, read or changed](runbooks/personal-data-breach.md)
 - After an incident that stopped trading or lost data: a short blameless note within 7 days, see [incidents/README.md](incidents/README.md)
 - IB Gateway set-up and the weekly login: `deploy/ibkr/README.md`

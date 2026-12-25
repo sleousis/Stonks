@@ -17,9 +17,9 @@ Safety model
   run_tick) need ``confirm=true``; without it they return a preview and
   send nothing mutating. ``run_tick`` defaults to ``dry_run=true``, and a
   real tick is refused unless ``GET /api/brokers`` reports a simulated or
-  paper broker. ``sync_connection`` (read-only at the broker) needs
-  ``confirm=true`` too; connecting, linking or removing a broker is
-  console-only.
+  paper broker. ``sync_connection`` and ``sync_all_connections``
+  (read-only at the broker) need ``confirm=true`` too; connecting, linking
+  or removing a broker is console-only.
 - No tool changes broker settings, configuration, or enables live trading.
 """
 

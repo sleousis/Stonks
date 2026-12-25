@@ -11,6 +11,7 @@ from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.order_drafts import (
     OrderDraftApproval,
@@ -104,3 +105,7 @@ def recheck_order_draft(
     and needs its own review; the old one can never be approved. Asking
     twice returns the same new draft."""
     return services.order_drafts.recheck(principal, draft_id)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

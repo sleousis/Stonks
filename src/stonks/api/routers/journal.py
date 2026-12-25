@@ -15,6 +15,8 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 
 from stonks.api.deps import PageDep, PortfolioIdDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.etag import PreconditionsDep
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.journal import (
     AnnotationRequest,
@@ -372,6 +374,15 @@ def create_playbook(
     return journal.create_playbook(principal, body)
 
 
+@router.get("/playbooks/{playbook_id}", response_model=PlaybookView, operation_id="getPlaybook")
+def get_playbook(
+    playbook_id: PlaybookId, journal: JournalDep, principal: PrincipalDep, tags: PreconditionsDep
+) -> PlaybookView:
+    """One of your playbooks, with its ``ETag`` for ``If-Match`` on a
+    change (REQ-API-WRITE-3)."""
+    return tags.tag(journal.playbook(principal, playbook_id))
+
+
 @router.patch(
     "/playbooks/{playbook_id}",
     response_model=PlaybookView,
@@ -379,10 +390,16 @@ def create_playbook(
     dependencies=needs(Permission.PORTFOLIO_MANAGE),
 )
 def update_playbook(
-    playbook_id: PlaybookId, body: PlaybookUpdate, journal: JournalDep, principal: PrincipalDep
+    playbook_id: PlaybookId,
+    body: PlaybookUpdate,
+    journal: JournalDep,
+    principal: PrincipalDep,
+    tags: PreconditionsDep,
 ) -> PlaybookView:
-    """Rename a playbook, change its rules, or archive it."""
-    return journal.update_playbook(principal, playbook_id, body)
+    """Rename a playbook, change its rules, or archive it. 412 when
+    ``If-Match`` names an older version."""
+    tags.check(lambda: journal.playbook(principal, playbook_id))
+    return tags.tag(journal.update_playbook(principal, playbook_id, body))
 
 
 @router.get("/notes", response_model=list[SubjectNoteView], operation_id="listJournalNotes")
@@ -407,3 +424,7 @@ def delete_journal_note(note_id: NoteId, journal: JournalDep, principal: Princip
     """Delete one of your notes."""
     journal.delete_note(principal, note_id)
     return Response(status_code=204)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

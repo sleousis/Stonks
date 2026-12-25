@@ -129,6 +129,66 @@ export const ALLOW = {
   'src/app/shared/ui/ticker-input/ticker-source-picker.ts': ['id'],
 };
 
+/**
+ * The pages of a first session (REQ-UX-COPY-12): landing, sign-up, Today,
+ * the demo, the strategy list and page with its Follow panel, and alerts.
+ */
+export const FIRST_SESSION = [
+  'src/app/pages/landing/',
+  'src/app/pages/signup/',
+  'src/app/pages/welcome/',
+  'src/app/pages/home/',
+  'src/app/pages/demo/',
+  'src/app/pages/strategies/strategies.page',
+  'src/app/pages/strategies/views/',
+  'src/app/pages/strategies/follow-panel.ts',
+  'src/app/pages/strategies/stage-bar.ts',
+  'src/app/pages/notifications/',
+];
+
+export const isFirstSession = (file) =>
+  FIRST_SESSION.some((prefix) => file.split(sep).join('/').startsWith(prefix));
+
+/**
+ * Words a newcomer must not meet bare on those pages (REQ-UX-COPY-12): a
+ * help tip beside the word (`<app-help-tip term="...">` naming it or one
+ * of `tips`) explains it. "Approve" and "auto" are fine as verbs and as
+ * the follow names ("Approve each trade", "Automatic"); the mode codes are
+ * not.
+ */
+export const NEWCOMER_WORDS = [
+  { id: 'shadow', re: /\bshadow\b/i, tips: [] },
+  { id: 'tick', re: /\bticks?\b/i, tips: [] },
+  { id: 'survival-suite', re: /\bsurvival (suite|tests?)\b/i, tips: ['robustness_tests'] },
+  { id: 'deflated-sharpe', re: /\bdeflated sharpe\b/i, tips: ['deflated_sharpe'] },
+  { id: 'pbo', re: /\bPBO\b/, tips: ['pbo'] },
+  { id: 'stage-gate', re: /\bstage gates?\b/i, tips: ['go_live_check', 'portfolio_stage'] },
+  { id: 'notify', re: /\bnotify\b/i, tips: ['signals_only'] },
+  { id: 'auto-mode', re: /\bauto\b(?!-)/i, tips: ['auto'] },
+  { id: 'approve-mode', re: /\bapprove mode\b|\bmode:? approve\b/i, tips: ['approve'] },
+];
+
+/** The words a help tip in this source explains, as written in `term="..."`. */
+function tipTerms(source) {
+  return [...source.matchAll(/<app-help-tip\b[^>]*\bterm="([^"]+)"/g)].map((m) => m[1]);
+}
+
+/** Bare newcomer words on a first-session page, as `newcomer: id: "word"`. */
+export function newcomerProblems(file, source) {
+  if (!isFirstSession(file)) return [];
+  const words = scrub(prose(file, source).replace(/\bAlso called [^.]*\./g, ' '));
+  const tips = tipTerms(source);
+  const found = [];
+  for (const rule of NEWCOMER_WORDS) {
+    const m = rule.re.exec(words);
+    if (!m) continue;
+    const explained = tips.some((t) => rule.tips.includes(t) || rule.re.test(t.replace(/_/g, ' ')));
+    if (!explained)
+      found.push(`newcomer: ${rule.id}: "${m[0]}" (use a glossary word or add a help tip)`);
+  }
+  return found;
+}
+
 /** Counted texts where the number is never 1, with the reason. */
 export const ALWAYS_MANY = new Set([
   // Shown for 2 or more: the file has its own sentence for one.
@@ -393,6 +453,7 @@ export function copyProblems(file, source) {
   }
   const dash = /[^\n]{0,30}(?:—|&mdash;)/.exec(text);
   if (dash) found.push(`dash: "${dash[0].trim()}" (use a comma, a colon or two sentences)`);
+  found.push(...newcomerProblems(file, source));
   found.push(...pluralProblems(marked));
   for (const t of marked) if (titleCase(t)) found.push(`case: "${t.slice(0, 60)}" (sentence case)`);
   return found;

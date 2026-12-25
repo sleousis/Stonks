@@ -83,6 +83,7 @@ export function toMarkers(
   signals: readonly ChartSignalView[],
   shown: ReadonlySet<string>,
   options: Pick<ChartOptions, 'fills' | 'signals'>,
+  live = false,
 ): PriceMarker[] {
   const marks: PriceMarker[] = [];
   if (options.fills) {
@@ -93,6 +94,7 @@ export function toMarkers(
         time,
         kind: f.side === 'sell' ? 'sell' : 'buy',
         text: f.side === 'sell' ? 'S' : 'B',
+        ...(live ? { live: true } : {}),
       });
     }
   }
@@ -134,7 +136,7 @@ export function chartData(view: ChartView, options: ChartOptions): PriceChartDat
   return {
     candles,
     overlays,
-    markers: toMarkers(view.fills, view.signals, shown, options),
+    markers: toMarkers(view.fills, view.signals, shown, options, view.trading === 'live'),
     showVolume: options.volume,
     currency: view.currency,
   };
@@ -164,4 +166,41 @@ export function chartSummary(ticker: string, data: PriceChartData): string {
       start: formatDate(first.time),
     }) + tail
   );
+}
+
+/**
+ * How current the chart is, in one sentence (REQ-UNIV-MKT-8): the newest
+ * bar's date, and when it is older than the ticker's last closed session
+ * that it is stale. A delisted name says when it stopped trading instead.
+ */
+export function freshness(view: ChartView): { text: string; stale: boolean } | null {
+  const last = view.bars.at(-1);
+  if (!last) return null;
+  const newest = formatDate(dayOf(last.timestamp));
+  if (view.delisted) {
+    return {
+      text: view.delisted_on
+        ? t('Newest bar {date}. Delisted on {gone}, so no bars come after it.', {
+            date: newest,
+            gone: formatDate(view.delisted_on),
+          })
+        : t('Newest bar {date}. Delisted, so no bars come after it.', { date: newest }),
+      stale: false,
+    };
+  }
+  if (view.stale && view.last_session) {
+    return {
+      text: t('Stale: the newest bar is {date}, but its market last closed on {session}.', {
+        date: newest,
+        session: formatDate(view.last_session),
+      }),
+      stale: true,
+    };
+  }
+  return { text: t('Newest bar {date}.', { date: newest }), stale: false };
+}
+
+/** The shown candles newest first, for the table under the chart (REQ-UNIV-MKT-12). */
+export function barRows(data: PriceChartData): Candle[] {
+  return [...data.candles].reverse();
 }

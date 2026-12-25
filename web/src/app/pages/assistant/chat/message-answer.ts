@@ -17,6 +17,7 @@ import { type ChatMessage, type ToolRow, type VersionInfo, answerText } from './
 import { answerLang } from './answer-lang';
 import { type EndingAction, EndingLine } from './ending-line';
 import { AnswerInfo } from './grounding/answer-info';
+import { answerSource } from './grounding/answer-source';
 import {
   FIGURE_STYLES,
   groundingNote,
@@ -164,6 +165,10 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
           }
         </div>
       }
+      @if (sourceLine(); as line) {
+        <!-- Where the data came from, its day and "not advice" (REQ-UX-XAREA-6). -->
+        <p class="source-line">{{ line }}</p>
+      }
       @if (m.outcome; as o) {
         <app-changes-list
           [changes]="o.changes"
@@ -253,6 +258,12 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
         margin: 0;
         color: var(--muted);
         font-size: var(--text-xs);
+      }
+      app-message-answer .source-line {
+        margin: var(--space-2) 0 0;
+        color: var(--ink-2);
+        font-size: var(--text-xs);
+        overflow-wrap: anywhere;
       }
       app-message-answer .foot {
         display: flex;
@@ -356,6 +367,9 @@ export class MessageAnswer {
     if (m.streaming || !this.hasText()) return [];
     return quietLines(m.grounding, this.timeZone(), this.coarseNow());
   });
+  protected readonly sourceLine = computed(() =>
+    answerSource(this.message(), this.tools(), this.timeZone()),
+  );
   protected readonly figuresNote = computed(() => {
     const m = this.message();
     if (!this.hasText() || m.error || m.ending === 'stopped') return null;

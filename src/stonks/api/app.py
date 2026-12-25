@@ -37,16 +37,12 @@ from stonks.api.deps import (
     route_permissions,
 )
 from stonks.api.errors import PROBLEM_MEDIA_TYPE, install_error_handlers
+from stonks.api.etag import ConditionalGetMiddleware
 from stonks.api.idempotency import IdempotencyMiddleware
 from stonks.api.limits import BodyLimitMiddleware, PersonSlots, RateCeiling
+from stonks.api.mounts import AuthGroup
 from stonks.api.request_log import RequestLogMiddleware
-from stonks.api.routers import (
-    API_ROUTERS,
-    METRICS_ROUTERS,
-    PUBLIC_ROUTERS,
-    STREAM_ROUTERS,
-    TOKEN_ROUTERS,
-)
+from stonks.api.routers import MOUNTS as ROUTER_MOUNTS
 from stonks.api.routers.health import _version
 from stonks.api.routers.jobs import JobEvent
 from stonks.api.safe_json import SafeJSONRoute
@@ -233,16 +229,17 @@ def create_app(
     )
 
     install_error_handlers(app)
-    for router in PUBLIC_ROUTERS:
-        app.include_router(router)
-    for router in API_ROUTERS:
-        app.include_router(router, dependencies=[Depends(authorize)])
-    for router in TOKEN_ROUTERS:
-        app.include_router(router, dependencies=[Depends(require_token)])
-    for router in STREAM_ROUTERS:
-        app.include_router(router, dependencies=[Depends(authorize_stream)])
-    for router in METRICS_ROUTERS:
-        app.include_router(router, dependencies=[Depends(authorize_metrics)])
+    # Routers are discovered from stonks.api.routers (REQ-API-CORE-11). Each
+    # declares its auth group, and the group picks the auth dependency.
+    guards: dict[AuthGroup, list[Any]] = {
+        "public": [],
+        "api": [Depends(authorize)],
+        "token": [Depends(require_token)],
+        "stream": [Depends(authorize_stream)],
+        "metrics": [Depends(authorize_metrics)],
+    }
+    for mount in ROUTER_MOUNTS:
+        app.include_router(mount.router, dependencies=guards[mount.group])
     if cfg.ui_dist.is_dir():
         mount_spa(app, cfg.ui_dist)
     _install_openapi_postprocessing(app)
@@ -253,6 +250,8 @@ def create_app(
     # budget, then the Idempotency-Key replay, then the audit trail, then
     # the deprecation headers closest to the routes (they read the matched
     # route from the scope).
+    # Innermost: ETag and 304 on JSON reads (REQ-API-MOB-3).
+    app.add_middleware(ConditionalGetMiddleware)
     app.add_middleware(DeprecationMiddleware)
     app.add_middleware(AuditTrailMiddleware)
     app.add_middleware(IdempotencyMiddleware)

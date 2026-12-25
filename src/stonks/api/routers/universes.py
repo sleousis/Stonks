@@ -13,6 +13,8 @@ from stonks.api.deps import (
     require_permission,
 )
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.etag import PreconditionsDep
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import NotFoundError
@@ -177,9 +179,10 @@ def get_ensure_result(
 
 @router.get("/{universe_id}", response_model=UniverseView, operation_id="getUniverse")
 def get_universe(
-    universe_id: str, services: ServicesDep, principal: OptionalPrincipalDep
+    universe_id: str, services: ServicesDep, principal: OptionalPrincipalDep, tags: PreconditionsDep
 ) -> UniverseView:
-    return services.universes.get(universe_id, principal)
+    """One universe, with its ``ETag`` for ``If-Match`` on a change (REQ-API-WRITE-3)."""
+    return tags.tag(services.universes.get(universe_id, principal))
 
 
 @router.put(
@@ -189,11 +192,17 @@ def get_universe(
     dependencies=_lab,
 )
 def share_universe(
-    universe_id: str, body: UniverseSharing, services: ServicesDep, principal: PrincipalDep
+    universe_id: str,
+    body: UniverseSharing,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    tags: PreconditionsDep,
 ) -> UniverseView:
     """Share the universe with everyone, read only, or make it private
-    again (Owner UNIV1). Only its owner or an admin."""
-    return services.universes.set_shared(principal, universe_id, body)
+    again (Owner UNIV1). Only its owner or an admin. 412 when ``If-Match``
+    names an older version."""
+    tags.check(lambda: services.universes.get(universe_id, principal))
+    return tags.tag(services.universes.set_shared(principal, universe_id, body))
 
 
 @router.put(
@@ -203,18 +212,25 @@ def share_universe(
     dependencies=_lab,
 )
 def update_universe(
-    universe_id: str, body: UniverseUpdate, services: ServicesDep, principal: PrincipalDep
+    universe_id: str,
+    body: UniverseUpdate,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    tags: PreconditionsDep,
 ) -> UniverseView:
     """Replace the definition. The members stay as they are until the next
     refresh. Only its owner or an admin. The trading universe
-    (``[production].universe``) needs ``universe.admin`` and a reason."""
+    (``[production].universe``) needs ``universe.admin`` and a reason. 412
+    when ``If-Match`` names an older version."""
     guard_trading_universe(services, principal, universe_id)
-    return services.universes.update(universe_id, body, principal)
+    tags.check(lambda: services.universes.get(universe_id, principal))
+    return tags.tag(services.universes.update(universe_id, body, principal))
 
 
 @router.delete(
     "/{universe_id}",
-    response_model=UniverseView,
+    status_code=204,
+    response_class=Response,
     operation_id="deleteUniverse",
     dependencies=_admin,
 )
@@ -225,11 +241,12 @@ def delete_universe(
     reason: Annotated[
         str | None, Query(max_length=500, description="why; kept in the audit log")
     ] = None,
-) -> UniverseView:
-    """Delete the definition and its membership rows (returns the
-    definition). 409 ``universe_in_use`` with ``used_by`` while the daily
+) -> Response:
+    """Delete the definition and its membership rows (204, then 404 for a
+    second delete). 409 ``universe_in_use`` with ``used_by`` while the daily
     tick, a registered strategy, a rule universe or a screen alert names it."""
-    return services.universes.delete(universe_id, principal, reason=reason)
+    services.universes.delete(universe_id, principal, reason=reason)
+    return Response(status_code=204)
 
 
 @router.get(
@@ -313,3 +330,7 @@ def ensure_data(
         ),
         response,
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

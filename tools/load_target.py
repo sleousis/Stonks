@@ -32,23 +32,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
-from tools.api_load import LoadResult, percentile, run_load
-
-#: What the console reads to draw Today (web/src/app/pages/home/home-store.ts).
-TODAY_PATHS: tuple[str, ...] = (
-    "/api/auth/me",
-    "/api/portfolios",
-    "/api/portfolio",
-    "/api/pnl",
-    "/api/orders?limit=50",
-    "/api/orders/fills?limit=50",
-    "/api/subscriptions",
-    "/api/shadow/pnl",
-    "/api/tickets?status=awaiting_approval",
-    "/api/ticks?limit=20",
-    "/api/onboarding",
-    "/api/market/breadth",
-)
+from tools.api_load import TODAY_PATHS, LoadResult, percentile, run_load
 
 
 @dataclass(frozen=True)

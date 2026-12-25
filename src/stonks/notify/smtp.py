@@ -34,8 +34,48 @@ from stonks.store.state import SqliteState
 #: unsubscribe address into encoded words, which mail clients cannot follow.
 _LONG_HEADERS = SMTP_POLICY.clone(max_line_length=998)
 
+#: The same rules with UTF-8 headers, for a mailbox name outside ASCII.
+_UTF8_HEADERS = _LONG_HEADERS.clone(utf8=True)
+
 _EMAIL = re.compile(r"^[^@\s<>,;\"]+@[^@\s<>,;\"]+\.[^@\s<>,;\"]+$")
 _ANY_EMAIL = re.compile(r"[^@\s<>,;:'\"(){}\[\]]+@[^@\s<>,;:'\"(){}\[\]]+")
+
+
+def envelope_address(address: str) -> str:
+    """The form an address goes out in (REQ-QUAL-I18N-8). An ASCII mailbox
+    name at a domain outside ASCII (``anna@bücher.de``) goes to the
+    domain's ASCII form (``anna@xn--bcher-kva.de``), which every mail server
+    takes. A mailbox name outside ASCII stays as it is and needs a server
+    with UTF-8 mail (SMTPUTF8)."""
+    from email_validator import EmailNotValidError, validate_email
+
+    if address.isascii():
+        return address
+    try:
+        checked = validate_email(address, check_deliverability=False)
+    except EmailNotValidError:
+        return address
+    return checked.ascii_email or address
+
+
+def _check_address(address: str) -> None:
+    """Raise ``ValueError`` for an address that is not one plain mailbox.
+    The stdlib parser refuses any mailbox name outside ASCII, so such an
+    address is held to ``_EMAIL`` (no spaces, brackets or line breaks)."""
+    if address.isascii():
+        Address(addr_spec=address)
+    elif not _EMAIL.match(address):
+        raise ValueError("not one mailbox")
+
+
+def _policy_for(address: str) -> Any:
+    return _LONG_HEADERS if address.isascii() else _UTF8_HEADERS
+
+
+class _NoUtf8MailError(Exception):
+    """A mailbox name outside ASCII and a server without UTF-8 mail: trying
+    again cannot help. A server without STARTTLS or a sign-in raises the same
+    smtplib error earlier. That is a setting to fix, so it is tried again."""
 
 
 @register_channel("email")
@@ -80,7 +120,7 @@ class EmailChannel(Channel):
         return PreferenceStore(state).alert_address(user_id)
 
     def _compose(self, message: Message, recipient: str) -> EmailMessage:
-        msg = EmailMessage(policy=_LONG_HEADERS)
+        msg = EmailMessage(policy=_policy_for(recipient))
         msg["From"] = self._s.sender
         msg["To"] = recipient
         msg["Subject"] = clean_text(f"[Stonks] {message.title}", 120)
@@ -107,7 +147,8 @@ class EmailChannel(Channel):
         if not isinstance(target, str) or not _EMAIL.match(target):
             return DeliveryResult.dead("the user's email address is not valid")
         try:
-            Address(addr_spec=target)
+            target = envelope_address(target)
+            _check_address(target)
             msg = self._compose(message, target)
         except (ValueError, IndexError) as exc:
             return DeliveryResult.dead(self.redact(f"{type(exc).__name__}: {exc}"))
@@ -120,8 +161,9 @@ class EmailChannel(Channel):
         if not isinstance(to, str) or not _EMAIL.match(to):
             return DeliveryResult.dead("the email address is not valid")
         try:
-            Address(addr_spec=to)
-            msg = EmailMessage()
+            to = envelope_address(to)
+            _check_address(to)
+            msg = EmailMessage(policy=_policy_for(to))
             msg["From"] = self._s.sender
             msg["To"] = to
             msg["Subject"] = clean_text(subject, 120)
@@ -135,6 +177,8 @@ class EmailChannel(Channel):
     def _send_message(self, msg: EmailMessage) -> DeliveryResult:
         try:
             self._deliver(msg)
+        except _NoUtf8MailError:
+            return DeliveryResult.dead("the mail server cannot send to this address")
         except smtplib.SMTPRecipientsRefused as exc:
             return DeliveryResult.dead(self.redact(f"recipient refused: {exc}"))
         except smtplib.SMTPAuthenticationError as exc:
@@ -162,7 +206,10 @@ class EmailChannel(Channel):
                 smtp.starttls(context=context)
             if s.username and self._password:
                 smtp.login(s.username, self._password)
-            smtp.send_message(msg)
+            try:
+                smtp.send_message(msg)
+            except smtplib.SMTPNotSupportedError as exc:
+                raise _NoUtf8MailError from exc
 
     def redact(self, text: str, target: Any = None) -> str:
         """Scrub the SMTP password and every email address: servers echo

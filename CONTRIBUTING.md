@@ -173,7 +173,19 @@ Before the tag, work through this checklist:
 
 - [ ] The MCP server offers the newest protocol revision: `uv run python -m tools.mcp_revision_check`. When a newer one is out, upgrade the `mcp` package and set `PROTOCOL_REVISION` in `src/stonks/mcp/protocol.py`, or note why it waits. The release workflow runs the same check and only warns.
 - [ ] Dependabot alerts and security updates are on: `uv run python -m tools.dependabot_check --strict`, signed in to `gh` as an admin of the repository. The nightly CI run checks the alerts too.
+- [ ] On the home PC, run the release benchmark and read its warnings. It warns about each budget figure more than 20 % worse than the stored baseline and never blocks the tag ([docs/capacity.md](docs/capacity.md#release-benchmark)). After a release that is meant to be slower, store a new baseline with `--update` and commit `tools/release_bench_baseline.json`.
+
+  ```bash
+  uv run python -m tools.release_bench --report release-bench.md
+  ```
+
 - [ ] The [accessibility statement](docs/site/accessibility.html) still lists the right gaps, with a new review date.
+- [ ] The API is still quick on the home PC with the full lake: Today reads in p95 under 300 ms, health under 50 ms, a job start under 500 ms. The check only warns, it never blocks the release (owner decision API13). It starts one dry-run tick of one ticker; `--no-job` leaves it out.
+
+  ```bash
+  uv run python -m tools.api_load --release-check --url http://127.0.0.1:8001 --token "$STONKS_API_TOKEN"
+  ```
+
 
 Versions follow [Semantic Versioning](https://semver.org): breaking change = major, feature = minor, fix = patch.
 

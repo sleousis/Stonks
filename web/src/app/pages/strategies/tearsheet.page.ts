@@ -14,7 +14,7 @@ import type { ShadowDecisionView, StatusChangeView } from '../../api/models';
 import { StrategiesService } from '../../api/strategies.service';
 import { formatDate, formatDateTime } from '../../core/format/format';
 import { traderChecks } from '../../shared/golive-checks';
-import { STATUS_WORDS } from '../../shared/governance-labels';
+import { statusWord } from '../../shared/governance-labels';
 import { splitMetrics } from '../../shared/metrics';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { PrintService } from '../../shared/print.service';
@@ -92,7 +92,7 @@ export class TearsheetPage {
     this.shown() ? strategyKindName(this.shown()!.strategy.class_path) : '',
   );
   protected readonly statusWord = computed(() =>
-    this.shown() ? t(STATUS_WORDS[this.shown()!.strategy.status]) : '',
+    this.shown() ? statusWord(this.shown()!.strategy.status) : '',
   );
   protected readonly tiles = computed(() => {
     const sheet = this.shown();
@@ -188,10 +188,7 @@ export class TearsheetPage {
    * trial" for the first status, and nothing when the row only has a reason.
    */
   protected move(from: string | null, to: string | null): string {
-    const word = (s: string) => {
-      const known = STATUS_WORDS[s as keyof typeof STATUS_WORDS];
-      return known ? t(known) : s;
-    };
+    const word = (s: string) => statusWord(s);
     if (!to) return '';
     return from
       ? t('{from} to {to}', { from: word(from), to: word(to) })
