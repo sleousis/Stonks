@@ -30,6 +30,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { DraftHistory } from './draft-history';
 import { DraftShip } from './draft-ship';
 import { DraftTest } from './draft-test';
 import { FlowBuild } from './flow/flow-build';
@@ -69,6 +70,7 @@ function isMoved(err: unknown): boolean {
     SpecJson,
     DraftTest,
     DraftShip,
+    DraftHistory,
     AgoPipe,
     TranslatePipe,
   ],
@@ -279,6 +281,33 @@ export class DraftPage {
 
   protected onDraftChanged(next: Draft): void {
     this.draft.set(next);
+  }
+
+  /** Went back to an earlier version: the page shows its rules and name. */
+  protected async onRestored(next: Draft): Promise<void> {
+    this.draft.set(next);
+    this.revision.set(next.revision ?? 1);
+    if (next.kind === 'rule') await this.flow.open(next.id);
+  }
+
+  // ---- duplicate (REQ-STRAT-STUDIO-19) -----------------------------------------
+  protected readonly duplicating = signal(false);
+
+  /** Save what is pending, copy the draft and open the copy. */
+  async duplicate(): Promise<void> {
+    const d = this.draft();
+    if (!d || !this.canLab() || this.duplicating()) return;
+    this.duplicating.set(true);
+    try {
+      if (!(await this.saveAll())) return;
+      const copy = await this.studio.duplicate(d.id);
+      this.toasts.success(t('Made {name}.', { name: copy.name }));
+      await this.router.navigate(['/studio', copy.id]);
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.duplicating.set(false);
+    }
   }
 
   // ---- tabs ------------------------------------------------------------------

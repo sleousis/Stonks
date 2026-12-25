@@ -2,10 +2,10 @@
 
 Every concrete strategy defined in a public ``stonks.strategies.examples``
 module (modules starting with ``_`` hold shared helpers and are skipped),
-plus the wrapper strategies (:class:`MacroRegimeFilter`,
-:class:`FeatureRegimeFilter`, :class:`LastTradeFilter`,
-:class:`RegimeFilter`, :class:`TrailingStopWrapper`,
-:class:`LatentRegimeFilter`), keyed by ``id``. ``resolve_strategy``
+plus every wrapper (an :class:`InnerStrategyWrapper` subclass) defined in a
+public ``stonks.strategies`` module, keyed by ``id``. Both are found by
+:mod:`stonks.core.discovery`, so a new strategy or wrapper is one new module
+and no list is edited (REQ-STRAT-XC-7). ``resolve_strategy``
 also accepts a class name or a ``module:Class`` path, and
 ``load_strategy_class`` returns the same class typed as a tradable
 :class:`~stonks.core.protocols.Strategy` for the lab.
@@ -18,38 +18,42 @@ a plugin never replaces a built-in id.
 
 from __future__ import annotations
 
+from types import ModuleType
 from typing import TYPE_CHECKING, cast
 
 import stonks.strategies.examples as _examples
-from stonks.core.discovery import discover_classes
+from stonks.core.discovery import DEFAULT_SKIP, discover_classes
 from stonks.lab import plugins
 from stonks.logging import get_logger
+from stonks.strategies._wrapping import InnerStrategyWrapper
 from stonks.strategies.base import BaseStrategy
-from stonks.strategies.feature_regime import FeatureRegimeFilter
-from stonks.strategies.last_trade_filter import LastTradeFilter
-from stonks.strategies.latent_regime import LatentRegimeFilter
-from stonks.strategies.macro_regime import MacroRegimeFilter
-from stonks.strategies.regime import RegimeFilter
-from stonks.strategies.trailing_stop import TrailingStopWrapper
 
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.core.protocols import Strategy
 
 _log = get_logger("stonks.lab.catalog")
 
-_WRAPPERS: tuple[type[BaseStrategy], ...] = (
-    MacroRegimeFilter,
-    FeatureRegimeFilter,
-    LastTradeFilter,
-    RegimeFilter,
-    TrailingStopWrapper,
-    LatentRegimeFilter,
-)
+#: The ``stonks.strategies`` subpackages that hold no wrapper: the examples
+#: are discovered on their own, the rule spec package is not a strategy.
+_NOT_WRAPPERS = (*DEFAULT_SKIP, "examples", "rules")
+
+
+def wrapper_classes(
+    package: ModuleType | str = "stonks.strategies",
+) -> dict[str, type[BaseStrategy]]:
+    """``id -> class`` for every wrapper defined in a public module of
+    ``package``."""
+    return cast(
+        "dict[str, type[BaseStrategy]]",
+        discover_classes(
+            package, InnerStrategyWrapper, "id", skip=_NOT_WRAPPERS, what="wrapper id"
+        ),
+    )
 
 
 def strategy_catalog() -> dict[str, type[BaseStrategy]]:
     """``id -> class`` for every catalogued strategy, sorted by id."""
-    found: dict[str, type[BaseStrategy]] = {cls.id: cls for cls in _WRAPPERS}
+    found: dict[str, type[BaseStrategy]] = wrapper_classes()
     found.update(
         discover_classes(
             _examples,
@@ -87,7 +91,7 @@ def _plugin_strategies() -> list[type[BaseStrategy]]:
 
 def is_wrapper(cls: type) -> bool:
     """True for a wrapper strategy (it needs an inner strategy to run)."""
-    return cls in _WRAPPERS
+    return isinstance(cls, type) and issubclass(cls, InnerStrategyWrapper)
 
 
 def resolve_strategy(name: str) -> type[BaseStrategy]:

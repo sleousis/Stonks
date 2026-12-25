@@ -9,6 +9,7 @@ Example::
     fit_timeout_seconds = 1800    # a fit past this is stopped and recorded as failed
     max_missing_share = 0.0       # share of tickers with no bars a fit may still run on
     max_trial_days = 90           # a candidate whose test book never fills is refit after this
+    stale_candidate_days = 60     # admins get one alert about a candidate left this long
 
     [lifecycle.swap]
     min_days = 20                 # candidate model book days before a swap
@@ -83,4 +84,8 @@ class ModelLifecycleSettings(BaseModel):
     #: book never fills (the tick did not run) ends after this many calendar
     #: days, so retraining never stops for good (P49).
     max_trial_days: int = Field(default=90, ge=1)
+    #: A candidate left this many days without a swap or a reject gets one
+    #: alert to the admins (REQ-STRAT-MODEL-18, the ``stale_candidates``
+    #: tick hook).
+    stale_candidate_days: int = Field(default=60, ge=1, le=3650)
     swap: SwapPolicy = Field(default_factory=SwapPolicy)

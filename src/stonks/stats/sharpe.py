@@ -10,6 +10,7 @@ References:
 - Bailey & Lopez de Prado (2014), "The Deflated Sharpe Ratio".
 - Lopez de Prado, Lipton & Zoonekynd (2025), "How to use the Sharpe ratio":
   the variance with an AR(1) correction.
+- Harvey & Liu (2015), "Backtesting" (the haircut Sharpe).
 
 PSR, DSR and MinTRL evaluate the variance at the **observed** Sharpe with
 ``T - 1`` observations, the classic 2012 form (RS-08). Skew and kurtosis
@@ -140,6 +141,31 @@ def sharpe_se_annual(sr: float, years: float) -> float:
     if years <= 0:
         raise ValueError(f"years must be positive, got {years}")
     return math.sqrt((1 + 0.5 * sr**2) / years)
+
+
+def haircut_sharpe(sr: float, years: float, n_trials: float) -> float:
+    """Harvey and Liu's (2015) haircut Sharpe: the annualised Sharpe ``sr``,
+    measured over ``years``, after a Bonferroni adjustment for ``n_trials``
+    tries (the most cautious of their three methods, needing no other
+    p-values).
+
+    The Sharpe's t-statistic ``sr * sqrt(years)`` gives a two-sided p-value,
+    multiplied by ``n_trials`` (at most 1) and turned back into a Sharpe. A
+    single try keeps its Sharpe, so does a Sharpe at or below zero (there is
+    nothing to haircut), and the result is never above ``sr`` and never
+    below zero for a positive one."""
+    if years <= 0:
+        raise ValueError(f"years must be positive, got {years}")
+    if not math.isfinite(sr) or sr <= 0 or n_trials <= 1:
+        return sr
+    from scipy.stats import norm  # here, not at import: scipy is slow to load
+
+    root = math.sqrt(years)
+    p = 2.0 * float(norm.sf(sr * root))
+    p_adj = min(1.0, p * float(n_trials))
+    if p_adj >= 1.0:
+        return 0.0
+    return min(sr, float(norm.isf(p_adj / 2.0)) / root)
 
 
 def effective_n(corr: np.ndarray) -> float:

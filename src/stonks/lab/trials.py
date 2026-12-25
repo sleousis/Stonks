@@ -386,6 +386,19 @@ class TrialLedger:
         each finished run with no recorded trial counting its budget."""
         return self._count("r.strategy_class = ?", [strategy_class])
 
+    def n_trials_until(self, strategy_class: str, started_at: str) -> int:
+        """:meth:`n_trials` over the runs started at or before
+        ``started_at``: the count a run saw, without later runs
+        (``lab verify --suite``, REQ-LAB-REPRO-8)."""
+        return self._count(
+            "r.strategy_class = ? AND r.started_at <= ?", [strategy_class, started_at]
+        )
+
+    def n_trials_family_until(self, family: str, started_at: str) -> int:
+        """:meth:`n_trials_family` over the runs started at or before
+        ``started_at``."""
+        return self._count("r.family = ? AND r.started_at <= ?", [family, started_at])
+
     def n_trials_family(self, family: str) -> int:
         """Trials across every run of one research family (roadmap 22.9)."""
         return self._count("r.family = ?", [family])
