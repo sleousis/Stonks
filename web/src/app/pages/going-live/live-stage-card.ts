@@ -27,7 +27,9 @@ import {
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import {
+  CHECK_STATE_PILL,
   CHECK_STATE_WORDS,
   type LiveStage,
   STAGES,
@@ -37,6 +39,7 @@ import {
   lowerStages,
   stageWords,
 } from '../../shared/live-stages';
+import { RISK_NOTICE, RISK_POINTS } from '../../shared/risk-notice';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -121,6 +124,7 @@ export class LiveStageCard {
   private readonly stepUp = inject(StepUpService);
   private readonly toasts = inject(ToastService);
   private readonly session = inject(SessionService);
+  private readonly ctx = inject(PortfolioContextService);
 
   readonly portfolioId = input.required<string>();
   readonly portfolioName = input.required<string>();
@@ -135,6 +139,7 @@ export class LiveStageCard {
   protected readonly checkLabel = checkLabel;
   protected readonly checkState = checkState;
   protected readonly checkWords = CHECK_STATE_WORDS;
+  protected readonly checkPill = CHECK_STATE_PILL;
   /** "You", a name or "Stonks", never an id (REQ-UX-AUDIT-1). */
   protected readonly who = (c: { actor: string; actor_name?: string | null }) =>
     actorWords(c.actor, c.actor_name, this.session.me()?.user_id);
@@ -220,6 +225,13 @@ export class LiveStageCard {
       confirmLabel: t('Move to {stage}', { stage: label }),
       tone: to.live ? 'danger' : 'default',
       typedConfirmation: label,
+      // The first step into real money says the risk notice again (REQ-ACCT-REG-7).
+      ...(to.live && !stageWords(report.from_stage).live
+        ? {
+            points: RISK_POINTS,
+            link: { label: t('Read the risk notice'), href: RISK_NOTICE },
+          }
+        : {}),
       ticket: {
         kind: t('Stage change'),
         live: to.live,
@@ -245,6 +257,8 @@ export class LiveStageCard {
         confirm: target,
       });
       this.stage.set(view);
+      // Every page stamps PAPER or LIVE from this list.
+      void this.ctx.stageMoved(view);
       this.report.reload();
       this.upReason.set('');
       this.upTried.set(false);
@@ -309,6 +323,8 @@ export class LiveStageCard {
         reason: this.downReason().trim(),
       });
       this.stage.set(view);
+      // Every page stamps PAPER or LIVE from this list.
+      void this.ctx.stageMoved(view);
       this.report.reload();
       this.downReason.set('');
       this.downTried.set(false);

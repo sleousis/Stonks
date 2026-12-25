@@ -14,6 +14,7 @@ from stonks.core.jurisdictions import JURISDICTIONS, rules_region
 from stonks.tax.lots import TaxFill, TaxSettings
 from stonks.tax.preview import preview_trade, year_tax
 from stonks.tax.regimes import (
+    crypto_rate,
     dividend_contribution,
     rate_for_year,
     regime,
@@ -124,3 +125,56 @@ def test_rates_carry_the_year_they_apply_to() -> None:
 def test_sdc_rates_are_bounded() -> None:
     with pytest.raises(ValidationError):
         TaxConfig(sdc_rates={2026: 1.5})
+
+
+CRYPTO = {"crypto": {"AAPL.US"}, "crypto_rates": {2026: 0.08}}
+
+
+def test_cyprus_taxes_crypto_apart_from_2026() -> None:
+    """REQ-BOOKS-TAX-18."""
+    table = {2026: 0.08}
+    assert crypto_rate("cy", 2026, table) == crypto_rate("cy", 2027, table) == 0.08
+    assert crypto_rate("cy", 2025, table) is None
+    assert crypto_rate("eu", 2026, table) is None
+    fills = [
+        _fill(1, "buy", 10, 100.0, date(2025, 1, 5)),
+        _fill(2, "sell", 5, 150.0, date(2025, 3, 5)),
+        _fill(3, "sell", 5, 150.0, date(2026, 3, 5)),
+    ]
+    cy = TaxSettings(jurisdiction="cy")
+    got = year_tax(fills, cy, TaxRatesConfig(), year=2026, **CRYPTO)  # type: ignore[arg-type]
+    assert (got.crypto_rate, got.crypto_disposals, got.disposals) == (0.08, 1, 0)
+    assert got.crypto_gain == pytest.approx(250.0) and got.crypto_tax == pytest.approx(20.0)
+    assert got.estimated_tax == got.short_term_gain == got.long_term_gain == 0.0
+    old = year_tax(fills, cy, TaxRatesConfig(), year=2025, **CRYPTO)  # type: ignore[arg-type]
+    assert old.crypto_rate is None and old.crypto_tax == 0.0
+    assert old.short_term_gain == pytest.approx(250.0)
+
+
+def test_a_crypto_loss_owes_nothing_and_the_preview_uses_the_flat_rate() -> None:
+    fills = [_fill(1, "buy", 10, 100.0, date(2026, 1, 5))]
+    cy = TaxSettings(jurisdiction="cy")
+
+    def preview(price: float):
+        return preview_trade(
+            fills,
+            cy,
+            TaxRatesConfig(),
+            ticker="AAPL.US",
+            side="sell",
+            quantity=10,
+            price=price,
+            when=datetime(2026, 3, 5, tzinfo=UTC),
+            **CRYPTO,  # type: ignore[arg-type]
+        )
+
+    up, down = preview(150.0), preview(50.0)
+    assert up.estimated_tax == up.year_tax_change == pytest.approx(40.0)
+    assert up.exempt is False and up.rates.short_term == 0.08
+    assert down.estimated_tax == down.year_tax_change == 0.0
+
+
+def test_crypto_rates_are_bounded() -> None:
+    with pytest.raises(ValidationError, match="crypto_rates needs"):
+        TaxConfig(crypto_rates={})
+    assert TaxConfig().crypto_rates == {2026: 0.08}

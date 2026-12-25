@@ -21,6 +21,7 @@ from tests.paper_seed import (
     seed_fills,
     seed_portfolio,
     seed_shadow,
+    seed_sleeve,
 )
 
 EVIL = "<script>alert('pwn')</script>"
@@ -128,6 +129,15 @@ def test_report_filters_strategies_and_flags_unknown_ids(seeded):
 def test_a_strategy_return_names_its_source_and_period(seeded):
     """REQ-UX-DATA-5: no return without where it comes from and for which days."""
     assert "Paper, 2026-01-01 to 2026-01-10" in _html(*seeded, strategy_ids=["beta"])
+
+
+def test_an_approved_strategy_shows_its_own_part_of_the_portfolio(seeded):
+    """REQ-STRAT-GATE-17: its figures are not the shared portfolio's."""
+    state, _ = seeded
+    seed_sleeve(state, "alpha", [(d, 5_000.0) for d in days(3)])
+    html = _html(*seeded, strategy_ids=["alpha"])
+    assert "Its own part of the main portfolio, 2026-01-01 to 2026-01-03" in html
+    assert "Combined portfolio" not in html
 
 
 def test_report_since_trims_equity_rows(seeded):

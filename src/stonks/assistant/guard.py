@@ -36,6 +36,10 @@ from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.assistant.guard")
 
+#: The audit row each freeze writes, and who writes it.
+FREEZE_AUDIT_ACTION = "assistant.freeze"
+FREEZE_ACTOR = "system:assistant"
+
 
 @dataclass(frozen=True)
 class Gate:
@@ -70,6 +74,16 @@ def freeze(state: SqliteState, user_id: str, minutes: float, reason: str, now: d
         " frozen_until = excluded.frozen_until, reason = excluded.reason,"
         " created_at = excluded.created_at",
         [user_id, until, reason, _iso(now)],
+    )
+    # the freeze row is overwritten by the next one: the audit row keeps the
+    # count for the admin usage page (CHAT-PRIV-10)
+    AuditLog(state).record(
+        FREEZE_ACTOR,
+        FREEZE_AUDIT_ACTION,
+        "user",
+        user_id,
+        details={"until": until, "reason": reason},
+        at=now,
     )
     _log.warning("assistant.frozen", user_id=user_id, until=until, reason=reason)
     return until
@@ -149,7 +163,7 @@ RESEARCH_REASON = "Research only"
 def modes_allowed(*, role: str, gate: Gate) -> tuple[str, ...]:
     """The chat modes a person may pick now. A viewer, or a frozen or
     halted desk, stays at research: role and halt limits always win."""
-    if role == "viewer" or gate.research_only:
+    if role in ("viewer", "deputy") or gate.research_only:
         return ("research",)
     return MODES
 

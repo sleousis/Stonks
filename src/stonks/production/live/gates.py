@@ -38,6 +38,7 @@ import numpy as np
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
 from stonks.core.progress import counted
 from stonks.logging import get_logger
+from stonks.production.live.amount_costs import amount_checks
 from stonks.production.live.paper_limits import (
     PAPER_SIMULATOR_LIMITS,
     PAPER_STAGE,
@@ -538,6 +539,9 @@ def gate_report(
             GateInput(state, portfolio_id, metrics, facts, settings, clock.now().date())
         )
         checks += list(facts.extra_checks)
+        weak_gap = preopen_from_lake_check(state, portfolio_id)
+        if weak_gap is not None:
+            checks.append(weak_gap)
         if current == PAPER_STAGE:
             titles = unsupported_paper_algos(state, portfolio_id)
             if titles:
@@ -602,6 +606,44 @@ def _gate_gateway_readonly(g: GateInput) -> list[GateCheck]:
             else f"not active: {', '.join(inactive)}",
         ),
     ]
+
+
+def buyable_check(found: Mapping[str, Sequence[Any]] | None) -> GateCheck:
+    """REQ-LEAD-START-3: no strategy the portfolio follows can choose an
+    instrument the account may not buy. ``found`` maps each strategy to
+    the :class:`~stonks.accounts.rules.buyable.Unbuyable` instruments it
+    can choose (``None``: there is no account profile to ask, which its own
+    check already blocks). The report names each instrument, the
+    strategies that can choose it and why the account may not buy it."""
+    if found is None:
+        return GateCheck(
+            "instruments_buyable", None, "set the account profile to check what it may buy"
+        )
+    by_ticker: dict[str, tuple[list[str], str]] = {}
+    for strategy_id in sorted(found):
+        for item in found[strategy_id]:
+            ids, _ = by_ticker.setdefault(item.ticker, ([], item.reason))
+            ids.append(strategy_id)
+    if not by_ticker:
+        return GateCheck(
+            "instruments_buyable",
+            True,
+            "the account may buy every instrument the strategies can choose",
+            value=0,
+            required=0,
+        )
+    named = [
+        f"{ticker} ({', '.join(ids)}): {reason}"
+        for ticker, (ids, reason) in sorted(by_ticker.items())
+    ]
+    return GateCheck(
+        "instruments_buyable",
+        False,
+        f"the account may not buy {counted(len(by_ticker), 'instrument')} the strategies can"
+        f" choose: {'; '.join(named)}",
+        value=sorted(by_ticker),
+        required=0,
+    )
 
 
 def _gate_broker_paper(g: GateInput) -> list[GateCheck]:
@@ -693,6 +735,39 @@ def _auction_path(g: GateInput) -> GateCheck:
     )
 
 
+#: The warning of :func:`preopen_from_lake_check` (one fixed sentence, so
+#: the console can translate it; the count is the check's value).
+PREOPEN_FROM_LAKE_NOTE = (
+    "this broker gives no pre-open quotes, so the overnight move was measured"
+    " against the last stored price: a gap at the open can still pass"
+)
+
+
+def preopen_from_lake_check(state: SqliteState, portfolio_id: str) -> GateCheck | None:
+    """A warning, never blocking, when a pre-open gap check of this stage
+    used a stored bar because the broker gave no quote (eToro, Alpaca).
+    ``None`` while every check had a broker quote."""
+    from stonks.production.live.gap import PREOPEN_FROM_LAKE_ACTION
+
+    if not _table_exists(state, "audit_log"):
+        return None
+    since = stage_since(state, portfolio_id)
+    rows = state.sql(
+        "SELECT COUNT(*) AS n FROM audit_log WHERE action = ? AND portfolio_id = ?"
+        " AND created_at >= ?",
+        [PREOPEN_FROM_LAKE_ACTION, portfolio_id, since.isoformat() if since else "0000"],
+    )
+    runs = int(rows[0]["n"]) if rows else 0
+    if not runs:
+        return None
+    return GateCheck(
+        "preopen_quotes",
+        None,
+        PREOPEN_FROM_LAKE_NOTE,
+        value=runs,
+    )
+
+
 def _gate_live_small(g: GateInput) -> list[GateCheck]:
     metrics, facts, settings = g.metrics, g.facts, g.settings
     return [
@@ -717,6 +792,13 @@ def _gate_live_small(g: GateInput) -> list[GateCheck]:
         *rehearsal_checks(g.state, g.portfolio_id, g.today, settings),
         _uptime(metrics, settings),
         _tracking(metrics, settings),
+        *amount_checks(
+            g.state,
+            g.portfolio_id,
+            since=stage_since(g.state, g.portfolio_id),
+            sessions=int(metrics["sessions"]),
+            settings=settings,
+        ),
     ]
 
 

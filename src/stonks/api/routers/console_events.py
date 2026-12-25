@@ -48,7 +48,8 @@ async def stream_console_events(
     """Server-sent events that tell an open console what to read again.
 
     Events: ``ready`` first (every topic's version), then ``change`` with a
-    ``topic`` (``halts``, ``tickets`` or ``drafts``) each time that topic
+    ``topic`` (``halts``, ``tickets``, ``drafts`` or ``update``, the
+    "Stonks is updating" banner) each time that topic
     moves, whoever moved it (this API, another tab, Telegram, the CLI, a
     breaker). ``beat`` every 3 s while nothing moves, so silence means the
     connection died. ``end`` (reason ``timeout``) after
@@ -63,7 +64,7 @@ async def stream_console_events(
 
     def versions() -> dict[ConsoleTopic, str]:
         with services.context.state() as state:
-            return read_versions(state)
+            return read_versions(state, update=services.deploys.banner_version())
 
     last = await run_in_threadpool(versions)
     seq = 1

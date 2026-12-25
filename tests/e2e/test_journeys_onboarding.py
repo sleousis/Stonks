@@ -410,8 +410,7 @@ def test_reset_a_password_then_sign_in_with_a_recovery_code(browse, stack: Stack
     person = stack.add_person("trader", email, f"Forgetful {viewport.title()}")
     first = small(browse())
     recovery = enrol(first, person)
-    # The reset below signs this first browser out; its shell keeps reading
-    # halts (REQ-PORT-HALT-26) and is refused from then on.
+    # The reset ends every session, so the first browser's next reads are refused.
     first.guard.expect_refusal(401, r"/api/", "the reset signed this browser out")
 
     v = small(browse())

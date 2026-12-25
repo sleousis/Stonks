@@ -333,6 +333,11 @@ class AssistantConfig(BaseModel):
     reasoning_budget: int = Field(default=4096, ge=0, le=32768)
     #: Context window sent on every native call (CHAT-MEM-1: 32k floor).
     num_ctx: int = Field(default=32768, ge=2048, le=1_048_576)
+    #: Exchanges whose session state (open, closed, holiday) each turn's
+    #: context names (CHAT-MEM-9), as ticker suffixes (``US``, ``XETRA``).
+    context_exchanges: list[str] = Field(
+        default_factory=lambda: ["US", "XETRA", "LSE"], max_length=10
+    )
     #: How long Ollama keeps the model loaded after a request. Sent on every
     #: Ollama request (native and OpenAI API). Owner decision 2026-12-21:
     #: an idle model frees its memory after 15 minutes.

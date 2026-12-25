@@ -58,6 +58,21 @@ def test_stage_path_lists_every_gate_left(runner, home):
     assert "next:" in got.output
 
 
+def test_stage_path_gives_dates_and_the_broker_steps(runner, home):
+    got = runner.invoke(app, ["live", "stage", "path", "pf_default"])
+    assert got.exit_code == 0, got.output
+    # REQ-LEAD-START-2: the steps Stonks cannot see, none marked yet
+    assert "not done" in got.output
+    assert "Login approval on your phone" in got.output
+
+
+def test_record_of_a_portfolio_without_real_money(runner, home):
+    got = runner.invoke(app, ["live", "record", "pf_default"])
+    assert got.exit_code == 0, got.output
+    assert "Too early to tell" in got.output
+    assert "Not proof yet" in got.output
+
+
 def test_promote_refuses_a_failing_gate(runner, home):
     got = runner.invoke(
         app, ["live", "stage", "promote", "pf_default", "--to", "gateway_readonly", "--reason", "x"]

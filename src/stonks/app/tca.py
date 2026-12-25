@@ -29,6 +29,7 @@ from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.insights.period_report import parse_period
 from stonks.production.execution_quality import QualityGroup, quality_groups
 from stonks.production.live.stages import LiveStage, stage_timeline
@@ -239,8 +240,8 @@ class TcaSummaryView(BaseModel):
     fx_missing: list[str] = []
     fx_stale_day: date | None = Field(
         default=None,
-        description="The oldest exchange rate day behind the base amounts that is more than 7 "
-        "days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).",
+        description="The oldest exchange rate day behind the base amounts that is more than 5 "
+        "business days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).",
     )
 
 
@@ -334,7 +335,7 @@ class _BaseRates:
 
     def __init__(self, context: AppContext, tickers: Iterable[str], base: str) -> None:
         from stonks.fx import FxRates, load_fx_rates
-        from stonks.fx.units import instrument_currencies
+        from stonks.fx.units import money_units
 
         self.base = base
         self.missing: set[str] = set()
@@ -344,7 +345,7 @@ class _BaseRates:
         if not wanted:
             return
         with context.lake() as lake:
-            self._currencies = instrument_currencies(lake, wanted)
+            self._currencies = dict(money_units(lake, wanted).currencies)
             if any(c != base for c in self._currencies.values()):
                 self._fx = load_fx_rates(lake, {*self._currencies.values(), base})
 
@@ -482,7 +483,7 @@ class TcaService:
             wanted = None
         if wanted is None or wanted.kind != "month":
             raise ValidationError(f"{month!r} is not a month: use 2026-03")
-        today = today or datetime.now(UTC).date()
+        today = today or SYSTEM_CLOCK.now().date()
         if wanted.start > today:
             raise ValidationError(f"{wanted.key} has not started yet")
         with self._context.state() as state:
@@ -540,7 +541,7 @@ class TcaService:
         settings = self._context.settings
 
         def at(when: datetime | None) -> tuple[LiveStage, Series]:
-            stage = stage_at(when or datetime.now(UTC))
+            stage = stage_at(when or SYSTEM_CLOCK.now())
             return stage, trading_of(settings, portfolio_id, kind, stage)[0]
 
         return at

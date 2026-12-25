@@ -1,15 +1,24 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  type ElementRef,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { t } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { type PortfolioRef, PortfoliosService } from '../../api/portfolios.service';
 import { atBroker } from '../../shared/live-stages';
 import { SessionService } from '../../core/auth/session.service';
-import { formatMoney } from '../../core/format/format';
+import { formatDate, formatMoney } from '../../core/format/format';
 import { DataTable, TableCell } from '../../shared/ui/data-table/data-table';
 import { DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
 import { PORTFOLIO_COLUMNS, portfolioDetail } from './portfolio-columns';
+import { PortfolioLimitsSheet } from './portfolio-limits-sheet';
 import { ShareSheet } from './share-sheet';
 import { TradingScopeSheet } from './trading-scope-sheet';
 import { ToastService } from '../../core/notify/toast.service';
@@ -23,11 +32,54 @@ import { StatusPill } from '../../shared/ui/status-pill';
 
 const NAME_MAX = 80;
 
+type BookStatus = PortfolioRef['status'];
+
+/** The words of each status change: the row button, its sheet and the toast. */
+const STATUS_ACTIONS: Record<
+  BookStatus,
+  { button: string; label: string; title: string; message: string; done: string }
+> = {
+  paused: {
+    button: msg('Pause'),
+    label: msg('Pause {name}'),
+    title: msg('Pause {name}?'),
+    message: msg(
+      'It places no new orders until you resume it. Holdings stay and are still valued, and orders already at a broker stay open until you cancel them. A buy sent in parts is cancelled. Strategies that trade it for you stop and wait for you.',
+    ),
+    done: msg('Paused {name}. It places no orders until you resume it.'),
+  },
+  active: {
+    button: msg('Resume'),
+    label: msg('Resume {name}'),
+    title: msg('Resume {name}?'),
+    message: msg(
+      'It trades again from the next run. Strategies that were stopped stay stopped until you turn each one back on.',
+    ),
+    done: msg('Resumed {name}. It trades again from the next run.'),
+  },
+  archived: {
+    button: msg('Archive'),
+    label: msg('Archive {name}'),
+    title: msg('Archive {name}?'),
+    message: msg(
+      'It places no orders and nothing about it can change until you resume it. Its history stays.',
+    ),
+    done: msg('Archived {name}. Resume it to use it again.'),
+  },
+};
+
+/** Where a portfolio can go from where it is. */
+const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
+  active: ['paused', 'archived'],
+  paused: ['active', 'archived'],
+  archived: ['active'],
+};
+
 /**
  * Portfolio > Portfolios: your portfolios with their PAPER or LIVE stamp and
  * headline figures (value, day, return, cash, holdings, strategies followed),
- * Rename, what it may trade, who may read its approvals and the real-money
- * settings in each row's detail, and a form that
+ * Rename, pause, resume or archive, what it may trade, its own limits, who
+ * may read its approvals and the real-money settings in each row's detail, and a form that
  * opens a new paper portfolio. The list is the portfolio context's
  * (the same one the picker shows), read again after each change.
  */
@@ -47,6 +99,7 @@ const NAME_MAX = 80;
     Sheet,
     ShareSheet,
     TradingScopeSheet,
+    PortfolioLimitsSheet,
     EmptyState,
     ErrorState,
     LoadingState,
@@ -75,8 +128,20 @@ const NAME_MAX = 80;
           <app-empty-state
             compact
             [title]="'No portfolio yet' | t"
-            [message]="'Open a paper portfolio below, then follow a strategy on it.' | t"
-          />
+            [message]="
+              'A portfolio holds the money strategies trade. Start with practice money, then follow a strategy on it.'
+                | t
+            "
+          >
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="!canManage()"
+              (click)="startNew()"
+            >
+              {{ 'Open a paper portfolio' | t }}
+            </button>
+          </app-empty-state>
         } @else {
           <app-data-table
             [caption]="'Your portfolios: value, day change and return' | t"
@@ -102,11 +167,20 @@ const NAME_MAX = 80;
                     "
                   />
                 }
+                @if (p.status === 'paused') {
+                  <span class="tag">{{ 'Paused' | t }}</span>
+                } @else if (p.status === 'archived') {
+                  <span class="tag">{{ 'In the archive' | t }}</span>
+                }
               </span>
             </ng-template>
             <ng-template appCell="value" [appCellOf]="books()" let-p>
               <!-- Brass only where the money is real (DESIGN.md). -->
               <span class="num" [class.brass]="p.trading === 'live'">{{ money(p.value, p) }}</span>
+              @if (oldPrices(p); as day) {
+                <!-- REQ-DATA-LOSS-4: a value on an old price says which day's. -->
+                <span class="old-prices num-text">{{ 'Prices from {day}' | t: { day } }}</span>
+              }
             </ng-template>
             <ng-template appRowDetail [appRowDetailOf]="books()" let-p>
               <app-broker-sync-note [sync]="p.broker_sync" (synced)="reload()" />
@@ -131,20 +205,40 @@ const NAME_MAX = 80;
                 <button
                   type="button"
                   class="btn btn-ghost btn-compact"
-                  [disabled]="!canManage()"
+                  [disabled]="!canManage() || p.status === 'archived'"
                   [attr.aria-label]="'Rename {name}' | t: { name: p.name }"
                   (click)="openRename(p)"
                 >
                   {{ 'Rename' | t }}
                 </button>
+                @for (to of statusMoves(p); track to) {
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-compact"
+                    [disabled]="!canManage()"
+                    [attr.aria-label]="statusAction(to).label | t: { name: p.name }"
+                    (click)="openStatus(p, to)"
+                  >
+                    {{ statusAction(to).button | t }}
+                  </button>
+                }
                 <button
                   type="button"
                   class="btn btn-ghost btn-compact"
-                  [disabled]="!canManage()"
+                  [disabled]="!canManage() || p.status === 'archived'"
                   [attr.aria-label]="'What it may trade: {name}' | t: { name: p.name }"
                   (click)="scopeSheet.open(p)"
                 >
                   {{ 'What it may trade' | t }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-compact"
+                  [disabled]="!canManage() || p.status === 'archived'"
+                  [attr.aria-label]="'Limits of {name}' | t: { name: p.name }"
+                  (click)="limitsSheet.open(p)"
+                >
+                  {{ 'Limits' | t }}
                 </button>
                 <button
                   type="button"
@@ -176,6 +270,7 @@ const NAME_MAX = 80;
             <div class="field">
               <label for="new-portfolio-name">{{ 'Name' | t }}</label>
               <input
+                #newNameInput
                 id="new-portfolio-name"
                 class="input"
                 autocomplete="off"
@@ -231,6 +326,7 @@ const NAME_MAX = 80;
     </section>
 
     <app-trading-scope-sheet #scopeSheet />
+    <app-portfolio-limits-sheet #limitsSheet />
     <app-share-sheet #shareSheet />
     <app-sheet
       [open]="!!renaming()"
@@ -267,11 +363,61 @@ const NAME_MAX = 80;
         </form>
       }
     </app-sheet>
+    <app-sheet
+      [open]="!!statusChange()"
+      labelledBy="status-title"
+      describedBy="status-message"
+      (dismiss)="closeStatus()"
+    >
+      @if (statusChange(); as c) {
+        <form
+          id="portfolio-status-form"
+          class="sheet-form"
+          (submit)="$event.preventDefault(); setStatus()"
+          novalidate
+        >
+          <h2 id="status-title">{{ statusAction(c.to).title | t: { name: c.p.name } }}</h2>
+          <p id="status-message" class="sheet-message">{{ statusAction(c.to).message | t }}</p>
+          <div class="field">
+            <label for="portfolio-status-reason">{{ 'Why' | t }}</label>
+            <input
+              id="portfolio-status-reason"
+              class="input"
+              autocomplete="off"
+              maxlength="500"
+              aria-describedby="portfolio-status-reason-hint"
+              [value]="statusReason()"
+              (input)="statusReason.set($any($event.target).value)"
+            />
+            <span id="portfolio-status-reason-hint" class="hint">{{
+              'Kept in your activity history.' | t
+            }}</span>
+          </div>
+          <div class="sheet-actions">
+            <button type="button" class="btn" (click)="closeStatus()">{{ 'Cancel' | t }}</button>
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="!canSetStatus()"
+              [attr.aria-busy]="busy()"
+            >
+              {{ statusAction(c.to).button | t }}
+            </button>
+          </div>
+        </form>
+      }
+    </app-sheet>
   `,
   styles: `
     @use 'breakpoints' as bp;
     :host {
       display: block;
+    }
+    .old-prices {
+      display: block;
+      color: var(--text-muted);
+      font-size: var(--text-xs);
+      overflow-wrap: anywhere;
     }
     .name-cell {
       display: inline-flex;
@@ -355,6 +501,9 @@ export class PortfoliosPanel {
   protected readonly key = (p: PortfolioRef) => p.id;
   protected readonly money = (value: number | null | undefined, p: PortfolioRef) =>
     formatMoney(value, { currency: p.base_currency });
+  /** The day of the oldest price behind a value, once it is old. */
+  protected readonly oldPrices = (p: PortfolioRef) =>
+    p.stale && p.prices_from ? formatDate(p.prices_from) : null;
   protected readonly atBroker = atBroker;
   protected readonly books = this.ctx.options;
   protected readonly loadError = computed(
@@ -367,6 +516,16 @@ export class PortfoliosPanel {
   protected readonly nameError = signal<string | null>(null);
   protected readonly cashError = signal<string | null>(null);
   protected readonly busy = signal(false);
+
+  private readonly newNameInput = viewChild<ElementRef<HTMLInputElement>>('newNameInput');
+
+  protected readonly statusMoves = (p: PortfolioRef): BookStatus[] => STATUS_MOVES[p.status];
+  protected readonly statusAction = (to: BookStatus) => STATUS_ACTIONS[to];
+  protected readonly statusChange = signal<{ p: PortfolioRef; to: BookStatus } | null>(null);
+  protected readonly statusReason = signal('');
+  protected readonly canSetStatus = computed(
+    () => !this.busy() && this.statusReason().trim().length > 0,
+  );
 
   protected readonly renaming = signal<PortfolioRef | null>(null);
   protected readonly renameTo = signal('');
@@ -398,6 +557,38 @@ export class PortfoliosPanel {
             })
           : t('Opened {name}. Follow a strategy on it to trade it.', { name: made.name }),
       );
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** The empty state's action: straight to the new portfolio's name. */
+  protected startNew(): void {
+    const input = this.newNameInput()?.nativeElement;
+    input?.scrollIntoView?.({ block: 'center' });
+    input?.focus();
+  }
+
+  protected openStatus(p: PortfolioRef, to: BookStatus): void {
+    this.statusReason.set('');
+    this.statusChange.set({ p, to });
+  }
+
+  protected closeStatus(): void {
+    this.statusChange.set(null);
+  }
+
+  protected async setStatus(): Promise<void> {
+    const change = this.statusChange();
+    if (!change || !this.canSetStatus()) return;
+    this.busy.set(true);
+    try {
+      const done = await this.api.setStatus(change.p.id, change.to, this.statusReason().trim());
+      this.closeStatus();
+      await this.refresh();
+      this.toasts.success(t(STATUS_ACTIONS[change.to].done, { name: done.name }));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {

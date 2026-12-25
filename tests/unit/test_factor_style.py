@@ -13,6 +13,7 @@ from stonks.factors.registry import get_factor
 from stonks.factors.style import (
     STYLE_FACTOR_IDS,
     sector_labels,
+    sectors_on,
     style_exposures,
     style_factor_returns,
 )
@@ -156,6 +157,19 @@ def test_sector_labels_are_the_ones_known_on_each_day(relabeled):
     assert got["S00.US"].tolist() == ["Energy", "Energy", "Tech", "Tech"]
     assert got["S01.US"].tolist() == ["Tech"] * 4
     assert got["S03.US"].tolist() == ["Energy"] * 4  # no versions: the static label
+
+
+def test_sectors_on_a_day_is_the_one_reader_for_a_single_date(relabeled):
+    """REQ-UNIV-XC-4: screens, rule universes and tear sheets read a date's
+    sectors through this one function. A name with no label is left out."""
+    tickers = ["S00.US", "S01.US", "S03.US", "NONE.US"]
+    assert sectors_on(relabeled, tickers, date(2024, 2, 29)) == {
+        "S00.US": "Energy",
+        "S01.US": "Tech",
+        "S03.US": "Energy",
+    }
+    assert sectors_on(relabeled, tickers, date(2024, 3, 1))["S00.US"] == "Tech"
+    assert sectors_on(relabeled, [], date(2024, 3, 1)) == {}
 
 
 def test_sector_labels_count_the_first_version_from_the_start(tmp_path):

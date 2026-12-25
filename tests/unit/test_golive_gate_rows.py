@@ -130,3 +130,13 @@ def test_no_sleeve_record_is_no_trial_record_never_the_shared_book(env):
     assert report.source == "sleeve"
     assert _check(report, "min_days").value == 0
     assert not report.passed
+
+
+def test_a_state_file_from_before_the_sleeve_table_has_no_trial_record(env):
+    """The report also reads files that are not migrated yet."""
+    state, registry = env
+    sid = register(registry, "active", [oos(0.0)])
+    state.execute("DROP TABLE risk_snapshots")
+
+    period = load_paper_period(state, registry, sid)
+    assert period.source == "sleeve" and period.days == 0

@@ -109,6 +109,20 @@ def test_drift_at_the_gate_sends_nothing(world):
     assert list_tickets(world.state, portfolio_ids=[world.live])[0].status == "approved"
 
 
+def test_xa2_a_chosen_sale_of_a_demoted_strategy_is_sent(world):
+    """REQ-STRAT-XA-2: the demotion paused the follow, so its tickets wait.
+    Once the owner chose to sell, the closing ticket goes out."""
+    _tick(world, DAY1, WINDOWED)
+    assert _submit(world, risk=NO_BAND).sent == 1
+    assert modes._demote_and_ask_held(world) == {world.sim, world.live}
+    modes._answer(world, world.bob, "exit")
+    _tick(world, modes.DAY2, WINDOWED)
+    [sale] = [t for t in list_tickets(world.state, portfolio_ids=[world.live]) if t.side == "sell"]
+    assert sale.status == "approved"
+    result = _submit(world, risk=NO_BAND, at=IN_WINDOW + timedelta(days=1))
+    assert result.sent == 1, result
+
+
 # ---- the pre-open gap check --------------------------------------------------------------
 
 

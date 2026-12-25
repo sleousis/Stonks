@@ -11,6 +11,8 @@ export interface Runbook {
   /** The page where the person acts. */
   action: string;
   link: string;
+  /** Where an admin acts instead: a page only admins can open. */
+  admin?: { action: string; link: string };
 }
 
 /**
@@ -33,8 +35,9 @@ export const RUNBOOKS: readonly Runbook[] = [
       msg("To stop or cancel something right now, use the broker's own app."),
       msg('Once it is back, check your open orders, then turn automatic trading on again.'),
     ],
-    action: msg('See the broker link'),
-    link: '/health',
+    action: msg('Real-money settings'),
+    link: '/going-live',
+    admin: { action: msg('See the broker link'), link: '/health' },
   },
   {
     id: 'gateway-login',
@@ -49,8 +52,9 @@ export const RUNBOOKS: readonly Runbook[] = [
         'No request at all, or the login is refused? Ask the person who runs your server to start the login again.',
       ),
     ],
-    action: msg('See the broker link'),
-    link: '/health',
+    action: msg('Real-money settings'),
+    link: '/going-live',
+    admin: { action: msg('See the broker link'), link: '/health' },
   },
   {
     id: 'drift',
@@ -69,8 +73,9 @@ export const RUNBOOKS: readonly Runbook[] = [
       msg("Nothing explains it? Leave the stop on and compare with the broker's own statement."),
       msg('Once the numbers match, clear the stop and write down what it was.'),
     ],
-    action: msg('Open the report'),
-    link: '/health',
+    action: msg('Open Stop and resume'),
+    link: '/ops/halts',
+    admin: { action: msg('Open the report'), link: '/health' },
   },
   {
     id: 'stuck-order',
@@ -144,14 +149,19 @@ export interface ItemLink {
 }
 
 /**
- * The page for the order, run or stop an alert links with (`?order=`,
- * `?tick=`, `?halt=`), or null when it names none. Only these three pages
- * are ever opened: the link never carries a path of its own.
+ * The page for the order, run, stop or portfolio an alert links with
+ * (`?order=`, `?tick=`, `?halt=`, `?portfolio=`), or null when it names none.
+ * Only these pages are ever opened: the link never carries a path of its own.
  */
-export function itemLink(names: { order?: string; tick?: string; halt?: string }): ItemLink | null {
+export function itemLink(names: {
+  order?: string;
+  tick?: string;
+  halt?: string;
+  portfolio?: string;
+}): ItemLink | null {
   if (names.order) {
     return {
-      section: ['refused-order'],
+      section: ['refused-order', 'stuck-order'],
       label: msg('Open this order'),
       path: ['/orders', names.order],
       query: null,
@@ -171,6 +181,14 @@ export function itemLink(names: { order?: string; tick?: string; halt?: string }
       label: msg('Open this stop'),
       path: ['/ops/halts'],
       query: { halt: names.halt },
+    };
+  }
+  if (names.portfolio) {
+    return {
+      section: ['broker-outage', 'gateway-login'],
+      label: msg('Open this portfolio'),
+      path: ['/going-live'],
+      query: { portfolio: names.portfolio },
     };
   }
   return null;

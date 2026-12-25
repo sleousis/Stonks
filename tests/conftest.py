@@ -32,7 +32,7 @@ from stonks.ops.disk import DiskSpace
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies._wrapping import TRUSTED_INNER_PREFIXES
-from tests.fixtures.db_templates import copy_migrated_lake, fast_state_migrate
+from tests.fixtures.db_templates import copy_migrated_lake, fast_lake_migrate, fast_state_migrate
 from tools import quarantine
 
 # Test modules define stub inner strategies for the wrappers; the app only
@@ -84,17 +84,42 @@ def state(tmp_path: Path) -> Iterator[SqliteState]:
 
 
 #: Test modules that check the migrations themselves run them for real on
-#: every DB; everything else copies a migrated template into a new state DB
-#: (tests/fixtures/db_templates.py).
+#: every DB; everything else copies a migrated template into a new lake or
+#: state DB (tests/fixtures/db_templates.py, performance plan row 6). A test
+#: elsewhere that must migrate from empty is marked ``real_migrations``.
 _REAL_MIGRATION_MODULES = ("migration", "state_roundtrip", "state_transactions", "db_templates")
 
 
 @pytest.fixture(autouse=True)
-def _fast_state_migrations(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+def _fast_migrations(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     name = request.node.path.name if request.node.path else ""
     if any(part in name for part in _REAL_MIGRATION_MODULES):
         return
+    if request.node.get_closest_marker("real_migrations") is not None:
+        return
     monkeypatch.setattr(SqliteState, "migrate", fast_state_migrate)
+    monkeypatch.setattr(DuckDBLake, "migrate", fast_lake_migrate)
+
+
+@pytest.fixture(autouse=True)
+def _code_strategies_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Python strategies can be turned on only on Linux
+    (``stonks.sandbox.boundary``). Their tests run on every machine."""
+    from stonks.sandbox import boundary
+
+    monkeypatch.setattr(boundary, "PLATFORM", "linux")
+
+
+@pytest.fixture(autouse=True)
+def _forget_log_secrets() -> Iterator[None]:
+    """A test that configures logging with its settings' secrets (some are
+    short words such as ``test``) must not scrub them from the next test's
+    lines on the same worker."""
+    import stonks.logging as stonks_logging
+
+    kept = stonks_logging._SECRETS
+    yield
+    stonks_logging._SECRETS = kept
 
 
 # Test-run switches, not app settings: they must survive the isolation.
@@ -154,6 +179,10 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     # ``stonks serve`` delivers alerts on its own thread by default. API
     # tests keep the deliveries they queued unless they ask for it.
     monkeypatch.setattr("stonks.scheduling.delivery.SERVE_DELIVERY_ENABLED", False)
+    # A command run in process scrubs its configured secrets from every log
+    # line from then on. Each test starts with none, so a short test token
+    # ("test") never masks the next test's own log lines.
+    monkeypatch.setattr("stonks.logging._SECRETS", ())
     # The lockbox (REQ-LAB-DATA-12) keeps the last 12 months before today
     # from lab runs; most test windows are recent. It is off unless a test
     # is marked ``lockbox``.
@@ -163,6 +192,10 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     # (REQ-OPS-HLT-9) and the backup's space check (REQ-OPS-BAK-21) see a
     # roomy disk unless a test sets its own.
     monkeypatch.setattr("stonks.ops.disk.disk_space", _roomy_disk)
+    # The clock check (REQ-OPS-DEP-22) never asks a real time server: the
+    # clock is right unless a test injects its own source.
+    monkeypatch.setattr("stonks.ops.clock_check.clock_offset", lambda server: 0.0)
+    monkeypatch.setattr("stonks.ops.clock_check._cache", {})
 
 
 def _roomy_disk(path: object) -> DiskSpace:

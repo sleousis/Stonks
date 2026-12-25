@@ -404,6 +404,9 @@ def test_report_carries_the_checklist_fields(env):
         "hypothesis": HYPOTHESIS,
         "min_capital": 4_200.0,
         "lot_skipped_share": 0.1,
+        # REQ-LEAD-GAP-3: the shared phrase, too early with no paper period yet
+        "track": "Too early to tell",
+        "track_reason": checklist["track_reason"],
     }
 
 
@@ -420,7 +423,12 @@ def test_checklist_fields_are_none_when_absent(env, monkeypatch):
         "hypothesis",
         "min_capital",
         "lot_skipped_share",
+        "track",
+        "track_reason",
     }
+    # The phrase always says something: with nothing to compare, too early.
+    assert checklist.pop("track") == "Too early to tell"
+    assert checklist.pop("track_reason")
     assert all(v is None for v in checklist.values())
 
 

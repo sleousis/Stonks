@@ -8,7 +8,6 @@ tear sheet and the factor bench test."""
 
 from __future__ import annotations
 
-from datetime import datetime, time
 from typing import ClassVar
 
 from stonks.screener.data import ScreenData
@@ -21,12 +20,7 @@ class _SetupMetric(ScreenMetric):
     unit = "ratio"
 
     def compute(self, data: ScreenData) -> dict[str, float]:
-        from stonks.factors.registry import get_factor
-
-        if not data.tickers:
-            return {}
-        when = datetime.combine(data.as_of, time())
-        return get_factor(self.factor_id).values_at(data.lake, data.tickers, when)
+        return data.factor_values(self.factor_id)
 
 
 class Engulfing(_SetupMetric):

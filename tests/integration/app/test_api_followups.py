@@ -107,6 +107,8 @@ def test_golive_schema_names_are_an_enum(client):
         "min_capital",
         "lot_skipped_share",
         "currency",
+        "track",
+        "track_reason",
     }
 
 

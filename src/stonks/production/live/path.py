@@ -27,7 +27,7 @@ still does, computed at that moment. This only reads it.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, Literal
 
@@ -39,6 +39,8 @@ from stonks.production.live.gates import (
     gate_days,
     rehearsal_checks,
 )
+from stonks.production.live.owner_steps import OwnerStep
+from stonks.production.live.path_dates import PathTimeline, path_dates
 from stonks.production.live.settings import StageGateSettings
 from stonks.production.live.stages import STAGES, LiveStage, stage_index
 from stonks.store.state import SqliteState
@@ -87,6 +89,10 @@ class PathItem:
     place: PathPlace | None
     value: Any = None
     required: Any = None
+    #: The earliest date this gate can pass, counted in sessions of the
+    #: portfolio's exchange from today's progress (REQ-LEAD-START-1).
+    #: ``None`` once done or without a calendar.
+    due: date | None = None
 
 
 @dataclass(frozen=True)
@@ -94,6 +100,13 @@ class RealMoneyPath:
     portfolio_id: str
     stage: LiveStage
     items: tuple[PathItem, ...]
+    #: The earliest date of the first real order (REQ-LEAD-START-1).
+    first_real_order: date | None = None
+    #: Sessions from today until then.
+    first_real_order_sessions: int | None = None
+    #: The steps Stonks cannot see, each ticked by the owner
+    #: (REQ-LEAD-START-2).
+    owner_steps: tuple[OwnerStep, ...] = ()
 
     @property
     def next_key(self) -> str | None:
@@ -114,10 +127,14 @@ def real_money_path(
     account_blockers: Sequence[str],
     settings: StageGateSettings,
     today: date,
+    timeline: PathTimeline | None = None,
+    owner_steps: Sequence[OwnerStep] = (),
 ) -> RealMoneyPath:
     """The path for ``portfolio_id``, read from the gate report computed
     now (``report``), what the service layer knows (``facts``) and the
-    owner's account checks (``account_blockers``, empty when clear)."""
+    owner's account checks (``account_blockers``, empty when clear).
+    With a ``timeline`` each gate not passed carries its earliest date.
+    ``owner_steps``: the steps Stonks cannot see, with the owner's ticks."""
     current = report.from_stage
     here = stage_index(current)
     past_first_gate = here >= stage_index("gateway_readonly")
@@ -131,7 +148,7 @@ def real_money_path(
     items = [
         _paper_days(subs, settings.min_paper_days, past_first_gate),
         _replay(report),
-        _go_live(subs),
+        _go_live(subs, timeline),
         _broker(facts.broker_linked),
         _account(account_blockers),
         _stage_item("gateway_readonly", here, report),
@@ -143,7 +160,30 @@ def real_money_path(
         _stage_item(LIVE, here, report),
     ]
     assert tuple(i.key for i in items) == PATH_KEYS
-    return RealMoneyPath(portfolio_id=portfolio_id, stage=current, items=tuple(items))
+    if timeline is None:
+        return RealMoneyPath(
+            portfolio_id=portfolio_id,
+            stage=current,
+            items=tuple(items),
+            owner_steps=tuple(owner_steps),
+        )
+    dates = path_dates(
+        stage=current,
+        fewest_paper_days=min((int(r["paper_days_completed"]) for r in subs), default=0),
+        timeline=timeline,
+        metrics=report.metrics,
+        settings=settings,
+        today=today,
+    )
+    dated = tuple(replace(i, due=dates.due.get(i.key)) if i.state != "done" else i for i in items)
+    return RealMoneyPath(
+        portfolio_id=portfolio_id,
+        stage=current,
+        items=dated,
+        first_real_order=dates.first_real_order,
+        first_real_order_sessions=dates.first_real_order_sessions,
+        owner_steps=tuple(owner_steps),
+    )
 
 
 # ---- the items ----------------------------------------------------------------------
@@ -202,7 +242,7 @@ def _replay(report: GateReport) -> PathItem:
     return PathItem("recent_replay", title, "done", check.detail, None, None)
 
 
-def _go_live(subs: Sequence[Any]) -> PathItem:
+def _go_live(subs: Sequence[Any], timeline: PathTimeline | None = None) -> PathItem:
     title = "Approval check"
     if not subs:
         return PathItem(
@@ -215,13 +255,23 @@ def _go_live(subs: Sequence[Any]) -> PathItem:
         )
     inactive = sorted(r["strategy_id"] for r in subs if r["status"] != "active")
     if inactive:
+        counted_ = [s for s in (timeline.strategies if timeline else ()) if not s.active]
+        slowest = max(counted_, key=lambda s: s.left, default=None)
+        detail = f"Not approved yet: {', '.join(inactive)}."
+        if slowest is not None:
+            detail += (
+                f" The approval check counts {min(slowest.days, slowest.need)} of"
+                f" {slowest.need} paper days for {slowest.strategy_id}."
+            )
         return PathItem(
             "go_live",
             title,
             "todo",
-            f"Not approved yet: {', '.join(inactive)}.",
+            detail,
             "Run the approval check and approve the strategy, or stop following it.",
             "strategies",
+            value=None if slowest is None else slowest.days,
+            required=None if slowest is None else slowest.need,
         )
     return PathItem(
         "go_live", title, "done", "Every followed strategy passed its approval check.", None, None

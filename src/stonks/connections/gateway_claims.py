@@ -31,6 +31,7 @@ from pydantic import ValidationError as ModelError
 
 from stonks.accounts import AuditLog, Scope
 from stonks.connections.base import ConnectionInUse, ConnectionsError
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig, IbkrGatewayConfig
 from stonks.store.state import SqliteState
 
@@ -131,7 +132,7 @@ def claim_gateway(
     gateway: str,
     account_id: str,
     *,
-    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    clock: Callable[[], datetime] = lambda: SYSTEM_CLOCK.now(),
 ) -> GatewayClaim:
     """Give the spare ``gateway`` to the caller for ``account_id``. One per
     person for paper and one for live, and one person per account."""
@@ -176,7 +177,7 @@ def release_gateway(
     scope: Scope,
     gateway: str,
     *,
-    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    clock: Callable[[], datetime] = lambda: SYSTEM_CLOCK.now(),
 ) -> bool:
     """End the caller's claim. ``False`` when it is not theirs. Refused while
     a portfolio still reads the account."""

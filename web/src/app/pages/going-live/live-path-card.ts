@@ -5,13 +5,15 @@ import {
   inject,
   input,
   resource,
+  signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { LiveService } from '../../api/live.service';
-import type { PathItemView } from '../../api/models';
+import type { OwnerStepView, PathItemView } from '../../api/models';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { DateTimePipe, DayPipe } from '../../shared/format.pipes';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 
@@ -51,6 +53,54 @@ export const PATH_STATE_WORDS: Record<PathState, string> = {
   waiting: msg('Waiting for your admin'),
   later: msg('Later'),
 };
+
+/** Each step Stonks cannot see, in console words, by its key (REQ-LEAD-START-2). */
+const STEP_WORDS: Record<string, { title: string; detail: string }> = {
+  account_funded: {
+    title: msg('Broker account approved and funded'),
+    detail: msg('Your broker approved the account and the money you will trade is in it.'),
+  },
+  second_username: {
+    title: msg('A second username for Stonks'),
+    detail: msg(
+      'A username of its own for Stonks, with trading rights, so your own login stays yours.',
+    ),
+  },
+  phone_approval: {
+    title: msg('Login approval on your phone'),
+    detail: msg("The broker's phone app approves that username's login, every week."),
+  },
+  market_data: {
+    title: msg('Market data'),
+    detail: msg(
+      'Price data for each market you trade is on for that username, as a private person.',
+    ),
+  },
+  trading_permissions: {
+    title: msg('Trading permissions'),
+    detail: msg('The account may trade what your strategies buy, in each market they buy it.'),
+  },
+  order_limits: {
+    title: msg("The broker's own order limits"),
+    detail: msg("The broker's limits per order are set at or below the limits Stonks keeps."),
+  },
+};
+
+/** The step's title and sentence in console words (the server's otherwise). */
+export function stepWords(step: Pick<OwnerStepView, 'key' | 'title' | 'detail'>): {
+  title: string;
+  detail: string;
+} {
+  const known = STEP_WORDS[step.key];
+  return known
+    ? { title: t(known.title), detail: t(known.detail) }
+    : { title: step.title, detail: step.detail };
+}
+
+/** A guide is a path in this install's docs, read on the public repository. */
+export function guideUrl(guide: string): string {
+  return `https://github.com/sleousis/Stonks/blob/main/${guide}`;
+}
 
 export function pathTone(state: PathState): 'positive' | 'warn' | 'neutral' | 'info' {
   if (state === 'done') return 'positive';
@@ -97,7 +147,7 @@ export function pathLink(place: PathItemView['place'], portfolioId: string): Pat
 @Component({
   selector: 'app-live-path-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, StatusPill, ErrorState, LoadingState, TranslatePipe],
+  imports: [RouterLink, StatusPill, ErrorState, LoadingState, TranslatePipe, DayPipe, DateTimePipe],
   templateUrl: './live-path-card.html',
   styleUrl: './live-path-card.scss',
 })
@@ -112,13 +162,38 @@ export class LivePathCard {
   });
 
   protected readonly title = pathTitle;
+  protected readonly stepWords = stepWords;
+  protected readonly guideUrl = guideUrl;
+  /** The step being saved, so its box waits for the answer. */
+  protected readonly saving = signal<string | null>(null);
+  /** Why the last tick did not save. */
+  protected readonly tickError = signal<string | null>(null);
   protected readonly tone = pathTone;
   protected readonly stateWords = PATH_STATE_WORDS;
   protected readonly done = computed(() =>
     this.view.hasValue() ? this.view.value().items.filter((i) => i.state === 'done').length : 0,
   );
 
+  protected readonly stepsDone = computed(() =>
+    this.view.hasValue() ? (this.view.value().owner_steps ?? []).filter((s) => s.done).length : 0,
+  );
+
   protected link(item: PathItemView): PathLink | null {
     return pathLink(item.place, this.portfolioId());
+  }
+
+  /** Store the owner's mark. The answer is the whole path, checked again. */
+  protected async tick(step: OwnerStepView, done: boolean): Promise<void> {
+    this.saving.set(step.key);
+    this.tickError.set(null);
+    try {
+      const next = await this.live.tickStep(this.portfolioId(), step.key, done);
+      this.view.set(next);
+    } catch {
+      this.tickError.set(t(msg('Your answer was not saved. Try again.')));
+      this.view.reload();
+    } finally {
+      this.saving.set(null);
+    }
   }
 }

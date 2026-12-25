@@ -52,7 +52,8 @@ def _person_action(v: Visit, name: str, action: str) -> None:
 
 def _enrol_at_first_sign_in(v: Visit, person: Person, password: str) -> None:
     """Password, then setting up the authenticator app, as a person does at
-    their first sign-in (and again after an admin resets their app)."""
+    their first sign-in (and again after an admin resets their app). A first
+    password an admin set is replaced next (REQ-ACCT-AUTH-12)."""
     page = v.go("/login")
     page.get_by_label("Email").fill(person.email)
     page.get_by_label("Password").fill(password)
@@ -66,6 +67,15 @@ def _enrol_at_first_sign_in(v: Visit, person: Person, password: str) -> None:
     page.get_by_label("I saved my recovery codes").check()
     page.get_by_role("button", name="Continue").click()
     heading = page.get_by_role("heading", level=1)
+    expect(heading).not_to_have_text("Save your recovery codes")
+    if heading.inner_text() == "Choose your own password":
+        v.check_page("first-password")
+        own = f"{password} of my own"
+        page.get_by_label("The password you were given").fill(password)
+        page.get_by_label("New password").fill(own)
+        page.get_by_role("button", name="Set password").click()
+        expect(heading).not_to_have_text("Choose your own password")
+        person.password = own
     not_now = page.get_by_role("button", name="Not now")
     accept = page.get_by_role("button", name="Accept and continue")
     expect(heading.or_(not_now).first).to_be_visible()
@@ -101,6 +111,8 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
     # Add a person: the form checks every field before it sends anything.
     page.get_by_role("button", name="Add person").click()
     form = page.locator("#add-user")
+    # An invite link is the default; this journey shares a first password.
+    form.get_by_role("radio", name="First password").check()
     form.get_by_role("button", name="Add person").click()
     expect(form).to_contain_text("Enter a name.")
     expect(form).to_contain_text("Enter a valid email.")
@@ -114,7 +126,7 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
     form.get_by_label("Email").fill(email)
     # One line per role, Trader picked first (ux-ease, flow 8).
     expect(form.get_by_role("radio", name=re.compile(r"^Trader"))).to_be_checked()
-    form.get_by_label("First password").fill(password)
+    form.get_by_role("textbox", name="First password").fill(password)
     form.get_by_role("button", name="Add person").click()
     row = _row(admin, email)
     answer_step_up_if_asked(admin, stack.admin, row)
@@ -127,7 +139,8 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
     page.get_by_role("button", name="Add person").click()
     form.get_by_label("Name").fill(name)
     form.get_by_label("Email").fill(email)
-    form.get_by_label("First password").fill(password)
+    form.get_by_role("radio", name="First password").check()
+    form.get_by_role("textbox", name="First password").fill(password)
     form.get_by_role("button", name="Add person").click()
     # The code can go stale between the two adds: then a fresh one comes first.
     answer_step_up_if_asked(admin, stack.admin, page.locator(".toast[role='alert']"))
@@ -139,6 +152,7 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
     pat = Person(email, password, "", "", "trader")
     them = browse()
     _enrol_at_first_sign_in(them, pat, password)
+    assert pat.password != password
 
     # Disable: they are signed out, and cannot sign in.
     page = admin.go("/admin/users")
@@ -205,7 +219,7 @@ def test_a_trader_cannot_manage_people_or_system_pages(browse, stack, viewport):
         "/ops/schedule",
         "/ops/logs",
         "/health",
-        "/ops/data-quality",
+        "/data/backfill",
     ):
         _no_access(v, path)
     v.check_page("no-access-trader")
@@ -390,3 +404,35 @@ def test_health_fails_the_scheduler_check_and_links_to_the_schedule(browse, stac
     page.get_by_role("link", name="Open schedule").click()
     expect(page).to_have_url(re.compile(r"/ops/schedule"))
     expect(page.get_by_role("heading", level=1)).to_have_text("Schedule and backups")
+
+
+def test_an_invited_person_chooses_their_password_with_the_link(browse, stack, viewport):
+    """REQ-UX-HELP-8: no password changes hands. The stack sends email, so
+    the link goes to the person (the sheet that shows it once to the admin
+    without email is in admin-users.page.spec.ts)."""
+    admin = sign_in(browse, stack.admin)
+    allow_step_up(admin)
+    page = admin.go("/admin/users")
+    email = f"ida-{viewport}@e2e.test"
+    page.get_by_role("button", name="Add person").click()
+    form = page.locator("#add-user")
+    form.get_by_label("Name").fill("Ida Invited")
+    form.get_by_label("Email").fill(email)
+    admin.check_page("users-invite")
+    form.get_by_role("button", name="Invite person").click()
+    answer_step_up_if_asked(
+        admin, stack.admin, toast(page, "An invite is on its way to Ida Invited")
+    )
+    expect(_row(admin, email)).to_contain_text("Invited")
+
+    ida = browse()
+    them = ida.go(f"/password/invite#t={stack.email_link(email, 'invite')}")
+    expect(them.get_by_role("heading", level=1)).to_have_text("Choose your password")
+    ida.check_page("invite")
+    own = f"a phrase only Ida knows {viewport}"
+    them.get_by_role("textbox", name="Password").fill(own)
+    them.get_by_role("button", name="Set password").click()
+    expect(them.get_by_role("heading", level=1)).to_have_text("Your account is ready")
+    person = Person(email, own, "", "", "trader")
+    _enrol_at_first_sign_in(ida, person, own)
+    assert person.password == own

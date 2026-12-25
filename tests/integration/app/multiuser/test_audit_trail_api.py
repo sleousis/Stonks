@@ -147,6 +147,12 @@ _NO_REASON = {
     " account, and is locked while it trades real money",
     ("PUT", "/api/portfolios/{portfolio_id}/live/stops"): "the choice is the record: stops on,"
     " or the statement the owner accepted by typing it, kept on the audit row",
+    ("PUT", "/api/portfolios/{portfolio_id}/live/path/steps/{step}"): "the owner's own note"
+    " that a step outside Stonks is done, kept with its date, and it opens no gate",
+    ("POST", "/api/portfolios/{portfolio_id}/live/downtime/{hold_id}/confirm"): "the owner's yes"
+    " to what changed while Stonks was off is the record, kept with who and when",
+    ("POST", "/api/portfolios/{portfolio_id}/live/rehearsals"): "Stonks checks the outcome itself"
+    " and records it with the person, reads the broker and places nothing",
 }
 
 

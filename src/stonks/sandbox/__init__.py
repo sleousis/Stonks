@@ -18,6 +18,7 @@ from stonks.sandbox.base import (
     SandboxSession,
     SandboxTimeout,
 )
+from stonks.sandbox.boundary import code_strategies_blocked, code_strategies_on
 from stonks.sandbox.process import SubprocessSandbox
 from stonks.sandbox.settings import SandboxSettings
 
@@ -31,6 +32,8 @@ __all__ = [
     "SandboxSettings",
     "SandboxTimeout",
     "SubprocessSandbox",
+    "code_strategies_blocked",
+    "code_strategies_on",
     "make_sandbox",
 ]
 

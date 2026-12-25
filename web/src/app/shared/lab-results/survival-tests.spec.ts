@@ -44,6 +44,24 @@ describe('testReason', () => {
   });
 });
 
+describe('model against the plain average', () => {
+  const r = (passed: boolean) => ({
+    test_id: 'model_vs_equal_weight',
+    passed,
+    notes: 'The model did not beat the simple average of its factors: +1.00% a year',
+  });
+
+  it('says in words when a trained model does not beat the plain average', () => {
+    expect(testReason(r(false))).toBe(
+      'The trained model did not beat the plain average of its factors, on the same dates and costs. The plain average is the better choice.',
+    );
+    expect(testReason(r(true))).toBe(
+      'The trained model beat the plain average of its factors, on the same dates and costs.',
+    );
+    expect(testLabel('model_vs_equal_weight')).toBe('Beats the plain average of its factors');
+  });
+});
+
 describe('testLabel', () => {
   it('uses plain names, no acronyms', () => {
     expect(testLabel('deflated_sharpe')).toBe('Luck from many tries');

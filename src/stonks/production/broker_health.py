@@ -6,8 +6,9 @@ The ``broker_health`` job runs every few minutes. For each gateway in
 gateway answers and stores the result in ``broker_gateway_status``:
 
 - a gateway that fails ``alert_after_failures`` checks in a row sends one
-  high-urgency push a day to the owners of its portfolios and the admins,
-  with the runbook link;
+  high-urgency push a day to the owners of its portfolios and the admins. It
+  opens the steps for an outage, which lead an owner to the portfolio's Going
+  live page and an admin to Health;
 - a gateway down for ``pause_after_sessions`` trading sessions, or with a
   real fault (login refused, wrong account, competing session), pauses the
   auto subscriptions of its portfolios through the existing ``pause_auto``
@@ -64,9 +65,12 @@ from stonks.store.state import SqliteState
 _log = get_logger("stonks.production.broker_health")
 
 TABLE = "broker_gateway_status"
-#: The console's runbook sections (``/help/runbooks``, REQ-EXEC-OPS-6).
+#: The console's runbook sections (``/help/runbooks``, REQ-EXEC-OPS-6). An
+#: owner's link also names the portfolio, so the section opens its own page.
 OUTAGE_LINK = "/help/runbooks#broker-outage"
 LOGIN_LINK = "/help/runbooks#gateway-login"
+#: Health is a page for admins. A portfolio's owner gets a page of their own.
+ADMIN_LINK = "/health"
 #: Name prefix of the broker health checks (outside the operational checks).
 CHECK_PREFIX = "broker"
 
@@ -451,7 +455,9 @@ def _notify(
                 "until you resume them.",
                 audience=audience,
                 dedupe_key=f"gateway_up:{target.name}:{day}:{audience.portfolio_id or 'admins'}",
-                deep_link="/health",
+                deep_link=ADMIN_LINK
+                if audience.kind == "admins"
+                else f"/profile/live/{audience.portfolio_id}",
                 portfolio_id=audience.portfolio_id,
             )
         else:
@@ -465,7 +471,11 @@ def _notify(
                 "phone for a pending IBKR login.",
                 audience=audience,
                 dedupe_key=f"gateway_down:{target.name}:{day}:{audience.portfolio_id or 'admins'}",
-                deep_link=LOGIN_LINK if fault == "login_refused" else OUTAGE_LINK,
+                deep_link=(LOGIN_LINK if fault == "login_refused" else OUTAGE_LINK)
+                if audience.kind == "admins"
+                else f"/help/runbooks?portfolio={audience.portfolio_id}#gateway-login"
+                if fault == "login_refused"
+                else f"/help/runbooks?portfolio={audience.portfolio_id}#broker-outage",
                 portfolio_id=audience.portfolio_id,
             )
         try:
@@ -520,7 +530,7 @@ def check_order_efficiency(
                 " may restrict the account. Change or cancel fewer orders.",
                 audience=audience,
                 dedupe_key=f"order_efficiency:{status}:{target.name}:{day.isoformat()}:{who}",
-                deep_link="/health",
+                deep_link=ADMIN_LINK if audience.kind == "admins" else "/orders",
                 portfolio_id=audience.portfolio_id,
             )
             try:
@@ -584,7 +594,9 @@ def send_reauth_reminder(
             "login request in IBKR Mobile when it arrives, or the gateway stays logged out.",
             audience=audience,
             dedupe_key=f"ibkr_reauth:{year}-W{week:02d}:{key}",
-            deep_link=LOGIN_LINK,
+            deep_link=LOGIN_LINK
+            if audience.kind == "admins"
+            else f"/help/runbooks?portfolio={audience.portfolio_id}#gateway-login",
             portfolio_id=audience.portfolio_id,
         )
         try:

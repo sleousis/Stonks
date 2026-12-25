@@ -154,6 +154,50 @@ describe('AssistantPage', () => {
     expect(el.querySelector('app-empty-chat')).not.toBeNull();
   });
 
+  it('CHAT-PRIV-9: the Temporary chat toggle makes the header say the chat is not kept', async () => {
+    await mount();
+    expect(el.querySelector('.chat-head [data-copy="C-TEMP-LINE"]')).toBeNull();
+    el.querySelector<HTMLButtonElement>('[data-copy="C-TEMP-TOGGLE"]')!.click();
+    await settle();
+    expect(el.querySelector('#chat-title')?.textContent?.trim()).toBe('Temporary chat');
+    expect(el.querySelector('.chat-head [data-copy="C-TEMP-LINE"]')?.textContent?.trim()).toBe(
+      COPY['C-TEMP-LINE'],
+    );
+    expect(el.querySelectorAll('[data-copy="C-TEMP-LINE"]')).toHaveLength(1);
+  });
+
+  it('CHAT-PRIV-9: an open temporary chat keeps its header line and offers no toggle', async () => {
+    conversations['get'].mockImplementation(async (id: string) => ({
+      ...chat(id, new Date().toISOString()),
+      temporary: true,
+    }));
+    await mount('/assistant/cnv_tmp');
+    expect(el.querySelector('.chat-head [data-copy="C-TEMP-LINE"]')).not.toBeNull();
+    expect(el.querySelector('[data-copy="C-TEMP-TOGGLE"]')).toBeNull();
+  });
+
+  const menuRows = () =>
+    [...el.querySelectorAll('.sheet-row')].map((b) => b.textContent?.trim() ?? '');
+
+  it('CHAT-LIST-9: a kept chat offers a share link', async () => {
+    await mount('/assistant/cnv_1');
+    page.sheet.set('more');
+    await settle();
+    expect(menuRows()).toContain('Share a read-only link');
+  });
+
+  it('CHAT-LIST-9 and CHAT-PRIV-9: a temporary chat offers no share link', async () => {
+    conversations['get'].mockImplementation(async (id: string) => ({
+      ...chat(id, new Date().toISOString()),
+      temporary: true,
+    }));
+    await mount('/assistant/cnv_tmp');
+    page.sheet.set('more');
+    await settle();
+    expect(menuRows()).toContain('Export this chat');
+    expect(menuRows()).not.toContain('Share a read-only link');
+  });
+
   it('CHAT-CONV-7 and CHAT-STATE-3: an empty chat on the first visit shows the card with the notice once', async () => {
     await mount();
     expect(el.querySelector('#first-title')?.textContent).toBe(COPY['C-FIRST-1-TITLE']);

@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "The first visit downloads much less"
+el = "Η πρώτη επίσκεψη κατεβάζει πολύ λιγότερα"
+
+[body]
+en = "The console now keeps only what it needs to start, about a ninth of what it saved before, and fetches each page when you open it. If you left it open while Stonks was updated, it says so and reloads itself, never over unsaved changes."
+el = "Η κονσόλα κρατάει πλέον μόνο όσα χρειάζεται για να ξεκινήσει, περίπου το ένα ένατο από όσα αποθήκευε πριν, και φέρνει κάθε σελίδα όταν την ανοίγετε. Αν την είχατε αφήσει ανοιχτή όσο ενημερωνόταν το Stonks, σας το λέει και φορτώνει ξανά μόνη της, ποτέ πάνω σε αλλαγές που δεν έχετε αποθηκεύσει."

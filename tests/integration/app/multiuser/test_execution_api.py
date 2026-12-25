@@ -9,6 +9,7 @@ import json
 import pytest
 
 from stonks.accounts import PortfolioRepository, Scope
+from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.store.state import SqliteState
 
 
@@ -165,10 +166,8 @@ def test_a_broker_portfolio_is_sized_from_the_broker_account(client, settings, p
 
 def _euro_book_holding_dollars(settings, people, rate: float | None) -> str:
     """A EUR portfolio at a broker; UP.US is quoted in USD. ``rate``: USD
-    per EUR known in the lake today, ``None`` for no rate at all. An old
-    rate opens nothing at a broker (REQ-EXEC-SAFE-14)."""
-    from datetime import UTC, datetime
-
+    per EUR known in the lake today (the order controls refuse an old rate),
+    ``None`` for no rate at all."""
     import pandas as pd
 
     from stonks.store.lake import DuckDBLake
@@ -178,7 +177,7 @@ def _euro_book_holding_dollars(settings, people, rate: float | None) -> str:
     if rate is not None:
         lake.upsert_fx_rates(pd.DataFrame([{
             "base_currency": "EUR", "quote_currency": "USD",
-            "observation_date": datetime.now(UTC).date(), "rate": rate, "source": "fake",
+            "observation_date": today(SYSTEM_CLOCK), "rate": rate, "source": "fake",
         }]))  # fmt: skip
     lake.close()
     with SqliteState(settings.state.path) as state:

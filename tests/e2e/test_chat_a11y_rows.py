@@ -32,13 +32,17 @@ pytestmark = pytest.mark.e2e
 
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
-    """A stack of its own with order drafts on, so the draft card can show."""
+    """A stack of its own with order drafts on, so the draft card can show. Its
+    stocks are in USD and it stores no FX rate, so the caps are in USD."""
     import tests.e2e.stack as stack_mod
 
     original = stack_mod._config_text
 
     def with_drafts(*args: object, **kwargs: object) -> str:
-        return original(*args, **kwargs) + "\n[assistant.envelope]\norder_tools = true\n"  # type: ignore[arg-type]
+        return (
+            original(*args, **kwargs)  # type: ignore[arg-type]
+            + '\n[assistant.envelope]\norder_tools = true\ncap_currency = "USD"\n'
+        )
 
     stack_mod._config_text = with_drafts  # type: ignore[assignment]
     try:

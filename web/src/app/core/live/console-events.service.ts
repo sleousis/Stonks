@@ -6,10 +6,11 @@ import { SessionService } from '../auth/session.service';
 import type { FetchLike } from '../jobs/jobs.service';
 import { SseParser } from '../jobs/sse-parser';
 
-/** What an open console reads again when the server says it moved (REQ-UX-SHELL-15). */
-export type ConsoleTopic = 'halts' | 'tickets' | 'drafts';
+/** What an open console reads again when the server says it moved
+ * (REQ-UX-SHELL-15), and the "Stonks is updating" banner (REQ-OPS-CD-30). */
+export type ConsoleTopic = 'halts' | 'tickets' | 'drafts' | 'update';
 
-export const CONSOLE_TOPICS: readonly ConsoleTopic[] = ['halts', 'tickets', 'drafts'];
+export const CONSOLE_TOPICS: readonly ConsoleTopic[] = ['halts', 'tickets', 'drafts', 'update'];
 
 /** The server's console event stream (operation `streamConsoleEvents`). */
 export const CONSOLE_EVENTS_URL = '/api/console/events';
@@ -170,7 +171,8 @@ export class ConsoleEventsService {
     let wait = this.retryMs;
     while (!signal.aborted) {
       let healthy = false;
-      if (this.session.canRead()) {
+      // A deputy has no stream: the 30 s poll tells them (REQ-OPS-ABS-2).
+      if (this.session.canRead() && this.session.me?.()?.role !== 'deputy') {
         try {
           healthy = await this.read(signal);
         } catch {

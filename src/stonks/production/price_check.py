@@ -68,8 +68,9 @@ class SecondSource(ABC):
     name: str = "second"
     #: Prices in the major currency unit (pounds, not pence).
     major_units: bool = False
-    #: A bar of any day matches the vendor's latest close (live marks).
-    any_day: bool = False
+    #: The bar is the price now (live marks), not a day's close, so it only
+    #: compares with a vendor close of the day the check runs for.
+    live: bool = False
 
     @abstractmethod
     def series(
@@ -112,7 +113,7 @@ class BrokerMarks(SecondSource):
     major unit. Closes only: a mark has no adjusted history."""
 
     major_units = True
-    any_day = True
+    live = True
 
     def __init__(self, broker: Any, name: str = "broker") -> None:
         self._broker = broker
@@ -196,6 +197,7 @@ def _compare_one(
     second: list[SecondBar] | Exception | None,
     source: SecondSource,
     scale: float,
+    as_of: date,
     settings: PriceCheckSettings,
 ) -> PriceCheckItem:
     if vendor is None or vendor.empty:
@@ -213,8 +215,14 @@ def _compare_one(
     last = vendor.iloc[-1]
     vendor_day = _day(last["date"])
     vendor_close = float(last["close"]) * (scale if source.major_units else 1.0)
+    if source.live and vendor_day < as_of:
+        # Yesterday's close against today's mark is the day's move, not a gap.
+        return PriceCheckItem(
+            ticker, "unknown", f"the vendor has no close for {as_of} yet", source.name,
+            vendor_day, vendor_close,
+        )  # fmt: skip
     by_day = {b.day: b for b in second}
-    match = second[-1] if source.any_day else by_day.get(vendor_day)
+    match = second[-1] if source.live else by_day.get(vendor_day)
     if match is None:
         return PriceCheckItem(
             ticker, "unknown", f"{source.name} has no bar on {vendor_day}", source.name,
@@ -292,7 +300,7 @@ def _items(
     answers = second.series(wanted, since - timedelta(days=7), as_of)
     scales = price_scales(lake, wanted) if second.major_units else {}
     return [
-        _compare_one(t, vendor.get(t), answers.get(t), second, scales.get(t, 1.0), settings)
+        _compare_one(t, vendor.get(t), answers.get(t), second, scales.get(t, 1.0), as_of, settings)
         for t in wanted
     ]
 

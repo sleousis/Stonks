@@ -14,7 +14,7 @@ account, what goes wrong in real life:
 A person does the rehearsal (restart the gateway, pull the cable, turn the
 PC off). Afterwards ``stonks live rehearsal record`` (or the API) lets
 Stonks check the outcome itself, and stores one ``live_rehearsals`` row
-(state migration 130) with each check:
+(state migration 145) with each check:
 
 - ``stage``: the portfolio trades at the broker's paper account or above
   (the time-off drill: exactly ``broker_paper``, so the positions are
@@ -124,7 +124,7 @@ class Rehearsal:
 
 
 def recorded(state: SqliteState) -> bool:
-    """The state DB carries the table (migration 130)."""
+    """The state DB carries the table (migration 145)."""
     rows = state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [TABLE])
     return bool(rows)
 
@@ -252,7 +252,7 @@ def verify_rehearsal(
     """Stonks' own checks after a person ran rehearsal ``kind``. Reads the
     broker and reconciles orders; never sends an order."""
     kind = _kind(kind)
-    day = today or datetime.now(UTC).date()
+    day = today or SYSTEM_CLOCK.now().date()
     checks = [
         _stage_check(state, portfolio_id, kind),
         _gateway_check(broker),

@@ -4,7 +4,8 @@
 The kill switch is a ``risk_halts`` row of kind ``kill`` at one of three
 scopes:
 
-- ``global``: every portfolio. Admins only;
+- ``global``: every portfolio. Admins and the deputy, who can press it and
+  never lift it (REQ-OPS-ABS-2);
 - ``user``: every portfolio of the caller;
 - ``portfolio``: one portfolio the caller owns.
 
@@ -479,21 +480,24 @@ class HaltService:
         already on at that scope is returned as it is."""
         pressed = time.monotonic()
         scope = _scope(who)
+        role = Role(scope.role)
         _check(
             who,
-            Permission.KILLSWITCH_USER,
-            scope.is_service or Role(scope.role).can_trade,
-            "the kill switch needs a role that can trade",
+            Permission.TRADING_STOP,
+            scope.is_service or role.can_trade or role.can_stop_all,
+            "the kill switch needs a role that can trade or a deputy",
         )
+        if role is Role.DEPUTY and request.scope != "global":
+            raise ValidationError("a deputy stops every portfolio at once (scope global)")
         user_id: str | None = None
         portfolio_id: str | None = None
         with self._state() as state:
             if request.scope == "global":
                 _check(
                     who,
-                    Permission.KILLSWITCH_GLOBAL,
-                    _is_admin(scope),
-                    "only an admin can stop every portfolio",
+                    Permission.TRADING_STOP_ALL,
+                    scope.is_service or role.can_stop_all,
+                    "only an admin or the deputy can stop every portfolio",
                 )
             elif request.scope == "user":
                 if scope.is_service:

@@ -18,7 +18,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -30,6 +29,7 @@ from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.production.live.downtime import DowntimeError, DowntimeHold, confirm_hold, holds
 from stonks.production.live.rehearsals import (
     Rehearsal,
@@ -215,7 +215,7 @@ class LiveReadinessService:
                 body.kind,
                 broker,
                 settings_for=settings_for,
-                today=datetime.now(UTC).date(),
+                today=today(SYSTEM_CLOCK),
             )
             found = record_rehearsal(
                 state,

@@ -180,8 +180,8 @@ def sweep_after_sends(
     then cancels what is still working beyond ``first``. When the wait runs
     out, whatever is still working is reported failed, so the
     ``halt_cancels`` job tries it again once the broker lists it.
-    ``on_start`` and ``on_result`` report the second sweep like the first.
-    Never raises for the lock."""
+    ``on_start`` and ``on_result`` hear of the second sweep's cancels, as in
+    :func:`cancel_working_orders`. Never raises for the lock."""
     from stonks.production import send_lock as locks
 
     wait = locks.KILL_WAIT_SECONDS if wait is None else wait
