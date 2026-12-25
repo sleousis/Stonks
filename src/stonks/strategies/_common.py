@@ -59,7 +59,8 @@ from stonks.core.timeutil import as_datetime, iso
 from stonks.core.types import Order, Portfolio
 from stonks.features.price_adjustment import PRICE_COLUMNS, SeriesAdjustment
 from stonks.store.corporate_actions import LakeCorporateActions
-from stonks.store.pit import PointInTimeLake
+from stonks.store.pit import PitSession, PointInTimeLake
+from stonks.strategies.base import strategy_data_tickers
 
 __all__ = [
     "BarCache",
@@ -583,6 +584,20 @@ def session_bar_cache(session: Any) -> BarCache:
             return BarCache(session.lake)
 
     return session.cached(_SESSION_BAR_CACHE, build)
+
+
+def strategy_view(
+    session: PitSession, strategy: Any, as_of: Any, *, decision_interval: Interval
+) -> PointInTimeLake:
+    """The view of ``session`` that ``strategy`` scores through. It lists the
+    session's names plus the tickers the strategy declares
+    (``data_tickers()``), as a lab run's dataset does, so a strategy that
+    ranks sees the same names wherever it runs. Views of one session share
+    its bar cache, whatever they list."""
+    listed = session.listed
+    if listed is not None:
+        listed = (*listed, *strategy_data_tickers(strategy))
+    return session.at(as_of, decision_interval=decision_interval, listed=listed)
 
 
 def memo_scope(lake: Any) -> Any:

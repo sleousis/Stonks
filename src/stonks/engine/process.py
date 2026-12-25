@@ -99,6 +99,7 @@ from stonks.engine.settings import StopOrdersPolicy
 from stonks.engine.sim_broker import IntradaySimBroker, SessionKey, calendar_session_key
 from stonks.engine.step import DecisionStep, StepBook, StepDecision
 from stonks.execution.reconcile import reconcile_orders
+from stonks.lab.dataset import listed_tickers
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 from stonks.streaming.bars import BarBuilder
@@ -248,6 +249,7 @@ class EngineProcess:
         perf: Callable[[], float] = time.perf_counter,
         session_window: tuple[datetime, datetime] | None = None,
         on_stop_orders: StopOrdersPolicy = "cancel_openings",
+        listed: Sequence[str] | None = None,
     ) -> None:
         if (source is None) == (runner is None):
             raise ValueError("give the engine either a source (replay) or a runner (live)")
@@ -349,6 +351,7 @@ class EngineProcess:
             delayed_lag=delayed_lag,
             fresh_reads=self.mode == "live",
             intraday=lambda book_id, _at: self._intraday.get(book_id),
+            listed=listed,
         )
         self.driver.register(self, name=self.name, priority=ROUTER_PRIORITY)
 
@@ -1262,6 +1265,7 @@ def build_engine(
         decision_budget=cfg.decision_budget_seconds,
         session_window=window,
         on_stop_orders=cfg.on_stop_orders,
+        listed=listed_tickers(universe, settings.lab.benchmark),
     )
 
 

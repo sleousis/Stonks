@@ -308,6 +308,17 @@ def test_blind_to_future_rows_behind_a_point_in_time_lake(fitted):
     planted.close()
 
 
+def test_scores_among_the_names_its_view_lists(fitted, lake):
+    """The anchor has its own view, which lists what the decision's view
+    lists: never the session's names, and never the whole lake."""
+    session = PitSession(lake, listed=UNIVERSE[:4])
+    listed = [*UNIVERSE[:4], "R11.US"]
+    view = session.at(D, decision_interval=Interval.DAY_1, listed=listed)
+    with decision_interval(Interval.DAY_1):
+        held = {t for t in UNIVERSE if fitted.estimate_return(t, D, view) is not None}
+    assert "R11.US" in held and held <= set(listed)
+
+
 # ---- edge cases -------------------------------------------------------------------
 
 
