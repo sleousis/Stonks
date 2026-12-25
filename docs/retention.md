@@ -40,8 +40,11 @@ flowchart LR
 | `slo_samples` | `slo_api_slots` (state): whether the API answered, per five minutes of market hours | no | 400 days (`slo_sample_days`) | the retention job |
 | `dormant_accounts` | `users` (state) | yes | until 24 months without a sign-in (`dormant_months`), then 30 days after a warning (`dormant_grace_days`) | the retention job: a warning first, the erasure later |
 
-Three rules live elsewhere:
+Four rules live elsewhere:
 
+- Raw trades and quotes (`data/raw_trades`) keep at most `[raw_trades]
+  max_days` (90) and `max_gb` (50). The store drops its oldest days itself
+  ([raw-trades.md](raw-trades.md)).
 - Spent and expired email links (`account_tokens`) are deleted after 30
   days by the `account_cleanup` job.
 - Accounts never confirmed are deleted after 7 days by the `account_cleanup`

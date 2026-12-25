@@ -116,6 +116,24 @@ describe('BacktestFormView', () => {
     expect(emitted).toHaveLength(1);
   });
 
+  it('offers fills at stored trades for bars shorter than a day (REQ-LEAD-TICK-4)', async () => {
+    await create();
+    fixture.componentRef.setInput('intervals', [
+      { code: '1d', seconds: 86_400 },
+      { code: '5m', seconds: 300 },
+    ]);
+    fixture.detectChanges();
+    expect(el.querySelector('#bt-fill-from')).toBeNull();
+    el.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
+    fixture.detectChanges();
+    setTickers(fixture, 'bt-tickers', ['AAPL.US']);
+    choose('#bt-interval', '5m');
+    expect(el.querySelector('#bt-fill-from-hint')?.textContent).toContain('estimated from the bar');
+    choose('#bt-fill-from', 'trades');
+    submit();
+    expect(emitted.at(-1)?.fill_from).toBe('trades');
+  });
+
   it('explains the default costs without server setting names', async () => {
     await create();
     const hint = el.querySelector('#bt-cost-hint')!.textContent!;

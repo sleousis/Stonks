@@ -30,6 +30,24 @@ cli = ["stonks ingest prices", "stonks ingest intraday", "stonks ingest fundamen
 mcp = "run_ingest"
 
 [[capability]]
+id = "raw_trades.store"
+domain = "data"
+title = "How full the store of raw trades is, what fetching past trades takes, and the fetch itself"
+routes = ["GET /api/raw-trades", "POST /api/raw-trades/plan", "POST /api/raw-trades/fetch", "GET /api/raw-trades/jobs/{job_id}/result"]
+console = ["getRawTrades", "planRawTrades", "startRawTradesFetch", "getRawTradesResult"]
+cli = ["stonks raw-trades status", "stonks raw-trades plan", "stonks raw-trades fetch"]
+mcp = { limited = "an admin's storage: a fetch spends the data plan's calls and disk, so it stays on the Data page" }
+
+[[capability]]
+id = "raw_trades.bars"
+domain = "data"
+title = "Bars of 1, 5, 15 or 30 seconds of a stored day, for a chart"
+routes = ["GET /api/raw-trades/{ticker}/bars"]
+console = "getSecondBars"
+cli = { limited = "a chart to look at: no strategy decides on bars this short" }
+mcp = { limited = "a chart to look at: no strategy decides on bars this short" }
+
+[[capability]]
 id = "ingest.cancel"
 domain = "data"
 title = "Cancel an ingest: a queued one never runs, a running one stops after the ticker in flight"

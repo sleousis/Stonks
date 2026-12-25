@@ -3,7 +3,7 @@
 :class:`TickFillModel` stands in front of the bar fill model of an intraday
 backtest. For one order in one bar it uses, in this order:
 
-1. **ticks**: the stored trades of that bar. The order takes them as they
+1. **trades**: the stored trades of that bar. The order takes them as they
    came, at most ``max_participation`` of each (all of it without a cap), so
    it never fills more than was traded. A limit takes only trades within it: a
    limit the market already met pays what was traded, one that waited pays its
@@ -44,7 +44,7 @@ from stonks.logging import get_logger
 
 _log = get_logger("stonks.backtest.tick_fills")
 
-FillSource = Literal["ticks", "quotes", "bars"]
+FillSource = Literal["trades", "quotes", "bars"]
 
 #: A quote older than this says nothing about the price now.
 MAX_QUOTE_AGE = timedelta(seconds=60)
@@ -186,6 +186,7 @@ class TickFillModel:
         return self._sources.get(client_id, "bars")
 
     def decide(self, order: Order, quote: BarQuote) -> FillDecision:
+        self._sources.pop(order.client_id, None)  # an order may try again on a later bar
         by_bar = self._bars.decide(order, quote)
         if quote.start is None or not quote.bar_days or by_bar.reason in _TOO_LATE:
             return by_bar
@@ -194,7 +195,7 @@ class TickFillModel:
         spread = _half_spread_bps(book)
         prices, sizes = self._ticks.trades(order.ticker, quote.start, end)
         if len(prices) and self._on_scale(order.ticker, prices, quote):
-            self._sources[order.client_id] = "ticks"
+            self._sources[order.client_id] = "trades"
             return self._take(order, quote, prices, sizes, spread)
         if book is not None and by_bar.price is not None and by_bar.quantity > 0:
             middle = (book[0] + book[1]) / 2.0
@@ -319,14 +320,14 @@ class BarOnlyResult:
 class FillSources:
     """How many fills came from trades, quotes and bars."""
 
-    ticks: int
+    trades: int
     quotes: int
     bars: int
     bar_only: BarOnlyResult
 
     @property
     def total(self) -> int:
-        return self.ticks + self.quotes + self.bars
+        return self.trades + self.quotes + self.bars
 
     def share(self, source: FillSource) -> float | None:
         """Part of the fills that used ``source`` (``None`` without a fill)."""
@@ -336,7 +337,7 @@ class FillSources:
 def count_sources(
     model: TickFillModel, fills: Iterable[Fill], bar_only: BarOnlyResult
 ) -> FillSources:
-    counts: dict[FillSource, int] = {"ticks": 0, "quotes": 0, "bars": 0}
+    counts: dict[FillSource, int] = {"trades": 0, "quotes": 0, "bars": 0}
     for fill in fills:
         counts[model.source_of(fill.order_client_id)] += 1
     return FillSources(**counts, bar_only=bar_only)

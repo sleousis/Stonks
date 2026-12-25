@@ -50,7 +50,7 @@ def _request(**over: object) -> BacktestRequest:
         "end": "2026-03-19",
         "interval": "1m",
         "slippage_bps": 1.0,
-        "fill_from": "ticks",
+        "fill_from": "trades",
     }
     return BacktestRequest.model_validate(body | over)
 
@@ -76,8 +76,8 @@ def test_the_result_says_which_fills_used_trades_beside_the_bars(services, minut
     result = services.lab.run_backtest(_request())
     sources = result.fill_sources
     assert sources is not None
-    assert (sources.ticks, sources.quotes, sources.bars) == (1, 0, 0)
-    assert sources.ticks_share == 1.0
+    assert (sources.trades, sources.quotes, sources.bars) == (1, 0, 0)
+    assert sources.trades_share == 1.0
     assert result.trades[0].entry_px == pytest.approx(100.9 * 1.0001)
     on_bars = services.lab.run_backtest(_request(fill_from="bars"))
     assert on_bars.fill_sources is None
@@ -96,7 +96,7 @@ def test_with_nothing_stored_every_fill_says_bars(services, minutes) -> None:
 def test_daily_bars_cannot_fill_from_trades(client) -> None:
     body = _request(fill_from="bars").model_dump(mode="json") | {
         "interval": "1d",
-        "fill_from": "ticks",
+        "fill_from": "trades",
     }
     resp = client.post(
         "/api/lab/backtests", json=body, headers={"Authorization": "Bearer test-token-123"}

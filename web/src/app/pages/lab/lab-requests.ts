@@ -57,6 +57,8 @@ export interface BacktestForm extends WindowForm, BenchmarkForm, CostForm {
   params: ParamValues;
   initialCash: number | null;
   rebalanceEveryBars: number | null;
+  /** Intraday only: fill at stored trades where there are any. */
+  fillFrom: NonNullable<BacktestRequest['fill_from']>;
 }
 
 /** A tuner name from the server's registry (`GET /api/lab/tuners`). */
@@ -244,6 +246,7 @@ export function defaultBacktestForm(today?: Date): BacktestForm {
     rebalanceEveryBars: 1,
     benchmark: 'default',
     benchmarkTicker: '',
+    fillFrom: 'bars',
   };
 }
 
@@ -489,7 +492,13 @@ export function buildBacktestRequest(
   Object.assign(body, costFields(f));
   const benchmark = benchmarkValue(f);
   if (benchmark) body.benchmark = benchmark;
+  if (f.fillFrom === 'trades' && isIntraday(f.interval)) body.fill_from = 'trades';
   return body;
+}
+
+/** Bars shorter than a day: "5m", "1h". */
+export function isIntraday(interval: string): boolean {
+  return /^\d+(m|h)$/.test(interval);
 }
 
 export function buildLabRunRequest(

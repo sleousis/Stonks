@@ -108,8 +108,10 @@ def test_a_range_the_limits_cannot_hold_is_refused_in_plain_words(tmp_path: Path
     store = RawTradeStore(tmp_path)
     too_long = _plan(store, RawTradeSettings(max_days=2))
     assert too_long.refused is not None and "room for 2 days" in too_long.refused
+    assert too_long.refused_by == "days"
     too_big = _plan(store, RawTradeSettings(max_gb=0.001))
     assert too_big.refused is not None and "limit of 0.001 GB" in too_big.refused
+    assert too_big.refused_by == "size"
     with pytest.raises(HistoryRangeError, match="room for 2 days"):
         fetch_history(too_long, _Vendor(), store, RawTradeSettings())
 

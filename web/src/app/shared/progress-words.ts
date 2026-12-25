@@ -75,6 +75,7 @@ const JOB_KINDS: Readonly<Record<string, string>> = {
   universe_ensure: msg('Fetching missing data'),
   ingest: msg('Data update'),
   signal_ic: msg('Signal check'),
+  raw_trades_fetch: msg('Fetching past trades'),
   factor_tearsheet: msg('Factor tearsheet'),
   factor_values: msg('Factor values'),
   screen_run: msg('Screen'),

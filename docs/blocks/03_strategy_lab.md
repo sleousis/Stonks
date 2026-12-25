@@ -57,6 +57,8 @@ class Strategy(Protocol):
 - `RegimeFilter` clamps `k` to its number of conditions. `ma_crossover` tunes `fast` from 2 to 25 and `slow` from 26 to 200, so every corner of a tunable space constructs.
 - A strategy that reads a ticker it does not trade (a reference market, an index filter, a regime condition) names it in `data_tickers()`. Wrappers add their inner strategy's data tickers, label horizon and required history to their own.
 
+Every backtest and lab run also records where its time went (`timing` on the result, `core/timing.py`): reading, scoring, building orders, filling, reporting and everything else. The console and the CLI name the slowest part first. Seconds of worker processes add up, so the total is work, not how long you waited (REQ-LEAD-SPEED-6).
+
 ## Tuners and objectives
 
 - Tuners: `grid`, `random`, `optuna` and `prescreen` (`--tuner`). A tuner reads only the `ParamSpace`.

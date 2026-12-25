@@ -85,6 +85,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `core` | Types (`Bar`, `Order`, `Fill`, `Portfolio`), intervals, parameter specs, protocols, instruments, the `Clock` seam, stream events and plugin discovery. No dependencies. |
 | `ingest` | `DataSource` adapters (`eodhd`, `yahoo`, `defillama`), IBKR's short stock files (`ibkr_borrow`), bar quality checks and quarantine, idempotent upserts, on-demand fetching of missing bars (`ensure.py`). |
 | `streaming` | Live quotes into 1-minute bars behind the `StreamingSource` seam (EODHD websockets, IBKR quotes, replay), recordings, reconnect and gap backfill. Off by default. See [intraday](design/intraday.md). |
+| `raw_trades` | Raw trades and quotes of at most 20 chosen tickers in Parquet day folders with a day and a size limit, past trades fetched from the vendor, bars of seconds for charts. Off by default. See [raw trades](raw-trades.md). |
 | `engine` | The intraday event engine: event driver, decision step on each bar close, session rules, intraday router, crash recovery, monitoring. Its own process, off by default. |
 | `auth` | Sign-in, sessions, TOTP 2FA, recovery codes, API tokens and role permissions (`stonks users`). |
 | `universes` | Stored universe definitions (list, exchange, rule, index) refreshed into point-in-time membership. See [universes](universes.md). |

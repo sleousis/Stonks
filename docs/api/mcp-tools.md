@@ -3118,6 +3118,7 @@ Adds: `preview`, `outside_text`, `truncated`.
 | `fee_per_trade` | number | no | `0.0` |  |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| null | no | `null` | transaction-cost preset (see list_cost_models); replaces slippage_bps/fee_per_trade. Neither: the configured [backtest.costs] |
 | `benchmark` | string \| null | no | `null` | benchmark to compare against: auto (SPY.US when priced, else EW), EW (equal-weight universe), a ticker such as QQQ.US, or none; default [lab] benchmark |
+| `fill_from` | "bars" \| "trades" | no | `"bars"` | trades: fill from stored trades and quotes where there are some (intraday intervals only), beside the same test on bars alone |
 
 ### `run_draft_backtest`
 

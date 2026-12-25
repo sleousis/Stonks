@@ -8,13 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from stonks.config import Settings
-from stonks.config_overrides.catalog import catalog
+from stonks.config import Settings, load_settings
+from stonks.config_overrides.catalog import editable_settings
 from stonks.raw_trades.keeper import RawTradeKeeper
 from stonks.raw_trades.settings import RawTradeSettings
 from stonks.raw_trades.store import RawTradeStore
 from tests.unit.streaming.test_runner import OPEN, at, runner, stored, trade
-from tests.unit.streaming.test_runner import lake as lake
 
 
 def _keeper(root: Path, **over: object) -> RawTradeKeeper:
@@ -47,11 +46,11 @@ def test_a_store_that_cannot_write_leaves_the_bars_alone(lake, tmp_path) -> None
 
 def test_the_store_moves_with_the_data_folder(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     monkeypatch.setenv("STONKS_DATA_DIR", str(tmp_path))
-    assert Path(Settings.load().raw_trades.dir) == tmp_path / "raw_trades"
+    assert Path(load_settings().raw_trades.dir) == tmp_path / "raw_trades"
 
 
 def test_an_admin_sets_the_switch_and_the_limits_in_the_console() -> None:
-    keys = {item.key for item in catalog()}
+    keys = {item.key for item in editable_settings(Settings())}
     assert {
         "raw_trades.keep",
         "raw_trades.tickers",

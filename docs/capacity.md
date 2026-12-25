@@ -12,6 +12,7 @@ All runs use seeded, synthetic data in a temp folder. Nothing touches the networ
 uv run python -m tools.benchmark storage --tickers 200 --years 10
 uv run python -m tools.benchmark tick                 # 1, 5, 20 strategies, then 5 and 20 portfolios
 uv run python -m tools.benchmark lab --workers 1      # quick, standard, promotion
+uv run python -m tools.benchmark sweep                # 256 tasks of a second, on 1 and on 16 processes
 uv run --with psutil python -m tools.benchmark api --seconds 15
 uv run python -m tools.benchmark memory               # the API idle and with a lab run
 uv run python -m tools.load_target                    # the load target
@@ -94,6 +95,10 @@ These rows are one process from start to end. Earlier rows here were lower becau
 With pools of 4 processes for the survival tests, the same promotion run took 82 s. The target is under 120 s on 4 processes (REQ-QUAL-PERF-6). On 2026-12-13 it took 119.4 s while other heavy work ran on the PC, so it has no margin left and needs a new reading on an idle machine. The quick and standard runs were no faster with a pool, because starting it costs as much as it saves. The pool pays off once one task takes seconds.
 
 Run time grows with tickers, bars and trials. A promotion run on 100 tickers over 5 years with 50 trials is more than 100 times the work of the promotion row, many hours on one core (estimate). Give lab work several cores.
+
+### A sweep on many processes
+
+`tools.benchmark sweep` runs the same 256 backtests of at least one second each on 1 process and then on 16, through the lab's own pool. It reports both times, the speedup, whether every score is the same, and the lowest free memory while the pool ran. The target is 10 times faster on 16 processes with free memory above `[lab.parallel] memory_reserve_gb` (REQ-LEAD-SPEED-7). It has no figure here yet: it has to run on the reference PC with nothing else running, takes about 5 minutes and uses every core.
 
 ### Memory and API latency
 

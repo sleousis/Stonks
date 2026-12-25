@@ -41,12 +41,12 @@ SETTINGS_EVERY = timedelta(seconds=5)
 _STOPPED: dict[KeeperState, str] = {
     "size_limit": (
         "Raw trades and quotes reached their limit of {gb:g} GB with today's data alone, so "
-        "Stonks stopped keeping them for today. Live prices and everything else go on. Choose "
-        "fewer tickers or raise the limit in System, Settings, Intraday."
+        "Stonks stopped keeping them for today. The price stream and everything else go on. "
+        "Choose fewer tickers or raise the limit in System, Settings, Intraday."
     ),
     "disk": (
         "Raw trades and quotes could not be written, so Stonks stopped keeping them for today. "
-        "Live prices and everything else go on. Free some disk space."
+        "The price stream and everything else go on. Free some disk space."
     ),
 }
 

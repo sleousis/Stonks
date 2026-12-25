@@ -67,6 +67,7 @@ export TOKEN=stk_...</code></pre>
     <li><a href="#portfolio">portfolio</a></li>
     <li><a href="#price-alerts">price-alerts</a></li>
     <li><a href="#push">push</a></li>
+    <li><a href="#raw-trades">raw trades</a></li>
     <li><a href="#reconcile">reconcile</a></li>
     <li><a href="#requests">requests</a></li>
     <li><a href="#retirement-choices">retirement-choices</a></li>
@@ -408,6 +409,11 @@ export TOKEN=stk_...</code></pre>
   <h3>Vapid Key</h3>
   <p><code>GET /api/push/vapid-key</code>. Any signed-in user may call it.</p>
   <pre tabindex="0"><code>curl -s "$STONKS/api/push/vapid-key" \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
+  <h2 id="raw-trades">raw trades</h2>
+  <h3>Get Raw Trades</h3>
+  <p><code>GET /api/raw-trades</code>. It needs the <code>operations.run</code> permission.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/raw-trades" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="reconcile">reconcile</h2>
   <h3>List Reconcile Reports</h3>

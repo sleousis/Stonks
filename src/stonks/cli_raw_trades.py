@@ -2,7 +2,7 @@
 (docs/raw-trades.md, REQ-LEAD-TICK-1, -2). Mounted by :mod:`stonks.cli`.
 
 The store is a folder of files, so these commands also work while ``stonks
-serve`` runs. What the live stream keeps is set with ``stonks settings set
+serve`` runs. What the price stream keeps is set with ``stonks settings set
 raw_trades.keep true`` and ``raw_trades.tickers``.
 """
 
@@ -64,7 +64,7 @@ def status(as_json: bool = JSON_FLAG) -> None:
             row.ticker,
             f"{row.trades:,}",
             f"{row.quotes:,}",
-            "data vendor" if row.fetched else "live stream",
+            "data vendor" if row.fetched else "price stream",
         )
     console.print(table)
 

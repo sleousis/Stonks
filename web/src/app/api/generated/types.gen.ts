@@ -1680,6 +1680,10 @@ export type BacktestRequest = {
      */
     fee_per_trade?: number;
     /**
+     * Fill From
+     */
+    fill_from?: 'bars' | 'trades';
+    /**
      * Initial Cash
      */
     initial_cash?: number;
@@ -1759,6 +1763,7 @@ export type BacktestResult = {
      */
     es_95?: number | null;
     evidence?: EvidenceView | null;
+    fill_sources?: FillSourcesView | null;
     /**
      * Final Return
      */
@@ -1810,6 +1815,7 @@ export type BacktestResult = {
      */
     strategy_id: string;
     summary?: FlowResultView | null;
+    timing?: TimingView | null;
     /**
      * Trade Count
      */
@@ -1915,6 +1921,34 @@ export type BannerView = {
      * Until
      */
     until: string;
+};
+
+/**
+ * BarOnlyView
+ *
+ * The same test with every fill taken from the bars.
+ */
+export type BarOnlyView = {
+    /**
+     * Costs Paid
+     */
+    costs_paid: number | null;
+    /**
+     * Final Return
+     */
+    final_return: number | null;
+    /**
+     * Max Drawdown
+     */
+    max_drawdown: number | null;
+    /**
+     * Sharpe
+     */
+    sharpe: number | null;
+    /**
+     * Trade Count
+     */
+    trade_count: number;
 };
 
 /**
@@ -2821,6 +2855,10 @@ export type BrokerPreviewView = {
      * Commission Currency
      */
     commission_currency?: string | null;
+    /**
+     * Filling the order through the order book. null: the login has no market depth, or no book of the last 5 seconds.
+     */
+    depth?: DepthView | null;
     margin?: MarginUseView | null;
     /**
      * Note
@@ -6227,6 +6265,75 @@ export type DeploysView = {
 };
 
 /**
+ * DepthView
+ *
+ * The order against the broker's order book at the time shown. Prices
+ * are in the instrument's own currency.
+ */
+export type DepthView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Ask
+     */
+    ask: number;
+    /**
+     * Average Price
+     */
+    average_price: number;
+    /**
+     * Beyond
+     *
+     * What is left of the order after them.
+     */
+    beyond: number;
+    /**
+     * Bid
+     */
+    bid: number;
+    /**
+     * Cost
+     *
+     * Paid over the middle of the spread, for the filled part.
+     */
+    cost: number;
+    /**
+     * Cost Bps
+     */
+    cost_bps: number;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Levels
+     *
+     * Price levels the order takes, at most 10.
+     */
+    levels: number;
+    /**
+     * Quantity
+     *
+     * What those levels fill of the order.
+     */
+    quantity: number;
+    /**
+     * Spread
+     */
+    spread: number;
+    /**
+     * Spread Bps
+     */
+    spread_bps: number;
+    /**
+     * Worst Price
+     */
+    worst_price: number;
+};
+
+/**
  * DigestCategoryItem
  */
 export type DigestCategoryItem = {
@@ -6660,6 +6767,10 @@ export type DraftBacktestRequest = {
      * Fee Per Trade
      */
     fee_per_trade?: number;
+    /**
+     * Fill From
+     */
+    fill_from?: 'bars' | 'trades';
     /**
      * Initial Cash
      */
@@ -9109,6 +9220,40 @@ export type FilingEvent = {
      * Url
      */
     url?: string | null;
+};
+
+/**
+ * FillSourcesView
+ *
+ * Which fills came from stored trades, stored quotes and bars, beside
+ * the same test on bars alone (REQ-LEAD-TICK-4).
+ */
+export type FillSourcesView = {
+    bar_only: BarOnlyView;
+    /**
+     * Bars
+     */
+    bars: number;
+    /**
+     * Bars Share
+     */
+    bars_share: number | null;
+    /**
+     * Quotes
+     */
+    quotes: number;
+    /**
+     * Quotes Share
+     */
+    quotes_share: number | null;
+    /**
+     * Trades
+     */
+    trades: number;
+    /**
+     * Trades Share
+     */
+    trades_share: number | null;
 };
 
 /**
@@ -13344,6 +13489,7 @@ export type LabRunView = {
      * Survival Reports
      */
     survival_reports: Array<SurvivalReportView>;
+    timing?: TimingView | null;
     /**
      * Validation End
      */
@@ -13767,6 +13913,10 @@ export type LedgerRunDetail = {
      * Tickers in the dataset.
      */
     tickers?: number;
+    /**
+     * Seconds the run spent reading, scoring, building orders, filling and reporting, over all its workers, with the slowest part named. Null for a run from before this was measured, and while it runs.
+     */
+    timing?: TimingView | null;
     /**
      * Trials
      */
@@ -24465,6 +24615,209 @@ export type RankingSystemView = {
 };
 
 /**
+ * RawTradesPlanView
+ *
+ * What fetching a range takes. Trades, size and time are estimates from
+ * the stored daily volume.
+ */
+export type RawTradesPlanView = {
+    /**
+     * Bytes
+     */
+    bytes: number;
+    /**
+     * Calls
+     *
+     * Calls of the data plan this uses.
+     */
+    calls: number;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Days Without Volume
+     *
+     * Days with no stored volume. Their size is only a rough guess.
+     */
+    days_without_volume: number;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Free Bytes
+     */
+    free_bytes: number;
+    /**
+     * Free Days
+     */
+    free_days: number;
+    /**
+     * Held
+     *
+     * Trading days of the range that are fetched already.
+     */
+    held: number;
+    /**
+     * Refused
+     *
+     * Why this range cannot be fetched, in plain words.
+     */
+    refused?: string | null;
+    /**
+     * Refused By
+     *
+     * Which limit of the store refuses it.
+     */
+    refused_by?: 'days' | 'size' | null;
+    /**
+     * Seconds
+     */
+    seconds: number;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Trades
+     */
+    trades: number;
+};
+
+/**
+ * RawTradesRange
+ *
+ * Which past trades to fetch.
+ */
+export type RawTradesRange = {
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * RawTradesResult
+ *
+ * What a finished fetch stored.
+ */
+export type RawTradesResult = {
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Empty
+     */
+    empty: Array<string>;
+    /**
+     * Failed
+     */
+    failed: Array<string>;
+    /**
+     * Seconds
+     */
+    seconds: number;
+    /**
+     * Stopped
+     *
+     * Why it ended early, in plain words. The days it has are kept.
+     */
+    stopped?: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Trades
+     */
+    trades: number;
+};
+
+/**
+ * RawTradesView
+ *
+ * What the store holds, and whether the price stream feeds it.
+ */
+export type RawTradesView = {
+    /**
+     * Bytes
+     */
+    bytes: number;
+    /**
+     * Contents
+     *
+     * Tickers of the newest 30 days, newest day first.
+     */
+    contents: Array<StoredDayView>;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Keep
+     */
+    keep: boolean;
+    /**
+     * Max Days
+     */
+    max_days: number;
+    /**
+     * Max Gb
+     */
+    max_gb: number;
+    /**
+     * Max Tickers
+     */
+    max_tickers?: number;
+    /**
+     * Newest
+     */
+    newest: string | null;
+    /**
+     * Not Streamed
+     *
+     * Chosen tickers the price stream does not follow, so nothing is kept for them.
+     */
+    not_streamed?: Array<string>;
+    /**
+     * Oldest
+     */
+    oldest: string | null;
+    /**
+     * State
+     *
+     * off: switched off. waiting: on, and the price stream has not sent anything yet. keeping: on. size_limit and disk: stopped for today.
+     */
+    state: 'off' | 'waiting' | 'keeping' | 'size_limit' | 'disk';
+    /**
+     * State At
+     */
+    state_at?: string | null;
+    /**
+     * Stream On
+     */
+    stream_on: boolean;
+    /**
+     * Tickers
+     */
+    tickers: Array<string>;
+};
+
+/**
  * Readiness
  *
  * ``GET /api/deploy/readiness`` (machine token, ``deploy.agent``).
@@ -27328,6 +27681,64 @@ export type SearchPage = {
 };
 
 /**
+ * SecondBar
+ */
+export type SecondBar = {
+    /**
+     * Close
+     */
+    close: number;
+    /**
+     * High
+     */
+    high: number;
+    /**
+     * Low
+     */
+    low: number;
+    /**
+     * Open
+     */
+    open: number;
+    /**
+     * Timestamp
+     */
+    timestamp: string;
+    /**
+     * Trades
+     */
+    trades: number;
+    /**
+     * Volume
+     */
+    volume: number;
+};
+
+/**
+ * SecondBarsView
+ */
+export type SecondBarsView = {
+    /**
+     * Bars
+     */
+    bars: Array<SecondBar>;
+    /**
+     * Seconds
+     */
+    seconds: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Truncated
+     *
+     * True when more bars follow the last one shown.
+     */
+    truncated: boolean;
+};
+
+/**
  * SectorCapSettings
  */
 export type SectorCapSettings = {
@@ -29535,6 +29946,34 @@ export type StopGuardSettings = {
      * Window Days
      */
     window_days?: number;
+};
+
+/**
+ * StoredDayView
+ */
+export type StoredDayView = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Fetched
+     *
+     * True when the whole day came from the data vendor.
+     */
+    fetched: boolean;
+    /**
+     * Quotes
+     */
+    quotes: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Trades
+     */
+    trades: number;
 };
 
 /**
@@ -32998,6 +33437,61 @@ export type TimezoneView = {
 };
 
 /**
+ * TimingView
+ *
+ * Seconds of work per part. A run on several worker processes adds
+ * their seconds up, so the total can be longer than the run took.
+ */
+export type TimingView = {
+    /**
+     * Filling
+     *
+     * Seconds filling orders.
+     */
+    filling: number;
+    /**
+     * Orders
+     *
+     * Seconds turning scores into orders, risk rules included.
+     */
+    orders: number;
+    /**
+     * Other
+     *
+     * Seconds in no part above, such as fitting a model.
+     */
+    other: number;
+    /**
+     * Reading
+     *
+     * Seconds reading prices and other data.
+     */
+    reading: number;
+    /**
+     * Reporting
+     *
+     * Seconds computing the figures of the result.
+     */
+    reporting: number;
+    /**
+     * Scoring
+     *
+     * Seconds the strategy took to score its names.
+     */
+    scoring: number;
+    /**
+     * Slowest
+     *
+     * The part that took longest, null when nothing was timed.
+     */
+    slowest?: 'reading' | 'scoring' | 'orders' | 'filling' | 'reporting' | 'other' | null;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * TokenCreateRequest
  */
 export type TokenCreateRequest = {
@@ -35875,6 +36369,7 @@ export type BacktestResultWritable = {
      */
     es_95?: number | null;
     evidence?: EvidenceView | null;
+    fill_sources?: FillSourcesView | null;
     /**
      * Final Return
      */
@@ -35926,6 +36421,7 @@ export type BacktestResultWritable = {
      */
     strategy_id: string;
     summary?: FlowResultView | null;
+    timing?: TimingView | null;
     /**
      * Trade Count
      */
@@ -60360,6 +60856,242 @@ export type GetVapidKeyResponses = {
 };
 
 export type GetVapidKeyResponse = GetVapidKeyResponses[keyof GetVapidKeyResponses];
+
+export type GetRawTradesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/raw-trades';
+};
+
+export type GetRawTradesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRawTradesError = GetRawTradesErrors[keyof GetRawTradesErrors];
+
+export type GetRawTradesResponses = {
+    /**
+     * Successful Response
+     */
+    200: RawTradesView;
+};
+
+export type GetRawTradesResponse = GetRawTradesResponses[keyof GetRawTradesResponses];
+
+export type StartRawTradesFetchData = {
+    body: RawTradesRange;
+    path?: never;
+    query?: never;
+    url: '/api/raw-trades/fetch';
+};
+
+export type StartRawTradesFetchErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartRawTradesFetchError = StartRawTradesFetchErrors[keyof StartRawTradesFetchErrors];
+
+export type StartRawTradesFetchResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type StartRawTradesFetchResponse = StartRawTradesFetchResponses[keyof StartRawTradesFetchResponses];
+
+export type GetRawTradesResultData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/raw-trades/jobs/{job_id}/result';
+};
+
+export type GetRawTradesResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRawTradesResultError = GetRawTradesResultErrors[keyof GetRawTradesResultErrors];
+
+export type GetRawTradesResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: RawTradesResult;
+};
+
+export type GetRawTradesResultResponse = GetRawTradesResultResponses[keyof GetRawTradesResultResponses];
+
+export type PlanRawTradesData = {
+    body: RawTradesRange;
+    path?: never;
+    query?: never;
+    url: '/api/raw-trades/plan';
+};
+
+export type PlanRawTradesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PlanRawTradesError = PlanRawTradesErrors[keyof PlanRawTradesErrors];
+
+export type PlanRawTradesResponses = {
+    /**
+     * Successful Response
+     */
+    200: RawTradesPlanView;
+};
+
+export type PlanRawTradesResponse = PlanRawTradesResponses[keyof PlanRawTradesResponses];
+
+export type GetSecondBarsData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query: {
+        /**
+         * Day
+         *
+         * The UTC day.
+         */
+        day: string;
+        /**
+         * Seconds
+         *
+         * 1, 5, 15 or 30.
+         */
+        seconds?: number;
+        /**
+         * After
+         *
+         * Start here instead of at the day's first trade.
+         */
+        after?: string | null;
+    };
+    url: '/api/raw-trades/{ticker}/bars';
+};
+
+export type GetSecondBarsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetSecondBarsError = GetSecondBarsErrors[keyof GetSecondBarsErrors];
+
+export type GetSecondBarsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SecondBarsView;
+};
+
+export type GetSecondBarsResponse = GetSecondBarsResponses[keyof GetSecondBarsResponses];
 
 export type ListReconcileReportsData = {
     body?: never;

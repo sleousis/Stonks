@@ -17562,6 +17562,15 @@
             "minimum": 0,
             "type": "number"
           },
+          "fill_from": {
+            "default": "bars",
+            "description": "trades: fill from stored trades and quotes where there are some (intraday intervals only), beside the same test on bars alone",
+            "enum": [
+              "bars",
+              "trades"
+            ],
+            "type": "string"
+          },
           "initial_cash": {
             "default": 10000.0,
             "exclusiveMinimum": 0,

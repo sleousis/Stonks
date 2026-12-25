@@ -367,15 +367,15 @@ class BacktestOptions(BaseModel):
     cost_model: CostModelOption | None = None
     #: What the result is compared against (``BacktestResult.benchmark``).
     benchmark: BenchmarkSpec | None = None
-    #: Where fills come from. ``bars``: the bars alone. ``ticks``: the stored
+    #: Where fills come from. ``bars``: the bars alone. ``trades``: the stored
     #: trades and quotes of each bar where there are some, else the bar, with
     #: the same test on bars alone beside it (REQ-LEAD-TICK-4). Intraday
     #: bars only.
-    fill_from: Literal["bars", "ticks"] = "bars"
+    fill_from: Literal["bars", "trades"] = "bars"
 
     @model_validator(mode="after")
     def _ticks_need_intraday_bars(self) -> Self:
-        if self.fill_from == "ticks" and not _is_intraday(getattr(self, "interval", None)):
+        if self.fill_from == "trades" and not _is_intraday(getattr(self, "interval", None)):
             raise ValueError(
                 "Fills from stored trades need bars shorter than a day. "
                 "Choose a shorter interval or fill from bars."
@@ -508,11 +508,11 @@ class FillSourcesView(BaseModel):
     """Which fills came from stored trades, stored quotes and bars, beside
     the same test on bars alone (REQ-LEAD-TICK-4)."""
 
-    ticks: int
+    trades: int
     quotes: int
     bars: int
     #: Parts of all fills, null when nothing filled.
-    ticks_share: float | None
+    trades_share: float | None
     quotes_share: float | None
     bars_share: float | None
     bar_only: BarOnlyView
@@ -523,10 +523,10 @@ class FillSourcesView(BaseModel):
             return None
         alone = found.bar_only
         return cls(
-            ticks=found.ticks,
+            trades=found.trades,
             quotes=found.quotes,
             bars=found.bars,
-            ticks_share=found.share("ticks"),
+            trades_share=found.share("trades"),
             quotes_share=found.share("quotes"),
             bars_share=found.share("bars"),
             bar_only=BarOnlyView(
@@ -598,7 +598,7 @@ class BacktestResult(BaseModel):
     #: reporting, with the slowest part named (REQ-LEAD-SPEED-6). Null in
     #: results made before it was measured.
     timing: TimingView | None = None
-    #: Null unless the request asked for ``fill_from: ticks``.
+    #: Null unless the request asked for ``fill_from: trades``.
     fill_sources: FillSourcesView | None = None
 
     @computed_field(description="The day of the last bar the test read (REQ-DATA-LOSS-3).")
@@ -1707,7 +1707,7 @@ def backtest_report(
             backtester,
         )
 
-    if getattr(request, "fill_from", "bars") == "ticks":
+    if getattr(request, "fill_from", "bars") == "trades":
         report, broker, backtester = _with_tick_fills(settings, execution.fill_model, run)
     else:
         report, broker, backtester = run(execution.fill_model())

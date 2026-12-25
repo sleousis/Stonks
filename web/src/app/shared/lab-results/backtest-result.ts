@@ -26,9 +26,11 @@ import {
   tradeFigures,
 } from './result-figures';
 import { EvidenceSection } from './evidence-section';
+import { FillSources } from './fill-sources';
 import { FlowResult } from './flow-result';
 import { noTradesText } from './no-trades';
 import { TestCheckNote } from './test-check-note';
+import { TimeSplitLine } from './time-split-line';
 import { ResearchOnly } from '../ui/research-only';
 import { strategyDisplayName } from '../strategy-names';
 
@@ -58,12 +60,14 @@ export function chartTime(timestamp: string, interval: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     EvidenceSection,
+    FillSources,
     FlowResult,
     ResearchOnly,
     TestCheckNote,
     StatTile,
     TimeSeriesChart,
     FigureGrid,
+    TimeSplitLine,
     TranslatePipe,
   ],
   template: `
@@ -97,6 +101,10 @@ export function chartTime(timestamp: string, interval: string): string {
             </p>
             <app-figure-grid [label]="'Benchmark figures' | t" [figures]="bench()" />
           }
+          @if (r.fill_sources; as f) {
+            <app-fill-sources [result]="r" [sources]="f" />
+          }
+          <app-time-split-line [timing]="r.timing" />
         </div>
       </app-flow-result>
     } @else {
@@ -180,6 +188,10 @@ export function chartTime(timestamp: string, interval: string): string {
         }
       </section>
 
+      @if (r.fill_sources; as f) {
+        <app-fill-sources [result]="r" [sources]="f" />
+      }
+
       <section aria-labelledby="bt-bench-title">
         <h3 id="bt-bench-title">{{ 'Against the benchmark' | t }}</h3>
         @if (r.benchmark; as b) {
@@ -196,6 +208,8 @@ export function chartTime(timestamp: string, interval: string): string {
           </p>
         }
       </section>
+
+      <app-time-split-line [timing]="r.timing" />
     }
   `,
   styles: `

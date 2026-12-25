@@ -22,7 +22,7 @@ from stonks.raw_trades.keeper import RawTradeKeeper
 from stonks.raw_trades.settings import RawTradeSettings
 from stonks.raw_trades.store import RawTradeStore
 from stonks.store.lake import DuckDBLake
-from tests.fixtures.fake_source import FakeDataSource
+from tests.integration.app.conftest import FakeDataSource
 from tests.integration.app.test_api import AUTH, LOOPBACK, _wait_job
 
 MONDAY = date(2026, 3, 16)

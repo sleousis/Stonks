@@ -508,14 +508,14 @@ _INTRADAY: tuple[EditableSetting, ...] = (
         "raw_trades.keep",
         "intraday",
         "Keep raw trades and quotes",
-        "Saves every trade and quote the live stream sends for the tickers chosen below. "
+        "Saves every trade and quote the price stream sends for the tickers chosen below. "
         "Tests of intraday strategies can then fill at real trades.",
     ),
     EditableSetting(
         "raw_trades.tickers",
         "intraday",
         "Tickers to keep raw trades for",
-        "At most 20. The live stream must follow them too.",
+        "At most 20. The price stream must follow them too.",
     ),
     EditableSetting(
         "raw_trades.max_days",

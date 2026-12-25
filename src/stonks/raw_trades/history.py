@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Protocol
+from typing import Literal, Protocol
 
 import pandas as pd
 
@@ -90,6 +90,8 @@ class FetchPlan:
     free_days: int = 0
     #: Why the store cannot take it, in plain words, or ``None``.
     refused: str | None = None
+    #: Which limit refused it, so a screen can say it in its own words.
+    refused_by: Literal["days", "size"] | None = None
 
 
 @dataclass
@@ -157,18 +159,20 @@ def plan_fetch(
     new_days = {s.date for s in wanted} - set(store.days())
     free_days = max(0, settings.max_days - usage.days)
     free_bytes = max(0, settings.max_bytes - usage.bytes)
-    refused = None
+    refused, refused_by = None, None
     if len(new_days) > free_days:
         refused = (
             f"This adds {_days(len(new_days))}, and the store has room for {_days(free_days)} "
             f"under its limit of {_days(settings.max_days)}. Choose a shorter range or raise "
             "the limit."
         )
+        refused_by = "days"
     elif size > free_bytes:
         refused = (
             f"This takes about {_gb(size)}, and the store has {_gb(free_bytes)} left under its "
             f"limit of {settings.max_gb:g} GB. Choose a shorter range or raise the limit."
         )
+        refused_by = "size"
     return FetchPlan(
         ticker=ticker,
         sessions=wanted,
@@ -181,6 +185,7 @@ def plan_fetch(
         free_bytes=free_bytes,
         free_days=free_days,
         refused=refused,
+        refused_by=refused_by,
     )
 
 
@@ -230,8 +235,8 @@ def fetch_history(
             result.trades += len(trades)
             if store.usage().bytes > settings.max_bytes:
                 result.stopped = (
-                    f"The store reached its limit of {settings.max_gb:g} GB, so the fetch "
-                    "stopped. The days it already has are kept."
+                    "The store reached its size limit, so the fetch stopped. "
+                    "The days it already has are kept."
                 )
                 on_day(session.date)
                 break

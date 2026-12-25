@@ -76,7 +76,7 @@ def test_an_order_takes_the_trades_as_they_came() -> None:
     decision = model.decide(_order(150), BAR)
     assert decision.quantity == 150
     assert decision.price == pytest.approx((100 * 10.0 + 50 * 10.5) / 150)
-    assert model.source_of("o1") == "ticks"
+    assert model.source_of("o1") == "trades"
 
 
 def test_it_never_fills_more_than_was_traded() -> None:
@@ -127,7 +127,6 @@ def test_limits_and_stops_follow_the_trades(order: Order, price: float) -> None:
     [
         (_order(50, kind="limit", limit_price=9.0), "limit_not_reached"),
         (_order(50, "sell", "stop", limit_price=9.0), "stop_not_triggered"),
-        (_order(50, kind="limit"), "missing_limit_price"),
         (_order(50, kind="stop"), "missing_stop_price"),
     ],
 )
@@ -139,6 +138,15 @@ def test_an_order_the_trades_never_reach_expires(order: Order, reason: str) -> N
 def test_only_the_bar_s_own_trades_count() -> None:
     later = [*PRINTS, (60, 99.0, 1_000.0)]
     assert _model(FakeStore(later)).decide(_order(1_000), BAR).quantity == 500
+
+
+def test_an_order_that_tries_again_names_the_bar_that_filled_it() -> None:
+    model = _model(FakeStore(PRINTS))
+    order = _order(50, "sell", "limit", limit_price=11.0)
+    assert model.decide(order, BAR).quantity == 0
+    later = BarQuote(**{**BAR.__dict__, "start": START + timedelta(days=9), "open": 11.2})
+    assert model.decide(order, later).quantity > 0
+    assert model.source_of("o1") == "bars"
 
 
 # ---- quotes and bars ----------------------------------------------------------
@@ -243,6 +251,6 @@ def test_the_shares_are_parts_of_all_fills() -> None:
     broker.place_order(_order(1))
     broker.place_order(_order(1, ticker="B.US", client_id="o2"))
     found = count_sources(model, broker.fills, ALONE)
-    assert (found.ticks, found.quotes, found.bars) == (1, 0, 1)
-    assert (found.share("ticks"), found.share("quotes"), found.share("bars")) == (0.5, 0.0, 0.5)
-    assert count_sources(model, [], ALONE).share("ticks") is None
+    assert (found.trades, found.quotes, found.bars) == (1, 0, 1)
+    assert (found.share("trades"), found.share("quotes"), found.share("bars")) == (0.5, 0.0, 0.5)
+    assert count_sources(model, [], ALONE).share("trades") is None

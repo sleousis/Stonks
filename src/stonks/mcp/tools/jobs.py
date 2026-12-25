@@ -224,9 +224,9 @@ def register(t: ToolContext) -> None:
         ] = None,
         benchmark: Benchmark = None,
         fill_from: Annotated[
-            Literal["bars", "ticks"],
+            Literal["bars", "trades"],
             Field(
-                description="ticks: fill from stored trades and quotes where there are some "
+                description="trades: fill from stored trades and quotes where there are some "
                 "(intraday intervals only), beside the same test on bars alone"
             ),
         ] = "bars",

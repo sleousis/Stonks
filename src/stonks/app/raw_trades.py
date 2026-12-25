@@ -4,7 +4,7 @@ API and the CLI (REQ-LEAD-TICK-1, -2, -3).
 An admin sees what the store holds against its limits, asks what fetching
 past trades takes (days, calls, size, time) and starts the fetch as a job.
 Bars of seconds are for charts: anyone signed in may read them for a day that
-is over. Today's come from the live stream, and the data vendor's live prices
+is over. Today's come from the price stream, and the data vendor's live prices
 belong to the holder of its key, so only an admin reads those (LEAD7).
 """
 
@@ -57,7 +57,7 @@ class StoredDayView(BaseModel):
 
 
 class RawTradesView(BaseModel):
-    """What the store holds, and whether the live stream feeds it."""
+    """What the store holds, and whether the price stream feeds it."""
 
     keep: bool
     tickers: list[str]
@@ -65,13 +65,13 @@ class RawTradesView(BaseModel):
     max_days: int
     max_gb: float
     state: KeepState = Field(
-        description="off: switched off. waiting: on, and the live stream has not sent anything "
+        description="off: switched off. waiting: on, and the price stream has not sent anything "
         "yet. keeping: on. size_limit and disk: stopped for today."
     )
     state_at: UtcDatetime | None = None
     not_streamed: list[str] = Field(
         default_factory=list,
-        description="Chosen tickers the live stream does not follow, so nothing is kept for them.",
+        description="Chosen tickers the price stream does not follow, so nothing is kept for them.",
     )
     stream_on: bool
     days: int
@@ -111,6 +111,9 @@ class RawTradesPlanView(BaseModel):
     free_days: int
     refused: str | None = Field(
         default=None, description="Why this range cannot be fetched, in plain words."
+    )
+    refused_by: Literal["days", "size"] | None = Field(
+        default=None, description="Which limit of the store refuses it."
     )
 
 
@@ -249,6 +252,7 @@ class RawTradeService:
             free_bytes=plan.free_bytes,
             free_days=plan.free_days,
             refused=plan.refused,
+            refused_by=plan.refused_by,
         )
 
     def fetch(self, principal: Principal, asked: RawTradesRange) -> Job:
