@@ -176,9 +176,11 @@ class TrailingStopWrapper(InnerStrategyWrapper):
         if lake is None:
             return self._inner.estimate_return(ticker, as_of, lake)
         self._remember_lake(lake)
-        if self.is_stopped(ticker, as_of, lake):
-            return None
-        return self._inner.estimate_return(ticker, as_of, lake)
+        stopped = self.is_stopped(ticker, as_of, lake)
+        # asked either way, so the inner strategy counts a stopped name too
+        # and does not hand its share to the others
+        estimate = self._inner.estimate_return(ticker, as_of, lake)
+        return None if stopped else estimate
 
     def decide(
         self,
