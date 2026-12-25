@@ -26,10 +26,10 @@ def portfolio_stop_support(
 ) -> StopSupport | None:
     """The word of the broker ``portfolio_id`` trades at, or ``None`` when
     no broker is linked (a paper portfolio keeps its stops in the ledger)."""
-    from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
     from stonks.execution.brokers import kind_stop_support
+    from stonks.production.portfolio_broker import is_system_book
 
-    if portfolio_id == DEFAULT_PORTFOLIO_ID and settings.brokers.kind != "simulated":
+    if is_system_book(settings, portfolio_id):
         return kind_stop_support(settings.brokers.kind)
     rows = state.sql(
         "SELECT c.provider FROM portfolios p"
