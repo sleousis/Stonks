@@ -88,7 +88,16 @@ def test_a_down_gateway_fails_health_but_never_opens_the_operational_halt(state,
     assert "operational" not in kinds
 
 
-#: The owner gets a page of their own. Health is for admins.
+#: Both get the steps, and the owner's name the portfolio, so they lead to a
+#: page of their own. Health is for admins.
+OUTAGE = {
+    "owner": "/help/runbooks?portfolio=pf_default#broker-outage",
+    "admins": "/help/runbooks#broker-outage",
+}
+LOGIN = {
+    "owner": "/help/runbooks?portfolio=pf_default#gateway-login",
+    "admins": "/help/runbooks#gateway-login",
+}
 OWNER_AND_ADMINS = {"owner": "/profile/live/pf_default", "admins": "/health"}
 
 
@@ -109,7 +118,7 @@ def test_repeated_failures_alert_once_a_day_then_recover(state):
     assert second.alerted
     assert {e.urgency for e in sent} == {"high"}
     assert len(sent) == 2  # the owner and the admins
-    assert links(sent) == OWNER_AND_ADMINS
+    assert links(sent) == OUTAGE
     third = check_gateways(
         state, [TARGET], probe, SETTINGS, clock=FakeClock(MON), publish=sent.append
     )[0]
@@ -184,7 +193,7 @@ def test_the_reminder_goes_once_per_audience_and_week(state):
     keys = {e.dedupe_key for e in sent}
     assert keys == {"ibkr_reauth:2026-W40:pf:pf_default", "ibkr_reauth:2026-W40:admins"}
     assert all(e.urgency == "normal" for e in sent)
-    assert links(sent) == OWNER_AND_ADMINS
+    assert links(sent) == LOGIN
 
 
 def test_targets_from_config_and_secrets_refused():

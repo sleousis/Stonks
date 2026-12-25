@@ -192,12 +192,13 @@ class McpToolBridge(ToolBridge):
         if self._server_obj is None:
             from stonks.mcp.server import build_server
 
+            user_id = self._user_id
             # a token limited to some MCP toolsets keeps the same limit here (23.8)
             self._server_obj = build_server(
                 self._api,
                 max_wait_seconds=self._max_wait,
                 toolsets=self._toolsets,
-                caller=lambda: self._user_id,
+                caller=lambda: user_id,
             )
         return self._server_obj
 

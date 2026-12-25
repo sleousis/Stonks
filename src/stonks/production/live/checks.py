@@ -53,7 +53,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 from urllib.parse import quote
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
-from stonks.core.corporate_actions import CorporateActions
+from stonks.core.corporate_actions import CorporateActions, Split
 from stonks.core.options import is_option_id, parse_contract_id
 from stonks.core.progress import counted
 from stonks.core.protocols import Broker
@@ -67,6 +67,7 @@ from stonks.execution.brokers.base import (
     OrderCanceller,
     OrderState,
     OrderStateSource,
+    QuoteSource,
 )
 from stonks.execution.cancel import working_order_ids
 from stonks.execution.drift import (
@@ -82,8 +83,10 @@ from stonks.execution.drift import (
     order_drift,
     position_drift,
     report_status,
+    rules_drift,
     statement_drift,
 )
+from stonks.execution.drift_causes import DriftEvidence, OpenQuantity, with_causes
 from stonks.execution.order_state import (
     TERMINAL,
     IllegalTransitionError,
@@ -135,6 +138,9 @@ _log = get_logger("stonks.production.live.checks")
 
 TABLE = "reconcile_reports"
 ACTOR = "service:reconcile"
+#: The console's runbook section (``/help/runbooks``, REQ-EXEC-OPS-6).
+STUCK_LINK = "/help/runbooks#stuck-order"
+STOPPED_LINK = "/help/runbooks#stop-trading"
 
 CheckKind = Literal["sod", "submit", "eod", "adhoc"]
 CheckStatus = Literal["clean", "warn", "drift", "outage", "fault"]
@@ -279,6 +285,7 @@ class _TakenBack:
             material=False,
             explained=self.outcome == "ended",
             detail=f"placed {str(self.row['sent_at'])[:10]}: {self.detail}",
+            ticker=str(self.row["ticker"]),
         )
 
 
@@ -464,7 +471,135 @@ def _inspect(
         )
         items += found
         summary.update(notes)
-    return _Inspection(_dedupe(items), [], external, summary)
+    if kind in ("sod", "eod"):
+        items += _rules_items(state, broker, portfolio_id, settings.reconcile, day, account)
+    items = _dedupe(items)
+    if items:
+        items = with_causes(items, _evidence(state, broker, portfolio_id, items, actions, day))
+    return _Inspection(items, [], external, summary)
+
+
+# ---- the account rules' numbers (REQ-EXEC-REC-9) --------------------------------------------
+
+
+def _rules_items(
+    state: SqliteState,
+    broker: Broker,
+    portfolio_id: str,
+    rs: ReconcileSettings,
+    day: date,
+    account: _Account,
+) -> list[DriftItem]:
+    """Our settled cash and day trade count against the broker's, where an
+    account rule uses them. The account is one, so the fills of every Stonks
+    portfolio in it count. Nothing without an account profile."""
+    from stonks.accounts.rules.inputs import load_account_inputs
+    from stonks.accounts.rules.profiles import get_profile
+
+    if not rs.compare_rules or not isinstance(broker, AccountReader):
+        return []
+    profile = get_profile(state, portfolio_id)
+    if profile is None:
+        return []
+    live = broker.fetch_account()
+    rules = account.settlement
+    unsettled, day_trades = 0.0, 0
+    for pid in account.portfolios:
+        inputs = load_account_inputs(
+            state, pid, day, rules, account=live, currency_of=lambda _t: live.currency
+        )
+        if inputs is not None:
+            unsettled += inputs.unsettled_sales()
+            day_trades += len(inputs.day_trades)
+    settled: tuple[float, float] | None = None
+    if profile.account_type == "cash":
+        settled = (live.cash - unsettled, live.settled_cash)
+    trades: tuple[int, int] | None = None
+    if (
+        profile.account_type == "margin"
+        and profile.jurisdiction == "us"
+        and live.day_trades_remaining is not None
+        and live.equity < rules.pdt_equity_threshold
+    ):
+        trades = (day_trades, max(0, rules.pdt_max_day_trades - live.day_trades_remaining))
+    tolerance = cash_tolerance(
+        live.equity, minimum=rs.cash_tolerance, fraction=rs.cash_tolerance_fraction
+    )
+    return rules_drift(live.currency, settled_cash=settled, day_trades=trades, tolerance=tolerance)
+
+
+# ---- value and cause (REQ-EXEC-REC-13) ------------------------------------------------------
+
+#: A split counts as a possible cause this many days after its ex-date.
+_SPLIT_WINDOW_DAYS = 30
+
+
+def _evidence(
+    state: SqliteState,
+    broker: Broker,
+    portfolio_id: str,
+    items: Sequence[DriftItem],
+    actions: CorporateActions | None,
+    day: date,
+) -> DriftEvidence:
+    tickers = sorted({i.ticker for i in items if i.ticker and i.difference is not None})
+    splits: dict[str, list[float]] = {}
+    if actions is not None:
+        for ticker in tickers:
+            found = [
+                e.ratio
+                for e in actions.for_ticker(ticker)
+                if isinstance(e, Split) and abs((day - e.ex_date).days) <= _SPLIT_WINDOW_DAYS
+            ]
+            if found:
+                splits[ticker] = found
+    return DriftEvidence(
+        open_orders=_open_quantities(state, portfolio_id),
+        splits=splits,
+        prices=_last_prices(state, broker, tickers),
+    )
+
+
+def _open_quantities(state: SqliteState, portfolio_id: str) -> list[OpenQuantity]:
+    """What the portfolio's unfinished orders may still trade."""
+    rows = state.sql(
+        "SELECT o.ticker, o.side, o.quantity, COALESCE(SUM(f.quantity), 0) AS filled"
+        " FROM orders o LEFT JOIN fills f ON f.order_client_id = o.client_id"
+        " WHERE o.portfolio_id = ? AND o.status IN ('pending', 'partially_filled')"
+        " GROUP BY o.client_id",
+        [portfolio_id],
+    )
+    return [
+        OpenQuantity(
+            ticker=str(r["ticker"]),
+            remaining=(float(r["quantity"]) - float(r["filled"]))
+            * (1.0 if r["side"] == "buy" else -1.0),
+        )
+        for r in rows
+    ]
+
+
+def _last_prices(state: SqliteState, broker: Broker, tickers: Sequence[str]) -> dict[str, float]:
+    """The broker's quote per ticker, else the price of the last fill. A
+    quote that fails never fails the check."""
+    if not tickers:
+        return {}
+    out: dict[str, float] = {}
+    marks = ", ".join("?" for _ in tickers)
+    for r in state.sql(
+        f"SELECT ticker, price FROM fills WHERE ticker IN ({marks}) ORDER BY filled_at, id",
+        list(tickers),
+    ):
+        out[str(r["ticker"])] = float(r["price"])
+    if isinstance(broker, QuoteSource):
+        try:
+            for ticker, seen in broker.quotes(tickers).items():
+                price = seen.last or seen.mid
+                if price:
+                    out[ticker] = float(price)
+        except Exception as exc:
+            _log.info("reconcile.no_quotes", error=str(exc))
+    return out
 
 
 # ---- end of day: statement and cash (roadmap 19.15) ---------------------------------------
@@ -1232,11 +1367,10 @@ def _alert_outage(
         title="Broker unreachable at reconciliation",
         # the raw error comes last: a long body is cut at its end
         body=f"The {kind} check could not reach the broker. No new orders go out for this "
-        "portfolio today. Orders that already wait at the broker may still fill. See the broker "
-        f"outage runbook. ({detail})",
+        f"portfolio today. Orders that already wait at the broker may still fill. ({detail})",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"reconcile_outage:{portfolio_id}:{day.isoformat()}",
-        deep_link=f"/profile/live/{portfolio_id}",
+        deep_link=f"/help/runbooks?portfolio={portfolio_id}#broker-outage",
         portfolio_id=portfolio_id,
     )
     _send(state, publish, event)
@@ -1263,11 +1397,12 @@ def _alert_warnings(
         "Nothing is halted.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"reconcile_warn:{portfolio_id}:{kind}:{day.isoformat()}",
-        # The order itself, all of them, or the portfolio's own page.
+        # The steps for a stuck order, which open the order itself or Orders.
+        # Anything else opens the portfolio's own page.
         deep_link=(
-            f"/orders/{quote(stuck[0].key, safe='')}"
+            f"/help/runbooks?order={quote(stuck[0].key, safe='')}#stuck-order"
             if len(stuck) == 1
-            else "/orders"
+            else STUCK_LINK
             if stuck
             else f"/profile/live/{portfolio_id}"
         ),
@@ -1289,7 +1424,7 @@ _TAKEN_BACK_WORDS: Mapping[tuple[_Why, _Outcome], tuple[str, str, str]] = {
         "Old order still at the broker",
         "Old orders still at the broker",
         "sent on an earlier day and not cancelled. What is left at the broker may still fill. "
-        "Check it there, and cancel what you no longer want.",
+        "Cancel in Stonks what you no longer want.",
     ),
     ("halted", "cancelled"): (
         "Waiting order cancelled",
@@ -1301,7 +1436,7 @@ _TAKEN_BACK_WORDS: Mapping[tuple[_Why, _Outcome], tuple[str, str, str]] = {
         "Waiting order still at the broker",
         "Waiting orders still at the broker",
         "not cancelled, although new buys are blocked. What is left at the broker may still "
-        "fill. Check it there, and cancel what you do not want.",
+        "fill. Cancel in Stonks what you do not want.",
     ),
 }
 _NOT_CONFIRMED = (
@@ -1354,7 +1489,14 @@ def _alert_taken_back(
             dedupe_key=(
                 f"{why}_orders:{portfolio_id}:{day.isoformat()}:{outcome}:{batch_key(ids)}"
             ),
-            deep_link=f"/orders/{quote(ids[0], safe='')}" if len(ids) == 1 else "/orders",
+            # the steps for it: why buys are blocked, or what to do with the order
+            deep_link=(
+                STOPPED_LINK
+                if (why, outcome) == ("halted", "cancelled")
+                else f"/help/runbooks?order={quote(ids[0], safe='')}#stuck-order"
+                if len(ids) == 1
+                else STUCK_LINK
+            ),
             portfolio_id=portfolio_id,
         )
         _send(state, publish, event)

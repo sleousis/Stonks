@@ -11,7 +11,7 @@ flowchart LR
   E --> F[reconcile live books, then start]
 ```
 
-With a live or broker paper portfolio, reconcile before the first tick after a restore: `uv run stonks reconcile run --portfolio <id>`. The broker is the source of truth for orders and fills placed after the backup was taken. The restore halts each such book (buys and sells) until a reconcile since the restore passes and an admin clears the halt with a reason (`uv run stonks halts clear <id> --reason "..."`). It also ends every session, so everyone signs in again, and replays account deletions made after the backup. See [operations.md](../operations.md#what-a-restore-does-to-the-restored-data).
+With a live or broker paper portfolio, reconcile before the first tick after a restore: `uv run stonks reconcile run --portfolio <id>`. The broker is the source of truth for orders and fills placed after the backup was taken. The restore halts each such book (buys and sells) until a reconcile since the restore passes and an admin clears the halt with a reason (`uv run stonks halts clear <id> --reason "..."`). New buys stay stopped on every portfolio until a health check passes (`uv run stonks health`), and the halts that were open in the backup are open again. A halt turned on after the backup is not in it, so turn Stop trading on again if you still need it. The restore also ends every session, so everyone signs in again, and replays account deletions made after the backup. See [operations.md](../operations.md#what-a-restore-does-to-the-restored-data).
 
 ## What a backup holds
 

@@ -670,4 +670,4 @@ export class GoingLivePage {
   }
 }
 
-const EMPTY_GATEWAYS = { configured: false, gateways: [] };
+const EMPTY_GATEWAYS = { configured: false, gateways: [], portfolios: [] };

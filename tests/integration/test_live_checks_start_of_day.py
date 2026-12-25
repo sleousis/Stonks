@@ -348,7 +348,7 @@ def test_a_cancelled_order_alerts_its_owner(state):
     assert (event.level, event.urgency) == ("warning", "high")
     assert "sell AAPL.US" in event.body and "still hold" in event.body
     assert event.audience.portfolio_id == PF
-    assert event.deep_link == f"/orders/{CID}"
+    assert event.deep_link == f"/help/runbooks?order={CID}#stuck-order"
 
 
 def test_old_orders_of_one_check_share_one_alert_and_a_later_one_still_alerts(state):
@@ -358,7 +358,8 @@ def test_old_orders_of_one_check_share_one_alert_and_a_later_one_still_alerts(st
     broker = ConfirmingBroker(state)
     start_of_day(state, broker, TUE_SOD, sent)
     [event] = sent
-    assert event.title == "Old orders cancelled" and event.deep_link == "/orders"
+    assert event.title == "Old orders cancelled"
+    assert event.deep_link == "/help/runbooks#stuck-order"
     assert "buy AAPL.US" in event.body and "buy MSFT.US" in event.body
 
     state.execute("UPDATE orders SET status = 'cancelled', state = 'cancelled'")
@@ -599,6 +600,7 @@ def test_any_halt_in_force_keeps_a_waiting_buy_from_filling(state, mode):
     result = start_of_day(state, broker, TUE_SOD, sent)
     assert result.status == "warn" and still_working(state) == {"exit", "stop"}
     assert [e.title for e in sent] == ["Waiting order cancelled"]
+    assert sent[0].deep_link == "/help/runbooks#stop-trading"
 
 
 def test_a_halt_cancels_a_waiting_short_sale_and_keeps_a_cover(state):
