@@ -15,6 +15,7 @@ from stonks.api import create_app
 from stonks.app.context import AppContext
 from stonks.app.schedule import ScheduleService
 from stonks.app.services import Services
+from stonks.engine.settings import EngineBookSettings
 from stonks.scheduling.config import IntervalTriggerConfig, JobConfig, SchedulerConfig
 from stonks.store.state import SqliteState
 from tests.integration.app.test_api import AUTH, LOOPBACK, REMOTE
@@ -353,10 +354,29 @@ def test_jobs_for_features_that_are_off_say_why(settings, seeded, fake_source, t
         jobs = {j["name"]: j["off_reason"] for j in c.get("/api/schedule").json()["jobs"]}
     assert jobs == {
         "health": None,
-        "engine_start": "engine_off",
+        "engine_start": "no_intraday_portfolio",
         "options_live": "options_off",
         "broker_health": "no_gateway",
     }
+
+
+def test_intraday_jobs_say_what_keeps_them_from_running(settings, seeded, fake_source, tmp_path):
+    """Intraday trading ships on (REQ-LEAD-INTRA-2), so an install that
+    trades nothing during the day still reads that its jobs do nothing."""
+    ran = _services(settings, fake_source, _config(tmp_path)).schedule
+
+    def off(action: str) -> str | None:
+        return ran._off_reason(action, {})
+
+    assert off("engine_start") == off("engine_stop") == "no_intraday_portfolio"
+    settings.engine.books = [
+        EngineBookSettings(portfolio_id="pf_default", strategies=["intraday_orb"])
+    ]
+    assert off("engine_start") is None and off("stream_final") is None
+    settings.streaming.enabled = False
+    assert off("engine_start") == off("stream_final") == "live_prices_off"
+    settings.engine.enabled = False
+    assert off("engine_start") == "engine_off"
 
 
 def test_runs_here_matches_the_schedule_without_working_out_fire_times(
@@ -380,7 +400,7 @@ def test_runs_here_matches_the_schedule_without_working_out_fire_times(
 
     monkeypatch.setattr(triggers.Trigger, "next_fire", no_fire)
     assert services.schedule.runs_here("health") is True
-    assert services.schedule.runs_here("engine_start") is False  # engine_off
+    assert services.schedule.runs_here("engine_start") is False  # no intraday portfolio
     assert services.schedule.runs_here("backup") is False  # not scheduled
 
 

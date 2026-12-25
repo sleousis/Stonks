@@ -96,13 +96,16 @@ class RunNowView(BaseModel):
     status: str = "started"
 
 
-#: Why a job has nothing to do on this install: the intraday engine is off,
-#: live options are off, no IB Gateway is set up, no portfolio trades at a
-#: broker, no broker connection exists, no strategy learns from data, or
-#: off-machine backup is not set up. The job still fires and skips. The console groups it apart and offers no
-#: Run now.
+#: Why a job has nothing to do on this install: intraday trading or real-time
+#: prices are off, no portfolio trades during the day, live options are off,
+#: no IB Gateway is set up, no portfolio trades at a broker, no broker
+#: connection exists, no strategy learns from data, or off-machine backup is
+#: not set up. The job still fires and skips. The console groups it apart and
+#: offers no Run now.
 JobOffReason = Literal[
     "engine_off",
+    "live_prices_off",
+    "no_intraday_portfolio",
     "options_off",
     "no_gateway",
     "no_live_portfolio",
@@ -736,8 +739,15 @@ class ScheduleService:
 
     def _off_reason(self, action: str, facts: dict[str, bool]) -> JobOffReason | None:
         settings = self._ctx.settings
-        if action in ("engine_start", "engine_stop") and not settings.engine.enabled:
-            return "engine_off"
+        if action in ("engine_start", "engine_stop"):
+            if not settings.engine.enabled:
+                return "engine_off"
+            if not settings.streaming.enabled:
+                return "live_prices_off"
+            if not settings.engine.books:
+                return "no_intraday_portfolio"
+        if action == "stream_final" and not settings.streaming.enabled:
+            return "live_prices_off"
         if action == "options_live" and not settings.production.options.live:
             return "options_off"
         if (

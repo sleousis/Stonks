@@ -141,8 +141,11 @@ export function minutes(text: string): number | null {
               </div>
             }
             @if (editable()) {
+              <!-- Marked, so the first thing to fix takes the focus before the tickers do. -->
               <fieldset
                 class="field"
+                role="radiogroup"
+                [attr.aria-invalid]="shown().strategy ? true : null"
                 [attr.aria-describedby]="shown().strategy ? 'intraday-strategy-error' : null"
               >
                 <legend>{{ 'Strategy' | t }}</legend>

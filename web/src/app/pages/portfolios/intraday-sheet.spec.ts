@@ -7,6 +7,7 @@ import { book } from '../../../testing/portfolio-fixtures';
 import { setTickers, setUnresolved, tickerChips } from '../../../testing/ticker-field';
 import type { IntradaySetupView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { focusFirstInvalid } from '../../core/forms/form-focus.service';
 import { IntradaySheet, dayResult, intradayCheck, minutes } from './intraday-sheet';
 
 const MAIN = book({ id: 'pf_1', name: 'Main' });
@@ -127,6 +128,10 @@ describe('IntradaySheet (REQ-LEAD-INTRA-1)', () => {
     submit();
     expect(el.textContent).toContain('Choose a strategy.');
     expect(el.textContent).toContain('Add at least one ticker.');
+    // The strategy comes first, or a phone would open the ticker list over it.
+    document.body.append(el);
+    focusFirstInvalid(el.querySelector<HTMLElement>('form.sheet-form')!);
+    expect(document.activeElement?.getAttribute('name')).toBe('intraday-strategy');
     el.querySelector<HTMLInputElement>('input[value="intraday_momentum"]')!.click();
     setTickers(fixture, 'intraday-tickers', ['AAPL.US', 'MSFT.US']);
     type('#intraday-loss', '1.5');
