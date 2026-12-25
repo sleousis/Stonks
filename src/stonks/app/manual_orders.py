@@ -72,6 +72,7 @@ from stonks.production.manual import (
 )
 from stonks.production.manual_preview import broker_preview
 from stonks.production.order_overrides import OVERRIDABLE_RULES, OverrideRefused, grant_override
+from stonks.production.portfolio_broker import is_system_book, open_api_broker
 from stonks.production.settings_builder import build_tick_settings
 from stonks.store.state import SqliteState
 
@@ -797,22 +798,14 @@ class ManualOrdersService:
 
     def _at_broker(self, account: AccountPortfolio) -> bool:
         """Whether orders in ``account`` go to a broker, not to simulated fills."""
-        return account.kind == "broker" or (
-            account.id == DEFAULT_PORTFOLIO_ID and self._ctx.settings.brokers.kind != "simulated"
-        )
+        return account.kind == "broker" or is_system_book(self._ctx.settings, account.id)
 
     def _broker(self, account: AccountPortfolio) -> Broker | None:
-        settings = self._ctx.settings
         if not self._at_broker(account):
             return None
         if self._brokers is not None:
             return self._brokers(account)
-        if account.kind == "broker":
-            return connection_trader(self._ctx, account)
-        from stonks.core.types import Portfolio
-        from stonks.execution.brokers import make_broker
-
-        return make_broker(settings, Portfolio(cash=0.0), ibkr_role="api")
+        return api_broker(self._ctx, account)
 
     def _view(
         self,
@@ -894,39 +887,23 @@ def closing_broker(broker: object | None) -> Iterator[None]:
         close_broker(broker)
 
 
-def connection_trader(context: AppContext, account: AccountPortfolio) -> Broker:
-    """The linked connection's trading adapter, opened as the scheduler
-    does for auto books (the owner check was done by the caller)."""
-    from stonks.connections.service import ConnectionService
-    from stonks.connections.settings import ConnectionsConfig
-
-    with context.state() as state:
-        if imported_only(state, account.id):
-            raise ConflictError(
-                "this portfolio comes from imported statements, so it is read only"
-                " and has no trading account at a broker"
-            )
-        service = ConnectionService(state, ConnectionsConfig.load())
-        try:
-            return service.open_trader(Scope.service("manual_orders"), account.id, session="api")
-        except (BrokerUnavailableError, ConnectionError, TimeoutError):
-            raise BrokerSilentError from None  # opened before anything is sent
-        except Exception as exc:
-            raise ConflictError(
-                f"the broker of portfolio {account.id} cannot trade: {exc}"
-            ) from None
-
-
-def imported_only(state: SqliteState, portfolio_id: str) -> bool:
-    """True when the portfolio is fed by CSV statement imports only."""
-    from stonks.app.statement_imports import CSV_PROVIDER
-
-    rows = state.sql(
-        "SELECT c.provider FROM portfolios p"
-        " JOIN broker_connections c ON c.id = p.broker_connection_id WHERE p.id = ?",
-        [portfolio_id],
-    )
-    return bool(rows) and rows[0]["provider"] == CSV_PROVIDER
+def api_broker(context: AppContext, account: AccountPortfolio) -> Broker | None:
+    """The broker ``account`` trades at, on the API's session
+    (:func:`~stonks.production.portfolio_broker.open_api_broker`), or
+    ``None`` for simulated money. Why it cannot be opened comes back in
+    words for a person. The caller checked the owner and closes the broker."""
+    try:
+        broker = open_api_broker(context.settings, account.id)
+    except (BrokerUnavailableError, ConnectionError, TimeoutError):
+        raise BrokerSilentError from None  # opened before anything is sent
+    except Exception as exc:
+        raise ConflictError(f"the broker of portfolio {account.id} cannot trade: {exc}") from None
+    if broker is None and account.kind == "broker":
+        raise ConflictError(
+            "this portfolio comes from imported statements, so it is read only"
+            " and has no trading account at a broker"
+        )
+    return broker
 
 
 def _as_order(state: SqliteState, result: ManualResult) -> ManualOrder:

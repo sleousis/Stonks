@@ -106,8 +106,8 @@ def test_close_runs_owned_closers():
     broker = connect_ibkr(CONFIG, gateway="paper", client_factory=lambda e: Closable())
     broker.on_close(lambda: closed.append("state"))
     broker.close()
-    broker.close()
-    assert closed == ["client", "state", "client"]
+    broker.close()  # its session went back the first time
+    assert closed == ["client", "state"]
 
 
 def test_a_cash_gateway_trades_long_only_and_a_margin_gateway_checks_borrow():
