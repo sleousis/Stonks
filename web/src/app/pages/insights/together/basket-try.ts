@@ -96,7 +96,9 @@ export function changesOf(b: BasketView, currency: string): Change[] {
         (namesChange)="names.set($event)"
       />
       @if (problem(); as p) {
-        <p class="form-error" role="alert">{{ p }}</p>
+        <div class="field">
+          <p class="error" role="alert">{{ p }}</p>
+        </div>
       }
       <div class="actions">
         <button type="submit" class="btn btn-primary" [disabled]="data.isLoading()">

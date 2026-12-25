@@ -53,6 +53,14 @@
   .field {
     flex: 0 1 11rem;
   }
+
+  .problem {
+    flex-basis: 100%;
+
+    @include bp.from-tablet {
+      justify-content: end;
+    }
+  }
 }
 
 .typed {

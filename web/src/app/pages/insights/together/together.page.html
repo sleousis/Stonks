@@ -75,7 +75,9 @@
       />
     </div>
     @if (dateProblem(); as p) {
-      <p id="tog-dates-error" class="form-error" role="alert">{{ p | t }}</p>
+      <div class="field problem">
+        <p id="tog-dates-error" class="error" role="alert">{{ p | t }}</p>
+      </div>
     }
   </div>
 </div>
@@ -93,7 +95,9 @@
       (namesChange)="typed.set($event)"
     />
     @if (typedProblem(); as p) {
-      <p class="form-error" role="alert">{{ p }}</p>
+      <div class="field">
+        <p class="error" role="alert">{{ p }}</p>
+      </div>
     }
     <div>
       <button type="submit" class="btn btn-primary">{{ 'Compare' | t }}</button>
