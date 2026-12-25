@@ -57,6 +57,7 @@ from stonks.core.protocols import (
     Tuner,
     survived,
 )
+from stonks.core.timing import RunClock, TimeSplit, measure
 from stonks.ingest.redact import format_exception
 from stonks.lab.dataset import LabDataset
 from stonks.lab.ensure_shortfall import EnsureShortfall
@@ -252,6 +253,11 @@ class LabRunResult:
     search_note: str | None = None
 
     @property
+    def timing(self) -> TimeSplit | None:
+        """Where the run's time went, by part (REQ-LEAD-SPEED-6)."""
+        return TimeSplit.from_dict(self.manifest.get("timing"))
+
+    @property
     def artifact_meta(self) -> dict[str, Any]:
         """Lab provenance for the registered artifact's ``meta.json``
         (``ArtifactBundle(meta=...)`` or ``registry.artifact.update_meta``)."""
@@ -437,8 +443,9 @@ class LabRunner:
                 "configure [backtest.costs] or pass a cost model",
             )
         cap = self._parallel.resolved_workers() if self._parallel is not None else None
+        clock = RunClock()
         try:
-            with run_max_workers(cap), self._alive(run_id):
+            with run_max_workers(cap), self._alive(run_id), measure() as clock:
                 result = self._run(
                     strategy_cls,
                     dataset,
@@ -451,6 +458,7 @@ class LabRunner:
                     recorded=recorded,
                 )
         except BaseException as exc:
+            self._record_timing(run_id, manifest, clock.split())
             if self._ledger is not None:
                 try:
                     if self._park(run_id, memory):
@@ -463,6 +471,7 @@ class LabRunner:
             raise
         result.hypothesis, result.premortem = hypothesis, premortem
         result.preflight = preflight
+        self._record_timing(run_id, manifest, clock.split())
         if self._ledger is not None:
             self._ledger.finish_run(
                 run_id,
@@ -536,8 +545,24 @@ class LabRunner:
             "git_sha": run["manifest"].get("git_sha"),
             "source_hash": run["manifest"].get("source_hash"),
         }
+        if "timing" in run["manifest"]:
+            manifest["timing"] = run["manifest"]["timing"]
         _log.info("lab.resume", run_id=old, trials=n)
         return old
+
+    def _record_timing(self, run_id: str, manifest: dict[str, Any], split: TimeSplit) -> None:
+        """Keep where the run's time went (REQ-LEAD-SPEED-6): its own
+        seconds, on top of those before a restart. Never fails the run."""
+        before = TimeSplit.from_dict(manifest.get("timing"))
+        timing = split if before is None else before + split
+        manifest["timing"] = timing.to_dict()
+        _log.info("lab.run.timing", run_id=run_id, slowest=timing.slowest, **timing.to_dict())
+        if self._ledger is None:
+            return
+        try:
+            self._ledger.record_timing(run_id, timing)
+        except Exception as exc:
+            _log.warning("lab.ledger.timing_failed", run_id=run_id, error=str(exc))
 
     def _park(self, run_id: str, memory: TrialMemory | None) -> bool:
         """Save the finished trials when the run ends for a restart."""

@@ -223,6 +223,13 @@ def register(t: ToolContext) -> None:
             ),
         ] = None,
         benchmark: Benchmark = None,
+        fill_from: Annotated[
+            Literal["bars", "ticks"],
+            Field(
+                description="ticks: fill from stored trades and quotes where there are some "
+                "(intraday intervals only), beside the same test on bars alone"
+            ),
+        ] = "bars",
     ) -> dict[str, Any]:
         """Queue a backtest of one strategy over typed tickers (universe) or a
         stored universe (universe_id) and a date window. Returns the job. Use
@@ -244,6 +251,7 @@ def register(t: ToolContext) -> None:
                 "fee_per_trade": fee_per_trade,
                 "cost_model": cost_model,
                 "benchmark": benchmark,
+                "fill_from": fill_from,
             }
         )
         return await t.post("/api/lab/backtests", body)

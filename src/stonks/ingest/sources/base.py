@@ -17,7 +17,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from stonks.core.interval import Interval
 from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
@@ -57,6 +57,9 @@ from stonks.ingest.schemas import (
     SymbolListing,
 )
 from stonks.logging import get_logger
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 _log = get_logger("stonks.ingest.sources")
 
@@ -114,6 +117,11 @@ class UnsupportedCapabilityError(DataSourceError):
     """The source does not offer this kind of data at all (e.g. prices from
     a DeFi-TVL vendor). A :class:`DataSourceError`, so the pipeline counts
     the unit as failed and moves on instead of aborting the run."""
+
+
+class PlanLacksDataError(DataSourceError):
+    """The source has this data, but the account's plan does not include it.
+    The message is a plain sentence a person can read."""
 
 
 class AnswerTooLargeError(DataSourceError):
@@ -416,6 +424,25 @@ class DataSource(ABC):
         """The macro indicator keys :meth:`fetch_macro_indicator` serves.
         Sources without macro data inherit the empty default."""
         return ()
+
+    def serves_trades(self, ticker: str) -> bool:
+        """Whether :meth:`fetch_trades` covers ``ticker`` at all, whatever
+        the plan. Asks the vendor for nothing."""
+        del ticker
+        return False
+
+    def fetch_trades(self, ticker: str, start: datetime, end: datetime) -> pd.DataFrame:
+        """Every trade of ``ticker`` in ``[start, end)``, oldest first, as a
+        frame of ``timestamp`` (naive UTC), ``price``, ``size`` and ``seq``
+        (the source's own order of the day, unique within it). A frame, not
+        rows: one session of a large stock has hundreds of thousands
+        (REQ-LEAD-TICK-2). Raises :class:`PlanLacksDataError` when the plan
+        does not include it.
+
+        Optional capability: the default raises
+        :class:`UnsupportedCapabilityError`."""
+        del start, end
+        raise UnsupportedCapabilityError(f"{self.source_id} does not serve trades ({ticker!r})")
 
     def fetch_option_quotes(
         self, underlying: str, since: date | None = None, until: date | None = None

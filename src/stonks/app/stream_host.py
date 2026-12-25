@@ -95,6 +95,8 @@ class StreamHostService:
             backfiller=backfiller,
             quality=quality,
             clock=self._clock,
+            # an admin's change in the console reaches the running stream
+            raw_trades=lambda: self._ctx.settings.raw_trades,
         )
 
     def _asset_class(self, ticker: str) -> str | None:

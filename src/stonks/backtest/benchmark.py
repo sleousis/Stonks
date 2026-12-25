@@ -46,6 +46,7 @@ from stonks.backtest import metrics
 from stonks.backtest.report import BacktestReport
 from stonks.core.interval import Interval
 from stonks.core.timeutil import as_datetime
+from stonks.core.timing import timed
 from stonks.features.price_adjustment import SeriesAdjustment
 from stonks.stats.hac import default_lags
 from stonks.store.bars import bars_relation
@@ -195,6 +196,7 @@ def _curve(
     )
 
 
+@timed("reading")
 def _aligned_prices(
     lake: Any, tickers: list[str], stamps: list[datetime], interval: Interval
 ) -> dict[str, np.ndarray]:

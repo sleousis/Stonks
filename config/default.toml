@@ -697,6 +697,17 @@ enabled = false
 dir = "data/streams"
 retain_days = 30          # remove day folders older than this (0 keeps all)
 
+[raw_trades]
+# Raw trades and quotes of a few chosen tickers, for fills in intraday
+# backtests and for charts of seconds (docs/raw-trades.md). Off by default. All
+# four can be changed in the console: System, Settings, Intraday.
+keep = false              # keep what the live stream sends for `tickers`
+tickers = []              # at most 20
+max_days = 90             # a new day pushes out the oldest
+max_gb = 50               # the oldest days go first
+dir = "data/raw_trades"
+history_source = "eodhd"  # where past trades come from
+
 [engine]
 # The intraday engine process (roadmap 21.2.5, docs/design/intraday.md).
 # Off by default: the engine_start and engine_stop jobs skip. Run it by hand
@@ -856,6 +867,7 @@ market_cap = 10
 insiders = 10
 macro = 10
 bulk_day = 100     # one exchange's bars for one day
+ticks = 1          # one window of trade by trade history (the vendor's pages disagree)
 user = 0           # the account's own usage
 
 [sources.yahoo]

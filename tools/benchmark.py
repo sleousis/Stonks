@@ -25,6 +25,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
     uv run python -m tools.benchmark books-tick [--count 50000 --ticks 4]
     uv run python -m tools.benchmark startup
+    uv run python -m tools.benchmark sweep [--workers 16 --count 256]
 
 Sections:
 
@@ -82,6 +83,9 @@ Sections:
   imports ``stonks.config``, ``stonks.cli`` and ``stonks.api.app``, the best
   of three, and the heavy libraries each one loads (performance plan rows 4
   and 15). Over budget prints a warning and still exits 0.
+- ``sweep``: the same tasks of at least one second in one process and on 16
+  workers, with the speedup, the lowest free memory and whether every score
+  is identical (REQ-LEAD-SPEED-7, ``tools/bench_sweep.py``).
 
 ``tools/benchmark_gate.py`` runs most of these in CI, some of them smaller,
 and compares them with a stored baseline (REQ-OPS-PERF-7, REQ-OPS-PERF-2).
@@ -1811,6 +1815,7 @@ SECTIONS = (
     "actions",
     "books-tick",
     "startup",
+    "sweep",
 )
 
 
@@ -1846,7 +1851,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--presets", default="quick,standard,promotion", help="lab: presets")
     parser.add_argument("--budget", type=int, default=10, help="lab: tuning trials")
-    parser.add_argument("--workers", type=int, default=1, help="lab: pool processes")
+    parser.add_argument(
+        "--workers", type=int, default=None, help="lab (1) and sweep (16): pool processes"
+    )
     parser.add_argument("--seconds", type=float, default=15.0, help="api: seconds per load")
     parser.add_argument(
         "--clients", type=int, default=None, help="api (4) and reads (20): concurrent clients"
@@ -1869,7 +1876,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="ingest: tickers (5000); ingest-history: tickers (20); bars: tickers (50); "
         "registry: strategies (10000); imports: rows (20000); books: fills (5000); "
-        "rules, permutations: tickers (10); books-tick: fills (50000)",
+        "rules, permutations: tickers (10); books-tick: fills (50000); sweep: tasks (256)",
     )
     return parser
 
@@ -1889,7 +1896,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if "lab" in wanted:
         report["lab"] = bench_lab(
-            [p for p in args.presets.split(",") if p], budget=args.budget, workers=args.workers
+            [p for p in args.presets.split(",") if p], budget=args.budget, workers=args.workers or 1
         )
     if "api" in wanted:
         report["api"] = bench_api(seconds=args.seconds, clients=args.clients or 4)
@@ -1952,6 +1959,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if "startup" in wanted:
         report["startup"] = bench_startup()
         for warning in report["startup"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
+    if "sweep" in wanted:
+        from tools.bench_sweep import TASKS, WORKERS, bench_sweep
+
+        report["sweep"] = bench_sweep(args.workers or WORKERS, args.count or TASKS)
+        for warning in report["sweep"]["warnings"]:
             print(f"warning: {warning}", file=sys.stderr)
     text = json.dumps(report, indent=2)
     print(text)

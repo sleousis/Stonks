@@ -61,6 +61,7 @@ from stonks.app.portfolio_access import PortfolioAccessService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
 from stonks.app.ranking import RankingService
+from stonks.app.raw_trades import RawTradeService
 from stonks.app.real_money import RealMoneyService
 from stonks.app.retirement_choices import RetirementChoiceService
 from stonks.app.sample_checks import SampleCheckService
@@ -374,6 +375,8 @@ class Services:
     #: The stream inside the app (``[streaming] run_in_app``), writing
     #: through the lake-writer lane (REQ-ADV-STREAM-13).
     stream_host: StreamHostService = field(init=False)
+    #: Raw trades and quotes of a few chosen tickers (REQ-LEAD-TICK-1).
+    raw_trades: RawTradeService = field(init=False)
     #: HTTP requests in progress, the order gate and the streaming chat
     #: answers: what the drain waits for or closes.
     requests: RequestTracker = field(default_factory=RequestTracker)
@@ -569,6 +572,7 @@ class Services:
         services.manual_orders.order_gate = services.order_gate
         services.tickets.order_gate = services.order_gate
         services.stream_host = StreamHostService(context, runner)
+        services.raw_trades = RawTradeService(context, runner)
         return services
 
     def start(self, *, need_lake: bool = False) -> None:

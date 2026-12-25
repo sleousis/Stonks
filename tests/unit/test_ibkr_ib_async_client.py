@@ -5,8 +5,10 @@ objects are real ``ib_async`` dataclasses. No socket is opened."""
 from __future__ import annotations
 
 import asyncio
+import time
 from datetime import UTC, datetime
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from ib_async import (
@@ -14,6 +16,7 @@ from ib_async import (
     CommissionReport,
     Contract,
     ContractDetails,
+    DOMLevel,
     Execution,
     Fill,
     Order,
@@ -26,6 +29,7 @@ from ib_async import (
     TradeLogEntry,
 )
 
+from stonks.execution.brokers.ibkr import ib_async_client
 from stonks.execution.brokers.ibkr.client import (
     IbApiError,
     IbConnectionError,
@@ -84,6 +88,11 @@ class FakeIB:
         self.shortable: dict[int, tuple[float, float]] = {}
         self.mkt_requests: list = []
         self.mkt_cancels: list = []
+        #: conId -> (bids, asks) as (price, size), or an IBKR error code
+        self.books: dict = {}
+        self.depth_requests: list = []
+        self.depth_cancels: list = []
+        self.depth_open = self.depth_most = 0
         self.all_open: list[Trade] = []
         self.all_open_calls = 0
 
@@ -162,6 +171,29 @@ class FakeIB:
     def cancelMktData(self, contract):
         self.mkt_cancels.append(contract.conId)
         return True
+
+    def reqMktDepth(self, contract, rows, smart):
+        """The book arrives a little later, or an error does."""
+        self.depth_requests.append((contract.conId, rows, smart))
+        self.depth_open += 1
+        self.depth_most = max(self.depth_most, self.depth_open)
+        t = SimpleNamespace(domBids=[], domAsks=[], time=NOW)
+        answer = self.books.get(contract.conId)
+        loop = asyncio.get_running_loop()
+        if isinstance(answer, int):
+            loop.call_later(0.01, lambda: self.errorEvent.emit(900, answer, "no depth", contract))
+        elif answer is not None:
+
+            def arrive():
+                t.domBids = [DOMLevel(p, s, "X") for p, s in answer[0]]
+                t.domAsks = [DOMLevel(p, s, "X") for p, s in answer[1]]
+
+            loop.call_later(0.01, arrive)
+        return t
+
+    def cancelMktDepth(self, contract, smart):
+        self.depth_open -= 1
+        self.depth_cancels.append((contract.conId, smart))
 
     def placeOrder(self, contract, order):
         order.orderId = len(self.trades) + 1
@@ -457,6 +489,46 @@ def test_shortability_streams_generic_tick_236_then_cancels(pair):
         (1, "236", False),
     ]
     assert ib.mkt_cancels == [265598, 1]
+
+
+# ---- market depth (REQ-LEAD-TICK-5) -------------------------------------------------
+
+
+def test_a_book_is_read_once_and_cancelled(pair):
+    c, ib = pair
+    c.connect()
+    ib.books = {265598: ([(10.0, 5.0), (9.9, 6.0), (9.8, 1.0)], [(10.1, 7.0)])}
+    (book,) = c.depth([IB_AAPL], 2)
+    assert book.bids == ((10.0, 5.0), (9.9, 6.0))  # never more levels than asked for
+    assert book.asks == ((10.1, 7.0),)
+    assert (book.con_id, book.time) == (265598, NOW)
+    assert ib.depth_requests == [(265598, 2, True)]
+    assert ib.depth_cancels == [(265598, True)]
+
+
+def test_a_login_without_depth_gives_an_empty_book_at_once(pair):
+    c, ib = pair
+    c.connect()
+    ib.books = {265598: 10092}
+    started = time.monotonic()
+    (book,) = c.depth([IB_AAPL], 10)
+    assert (book.bids, book.asks) == ((), ())
+    assert time.monotonic() - started < 1.5  # it does not wait out the deadline
+    assert ib.depth_open == 0
+
+
+def test_at_most_three_books_are_open_for_one_gateway(pair, monkeypatch):
+    c, ib = pair
+    c.connect()
+    monkeypatch.setattr(ib_async_client, "_DEPTH_WAIT_SECONDS", 0.2)
+    slots = ib_async_client._depth_slots(c.endpoint)
+    assert [slots.acquire(blocking=False) for _ in range(4)] == [True, True, True, False]
+    try:
+        assert list(c.depth([IB_AAPL], 10)) == []  # every slot is taken: no request
+        assert ib.depth_requests == []
+    finally:
+        for _ in range(3):
+            slots.release()
 
 
 def test_to_order_carries_the_oca_group():

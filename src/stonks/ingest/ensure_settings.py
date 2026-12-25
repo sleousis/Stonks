@@ -31,6 +31,9 @@ class EodhdCallCosts(BaseModel):
     macro: int = Field(default=10, ge=0)
     #: One whole exchange's bars for one day (``/eod-bulk-last-day``).
     bulk_day: int = Field(default=100, ge=0)
+    #: One window of trade by trade history (``/ticks``). The vendor's pages
+    #: disagree on it, so correct it here when the account shows another cost.
+    ticks: int = Field(default=1, ge=0)
     #: The account's own usage (``/user``), which EODHD does not count.
     user: int = Field(default=0, ge=0)
 
@@ -45,6 +48,7 @@ class EodhdCallCosts(BaseModel):
             ("/intraday/", self.intraday),
             ("/news", self.news),
             ("/sentiments", self.sentiment),
+            ("/ticks/", self.ticks),
             ("/user", self.user),
         )
 

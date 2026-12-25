@@ -75,6 +75,7 @@ if TYPE_CHECKING:
     from stonks.config import Settings
     from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
     from stonks.notify import Notification
+    from stonks.raw_trades.settings import RawTradeSettings
     from stonks.store.lake import DuckDBLake
     from stonks.store.state import SqliteState
 
@@ -539,6 +540,13 @@ class StreamRunner:
                 self.recorder.close()
             except Exception as exc:
                 self._recording_stopped(f"recording stopped: {exc}")
+        for subscriber in self.subscribers:  # one that holds data writes it now
+            close = getattr(subscriber, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception as exc:
+                    _log.warning("stream.subscriber_close_failed", error=str(exc))
         self.source.close()
         if self.health.state != "failed":
             self.health.state = "stopped"
@@ -608,18 +616,23 @@ def build_runner(
     record: bool | None = None,
     backfiller: Backfiller | None = None,
     quality: StreamQualityGate | None = None,
+    raw_trades: Callable[[], RawTradeSettings] | None = None,
 ) -> StreamRunner:
     """A runner from ``[streaming]``: the source from the registry, the bar
     store of ``lake`` (or ``store``), the quality checks on its bars, the
     recorder when ``[streaming.record]`` is on, the REST backfill when
     ``backfill`` is on and its source builds (or ``backfiller``), operator
-    alerts, and the market hours of ``calendar``."""
+    alerts, and the market hours of ``calendar``. Raw trades and quotes of
+    the chosen tickers go to the tick store (``[raw_trades]``, read through
+    ``raw_trades`` every few seconds, else fixed at the start)."""
     from stonks.ingest.sources.registry import SourceConfigError, build_source
     from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.raw_trades.keeper import RawTradeKeeper
     from stonks.scheduling.calendar import get_calendar
     from stonks.streaming.registry import build_stream_source
 
     cfg = settings.streaming
+    alert = operator_alert(settings)
     source = build_stream_source(StreamContext(settings, clock=clock, state=state), source_id)
     bar_store: BarSink | None = (
         store if store is not None else (lake.bar_store if lake is not None else None)
@@ -650,5 +663,8 @@ def build_runner(
         hours=get_calendar(cfg.calendar),
         clock=clock,
         quality=quality,
-        alert=operator_alert(settings),
+        alert=alert,
+        subscribers=[
+            RawTradeKeeper(raw_trades or (lambda: settings.raw_trades), clock=clock, alert=alert)
+        ],
     )

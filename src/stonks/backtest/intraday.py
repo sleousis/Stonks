@@ -42,6 +42,7 @@ from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.clock import FakeClock
 from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy
+from stonks.core.timing import measure, timed
 from stonks.core.types import AssetClass, Order
 from stonks.engine.driver import BarClose, DriverStats, EventDriver
 from stonks.engine.sessions import NO_HALTS, HaltTable, SessionRules
@@ -136,6 +137,11 @@ class IntradayBacktester:
     # ---- the run -----------------------------------------------------------------
 
     def run(self) -> BacktestReport:
+        with measure() as clock:  # REQ-LEAD-SPEED-6
+            report = self._run()
+        return replace(report, timing=clock.split())
+
+    def _run(self) -> BacktestReport:
         self._reset()
         config = self._config
         if bool(getattr(self._broker, "allow_short", False)):
@@ -180,13 +186,14 @@ class IntradayBacktester:
         if self._pending:
             _log.debug("unfilled_orders_at_end", count=len(self._pending))
         classes: set[AssetClass] = {asset_classes.get(t, "equity") for t in self._traded}
-        return compute_report(
-            ",".join(s.id for s in self._strategies),
-            self._equity_dates,
-            self._equity,
-            periods_per_year=periods_per_year(config.interval, classes),
-            sessions_per_year=calendar_for_universe(classes).sessions_per_year,
-        )
+        with timed("reporting"):
+            return compute_report(
+                ",".join(s.id for s in self._strategies),
+                self._equity_dates,
+                self._equity,
+                periods_per_year=periods_per_year(config.interval, classes),
+                sessions_per_year=calendar_for_universe(classes).sessions_per_year,
+            )
 
     # ---- handlers ------------------------------------------------------------------
 
@@ -212,6 +219,7 @@ class IntradayBacktester:
             if order.decision_price is not None:
                 self.decision_prices.setdefault(order.client_id, order.decision_price)
 
+    @timed("filling")
     def _fill(self, event: BarClose, as_of: datetime) -> list[Order]:
         bars = {b.ticker: b for b in event.bars if b.open > 0}
         self._broker.set_prices(

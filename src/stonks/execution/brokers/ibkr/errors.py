@@ -61,6 +61,10 @@ ERROR_KINDS: dict[int, ErrorKind] = {
     354: "no_market_data",  # no market data subscription
     10167: "no_market_data",  # delayed data shown instead
     10168: "no_market_data",
+    309: "no_market_data",  # too many market depth requests at once
+    10089: "no_market_data",  # the data needs its own subscription for the API
+    10090: "no_market_data",  # part of the data is not subscribed
+    10092: "no_market_data",  # no market depth for this contract
     103: "duplicate_order_id",
     135: "not_found",  # no such order id
     161: "not_found",  # cancel of an order that is not open

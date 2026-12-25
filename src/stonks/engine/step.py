@@ -42,6 +42,7 @@ import pandas as pd
 from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy
 from stonks.core.stream import StreamBar
+from stonks.core.timing import timed
 from stonks.core.types import Order, Portfolio
 from stonks.engine.driver import BarClose
 from stonks.engine.sessions import (
@@ -236,6 +237,7 @@ class DecisionStep:
 
     # ---- internals -------------------------------------------------------------------
 
+    @timed("scoring")
     def _signals(self, as_of: datetime, view: PointInTimeLake) -> dict[str, dict[str, float]]:
         """Every strategy's scores above the threshold (below minus it too
         for a strategy that may short), once per bar for all books."""
@@ -255,6 +257,7 @@ class DecisionStep:
             out[sid] = scores
         return out
 
+    @timed("orders")
     def _decide_book(
         self,
         book: StepBook,

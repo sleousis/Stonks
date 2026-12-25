@@ -167,6 +167,13 @@ changes nothing. Either way the report's ``lots``
 skipped, the weight lost to rounding, and the minimum capital measured
 against whole shares.
 
+Time split (REQ-LEAD-SPEED-6)
+-----------------------------
+``BacktestReport.timing`` holds the seconds of the run by part: reading the
+lake, scoring, building orders, filling and reporting, with the rest as
+``other`` (``stonks.core.timing``). A lake read made while a strategy scores
+counts as reading.
+
 Annualization
 -------------
 Sharpe uses ``periods_per_year(interval, asset_classes)`` over the asset
@@ -219,6 +226,7 @@ from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
 from stonks.core.protocols import Strategy
 from stonks.core.timeutil import as_datetime, day_end, day_start
+from stonks.core.timing import begin, measure, timed
 from stonks.core.types import AssetClass, Order, Portfolio
 from stonks.execution.orders import SideToken, classify, classify_all
 from stonks.logging import get_logger
@@ -412,6 +420,11 @@ class Backtester:
         self.activity = Activity()
 
     def run(self) -> BacktestReport:
+        with measure() as clock:
+            report = self._run()
+        return replace(report, timing=clock.split())
+
+    def _run(self) -> BacktestReport:
         self._decided_at, self._roots, self._parts = {}, {}, {}
         self.activity = Activity()
         self._scorers = [TickerScorer(s) for s in self._strategies]
@@ -460,9 +473,9 @@ class Backtester:
         set_interval = getattr(self._broker, "set_interval", None)
         if callable(set_interval):
             set_interval(self._config.interval)
-        schedule = CorporateActionSchedule(
-            self._corporate_actions.load(list(self._config.universe))
-        )
+        with timed("reading"):
+            actions = self._corporate_actions.load(list(self._config.universe))
+        schedule = CorporateActionSchedule(actions)
         applied: list[CorporateActionRecord] = []
         equity_dates: list[datetime] = []
         equity_curve: list[float] = []
@@ -530,6 +543,7 @@ class Backtester:
             _log.debug("unfilled_orders_at_end", count=len(pending))
         return _Loop(equity_dates, equity_curve, applied, exposure)
 
+    @timed("reporting")
     def _report(self, loop: _Loop, asset_classes: dict[str, Any]) -> BacktestReport:
         equity_dates, equity_curve = loop.equity_dates, loop.equity_curve
         applied, exposure = loop.applied, loop.exposure
@@ -556,6 +570,7 @@ class Backtester:
 
     # ---- internals ----------------------------------------------------------
 
+    @timed("reading")
     def _load_bars(
         self, spec: MarketStatsSpec | None = None
     ) -> tuple[dict[datetime, dict[str, _Bar]], dict[str, AssetClass]]:
@@ -780,6 +795,7 @@ class Backtester:
         ended = any(end is not None and end <= day for _, end in spans)
         return "membership" if ended and not member else None
 
+    @timed("filling")
     def _fill_pending(
         self, pending: list[Order], bars: dict[str, _Bar], as_of: datetime
     ) -> list[Order]:
@@ -885,6 +901,7 @@ class Backtester:
         self._decided_at[child.client_id] = as_of
         return child
 
+    @timed("orders")
     def _decide(self, as_of: datetime, prices: dict[str, float]) -> list[Order]:
         # RS-03: strategies see a bar only once it has closed at this
         # decision, so they must know the decision bar's length.
@@ -925,6 +942,7 @@ class Backtester:
 
     # ---- point-in-time membership (RS-05) -------------------------------------
 
+    @timed("reading")
     def _load_membership(self) -> dict[str, list[tuple[date, date | None]]] | None:
         """``ticker -> [(start, end)]`` spans of ``config.universe_id`` for
         the universe tickers (``end`` is the first day out, ``None`` open);
@@ -1038,6 +1056,7 @@ class Backtester:
         is prefixed with ``"<index>:"`` so the broker's idempotency check
         can't drop one instance's order as a duplicate of the other's."""
         picks_by_strategy: list[list[tuple[float, str]]] = [[] for _ in self._strategies]
+        scoring = begin("scoring")
         threshold = self._config.threshold
         for index, strategy in enumerate(self._strategies):
             scorer = self._scorers[index]
@@ -1047,6 +1066,7 @@ class Backtester:
                 if r is not None and (r > threshold or (shorts and r < -threshold)):
                     picks_by_strategy[index].append((r, ticker))
             scorer.raise_if_never_scored()
+        scoring.end()
         self._count_signals(sum(len(picks) for picks in picks_by_strategy))
 
         portfolio = self._broker.fetch_portfolio()
@@ -1094,6 +1114,7 @@ class Backtester:
 
         construction = self._config.construction_settings
         assert construction is not None
+        scoring = begin("scoring")
         keys = [str(i) for i in range(len(self._strategies))]
         signals: dict[str, dict[str, float]] = {}
         for key, strategy, scorer in zip(keys, self._strategies, self._scorers, strict=True):
@@ -1107,6 +1128,7 @@ class Backtester:
                     scores[ticker] = r
             scorer.raise_if_never_scored()
             signals[key] = scores
+        scoring.end()
         self._count_signals(sum(len(scores) for scores in signals.values()))
         portfolio = self._broker.fetch_portfolio()
         history = self._history_until(as_of) if self._needs_history() else {}
@@ -1193,6 +1215,7 @@ class Backtester:
         owners = [self._fill_owner[t] for t, q in positions.items() if q and t in self._fill_owner]
         return max(owners)[1] if owners else None
 
+    @timed("reading")
     def _load_history(self, bars_by_ts: Mapping[datetime, object]) -> dict[str, pd.DataFrame]:
         """Daily adjusted history for the pipeline's volatilities and risk
         context: ``history_bars`` before the window plus the window itself.
