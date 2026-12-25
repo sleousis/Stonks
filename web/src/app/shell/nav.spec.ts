@@ -36,6 +36,7 @@ describe('navigation', () => {
 
   beforeEach(() => {
     waiting.set(0);
+    canRead.set(true);
     off.set(new Set());
     stopShown.set(true);
     watch = vi.fn();
@@ -194,6 +195,15 @@ describe('navigation', () => {
       const link = render(TRADER).querySelector<HTMLAnchorElement>('a[href="/orders"]')!;
       expect(link.querySelector('.count-badge')).toBeNull();
       expect(link.getAttribute('aria-label')).toBeNull();
+    });
+
+    it('polls nothing until the API answers, as with a first password to replace (REQ-ACCT-AUTH-12)', () => {
+      canRead.set(false);
+      render(TRADER);
+      expect(watch).not.toHaveBeenCalled();
+      canRead.set(true);
+      TestBed.tick();
+      expect(watch).toHaveBeenCalledTimes(1);
     });
 
     it('does not poll tickets for a viewer, who cannot approve', () => {

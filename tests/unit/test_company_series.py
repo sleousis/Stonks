@@ -3,7 +3,8 @@
 The reference is the path a backtest takes: one point-in-time view per
 decision and :class:`FundamentalsReader` for the last two bars of the window.
 The lake holds restatements seen later, reports with no filing date, annual
-reports, share counts, splits, late starts and gaps in the dates."""
+reports, share counts, splits, late starts and gaps in the dates, with and
+without the figures as filed with the SEC on top."""
 
 from __future__ import annotations
 
@@ -164,6 +165,101 @@ def _company(lake: Any, seed: int, interval: Interval = DAY) -> pd.DataFrame:
     return lake.get_bars(TICKER, interval, datetime(1990, 1, 1), datetime(2200, 1, 1))
 
 
+#: line item -> (element, unit, what a synthetic company files, a flow?)
+FILED = {
+    "revenue": ("us-gaap:Revenues", "USD", (50, 150), True),
+    "gross_profit": ("us-gaap:GrossProfit", "USD", (10, 40), True),
+    "net_income": ("us-gaap:NetIncomeLoss", "USD", (-5, 20), True),
+    "operating_cash_flow": (
+        "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+        "USD",
+        (5, 30),
+        True,
+    ),
+    "capital_expenditures": (
+        "us-gaap:PaymentsToAcquirePropertyPlantAndEquipment",
+        "USD",
+        (1, 9),
+        True,
+    ),
+    "total_assets": ("us-gaap:Assets", "USD", (300, 500), False),
+    "total_liabilities": ("us-gaap:Liabilities", "USD", (50, 600), False),
+    "total_stockholder_equity": ("us-gaap:StockholdersEquity", "USD", (-20, 300), False),
+    "common_stock_shares_outstanding": (
+        "us-gaap:CommonStockSharesOutstanding",
+        "shares",
+        (80, 120),
+        False,
+    ),
+    # no figure reads these, and each can bring a period of its own
+    "research_development": (
+        "us-gaap:ResearchAndDevelopmentExpense",
+        "USD",
+        (1, 5),
+        True,
+    ),
+    "inventory": ("us-gaap:InventoryNet", "USD", (1, 5), False),
+}
+
+
+def _filings(lake: Any, seed: int) -> None:
+    """The company's own filings with the SEC on top of the vendor's
+    statements: figures the vendor has too, quarters it lacks, period ends a
+    few days off, a later filing that restates an earlier figure, and filings
+    known by their day only (REQ-LEAD-HIST-12)."""
+    rng = np.random.default_rng(1000 + seed)
+    ends = [d.date() for d in pd.date_range(START - pd.Timedelta(days=600), periods=15, freq="QE")]
+    rows: list[dict[str, Any]] = []
+
+    def file(items: list[str], end: date, days: int, filed: date, form: str) -> None:
+        number = f"0000000001-{len(rows):08d}"
+        by_day = bool(rng.random() < 0.3)
+        at = datetime.combine(filed, datetime.min.time())
+        for item in items:
+            concept, unit, (low, high), flow = FILED[item]
+            rows.append(
+                {
+                    "ticker": TICKER,
+                    "issuer_cik": "0000000001",
+                    "line_item": item,
+                    "concept": concept,
+                    "unit": unit,
+                    "period_start": end - timedelta(days=days - 1) if flow else None,
+                    "period_end": end,
+                    "form": form,
+                    "accession_number": number,
+                    "filing_date": filed,
+                    "known_at": at + (timedelta(days=1) if by_day else timedelta(hours=16.5)),
+                    "known_at_basis": "filing_date" if by_day else "acceptance",
+                    "value": float(rng.uniform(low, high)),
+                    "source": "edgar",
+                }
+            )
+
+    for i, quarter in enumerate(ends):
+        end = quarter - timedelta(days=int(rng.integers(0, 7)))
+        filed = quarter + timedelta(days=int(rng.integers(20, 60)))
+        # one filing in four holds only a line no figure reads
+        items = ["research_development", "inventory"] if i % 4 == 2 else list(FILED)
+        file([k for k in items if rng.random() < 0.85], end, 91, filed, "10-Q")
+        if i % 4 == 3:
+            file([k for k in FILED if FILED[k][3]], end, 364, filed + timedelta(days=9), "10-K")
+        if i >= 4 and rng.random() < 0.6:  # last year's quarter, restated
+            old = rows[int(rng.integers(0, len(rows)))]
+            rows.append(
+                {
+                    **old,
+                    "accession_number": f"0000000001-{len(rows):08d}",
+                    "filing_date": filed + timedelta(days=30),
+                    "known_at": datetime.combine(filed, datetime.min.time())
+                    + timedelta(days=30, hours=11),
+                    "known_at_basis": "acceptance",
+                    "value": old["value"] * 0.5,
+                }
+            )
+    lake.upsert_filed_facts(pd.DataFrame(rows))
+
+
 def _name_bars(lake: Any, frame: pd.DataFrame) -> NameBars:
     events = LakeCorporateActions(lake).load([TICKER]).for_ticker(TICKER)
     return NameBars.of(TICKER, frame, events)
@@ -198,13 +294,7 @@ def _same(a: float, b: float) -> bool:
     return (math.isnan(a) and math.isnan(b)) or a == b
 
 
-@pytest.mark.parametrize("interval", ["1d", "1h"])
-@pytest.mark.parametrize("seed", [1, 2, 3, 4])
-def test_a_figure_gives_the_backtests_value_at_every_bar(
-    lake: Any, seed: int, interval: str
-) -> None:
-    every = Interval.parse(interval)
-    frame = _company(lake, seed, every)
+def _assert_equal_at_every_bar(lake: Any, frame: pd.DataFrame, every: Interval) -> None:
     bars = _name_bars(lake, frame)
     company = CompanyFigures(CompanyReports.read(lake, TICKER), every)
     wanted = _expected(lake, frame, every)
@@ -222,6 +312,61 @@ def test_a_figure_gives_the_backtests_value_at_every_bar(
             known += not math.isnan(current)
             changes += not _same(current, previous)
     assert known > 100 and changes > 10, "the lake has figures that change"
+
+
+@pytest.mark.parametrize("interval", ["1d", "1h"])
+@pytest.mark.parametrize("seed", [1, 2, 3, 4])
+def test_a_figure_gives_the_backtests_value_at_every_bar(
+    lake: Any, seed: int, interval: str
+) -> None:
+    every = Interval.parse(interval)
+    _assert_equal_at_every_bar(lake, _company(lake, seed, every), every)
+
+
+@pytest.mark.parametrize("interval", ["1d", "1h"])
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_figures_as_filed_give_the_backtests_value_too(lake: Any, seed: int, interval: str) -> None:
+    """A backtest reads the SEC's figures before the vendor's
+    (REQ-LEAD-HIST-12), so a block shows those."""
+    every = Interval.parse(interval)
+    frame = _company(lake, seed, every)
+    vendor = CompanyFigures(CompanyReports.read(lake, TICKER), every)
+    _filings(lake, seed)
+    _assert_equal_at_every_bar(lake, frame, every)
+    bars = _name_bars(lake, frame)
+    roe = FundamentalIndicator(id="roe", kind="roe")
+    before = measure_series(roe, bars, WINDOW, company=vendor).current
+    filed = CompanyFigures(CompanyReports.read(lake, TICKER), every)
+    after = measure_series(roe, bars, WINDOW, company=filed).current
+    assert not np.array_equal(before, after, equal_nan=True), "the filings must matter"
+
+
+def test_a_company_only_the_sec_knows_has_figures(lake: Any) -> None:
+    frame = _company(lake, 1)
+    for table in TABLES:
+        lake.con.execute(f"DELETE FROM {table}_versions")
+        lake.con.execute(f"DELETE FROM {table}")
+    _filings(lake, 1)
+    _assert_equal_at_every_bar(lake, frame, DAY)
+
+
+def test_a_company_that_reports_in_euros_keeps_the_vendors_figures(lake: Any) -> None:
+    """The SEC's dollar figures are a translation for it."""
+    frame = _company(lake, 2)
+    for table in TABLES:
+        for name in (table, f"{table}_versions"):
+            lake.con.execute(f"UPDATE {name} SET currency = 'EUR'")
+    before = CompanyFigures(CompanyReports.read(lake, TICKER), DAY)
+    _filings(lake, 2)
+    _assert_equal_at_every_bar(lake, frame, DAY)
+    bars = _name_bars(lake, frame)
+    after = CompanyFigures(CompanyReports.read(lake, TICKER), DAY)
+    for kind in FUNDAMENTAL_KINDS:
+        ind = FundamentalIndicator(id=kind, kind=kind)  # type: ignore[arg-type]
+        np.testing.assert_array_equal(
+            measure_series(ind, bars, WINDOW, company=before).current,
+            measure_series(ind, bars, WINDOW, company=after).current,
+        )
 
 
 def test_a_start_later_in_the_history_gives_the_same_values(lake: Any) -> None:
@@ -245,7 +390,16 @@ def test_reports_travel_to_the_worker_and_know_their_content(lake: Any) -> None:
     rows = lake.get_statement_history("income_statement", TICKER).drop(columns=["available_date"])
     rows = rows.iloc[[2]].assign(net_income=987.0)
     lake.upsert_income_statement(rows, known_at=datetime(2021, 5, 1))
-    assert CompanyReports.read(lake, TICKER).fingerprint != reports.fingerprint
+    restated = CompanyReports.read(lake, TICKER)
+    assert restated.fingerprint != reports.fingerprint
+    _filings(lake, 6)
+    filed = CompanyReports.read(lake, TICKER)
+    assert filed.fingerprint != restated.fingerprint
+    assert pickle.loads(pickle.dumps(filed)).fingerprint == filed.fingerprint
+    lake.con.execute(
+        "UPDATE filed_fact_versions SET value = value + 1 WHERE line_item = 'net_income'"
+    )
+    assert CompanyReports.read(lake, TICKER).fingerprint != filed.fingerprint
 
 
 def test_a_company_with_no_reports_has_no_figures(lake: Any) -> None:
@@ -264,6 +418,33 @@ def test_a_lake_without_statements_reads_as_no_reports() -> None:
 
 
 # ---- cut off and scrambled later reports (REQ-FLOW-TIME-2) -----------------------------
+
+
+@pytest.mark.parametrize("kind", FUNDAMENTAL_KINDS)
+def test_later_filings_never_change_an_earlier_figure(lake: Any, kind: str) -> None:
+    """The same for the figures as filed with the SEC (REQ-LEAD-HIST-12)."""
+    bars = _name_bars(lake, _company(lake, 8))
+    _filings(lake, 8)
+    cut_at = 260
+    after = pd.Timestamp(bars.timestamps[cut_at - 1]).to_pydatetime() + timedelta(days=1)
+    ind = FundamentalIndicator(id="m", kind=kind)  # type: ignore[arg-type]
+
+    def series() -> Any:
+        company = CompanyFigures(CompanyReports.read(lake, TICKER), DAY)
+        return measure_series(ind, bars.upto(cut_at), WINDOW, company=company)
+
+    full = series()
+    assert np.isfinite(full.current).sum() > 50
+    later = lake.con.execute(
+        "SELECT count(*) FROM filed_fact_versions WHERE known_at > ?", [after]
+    ).fetchone()
+    assert later[0] > 0
+    lake.con.execute("UPDATE filed_fact_versions SET value = 1e6 WHERE known_at > ?", [after])
+    scrambled = series()
+    np.testing.assert_array_equal(full.current, scrambled.current)
+    np.testing.assert_array_equal(full.previous, scrambled.previous)
+    lake.con.execute("DELETE FROM filed_fact_versions WHERE known_at > ?", [after])
+    np.testing.assert_array_equal(full.current, series().current)
 
 
 @pytest.mark.parametrize("kind", FUNDAMENTAL_KINDS)
@@ -325,11 +506,13 @@ def test_a_rule_reading_a_figure_has_its_whole_series(lake: Any) -> None:
     assert not rule_series(spec, bars).buy.any(), "no reports: unknown, so no buy"
 
 
-@pytest.mark.parametrize("seed", [11, 12])
+@pytest.mark.parametrize(("seed", "filed"), [(11, False), (12, False), (11, True)])
 def test_a_run_scores_the_same_with_and_without_the_whole_series(
-    lake: Any, seed: int, monkeypatch: pytest.MonkeyPatch
+    lake: Any, seed: int, filed: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     frame = _company(lake, seed)
+    if filed:
+        _filings(lake, seed)
     spec = _spec(
         exit={
             "type": "compare",

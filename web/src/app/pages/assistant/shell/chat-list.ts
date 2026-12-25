@@ -92,7 +92,7 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
           autocomplete="off"
           [value]="query()"
           (input)="onQuery($any($event.target).value)"
-          (keydown.enter)="noTitleMatch() && searchText()"
+          (keydown.enter)="noneShown() && searchText()"
         />
       </div>
 
@@ -118,7 +118,9 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
             <button type="button" class="btn" (click)="newChat.emit()">{{ copyNew }}</button>
           </div>
         } @else {
-          @if (noTitleMatch()) {
+          @if (findingTitles()) {
+            <p class="muted" role="status">{{ 'Searching chats' | t }}</p>
+          } @else if (noneShown()) {
             <div class="no-match">
               <p>{{ noMatchText() }}</p>
               <button type="button" class="btn btn-compact" (click)="searchText()">
@@ -258,7 +260,7 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
                             [disabled]="offline()"
                             (click)="archive(c)"
                           >
-                            {{ 'Archive' | t }}
+                            {{ c.archived ? ('Unarchive' | t) : ('Archive' | t) }}
                           </button>
                           <button type="button" class="btn btn-compact" (click)="export(c)">
                             {{ 'Export' | t }}
@@ -451,12 +453,17 @@ export class ChatList {
   protected readonly copyDelDiscard = COPY['C-DEL-1-DISCARD'];
 
   private readonly filtered = computed(() => filterByTitle(this.store.chats(), this.query()));
-  protected readonly groups = computed(() =>
-    groupChats(this.filtered(), Date.now(), this.timeZone()),
+  /** By recency, and while searching the archived matches last (CHAT-LIST-7). */
+  protected readonly groups = computed(() => {
+    const groups = groupChats(this.filtered(), Date.now(), this.timeZone());
+    const archived = this.query().trim() ? this.filtered().filter((c) => c.archived) : [];
+    return archived.length ? [...groups, { label: t('Archived'), chats: archived }] : groups;
+  });
+  protected readonly noneShown = computed(
+    () => this.query().trim().length > 0 && this.filtered().length === 0,
   );
-  protected readonly noTitleMatch = computed(
-    () => this.query().trim().length > 0 && this.filtered().filter((c) => !c.archived).length === 0,
-  );
+  /** Nothing matched yet, and the server is still looking at every title. */
+  protected readonly findingTitles = computed(() => this.noneShown() && this.store.findingTitles());
   protected readonly noMatchText = computed(() => copy.noTitleMatch(this.query().trim()));
   protected readonly split = splitHit;
 
@@ -467,7 +474,8 @@ export class ChatList {
 
   protected onQuery(value: string): void {
     this.query.set(value);
-    if (this.store.hits()) this.store.clearSearch();
+    this.store.clearSearch();
+    this.store.findTitles(value);
   }
 
   protected searchText(): void {
@@ -503,7 +511,7 @@ export class ChatList {
 
   protected archive(c: ChatSummary): void {
     this.menuFor.set(null);
-    void this.store.setArchived(c.id, true);
+    void this.store.setArchived(c.id, !c.archived);
   }
 
   protected async export(c: ChatSummary): Promise<void> {

@@ -9,7 +9,9 @@ out once for each stretch of days on which it cannot change, with the same
 reader, and puts the price of every bar in.
 
 :class:`CompanyReports` holds what the lake knows of one company, every
-version of every report with the time Stonks first saw it. It is plain data:
+version of every report with the time Stonks first saw it, and its figures
+as filed with the SEC, which a decision reads before the vendor's
+(:mod:`stonks.store.statement_sources`, REQ-LEAD-HIST-12). It is plain data:
 the app reads it and the preview worker gets it with the bars.
 
 ``tests/unit/test_company_series.py`` proves every value equal, bit for bit,
@@ -32,7 +34,10 @@ from pandas import util as pd_util
 from stonks.core.corporate_actions import Split
 from stonks.core.interval import Interval, decision_reach, known_through
 from stonks.store.corporate_actions import LakeCorporateActions
+from stonks.store.filed_series import CADENCES, FiledStatement, read_filed
+from stonks.store.lake import STATEMENT_COLUMNS
 from stonks.store.pit import SHARE_COUNT_LAG_DAYS
+from stonks.store.statement_sources import in_other_currency
 from stonks.store.statement_versions import KNOWN_AT, STATEMENT_KEY
 from stonks.strategies._fundamentals import (
     DEFAULT_FILING_LAG_DAYS,
@@ -67,6 +72,8 @@ class CompanyReports:
     shares: tuple[tuple[date, float | None], ...] = ()
     #: oldest first
     splits: tuple[Split, ...] = ()
+    #: statement -> every version of its figures as filed with the SEC
+    filed: Mapping[str, FiledStatement] = field(default_factory=dict)
 
     @classmethod
     def read(cls, lake: Any, ticker: str) -> CompanyReports:
@@ -75,17 +82,24 @@ class CompanyReports:
         statements = {}
         versions: Any = getattr(lake, "get_statement_versions", None)
         history: Any = getattr(lake, "get_statement_history", None)
+        filed = read_filed(lake, ticker, STATEMENT_COLUMNS) if versions is not None else {}
+        # a company that reports in another currency keeps the vendor's values
+        extra = ("currency",) if filed else ()
         for table, items in STATEMENT_ITEMS.items():
             if versions is not None:
                 frame = versions(
-                    table, ticker, missing_filing_lag_days=DEFAULT_FILING_LAG_DAYS, columns=items
+                    table,
+                    ticker,
+                    missing_filing_lag_days=DEFAULT_FILING_LAG_DAYS,
+                    columns=(*items, *extra),
                 )
             elif history is not None:  # a lake that keeps no versions
                 frame = history(table, ticker, missing_filing_lag_days=DEFAULT_FILING_LAG_DAYS)
             else:
                 continue
-            if frame is not None and len(frame):
-                kept = {*STATEMENT_KEY, KNOWN_AT, _AVAILABLE, *items}
+            # a company only the SEC knows still has its statements
+            if frame is not None and (len(frame) or filed):
+                kept = {*STATEMENT_KEY, KNOWN_AT, _AVAILABLE, *items, *extra}
                 frame = frame[[c for c in frame.columns if c in kept]]
                 statements[table] = frame.reset_index(drop=True)
         counts: tuple[tuple[date, float | None], ...] = ()
@@ -97,7 +111,7 @@ class CompanyReports:
             )
         events = LakeCorporateActions(lake).load([ticker]).for_ticker(ticker)
         splits = tuple(e for e in events if isinstance(e, Split))
-        reports = cls(ticker, statements, counts, splits)
+        reports = cls(ticker, statements, counts, splits, filed)
         _ = reports.fingerprint  # worked out once, it travels along
         return reports
 
@@ -114,6 +128,10 @@ class CompanyReports:
             frame = self.statements[table]
             digest.update(f"{table}:{','.join(map(str, frame.columns))}".encode())
             digest.update(row_hashes(frame.astype(str), index=False).to_numpy())
+        for table in sorted(self.filed):
+            digest.update(f"{table}:{','.join(self.filed[table].items)}".encode())
+            for values in self.filed[table].arrays():
+                digest.update(values.tobytes())
         digest.update(repr((self.shares, self.splits)).encode())
         return digest.hexdigest()
 
@@ -122,8 +140,9 @@ class _Table:
     """One statement's versions, ready to pick those known at a decision
     exactly as :func:`stonks.store.statement_versions.known_versions` does."""
 
-    def __init__(self, frame: pd.DataFrame) -> None:
+    def __init__(self, frame: pd.DataFrame, filed: FiledStatement | None = None) -> None:
         self.frame = frame.drop(columns=[KNOWN_AT], errors="ignore")
+        self.filed = filed
         n = len(frame)
         self.available = _stamps(frame[_AVAILABLE])
         self.known = _stamps(frame[KNOWN_AT]) if KNOWN_AT in frame else None
@@ -131,7 +150,7 @@ class _Table:
         group = frame.groupby(keys, sort=False).ngroup().to_numpy()
         self.group = group
         self.period_end = [_day(d) for d in frame["period_end"]]
-        if self.known is None:
+        if self.known is None or n == 0:
             self.first = np.ones(n, dtype=bool)
             self.order = np.arange(n)
             return
@@ -143,6 +162,8 @@ class _Table:
 
     def picked(self, reach: np.datetime64, filed_by: np.datetime64) -> np.ndarray:
         """The rows a decision may read, in their input order."""
+        if not len(self.frame):
+            return np.array([], dtype=int)
         may = self.available <= filed_by
         if self.known is not None:
             may &= self.first | (self.known <= reach)
@@ -150,6 +171,40 @@ class _Table:
         latest = np.full(int(self.group.max()) + 1, -1)
         latest[self.group[rows]] = rows  # the last one written is the latest seen
         return np.sort(latest[latest >= 0])
+
+    def history(self, rows: np.ndarray, filed: np.ndarray | None) -> _History:
+        """The ``rows`` picked, under the SEC's figures of the mask ``filed``
+        as a view lays them (:mod:`stonks.store.statement_sources`)."""
+        if self.filed is None or filed is None or self._foreign[rows].any():
+            return _History(self.frame.iloc[rows])
+        items = {name: values[rows] for name, values in self._items.items()}
+        merged = self.filed.merge(
+            filed, self._ends[rows], self._cadence[rows], self.available[rows], items
+        )
+        return _History.of_arrays(
+            merged.available, merged.period_end, merged.frequency, merged.columns
+        )
+
+    @cached_property
+    def _foreign(self) -> np.ndarray:
+        return in_other_currency(pd.Series(self.frame["currency"])).to_numpy(dtype=bool)
+
+    @cached_property
+    def _ends(self) -> np.ndarray:
+        return np.array(self.period_end, dtype="datetime64[D]")
+
+    @cached_property
+    def _cadence(self) -> np.ndarray:
+        return np.array([CADENCES.index(str(f)) for f in self.frame["frequency"]], dtype=np.int64)
+
+    @cached_property
+    def _items(self) -> dict[str, np.ndarray]:
+        dates = {*STATEMENT_KEY, _AVAILABLE, "currency"}
+        return {
+            str(c): pd.Series(pd.to_numeric(self.frame[c], errors="coerce")).to_numpy(dtype=float)
+            for c in self.frame.columns
+            if c not in dates
+        }
 
 
 def _day(value: Any) -> date:
@@ -186,8 +241,11 @@ class _Reader(FundamentalsReader):
     def __init__(self, reports: CompanyReports) -> None:
         super().__init__()
         self._reports = reports
-        self.tables = {name: _Table(frame) for name, frame in reports.statements.items()}
-        self._picks: dict[tuple[str, bytes], _History] = {}
+        self.tables = {
+            name: _Table(frame, reports.filed.get(name))
+            for name, frame in reports.statements.items()
+        }
+        self._picks: dict[tuple[str, bytes, bytes], _History] = {}
         self._none = _History(pd.DataFrame())
 
     def history(self, lake: _Decision, table: str, ticker: str) -> _History:
@@ -195,9 +253,10 @@ class _Reader(FundamentalsReader):
         if found is None:
             return self._none
         rows = found.picked(lake.reach, lake.filed_by)
-        key = (table, rows.tobytes())
+        filed = found.filed.seen(lake.reach, lake.filed_by) if found.filed is not None else None
+        key = (table, rows.tobytes(), b"" if filed is None else filed.tobytes())
         if key not in self._picks:
-            self._picks[key] = _History(found.frame.iloc[rows])
+            self._picks[key] = found.history(rows, filed)
         return self._picks[key]
 
     def _splits(self, lake: _Decision, ticker: str) -> list[Split]:
@@ -254,6 +313,16 @@ class CompanyFigures:
             if table.known is not None:
                 seen = np.unique(table.known[~table.first & ~np.isnat(table.known)])
                 turns.extend(s.item() - x for s in seen for x in lengths)
+        for filed in self.reports.filed.values():
+            known = np.concatenate([filed.known, filed.year_known])
+            by_day = np.concatenate([filed.by_day, filed.year_by_day])
+            for stamp in np.unique(known[by_day]):
+                day(_day(stamp))
+            turns.extend(s.item() - x for s in np.unique(known[~by_day]) for x in lengths)
+            for sent in np.unique(filed.filed):
+                day(sent.item(), 1)  # a period only the filing has counts from the next day
+            for end in np.unique(filed.period_end):
+                day(end.item(), age)
         for counted, _ in self.reports.shares:
             day(counted, SHARE_COUNT_LAG_DAYS, DEFAULT_FILING_LAG_DAYS, age)
         for split in self.reports.splits:

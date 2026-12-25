@@ -129,7 +129,7 @@ def test_a_few_columns_read_the_same_versions(lake):
         assert len(few) == len(every) == rows
         assert set(few.columns) == {
             *("ticker", "period_end", "frequency", "filing_date"),
-            *("revenue", "known_at", "available_date"),
+            *("revenue", "known_at", "evidence_grade", "available_date"),
         }
         pd.testing.assert_frame_equal(few, every[list(few.columns)])
         lake.con.execute("DELETE FROM income_statement_versions")

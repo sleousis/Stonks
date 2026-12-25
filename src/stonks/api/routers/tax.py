@@ -29,11 +29,14 @@ from stonks.app.tax import (
     LotPickView,
     TaxPreviewView,
     TaxService,
+    TaxSettingsChangeView,
     TaxSettingsUpdate,
     TaxSettingsView,
     TaxYearView,
 )
+from stonks.app.tax_files import TaxFileView, TaxYearDataView
 from stonks.auth import Permission
+from stonks.core.jurisdictions import Jurisdiction
 
 router = APIRouter(
     route_class=SafeJSONRoute, prefix="/api/tax", tags=["tax"], responses=PROBLEM_RESPONSES
@@ -93,6 +96,35 @@ def update_tax_settings(
     return _service(services).update_settings(principal, portfolio_id, body, ip=client_ip(request))
 
 
+@router.get(
+    "/settings/preview",
+    response_model=TaxSettingsChangeView,
+    operation_id="previewTaxSettings",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def preview_tax_settings(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    portfolio_id: PortfolioIdDep,
+    base_currency: Annotated[str | None, Query(pattern=r"^[A-Z]{3}$")] = None,
+    jurisdiction: Jurisdiction | None = None,
+    lot_method: Literal["fifo", "specific"] | None = None,
+    wash_sales: bool | None = None,
+    domicile: Literal["domiciled", "non_domiciled"] | None = None,
+) -> TaxSettingsChangeView:
+    """Before you save a change of the tax settings: the past sales it
+    computes anew, each with its gain before and after, and what it does to
+    each year's estimated tax. Nothing is saved."""
+    body = TaxSettingsUpdate(
+        base_currency=base_currency,
+        jurisdiction=jurisdiction,
+        lot_method=lot_method,
+        wash_sales=wash_sales,
+        domicile=domicile,
+    )
+    return _service(services).preview_settings(principal, portfolio_id, body)
+
+
 @router.get("/lots/picks", response_model=Page[LotPickView], operation_id="listTaxLotPicks")
 def list_tax_lot_picks(
     services: ServicesDep,
@@ -131,10 +163,12 @@ def set_tax_lot_picks(
     responses=_CSV,
     summary="Realized gains per lot as CSV",
 )
-def export_tax_gains(services: ServicesDep, portfolio_id: PortfolioIdDep, year: Year) -> Response:
+def export_tax_gains(
+    services: ServicesDep, principal: PrincipalDep, portfolio_id: PortfolioIdDep, year: Year
+) -> Response:
     """Every lot disposed in ``year``: FIFO or your specific lots, US wash
     sales when on, amounts in the trade and the base currency."""
-    body = _service(services).gains_csv(portfolio_id, year)
+    body = _service(services).gains_csv(portfolio_id, year, who=principal)
     return _csv(body, f"gains-{portfolio_id}-{year}.csv")
 
 
@@ -147,10 +181,10 @@ def export_tax_gains(services: ServicesDep, portfolio_id: PortfolioIdDep, year: 
     summary="Dividends and withholding as CSV",
 )
 def export_tax_dividends(
-    services: ServicesDep, portfolio_id: PortfolioIdDep, year: Year
+    services: ServicesDep, principal: PrincipalDep, portfolio_id: PortfolioIdDep, year: Year
 ) -> Response:
     """Every dividend with its ex-date in ``year``: gross, withholding, net."""
-    body = _service(services).dividends_csv(portfolio_id, year)
+    body = _service(services).dividends_csv(portfolio_id, year, who=principal)
     return _csv(body, f"dividends-{portfolio_id}-{year}.csv")
 
 
@@ -164,6 +198,7 @@ def export_tax_dividends(
 )
 def export_tax_lots(
     services: ServicesDep,
+    principal: PrincipalDep,
     portfolio_id: PortfolioIdDep,
     as_of: Annotated[date | None, Query(description="YYYY-MM-DD; default today")] = None,
 ) -> Response:
@@ -172,7 +207,7 @@ def export_tax_lots(
     day it turns long term, and the value and unrealized gain at the latest
     close. Your lot method decides which lots earlier sells closed."""
     day = as_of or datetime.now(UTC).date()
-    body = _service(services).open_lots_csv(portfolio_id, day)
+    body = _service(services).open_lots_csv(portfolio_id, day, who=principal)
     return _csv(body, f"tax-lots-{portfolio_id}-{day.isoformat()}.csv")
 
 
@@ -188,12 +223,14 @@ def export_tax_lots(
     },
     summary="The year's tax pack as a ZIP",
 )
-def export_tax_pack(services: ServicesDep, portfolio_id: PortfolioIdDep, year: Year) -> Response:
+def export_tax_pack(
+    services: ServicesDep, principal: PrincipalDep, portfolio_id: PortfolioIdDep, year: Year
+) -> Response:
     """One file for you or your accountant: the year's gains, dividends,
     fees and interest, and the open lots at the end of the year, each as
     CSV. An estimate, not tax advice."""
     return Response(
-        content=_service(services).pack(portfolio_id, year),
+        content=_service(services).pack(portfolio_id, year, who=principal),
         media_type="application/zip",
         headers={
             "Content-Disposition": f'attachment; filename="tax-pack-{portfolio_id}-{year}.zip"',
@@ -231,14 +268,70 @@ def get_tax_year(
     return _service(services).year(portfolio_id, year)
 
 
+@router.get("/year/data", response_model=TaxYearDataView, operation_id="getTaxYearData")
+def get_tax_year_data(
+    services: ServicesDep, portfolio_id: PortfolioIdDep, year: Year
+) -> TaxYearDataView:
+    """Which exchange rates and corporate actions the year's tax files use:
+    a closed year keeps those known when its first file was made. Corporate
+    actions that came later are listed and left out until you rebuild."""
+    return _service(services).year_data(portfolio_id, year)
+
+
+@router.post(
+    "/year/rebuild",
+    response_model=TaxYearDataView,
+    operation_id="rebuildTaxYear",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def rebuild_tax_year(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    portfolio_id: PortfolioIdDep,
+    year: Year,
+    request: Request,
+) -> TaxYearDataView:
+    """Make a closed year's files use today's exchange rates and corporate
+    actions. The files then name the corporate actions that are new, and
+    the earlier files stay available. Audited."""
+    return _service(services).rebuild_year(principal, portfolio_id, year, ip=client_ip(request))
+
+
+@router.get("/files", response_model=Page[TaxFileView], operation_id="listTaxFiles")
+def list_tax_files(
+    services: ServicesDep,
+    portfolio_id: PortfolioIdDep,
+    page: PageDep,
+    year: Annotated[int | None, Query(ge=1900, le=2200)] = None,
+) -> Page[TaxFileView]:
+    """Every tax file made so far with the settings it used, newest first. A
+    file that came out the same again is listed once."""
+    return _service(services).files(portfolio_id, year, limit=page.limit, offset=page.offset)
+
+
+@router.get(
+    "/files/{file_id}",
+    operation_id="downloadTaxFile",
+    response_class=Response,
+    responses=_CSV,
+    summary="An earlier tax file as CSV",
+)
+def download_tax_file(
+    services: ServicesDep, portfolio_id: PortfolioIdDep, file_id: int
+) -> Response:
+    """The file exactly as it was first made."""
+    name, body = _service(services).file(portfolio_id, file_id)
+    return _csv(body, name)
+
+
 @router.get("/dividends", response_model=DividendYearView, operation_id="getTaxDividendYear")
 def get_tax_dividend_year(
     services: ServicesDep,
     portfolio_id: PortfolioIdDep,
     year: Annotated[int | None, Query(ge=1900, le=2200, description="Default: this year")] = None,
 ) -> DividendYearView:
-    """The year's dividends in the base currency: gross, withholding, net,
-    and under cy the Special Defence Contribution a domiciled owner pays at
+    """The year's dividends in the base currency: gross, withholding (also
+    per source country), net, and under cy the Special Defence Contribution a domiciled owner pays at
     that year's rate (none when non-domiciled). An estimate."""
     return _service(services).dividend_year(portfolio_id, year)
 
@@ -251,6 +344,10 @@ class FxRateView(BaseModel):
     rate: float | None
     #: The latest stored rate day on or before ``day`` (REQ-API-CORE-18).
     data_as_of: date | None = None
+    #: The day of the rate used, the older one of a cross.
+    rate_day: date | None = None
+    #: The rate is more than 5 business days older than ``day``.
+    stale: bool = False
 
 
 @fx_router.get("/rate", response_model=FxRateView, operation_id="getFxRate")
@@ -262,7 +359,7 @@ def get_fx_rate(
 ) -> FxRateView:
     """The rate the system converts with: the latest on or before ``day``
     (default today), the inverse pair, or a cross through USD."""
-    from stonks.fx import load_fx_rates
+    from stonks.fx import is_stale, load_fx_rates
 
     on = day or datetime.now(UTC).date()
     b, q = base.upper(), quote.upper()
@@ -270,10 +367,13 @@ def get_fx_rate(
         raise ValidationError("base and quote must differ")
     with services.context.lake() as lake:
         fx = load_fx_rates(lake, {b, q}, end=on)
+    used = fx.rate_day(b, q, on)
     return FxRateView(
         base_currency=b,
         quote_currency=q,
         day=on,
         rate=fx.rate(b, q, on),
         data_as_of=fx.last_day(on),
+        rate_day=used,
+        stale=used is not None and is_stale(used, on),
     )

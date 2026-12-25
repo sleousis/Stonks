@@ -121,6 +121,22 @@ class _History:
         self.memo: dict[bytes, Any] = {}
         self._columns: dict[str, np.ndarray | None] = {}
 
+    @classmethod
+    def of_arrays(
+        cls,
+        available: np.ndarray,
+        period_end: np.ndarray,
+        frequency: np.ndarray,
+        columns: Mapping[str, np.ndarray],
+    ) -> _History:
+        """The same from arrays (days for the dates), with no frame built."""
+        hist = cls(pd.DataFrame(index=range(len(period_end))))
+        hist.available = available.astype("datetime64[D]")
+        hist.period_end = period_end.astype("datetime64[D]").tolist()
+        hist.frequency = frequency
+        hist._columns = dict(columns)
+        return hist
+
     def visible(self, as_of: date) -> np.ndarray:
         return self.available <= np.datetime64(as_of, "D")
 

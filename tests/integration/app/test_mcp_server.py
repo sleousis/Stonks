@@ -208,6 +208,7 @@ READ_TOOLS = {
     "get_factor",
     "check_factor_expression",
     "get_factor_values",
+    "get_factor_value_sources",
     "list_option_underlyings",
     "get_option_chain",
     "list_option_strategies",

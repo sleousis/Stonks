@@ -742,6 +742,11 @@ CASES: dict[str, Case] = {
         "/api/factors/values",
         lambda i: {"factor": "KMID", "universe": ["UP.US"], "as_of": "2026-04-01"},
     ),
+    "get_factor_value_sources": _c(
+        "POST",
+        "/api/factors/sources",
+        lambda i: {"factor": "KMID", "ticker": "UP.US", "as_of": "2026-04-01"},
+    ),
     "run_ingest": _c(
         "POST",
         "/api/ingest/runs",

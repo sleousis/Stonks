@@ -183,6 +183,34 @@ def test_the_ingest_section_stores_one_bar_per_ticker_and_day(tmp_path):
     assert out["seconds_per_1000_tickers"] == pytest.approx(out["seconds"] / 4 * 1000, rel=0.01)
 
 
+def test_the_ingest_section_runs_on_the_parquet_store(tmp_path):
+    """Performance plan row 9: the store the owner's lake runs on."""
+    from stonks.store.lake import DuckDBLake
+
+    out = benchmark.bench_ingest(3, history_days=30, runs=2, backend="parquet", keep=tmp_path)
+    assert out["backend"] == "parquet"
+    assert out["bars_stored"] == 6 and out["tickers_failed"] == 0
+    with DuckDBLake(tmp_path / "lake.duckdb", read_only=True) as lake:
+        assert lake.bar_backend == "parquet"
+    assert list((tmp_path / "bars").rglob("*.parquet"))
+
+
+def test_the_history_section_stores_every_year_of_new_tickers(tmp_path):
+    """Performance plan row 9: a backfill's whole-history write."""
+    out = benchmark.bench_ingest_history(2, years=3, runs=2, keep=tmp_path)
+    assert out["backend"] == "parquet" and out["years"] == 3
+    # two runs of two new tickers, three years of business days each
+    assert out["bars_stored"] == 2 * 2 * 3 * benchmark.TRADING_DAYS
+    assert out["tickers_failed"] == 0
+    assert out["seconds_per_ticker"] == pytest.approx(out["seconds"] / 2, rel=0.01)
+
+
+def test_the_history_section_also_runs_on_the_duckdb_table(tmp_path):
+    out = benchmark.bench_ingest_history(1, years=1, runs=1, backend="duckdb", keep=tmp_path)
+    assert out["bars_stored"] == benchmark.TRADING_DAYS
+    assert not (tmp_path / "bars").exists()
+
+
 def test_the_tickets_section_approves_every_batch(tmp_path):
     out = benchmark.bench_tickets(5, batches=3, backlog=10, keep=tmp_path)
     assert out["batch"] == 5
@@ -218,9 +246,11 @@ def test_the_rules_section_times_each_template(tmp_path):
     assert out["sma_trend_following"] > 0
 
 
-def test_the_company_figures_section_times_an_open_and_a_day_step():
-    """REQ-FLOW-LIVE-13: figures from stored reports, as the worker gets them."""
-    out = benchmark.bench_flow_figures(2, quarters=12, shown=60, steps=2)
+@pytest.mark.parametrize("as_filed", [False, True])
+def test_the_company_figures_section_times_an_open_and_a_day_step(as_filed):
+    """REQ-FLOW-LIVE-13: figures from stored reports, as the worker gets them,
+    alone and under the figures as filed with the SEC."""
+    out = benchmark.bench_flow_figures(2, quarters=12, shown=60, steps=2, as_filed=as_filed)
     assert out["first_open_s"] > 0 and out["day_step_p95_s"] > 0
     assert out["read_reports_s"] > 0 and out["known"] is True
 
@@ -250,6 +280,7 @@ def test_the_app_day_step_section_times_a_step_through_the_service():
 def test_the_parser_knows_the_throughput_sections():
     sections = (
         "ingest",
+        "ingest-history",
         "bars",
         "risk",
         "tickets",
@@ -263,6 +294,8 @@ def test_the_parser_knows_the_throughput_sections():
     )
     for section in sections:
         assert benchmark.build_parser().parse_args([section]).section == section
+    args = benchmark.build_parser().parse_args(["ingest", "--backend", "parquet"])
+    assert args.backend == "parquet"
 
 
 def test_the_imports_section_previews_commits_and_undoes_one_statement(tmp_path):
