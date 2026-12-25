@@ -1,0 +1,10 @@
+kind = "new"
+link = "/data"
+
+[title]
+en = "See how far back your data goes and how much to trust it"
+el = "Δείτε πόσο πίσω φτάνουν τα δεδομένα σας και πόσο να τα εμπιστευτείτε"
+
+[body]
+en = "The Data page shows how far back each market goes, and how many closed US companies are linked to their filings. Test results show, year by year, how much of the company figures were known at the time. Analyst estimates are refreshed weekly and kept each time they change."
+el = "Η σελίδα Δεδομένα δείχνει πόσο πίσω φτάνει κάθε αγορά και πόσες εταιρείες των ΗΠΑ που έκλεισαν συνδέονται με τις καταθέσεις τους. Τα αποτελέσματα δοκιμών δείχνουν ανά έτος πόσα στοιχεία ήταν γνωστά τότε. Οι εκτιμήσεις αναλυτών ανανεώνονται κάθε εβδομάδα και κρατιούνται σε κάθε αλλαγή."

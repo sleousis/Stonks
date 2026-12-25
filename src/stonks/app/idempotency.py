@@ -7,6 +7,10 @@ body is refused, and a repeat while the first is still running is told to
 wait. The console sends a key on every POST (the server requires one on
 console requests); scripts may leave it out.
 
+An answer that shows a one-time secret (an invite link, a new API token, new
+recovery codes) is never written here. Only its status is, so a repeat still
+does not run again.
+
 The API's middleware (:mod:`stonks.api.idempotency`) is the only caller.
 """
 
@@ -45,6 +49,10 @@ def fingerprint(method: str, path: str, body: bytes) -> str:
     return digest.hexdigest()
 
 
+#: Stands in for the content type of an answer that was not kept.
+_SHOWN_ONCE = "shown-once"
+
+
 def keeps(status: int) -> bool:
     return status in _KEPT
 
@@ -54,6 +62,11 @@ class Stored:
     status: int
     content_type: str | None
     body: bytes
+
+    @property
+    def shown_once(self) -> bool:
+        """The request ran, and its answer held a secret that is not kept."""
+        return self.content_type == _SHOWN_ONCE
 
 
 Claim = Literal["new", "running", "mismatch"]
@@ -129,9 +142,19 @@ class IdempotencyStore:
         return Stored(int(row["status"]), row["content_type"], bytes(row["body"] or b""))
 
     def finish(
-        self, user_id: str, key: str, status: int, content_type: str | None, body: bytes
+        self,
+        user_id: str,
+        key: str,
+        status: int,
+        content_type: str | None,
+        body: bytes,
+        *,
+        shown_once: bool = False,
     ) -> None:
-        """Keep the answer, or free the key when it is not worth replaying."""
+        """Keep the answer, or free the key when it is not worth replaying.
+        ``shown_once``: the answer holds a secret, so keep only its status."""
+        if shown_once:
+            content_type, body = _SHOWN_ONCE, b""
         with SqliteState(self._path()) as state:
             if keeps(status):
                 state.execute(

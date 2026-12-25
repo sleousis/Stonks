@@ -1,0 +1,11 @@
+kind = "new"
+link = "/admin/users"
+audience = "admins"
+
+[title]
+en = "Invite people with a link"
+el = "Προσκαλέστε άτομα με σύνδεσμο"
+
+[body]
+en = "When you add a person, Stonks can send them a link to choose their own password. If your Stonks can't send email, you get the link to pass on yourself. You can still set a first password, and they now replace it when they first sign in."
+el = "Όταν προσθέτετε ένα άτομο, το Stonks μπορεί να του στείλει έναν σύνδεσμο για να επιλέξει δικό του κωδικό πρόσβασης. Αν το Stonks σας δεν μπορεί να στείλει email, παίρνετε εσείς τον σύνδεσμο για να τον δώσετε. Μπορείτε ακόμη να ορίσετε έναν πρώτο κωδικό, και πλέον αντικαθίσταται στην πρώτη σύνδεση."

@@ -104,6 +104,7 @@ Anywhere a factor id is accepted, a formula works too.
 - Bars are adjusted for splits and dividends as they were known on each date.
 - With a stored universe, a ticker counts only while it was a member (from `start_date` up to the day before `end_date`). History before it joined still feeds rolling windows.
 - Fundamentals count from the day after their filing.
+- A US company's statement figures are the ones it filed with the SEC, known by the decision. The vendor's values fill only what the SEC data lacks.
 - Insider trades count from the acceptance time of the Form 4 that reported them.
 
 ## Panel cache
@@ -213,6 +214,23 @@ uv run stonks factors values low_vol_60 --universe-id sp500 --as-of 2025-01-02
 ```
 
 Names come back best first in the factor's direction.
+
+### Where a value comes from
+
+A factor on statements reads each figure from the company's SEC filing where Stonks holds one, and from the data vendor where it does not. One figure never mixes the two. Payments the SEC reports as positive figures (capital expenditure, dividends paid) are read as negative cash flows, as the lake stores them.
+
+Four rules keep the two sources apart:
+
+- **One period.** A company whose year ended on 24 September and a vendor that stamps 30 September mean the same year. Period ends up to 10 days apart are one period, and the row keeps the vendor's date.
+- **Annual rows come from annual reports.** A balance at the end of June, or the twelve months to June in a quarterly report, never becomes a fiscal year.
+- **Dollars only.** A company whose vendor statements are in another currency keeps the vendor's values, because its dollar figures at the SEC are a convenience translation.
+- **Share counts as first filed.** A report after a split restates last year's count in new shares. Stonks reads the count as it was first filed and applies the split itself, so the split counts once.
+
+```bash
+uv run stonks factors sources piotroski_f --ticker AAPL.US --as-of 2025-01-02
+```
+
+For the newest two periods of each frequency (`--periods`), each figure shows its source (`sec` or `vendor`), the filing's accession number for an SEC figure, the filing date and the evidence grade. On a factor's page in the console, **Where the figures come from** under the values shows the same table for one name.
 
 ## FactorStrategy
 
@@ -353,6 +371,7 @@ Two more rules keep it point in time (22.10):
 | `GET /api/factors`, `GET /api/factors/{id}` | `list_factors`, `get_factor` |
 | `POST /api/factors/check` | `check_factor_expression` |
 | `POST /api/factors/values` | `get_factor_values` |
+| `POST /api/factors/sources` | `get_factor_value_sources` |
 | `POST /api/factors/values/jobs`, `GET /api/factors/values/jobs/{job_id}/result` | `get_factor_values` starts it when needed |
 | `POST /api/factors/tearsheets`, `GET /api/factors/tearsheets/{job_id}/result` | `run_factor_tearsheet` |
 | `GET`, `POST /api/factors/rankings`, `GET`, `PATCH`, `DELETE /api/factors/rankings/{id}` | `list_ranking_systems`, `create_ranking_system`, `get_ranking_system`, `update_ranking_system`, `delete_ranking_system` |

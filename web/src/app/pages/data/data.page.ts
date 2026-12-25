@@ -29,6 +29,7 @@ import { DataHoldsPanel } from './data-holds-panel';
 import { EmptyDataHints } from './empty-data';
 import { IngestPanel } from './ingest-panel';
 import { IngestRunsPanel } from './ingest-runs-panel';
+import { HistoryPanel } from './history-panel';
 import { OptionStoragePanel } from './option-storage-panel';
 import { DataJobsPanel } from './data-jobs-panel';
 import { DataTabs } from './data-tabs';
@@ -64,6 +65,7 @@ const FRESHNESS_LIMIT = 500;
     PricePanel,
     IngestPanel,
     IngestRunsPanel,
+    HistoryPanel,
     OptionStoragePanel,
     DataJobsPanel,
     DataTabs,

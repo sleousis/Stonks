@@ -372,3 +372,51 @@ def test_valuation_ratios_in_one_currency_need_no_rate(market):
     data = ScreenData(market, ["AAA.US"], END)
     assert data.metric("pe_ratio")["AAA.US"] == pytest.approx(2e8 / 3.5e6)
     assert data.fx_missing == set()
+
+
+# ---- the SEC's figures as filed (REQ-LEAD-HIST-12) -------------------------------------
+
+
+def _filed_fact(lake, ticker, item, concept, value, *, filed=date(2024, 2, 20), start=None):
+    n = lake.con.execute("SELECT count(*) FROM filed_fact_versions").fetchone()[0]
+    lake.con.execute(
+        "INSERT INTO filed_fact_versions (ticker, issuer_cik, line_item, concept, unit,"
+        " period_start, period_end, form, accession_number, filing_date, known_at,"
+        " known_at_basis, value, source, natural_key)"
+        " VALUES (?, '1', ?, ?, 'USD', ?, DATE '2023-12-30', '10-K', ?, ?,"
+        " CAST(? AS DATE) + INTERVAL 1 DAY, 'filing_date', ?, 'edgar', ?)",
+        [ticker, item, concept, start, f"a{n}", filed, filed, value, f"n{n}"],
+    )
+
+
+def test_a_screen_reads_the_figure_as_filed_before_the_vendors(market):
+    market.upsert_income_statement(_income("BBB.US", 1e7, date(2024, 2, 20)))
+    year = date(2023, 1, 1)
+    _filed_fact(market, "BBB.US", "net_income", "us-gaap:NetIncomeLoss", 2e7, start=year)
+    _filed_fact(
+        market,
+        "BBB.US",
+        "net_income",
+        "us-gaap:NetIncomeLoss",
+        -1e7,
+        start=year,
+        filed=date(2025, 2, 20),  # a correction after the screen date
+    )
+    # the filed profit over the vendor's revenue, in the one period they share
+    assert ScreenData(market, ["BBB.US"], END).metric("net_margin")["BBB.US"] == pytest.approx(0.2)
+    # and, like the vendor's, from the day after its filing
+    assert "BBB.US" not in ScreenData(market, ["BBB.US"], date(2024, 2, 20)).metric("net_margin")
+
+
+def test_a_name_only_the_sec_has_gets_its_values(market):
+    year = date(2023, 1, 1)
+    _filed_fact(market, "BBB.US", "net_income", "us-gaap:NetIncomeLoss", 2e7, start=year)
+    _filed_fact(market, "BBB.US", "revenue", "us-gaap:Revenues", 1e8, start=year)
+    equity = "us-gaap:StockholdersEquity"
+    _filed_fact(market, "BBB.US", "total_stockholder_equity", equity, 5e7)
+    _filed_fact(market, "BBB.US", "long_term_debt", "us-gaap:LongTermDebtNoncurrent", 1e7)
+    data = ScreenData(market, ["BBB.US"], END)
+    assert data.metric("net_margin")["BBB.US"] == pytest.approx(0.2)
+    assert data.metric("roe")["BBB.US"] == pytest.approx(0.4)
+    # its short term debt is not in the SEC data, so the ratio is not guessed
+    assert "BBB.US" not in data.metric("debt_to_equity")

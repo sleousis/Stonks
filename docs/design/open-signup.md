@@ -176,6 +176,7 @@ Owned by a new block, `src/stonks/signup/settings.py` (`[accounts.signup]`) and 
 | `accounts.signup.verify_link_hours` | `24` | |
 | `accounts.signup.resend_per_hour` | `5` | New confirm links one account may ask for an hour |
 | `accounts.signup.reset_link_minutes` | `30` | |
+| `accounts.signup.invite_link_hours` | `72` | Link that invites a person an admin added |
 | `accounts.signup.recovery_link_hours` | `24` | Link that confirms a lost second factor reset |
 | `accounts.signup.recovery_wait_hours` | `72` | Wait before that reset takes effect, cancellable when signed in |
 | `accounts.signup.unverified_days` | `7` | Then the account is purged. |
