@@ -14,6 +14,7 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.data_holds import DataHoldsService, DataHoldsView
 from stonks.app.data_rules import (
+    QualityDayView,
     QuarantinedBarView,
     QuarantineReleaseRequest,
     QuarantineService,
@@ -131,6 +132,22 @@ def list_quarantined_bars(
         limit=page.limit,
         offset=page.offset,
     )
+
+
+@router.get(
+    "/api/data/quality/days",
+    response_model=list[QualityDayView],
+    operation_id="listQualityDays",
+    dependencies=needs(Permission.READ),
+)
+def list_quality_days(
+    quarantine: QuarantineDep,
+    principal: PrincipalDep,
+    days: Annotated[int, Query(ge=1, le=366, description="How many days back.")] = 30,
+) -> list[QualityDayView]:
+    """What the price checks found per day: prices set aside by reason, and
+    warnings about a whole series by kind. Newest first, quiet days left out."""
+    return quarantine.days(principal, days=days)
 
 
 @router.post(

@@ -2,7 +2,7 @@ import { resource, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { tick } from '../../../../testing/http';
-import { keepLatest, keepLoaded } from './keep-latest';
+import { keepLatest, keepLoaded, keepRows, loadedAt } from './keep-latest';
 
 describe('keepLatest', () => {
   it('keeps the previous value while new params load, and drops it on error', async () => {
@@ -106,5 +106,48 @@ describe('keepLoaded', () => {
     id.set('b');
     await settle();
     expect(shown()).toBeUndefined();
+  });
+});
+
+describe('keepRows and loadedAt (REQ-DATA-SURF-12)', () => {
+  it('keeps rows through a failed refresh with their age, never under another filter', async () => {
+    const filter = signal('a');
+    let fail = false;
+    const { res, shown, at } = TestBed.runInInjectionContext(() => {
+      const res = resource({
+        params: () => ({ filter: filter() }),
+        loader: async ({ params }) => {
+          if (fail) throw new Error('boom');
+          return `rows of ${params.filter}`;
+        },
+      });
+      return { res, shown: keepRows(res, filter), at: loadedAt(res) };
+    });
+    const settle = async () => {
+      TestBed.tick();
+      await tick();
+      TestBed.tick();
+    };
+    await settle();
+    const first = at();
+    expect(first).not.toBeNull();
+
+    fail = true;
+    res.reload();
+    await settle();
+    expect(shown()).toBe('rows of a');
+    expect(at()).toBe(first);
+
+    // Another filter: the old rows stay while it loads, and go when it fails.
+    filter.set('b');
+    expect(shown()).toBe('rows of a');
+    await settle();
+    expect(res.error()).toBeTruthy();
+    expect(shown()).toBeUndefined();
+
+    fail = false;
+    res.reload();
+    await settle();
+    expect(shown()).toBe('rows of b');
   });
 });
