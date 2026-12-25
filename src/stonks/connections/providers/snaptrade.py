@@ -53,12 +53,14 @@ from stonks.connections.base import (
     RateLimit,
     RateLimited,
     mask_number,
+    readable,
 )
 from stonks.connections.registry import register_provider
 from stonks.connections.route_policy import refused_route
 from stonks.connections.settings import SNAPTRADE_CONSUMER_KEY_ENV, SnapTradeConfig
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.clock import today as utc_today
+from stonks.core.finite import finite_number
 from stonks.execution.brokers.symbols import to_canonical_ticker
 from stonks.ingest.redact import redact_secrets
 from stonks.logging import get_logger
@@ -390,9 +392,9 @@ class SnapTradeConnection(BrokerConnection, PortalFlow):
         row = by_currency.get(currency) or (next(iter(by_currency.values())) if by_currency else {})
         return AccountBalances(
             currency=currency,
-            cash=_num(row.get("cash")) or 0.0,
-            buying_power=_num(row.get("buying_power")),
-            total_value=_num(total.get("amount")),
+            cash=readable(row.get("cash"), "a cash balance") or 0.0,
+            buying_power=finite_number(row.get("buying_power")),
+            total_value=finite_number(total.get("amount")),
         )
 
     def positions(self, account_id: str) -> list[ExternalPosition]:
@@ -405,13 +407,16 @@ class SnapTradeConnection(BrokerConnection, PortalFlow):
                 continue
             sym = _universal_symbol(raw.get("symbol"))
             raw_symbol = str(sym.get("symbol") or sym.get("raw_symbol") or "").strip()
-            units = _num(raw.get("units"))
+            if not raw_symbol:
+                continue
+            what = f"a quantity of {raw_symbol}"
+            units = readable(raw.get("units"), what)
             if units is None:
-                units = _num(raw.get("fractional_units"))
-            if not raw_symbol or units is None:
+                units = readable(raw.get("fractional_units"), what)
+            if units is None:
                 continue
             currency = _code(sym.get("currency"))
-            price = _num(raw.get("price"))
+            price = finite_number(raw.get("price"))
             out.append(
                 ExternalPosition(
                     raw_symbol=raw_symbol,
@@ -447,7 +452,7 @@ class SnapTradeConnection(BrokerConnection, PortalFlow):
             sym = raw.get("symbol") if isinstance(raw.get("symbol"), dict) else {}
             raw_symbol = str(sym.get("symbol") or sym.get("raw_symbol") or "").strip() or None
             currency = _code(raw.get("currency"))
-            quantity = _num(raw.get("units"))
+            quantity = finite_number(raw.get("units"))
             if quantity is not None and vendor_type in ("BUY", "SELL"):
                 quantity = abs(quantity) if vendor_type == "BUY" else -abs(quantity)
             out.append(
@@ -459,9 +464,9 @@ class SnapTradeConnection(BrokerConnection, PortalFlow):
                     raw_symbol=raw_symbol,
                     ticker=_ticker(sym, raw_symbol, currency) if raw_symbol else None,
                     quantity=quantity,
-                    price=_num(raw.get("price")),
-                    amount=_num(raw.get("amount")),
-                    fee=_num(raw.get("fee")),
+                    price=finite_number(raw.get("price")),
+                    amount=finite_number(raw.get("amount")),
+                    fee=finite_number(raw.get("fee")),
                     currency=currency,
                     settle_date=_date(raw.get("settlement_date")),
                     description=raw.get("description"),
@@ -511,15 +516,6 @@ def _code(value: Any) -> str | None:
     if isinstance(value, dict):
         value = value.get("code")
     return str(value).upper() if value else None
-
-
-def _num(value: Any) -> float | None:
-    if value in (None, ""):
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def _date(value: Any) -> date | None:

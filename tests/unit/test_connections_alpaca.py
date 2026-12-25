@@ -16,6 +16,7 @@ from stonks.connections.base import (
     Credentials,
     ProviderAuthError,
     ProviderContext,
+    ProviderError,
     ProviderUnavailable,
     RateLimited,
 )
@@ -130,6 +131,33 @@ def test_positions_keep_unmapped_symbols(conn):
     assert pos["BTCUSD"].ticker == "BTC-USD.CC"
     assert pos["AAPL260116C00200000"].ticker is None
     assert pos["AAPL"].market_value == 2000.0
+
+
+def _rows(client, monkeypatch, **fields):
+    row = {"symbol": "AAPL", "asset_class": "us_equity", "qty": "10", "side": "long",
+           "current_price": "200", "market_value": "2000"} | fields  # fmt: skip
+    monkeypatch.setattr(client, "get_all_positions", lambda: [row])
+
+
+@pytest.mark.parametrize("bad", ["NaN", "Infinity", "-inf", "n/a"])
+def test_a_price_that_is_no_number_reads_as_missing(conn, client, monkeypatch, bad):
+    _rows(client, monkeypatch, current_price=bad, market_value=bad)
+    [held] = conn.positions("acct-uuid")
+    assert (held.quantity, held.price, held.market_value) == (10.0, None, None)
+
+
+@pytest.mark.parametrize("bad", ["NaN", "Infinity", "n/a", None])
+def test_a_holding_without_a_readable_quantity_fails_the_read(conn, client, monkeypatch, bad):
+    _rows(client, monkeypatch, qty=bad)
+    with pytest.raises(ProviderError, match="AAPL"):
+        conn.positions("acct-uuid")
+
+
+def test_cash_that_is_no_number_fails_the_read(conn, client, monkeypatch):
+    raw = client.get_account() | {"cash": "NaN"}
+    monkeypatch.setattr(client, "get_account", lambda: raw)
+    with pytest.raises(ProviderError, match="cash"):
+        conn.balances("acct-uuid")
 
 
 def test_activities_are_normalised(conn, client):

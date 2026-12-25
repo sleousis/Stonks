@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 
+from stonks.connections.base import readable
 from stonks.execution.brokers.etoro._json import integer, num, obj, rows, strings
 from stonks.execution.brokers.etoro.client import EtoroClient
 
@@ -166,6 +167,9 @@ class EtoroAccount:
 
 
 def parse_portfolio(data: object) -> EtoroSnapshot:
+    """The account out of eToro's answer. Cash or a holding's units that are
+    there and cannot be read raise ``ProviderError``: they must not pass for
+    no cash, or for a holding that was sold."""
     top = obj(data)
     root = obj(top.get("clientPortfolio", top))
     positions = tuple(p for p in (_position(r) for r in _rows(root, "positions")) if p)
@@ -179,7 +183,7 @@ def parse_portfolio(data: object) -> EtoroSnapshot:
         if _int(r.get("mirrorId", r.get("mirrorID")), default=0) == 0
     ]
     queued = _rows(root, "orders")
-    credit = _num(root.get("credit", root.get("credits"))) or 0.0
+    credit = readable(root.get("credit", root.get("credits")), "a cash balance") or 0.0
     reserved = sum(_num(r.get("amount")) or 0.0 for r in open_own) + sum(
         _num(r.get("amount")) or 0.0 for r in queued
     )
@@ -233,7 +237,7 @@ def parse_portfolio(data: object) -> EtoroSnapshot:
 def _position(row: dict[str, Any]) -> EtoroPosition | None:
     pid = _int(row.get("positionID", row.get("positionId")))
     iid = _int(row.get("instrumentID", row.get("instrumentId")))
-    units = _num(row.get("units"))
+    units = readable(row.get("units"), f"a quantity of instrument {iid}")
     if pid < 0 or iid < 0 or units is None:
         return None
     pnl = obj(row.get("unrealizedPnL"))

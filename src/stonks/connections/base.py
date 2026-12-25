@@ -23,6 +23,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 
+from stonks.core.finite import finite_number
 from stonks.ingest.redact import redact_secrets
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -108,6 +109,16 @@ class RateLimited(ProviderError):
     def __init__(self, message: str, *, retry_after: float | None = None) -> None:
         super().__init__(message, status=429)
         self.retry_after = retry_after
+
+
+def readable(value: object, what: str) -> float | None:
+    """A figure a sync cannot do without (cash, a holding's quantity), as a
+    finite number. ``None`` only when the provider left it out. One that is
+    there and cannot be read fails the read: it must not pass for zero."""
+    number = finite_number(value)
+    if number is None and value not in (None, ""):
+        raise ProviderError(f"the provider sent {what} that is not a number")
+    return number
 
 
 # ---- credentials -------------------------------------------------------------

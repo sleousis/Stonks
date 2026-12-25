@@ -134,6 +134,39 @@ def test_activities_are_opens_and_closes_for_tax_lots():
     assert all(a.kind == "trade" and a.currency == "USD" for a in acts.values())
 
 
+def test_a_price_that_is_no_number_reads_as_missing():
+    fake = FakeEtoro()
+    fake.history.append(
+        {"positionId": 555, "instrumentId": 1002, "isBuy": True, "leverage": 1,
+         "openRate": "NaN", "openTimestamp": "2026-01-10T15:00:00Z", "closeRate": "Infinity",
+         "closeTimestamp": "2026-02-20T15:00:00Z", "units": 2.0, "investment": 600.0,
+         "netProfit": 60.0, "fees": 1.5}
+    )  # fmt: skip
+    conn = connect(fake)
+    (acc,) = conn.accounts()
+    opened, closed = conn.activities(acc.id, date(2026, 1, 1))
+    assert (opened.quantity, opened.price) == (2.0, None)
+    assert (closed.quantity, closed.price) == (-2.0, None)
+
+
+@pytest.mark.parametrize("bad", ["NaN", "Infinity", "n/a"])
+def test_cash_that_is_no_number_fails_the_read(bad):
+    fake = FakeEtoro(credit=bad)
+    with pytest.raises(ProviderError, match="cash"):
+        connect(fake).accounts()
+
+
+@pytest.mark.parametrize("bad", ["NaN", "Infinity", "n/a"])
+def test_a_holding_whose_quantity_is_no_number_fails_the_read(bad):
+    fake = FakeEtoro()
+    fake.add_position(1001, 2, 150.0)
+    conn = connect(fake)
+    (acc,) = conn.accounts()
+    fake.positions[0]["units"] = bad
+    with pytest.raises(ProviderError, match="1001"):
+        conn.positions(acc.id)
+
+
 def test_the_trader_is_refused_while_trading_is_off():
     conn = connect(FakeEtoro())
     (acc,) = conn.accounts()

@@ -21,7 +21,8 @@ Rules (design section 6):
 
 Threads: a scheduled pass (:meth:`ConnectionService.sync_due`) fetches from
 providers on a thread pool (I/O only) and writes to SQLite on the calling
-thread, one transaction per connection.
+thread, one transaction per connection. Whatever goes wrong with one
+connection is that connection's failure: the others still sync.
 """
 
 from __future__ import annotations
@@ -86,6 +87,8 @@ _log = get_logger("stonks.connections")
 _MARKET_TZ = ZoneInfo("America/New_York")
 _MARKET_OPEN, _MARKET_CLOSE = time(9, 30), time(16, 0)
 _MAX_BACKOFF = timedelta(hours=6)
+#: Doublings of one minute that pass ``_MAX_BACKOFF``. More change nothing.
+_MAX_DOUBLINGS = (_MAX_BACKOFF // timedelta(minutes=1)).bit_length()
 _ACTIVITY_OVERLAP = timedelta(days=7)
 _MAX_ERROR = 300
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
@@ -114,10 +117,12 @@ def next_sync_after(ts: datetime, config: ConnectionsConfig) -> datetime:
 
 
 def backoff(failures: int, retry_after: float | None = None) -> timedelta:
-    """1, 2, 4, ... minutes, at least ``retry_after``, at most six hours."""
-    delay = timedelta(minutes=2 ** max(0, failures - 1))
-    if retry_after:
-        delay = max(delay, timedelta(seconds=retry_after))
+    """1, 2, 4, ... minutes, at least ``retry_after``, at most six hours. Any
+    count of failures and any ``retry_after`` gives a wait: the cap comes
+    before the power and before the duration."""
+    delay = timedelta(minutes=2 ** min(max(0, failures - 1), _MAX_DOUBLINGS))
+    if retry_after is not None and retry_after > 0:
+        delay = max(delay, timedelta(seconds=min(retry_after, _MAX_BACKOFF.total_seconds())))
     return min(delay, _MAX_BACKOFF)
 
 
@@ -626,7 +631,7 @@ class ConnectionService:
                 _log.warning("connections.sync_skipped", connection_id=record.id,
                              provider=record.provider, reason=str(exc))  # fmt: skip
                 continue
-            jobs.append((self._job(record, cls), self._context(cls, record.id)))
+            jobs.append((self._due_job(record, cls), self._context(cls, record.id)))
         if not jobs:
             return []
         self._mark_syncing([job.record.id for job, _ in jobs])
@@ -636,7 +641,30 @@ class ConnectionService:
         else:
             with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="sync") as pool:
                 fetched = list(pool.map(lambda jc: _fetch(*jc), jobs))
-        return [self._apply(scope, f) for f in fetched]
+        return [self._apply_due(scope, f) for f in fetched]
+
+    def _due_job(self, record: ConnectionRecord, cls: type[BrokerConnection]) -> _Job:
+        """:meth:`_job` for a pass over many connections: one that can't be
+        prepared becomes a job that failed."""
+        try:
+            return self._job(record, cls)
+        except Exception as exc:
+            error = ConnectionsError(_unexpected(record.provider, "prepare the sync", exc))
+            return _Job(record, cls, None, [], error)
+
+    def _apply_due(self, scope: Scope, fetched: _Fetch) -> SyncResult:
+        """:meth:`_apply` for a pass over many connections: a write that fails
+        is rolled back and counts as a failed sync of this connection only."""
+        record = fetched.record
+        try:
+            return self._apply(scope, fetched)
+        except Exception as exc:
+            error = ConnectionsError(_unexpected(record.provider, "store the sync", exc))
+        try:
+            return self._record_failure(scope, record, error, self._clock())
+        except Exception as exc:
+            _unexpected(record.provider, "record the failed sync", exc)
+            return SyncResult(connection_id=record.id, status="error", error=_short(str(error)))
 
     def freshness(self, record: ConnectionRecord) -> SyncFreshness:
         """How fresh the connection's figures are now (REQ-EXEC-CONN-12)."""

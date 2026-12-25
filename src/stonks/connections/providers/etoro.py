@@ -47,6 +47,7 @@ from stonks.connections.base import (
 from stonks.connections.ratelimit import RateLimiter, limiter_for
 from stonks.connections.registry import register_provider
 from stonks.connections.settings import ConnectionsConfig
+from stonks.core.finite import finite_number
 from stonks.execution.brokers.etoro.account import (
     SETTLEMENT_REAL,
     Env,
@@ -313,13 +314,13 @@ def _close_activity(
 ) -> Activity | None:
     pid = _int(row.get("positionId"))
     when = parse_time(row.get("closeTimestamp"))
-    units = _num(row.get("units"))
+    units = finite_number(row.get("units"))
     if pid < 0 or when is None or units is None:
         return None
     sign = -1.0 if bool(row.get("isBuy", True)) else 1.0
-    invested = _num(row.get("investment")) or 0.0
-    profit = _num(row.get("netProfit")) or 0.0
-    fees = _num(row.get("fees"))
+    invested = finite_number(row.get("investment")) or 0.0
+    profit = finite_number(row.get("netProfit")) or 0.0
+    fees = finite_number(row.get("fees"))
     return Activity(
         provider_activity_id=f"close:{pid}:{when.isoformat()}",
         account_id=account_id,
@@ -328,7 +329,7 @@ def _close_activity(
         raw_symbol=inst.symbol if inst else str(row.get("instrumentId")),
         ticker=inst.ticker if inst else None,
         quantity=sign * units,
-        price=_num(row.get("closeRate")),
+        price=finite_number(row.get("closeRate")),
         amount=invested + profit,
         fee=abs(fees) if fees else None,
         currency="USD",
@@ -343,7 +344,7 @@ def _closed_open_activity(
     when = parse_time(rows[0].get("openTimestamp"))
     if when is None:
         return None
-    units = sum(_num(r.get("units")) or 0.0 for r in rows)
+    units = sum(finite_number(r.get("units")) or 0.0 for r in rows)
     sign = 1.0 if bool(rows[0].get("isBuy", True)) else -1.0
     return Activity(
         provider_activity_id=f"open:{pid}",
@@ -353,8 +354,8 @@ def _closed_open_activity(
         raw_symbol=inst.symbol if inst else str(rows[0].get("instrumentId")),
         ticker=inst.ticker if inst else None,
         quantity=sign * units,
-        price=_num(rows[0].get("openRate")),
-        amount=-sum(_num(r.get("investment")) or 0.0 for r in rows),
+        price=finite_number(rows[0].get("openRate")),
+        amount=-sum(finite_number(r.get("investment")) or 0.0 for r in rows),
         currency="USD",
         description=_label(_int(rows[0].get("leverage"), default=1), SETTLEMENT_REAL),
     )
@@ -366,13 +367,6 @@ def _label(leverage: int, settlement: int) -> str | None:
     if settlement != SETTLEMENT_REAL:
         return "eToro CFD"
     return None
-
-
-def _num(value: Any) -> float | None:
-    try:
-        return None if value in (None, "") else float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def _int(value: Any, *, default: int = -1) -> int:

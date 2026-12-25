@@ -21,7 +21,7 @@ from stonks.connections.base import (
 )
 from stonks.connections.providers import fake
 from stonks.connections.providers.fake import book_for, fake_position
-from stonks.connections.service import ConnectionService
+from stonks.connections.service import ConnectionService, backoff
 from stonks.connections.settings import ConnectionsConfig
 from stonks.security import KeyRing, SecretBox, generate_key
 
@@ -263,6 +263,29 @@ def test_transient_failure_backs_off(service, alice, clock):
     assert service.get(alice, rec.id).next_sync_at == "2026-03-03T16:10:00+00:00"
 
 
+SIX_HOURS = timedelta(hours=6)
+
+
+@pytest.mark.parametrize(
+    ("failures", "retry_after", "wait"),
+    [
+        (1, None, timedelta(minutes=1)),
+        (9, None, timedelta(minutes=256)),
+        (10, None, SIX_HOURS),
+        (42, None, SIX_HOURS),
+        (100, None, SIX_HOURS),
+        (100_000, None, SIX_HOURS),
+        (1, 600.0, timedelta(minutes=10)),
+        (1, -5.0, timedelta(minutes=1)),
+        (1, 1e300, SIX_HOURS),
+        (1, float("inf"), SIX_HOURS),
+        (1, float("nan"), timedelta(minutes=1)),
+    ],
+)
+def test_the_wait_after_failures_grows_to_six_hours_and_stays_there(failures, retry_after, wait):
+    assert backoff(failures, retry_after) == wait
+
+
 def test_missing_account_makes_a_partial_sync(service, alice, state):
     rec = _connect(service, alice)
     book = book_for(TOKEN)
@@ -424,6 +447,82 @@ def test_unexpected_provider_errors_fail_one_sync_without_leaking(service, alice
     assert TOKEN not in (results[a.id].error or "")
     assert "RuntimeError" in (results[a.id].error or "")
     assert results[b.id].status == "ok"  # one broken connection doesn't stop the pass
+
+
+def _due_pair(service, alice, bob, clock, state):
+    """Two synced connections, both due again. Alice's comes first in the pass."""
+    a = _connect(service, alice)
+    b = _connect(service, bob, token="bob-token-987654")
+    assert [r.status for r in service.sync_due(ADMIN)] == ["ok", "ok"]
+    clock.now += timedelta(days=1)
+    state.execute(
+        "UPDATE broker_connections SET next_sync_at = '2026-03-03T16:01:00+00:00' WHERE id = ?",
+        [a.id],
+    )
+    return a, b
+
+
+def _statuses(results):
+    return {r.connection_id: r.status for r in results}
+
+
+def test_a_connection_that_keeps_failing_delays_only_itself(service, alice, bob, clock, state):
+    a, b = _due_pair(service, alice, bob, clock, state)
+    book_for(TOKEN).fail = ProviderUnavailable("down")
+    state.execute("UPDATE broker_connections SET consecutive_failures = 99 WHERE id = ?", [a.id])
+    assert _statuses(service.sync_due(ADMIN)) == {a.id: "error", b.id: "ok"}
+    stuck = service.get(alice, a.id)
+    assert stuck.consecutive_failures == 100
+    assert stuck.next_sync_at == "2026-03-04T22:00:00+00:00"  # six hours, not sooner or later
+    assert service.get(bob, b.id).last_sync_at == "2026-03-04T16:00:00+00:00"
+
+
+def test_figures_that_cannot_be_stored_fail_one_connection(service, alice, bob, clock, state):
+    a, b = _due_pair(service, alice, bob, clock, state)
+    pid = _portfolio_for(service, alice, a.id)
+    book_for(TOKEN).positions["fake-acc-1"] = [fake_position("AAPL", 10, float("nan"))]
+    results = service.sync_due(ADMIN)
+    assert _statuses(results) == {a.id: "error", b.id: "ok"}
+    broken = service.get(alice, a.id)
+    assert (broken.status, broken.last_sync_status, broken.consecutive_failures) == (
+        "active", "error", 1,
+    )  # fmt: skip
+    assert broken.sync_started_at is None
+    assert broken.next_sync_at == "2026-03-04T16:01:00+00:00"
+    assert "could not store" in (broken.last_error or "")
+    # yesterday's figures stay as they were, and nothing of today is half written
+    days = state.sql(
+        "SELECT as_of, total_value FROM portfolio_snapshots WHERE portfolio_id = ?", [pid]
+    )
+    assert [(r["as_of"], r["total_value"]) for r in days] == [("2026-03-03", 12_930.0)]
+
+
+def test_a_connection_that_cannot_be_prepared_fails_alone(
+    service, alice, bob, clock, state, monkeypatch
+):
+    a, b = _due_pair(service, alice, bob, clock, state)
+
+    def check(credentials, config, user_id):
+        if user_id == alice.user_id:
+            raise RuntimeError(f"bad settings near {TOKEN}")
+
+    monkeypatch.setattr(fake.FakeConnection, "check_access", staticmethod(check))
+    results = service.sync_due(ADMIN)
+    assert _statuses(results) == {a.id: "error", b.id: "ok"}
+    assert TOKEN not in (service.get(alice, a.id).last_error or "")
+    assert service.get(alice, a.id).consecutive_failures == 1
+
+
+def test_a_failure_that_cannot_be_recorded_is_still_reported(service, alice, bob, clock, state):
+    a, b = _due_pair(service, alice, bob, clock, state)
+    state.execute(
+        "CREATE TRIGGER refuse_row BEFORE UPDATE OF last_sync_status ON broker_connections"
+        f" WHEN NEW.id = '{a.id}' BEGIN SELECT RAISE(ABORT, 'row is refused'); END"
+    )
+    results = {r.connection_id: r for r in service.sync_due(ADMIN)}
+    assert results[b.id].status == "ok"
+    assert results[a.id].status == "error"
+    assert results[a.id].error
 
 
 def test_unexpected_errors_while_connecting_do_not_leak(service, alice, monkeypatch):
