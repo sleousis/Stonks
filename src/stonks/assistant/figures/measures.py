@@ -316,7 +316,7 @@ def unit_of(key: str, measures: Iterable[str], *, whole: bool) -> Unit:
     if whole and _COUNT_KEY.match(low):
         return "count"
     held = set(measures)
-    units = {BY_ID[m].unit for m in held} - {"any"}
+    units: set[Unit] = {BY_ID[m].unit for m in held if BY_ID[m].unit != "any"}
     if "percent" in units:  # "revenue_growth" is a percent, not money
         return "percent"
     # "volume_change" may be a number of shares or a percent
