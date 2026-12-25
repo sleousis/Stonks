@@ -1,0 +1,11 @@
+kind = "new"
+link = "/ops/schedule"
+audience = "admins"
+
+[title]
+en = "Every run of a job in one place"
+el = "Όλες οι εκτελέσεις μιας εργασίας σε ένα σημείο"
+
+[body]
+en = "On the Schedule page, pick a job to see its last 30 runs: how each one ended, when it started, how long it took and who started it. When a run failed you read what went wrong in plain words, with the full details below it."
+el = "Στη σελίδα Πρόγραμμα, διαλέξτε μια εργασία για να δείτε τις τελευταίες 30 εκτελέσεις της: πώς τελείωσε η καθεμία, πότε ξεκίνησε, πόσο κράτησε και ποιος την ξεκίνησε. Όταν μια εκτέλεση αποτύχει, διαβάζετε τι πήγε στραβά με απλά λόγια, με όλες τις λεπτομέρειες από κάτω."

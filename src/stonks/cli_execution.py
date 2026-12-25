@@ -13,12 +13,11 @@ import json
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import call, confirm
+from stonks.cli_common import JSON_FLAG, call, confirm, console, print_json
 from stonks.cli_forward import through_app
 from stonks.core.progress import counted
 
@@ -29,13 +28,6 @@ plan_app = typer.Typer(
     help="Rebalancing planner: the trades to reach target weights", no_args_is_help=True
 )
 
-
-class _LazyConsole:
-    def print(self, *args: Any, **kwargs: Any) -> None:
-        Console().print(*args, **kwargs)
-
-
-console = _LazyConsole()
 
 _USER = typer.Option(
     None, "--user", help="act as this user (email or id); default: the operator (service:cli)"
@@ -59,10 +51,13 @@ def _who(context: Any, user: str | None) -> Any:
 
 
 @algos_app.command("list")
-def algos_list(user: str | None = _USER) -> None:
+def algos_list(user: str | None = _USER, as_json: bool = JSON_FLAG) -> None:
     """Every execution algo, its defaults and the costs the backtest assumes."""
     context, service = _service()
     items = call(lambda: service.algos(_who(context, user))).items
+    if as_json:
+        print_json(items)
+        return
     table = Table(title="execution algos")
     for col in ("name", "slices at other brokers", "defaults", "cost assumption"):
         table.add_column(col)
@@ -77,10 +72,15 @@ def algos_list(user: str | None = _USER) -> None:
 
 
 @algos_app.command("show")
-def algos_show(portfolio: str = _PORTFOLIO, user: str | None = _USER) -> None:
+def algos_show(
+    portfolio: str = _PORTFOLIO, user: str | None = _USER, as_json: bool = JSON_FLAG
+) -> None:
     """The portfolio's algo setting and each strategy's override."""
     context, service = _service()
     items = call(lambda: service.settings(_who(context, user), portfolio)).items
+    if as_json:
+        print_json(items)
+        return
     if not items:
         console.print("plain orders (no algo set)")
         return
@@ -125,10 +125,15 @@ def algos_clear(
 
 
 @algos_app.command("parents")
-def algos_parents(portfolio: str = _PORTFOLIO, user: str | None = _USER) -> None:
+def algos_parents(
+    portfolio: str = _PORTFOLIO, user: str | None = _USER, as_json: bool = JSON_FLAG
+) -> None:
     """Parent orders Stonks works as child slices, newest first."""
     context, service = _service()
     items = call(lambda: service.parents(_who(context, user), portfolio)).items
+    if as_json:
+        print_json(items)
+        return
     if not items:
         console.print("no parent orders")
         return
@@ -233,6 +238,7 @@ def plan_preview(
     short_rate: float | None = _SHORT,
     long_rate: float | None = _LONG,
     user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """The trades that reach the targets, with costs, turnover and a tax
     preview. Nothing is written or sent."""
@@ -241,7 +247,11 @@ def plan_preview(
     context, service = _service()
     body = call(lambda: PlanRequest(**_request(portfolio, strategy, targets, min_trade,
                                                 short_rate, long_rate)))  # fmt: skip
-    _print_plan(call(lambda: service.plan(_who(context, user), body)))
+    plan = call(lambda: service.plan(_who(context, user), body))
+    if as_json:
+        print_json(plan)
+        return
+    _print_plan(plan)
 
 
 @plan_app.command("confirm")

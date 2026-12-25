@@ -55,6 +55,11 @@ current="$(cat .deployed-tag 2>/dev/null || true)"
 	exit 2
 }
 
+# The older image is checked like a new one before it runs (REQ-OPS-CI-12).
+if ! verify_provenance "$(env_get STONKS_IMAGE):$target"; then
+	notify error "rollback to $target refused: its image could not be pulled or its build provenance did not verify; nothing was stopped"
+	exit 1
+fi
 log "rolling back ${current:-unknown} -> $target"
 # Everything that can say no comes before the app is stopped.
 data_whole || exit 1

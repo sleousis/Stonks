@@ -17,7 +17,7 @@ flowchart LR
 - Name: `ghcr.io/<owner>/<repo>:sha-<full commit sha>`, lower case. One platform: `linux/amd64`.
 - The workflow is `.github/workflows/images.yml`. It starts when the CI workflow finishes on a push to `main`, and only if CI passed. A pull request never publishes.
 - The pushed image is the exact image the smoke test ran. It is tagged and pushed, never rebuilt.
-- A provenance attestation is pushed with it. Check it with `gh attestation verify oci://ghcr.io/<owner>/<repo>:sha-<sha> --owner <owner>`.
+- A provenance attestation is pushed with it. Check it with `gh attestation verify oci://ghcr.io/<owner>/<repo>:sha-<sha> --owner <owner>`. `deploy/scripts/deploy.sh` and `rollback.sh` run this check on the pulled digest before they run an image, and refuse one that fails (docs/deploy.md, Updates).
 - The job summary shows the tag and the digest. Deploy by digest (`@sha256:...`), not by tag.
 - Rebuild the current `main` by hand: Actions, Images, Run workflow.
 
