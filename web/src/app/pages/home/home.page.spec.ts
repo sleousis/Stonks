@@ -11,6 +11,7 @@ import { AUTO_REFRESH_MS } from '../../shared/auto-refresh';
 import { ADMIN, TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
+import { exchange, markets } from '../../../testing/today-markets-fixtures';
 import { HomePage, sessionDayName, standfirst } from './home.page';
 
 const PORTFOLIO: PortfolioView = {
@@ -93,7 +94,19 @@ describe('HomePage', () => {
     (await nextRequest(controller, '/api/tickets')).flush(page([]));
     (await nextRequest(controller, '/api/orders/drafts')).flush(page([]));
     (await nextRequest(controller, '/api/health/price-check')).flush(null);
-    // Breadth loads once the page is idle (context only, below the day).
+    await flushMarkets();
+  }
+
+  /** The parts that load once the page is idle. */
+  async function flushMarkets() {
+    (await nextRequest(controller, '/api/today/markets')).flush(
+      markets({
+        held: 2,
+        exchanges: [
+          exchange({ calendar: '24/7', always_open: true, opens_at: null, closes_at: null }),
+        ],
+      }),
+    );
     (await nextRequest(controller, '/api/market/breadth')).flush(EMPTY_BREADTH);
   }
 
@@ -172,10 +185,14 @@ describe('HomePage', () => {
     const headings = [...el.querySelectorAll('h2')].map((h) => h.textContent?.trim());
     expect(headings).toEqual([
       'My portfolio',
+      'What moved',
       "Today's tape",
+      'Exchanges',
+      'Indices',
+      'Headlines',
+      'Market breadth',
       'Holdings 2',
       'Strategies I follow',
-      'Market breadth',
     ]);
     // Nothing waits: no Waiting for you block.
     expect(el.querySelector('app-waiting-block section')).toBeNull();
@@ -212,10 +229,14 @@ describe('HomePage', () => {
     expect(headings).toEqual([
       'My portfolio',
       'All traders',
+      'What moved',
       "Today's tape",
+      'Exchanges',
+      'Indices',
+      'Headlines',
+      'Market breadth',
       'Holdings 2',
       'Strategies I follow',
-      'Market breadth',
     ]);
     expect(el.textContent).toContain('$76,750.00');
     expect(el.textContent).toContain('€250,000.00');
@@ -272,7 +293,7 @@ describe('HomePage', () => {
     );
     (await nextRequest(controller, '/api/orders/drafts')).flush(page([]));
     (await nextRequest(controller, '/api/health/price-check')).flush(null);
-    (await nextRequest(controller, '/api/market/breadth')).flush(EMPTY_BREADTH);
+    await flushMarkets();
     await flushPersonal();
     await flushTape();
     await tick();
@@ -358,9 +379,17 @@ describe('HomePage', () => {
         'app-holdings-section',
         'app-setup-card',
         'app-breadth-card',
+        'app-moves-section',
       ]) {
         expect(el.querySelector(card), card).toBeNull();
       }
+      // The markets still say something to somebody with nothing of their own.
+      expect([...el.querySelectorAll('h2')].map((h) => h.textContent?.trim()).slice(-3)).toEqual([
+        'Exchanges',
+        'Indices',
+        'Headlines',
+      ]);
+      expect(el.querySelector('app-exchanges-section li')?.textContent).toContain('Never closes');
       expect(el.textContent).not.toContain('Could not load');
       expect(el.textContent).not.toMatch(/\b0\.00/);
       controller.expectNone('/api/portfolio');
@@ -417,7 +446,7 @@ describe('HomePage', () => {
       }
       (await nextRequest(controller, '/api/orders/drafts')).flush(page([]));
       (await nextRequest(controller, '/api/health/price-check')).flush(null);
-      (await nextRequest(controller, '/api/market/breadth')).flush(EMPTY_BREADTH);
+      await flushMarkets();
       await flushPersonal();
       await flushTape();
       await tick(5);
@@ -503,6 +532,7 @@ describe('HomePage', () => {
         else if (path === '/api/pnl') r.flush(PNL);
         else if (path === '/api/notifications') r.flush({ items: [], unread_count: 0 });
         else if (path === '/api/health/price-check') r.flush(null);
+        else if (path === '/api/today/markets') r.flush(markets());
         else r.flush(page([]));
       }
       await tick();

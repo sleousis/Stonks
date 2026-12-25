@@ -57,6 +57,7 @@ _READS: tuple[str, ...] = (
     "/api/market/breadth",
     "/api/status/outages",
     "/api/whats-new/unseen",
+    "/api/today/markets",
 )
 
 #: Reads that run at once: enough to fill the wait, few enough that one

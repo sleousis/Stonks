@@ -141,6 +141,7 @@ export const ALWAYS_MANY = new Set([
   '{label} {n} times',
   // A ratio, or a count in the hundreds.
   'You hold losers {n} times longer than winners.',
+  '{n} times its usual day',
   '{n} tokens',
   '~{n} tokens',
   'Search {n} strategies',
@@ -176,6 +177,8 @@ const NAMES = new Set(
     'Automatic ' +
     // Products and tests named after a paper.
     'Authenticator Microsoft KeePassXC Ente Auth Reality Check Chrome Edge Firefox Safari Tue Nov ' +
+    // Cities with an exchange.
+    'Hong Kong Mexico City Tel Aviv ' +
     // A field of the form the text is about.
     'Description'
   ).split(' '),

@@ -3,7 +3,7 @@ calendars (Lake migration 020), plus news reads."""
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pandas as pd
 
@@ -112,6 +112,61 @@ def test_economic_events_by_country(lake):
     us = store.economic(date(2026, 10, 1), date(2026, 10, 31), countries=["US"])
     assert {(e.event_type, e.comparison) for e in us} == {("CPI", "yoy"), ("CPI", "mom")}
     assert us[0].event_time.tzinfo is not None
+
+
+def _story(lake, ticker: str, title: str, at: datetime) -> None:
+    lake.upsert_news(
+        pd.DataFrame(
+            [
+                {
+                    "ticker": ticker,
+                    "published_at": at,
+                    "title": title,
+                    "url": None,
+                    "source_name": None,
+                    "sentiment": None,
+                    "tags": [],
+                }
+            ]
+        )
+    )
+
+
+def test_a_busy_company_does_not_push_the_others_out_of_a_read(lake):
+    noon = datetime(2026, 9, 21, 12)
+    for i in range(6):
+        _story(lake, "LOUD.US", f"Loud {i}", noon - timedelta(minutes=i))
+    _story(lake, "QUIET.US", "Quiet", noon - timedelta(hours=5))
+    store = CalendarStore(lake)
+    both = ["LOUD.US", "QUIET.US"]
+    assert "Quiet" not in {n.title for n in store.news(both, limit=4)}
+    got = store.news(both, limit=4, per_ticker=2)
+    assert [n.title for n in got] == ["Loud 0", "Loud 1", "Quiet"]
+
+
+def test_news_in_each_tickers_own_window(lake):
+    """The window is after the first moment and up to the second one."""
+    at = datetime(2026, 9, 21, 16, 30)
+    for ticker in ("A.LSE", "B.US"):
+        _story(lake, ticker, "At the open edge", at - timedelta(hours=24))
+        _story(lake, ticker, "Morning", at - timedelta(hours=6))
+        _story(lake, ticker, "At the close", at)
+        _story(lake, ticker, "Evening", at + timedelta(hours=3))
+    store = CalendarStore(lake)
+    utc = at.replace(tzinfo=UTC)
+    windows = {
+        "A.LSE": (utc - timedelta(hours=24), utc),
+        "B.US": (utc - timedelta(hours=24), utc + timedelta(hours=4)),
+    }
+    got = store.news_in(windows, per_ticker=2)
+    assert [(n.ticker, n.title) for n in got] == [
+        ("B.US", "Evening"),
+        ("A.LSE", "At the close"),
+        ("B.US", "At the close"),
+        ("A.LSE", "Morning"),
+    ]
+    assert got[0].published_at.tzinfo is not None
+    assert store.news_in({}, per_ticker=2) == []
 
 
 def test_news_and_sentiment_reads(lake):

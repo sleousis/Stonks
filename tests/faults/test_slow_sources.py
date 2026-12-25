@@ -49,6 +49,10 @@ ROUTES: dict[str, tuple[str, str]] = {
         "stonks.app.strategies.StrategyService.counts",
     ),
     "getTcaSummary": ("/api/tca/summary", "stonks.app.tca.TcaService.summary"),
+    "getTodayMarkets": (
+        "/api/today/markets",
+        "stonks.app.today_markets.TodayMarketsService.view",
+    ),
     "listCoverage": ("/api/market/coverage", "stonks.app.market.MarketDataService.coverage"),
     "listShadowPnl": (
         "/api/shadow/pnl",

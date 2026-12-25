@@ -1,0 +1,307 @@
+"""TodayMarketsService: the markets part of the Today page (REQ-UX-TODAY-12
+to 15).
+
+One read for one person: what moved in what they hold and watch, with the
+dated facts around each move, whether the exchanges they use are open, a few
+index charts, and the headlines. Today asks for it once, on the connection
+that already carries its first screen, so the page pays for no extra call.
+
+Everything comes from what is stored. Nothing is fetched from a vendor, and
+nothing is guessed: ``missing`` names each kind of data the lake does not
+hold, so the page can say so. Every part is read on its own. One missing
+table (an older lake, a free data plan) leaves that part empty and never
+fails the page (P49).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
+from typing import Any, Literal
+
+import pandas as pd
+from pydantic import BaseModel, Field, computed_field
+
+from stonks.app.context import AppContext
+from stonks.app.market_breadth import read_closes
+from stonks.app.serialize import UtcDatetime
+from stonks.auth.policy import Permission, require
+from stonks.auth.principal import Principal
+from stonks.calendars.models import DividendEvent, EarningsEvent, FilingEvent, NewsItem
+from stonks.calendars.store import CalendarStore
+from stonks.calendars.tracking import held_tickers, owned_portfolio_ids, watchlist_tickers
+from stonks.core.clock import SYSTEM_CLOCK, Clock
+from stonks.core.options import parse_contract_id
+from stonks.logging import get_logger
+from stonks.scheduling.calendar import calendar_for_ticker
+from stonks.today.exchanges import ExchangeState, exchange_states
+from stonks.today.headlines import Headline, headlines
+from stonks.today.indices import IndexLine, index_lines, wanted_indices
+from stonks.today.moves import (
+    Move,
+    MoveReason,
+    measure_moves,
+    move_reasons,
+    move_window,
+    split_recent,
+)
+from stonks.today.settings import TodaySettings
+
+_log = get_logger("stonks.today")
+
+#: Most followed instruments one read covers, held ones first.
+MAX_FOLLOWED = 500
+#: Names listed without a recent price. The page counts the rest.
+MAX_UNPRICED = 6
+#: News rows read for one page, before stories are joined.
+NEWS_ROWS = 300
+
+MissingKind = Literal["prices", "calendars", "news", "indices"]
+
+
+class Mover(BaseModel):
+    ticker: str
+    name: str | None = None
+    held: bool = Field(description="In one of your portfolios, else only on a watchlist.")
+    last: float = Field(description="The last stored close.")
+    currency: str | None = None
+    change_pct: float = Field(description="Between the last two closes (0.012 = 1.2 %).")
+    usual_pct: float | None = Field(
+        description="The average size of its daily change before that. Null with too few days."
+    )
+    previous_day: date
+    day: date = Field(description="The day of the last close.")
+    reasons: list[MoveReason] = Field(
+        description="Dated facts between the two closes. They may explain the move, nothing "
+        "says they do."
+    )
+
+
+class TodayMarketsView(BaseModel):
+    read_at: UtcDatetime
+    held: int = Field(description="Instruments your portfolios hold.")
+    watched: int = Field(description="Instruments only on your watchlists.")
+    movers: list[Mover] = Field(description="Held ones first, then watched, biggest move first.")
+    quiet: int = Field(description="Followed instruments with a move that is not listed.")
+    unpriced: list[str] = Field(
+        description="Followed instruments without a recent price, the first few."
+    )
+    unpriced_count: int
+    exchanges: list[ExchangeState]
+    follows_exchanges: bool = Field(
+        description="The exchanges are the ones you use. False: the usual ones, for a start."
+    )
+    indices: list[IndexLine]
+    headlines: list[Headline]
+    headlines_about: Literal["followed", "market"] = Field(
+        description="followed: what you hold and watch. market: the index charts, while you "
+        "follow nothing."
+    )
+    missing: list[MissingKind] = Field(
+        description="Kinds of data the lake holds nothing of, so the page can say so."
+    )
+
+    @computed_field(
+        description="The last price day behind the moves and the charts; null without any "
+        "(REQ-API-CORE-18)."
+    )
+    @property
+    def data_as_of(self) -> date | None:
+        days = [m.day for m in self.movers] + [i.as_of for i in self.indices]
+        return max(days) if days else None
+
+
+class TodayMarketsService:
+    def __init__(self, context: AppContext, *, clock: Clock = SYSTEM_CLOCK) -> None:
+        self._ctx = context
+        self.clock = clock
+
+    def view(self, principal: Principal) -> TodayMarketsView:
+        """The markets part of Today for ``principal``."""
+        require(principal, Permission.READ)
+        settings = self._ctx.settings.today
+        now = self.clock.now()
+        with self._ctx.state() as state:
+            owned = owned_portfolio_ids(state, principal.user_id)
+            held = _instruments(held_tickers(state, owned))
+            listed = _instruments(watchlist_tickers(state, principal.user_id))
+        held = held[:MAX_FOLLOWED]
+        watched = [t for t in listed if t not in set(held)][: MAX_FOLLOWED - len(held)]
+        followed = held + watched
+        with self._ctx.lake() as lake:
+            return _view(lake, settings, held, watched, followed, now)
+
+
+def _view(
+    lake: Any,
+    settings: TodaySettings,
+    held: list[str],
+    watched: list[str],
+    followed: list[str],
+    now: datetime,
+) -> TodayMarketsView:
+    classes: dict[str, str] = _part(lambda: lake.get_asset_classes(followed), {})
+    exchanges = _part(
+        lambda: exchange_states(
+            followed,
+            classes,
+            now,
+            fallback=settings.default_exchanges,
+            limit=settings.max_exchanges,
+        ),
+        [],
+    )
+    uses = any(s.instruments for s in exchanges)
+    specs = wanted_indices(settings.indices, [s.calendar for s in exchanges] if uses else [])
+    index_tickers = [t for spec in specs for t in spec.tickers]
+    closes = _part(lambda: _closes(lake, [*followed, *index_tickers], settings, now), _NO_CLOSES)
+    recent, stopped = split_recent(
+        measure_moves(closes[closes["ticker"].isin(followed)], usual_days=settings.usual_days),
+        max_gap_days=settings.max_gap_days,
+    )
+    picked = _picked(recent, held, watched, settings)
+    lines = index_lines(specs, closes, sessions=settings.index_sessions, limit=settings.max_indices)
+    about = followed or [line.ticker for line in lines] or index_tickers
+    store = CalendarStore(lake)
+    since = now.date() - timedelta(days=settings.headline_days)
+    news: list[NewsItem] = _part(lambda: store.news(about, limit=NEWS_ROWS, since=since), [])
+    unpriced = [t for t in followed if t not in recent or t in stopped]
+    return TodayMarketsView(
+        read_at=now,
+        held=len(held),
+        watched=len(watched),
+        movers=_movers(lake, store, picked, set(held), classes),
+        quiet=len(recent) - len(picked),
+        unpriced=unpriced[:MAX_UNPRICED],
+        unpriced_count=len(unpriced),
+        exchanges=exchanges,
+        follows_exchanges=uses,
+        indices=lines,
+        headlines=headlines(
+            news, limit=settings.max_headlines, per_ticker=settings.headlines_per_ticker
+        ),
+        headlines_about="followed" if followed else "market",
+        missing=_missing(lake, priced=bool(recent) or not followed, drawn=bool(lines)),
+    )
+
+
+_NO_CLOSES = pd.DataFrame(columns=["ticker", "date", "close", "volume"])
+
+
+def _closes(lake: Any, tickers: list[str], settings: TodaySettings, now: datetime) -> pd.DataFrame:
+    """The closes behind the moves and the charts, in one scan."""
+    sessions = max(settings.index_sessions, settings.usual_days + 2)
+    # five sessions a week, and a few days for holidays
+    start = now.date() - timedelta(days=sessions * 7 // 5 + 14)
+    return read_closes(lake, list(dict.fromkeys(tickers)), start, now.date())
+
+
+def _picked(
+    recent: dict[str, Move], held: list[str], watched: list[str], settings: TodaySettings
+) -> list[Move]:
+    """The biggest moves: of what is held first, then of what is watched."""
+
+    def biggest(tickers: list[str], limit: int) -> list[Move]:
+        found = [recent[t] for t in tickers if t in recent]
+        return sorted(found, key=lambda m: -abs(m.change))[:limit]
+
+    return biggest(held, settings.max_held) + biggest(watched, settings.max_watched)
+
+
+def _movers(
+    lake: Any,
+    store: CalendarStore,
+    picked: list[Move],
+    held: set[str],
+    classes: dict[str, str],
+) -> list[Mover]:
+    """``picked`` with names and the dated facts between their two closes."""
+    if not picked:
+        return []
+    tickers = [m.ticker for m in picked]
+    start, end = min(m.previous_day for m in picked), max(m.day for m in picked)
+    facts = _part(lambda: _facts(lake, tickers), {})
+    earnings: list[EarningsEvent] = _part(lambda: store.earnings(start, end, tickers=tickers), [])
+    dividends: list[DividendEvent] = _part(lambda: store.dividends(start, end, tickers=tickers), [])
+    filings: list[FilingEvent] = _part(lambda: store.filings(start, end, tickers=tickers), [])
+    news: list[NewsItem] = _part(lambda: store.news(tickers, limit=NEWS_ROWS, since=start), [])
+    out = []
+    for move in picked:
+        calendar = _part(lambda t=move.ticker: calendar_for_ticker(t, classes.get(t)), None)
+        after, until = move_window(move, calendar)
+        name, currency = facts.get(move.ticker, (None, None))
+        out.append(
+            Mover(
+                ticker=move.ticker,
+                name=name,
+                held=move.ticker in held,
+                last=move.last,
+                currency=currency,
+                change_pct=move.change,
+                usual_pct=move.usual,
+                previous_day=move.previous_day,
+                day=move.day,
+                reasons=move_reasons(
+                    move,
+                    after=after,
+                    until=until,
+                    earnings=[e for e in earnings if e.ticker == move.ticker],
+                    dividends=[d for d in dividends if d.ticker == move.ticker],
+                    filings=[f for f in filings if f.ticker == move.ticker],
+                    news=[n for n in news if n.ticker == move.ticker],
+                ),
+            )
+        )
+    return out
+
+
+def _facts(lake: Any, tickers: list[str]) -> dict[str, tuple[str | None, str | None]]:
+    """Name and currency per ticker, as the lake knows them."""
+    rows = lake.sql("SELECT id, name, currency FROM instruments WHERE id = ANY(?)", [tickers])
+    return {
+        str(r["id"]): (_text(r["name"]), _text(r["currency"]))
+        for r in rows.to_dict(orient="records")
+    }
+
+
+def _text(value: Any) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _missing(lake: Any, *, priced: bool, drawn: bool) -> list[MissingKind]:
+    """The kinds of data the lake holds nothing of."""
+    out: list[MissingKind] = []
+    if not priced:
+        out.append("prices")
+    if not (_stored(lake, "earnings_calendar") or _stored(lake, "dividend_calendar")):
+        out.append("calendars")
+    if not _stored(lake, "news"):
+        out.append("news")
+    if not drawn:
+        out.append("indices")
+    return out
+
+
+def _stored(lake: Any, table: str) -> bool:
+    """Whether ``table`` holds a row. A table an older lake lacks holds none."""
+    return _part(lambda: bool(len(lake.sql(f"SELECT 1 AS x FROM {table} LIMIT 1"))), False)
+
+
+def _instruments(tickers: list[str]) -> list[str]:
+    """``tickers`` with an option contract counted as its underlying: the
+    news and the move people care about are the stock's."""
+    out = []
+    for ticker in tickers:
+        try:
+            out.append(parse_contract_id(ticker).underlying)
+        except ValueError:
+            out.append(ticker)
+    return list(dict.fromkeys(out))
+
+
+def _part[T](read: Callable[[], T], default: T) -> T:
+    try:
+        return read()
+    except Exception as exc:
+        _log.warning("today.part_failed", error_type=type(exc).__name__)
+        return default

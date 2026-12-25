@@ -22,6 +22,7 @@ import { OrdersService } from '../../api/orders.service';
 import { PortfolioService } from '../../api/portfolio.service';
 import { ShadowService } from '../../api/shadow.service';
 import { TicksService } from '../../api/ticks.service';
+import { TodayService } from '../../api/today.service';
 import { SessionService } from '../../core/auth/session.service';
 import { type SubscriptionView, SubscriptionsService } from '../../api/subscriptions.service';
 import { type TicketView, TicketsService } from '../../api/tickets.service';
@@ -47,7 +48,7 @@ export const OPEN_ORDER_STATUSES: ReadonlySet<string> = new Set([
 
 /** The reads a section can ask the store for. */
 export type HomeRead =
-  'portfolio' | 'orders' | 'follows' | 'paper' | 'waiting' | 'fills' | 'runs' | 'guide';
+  'portfolio' | 'orders' | 'follows' | 'paper' | 'waiting' | 'fills' | 'runs' | 'guide' | 'markets';
 
 /** One followed strategy's paper record: its return and its last 30 days. */
 export interface PaperRecord {
@@ -73,6 +74,7 @@ export class HomeStore {
   private readonly ticketsApi = inject(TicketsService);
   private readonly draftsApi = inject(OrderDraftsService);
   private readonly ticksApi = inject(TicksService);
+  private readonly todayApi = inject(TodayService);
   private readonly onboardingApi = inject(OnboardingService);
   private readonly session = inject(SessionService);
   private readonly ctx = inject(PortfolioContextService);
@@ -216,6 +218,16 @@ export class HomeStore {
         return null;
       }
     },
+  });
+
+  /**
+   * What moved, the exchanges, the index charts and the headlines in one
+   * answer (REQ-UX-TODAY-12 to 15). It covers everything the person holds
+   * and watches, whichever portfolio is picked. Its sections say when it failed.
+   */
+  readonly markets = resource({
+    params: () => (this.wants('markets') ? {} : undefined),
+    loader: () => this.todayApi.markets(),
   });
 
   /**
