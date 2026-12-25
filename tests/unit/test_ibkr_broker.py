@@ -11,6 +11,7 @@ from stonks.core.types import Order
 from stonks.execution.brokers.base import (
     BrokerError,
     BrokerUnavailableError,
+    DefaultTimeInForce,
     LiveTradingRefusedError,
     OrderOutcomeUnknownError,
     OrderRejectedError,
@@ -37,6 +38,22 @@ def make(gw: FakeIbGateway | None = None, **kw) -> tuple[IbkrBroker, FakeIbGatew
     gw = gw or FakeIbGateway()
     kw.setdefault("mode", "paper")
     return IbkrBroker(gw, **kw), gw
+
+
+@pytest.mark.parametrize(
+    ("ticker", "order_type", "algo", "expected"),
+    [
+        ("AAPL.US", "market", None, "opg"),
+        ("AAPL.US", "stop", None, "day"),
+        ("AAPL.US", "limit", "vwap", "day"),
+        ("AAPL.US:2026-12-18:C:150", "limit", None, "day"),
+    ],
+)
+def test_says_what_an_order_with_no_time_in_force_goes_out_with(ticker, order_type, algo, expected):
+    broker, _ = make()
+    assert isinstance(broker, DefaultTimeInForce)
+    assert broker.default_time_in_force(ticker, order_type, algo) == expected
+    assert make(intraday=True)[0].default_time_in_force(ticker, order_type, algo) == "day"
 
 
 def test_has_every_live_capability():
