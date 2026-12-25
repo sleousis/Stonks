@@ -34,7 +34,9 @@ export class FeatureFlagsService {
 
   constructor() {
     effect(() => {
-      const id = this.session.me()?.user_id ?? null;
+      const me = this.session.me();
+      // A deputy has no nav and may not read any of this (REQ-OPS-ABS-2).
+      const id = me && me.role !== 'deputy' ? me.user_id : null;
       untracked(() => {
         if (!id) {
           this.loadedFor = null;

@@ -10,7 +10,15 @@ from collections.abc import Mapping
 from typing import Any
 
 from stonks.accounts.audit import AuditLog, iso_now
-from stonks.accounts.models import NotFound, Role, UiLanguage, User, UserKind, UserStatus
+from stonks.accounts.models import (
+    NotFound,
+    Role,
+    UiLanguage,
+    User,
+    UserKind,
+    UserStatus,
+    stored_role,
+)
 from stonks.core.zones import DEFAULT_ZONE, known_zone
 from stonks.store.state import SqliteState
 
@@ -57,16 +65,18 @@ class UserRepository:
         browser at the person's first sign-in."""
         user_id = f"usr_{uuid.uuid4().hex[:12]}"
         now = iso_now()
+        base_role, is_deputy = stored_role(role)
         with self._state.transaction():
             self._state.execute(
-                "INSERT INTO users (id, kind, email, display_name, role, timezone, created_at,"
-                " timezone_set_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO users (id, kind, email, display_name, role, is_deputy, timezone,"
+                " created_at, timezone_set_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     user_id,
                     kind,
                     normalize_email(email) if email else None,
                     display_name,
-                    Role(role).value,
+                    base_role,
+                    is_deputy,
                     timezone or DEFAULT_ZONE,
                     now,
                     now if timezone else None,

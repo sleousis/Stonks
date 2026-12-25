@@ -189,7 +189,7 @@ Owned by a new block, `src/stonks/signup/settings.py` (`[accounts.signup]`) and 
 | `accounts.quotas.vendor_credits_per_day` | unset (no limit, Owner S6) | EODHD cost units spent by on-demand fetches the user starts (`--ensure-data`, universe ensure). |
 | `accounts.quotas.price_alerts_active` | unset (no limit, Owner S6) | |
 | `accounts.quotas.screen_alerts_active` | unset (no limit, Owner S6) | |
-| `accounts.quotas.assistant_messages_per_day` | unset (no limit, Owner S6) | |
+| `accounts.quotas.assistant_messages_per_day` | unset (no limit, Owner S6) | Messages, new answer versions and side questions in the assistant chat. A queued message taken back before it starts is given back. |
 | `accounts.quotas.data_exports_per_day` | unset (no limit, Owner S6) | |
 | `accounts.quotas.portfolios_active` | unset (no limit, Owner S6) | Books not archived. |
 | `accounts.quotas.subscriptions_active` | unset (no limit, Owner S6) | Strategy follows that are on. |

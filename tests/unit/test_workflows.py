@@ -186,7 +186,12 @@ def test_every_pull_request_with_code_runs_the_three_security_gates():
 def test_the_text_and_one_way_checks_run_on_docs_changes_too():
     """REQ-API-DOCS-8, REQ-QUAL-MAINT-6, REQ-QUAL-LIFT-7, REQ-OPS-CI-14."""
     ci = _ci()
-    for tool in ("tools.text_gate", "tools.one_way_check", "tools.asvs_check"):
+    for tool in (
+        "tools.text_gate",
+        "tools.one_way_check",
+        "tools.asvs_check",
+        "tools.vendor_loss_check",
+    ):
         [step] = [s for s in ci["jobs"]["lint"]["steps"] if tool in s.get("run", "")]
         assert "if" not in step
     changes = _runs(ci["jobs"]["changes"])
@@ -199,4 +204,5 @@ def test_a_release_checks_the_one_way_mark_before_it_builds():
     jobs = _load(ROOT / ".github" / "workflows" / "release.yml")["jobs"]
     assert "tools.one_way_check --release" in _runs(jobs["verify"])
     assert "tools.asvs_check --release" in _runs(jobs["verify"])
+    assert "tools.vendor_loss_check --release" in _runs(jobs["verify"])
     assert jobs["image"]["needs"] == "verify"
