@@ -5,10 +5,11 @@ It speaks only to an :class:`~stonks.execution.brokers.ibkr.client.IbClient`
 only our types. Capabilities: ``Broker``, ``OrderStateSource``,
 ``OrderCanceller``, ``GlobalCanceller``, ``AccountReader``,
 ``MarginPreviewer``, ``ExecutionSource``, ``QuoteSource``,
-``OpenOrderSource``, ``NativeAlgoBroker`` (Adaptive, VWAP and TWAP run
-by IBKR, roadmap 23.16) and, for options (roadmap 17.8, off by default),
-``OptionBroker`` (``option_broker.py``: option and combo orders behind the
-portfolio's options gate, never market orders).
+``OpenOrderSource``, ``DefaultTimeInForce``, ``NativeAlgoBroker``
+(Adaptive, VWAP and TWAP run by IBKR, roadmap 23.16) and, for options
+(roadmap 17.8, off by default), ``OptionBroker`` (``option_broker.py``:
+option and combo orders behind the portfolio's options gate, never market
+orders).
 
 Safety, in the order every call meets it (:meth:`IbkrBroker.ensure_ready`):
 
@@ -102,7 +103,7 @@ from stonks.execution.brokers.ibkr.errors import (
     refuses_auction,
     to_broker_error,
 )
-from stonks.execution.brokers.ibkr.orders import broker_ref, to_ib_order
+from stonks.execution.brokers.ibkr.orders import broker_ref, default_time_in_force, to_ib_order
 from stonks.execution.brokers.ibkr.session import priority_lane
 from stonks.execution.brokers.ibkr.settings import GatewayMode, IbkrOrderSettings
 from stonks.execution.brokers.ibkr.status import ibkr_state
@@ -400,6 +401,13 @@ class IbkrBroker:
     def broker_ref(self, client_id: str) -> str:
         """The ``orderRef`` sent for ``client_id`` (stored in ``orders.broker_ref``)."""
         return broker_ref(client_id, self.order_settings.order_ref_max_length)
+
+    def default_time_in_force(
+        self, ticker: str, order_type: str, algo: str | None = None
+    ) -> TimeInForce:
+        """What :meth:`place_order` sends for an order with no time in force."""
+        day_only = self.intraday or algo is not None or is_option_id(ticker)
+        return default_time_in_force(order_type, day_only=day_only, settings=self.order_settings)
 
     def place_order(self, order: Order) -> None:
         # the lookups a submit needs never wait behind other reads

@@ -149,6 +149,12 @@ def test_the_context_block_puts_date_zone_and_markets_together():
     assert "Market sessions now:" in text and "US" in text
 
 
+def test_an_unknown_time_zone_falls_back_to_utc():
+    now = datetime(2026, 12, 16, 15, 0, tzinfo=UTC)
+    text = turn_context.build(now=now, time_zone="Nope/Zone", exchanges=[])
+    assert text.startswith("Today is Wednesday 2026-12-16, 15:00 in UTC.")
+
+
 # ---- CHAT-MEM-10: the pinned portfolio ----------------------------------------------------
 
 

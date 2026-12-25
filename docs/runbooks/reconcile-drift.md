@@ -19,6 +19,7 @@ flowchart LR
 - Reconciliation compares orders, fills and positions with what IBKR reports (roadmap 19.5).
 - The end-of-day check also compares cash, settled cash and the Flex statement (roadmap 19.15, see below).
 - A difference it cannot explain opens a `broker_drift` halt on the portfolio. It stops every new order until a person clears it.
+- Orders that already wait at the broker and open a position are cancelled when the halt opens, and the owner is told of each one. Exits and protective stops stay. If the alert says that a cancel is not confirmed, or that an order is still at the broker, look at that order first: it may still fill.
 - The halt never clears by itself.
 - Grafana or any Prometheus client can watch `stonks_reconcile_drift_items{severity="material"}`. Above 0 means a halt is open.
 
