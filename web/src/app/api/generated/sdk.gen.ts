@@ -4112,8 +4112,10 @@ export const getInsightsTotals = <ThrowOnError extends boolean = false>(options?
 /**
  * List Jobs
  *
- * Your jobs, newest first. Admins see every job. Page with ``limit``
- * and ``offset``, or with ``cursor`` (stable while new jobs arrive).
+ * Your jobs, newest first, without their results: ``has_result`` says
+ * whether ``GET /api/jobs/{job_id}`` has one. Admins see every job. Page
+ * with ``limit`` and ``offset``, or with ``cursor`` (stable while new jobs
+ * arrive).
  */
 export const listJobs = <ThrowOnError extends boolean = false>(options?: Options<ListJobsData, ThrowOnError>): RequestResult<ListJobsResponses, ListJobsErrors, ThrowOnError> => (options?.client ?? client).get<ListJobsResponses, ListJobsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

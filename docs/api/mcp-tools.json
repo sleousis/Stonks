@@ -12185,7 +12185,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Background jobs (backtests, lab runs, data updates, trading runs), newest first.",
+      "description": "Background jobs (backtests, lab runs, data updates, trading runs), newest first,\nwithout their results. `get_job` has the result of one.",
       "input_schema": {
         "properties": {
           "kind": {

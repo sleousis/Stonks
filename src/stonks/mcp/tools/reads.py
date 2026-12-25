@@ -396,7 +396,8 @@ def register(t: ToolContext) -> None:
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
-        """Background jobs (backtests, lab runs, data updates, trading runs), newest first."""
+        """Background jobs (backtests, lab runs, data updates, trading runs), newest first,
+        without their results. `get_job` has the result of one."""
         return await t.get(
             "/api/jobs", {"status": status, "kind": kind, "limit": limit, "offset": offset}
         )

@@ -12372,6 +12372,10 @@ export type Job = {
      */
     finished_at?: string | null;
     /**
+     * Has Result
+     */
+    has_result?: boolean;
+    /**
      * Held
      */
     held?: boolean;

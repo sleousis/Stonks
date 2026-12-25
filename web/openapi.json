@@ -22566,6 +22566,11 @@
             ],
             "title": "Finished At"
           },
+          "has_result": {
+            "default": false,
+            "title": "Has Result",
+            "type": "boolean"
+          },
           "held": {
             "default": false,
             "title": "Held",
@@ -95794,7 +95799,7 @@
     },
     "/api/jobs": {
       "get": {
-        "description": "Your jobs, newest first. Admins see every job. Page with ``limit``\nand ``offset``, or with ``cursor`` (stable while new jobs arrive).",
+        "description": "Your jobs, newest first, without their results: ``has_result`` says\nwhether ``GET /api/jobs/{job_id}`` has one. Admins see every job. Page\nwith ``limit`` and ``offset``, or with ``cursor`` (stable while new jobs\narrive).",
         "operationId": "listJobs",
         "parameters": [
           {

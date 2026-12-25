@@ -79,8 +79,10 @@ def list_jobs(
     status: JobStatus | None = None,
     kind: str | None = None,
 ) -> CursorPage[Job]:
-    """Your jobs, newest first. Admins see every job. Page with ``limit``
-    and ``offset``, or with ``cursor`` (stable while new jobs arrive)."""
+    """Your jobs, newest first, without their results: ``has_result`` says
+    whether ``GET /api/jobs/{job_id}`` has one. Admins see every job. Page
+    with ``limit`` and ``offset``, or with ``cursor`` (stable while new jobs
+    arrive)."""
     return services.jobs.list(
         principal,
         status=status,

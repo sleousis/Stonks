@@ -5781,6 +5781,7 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 | `error_detail` | string \| null | no |  |
 | `eta_seconds` | number \| null | no |  |
 | `finished_at` | date-time \| null | no |  |
+| `has_result` | boolean | no |  |
 | `held` | boolean | no |  |
 | `id` | string | yes |  |
 | `kind` | string | yes |  |
