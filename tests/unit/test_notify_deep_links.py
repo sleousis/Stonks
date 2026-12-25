@@ -8,6 +8,9 @@ Angular routes in ``web/src/app/app.routes.ts`` and the page route files it
 loads. A link expression the guard cannot read fails the run unless it is
 a known pass-through (``PASS_THROUGHS``). Links stored before a page moved (``/alerts``, ``/subscriptions``,
 ``/approvals``, ``/signals``) must still resolve through a console redirect.
+
+A page behind ``adminGuard`` (Health, Schedule, the audit log) is linked only
+from an event for the admins. Anyone else would land on No access.
 """
 
 from __future__ import annotations
@@ -41,6 +44,9 @@ PASS_THROUGHS = {
     ("src/stonks/notify/channels.py", "message.deep_link"),  # a Message into the webhook body
     # A What's new note's page, not a notification: tools/whats_new.py checks it against the menu.
     ("src/stonks/app/whats_new.py", "n.link"),
+    # An invite's one-time sign-up link, not a notification: the API hands it
+    # to the admin once (REQ-UX-HELP-8), and test_invites.py checks its page.
+    ("src/stonks/api/routers/auth.py", "invite.url"),
     ("src/stonks/calendars/alert_kinds/base.py", "self.link"),  # set by link= in the kinds
     ("src/stonks/calendars/alerts.py", "hit.deep_link"),  # the property above
     ("src/stonks/notify/service.py", "link if isinstance(link, str) else None"),  # stored row
@@ -93,6 +99,20 @@ class LinkScan:
     links: dict[str, list[str]] = field(default_factory=dict)
     #: ``(file, source)`` of every link expression it could not read.
     unread: set[tuple[str, str]] = field(default_factory=set)
+    #: ``{link: [where]}`` for every link someone other than an admin may get.
+    for_anyone: dict[str, list[str]] = field(default_factory=dict)
+
+
+def _is_admins(node: ast.expr | None) -> bool:
+    return node is not None and ast.unparse(node) == "Audience.admins()"
+
+
+def _not_for_admins(node: ast.expr) -> ast.expr:
+    """The branch of ``admin link if audience.kind == 'admins' else link``
+    that everyone else gets, else the whole expression."""
+    if isinstance(node, ast.IfExp) and ast.unparse(node.test) == "audience.kind == 'admins'":
+        return node.orelse
+    return node
 
 
 def scan_links(sources: dict[str, str]) -> LinkScan:
@@ -103,6 +123,12 @@ def scan_links(sources: dict[str, str]) -> LinkScan:
         tree = ast.parse(source)
         constants = _module_constants(tree)
         for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                kwargs = {k.arg: k.value for k in node.keywords}
+                value = kwargs.get("deep_link")
+                if value is not None and not _is_admins(kwargs.get("audience")):
+                    for link in _literals(_not_for_admins(value), constants) or []:
+                        scan.for_anyone.setdefault(link, []).append(f"{where}:{value.lineno}")
             values: list[ast.expr] = []
             if isinstance(node, ast.keyword) and node.arg in ("deep_link", "link"):
                 values.append(node.value)
@@ -143,11 +169,14 @@ class Route:
     #: A string redirect target, or ``"<fn>"`` for a function redirect.
     redirect: str | None = None
     leaf: bool = True
+    #: Behind ``adminGuard``, with everything below it.
+    admin: bool = False
 
 
 _PATH = re.compile(r"path:\s*'([^']*)'")
 _REDIRECT = re.compile(r"redirectTo:\s*(?:'([^']*)'|(\())")
 _COMMENT = re.compile(r"/\*.*?\*/|(?<![:'])//[^\n]*", re.S)
+_ADMIN = re.compile(r"canActivate:\s*\[[^\]]*\badminGuard\b")
 _LOAD_CHILDREN = re.compile(r"loadChildren:\s*\(\)\s*=>\s*import\('([^']+)'\)")
 
 
@@ -207,7 +236,7 @@ def _routes(text: str, start: int, base: Path) -> list[Route]:
         path = _PATH.search(own)
         if path is None:
             continue
-        route = Route(path.group(1))
+        route = Route(path.group(1), admin=_ADMIN.search(obj.split("children:", 1)[0]) is not None)
         redirect = _REDIRECT.search(own)
         lazy = _LOAD_CHILDREN.search(own)
         if redirect is not None:
@@ -241,15 +270,21 @@ def _matches(pattern: str, segments: list[str]) -> list[str] | None:
     return segments[len(parts) :]
 
 
-def resolve(link: str, routes: list[Route], depth: int = 0) -> bool:
-    """Whether ``link`` reaches a page (following string redirects)."""
+def reach(link: str, routes: list[Route], depth: int = 0) -> str | None:
+    """Who the page of ``link`` opens for (following string redirects):
+    ``"anyone"``, ``"admins"``, or None when no page has that address."""
     if depth > 5:
-        return False
+        return None
     path = re.split(r"[?#]", link, maxsplit=1)[0]
-    return _resolve([s for s in path.split("/") if s], routes, routes, depth)
+    return _reach([s for s in path.split("/") if s], routes, routes, depth)
 
 
-def _resolve(segments: list[str], routes: list[Route], top: list[Route], depth: int) -> bool:
+def resolve(link: str, routes: list[Route]) -> bool:
+    """Whether ``link`` reaches a page."""
+    return reach(link, routes) is not None
+
+
+def _reach(segments: list[str], routes: list[Route], top: list[Route], depth: int) -> str | None:
     for route in routes:
         if route.path == "**":
             continue
@@ -261,14 +296,14 @@ def _resolve(segments: list[str], routes: list[Route], top: list[Route], depth: 
                 # an empty path redirects only the bare parent (pathMatch full)
                 continue
             if route.redirect == "<fn>":
-                return True
+                return "anyone"
             target = route.redirect if route.redirect.startswith("/") else f"/{route.redirect}"
-            return resolve(target, top, depth + 1)
+            return reach(target, top, depth + 1)
         if not rest and route.leaf:
-            return True
-        if route.children and _resolve(rest, route.children, top, depth):
-            return True
-    return False
+            return "admins" if route.admin else "anyone"
+        if route.children and (found := _reach(rest, route.children, top, depth)):
+            return "admins" if route.admin else found
+    return None
 
 
 @pytest.fixture(scope="module")
@@ -284,6 +319,10 @@ def test_the_guard_reads_links_and_routes(console_routes):
     assert resolve("/orders/ticks/t1", console_routes)
     assert not resolve("/no-such-page", console_routes)
     assert not resolve("/orders/ticks/t1/no-such-tab", console_routes)
+    for admin_page in ("/health", "/health/service-levels", "/live", "/ops/schedule"):
+        assert reach(admin_page, console_routes) == "admins", admin_page
+    for page in ("/going-live", "/profile/live/pf_1", "/orders/c1", "/ops/halts", "/insights/risk"):
+        assert reach(page, console_routes) == "anyone", page
 
 
 def test_the_guard_fails_on_a_link_it_cannot_read():
@@ -312,11 +351,95 @@ def test_every_link_the_backend_writes_is_read():
     assert produced_scan().unread == PASS_THROUGHS
 
 
+#: Where the high-urgency execution alerts are written (REQ-EXEC-OPS-6).
+EXECUTION_ALERTS = (
+    "engine/order_words.py",
+    "production/auto_pause.py",
+    "production/broker_health.py",
+    "production/halts.py",
+    "production/live/checks.py",
+    "production/live/margin.py",
+    "production/submit.py",
+    "production/tick.py",
+)
+#: Calls that can be high urgency and have no runbook: the page is the answer.
+NO_RUNBOOK = {"/", "/health"}
+
+
+def high_urgency_links(source: str) -> list[list[str]]:
+    """The links of every call in ``source`` whose ``urgency`` can be high."""
+    tree = ast.parse(source)
+    constants = _module_constants(tree)
+    out = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        given = {k.arg: k.value for k in node.keywords}
+        if "deep_link" in given and "'high'" in ast.unparse(given.get("urgency", ast.Constant(0))):
+            out.append(_literals(given["deep_link"], constants) or [])
+    return out
+
+
+def test_every_high_urgency_execution_alert_links_to_its_runbook():
+    """REQ-EXEC-OPS-6: the link opens the runbook section, in the console,
+    for the person the alert wakes up."""
+    page = (APP / "pages" / "help" / "runbooks.ts").read_text(encoding="utf-8")
+    sections = set(re.findall(r"^    id: '([a-z-]+)'", page, re.M))
+    for file in EXECUTION_ALERTS:
+        calls = high_urgency_links((SRC / file).read_text(encoding="utf-8"))
+        assert calls, file
+        for links in calls:
+            # ``/help/runbooks#drift``, or with the item it is about: ``?halt=x#drift``
+            runbooks = [x for x in links if re.match(r"/help/runbooks(\?[a-z]+=x)?#", x)]
+            assert runbooks, (file, links)
+            assert {x.partition("#")[2] for x in runbooks} <= sections, (file, links)
+            others = set(links) - set(runbooks)
+            assert others <= NO_RUNBOOK or "/profile/live/x" in others, (file, links)
+
+
+def test_no_alert_names_a_runbook_it_does_not_link():
+    for file in EXECUTION_ALERTS:
+        strings = [
+            n.value
+            for n in ast.walk(ast.parse((SRC / file).read_text(encoding="utf-8")))
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and "See the" in n.value
+        ]
+        assert not [s for s in strings if "runbook." in s and len(s) < 300], file
+
+
 def test_every_notification_link_opens_a_console_page(console_routes):
     broken = {
         link: where for link, where in produced_links().items() if not resolve(link, console_routes)
     }
     assert broken == {}, f"deep links with no console route: {broken}"
+
+
+def test_the_guard_knows_who_gets_a_link():
+    source = "\n".join(
+        [
+            "Event(audience=Audience.admins(), deep_link='/health')",
+            "Event(audience=Audience.owner_of(pid), deep_link='/ops/schedule')",
+            "Event(audience=audience, deep_link='/live')",
+            "Event(audience=audience, deep_link='/logs' if audience.kind == 'admins' else '/orders')",
+        ]
+    )
+    scan = scan_links({"src/stonks/x.py": source})
+    assert set(scan.for_anyone) == {"/ops/schedule", "/live", "/orders"}
+
+
+#: Files whose links reach only admins through an object of their own.
+ADMIN_SENDERS = {"src/stonks/access_alerts/watch.py"}
+
+
+def test_a_page_for_admins_is_linked_only_from_an_admin_alert(console_routes):
+    """A trader who opens their own alert never lands on No access."""
+    wrong = {
+        link: kept
+        for link, where in produced_scan().for_anyone.items()
+        if reach(link, console_routes) == "admins"
+        and (kept := [w for w in where if w.rsplit(":", 1)[0] not in ADMIN_SENDERS])
+    }
+    assert wrong == {}, f"admin pages linked from other people's alerts: {wrong}"
 
 
 @pytest.mark.parametrize("link", LEGACY_LINKS)

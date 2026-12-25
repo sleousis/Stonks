@@ -188,6 +188,31 @@ def test_kill_needs_the_typed_confirmation(client, people, app, books, settings)
     assert [tuple(r) for r in rows] == [("user", people["alice"]["id"], "kill", "all")]
 
 
+def test_kill_says_which_orders_are_still_at_the_broker(
+    client, people, app, books, settings, monkeypatch
+):
+    def down(_portfolio_id):
+        raise ConnectionError("no route to the gateway")
+
+    monkeypatch.setattr("stonks.app.halts.settings_brokers", lambda _context: down)
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
+            " portfolio_id, created_at, updated_at)"
+            " VALUES ('b1', 'A.US', 'buy', 1, 'market', 'pending', ?, 'x', 'x')",
+            [books["alice"]],
+        )
+    bot, api = _bot(app)
+    api.push(1, f"/link {_code(client, people, 'alice')}")
+    api.push(1, "/kill")
+    api.push(1, KILL_PHRASE)
+    bot.poll_once(timeout=0)
+    reply = api.replies(1)[-1]
+    assert reply.startswith("Trading stopped (halt #")
+    assert "1 order at a broker is NOT cancelled. Stonks tries again every few minutes." in reply
+    assert reply.endswith("Resume in the web app with a fresh second factor.")
+
+
 def test_viewer_kill_is_refused(client, people, app, auth, settings):
     from stonks.telegram.links import LinkStore
 

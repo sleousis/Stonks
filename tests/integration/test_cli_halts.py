@@ -53,6 +53,25 @@ def test_list_is_empty_without_halts(runner, workdir):
     assert "no halt in force" in result.output
 
 
+def test_kill_says_which_orders_are_still_at_the_broker(runner, workdir, monkeypatch):
+    def down(_portfolio_id):
+        raise ConnectionError("no route to the gateway")
+
+    monkeypatch.setattr("stonks.app.halts.settings_brokers", lambda _context: down)
+    press = ["halts", "kill", "--scope", "global", "--reason", "incident"]
+    clean = runner.invoke(app, press)
+    assert clean.exit_code == 0 and "NOT cancelled" not in clean.output
+    with SqliteState(workdir / "data" / "state.sqlite") as state:
+        state.execute(
+            "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
+            " portfolio_id, created_at, updated_at)"
+            " VALUES ('b1', 'A.US', 'buy', 1, 'market', 'pending', 'pf_default', 'x', 'x')"
+        )
+    left = runner.invoke(app, press)
+    assert left.exit_code == 0, left.output
+    assert "1 order at a broker is NOT cancelled." in " ".join(left.output.split())
+
+
 def test_kill_global_then_list_then_resume_on_paper_with_a_reason_only(runner, workdir):
     """PORT3: every book here is paper, so the resume asks no typed words."""
     result = runner.invoke(app, ["halts", "kill", "--scope", "global", "--reason", "incident"])
@@ -155,7 +174,12 @@ def test_clear_a_breaker_halt_and_list_all(runner, workdir):
     result = runner.invoke(app, ["halts", "clear", str(halt.id), "--reason", "reviewed"])
     assert result.exit_code == 0, result.output
     assert runner.invoke(app, ["halts", "list"]).output.count("drawdown") == 0
-    assert "drawdown" in runner.invoke(app, ["halts", "list", "--all"]).output
+    past = runner.invoke(app, ["halts", "list", "--all"], env={"COLUMNS": "400"}).output
+    assert "drawdown" in past
+    # When it ended, who ended it and why (REQ-EXEC-HALT-11).
+    when = _rows(workdir, "SELECT substr(cleared_at, 1, 10) FROM risk_halts")[0][0]
+    assert f"cleared {when}" in past
+    assert ": reviewed" in past
 
 
 def test_clear_refuses_the_kill_switch(runner, workdir):

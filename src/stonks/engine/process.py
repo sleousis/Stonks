@@ -62,6 +62,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
+from stonks.core.entries import PositionEntry
 from stonks.core.interval import Interval
 from stonks.core.protocols import Broker, Strategy
 from stonks.core.stream import StreamEvent
@@ -71,6 +72,7 @@ from stonks.engine.crash_guard import CrashLimit, check_crash_limit
 from stonks.engine.driver import BarClose, EventDriver
 from stonks.engine.history import ENGINE_ACTOR, EngineHistory
 from stonks.engine.monitor import EngineMonitor
+from stonks.engine.price_collar import PriceCollar, band_is_on
 from stonks.engine.recovery import (
     EngineMode,
     EngineRun,
@@ -293,6 +295,9 @@ class EngineProcess:
         self._brokers: dict[str, Broker] = {}
         self._routers: dict[str, IntradayRouter] = {}
         self._last_fill: dict[str, int] = {b.id: 0 for b in self.books}
+        #: Per book, what its positions cost and the fills, marks and
+        #: positions that was read for.
+        self._entries: dict[str, tuple[Any, dict[str, PositionEntry]]] = {}
         #: The strategy behind each routed client id (the ledger keeps only
         #: registered strategy ids).
         self._owner: dict[str, str | None] = {}
@@ -336,7 +341,7 @@ class EngineProcess:
             [b.spec for b in self.books],
             lake,
             universe=self.universe,
-            portfolio=self.book_portfolio,
+            portfolio=self._priced_portfolio,
             interval=interval,
             threshold=threshold,
             halts=halts,
@@ -382,6 +387,39 @@ class EngineProcess:
         # sees only the positions of its own tickers
         positions = {t: q for t, q in account.positions.items() if t in sleeve}
         return Portfolio(cash=account.cash, positions=positions)
+
+    def _priced_portfolio(self, book_id: str) -> Portfolio:
+        """:meth:`book_portfolio` with what each position cost, from the
+        ledger, for the strategies' stops (REQ-FLOW-BLOCK-18). A restart
+        reads the same. Prices are in the unit of the marks (the lake's):
+        a simulated book fills in it, a real broker in the major unit."""
+        portfolio = self.book_portfolio(book_id)
+        marked = self.step.last_bar_at
+        days = {t: marked[t].date() for t, q in portfolio.positions.items() if q and t in marked}
+        longs = frozenset(t for t, q in portfolio.positions.items() if q > 0)
+        key = (self._last_fill[book_id], days, longs, frozenset(portfolio.positions))
+        cached = self._entries.get(book_id)
+        if cached is None or cached[0] != key:
+            from stonks.production.entries import book_entries, ledger_entry_fills
+
+            book = next(b for b in self.books if b.id == book_id)
+            entries = book_entries(
+                self.step.lake,
+                ledger_entry_fills(self.state, book.portfolio_id),
+                portfolio.positions,
+                self.session,
+                bar_dates=days,
+                split_shares=not book.simulated,  # its shares do not follow a split
+            )
+            cached = self._entries[book_id] = (
+                key,
+                {
+                    t: replace(e, unit=1.0) if book.simulated else e.converted(1.0 / e.unit)
+                    for t, e in entries.items()
+                },
+            )
+        portfolio.entries = cached[1]
+        return portfolio
 
     def start(self) -> StartReport:
         """Recover, reconcile, then open the routers. Raises
@@ -451,6 +489,7 @@ class EngineProcess:
                 clock=self.clock,
                 hold_working=not book.simulated,
                 on_reject=self._on_reject(book),
+                collar=self._collar(book),
             )
             for fill in ledger_fills(self.state, book.portfolio_id):
                 self.step.record_fill(book.id, fill.ticker, fill.strategy_id)
@@ -1004,6 +1043,18 @@ class EngineProcess:
             clock=self.clock,
         )
         self.stats.orders_ended += len(out.ended)
+
+    def _collar(self, book: EngineBook) -> PriceCollar | None:
+        """The price band of ``book``'s risk policy, at the engine's last
+        bar closes (``None``: no policy, or the band is off)."""
+        if book.spec.risk is None or not band_is_on(book.spec.risk):
+            return None
+        return PriceCollar(
+            book.spec.risk,
+            portfolio=lambda: self.book_portfolio(book.id),
+            marks=lambda: self.step.marks,
+            portfolio_id=book.portfolio_id,
+        )
 
     def _on_reject(self, book: EngineBook) -> Callable[[RejectedOrder], None] | None:
         """Tells the book's owner about a refused order (live runs only: a

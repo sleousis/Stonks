@@ -17,6 +17,8 @@ CATALOGS = {
     "/api/catalog/intervals",
     "/api/catalog/asset-classes",
     "/api/connections/providers",
+    # The IB Gateways in the admin's settings: a handful, set by the deploy.
+    "/api/connections/gateways",
     "/api/lab/survival-tests",
     "/api/lab/survival-presets",
     "/api/lab/cost-models",
@@ -40,6 +42,9 @@ CATALOGS = {
     # few seconds (CHAT-GENUI-19). Bounded by that chat, whose detail route
     # also answers its messages whole.
     "/api/assistant/conversations/{conversation_id}/suggested-orders",
+    # A lookup the alerts, drafts, jobs and watchlists pages read whole to
+    # mark what a chat created (CHAT-TOOL-10). The service caps it at 1000.
+    "/api/assistant/created-objects",
     # The person's saved memories, capped per person (CHAT-MEM-12).
     "/api/assistant/memories",
     # One row per quota kind and per notice: set by the code, not by use.
@@ -51,6 +56,8 @@ CATALOGS = {
     # The calendars the person can write to at Google: a short list Google
     # returns whole, never paged.
     "/api/calendars/push/calendars",
+    # One row per channel that sent the person something: set by the code.
+    "/api/notifications/channels/health",
     # One row per scheduled job that fills the lake: set by the config.
     "/api/data/jobs",
     # One row per retention rule: set by the code (docs/retention.md).
@@ -66,6 +73,8 @@ CATALOGS = {
     "/api/assistant/admin/eval-candidates",
     # At most 50 saved column mappings per person (the service caps them).
     "/api/statement-imports/mappings",
+    # One row per day of the asked window, at most 366 (the route caps it).
+    "/api/data/quality/days",
 }
 
 #: Record lists that were plain lists before AS-17 (a route with no id in

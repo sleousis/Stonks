@@ -287,7 +287,8 @@ def register_push_subscription(
             sub_id, previous = rows[0]["id"], rows[0]["user_id"]
             state.execute(
                 "UPDATE push_subscriptions SET user_id = ?, p256dh = ?, auth = ?, user_agent = ?,"
-                " created_at = ?, failure_count = 0, revoked_at = NULL, revoked_reason = NULL,"
+                " created_at = ?, failure_count = 0, first_failure_at = NULL,"
+                " last_failure_at = NULL, revoked_at = NULL, revoked_reason = NULL,"
                 " vapid_key = ? WHERE id = ?",
                 [user_id, p256dh, auth, agent, now, vapid_key, sub_id],
             )

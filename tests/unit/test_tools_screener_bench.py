@@ -17,3 +17,9 @@ def test_screener_bench_seeds_and_times_a_small_lake(tmp_path):
     assert 0 < out["matched"] <= 30
     for step in ("candidates", "metrics", "run_screen"):
         assert out[step] >= 0
+
+
+@pytest.mark.slow
+def test_the_gate_case_times_every_metric():
+    """REQ-UNIV-SCR-12: the gate's number is every metric over the tickers."""
+    assert screener_bench.metrics_seconds(20, 260, repeat=1) > 0

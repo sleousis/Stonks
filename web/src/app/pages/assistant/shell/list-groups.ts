@@ -33,7 +33,7 @@ function formatter(timeZone: string): Intl.DateTimeFormat {
 /**
  * Chats by recency (CHAT-LIST-12, C-LIST-1): Pinned first (CHAT-LIST-7),
  * then Today, Yesterday, Previous 7 days and Older in the person's zone.
- * Archived chats leave the list (search still finds them). One pass with a
+ * Archived chats leave the list (a search shows them in a group of their own). One pass with a
  * cached formatter, so 1,000 rows stay far under a 50 ms task.
  */
 export function groupChats(

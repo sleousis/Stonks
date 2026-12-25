@@ -26,6 +26,7 @@ import { ScheduleService } from '../../api/schedule.service';
 import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
+import { ServerClockService } from '../../core/http/server-clock';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import {
   activeFormat,
@@ -62,6 +63,8 @@ import { isLiveBroker, tickTicket } from '../orders/tick-confirm';
 export const RUN_LIVE_PHRASE = 'RUN LIVE JOB';
 
 const RECENT_RUNS = 30;
+/** How many runs one job's history shows. */
+export const JOB_HISTORY_RUNS = 30;
 /** How an admin starts the scheduler (docs/operations.md, Scheduler). */
 export const SCHEDULER_START = 'uv run stonks schedule run';
 export const SCHEDULER_DOCS =
@@ -126,6 +129,21 @@ export const RUN_ORIGINS: Readonly<Record<string, string>> = {
   run_now: msg('Run now'),
   outside: msg('By hand'),
 };
+
+/**
+ * Who started a run, in words: the schedule (or its catch-up), an admin's
+ * Run now with their name when the reader is an admin, or someone outside
+ * the scheduler.
+ */
+export function startedBy(
+  r: Pick<ScheduledRunView, 'origin' | 'catch_up' | 'actor' | 'actor_name'>,
+): string {
+  if (r.catch_up) return t('Schedule, caught up');
+  if (r.actor === 'admin' || r.origin === 'run_now') {
+    return r.actor_name ? t('Run now by {name}', { name: r.actor_name }) : t('Run now');
+  }
+  return t(RUN_ORIGINS[r.origin ?? 'schedule']);
+}
 
 /** The scheduler's state in one line, and what an admin can do about it. */
 export function schedulerState(view: { hosted: boolean; running?: boolean | null }): {
@@ -264,8 +282,10 @@ export class SchedulePage {
   /** A restore also needs a fresh second factor, asked for when it starts. */
   protected readonly canRestore = computed(() => this.session.can('backups.restore'));
 
+  /** Countdowns count on the server's clock (REQ-UX-RESIL-10). */
+  private readonly clock = inject(ServerClockService);
   /** Moves only when a "Next run" countdown changes its text (see nextTickDelay). */
-  protected readonly now = signal(Date.now());
+  protected readonly now = signal(this.clock.now());
 
   protected readonly schedule = resource({
     loader: () => this.scheduleApi.overview({ limit: RECENT_RUNS }),
@@ -284,7 +304,7 @@ export class SchedulePage {
   /** The passed next run the page already reloaded for. */
   private reloadedFor: string | null = null;
 
-  private readonly allJobRows = computed(() =>
+  protected readonly allJobRows = computed(() =>
     this.schedule.hasValue()
       ? jobRows(this.schedule.value().jobs, this.schedule.value().recent)
       : [],
@@ -305,6 +325,24 @@ export class SchedulePage {
     this.jobRows().filter((j) => j.action !== TRADING_RUN_ACTION),
   );
   protected readonly pickedJob = linkedSignal(() => this.otherJobs()[0]?.name ?? '');
+  /** The job whose last runs the history shows (REQ-OPS-SCHED-23). */
+  protected readonly historyJob = linkedSignal<JobRow[], string>({
+    source: () => this.allJobRows(),
+    // A reload keeps the picked job while it is still scheduled.
+    computation: (rows, previous) =>
+      previous && rows.some((j) => j.name === previous.value)
+        ? previous.value
+        : (rows[0]?.name ?? ''),
+  });
+  protected readonly history = resource({
+    params: () => (this.historyJob() ? { job: this.historyJob() } : undefined),
+    loader: ({ params }) => this.scheduleApi.jobRuns(params.job, JOB_HISTORY_RUNS),
+  });
+  /** The picked job's name in words, for the history's caption. */
+  protected readonly historyName = computed(() => {
+    const job = this.allJobRows().find((j) => j.name === this.historyJob());
+    return job ? jobLabel(job).toLowerCase() : '';
+  });
   /** Where a trading run sends: PAPER or LIVE beside it, once the broker is read. */
   protected readonly brokerLive = computed(() =>
     this.broker.hasValue() ? { live: isLiveBroker(this.broker.value()) } : null,
@@ -341,6 +379,23 @@ export class SchedulePage {
       ? this.schedule.value().recent.filter((r) => /fail|error/i.test(r.status ?? '')).length
       : 0,
   );
+  /**
+   * What a screen reader hears when the schedule's state changes: is the
+   * scheduler running, and how many recent runs failed (REQ-OPS-XC-12).
+   */
+  protected readonly liveStatus = computed(() => {
+    const state = this.scheduler();
+    if (!state || state.running === null) return '';
+    const head = state.running ? t('The scheduler is running.') : t('No scheduler is running.');
+    const failed = this.failedRecent();
+    const tail =
+      failed === 0
+        ? t('No recent run failed.')
+        : failed === 1
+          ? t('1 recent run failed.')
+          : t('{n} recent runs failed.', { n: failed });
+    return `${head} ${tail}`;
+  });
   /** One sentence from the schedule: is it running, and what runs next. */
   protected readonly standfirst = computed(() => {
     const state = this.scheduler();
@@ -423,6 +478,15 @@ export class SchedulePage {
     const backup = this.backupRows().find((b) => b.id === id);
     return backup ? this.when(backup.created_at) : (id ?? '');
   }
+  /** A restore's warning that the two stores were copied far apart (REQ-OPS-BAK-24). */
+  protected copyGap(minutes: number): string {
+    const gap = minutes === 1 ? t('1 minute') : t('{n} minutes', { n: minutes });
+    return t(
+      'The trading records and the price data in this backup were copied {gap} apart. After you switch, check that the latest orders have their prices.',
+      { gap },
+    );
+  }
+
   protected untilNext(iso: string | null | undefined): string | null {
     if (!iso) return null;
     const left = countdown(Date.parse(iso) - this.now());
@@ -441,7 +505,7 @@ export class SchedulePage {
       stop();
       // One clock read for both: with two, the grace could run out between
       // them, and the page would sleep a minute instead of reloading.
-      const now = Date.now();
+      const now = this.clock.now();
       this.now.set(now);
       this.reloadIfDue(now);
       if (this.document.hidden) return;
@@ -492,13 +556,20 @@ export class SchedulePage {
     {
       key: 'origin',
       label: msg('Started by'),
-      value: (r) =>
-        r.catch_up ? t('Schedule, caught up') : t(RUN_ORIGINS[r.origin ?? 'schedule']),
+      value: (r) => startedBy(r),
     },
     {
       key: 'error',
       label: msg('Error'),
       value: (r) => (r.error ? t(r.error) : ''),
+      priority: 3,
+      group: msg('What went wrong'),
+    },
+    {
+      // Admins only: the API leaves it out for everyone else.
+      key: 'error_detail',
+      label: msg('Details for admins'),
+      value: (r) => r.error_detail ?? '',
       priority: 3,
       group: msg('What went wrong'),
     },

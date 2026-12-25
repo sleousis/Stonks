@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Path, Query, Response
 from fastapi.responses import RedirectResponse
 
-from stonks.api.deps import PageDep, ScopeDep, ServicesDep, needs
+from stonks.api.deps import SHOWN_ONCE, PageDep, ScopeDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.notifications import (
@@ -295,7 +295,7 @@ def clear_alert_email(services: ServicesDep, scope: ScopeDep) -> PreferencesView
     "/webhook/secret",
     response_model=WebhookSecretView,
     operation_id="rotateWebhookSecret",
-    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+    dependencies=[*needs(Permission.NOTIFICATIONS_MANAGE), SHOWN_ONCE],
 )
 def rotate_webhook_secret(services: ServicesDep, scope: ScopeDep) -> WebhookSecretView:
     """A new signing secret for your webhook, shown once. The old one stops

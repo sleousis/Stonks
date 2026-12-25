@@ -17,9 +17,11 @@ Stonks sees their types.
   app. The endpoint is a capability URL (anyone holding it plus the keys can
   push to the device), so it's never logged or returned in full.
 - **Responses.** 404/410: the subscription is gone, revoke it. 429 and 5xx:
-  retry (honouring ``Retry-After``). Other 4xx: this message is dead. After
-  ``push_failure_limit`` consecutive failures the subscription is disabled
-  and the user is told in-app.
+  retry (honouring ``Retry-After``). Other 4xx: this message is dead and
+  the device is counted as refused, at most once per delivery pass. After
+  ``push_failure_limit`` refusals in a row over at least
+  ``push_failure_span_hours`` the subscription is disabled and the user is
+  told in-app. An outage (no network, 429, 5xx) never counts.
 - **Payload.** Angular's service worker shape (``{"notification": {...}}``,
   ``onActionClick`` opens the deep link), minimal (title, one line, link),
   and at most :data:`MAX_PAYLOAD_BYTES` before encryption (push services
@@ -39,7 +41,7 @@ import base64
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -155,6 +157,7 @@ class WebPushChannel(Channel):
         settings: WebPushSettings,
         *,
         failure_limit: int = 5,
+        failure_span: timedelta = timedelta(hours=24),
         session: Any | None = None,
         sender: Callable[..., Any] = webpush,
     ) -> None:
@@ -165,6 +168,7 @@ class WebPushChannel(Channel):
         self._subject = str(settings.subject)
         self._timeout = settings.timeout_seconds
         self._failure_limit = failure_limit
+        self._failure_span = failure_span
         self._session = session if session is not None else requests.Session()
         self._sender = sender
         self.public_key = settings.public_key
@@ -181,7 +185,11 @@ class WebPushChannel(Channel):
             _log.error("notify.webpush.bad_subject", hint="use mailto:you@example.com or https://")
             return None
         try:
-            channel = cls(wp, failure_limit=settings.outbox.push_failure_limit)
+            channel = cls(
+                wp,
+                failure_limit=settings.outbox.push_failure_limit,
+                failure_span=timedelta(hours=settings.outbox.push_failure_span_hours),
+            )
         except Exception as exc:  # the key's text never reaches the log
             _log.error("notify.webpush.bad_private_key", error_type=type(exc).__name__)
             return None
@@ -262,7 +270,8 @@ class WebPushChannel(Channel):
 
     def on_sent(self, state: SqliteState, user_id: str, target_id: str, now: datetime) -> None:
         state.execute(
-            "UPDATE push_subscriptions SET last_success_at = ?, failure_count = 0 WHERE id = ?",
+            "UPDATE push_subscriptions SET last_success_at = ?, failure_count = 0,"
+            " first_failure_at = NULL, last_failure_at = NULL WHERE id = ?",
             [now.isoformat(timespec="seconds"), target_id],
         )
 
@@ -274,6 +283,12 @@ class WebPushChannel(Channel):
         result: DeliveryResult,
         now: datetime,
     ) -> None:
+        """Revoke a device that is gone, and count a refusal by the push
+        service. ``now`` is the time of the delivery pass, so one pass counts
+        once. A ``retry`` (no network, 429, 5xx) says nothing about the
+        device."""
+        if result.outcome == "retry":
+            return
         ts = now.isoformat(timespec="seconds")
         if result.outcome == "gone":
             state.execute(
@@ -284,13 +299,21 @@ class WebPushChannel(Channel):
             _log.info("notify.webpush.revoked", user_id=user_id, subscription_id=target_id)
             return
         state.execute(
-            "UPDATE push_subscriptions SET failure_count = failure_count + 1 WHERE id = ?",
-            [target_id],
+            "UPDATE push_subscriptions SET failure_count = failure_count + 1,"
+            " first_failure_at = COALESCE(first_failure_at, ?), last_failure_at = ?"
+            " WHERE id = ? AND (last_failure_at IS NULL OR last_failure_at < ?)",
+            [ts, ts, target_id, ts],
         )
         disabled = state.execute(
             "UPDATE push_subscriptions SET revoked_at = ?, revoked_reason = 'failures'"
-            " WHERE id = ? AND revoked_at IS NULL AND failure_count >= ?",
-            [ts, target_id, self._failure_limit],
+            " WHERE id = ? AND revoked_at IS NULL AND failure_count >= ?"
+            " AND first_failure_at <= ?",
+            [
+                ts,
+                target_id,
+                self._failure_limit,
+                (now - self._failure_span).isoformat(timespec="seconds"),
+            ],
         ).rowcount
         if disabled:
             _log.warning("notify.webpush.disabled", user_id=user_id, subscription_id=target_id)
@@ -299,8 +322,8 @@ class WebPushChannel(Channel):
                 " category) VALUES ('warning', ?, ?, '{}', ?, ?, 'system')",
                 [
                     "Push notifications stopped on a device",
-                    f"{self._failure_limit} deliveries in a row failed, so this device was"
-                    " turned off. Turn notifications on again in Settings.",
+                    "The browser's push service kept refusing this device, so it was turned"
+                    " off. Turn notifications on again in Settings.",
                     ts,
                     user_id,
                 ],

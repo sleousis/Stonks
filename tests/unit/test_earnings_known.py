@@ -57,7 +57,7 @@ def lake():
         ]
     )
     db.con.register("_e", frame)
-    db.con.execute("INSERT INTO earnings_calendar SELECT * FROM _e")
+    db.con.execute("INSERT INTO earnings_calendar BY NAME SELECT * FROM _e")
     db.con.unregister("_e")
     yield db
     db.close()

@@ -35,10 +35,18 @@ def test_the_limits_match_the_requirements():
     by_name = {c.name: c for c in gate.CASES}
     assert by_name["tick"].limit == 1.25 and by_name["tick"].blocks  # REQ-OPS-PERF-7
     assert by_name["ingest"].limit == 1.5 and by_name["ingest"].blocks  # REQ-DATA-STORE-16
-    for name in ("risk", "tickets", "registry", "preview_paper", "preview_live"):
+    # REQ-UNIV-SCR-12: every screen metric on 5,000 tickers, under 2 s, and
+    # a regression past 1.5 times its baseline fails the gate.
+    screener = by_name["screener"]
+    assert screener.limit == 1.5 and screener.budget == 2.0 and screener.blocks
+    # performance plan row 9: the Parquet store and a whole-history write
+    for name in ("ingest_parquet", "ingest_history"):
+        assert by_name[name].limit == 1.5 and by_name[name].blocks
+    for name in ("risk", "construction", "tickets", "registry", "preview_paper", "preview_live"):
         # EXEC11: warn, never block
         assert not by_name[name].blocks
     assert by_name["risk"].budget == 1.0  # REQ-PORT-RULE-23
+    assert by_name["construction"].budget == 2.0  # REQ-PORT-CON-20
     assert by_name["tickets"].budget == 2.0  # REQ-EXEC-TKT-17
     assert by_name["registry"].budget == 1.0  # REQ-STRAT-LIM-10
     assert by_name["preview_paper"].budget == 2.0  # REQ-EXEC-MAN-19
@@ -268,6 +276,18 @@ def test_the_capacity_cases_carry_the_written_budgets_and_only_warn():
     assert by_name["tick_load"].budget == 5.0
     for name in ("lab", "api_idle", "api_lab", "sign_in", "today", "tick_load"):
         assert not by_name[name].blocks  # QUAL11: warn, never block
+
+
+def test_the_lab_speed_targets_warn_and_never_block():
+    """REQ-LAB-PERF-2 (owner LAB7): a quick run with budget 20 on 10 tickers
+    and 2 years of bars under 2 minutes, a promotion run on the same basket
+    under 30 minutes, measured on the owner's PC."""
+    by_name = {c.name: c for c in gate.CASES}
+    quick, promotion = by_name["lab_quick"], by_name["lab"]
+    assert quick.budget == 120.0 and promotion.budget is not None and promotion.budget <= 1800.0
+    assert gate.QUICK_LAB_DAYS >= 2 * 250
+    for case in (quick, promotion):
+        assert not case.blocks and case.home_budget and case.limit == 1.5
 
 
 def test_memory_is_compared_without_the_calibration():

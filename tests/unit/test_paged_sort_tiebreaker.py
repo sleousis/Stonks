@@ -44,6 +44,14 @@ COMPOSITE_KEYS: dict[tuple[str, str], str] = {
         "app/studio.py",
         "d.number DESC",
     ): "ROW_NUMBER() over one draft's backtests: one number per backtest",
+    (
+        "app/studio.py",
+        "number DESC",
+    ): "draft_revisions UNIQUE (draft_id, number), one draft per read",
+    (
+        "store/lake.py",
+        "f.ticker, f.period_end, f.frequency, f.check_id",
+    ): "statement_flags PRIMARY KEY (ticker, period_end, frequency, check_id), reviews joined on it",
 }
 
 _ID_TAIL = re.compile(r"^(\w+\.)?(id|rowid)(\s+(ASC|DESC))?$", re.I)
@@ -117,6 +125,7 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
         "auth/service.py",
         "ORDER BY last_seen_at DESC, created_at DESC, id_hash",
     ),
+    "services.notifications.deliveries": ("notify/history.py", "ORDER BY d.id DESC"),
     "services.backups.list": ("ops/backup.py", "key=lambda r: (r.created_at, r.id)"),
     "_service(services).list@cash_flows": ("insights/flows.py", "ORDER BY c.flow_date, c.id"),
     "services.connections.list": ("connections/service.py", "ORDER BY c.created_at, c.id"),
@@ -131,6 +140,8 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
     "journal.review_history": ("journal/store.py", "ORDER BY version DESC"),
     "journal.orphaned_reviews": ("app/journal.py", "key=lambda a: (a.updated_at, a.trade_id)"),
     "journal.playbooks": ("journal/store.py", "ORDER BY name, id"),
+    # One note per read: the version is unique in it (journal_note_versions).
+    "tca.note_history": ("production/tca.py", "ORDER BY version DESC"),
     # One strategy per read: the version is unique in it.
     "services.model_versions.list": ("registry/versions.py", "ORDER BY version"),
     "services.model_versions.history": ("registry/versions.py", "ORDER BY id"),

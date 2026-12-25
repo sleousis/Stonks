@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { RouterLink } from '@angular/router';
 
 import type { FlowNext, LabRunView } from '../../api/models';
-import { MISSING, formatNumber } from '../../core/format/format';
+import { MISSING, formatDate, formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { humanize } from '../ui/param-form/param-spec';
@@ -14,6 +14,7 @@ import { StatTile } from '../ui/stat-tile';
 import { StatusPill } from '../ui/status-pill';
 import { ParamHeatmap } from './param-heatmap';
 import { FlowResult } from './flow-result';
+import { EvidenceSection } from './evidence-section';
 import { PreflightIssues } from './preflight-issues';
 import { TestCheckNote } from './test-check-note';
 import { neededReports, testHint, testLabel, testReason } from './survival-tests';
@@ -124,6 +125,7 @@ function paramText(v: unknown): string {
     NgTemplateOutlet,
     ValueText,
     FigureGrid,
+    EvidenceSection,
     FlowResult,
     HelpTip,
     ParamHeatmap,
@@ -195,6 +197,26 @@ function paramText(v: unknown): string {
           [value]="count(r.n_trials_class)"
           [detail]="'Of this strategy' | t"
         />
+        @if (judged() && sharpe(r.validation_sharpe); as raw) {
+          <app-stat-tile
+            bare
+            class="sharpe-raw"
+            [label]="'Sharpe on unseen days' | t"
+            [value]="raw"
+            [detail]="'Best settings, as measured' | t"
+            help="sharpe"
+          />
+          @if (sharpe(r.haircut_sharpe); as cut) {
+            <app-stat-tile
+              bare
+              class="sharpe-haircut"
+              [label]="'Sharpe after the luck cut' | t"
+              [value]="cut"
+              [detail]="triedDetail()"
+              help="haircut_sharpe"
+            />
+          }
+        }
       </div>
       <!-- The tuned score is fitted to the past: muted detail, never the outcome. -->
       @if (!r.summary && r.checks; as c) {
@@ -204,6 +226,9 @@ function paramText(v: unknown): string {
         <p class="best-score muted">
           {{ 'Best score on past data (tuned): {score}' | t: { score: score() } }}
         </p>
+      }
+      @if (r.data_as_of; as day) {
+        <p class="data-day muted">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</p>
       }
       @if (window(); as w) {
         <p class="window muted">{{ w }}</p>
@@ -231,6 +256,7 @@ function paramText(v: unknown): string {
 
       @if (r.preflight) {
         <app-preflight-issues [preflight]="r.preflight" />
+        <app-evidence-section [evidence]="r.preflight.evidence" [coverage]="null" />
       }
       @if (r.search_note) {
         <p class="search-note">
@@ -373,6 +399,7 @@ function paramText(v: unknown): string {
       outline: 2px solid var(--focus, var(--accent));
       outline-offset: 2px;
     }
+    .data-day,
     .best-score {
       margin: 0;
       font-size: var(--text-sm);
@@ -491,6 +518,7 @@ function paramText(v: unknown): string {
   `,
 })
 export class LabRunResultView {
+  protected readonly date = formatDate;
   protected readonly missing = MISSING;
   protected readonly noFigure = msg('Not enough data to work it out');
   readonly result = input.required<LabRunView>();
@@ -574,6 +602,20 @@ export class LabRunResultView {
         ...(this.judged() ? splitMetrics(r.test_id, r.metrics) : { key: [], rest: [] }),
       })),
   );
+
+  /** How many tries the haircut allowed for, in words. */
+  protected readonly triedDetail = computed(() => {
+    const r = this.result();
+    const n = r.n_trials_class || r.n_trials_run;
+    return n === 1
+      ? t('Allows for the one setting tried')
+      : t('Allows for all {n} settings tried', { n: this.count(n) });
+  });
+
+  /** A Sharpe ratio to show, or null when there is none. */
+  protected sharpe(v: number | null | undefined): string | null {
+    return typeof v === 'number' && Number.isFinite(v) ? formatNumber(v, { digits: 2 }) : null;
+  }
 
   protected count(v: number | undefined): string {
     return typeof v === 'number' ? formatNumber(v, { digits: 0 }) : MISSING;

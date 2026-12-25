@@ -17,6 +17,22 @@
   font-size: var(--text-sm);
 }
 
+.report-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--rule);
+
+  p {
+    max-width: 60ch;
+    margin: 0;
+  }
+}
+
 .history-files {
   display: flex;
   flex-wrap: wrap;
@@ -499,4 +515,16 @@ blockquote {
 // The simulated-results line above the figures (REQ-QUAL-COMP-2).
 .trial-note {
   margin-bottom: var(--space-3);
+}
+
+// The lab run behind it, and a rerun of it on today's data (REQ-LAB-REPRO-7).
+.lab-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+// REQ-DATA-LOSS-7: when the data it reads last updated
+.data-updates {
+  margin-top: var(--space-4);
 }

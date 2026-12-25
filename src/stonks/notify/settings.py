@@ -34,8 +34,11 @@ class OutboxSettings(BaseSettings):
     #: How long a worker holds a claimed delivery before another may retry it.
     lease_seconds: float = Field(default=120.0, gt=0)
     batch_size: int = Field(default=100, ge=1)
-    #: Consecutive failures after which a push subscription is disabled.
+    #: Refusals in a row after which a push subscription is disabled. One
+    #: delivery pass counts once, and an outage never counts.
     push_failure_limit: int = Field(default=5, ge=1)
+    #: Hours those refusals must span, so a short burst disables no device.
+    push_failure_span_hours: float = Field(default=24.0, ge=0)
     max_devices_per_user: int = Field(default=10, ge=1)
     #: Public origin of the console, for absolute links in email.
     public_base_url: str | None = None

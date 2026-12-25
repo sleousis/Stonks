@@ -98,12 +98,15 @@ Two rules keep a formula honest:
 
 Anywhere a factor id is accepted, a formula works too.
 
+In the console the formula editor checks as you type. It waits for a pause in typing and sends at most two checks a second. The server answers a formula it has seen before from memory, so typing the same text again costs nothing. Only the API's safety ceiling of 600 requests a minute applies on the server, with no per-person limit (owner decision API3).
+
 ## Point in time
 
 - A value on date `t` uses only data known at the close of `t` (P12). An intraday decision sees only closed daily bars.
 - Bars are adjusted for splits and dividends as they were known on each date.
 - With a stored universe, a ticker counts only while it was a member (from `start_date` up to the day before `end_date`). History before it joined still feeds rolling windows.
 - Fundamentals count from the day after their filing.
+- A US company's statement figures are the ones it filed with the SEC, known by the decision. The vendor's values fill only what the SEC data lacks.
 - Insider trades count from the acceptance time of the Form 4 that reported them.
 
 ## Panel cache
@@ -134,9 +137,12 @@ A tear sheet shows, for any factor:
 | Returns per quantile | Mean forward return of each bucket, the top minus bottom spread, and cumulative returns. |
 | Alpha and beta | The long-short book on the equal-weight universe. |
 | Monthly IC heatmap | Is the edge steady, or a few good months? |
-| Turnover | How fast the ranking and the top bucket change, a proxy for cost. |
+| Turnover | How fast the ranking and the top bucket change. |
+| After costs | The book that buys the best bucket and sells the worst, held `every_bars` bars at a time, before and after the cost of its turnover. |
 
-Returns start at the next open and never read past the window end. Universes under 10 tickers come back `n/a`. Values are raw: a `-1` factor that works shows a negative IC. Sector and asset class are today's labels, not point in time.
+Returns start at the next open and never read past the window end. Universes under 10 tickers come back `n/a`. Values are raw: a `-1` factor that works shows a negative IC. The sector of each name is the one known on each date, read from `instrument_sector_versions` (P12). Asset class is today's label: it has no history.
+
+**After costs.** Each period both legs of the book replace a share of their names. Selling the old ones and buying the new ones is two trades, so a period costs `2 x (long turnover + short turnover) x one-way cost`. The one-way cost is the half spread plus the fees in bps of `[backtest.costs]` for the universe's most common asset class. Market impact and flat fees per trade are left out, because a tear sheet has no book size. The section shows the mean per period before and after costs, its t-stat and the yearly figure. The HTML report and the console show it.
 
 For a factor with a source, the tear sheet adds **Source and decay**: the IC and the top minus bottom spread split into the paper's sample, the years after it and before publication, and the years after publication. McLean and Pontiff found returns about a third lower after publication.
 
@@ -214,6 +220,23 @@ uv run stonks factors values low_vol_60 --universe-id sp500 --as-of 2025-01-02
 
 Names come back best first in the factor's direction.
 
+### Where a value comes from
+
+A factor on statements reads each figure from the company's SEC filing where Stonks holds one, and from the data vendor where it does not. One figure never mixes the two. Payments the SEC reports as positive figures (capital expenditure, dividends paid) are read as negative cash flows, as the lake stores them.
+
+Four rules keep the two sources apart:
+
+- **One period.** A company whose year ended on 24 September and a vendor that stamps 30 September mean the same year. Period ends up to 10 days apart are one period, and the row keeps the vendor's date.
+- **Annual rows come from annual reports.** A balance at the end of June, or the twelve months to June in a quarterly report, never becomes a fiscal year.
+- **Dollars only.** A company whose vendor statements are in another currency keeps the vendor's values, because its dollar figures at the SEC are a convenience translation.
+- **Share counts as first filed.** A report after a split restates last year's count in new shares. Stonks reads the count as it was first filed and applies the split itself, so the split counts once.
+
+```bash
+uv run stonks factors sources piotroski_f --ticker AAPL.US --as-of 2025-01-02
+```
+
+For the newest two periods of each frequency (`--periods`), each figure shows its source (`sec` or `vendor`), the filing's accession number for an SEC figure, the filing date and the evidence grade. On a factor's page in the console, **Where the figures come from** under the values shows the same table for one name.
+
 ## FactorStrategy
 
 The `factor` strategy holds the top slice of a universe by any factor or formula, equal weight, rebalanced on month ends.
@@ -278,6 +301,8 @@ uv run stonks factors dataset alpha158 --universe-id sp500 \
 ```
 
 One row per date and ticker, one column per factor, and a `label` column: the return from the next open over `--label-horizon` bars (`O[t+1+h] / O[t+1] - 1`), the way the backtest fills.
+
+`--normalize rank` or `--normalize zscore` rescales each factor across the names of each date. `rank` is the percentile rank, from just above 0 to 1. `zscore` is `(x - mean) / std` of that date, and 0 on a date where every name has the same value. Each date uses only its own values, so nothing from a later date leaks in. The label is never rescaled.
 
 ## Factor risk model
 
@@ -353,6 +378,7 @@ Two more rules keep it point in time (22.10):
 | `GET /api/factors`, `GET /api/factors/{id}` | `list_factors`, `get_factor` |
 | `POST /api/factors/check` | `check_factor_expression` |
 | `POST /api/factors/values` | `get_factor_values` |
+| `POST /api/factors/sources` | `get_factor_value_sources` |
 | `POST /api/factors/values/jobs`, `GET /api/factors/values/jobs/{job_id}/result` | `get_factor_values` starts it when needed |
 | `POST /api/factors/tearsheets`, `GET /api/factors/tearsheets/{job_id}/result` | `run_factor_tearsheet` |
 | `GET`, `POST /api/factors/rankings`, `GET`, `PATCH`, `DELETE /api/factors/rankings/{id}` | `list_ranking_systems`, `create_ranking_system`, `get_ranking_system`, `update_ranking_system`, `delete_ranking_system` |

@@ -8,9 +8,11 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark lab [--presets quick,standard,promotion --workers 1]
     uv run python -m tools.benchmark api [--seconds 15]
     uv run python -m tools.benchmark memory
-    uv run python -m tools.benchmark ingest [--count 5000]
+    uv run python -m tools.benchmark ingest [--count 5000 --backend duckdb|parquet]
+    uv run python -m tools.benchmark ingest-history [--count 20 --years 27 --backend parquet]
     uv run python -m tools.benchmark bars [--count 50]
     uv run python -m tools.benchmark risk [--positions 100]
+    uv run python -m tools.benchmark construction [--count 500 --strategy-count 10]
     uv run python -m tools.benchmark tickets [--batch 50]
     uv run python -m tools.benchmark registry [--count 10000 --versions 100]
     uv run python -m tools.benchmark imports [--count 20000]
@@ -18,9 +20,12 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark preview [--positions 100]
     uv run python -m tools.benchmark rules [--count 10]
     uv run python -m tools.benchmark permutations [--count 10 --samples 20]
+    uv run python -m tools.benchmark swing [--count 500 --classic-baseline SECONDS]
     uv run python -m tools.benchmark tick-full
+    uv run python -m tools.benchmark tick-reads [--strategies 20 --count 100]
     uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
+    uv run python -m tools.benchmark books-tick [--count 50000 --ticks 4]
     uv run python -m tools.benchmark startup
 
 Sections:
@@ -36,12 +41,19 @@ Sections:
 - ``memory``: the API's resident memory idle and with one lab run inside it
   (REQ-QUAL-PERF-9).
 - ``ingest``: seconds for the daily prices ingest of N tickers, one new bar
-  each, into a lake with a year of history (REQ-DATA-STORE-16).
+  each, into a lake with a year of history (REQ-DATA-STORE-16), on the
+  DuckDB bar table or (``--backend parquet``) the Parquet store.
+- ``ingest-history``: seconds to ingest the whole daily history of N new
+  tickers (27 years by default), on the Parquet store unless
+  ``--backend duckdb``.
 - ``bars``: p95 of ``GET /api/market/bars`` for 20 years of daily bars on
   the Parquet store, alone and during an ingest (REQ-DATA-STORE-15,
   REQ-DATA-PERF-3).
 - ``risk``: seconds for the whole risk step of one book with every optional
   rule on, and its slowest rule (REQ-PORT-RULE-23).
+- ``construction``: seconds of ``build_orders`` for one book over 500
+  tickers with 10 strategies, per constructor, against a 2 s budget
+  (REQ-PORT-CON-20). Over budget prints a warning and still exits 0.
 - ``tickets``: p50 and p95 seconds to approve a batch of tickets, broker
   time excluded (REQ-EXEC-TKT-17).
 - ``registry``: read times and row checks of the registry with N strategies
@@ -59,12 +71,24 @@ Sections:
 - ``permutations``: seconds per permutation sample of the lab's MCPT
   (the same scratch lake the vs_random and stress tests use), N tickers by
   500 daily bars, one process (performance plan row 3).
+- ``swing``: seconds of one ``investments_swing`` backtest over a year of
+  N names (500, an S&P 500 sized universe), classic rules and playbook
+  defaults; the playbook may take 1.5 times the classic time, and with
+  ``--classic-baseline`` (the release before the extension, same machine)
+  the classic time may drift 5% (REQ-STRAT-CAT-20). Over budget prints a
+  warning and still exits 0.
 - ``tick-full``: one tick of 20 strategies, 50 portfolios and 500 tickers
   (REQ-QUAL-PERF-5).
 - ``reads``: read latency with 20 signed-in people at once
   (REQ-QUAL-PERF-1, ``tools/bench_api.py``).
+- ``tick-reads``: the signal phase of 20 Momentum strategies over 100
+  tickers, with seconds and lake reads per ticker per tick (at most one bar
+  and one corporate-action read each, performance plan rows 1 and 10).
 - ``actions``: kill switch, ticket approval and order preview over HTTP
   (REQ-QUAL-PERF-2, ``tools/bench_api.py``).
+- ``books-tick``: the production tick alone and beside a journal read of a book
+  with N fills (REQ-BOOKS-PERF-4, ``tools/bench_books.py``). Over the 10%
+  bar prints a warning and still exits 0.
 - ``startup``: seconds and resident memory of a fresh interpreter that
   imports ``stonks.config``, ``stonks.cli`` and ``stonks.api.app``, the best
   of three, and the heavy libraries each one loads (performance plan rows 4
@@ -81,6 +105,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import math
 import os
 import platform
 import shutil
@@ -95,13 +120,15 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import asdict, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
 
 MB = 1024 * 1024
 TRADING_DAYS = 252
+#: The bar stores a lake can keep its bars in (``stonks.store.lake``).
+BarBackendName = Literal["duckdb", "parquet"]
 
 
 # ---- seeding --------------------------------------------------------------------------
@@ -341,6 +368,69 @@ def bench_tick_full(ticks: int = 2) -> dict[str, Any]:
     return bench_tick_once(20, 50, n_tickers=500, ticks=ticks)
 
 
+def bench_tick_reads(
+    n_strategies: int = 20, n_tickers: int = 100, *, ticks: int = 3
+) -> dict[str, Any]:
+    """The signal phase of ``n_strategies`` Momentum strategies over
+    ``n_tickers``, with a read counter on the lake (performance plan rows
+    1, 10 and 30). Budget: at most one bar read and one corporate-action
+    read per ticker per tick, as a hard count."""
+    from stonks.production.ranker import Ranker
+    from stonks.store.lake import DuckDBLake
+    from stonks.strategies.examples.momentum import Momentum
+
+    class _Registry:
+        def __init__(self, ids: Sequence[str]) -> None:
+            self.ids = list(ids)
+
+        def list_all(self, status: str | None = None) -> list[Any]:
+            return [type("H", (), {"id": sid, "class_path": "bench"})() for sid in self.ids]
+
+        def load(self, sid: str) -> Any:
+            i = self.ids.index(sid)
+            return Momentum({"lookback_days": 40 + 5 * i, "skip_days": 5, "allocation": 0.5})
+
+    with workdir() as root:
+        universe = tickers(n_tickers)
+        seed_lake(root / "lake.duckdb", universe, 320)
+        lake = DuckDBLake(root / "lake.duckdb", read_only=True)
+        counts = {"bars": 0, "actions": 0}
+        get_bars, get_actions = lake.get_bars, lake.get_corporate_actions
+
+        def counting_bars(*a: Any, **k: Any) -> Any:
+            counts["bars"] += 1
+            return get_bars(*a, **k)
+
+        def counting_actions(*a: Any, **k: Any) -> Any:
+            counts["actions"] += 1
+            return get_actions(*a, **k)
+
+        lake.get_bars = counting_bars  # type: ignore[method-assign]
+        lake.get_corporate_actions = counting_actions  # type: ignore[method-assign]
+        registry = _Registry([f"mom_{i:02d}" for i in range(n_strategies)])
+        days = [d.date() for d in pd.bdate_range(end=date(2026, 9, 25), periods=ticks + 1)]
+        durations, reads = [], []
+        try:
+            for i, day in enumerate(days):
+                counts.update(bars=0, actions=0)
+                started = time.perf_counter()
+                Ranker(registry=registry, lake=lake, universe=universe).score(day)  # type: ignore[arg-type]
+                if i:  # the first is a warm-up: imports, DuckDB caches
+                    durations.append(time.perf_counter() - started)
+                    reads.append(dict(counts))
+        finally:
+            lake.close()
+    worst = max(reads, key=lambda r: r["bars"] + r["actions"])
+    return {
+        "strategies": n_strategies,
+        "tickers": n_tickers,
+        "signal_seconds": round(statistics.median(durations), 3),
+        "bar_reads_per_ticker": round(worst["bars"] / n_tickers, 2),
+        "action_reads_per_ticker": round(worst["actions"] / n_tickers, 2),
+        "within_budget": worst["bars"] <= n_tickers and worst["actions"] <= n_tickers,
+    }
+
+
 # ---- lab ------------------------------------------------------------------------------
 
 
@@ -447,12 +537,19 @@ def bench_source(closes: Mapping[str, float]) -> Any:
 
 
 def bench_ingest(
-    n_tickers: int = 5000, *, history_days: int = 260, runs: int = 3, keep: Path | None = None
+    n_tickers: int = 5000,
+    *,
+    history_days: int = 260,
+    runs: int = 3,
+    backend: BarBackendName = "duckdb",
+    keep: Path | None = None,
 ) -> dict[str, Any]:
     """Seconds for the daily prices ingest of ``n_tickers`` (one new bar each)
     into a lake that already holds ``history_days`` of bars: the pipeline's
     quality check, the adjustment check and the indexed upsert
-    (REQ-DATA-STORE-16). One run per business day after the seeded history."""
+    (REQ-DATA-STORE-16). One run per business day after the seeded history.
+    ``backend`` is the bar store: the DuckDB table or the Parquet files the
+    owner's lake uses (performance plan row 9)."""
     from stonks.ingest.pipeline import IngestPipeline
     from stonks.store.lake import DuckDBLake
 
@@ -461,6 +558,9 @@ def bench_ingest(
         path = root / "lake.duckdb"
         names = tickers(n_tickers)
         seed_lake(path, names, history_days, end=end)
+        if backend == "parquet":
+            with DuckDBLake(path) as lake:
+                lake.migrate_bars_to_parquet()
         source = bench_source(last_closes(path))
         days = [d.date() for d in pd.bdate_range(start=end, periods=runs + 1)][1:]
         seconds: list[float] = []
@@ -478,12 +578,100 @@ def bench_ingest(
         return {
             "tickers": n_tickers,
             "history_days": history_days,
+            "backend": backend,
             "runs": runs,
             "bars_stored": stored,
             "tickers_failed": failed,
             "seconds": round(min(seconds), 3),
             "seconds_max": round(max(seconds), 3),
             "seconds_per_1000_tickers": round(min(seconds) / n_tickers * 1000, 3),
+        }
+
+
+def history_source(years: int, *, end: date) -> Any:
+    """A vendor that answers ``years`` of daily bars for any ticker: what a
+    backfill fetches for a ticker new to the lake."""
+    from stonks.ingest.schemas import FinancialStatementsBundle, RawPriceBar
+    from stonks.ingest.sources.base import DataSource, DataSourceError
+
+    days = [d.date() for d in pd.bdate_range(end=end, periods=years * TRADING_DAYS)]
+
+    class HistorySource(DataSource):
+        source_id = "bench"
+
+        def list_tickers(self, exchange: str) -> list[str]:
+            return []
+
+        def fetch_prices(
+            self, ticker: str, since: date | None = None, until: date | None = None
+        ) -> list[RawPriceBar]:
+            rng = np.random.default_rng(sum(map(ord, ticker)))
+            close = 50.0 * np.exp(np.cumsum(rng.normal(0.0004, 0.015, len(days))))
+            return [
+                RawPriceBar(
+                    ticker=ticker,
+                    date=day,
+                    open=float(c),
+                    high=float(c) * 1.01,
+                    low=float(c) * 0.99,
+                    close=float(c),
+                    adj_close=float(c),
+                    volume=1_000_000,
+                )
+                for day, c in zip(days, close, strict=True)
+                if (since is None or day >= since) and (until is None or day <= until)
+            ]
+
+        def fetch_fundamentals(self, ticker: str) -> FinancialStatementsBundle:
+            raise DataSourceError("the benchmark source has prices only")
+
+    return HistorySource()
+
+
+def bench_ingest_history(
+    n_tickers: int = 20,
+    *,
+    years: int = 27,
+    runs: int = 2,
+    backend: BarBackendName = "parquet",
+    keep: Path | None = None,
+) -> dict[str, Any]:
+    """Seconds to ingest the whole daily history (``years`` of bars) of
+    ``n_tickers`` tickers new to the lake, the way a backfill fills it. On
+    the Parquet store each ticker writes one file per year (performance
+    plan rows 9 and 28). Every run takes new tickers into the same lake."""
+    from stonks.ingest.pipeline import IngestPipeline
+    from stonks.store.lake import DuckDBLake
+
+    end = date(2026, 9, 25)
+    source = history_source(years, end=end)
+    with workdir(keep) as root:
+        path = root / "lake.duckdb"
+        seed_lake(path, [], 0, end=end)
+        if backend == "parquet":
+            with DuckDBLake(path) as lake:
+                lake.migrate_bars_to_parquet()
+        seconds: list[float] = []
+        failed = 0
+        with DuckDBLake(path) as lake:
+            pipeline = IngestPipeline(source, lake, clock=lambda: datetime(2027, 1, 4, tzinfo=UTC))
+            for run in range(runs):
+                names = [f"H{run}{i:04d}.US" for i in range(n_tickers)]
+                started = time.perf_counter()
+                result = pipeline.run_prices(names)
+                seconds.append(time.perf_counter() - started)
+                failed += result.tickers_failed
+            stored = int(lake.sql("SELECT count(*) AS n FROM prices")["n"].iloc[0])
+        return {
+            "tickers": n_tickers,
+            "years": years,
+            "backend": backend,
+            "runs": runs,
+            "bars_stored": stored,
+            "tickers_failed": failed,
+            "seconds": round(min(seconds), 3),
+            "seconds_max": round(max(seconds), 3),
+            "seconds_per_ticker": round(min(seconds) / n_tickers, 3),
         }
 
 
@@ -675,7 +863,7 @@ def risk_book(n_positions: int = 100, *, bars: int = 260, seed: int = 11) -> dic
         )
         prices[ticker] = float(close[-1])
     positions = {t: round(1_500.0 / prices[t], 2) for t in held}
-    portfolio = Portfolio(cash=50_000.0, positions=positions)
+    portfolio = Portfolio(cash=200_000.0, positions=positions)
     equity = portfolio.total_value(prices)
     curve = [(d.date(), equity * (1.0 + 0.0002 * i)) for i, d in enumerate(days)]
     orders: list[Order] = []
@@ -747,6 +935,106 @@ def bench_risk(n_positions: int = 100, *, repeats: int = 5) -> dict[str, Any]:
         "seconds_max": round(max(seconds), 4),
         "slowest_rule": slowest,
         "slowest_rule_seconds": round(timings[slowest], 4) if slowest else 0.0,
+    }
+
+
+# ---- construction ---------------------------------------------------------------------
+
+#: The budget of REQ-PORT-CON-20, in seconds, on the reference PC.
+CONSTRUCTION_BUDGET = 2.0
+_SHIPPED_CONFIG = Path(__file__).resolve().parents[1] / "config" / "default.toml"
+#: The constructors timed: the shipped default, a plain one and the two
+#: that work out a covariance matrix of every name.
+CONSTRUCTION_METHODS = ("single_winner", "equal_weight_top_n", "erc", "hrp")
+
+
+class _BenchDecider:
+    """Buys its best picks in equal parts (the ``single_winner`` route)."""
+
+    def decide(
+        self, my_picks: Sequence[tuple[float, str]], portfolio: Any, prices: Any, as_of: Any
+    ) -> list[Any]:
+        top = my_picks[:20]
+        return [_order(t, "buy", portfolio.cash / len(top) / prices[t]) for _, t in top]
+
+
+def bench_construction(
+    n_tickers: int = 500,
+    n_strategies: int = 10,
+    *,
+    methods: Sequence[str] = CONSTRUCTION_METHODS,
+    repeats: int = 3,
+) -> dict[str, Any]:
+    """Seconds of ``build_orders`` for one book with every ticker scored by
+    every strategy and the shipped risk rules on (REQ-PORT-CON-20): best of
+    ``repeats`` per constructor, and the slowest of them."""
+    from stonks.config import load_settings
+    from stonks.portfolio.pipeline import BookInput, MarketView, build_orders, vols_from_history
+    from stonks.portfolio.settings import ConstructionSettings
+
+    held = max(1, n_tickers // 50)
+    # names and bars for every ticker
+    book = risk_book(n_tickers)
+    names = tickers(n_tickers)
+    history = {t: book["context"].history[t] for t in names}
+    prices = {t: book["prices"][t] for t in names}
+    positions = {t: book["portfolio"].positions[t] for t in names[:held]}
+    portfolio = type(book["portfolio"])(cash=200_000.0, positions=positions)
+    rng = np.random.default_rng(5)
+    signals = {
+        f"s{i:02d}": dict(zip(names, rng.normal(0.01, 0.02, n_tickers).tolist(), strict=True))
+        for i in range(n_strategies)
+    }
+    closes = pd.DataFrame({t: frame["close"] for t, frame in history.items()})
+    market = MarketView(
+        as_of=book["context"].as_of,
+        prices=prices,
+        volumes=dict.fromkeys(names, 1_000_000.0),
+        asset_classes=dict.fromkeys(names, "equity"),
+        vols_annual=vols_from_history(history),
+        returns_history=closes.pct_change().iloc[1:],
+    )
+    policy = load_settings(_SHIPPED_CONFIG).production.risk
+    equity = portfolio.total_value(prices)
+    context = replace(
+        book["context"],
+        # flat at this book's value, so the drawdown rules let it open
+        equity_curve=[(day, equity) for day, _ in book["context"].equity_curve],
+        portfolio=portfolio,
+        prices=prices,
+        policy=policy,
+        history=history,
+    )
+    seconds: dict[str, float] = {}
+    orders: dict[str, int] = {}
+    for method in methods:
+        inputs = BookInput(
+            portfolio=portfolio,
+            construction=ConstructionSettings(method=method),
+            risk=policy,
+            risk_context=context,
+        )
+        best = math.inf
+        for _ in range(max(1, repeats)):
+            started = time.perf_counter()
+            result = build_orders(signals, inputs, market, strategies=lambda _sid: _BenchDecider())
+            best = min(best, time.perf_counter() - started)
+            orders[method] = len(result.orders)
+        seconds[method] = round(best, 4)
+    slowest = max(seconds, key=seconds.__getitem__)
+    over = [
+        f"build_orders with {m} took {s:.2f} s, over the {CONSTRUCTION_BUDGET:g} s budget"
+        for m, s in seconds.items()
+        if s > CONSTRUCTION_BUDGET
+    ]
+    return {
+        "tickers": n_tickers,
+        "strategies": n_strategies,
+        "seconds_by_constructor": seconds,
+        "orders_by_constructor": orders,
+        "slowest": slowest,
+        "seconds": seconds[slowest],
+        "over_budget": over,
     }
 
 
@@ -1027,6 +1315,157 @@ def bench_permutations(
         "p50_s": round(statistics.median(took), 3),
         "total_s": round(first + sum(took), 2),
     }
+
+
+#: The playbook defaults may take this many times the classic time (REQ-STRAT-CAT-20).
+SWING_RATIO_BUDGET = 1.5
+#: The classic time may drift this far above the release before the extension.
+SWING_DRIFT_BUDGET = 0.05
+_SWING_SECTORS = ("Technology", "Healthcare", "Energy", "Industrials", "Utilities", "Financials")
+
+
+def _swing_path(rng: np.random.Generator, n: int, start: float) -> tuple[np.ndarray, np.ndarray]:
+    """Closes and volumes in regimes (trends, bases that break out on volume,
+    sell-offs, noise), so the setups trigger as they would on real names."""
+    logp, vols = np.empty(n), np.empty(n)
+    i, prev, level = 0, "", float(np.log(start))
+    while i < n:
+        kind = str(rng.choice(["up", "base", "down", "noise"], p=[0.35, 0.3, 0.15, 0.2]))
+        k = min(int(rng.integers(40, 70) if kind == "base" else rng.integers(15, 60)), n - i)
+        vols[i : i + k] = 1e6 * np.exp(rng.normal(0.0, 0.3, k))
+        if kind == "base":
+            swing = np.abs(np.sin(np.arange(k) / 3.0)) * np.linspace(0.15, 0.01, k)
+            logp[i : i + k] = level - swing + rng.normal(0.0, 0.002, k)
+        else:
+            mu, sigma = {"up": (0.003, 0.012), "down": (-0.006, 0.02), "noise": (0.0, 0.018)}[kind]
+            steps = rng.normal(mu, sigma, k)
+            if prev == "base" and kind == "up":
+                steps[0] = 0.015
+                vols[i] *= 4.0
+            logp[i : i + k] = level + np.cumsum(steps)
+        level = float(logp[i + k - 1])
+        i, prev = i + k, kind
+    return np.exp(logp), vols
+
+
+def seed_swing_lake(path: Path, names: Sequence[str], days: pd.DatetimeIndex) -> None:
+    """A migrated lake with regime bars for ``names``, the index and the VIX,
+    and a sector and security type per name (the playbook's universe gate)."""
+    from stonks.core.interval import Interval
+    from stonks.store.lake import DuckDBLake
+
+    rng = np.random.default_rng(20261206)
+    frames = []
+    for i, ticker in enumerate([*names, "SPY.US", "VIX.INDX"]):
+        closes, vols = _swing_path(rng, len(days), 20.0 + (i % 50) * 3)
+        if ticker == "VIX.INDX":
+            closes = 15.0 + 20.0 * np.abs(np.sin(np.arange(len(days)) / 40.0))
+        spread = np.abs(rng.normal(0.0, 0.008, len(days))) + 0.002
+        opens = np.concatenate([[closes[0]], closes[:-1]])
+        frames.append(
+            pd.DataFrame(
+                {
+                    "ticker": ticker,
+                    "timestamp": days,
+                    "open": opens,
+                    "high": np.maximum(closes, opens) * (1 + spread),
+                    "low": np.minimum(closes, opens) * (1 - spread),
+                    "close": closes,
+                    "adj_close": closes,
+                    "volume": np.round(vols),
+                }
+            )
+        )
+    lake = DuckDBLake(path)
+    try:
+        lake.migrate()
+        lake.upsert_bars(pd.concat(frames, ignore_index=True), Interval.DAY_1)
+        lake.insert_missing_instruments(
+            pd.DataFrame(
+                {
+                    "id": list(names),
+                    "asset_class": "equity",
+                    "sector": [_SWING_SECTORS[i % len(_SWING_SECTORS)] for i in range(len(names))],
+                    "security_type": "common_stock",
+                }
+            )
+        )
+        lake.con.execute("CHECKPOINT")
+    finally:
+        lake.close()
+
+
+def bench_swing(
+    n_tickers: int = 500,
+    *,
+    repeats: int = 2,
+    classic_baseline: float | None = None,
+    keep: Path | None = None,
+) -> dict[str, Any]:
+    """Seconds of one ``investments_swing`` backtest over a year, with the
+    classic rules and with the playbook defaults, the best of ``repeats``
+    each (REQ-STRAT-CAT-20). The playbook may take 1.5 times the classic
+    time. With ``classic_baseline`` (the classic seconds of the release
+    before the extension, measured on the same machine) the classic time may
+    drift 5% above it. Over budget prints a warning and still exits 0."""
+    from stonks.lab.backtesting import run_backtest_with_fills
+    from stonks.lab.dataset import LabDataset
+    from stonks.store.lake import DuckDBLake
+    from stonks.strategies.examples.investments_swing import InvestmentsSwing
+
+    names = tickers(n_tickers)
+    days = pd.bdate_range(end=date(2026, 9, 25), periods=TRADING_DAYS * 3)
+    window = (days[-TRADING_DAYS].date(), days[-1].date())
+    out: dict[str, Any] = {"tickers": n_tickers, "bars": TRADING_DAYS}
+    with workdir(keep) as root:
+        seed_swing_lake(root / "lake.duckdb", names, days)
+        lake = DuckDBLake(root / "lake.duckdb")
+        try:
+
+            def best(params: dict[str, Any]) -> tuple[float, int]:
+                took, fills = [], 0
+                for _ in range(repeats):
+                    started = time.perf_counter()
+                    dataset = LabDataset(lake=lake, universe=names, start=window[0], end=window[1])
+                    strategy = InvestmentsSwing(dict(params))
+                    dataset = dataset.for_strategy(strategy)
+                    strategy.fit(dataset)
+                    _, filled = run_backtest_with_fills(strategy, dataset, window)
+                    took.append(time.perf_counter() - started)
+                    fills = len(filled)
+                return min(took), fills
+
+            classic, classic_fills = best({"rule_preset": "classic"})
+            playbook, playbook_fills = best({})
+        finally:
+            lake.close()
+    ratio = playbook / classic if classic > 0 else float("inf")
+    drift = None if not classic_baseline else classic / classic_baseline - 1.0
+    over: list[str] = []
+    if ratio > SWING_RATIO_BUDGET:
+        over.append(
+            f"swing: the playbook took {ratio:.2f} times the classic time, "
+            f"over {SWING_RATIO_BUDGET} times"
+        )
+    if drift is not None and drift > SWING_DRIFT_BUDGET:
+        over.append(
+            f"swing: the classic time is {drift:.0%} over its baseline of "
+            f"{classic_baseline:.2f}s, past {SWING_DRIFT_BUDGET:.0%}"
+        )
+    out.update(
+        classic_seconds=round(classic, 3),
+        playbook_seconds=round(playbook, 3),
+        # a run with no fills times nothing worth timing
+        classic_fills=classic_fills,
+        playbook_fills=playbook_fills,
+        ratio=round(ratio, 3),
+        ratio_budget=SWING_RATIO_BUDGET,
+        classic_baseline=classic_baseline,
+        classic_drift=None if drift is None else round(drift, 4),
+        drift_budget=SWING_DRIFT_BUDGET,
+        over_budget=over,
+    )
+    return out
 
 
 def _quantile(values: Sequence[float], q: float) -> float:
@@ -1619,8 +2058,10 @@ SECTIONS = (
     "api",
     "memory",
     "ingest",
+    "ingest-history",
     "bars",
     "risk",
+    "construction",
     "tickets",
     "registry",
     "imports",
@@ -1628,9 +2069,12 @@ SECTIONS = (
     "preview",
     "rules",
     "permutations",
+    "swing",
     "tick-full",
+    "tick-reads",
     "reads",
     "actions",
+    "books-tick",
     "startup",
 )
 
@@ -1644,10 +2088,27 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--out", type=Path, default=None, help="also write JSON here")
     parser.add_argument("--tickers", type=int, default=50, help="storage: tickers")
-    parser.add_argument("--years", type=int, default=5, help="storage: years of daily bars")
+    parser.add_argument(
+        "--years",
+        type=int,
+        default=None,
+        help="storage: years of daily bars (5); ingest-history: years per ticker (27)",
+    )
+    parser.add_argument(
+        "--backend",
+        choices=["duckdb", "parquet"],
+        default=None,
+        help="ingest (duckdb) and ingest-history (parquet): the bar store",
+    )
     parser.add_argument("--strategies", default="1,5,20", help="tick: active strategies")
     parser.add_argument("--portfolios", default="1,5,20", help="tick: portfolios")
-    parser.add_argument("--ticks", type=int, default=4, help="tick: ticks timed per case")
+    parser.add_argument(
+        "--ticks",
+        type=int,
+        default=4,
+        help="tick: ticks timed per case; tick-reads: signal phases timed, with the last "
+        "of --strategies on --count (100) tickers",
+    )
     parser.add_argument("--presets", default="quick,standard,promotion", help="lab: presets")
     parser.add_argument("--budget", type=int, default=10, help="lab: tuning trials")
     parser.add_argument("--workers", type=int, default=1, help="lab: pool processes")
@@ -1656,6 +2117,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--clients", type=int, default=None, help="api (4) and reads (20): concurrent clients"
     )
     parser.add_argument("--positions", type=int, default=100, help="risk, preview: positions")
+    parser.add_argument(
+        "--strategy-count", type=int, default=10, help="construction: strategies of the book"
+    )
     parser.add_argument("--batch", type=int, default=50, help="tickets: tickets per approval")
     parser.add_argument("--versions", type=int, default=100, help="registry: versions each")
     parser.add_argument(
@@ -1671,8 +2135,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--count",
         type=int,
         default=None,
-        help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000); books: fills (5000); rules, permutations: tickers (10)",
+        help="ingest: tickers (5000); ingest-history: tickers (20); bars: tickers (50); "
+        "construction: tickers (500); registry: strategies (10000); imports: rows (20000); "
+        "books: fills (5000); books-tick: fills (50000); rules, permutations: tickers (10); "
+        "swing: tickers (500)",
+    )
+    parser.add_argument(
+        "--classic-baseline",
+        type=float,
+        default=None,
+        help="swing: classic seconds of the release before the extension",
     )
     return parser
 
@@ -1685,7 +2157,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     report: dict[str, Any] = {"machine": machine()}
     wanted = {"storage", "tick", "lab", "api"} if args.section == "all" else {args.section}
     if "storage" in wanted:
-        report["storage"] = bench_storage(args.tickers, args.years)
+        report["storage"] = bench_storage(args.tickers, args.years or 5)
     if "tick" in wanted:
         report["tick"] = bench_tick(
             _ints(args.strategies), _ints(args.portfolios), ticks=args.ticks
@@ -1699,11 +2171,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     if "memory" in wanted:
         report["memory"] = bench_memory()
     if "ingest" in wanted:
-        report["ingest"] = bench_ingest(args.count or 5000)
+        report["ingest"] = bench_ingest(args.count or 5000, backend=args.backend or "duckdb")
+    if "ingest-history" in wanted:
+        report["ingest_history"] = bench_ingest_history(
+            args.count or 20, years=args.years or 27, backend=args.backend or "parquet"
+        )
     if "bars" in wanted:
         report["bars"] = bench_bars(args.count or 50)
     if "risk" in wanted:
         report["risk"] = bench_risk(args.positions)
+    if "construction" in wanted:
+        report["construction"] = bench_construction(args.count or 500, args.strategy_count)
+        for warning in report["construction"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     if "tickets" in wanted:
         report["tickets"] = bench_tickets(args.batch)
     if "registry" in wanted:
@@ -1722,8 +2202,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["rules"] = bench_rules(args.count or 10)
     if "permutations" in wanted:
         report["permutations"] = bench_permutations(args.count or 10, samples=args.samples)
+    if "swing" in wanted:
+        report["swing"] = bench_swing(args.count or 500, classic_baseline=args.classic_baseline)
+        for warning in report["swing"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     if "tick-full" in wanted:
         report["tick_full"] = bench_tick_full()
+    if "tick-reads" in wanted:
+        report["tick_reads"] = bench_tick_reads(
+            _ints(args.strategies)[-1], args.count or 100, ticks=args.ticks
+        )
     if "reads" in wanted:
         from tools.bench_api import bench_reads
 
@@ -1734,6 +2222,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["actions"] = bench_actions(
             args.samples, batch=args.batch, broker_seconds=args.broker_seconds
         )
+    if "books-tick" in wanted:
+        from tools.bench_books import FILLS, bench_books_tick
+
+        report["books_tick"] = bench_books_tick(args.count or FILLS, ticks=args.ticks)
+        if report["books_tick"]["over_bar"]:
+            print(
+                f"warning: a books read slowed the tick by {report['books_tick']['slowdown']:.0%}, "
+                f"over the {report['books_tick']['bar']:.0%} bar",
+                file=sys.stderr,
+            )
     if "startup" in wanted:
         report["startup"] = bench_startup()
         for warning in report["startup"]["over_budget"]:

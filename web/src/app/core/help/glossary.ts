@@ -22,6 +22,7 @@ export const METRIC_KEYS = [
   // Risk-adjusted
   'sharpe',
   'deflated_sharpe',
+  'haircut_sharpe',
   'probabilistic_sharpe',
   'sortino',
   'calmar',
@@ -703,6 +704,13 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     ),
     aliases: ['Deflated Sharpe', 'DSR', 'dsr'],
   },
+  haircut_sharpe: {
+    term: msg('Sharpe after the luck cut'),
+    short: msg(
+      'The Sharpe ratio cut down for every setting tried, so a lucky find among many tries shrinks. It is never above the plain Sharpe ratio.',
+    ),
+    aliases: ['Haircut Sharpe', 'haircut Sharpe ratio'],
+  },
   probabilistic_sharpe: {
     term: msg('Probabilistic Sharpe ratio'),
     short: msg(
@@ -1222,7 +1230,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   price_alert: {
     term: msg('Price alert'),
     short: msg(
-      "A rule on a ticker's price. It checks each day's close after the evening data update, and prices during the day only while the price stream is on.",
+      "A rule on a ticker's price. It checks the close after the evening data update, and prices in the day only while the price stream is on.",
     ),
     aliases: ['Price alerts'],
   },

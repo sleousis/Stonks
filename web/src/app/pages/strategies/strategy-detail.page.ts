@@ -12,9 +12,11 @@ import {
 import { Router, RouterLink } from '@angular/router';
 
 import { msg, t } from '../../core/i18n/translate';
+import { DataUpdates } from '../../shared/ui/data-updates';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type {
   GoLiveReport,
+  NotifiedView,
   OrderView,
   PnlRowView,
   QuitRuleView,
@@ -28,6 +30,7 @@ import type {
 import { OrdersService } from '../../api/orders.service';
 import { PortfoliosService } from '../../api/portfolios.service';
 import { StrategiesService } from '../../api/strategies.service';
+import { StudioService } from '../../api/studio.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { ModelVersionsService } from '../../api/model-versions.service';
 import { SystemService } from '../../api/system.service';
@@ -90,8 +93,10 @@ import { GoliveCheckList } from './golive-check-list';
 import { MANAGERS_ONLY, ModelVersionsPanel } from './model-versions-panel';
 import { StageBar } from './stage-bar';
 import {
+  builtByAnotherMember,
   changeActor,
   formatParam,
+  notifiedWords,
   strategyDisplayName,
   strategyKindName,
   testedOver,
@@ -325,6 +330,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     GuardedSection,
+    DataUpdates,
     TranslatePipe,
     HelpTip,
     ModeStamp,
@@ -361,6 +367,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
 })
 export class StrategyDetailPage {
   private readonly strategiesApi = inject(StrategiesService);
+  private readonly studioApi = inject(StudioService);
   private readonly versionsApi = inject(ModelVersionsService);
   private readonly ordersApi = inject(OrdersService);
   private readonly systemApi = inject(SystemService);
@@ -473,6 +480,27 @@ export class StrategyDetailPage {
   protected readonly testAgainLabel = computed(() =>
     this.detail()?.draft_id ? t('Test the draft') : t('Test in the lab'),
   );
+  /** Rules built in the Studio can start a new draft of yours (REQ-STRAT-STUDIO-19). */
+  protected readonly isRules = computed(
+    () => this.detail()?.class_path === 'stonks.strategies.rule_based:RuleStrategy',
+  );
+  protected readonly copying = signal(false);
+
+  /** A new draft from this strategy's rules, named "Copy of ...", opened. */
+  async startDraft(): Promise<void> {
+    if (!this.canLab() || this.copying()) return;
+    this.copying.set(true);
+    try {
+      const draft = await this.studioApi.fromStrategy(this.id());
+      this.toasts.success(t('Made {name}.', { name: draft.name }));
+      await this.router.navigate(['/studio', draft.id]);
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.copying.set(false);
+    }
+  }
+
   /** "Test again": the Studio draft it came from, else the Lab (NB-09). */
   protected readonly testAgain = computed(() => {
     const draft = this.detail()?.draft_id;
@@ -677,6 +705,40 @@ export class StrategyDetailPage {
     () => this.session.can('strategy.promote') && !!this.detail()?.can_manage,
   );
   protected readonly managersOnly = MANAGERS_ONLY;
+  /**
+   * Another member made it: its name and notes are their words, so the page
+   * says so and anyone may report it to the admins (REQ-STRAT-SEC-10).
+   */
+  protected readonly byOther = computed(() =>
+    builtByAnotherMember(this.detail()?.created_by, this.session.me()?.user_id),
+  );
+  protected readonly reporting = signal(false);
+
+  /** Report the strategy to the admins, with a reason (REQ-STRAT-SEC-10). */
+  protected async report(): Promise<void> {
+    const s = this.detail();
+    if (!s || this.reporting()) return;
+    const name = this.displayName();
+    const body = await this.dialog().open({
+      title: t('Report {name} to the admins?', { name }),
+      message: t(
+        'Say what is wrong with it, for example a misleading name or notes. The admins read it. Nothing about the strategy changes.',
+      ),
+      confirmLabel: t('Send report'),
+      minReason: 1,
+      reasonHint: t('What is wrong with it'),
+    });
+    if (!body) return;
+    this.reporting.set(true);
+    try {
+      await this.strategiesApi.report(s.id, body.reason);
+      this.toasts.success(t('Thanks. The admins have your report on {name}.', { name }));
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.reporting.set(false);
+    }
+  }
 
   protected may(action: DetailAction): boolean {
     return action === 'live' || action === 'override' ? this.canPromote() : this.canManage();
@@ -820,7 +882,7 @@ export class StrategyDetailPage {
       busy: (on) => this.busy.set(on ? (overrideFirst ? 'override' : 'live') : null),
     });
     if (!result) return false;
-    this.toasts.success(LIFECYCLE.live.done(name));
+    this.toasts.success(withNotified(LIFECYCLE.live.done(name), result.notified));
     return true;
   }
 
@@ -842,10 +904,10 @@ export class StrategyDetailPage {
     if (!body) return false;
     this.busy.set(action);
     try {
-      await (action === 'stop'
+      const changed = await (action === 'stop'
         ? this.strategiesApi.retire(s.id, body)
         : this.strategiesApi.shadow(s.id, body));
-      this.toasts.success(words.done(name));
+      this.toasts.success(withNotified(words.done(name), changed.notified));
       return true;
     } catch {
       return false; // The error interceptor already showed the API's message.
@@ -853,4 +915,10 @@ export class StrategyDetailPage {
       this.busy.set(null);
     }
   }
+}
+
+/** The success toast and who the change told (REQ-STRAT-STATE-9). */
+export function withNotified(done: string, notified: NotifiedView | null | undefined): string {
+  const told = notifiedWords(notified);
+  return told ? `${done} ${told}` : done;
 }

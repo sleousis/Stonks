@@ -43,9 +43,13 @@ from stonks.scheduling.jobs import (
     briefing_outcome,
     build_job_specs,
     closed_day_outcome,
+    estimates_body,
     fund_lists_body,
+    fx_body,
+    ingest_universe,
     job_is_scoped,
     job_universe,
+    no_estimates,
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
@@ -118,7 +122,7 @@ def in_process_ingest_prices(ctx: RunContext) -> JobOutcome:
     from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
 
     ex = _executor(ctx)
-    universe = job_universe(ctx, ex.members)
+    universe = ingest_universe(ctx, ex.members, watched=True)
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     closed = closed_day_outcome(ctx, universe, ex.asset_classes(universe))
@@ -144,7 +148,7 @@ def in_process_ingest_metadata(ctx: RunContext) -> JobOutcome:
     from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
 
     ex = _executor(ctx)
-    universe = job_universe(ctx, ex.members)
+    universe = ingest_universe(ctx, ex.members)
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     closed = closed_day_outcome(ctx, universe, ex.asset_classes(universe))
@@ -157,7 +161,9 @@ def in_process_ingest_metadata(ctx: RunContext) -> JobOutcome:
                 "source": str(ctx.params.get("source", "eodhd")),
                 "tickers": universe,
             }
-        )
+        ),
+        # the price ingest and the tick wait for the splits (SCHED-20)
+        priority=True,
     )
     return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
 
@@ -183,6 +189,29 @@ def in_process_ingest_funds(ctx: RunContext) -> JobOutcome:
     body = fund_lists_body(ctx)
     if body is None:
         return no_fund_lists()
+    ex = _executor(ctx)
+    job = ex.services.ingest.submit(IngestRequest.model_validate(body))
+    return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
+
+
+@IN_PROCESS_ACTIONS.register("ingest_fx")
+def in_process_ingest_fx(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action, on the server's ``lake_write`` lane."""
+    from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
+
+    ex = _executor(ctx)
+    job = ex.services.ingest.submit(IngestRequest.model_validate(fx_body(ctx)))
+    return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
+
+
+@IN_PROCESS_ACTIONS.register("estimates_refresh")
+def in_process_estimates_refresh(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action, on the server's ``lake_write`` lane."""
+    from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
+
+    body = estimates_body(ctx)
+    if body is None:
+        return no_estimates()
     ex = _executor(ctx)
     job = ex.services.ingest.submit(IngestRequest.model_validate(body))
     return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
@@ -244,6 +273,15 @@ def in_process_restore_drill(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import restore_drill_action
 
     return restore_drill_action(ctx)
+
+
+@IN_PROCESS_ACTIONS.register("speed_check")
+def in_process_speed_check(ctx: RunContext) -> JobOutcome:
+    """Makes the snapshot fresh through the server's own lake, then times
+    reads on the copy (REQ-OPS-PERF-13)."""
+    from stonks.scheduling.local import speed_check_outcome
+
+    return speed_check_outcome(ctx, _executor(ctx).open_lake)
 
 
 @IN_PROCESS_ACTIONS.register("report")
@@ -594,6 +632,13 @@ def in_process_backfill_topup(ctx: RunContext) -> JobOutcome:
     )
     status, error, result, job_id = ex.run_job(job, BACKFILL_TOPUP_JOB, BackfillTopupView)
     return backfill_topup_outcome(status, error, result, job_id)
+
+
+@IN_PROCESS_ACTIONS.register("data_plan_reminders")
+def in_process_data_plan_reminders(ctx: RunContext) -> JobOutcome:
+    from stonks.scheduling.local import data_plan_reminders_action
+
+    return data_plan_reminders_action(ctx)
 
 
 @IN_PROCESS_ACTIONS.register("controls_review")

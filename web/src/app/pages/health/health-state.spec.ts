@@ -15,6 +15,7 @@ import {
   schedulerCheck,
   weekdaysBetween,
   plainDetail,
+  reportAge,
   splitChecks,
   worstLevel,
 } from './health-state';
@@ -41,6 +42,24 @@ describe('checkLevel', () => {
     expect(
       checkLevel(check('freshness:AAPL.US', false, 'latest bar 2026-09-01 (25d old, max 4d)')),
     ).toBe('critical');
+  });
+
+  it("counts the sessions of the ticker's own exchange (REQ-DATA-FRESH-4)", () => {
+    const missed = (n: number) =>
+      check('freshness:AAPL.US', false, `latest bar 2026-09-19 (${n} sessions missed, max 0)`);
+    expect(checkLevel(missed(2))).toBe('warning');
+    expect(checkLevel(missed(6))).toBe('critical');
+    expect(plainDetail(missed(2))).toBe('Latest price 2026-09-19, 2 trading days missing.');
+    expect(
+      plainDetail(
+        check('freshness:A.US', true, 'latest bar 2026-09-19 (0 sessions missed, max 0)'),
+      ),
+    ).toBe('Latest price 2026-09-19, no trading day missing.');
+    expect(
+      plainDetail(
+        check('freshness:A.US', false, 'latest bar 2026-09-19 (1 session missed, max 0)'),
+      ),
+    ).toBe('Latest price 2026-09-19, 1 trading day missing.');
   });
 
   it('is critical when a ticker has no bars at all', () => {
@@ -137,6 +156,7 @@ describe('check names and meanings', () => {
     'stuck_ticks',
     'stuck_ingest_runs',
     'ingest_failures',
+    'fx_rates',
     'var_violations',
     'lab_queue',
     'risk_halts',
@@ -250,6 +270,7 @@ describe('plainDetail', () => {
 
 describe('checkThreshold', () => {
   const t = {
+    max_missed_sessions: 0,
     max_bar_age_days: 4,
     stuck_tick_minutes: 30,
     stuck_ingest_minutes: 120,
@@ -260,7 +281,10 @@ describe('checkThreshold', () => {
     expect(checkThreshold('stuck_ticks', t)).toBe('Stuck when running over 30 min');
     expect(checkThreshold('stuck_ingest_runs', t)).toBe('Stuck after 120 min with no progress');
     expect(checkThreshold('ingest_failures', t)).toBe('Failures in the last 24 h');
-    expect(checkThreshold('freshness:AAPL.US', t)).toBe('Latest price at most 4 days old');
+    expect(checkThreshold('freshness:AAPL.US', t)).toBe('No trading day missing');
+    expect(checkThreshold('freshness', { ...t, max_missed_sessions: 2 })).toBe(
+      'At most 2 trading days missing',
+    );
     expect(checkThreshold('notification_stalled', { delivery_stalled_minutes: 30 })).toBe(
       'Stalled after 30 min with nothing sent',
     );
@@ -452,6 +476,9 @@ describe('how the install runs', () => {
       vendor_budget: 'Data calls left today',
       deploys: 'Automatic updates',
       mail_domain: 'Mail address setup',
+      signup_email: 'Sign-up email',
+      signup_waiting: 'Accounts waiting',
+      offsite_immutable: 'Locked off-site copy',
       power: 'Power',
     };
     for (const [id, title] of Object.entries(titles)) {
@@ -485,5 +512,62 @@ describe('data checks', () => {
     expect(plainDetail(stalled)).toBe('Running, but nothing was stored for 95 minutes.');
     expect(checkTitle('lake_open')).toBe('Market data file');
     expect(degradedTitle('lake')).toBe('Market data file');
+  });
+});
+
+describe('a fresh install (REQ-OPS-HLT-17)', () => {
+  const noData: HealthCheckView = {
+    name: 'freshness:AAPL.US',
+    ok: false,
+    warning: true,
+    detail:
+      'no data yet: run the first data update (Data > Updates in the console, or stonks ingest prices)',
+  };
+
+  it('is not red: the ticker has not run yet', () => {
+    expect(checkLevel(noData)).toBe('good');
+    expect(checkState(noData)).toBe('not_run');
+    expect(checkPill(noData)).toEqual({ label: 'No data yet', tone: 'neutral' });
+  });
+
+  it('says the next step', () => {
+    expect(plainDetail(noData)).toBe('No data yet. Next step: run the first data update.');
+  });
+
+  it('marks the freshness row as no data yet', () => {
+    const { freshness } = splitChecks([noData]);
+    expect(freshness[0].noData).toBe(true);
+  });
+});
+
+describe('the clock check (REQ-OPS-DEP-22)', () => {
+  it('has a title and a meaning', () => {
+    expect(checkTitle('clock')).toBe('Server clock');
+    expect(checkMeaning('clock')).toContain('time server');
+  });
+});
+
+describe('reportAge (REQ-OPS-HLT-18)', () => {
+  const at = '2026-12-18T12:00:00Z';
+  const now = Date.parse(at);
+
+  it('is fresh within 10 minutes', () => {
+    expect(reportAge(at, now + 9 * 60_000, false).stale).toBe(false);
+  });
+
+  it('is stale after 10 minutes', () => {
+    const age = reportAge(at, now + 11 * 60_000, false);
+    expect(age.stale).toBe(true);
+    expect(age.reason).toBe('old');
+  });
+
+  it('is stale when the server cannot be reached', () => {
+    const age = reportAge(at, now + 60_000, true);
+    expect(age.stale).toBe(true);
+    expect(age.reason).toBe('unreachable');
+  });
+
+  it('is stale with no report and no server', () => {
+    expect(reportAge(null, now, true)).toEqual({ stale: true, reason: 'unreachable' });
   });
 });
