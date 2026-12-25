@@ -28,7 +28,7 @@ from stonks.production.live.settings import TcaAlertSettings
 from stonks.production.live.stages import (
     StageChange,
     get_stage,
-    stage_history,
+    real_money_start,
     trades_real_money,
 )
 from stonks.production.order_kinds import kind_words
@@ -128,10 +128,8 @@ class TcaGap:
 
 def _real_money_since(state: SqliteState, portfolio_id: str) -> date | None:
     """The day the portfolio last moved from paper to real money."""
-    for change in stage_history(state, portfolio_id):  # newest first
-        if trades_real_money(change.to_stage) and not trades_real_money(change.from_stage):
-            return date.fromisoformat(change.created_at[:10])
-    return None
+    start = real_money_start(state, portfolio_id)
+    return start.date() if start is not None else None
 
 
 def tca_gaps_outside(

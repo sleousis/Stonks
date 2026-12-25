@@ -10,7 +10,8 @@ import { isApiRequest } from './interceptors';
  * Tells `ConnectivityService` what each API call says about the connection:
  * any answer from Stonks, an error included, means it is there; a call that
  * got none makes it ask at once (REQ-QUAL-RES-12). Registered last, so it
- * sees the plain answer before another interceptor changes it.
+ * sees the plain answer before another interceptor changes it, and only calls
+ * that really went to Stonks: never a copy the first screen stream kept.
  */
 export const contactInterceptor: HttpInterceptorFn = (req, next) => {
   if (!isApiRequest(req)) return next(req);

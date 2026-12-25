@@ -58,7 +58,7 @@ _SKIPPED_MODULES = frozenset({"base", "registry"})
 #: Named suites. ``quick`` is the everyday check; ``standard`` adds
 #: robustness, the deflated Sharpe, cost stress and the (informational)
 #: signal IC; ``promotion`` (with the event study and the vs-random gate,
-#: P5/P6) is what a
+#: P5/P6, and the pool correlation test, P17) is what a
 #: strategy should survive before it is registered (the default suite of
 #: registering lab runs).
 SUITE_PRESETS: dict[str, tuple[str, ...]] = {
@@ -91,6 +91,9 @@ SUITE_PRESETS: dict[str, tuple[str, ...]] = {
         # 23.9: White's Reality Check, Hansen's SPA and Romano-Wolf over the
         # trial family. One bootstrap matrix product, well under a second.
         "data_snooping",
+        # P17 (REQ-STRAT-GATE-15): a strategy too close to an active one
+        # fails unless it is clearly better. An empty pool passes.
+        "pool_correlation",
     ),
 }
 

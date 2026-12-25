@@ -50,10 +50,29 @@ def mc_report(p95_max_dd: float = 0.20, **extra: Any) -> SurvivalReport:
     )
 
 
-def promotion_reports(oos: SurvivalReport | None = None, mc: SurvivalReport | None = None):
+def crisis_report(*covered: str, passed: bool = True) -> SurvivalReport:
+    """A ``crisis`` report whose backtest covered the named windows."""
+    metrics: dict[str, Any] = {"n_windows": 6.0, "n_covered": float(len(covered))}
+    for name in covered:
+        metrics[f"in_sample_{name}"] = 0.0
+        metrics[f"dd_{name}"] = -0.1
+    metrics["crisis_coverage"] = len(covered) / 6
+    return SurvivalReport(test_id="crisis", passed=passed, metrics=metrics)
+
+
+def promotion_reports(
+    oos: SurvivalReport | None = None,
+    mc: SurvivalReport | None = None,
+    crisis: SurvivalReport | None = None,
+):
     """A passing report for every registered ``promotion`` preset test,
-    plus ``mc_trades`` (the Monte Carlo band) even before it lands."""
-    reports = {"oos": oos or oos_report(), "mc_trades": mc or mc_report()}
+    plus ``mc_trades`` (the Monte Carlo band) even before it lands. The
+    crisis test covered the COVID crash unless ``crisis`` says otherwise."""
+    reports = {
+        "oos": oos or oos_report(),
+        "mc_trades": mc or mc_report(),
+        "crisis": crisis or crisis_report("covid"),
+    }
     for test_id in resolve_preset("promotion"):
         reports.setdefault(test_id, SurvivalReport(test_id=test_id, passed=True, metrics={}))
     return list(reports.values())

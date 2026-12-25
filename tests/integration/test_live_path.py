@@ -122,6 +122,11 @@ def test_broker_paper_shows_its_sessions_drill_and_allocation(state):
     assert items["broker_paper_sessions"].state == "todo"
     assert items["broker_paper_sessions"].required == SETTINGS.min_broker_paper_sessions
     assert items["kill_switch_drill"].state == "waiting"
+    # REQ-EXEC-STAGE-7, REQ-EXEC-DOWN-8: the rehearsals wait for the person at the PC
+    assert items["rehearsals"].state == "waiting" and items["rehearsals"].place == "admin"
+    assert "weekly re-authentication" in items["rehearsals"].detail
+    assert "time-off drill" in items["rehearsals"].detail
+    assert (items["rehearsals"].value, items["rehearsals"].required) == (0, 5)
     assert items["allocation"].state == "todo"
     assert items["stage_live_small"].state == "todo"
     assert "Still needed" in items["stage_live_small"].detail
@@ -140,4 +145,5 @@ def test_a_real_money_book_is_ready(state):
     assert items["stage_live_small"].state == "done"
     assert items["broker_paper_sessions"].state == "done"
     assert items["kill_switch_drill"].state == "done"
+    assert items["rehearsals"].state == "done"
     assert path.ready and path.next_key is None

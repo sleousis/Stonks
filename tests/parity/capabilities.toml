@@ -3637,6 +3637,24 @@ cli = { limited = "the owner accepts the risk in writing in the console; stonks 
 mcp = { limited = "the choice needs a fresh second factor, done in the web app" }
 
 [[capability]]
+id = "live.downtime"
+domain = "trading"
+title = "Time off: after a full trading session with Stonks off, new buys of a real-money portfolio wait until its owner confirms what changed"
+routes = ["GET /api/portfolios/{portfolio_id}/live/downtime", "POST /api/portfolios/{portfolio_id}/live/downtime/{hold_id}/confirm"]
+console = ["getLiveDowntime", "confirmLiveDowntime"]
+cli = "stonks live downtime"
+mcp = { limited = "the owner confirms real-money buys in the web app, never through an agent" }
+
+[[capability]]
+id = "live.rehearsals"
+domain = "trading"
+title = "Rehearsals before real money: record a gateway restart, disconnect, re-authentication, outage or time-off drill after Stonks checks it"
+routes = ["GET /api/portfolios/{portfolio_id}/live/rehearsals", "POST /api/portfolios/{portfolio_id}/live/rehearsals"]
+console = { limited = "rehearsals happen at the PC and the gateway, so they are recorded from the server shell; the path to real money shows what is left" }
+cli = ["stonks live rehearsal record", "stonks live rehearsal list"]
+mcp = { limited = "rehearsals happen at the PC and the gateway, recorded from the server shell" }
+
+[[capability]]
 id = "live.stage.promote"
 domain = "trading"
 title = "Promote a live portfolio one stage up (gate report, step-up, typed confirmation)"

@@ -12,6 +12,7 @@ import { ValueText } from '../../shared/ui/value-text';
 /** Where the approval check read the trial result from, in plain words. */
 export function sourceWords(source: GoLiveReport['source']): string {
   if (source === 'shadow') return t('its own test book');
+  if (source === 'sleeve') return t('its own part of the shared portfolio');
   if (source === 'portfolio') return t('the shared portfolio');
   return t('nowhere yet (no trial record)');
 }

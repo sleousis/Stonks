@@ -1677,10 +1677,16 @@ Stage 1 is at least 20 trading days of the real schedule against the IBKR paper 
 ```bash
 uv run stonks live soak-report --portfolio <id> [--days 20] [--end YYYY-MM-DD] [--model ID] [--json] [--strict]
 uv run stonks halts drill [--price 100] [--timeout 10] [--json-out drill.json] [--portfolio ID] [--no-record]
+uv run stonks live rehearsal record <portfolio> --kind reauth|gateway_restart|forced_disconnect|broker_outage|downtime [--note "..."]
+uv run stonks live rehearsal list <portfolio>
+uv run stonks live downtime <portfolio>
 ```
 
 - `live soak-report` reads the state DB only. Per portfolio it shows orders by outcome and the top rejection reasons, slippage against the decision price, fills against the model book (the portfolio's paper twin, or `--model`), gateway outage days and recoveries, `broker_drift` halts, and `reconcile_reports` rows when that table exists. It lists findings (too few days, unknown orders, over 5% rejects, mean slippage over 50 bps, fills that differ from the model book, an outage not recovered, drift). A soak with no finding is clean. `--strict` exits 1 when it is not.
 - `halts drill` is the kill switch dry run. It uses a scratch state DB and the simulated broker, never production data and never a real order. It places a far limit, engages the global kill switch through the halt service, and checks that the gates stop new orders and the working order is cancelled within the timeout. It exits 1 when a step fails. Each run is then recorded in `kill_switch_drills` in the real state DB, for every portfolio or for `--portfolio`. The `live_small` and `live_scale` stage gates need the latest drill to have passed within `drill_max_age_days` (30) under `[production.live.stages]`. A failed drill after a pass blocks the gates again. `--portfolio` must name a portfolio that exists. See [runbooks/kill-switch-drill.md](runbooks/kill-switch-drill.md) for the paper drill.
+- Each drill also records how long the cancels took to go out after the request to stop. `halts drill` prints the 95th percentile over the newest 20 drills against 1 s and warns when it is slower. It never fails on it (REQ-EXEC-BRK-17). The live contract test `test_live_cancel_send_time_through_the_gateway` measures the same through the IBKR gateway.
+- `live rehearsal record` comes after a rehearsal you ran at the broker's paper account: the weekly re-authentication, a gateway restart in a session, a forced disconnect, the broker outage drill, or the time-off drill (the PC off for a full session with open positions). Stonks then checks the outcome itself: the gateway logged in on the right account, the reconcile finds no order unknown or lost and no drift halt, and for `downtime` every position kept a stop the broker confirms. Passed or not, the run is recorded in `live_rehearsals`, and it exits 1 when it did not pass. The `live_small` gate needs each of the first four within `rehearsal_max_age_days` (90). The `live_small` and `live_scale` gates need a time-off drill on any of the owner's portfolios within `downtime_drill_max_age_days` (365) (REQ-EXEC-STAGE-7, REQ-EXEC-DOWN-8).
+- `live downtime` lists the times Stonks was off for a whole trading session while the portfolio traded real money. The first run after such a restart holds new buys of a `live_small` or `live_scale` portfolio (sales go out) and tells its owner what changed meanwhile. The owner confirms on the Portfolios page (REQ-EXEC-DOWN-6). Time off is read from the scheduler's start and heartbeat record, so a PC that slept without a restart is not seen here.
 - Live contract tests: `tests/integration/live/test_ibkr_live.py` with `STONKS_RUN_LIVE_TESTS=1`, `STONKS_IBKR_HOST`, `STONKS_IBKR_PORT` and a `DU` `STONKS_IBKR_ACCOUNT`. They check login and account, contracts, what-if, a far limit placed and cancelled, executions, a reconnect and quotes. They stop at once if the gateway manages any account that is not paper. No credential is read: the gateway holds the login.
 
 ### Account rules
@@ -1919,7 +1925,7 @@ The intraday engine (Phase 21) keeps P&L during the session when `[production.in
 
 `GET /api/risk/intraday` pages one of your portfolios for a day, newest first (`?day=`, `?strategy_id=` for one sleeve, `?all_books=true` for every book). The MCP tool `list_intraday_snapshots` reads the same, and the console's Intraday engine page shows each of your portfolios' latest row.
 
-In the lab, the `pool_correlation` survival test refuses a strategy whose validation returns correlate above 0.7 with any active strategy, unless its IR is at least 10% better. It is not in a preset yet; add it with `--tests`.
+In the lab, the `pool_correlation` survival test refuses a strategy whose validation returns correlate above 0.7 with any active strategy, unless its IR is at least 10% better. It is in the `promotion` preset, so a strategy that adds nothing new fails the gate unless an admin overrides it with a reason. The lab compares against the active strategies of its own state.
 
 ## Splits and dividends
 
@@ -2018,7 +2024,7 @@ uv run stonks registry promote <id> --override --reason "why"
 uv run stonks registry history <id>
 ```
 
-With `[golive] incubation = true` the gate needs at least 63 days (or MinTRL, capped at 252), 20 trades, live results inside the Monte Carlo band, no quit-rule breach, stored reports for every `promotion` preset test, non-zero costs, a recorded hypothesis, and at least 30 backtest trades. For an approved strategy the gate reads the default book with its deposits and withdrawals taken out, so moved money is never a gain or a drawdown. The gate never changes status; `registry promote` does, and refuses without a pass or an override.
+With `[golive] incubation = true` the gate needs at least 63 days (or MinTRL, capped at 252), 20 trades, live results inside the Monte Carlo band, no quit-rule breach, stored reports for every `promotion` preset test, non-zero costs, a recorded hypothesis, at least 30 backtest trades, and a backtest seen through at least one named market crisis (`crisis_window`). When the price history reaches no crisis, that check passes and says so (P35 asks for a crisis only where data allows). For an approved strategy the gate reads its own part of the default book: the daily returns the `risk_monitor` hook stores for the strategy's sleeve in `risk_snapshots`. Other strategies' results and any deposits or withdrawals never count. Days the strategy holds nothing have no sleeve row and are not trial days. With no sleeve row there is no trial record, and the gate fails rather than read the shared book, so keep `[production.risk_monitor] enabled` on. The gate never changes status; `registry promote` does, and refuses without a pass or an override.
 
 ## Reading P&L
 
