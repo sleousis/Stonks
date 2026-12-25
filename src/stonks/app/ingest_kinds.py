@@ -7,10 +7,10 @@ runs them as the same job as the rest (``POST /api/ingest/runs``), so
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from stonks.app.errors import ValidationError
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
 from stonks.ingest.wiring import build_ingest_pipeline
@@ -94,7 +94,7 @@ def _fx(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunR
 
     with ctx.state() as state:
         starts = pairs_to_load(
-            lake, needed_conversions(state, lake, today=datetime.now(UTC).date())
+            lake, needed_conversions(state, lake, today=SYSTEM_CLOCK.now().date())
         )
     return pipeline.run_fx_rates(list(starts), until=request.until, starts=starts)
 
@@ -157,8 +157,6 @@ def _statement_audit(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) 
 def _estimates(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
     """Analyst estimates of ``tickers``, or of the index stocks due this
     week within the day's calls (REQ-LEAD-HIST-6)."""
-    from datetime import UTC, datetime
-
     from stonks.ingest.estimates_refresh import run_estimates_refresh
 
     source = ctx.build_source(request.source)
@@ -167,7 +165,7 @@ def _estimates(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> Ing
         source,
         lake,
         ctx.settings.ingest.estimates,
-        now=datetime.now(UTC).replace(tzinfo=None),
+        now=SYSTEM_CLOCK.now().replace(tzinfo=None),
         tickers=request.tickers,
     )
     return result

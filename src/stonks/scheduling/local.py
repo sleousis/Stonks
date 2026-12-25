@@ -203,8 +203,7 @@ def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
 def estimates_refresh_action(ctx: RunContext) -> JobOutcome:
     """The analyst estimates of the index stocks due this week
     (REQ-LEAD-HIST-6). Skipped while none is due."""
-    from datetime import UTC, datetime
-
+    from stonks.core.clock import SYSTEM_CLOCK
     from stonks.ingest.estimates_refresh import run_estimates_refresh
     from stonks.ingest.wiring import build_ingest_pipeline
     from stonks.store.lake import DuckDBLake
@@ -220,7 +219,7 @@ def estimates_refresh_action(ctx: RunContext) -> JobOutcome:
             source,
             lake,
             ctx.settings.ingest.estimates,
-            now=datetime.now(UTC).replace(tzinfo=None),
+            now=SYSTEM_CLOCK.now().replace(tzinfo=None),
         )
     detail = {
         "ingest_run_id": result.run_id,

@@ -8,9 +8,10 @@ preset at real costs, its hypothesis recorded first, never registered.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.ideas.catalog import Idea
 from stonks.ideas.results import IDEA_PRESET, IdeaResult, IdeaTest
 
@@ -77,7 +78,7 @@ def result_from_view(
         ],
         verdict=view.verdict,
         run_id=view.run_id,
-        run_at=run_at or datetime.now(UTC),
+        run_at=run_at or SYSTEM_CLOCK.now(),
         n_trials=view.n_trials_class,
         git_sha=git_sha,
     )

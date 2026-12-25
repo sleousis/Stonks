@@ -25,7 +25,6 @@ import math
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, get_args
 
@@ -35,6 +34,7 @@ from stonks.assistant.fake import Script, call
 from stonks.assistant.model import ChatModel
 from stonks.assistant.settings import AssistantConfig
 from stonks.assistant.tools import Progress, ToolBridge, ToolInfo, ToolOutcome
+from stonks.core.clock import SYSTEM_CLOCK
 
 Language = Literal["en", "el"]
 LANGUAGES: tuple[Language, ...] = get_args(Language)
@@ -389,7 +389,7 @@ def record_building(
         **summary(outcomes),
         "reference_pc": reference_pc,
         "source": source,
-        "run_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "run_at": SYSTEM_CLOCK.now().isoformat(timespec="seconds"),
     }
     text = json.dumps([*load_building(path), entry], indent=2) + "\n"
     path.write_text(text, encoding="utf-8")

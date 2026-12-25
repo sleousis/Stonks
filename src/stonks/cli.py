@@ -26,6 +26,7 @@ from stonks import cli_common
 from stonks.cli_common import ExitCode, bar_interval, check_tickers, json_object, typed_phrase
 from stonks.cli_forward import RunningApp, through_app
 from stonks.config import Settings, configured_secrets, load_settings
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 from stonks.core.types import AssetClass
 from stonks.ingest.pipeline import IngestRunResult
@@ -770,7 +771,7 @@ def ingest_fx(
             from stonks.fx.needs import needed_conversions, pairs_to_load
 
             with SqliteState(settings.state.path) as state:
-                today = datetime.now(UTC).date()
+                today = SYSTEM_CLOCK.now().date()
                 starts = pairs_to_load(lake, needed_conversions(state, lake, today=today))
             pair_list = list(starts)
             if not pair_list:

@@ -23,6 +23,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from stonks.app.serialize import UtcDatetime
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.store.state import SqliteState
 from stonks.tax.pack import PackFile
 
@@ -95,7 +96,7 @@ def utc_stamp(value: object) -> datetime | None:
 
 
 def year_closed(year: int, today: date | None = None) -> bool:
-    return year < (today or datetime.now(UTC).date()).year
+    return year < (today or SYSTEM_CLOCK.now().date()).year
 
 
 def known_times(state: SqliteState, portfolio_id: str, year: int) -> list[datetime]:

@@ -20,6 +20,7 @@ from typing import Any, cast
 import duckdb
 import pandas as pd
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.core.timeutil import day_end, day_start
 from stonks.frames import columns
@@ -3133,7 +3134,7 @@ class DuckDBLake:
         so a past figure keeps the rate it was made with (REQ-BOOKS-FX-8)."""
         if df.empty:
             return 0
-        stamp = known_at if known_at is not None else datetime.now(UTC).replace(tzinfo=None)
+        stamp = known_at if known_at is not None else SYSTEM_CLOCK.now().replace(tzinfo=None)
         with self.transaction():
             count = self._upsert(df, table="fx_rates", cols=self._FX_RATE_COLS, pk=self._FX_RATE_PK)
             self._record_observation_versions(
@@ -3515,7 +3516,7 @@ class DuckDBLake:
             return 0
         cols, pk = self._ANALYST_FORECASTS_COLS, self._ANALYST_FORECASTS_PK
         df = df.reindex(columns=list(cols))
-        stamp = known_at if known_at is not None else datetime.now(UTC).replace(tzinfo=None)
+        stamp = known_at if known_at is not None else SYSTEM_CLOCK.now().replace(tzinfo=None)
         same_key = " AND ".join(f"k.{c} = t.{c}" for c in pk)
         latest_key = " AND ".join(f"l.{c} = t.{c}" for c in pk)
         unchanged = " AND ".join(f"l.{c} IS NOT DISTINCT FROM t.{c}" for c in cols)
