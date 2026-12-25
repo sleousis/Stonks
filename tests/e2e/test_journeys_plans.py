@@ -32,6 +32,14 @@ pytestmark = pytest.mark.e2e
 BIG = "SPY.US"  # about 400 a share in the canned market
 
 
+def _language(v: Visit, language: str) -> None:
+    """The console in ``language``, for the account and for this browser."""
+    assert v.api("PUT", "/api/auth/me/language", data={"language": language}).ok
+    v.page.evaluate("l => localStorage.setItem('stonks.language', l)", language)
+    v.page.reload()
+    expect(v.page.locator("html")).to_have_attribute("lang", language)
+
+
 def _portfolio(stack: Stack, user_id: str, name: str) -> str:
     with SqliteState(stack.data_dir / "state.sqlite") as state:
         user = UserRepository(state).get(user_id)
@@ -202,7 +210,7 @@ def test_a_plan_is_made_changed_and_ended(browse, stack, viewport):
     page = v.go("/plans")
     expect(page.get_by_role("heading", level=1)).to_have_text("Regular investing")
     expect(page.get_by_text("No plans yet")).to_be_visible()
-    page.get_by_label("Amount each time").fill("250")
+    page.get_by_label("Amount each time").fill("60")
     page.get_by_label("First date").fill(first.isoformat())
     page.locator("#plan-portfolio").select_option(label="Rainy day")
     add_tickers(ticker_field(page, "Ticker 1"), ["aaa.us"])
@@ -213,6 +221,13 @@ def test_a_plan_is_made_changed_and_ended(browse, stack, viewport):
     expect(page).to_have_url(re.compile(r"/plans/pln_"))
     expect(page.get_by_role("heading", level=1)).to_have_text("Monthly mix")
     expect(page.get_by_text("What it costs")).to_be_visible()
+    # a line that says why it buys nothing stays inside a phone, in Greek too
+    expect(page.get_by_text("one share costs more than the money for it")).to_be_visible()
+    v.check_page("plan")
+    _language(v, "el")
+    expect(page.get_by_role("heading", name="Επόμενη ημερομηνία")).to_be_visible()
+    v.check_page("plan-el")
+    _language(v, "en")
     page.get_by_role("button", name="Change how it works").click()
     change = page.locator("app-plan-change")
     change.get_by_role("radio", name="Weekly").click()

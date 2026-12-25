@@ -20,6 +20,10 @@
   border-bottom: 1px solid var(--rule);
 }
 
+.date:first-child:not(.asks) {
+  padding-top: 0;
+}
+
 // A list that waits for a yes: the one row that asks something of you.
 .date.asks {
   padding-inline: var(--space-4);
@@ -124,7 +128,7 @@
   white-space: normal;
 }
 
-.choices .num {
+.choices .num-text {
   color: var(--ink-2);
   font-size: var(--text-xs);
 }

@@ -201,6 +201,7 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         "price-alerts run --as-of 2026-01-02",
         [("POST", "/api/price-alerts/evaluate", {"as_of": "2026-01-02"})],
     ),
+    ("plans run", [("POST", "/api/plans/run", {})]),
     ("lab verify run_1", [("POST", "/api/lab/verify", {"targets": ["run_1"], "alert": False})]),
     (
         "registry retrain s_1 --force",
@@ -262,6 +263,9 @@ def answers(app, tmp_path) -> FakeApp:
         "/api/factors/rankings": {"id": "rks_1", "name": "top", "factor_count": 1},
         "/api/screener/universes": {"universe": _UNIVERSE, "warnings": [], "refresh_job": _JOB},
         "/api/price-alerts/evaluate": alerts,
+        "/api/plans/run": dict.fromkeys(
+            ("plans", "worked", "skipped", "missed", "waiting", "failed"), 0
+        ),
         "/api/orders/manual": _ORDER,
         "/api/orders/c1/change": _ORDER,
         "/api/orders/c1/cancel": {"cancelled": True, "client_id": "c1", "status": "cancelled"},
@@ -399,12 +403,12 @@ READS = {
     "report", "retention show", "screener list", "screener metrics", "screener run", "tax dividends",
     "tax gains", "tax lots", "tax pack", "tca calibrate", "tca intraday", "universe history",
     "universe list", "universe listed", "universe members", "universe show", "registry swap-check",
-    "registry calibration",
+    "registry calibration", "ops away",
 }  # fmt: skip
 #: Write the state database only, which takes many writers, so they work
 #: next to the running app.
 STATE_ONLY_GROUPS = {
-    "algos", "halts", "imports", "journal", "live", "price-alerts", "reconcile", "registry",
+    "algos", "halts", "imports", "journal", "live", "plans", "price-alerts", "reconcile", "registry",
     "screener", "settings", "starter", "tca", "tax", "telegram", "tickets", "users", "cash-flows",
     "golive", "assistant", "backup", "schedule", "ingest backfill", "security", "record",
     "ideas",
@@ -446,7 +450,7 @@ def test_the_rest_end_with_one_sentence(app, monkeypatch, capsys, line):
     with pytest.raises(SystemExit) as code:
         cli.main()
     assert code.value.code == 3
-    out = capsys.readouterr().out
+    out = capsys.readouterr().err
     assert "running app" in out and "Traceback" not in out
     assert app.calls == []
 

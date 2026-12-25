@@ -31,7 +31,7 @@
             @for (line of d.lines ?? []; track line.ticker) {
               <li class="line">
                 <span class="ticker">{{ line.ticker }}</span>
-                <span class="num what">{{ lineText(line) }}</span>
+                <span class="num-text what">{{ lineText(line) }}</span>
                 @if (line.entered_by_you) {
                   <span class="entered">{{ 'Entered by you' | t }}</span>
                 }
@@ -150,7 +150,7 @@
                               (click)="saveMark('old')"
                             >
                               {{ 'Yes, from before' | t }}
-                              <span class="num">{{ stored(q, 'old') }}</span>
+                              <span class="num-text">{{ stored(q, 'old') }}</span>
                             </button>
                             <button
                               type="button"
@@ -159,7 +159,7 @@
                               (click)="saveMark('new')"
                             >
                               {{ 'No, after it' | t }}
-                              <span class="num">{{ stored(q, 'new') }}</span>
+                              <span class="num-text">{{ stored(q, 'new') }}</span>
                             </button>
                           </div>
                         </div>
@@ -216,7 +216,7 @@
           </div>
         }
         @if (d.carried_out !== null && d.carried_out !== undefined) {
-          <p class="carried num">
+          <p class="carried num-text">
             {{ t('Carried to the next date: {amount}', { amount: cash(d.carried_out) }) }}
           </p>
         }

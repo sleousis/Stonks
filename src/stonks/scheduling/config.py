@@ -96,8 +96,9 @@ class JobConfig(BaseModel):
     #: ``model_retrain``, ``lab_verify``, ``ideas_recheck``, ``backfill_topup``,
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``, ``speed_check``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
-    #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``estimates_refresh``, ``plans``,
-    #: ``slo_report``, ``notification_digest``, ``sample_check``, ``record_timestamps``).
+    #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``estimates_refresh``,
+    #: ``slo_report``, ``notification_digest``, ``sample_check``, ``record_timestamps``,
+    #: ``plans``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)

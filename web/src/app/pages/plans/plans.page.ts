@@ -101,7 +101,7 @@ type TargetKind = 'mix' | 'strategy';
                   <span class="plan-name">{{ title(p) }}</span>
                   <app-mode-stamp size="sm" [live]="p.money === 'real'" [stage]="stage(p)" />
                 </a>
-                <span class="plan-line num">{{ amount(p) }}</span>
+                <span class="plan-line num-text">{{ amount(p) }}</span>
                 <span class="plan-line">{{ target(p) }}</span>
                 <span class="plan-line muted">{{ next(p) }}</span>
               </li>

@@ -1,4 +1,4 @@
-"""Migration 143: a plan from before the three ways keeps doing what it did,
+"""Migration 145: a plan from before the three ways keeps doing what it did,
 and what it bought on paper stays on paper (REQ-LEAD-PLAN-3, -12)."""
 
 from __future__ import annotations
@@ -35,11 +35,11 @@ LINE = (
 @pytest.fixture
 def old(tmp_path, monkeypatch):
     """A state file with one plan on paper and one that reminds, as
-    migration 141 left them."""
+    migration 143 left them."""
     path = tmp_path / "old.sqlite"
     real = state_module.migration_files
     monkeypatch.setattr(
-        state_module, "migration_files", lambda d: [f for f in real(d) if f[0] < 143]
+        state_module, "migration_files", lambda d: [f for f in real(d) if f[0] < 145]
     )
     with SqliteState(path) as state:
         state.migrate()

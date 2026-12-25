@@ -180,6 +180,7 @@ class TrendlineMetaLabelStrategy(BaseStrategy):
     label_horizon_bars = 12
     #: ``feature_tail + 1`` with the defaults: open_trade needs that many.
     required_history_bars = 505
+    saves_model_file = True
 
     def param_metadata(self) -> dict[str, int]:
         p = self.params

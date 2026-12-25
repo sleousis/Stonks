@@ -39,7 +39,7 @@ import { tradeText } from '../orders/rebalance.page';
               <span class="now" [style.inline-size.%]="w.now * 100"></span>
               <span class="target" [style.inset-inline-start.%]="w.target * 100"></span>
             </span>
-            <span class="num figures">
+            <span class="num-text figures">
               {{ t('{now} now, target {target}', { now: pct(w.now), target: pct(w.target) }) }}
             </span>
           </li>

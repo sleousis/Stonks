@@ -423,11 +423,23 @@ def test_a_paused_or_archived_portfolio_gets_no_deposit(state, status) -> None:
     row = _dates(state, plan.id)["2026-03-02"]
     assert row["state"] == "skipped" and row["reason"] == f"the portfolio is {status}"
     assert book.deposits == {}
-    # a date missed before it was put aside cannot be bought into it either
-    state.execute("UPDATE invest_plan_dates SET state = 'missed'")
-    with pytest.raises(ValueError, match=f"{status}. Make it active again first"):
-        catch_up(state, book, plan.id, date(2026, 3, 2), date(2026, 3, 3))
-    assert book.deposits == {}
+
+
+def test_a_missed_date_waits_while_its_portfolio_is_paused(state) -> None:
+    """A paused portfolio trades nothing (REQ-ACCT-PF-5), so a tap puts no
+    money in, and the date can be tapped again once it is active."""
+    alice = Scope.for_user(UserRepository(state).get(state.owner))
+    portfolios = PortfolioRepository(state)
+    pf = portfolios.create(alice, name="Slow")
+    plan = _plan(state, acts="auto", portfolio=pf.id)
+    book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0})
+    run_plans(state, book, date(2026, 3, 10))
+    portfolios.set_status(alice, plan.portfolio_id, "paused")
+    with pytest.raises(ValueError, match="the portfolio is paused"):
+        catch_up(state, book, plan.id, date(2026, 3, 2), date(2026, 3, 10))
+    assert _dates(state, plan.id)["2026-03-02"]["state"] == "missed" and book.deposits == {}
+    portfolios.set_status(alice, plan.portfolio_id, "active")
+    assert catch_up(state, book, plan.id, date(2026, 3, 2), date(2026, 3, 10)) == "bought"
 
 
 def test_a_claimed_date_is_not_worked_once_the_plan_is_paused(state) -> None:

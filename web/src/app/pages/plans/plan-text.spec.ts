@@ -6,6 +6,7 @@ import { reasonText } from './plan-text';
 const STORED = [
   "there is no price for it in the plan's currency",
   'one share costs more than the money for it',
+  'the portfolio is paused',
   'the portfolio is archived',
   'the portfolio is paused',
   'the plan ended',

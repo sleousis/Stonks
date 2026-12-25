@@ -8,23 +8,28 @@ person applies in the web app (REQ-LEAD-EASE-3)."""
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import call, parse_day, person_principal
+from stonks.cli_common import (
+    JSON_FLAG,
+    call,
+    confirm,
+    console,
+    parse_day,
+    person_principal,
+    print_json,
+)
 from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Regular investing plans of a person", no_args_is_help=True)
 
 _USER = typer.Option(..., "--user", help="the person (email or id)")
-_JSON = typer.Option(False, "--json", help="print JSON")
 _PLAN = typer.Argument(..., help="a plan id from `stonks plans list`")
 _MIX = typer.Option(None, "--mix", help="shares in percent, like VWCE.XETRA=80,EUNA.XETRA=20")
 _CADENCE = "weekly | monthly | quarterly"
@@ -64,11 +69,7 @@ def _target(mix: str | None, strategy: str | None) -> dict[str, Any] | None:
 
 
 def _say(text: str) -> None:
-    Console().print(text, markup=False, highlight=False)
-
-
-def _dump(view: Any) -> None:
-    typer.echo(json.dumps(view.model_dump(mode="json"), indent=2))
+    console.print(text, markup=False, highlight=False)
 
 
 def _aims(terms: Any) -> str:
@@ -111,12 +112,12 @@ def _show(plan: Any) -> None:
 
 
 @app.command("list")
-def list_plans(user: str = _USER, as_json: bool = _JSON) -> None:
+def list_plans(user: str = _USER, as_json: bool = JSON_FLAG) -> None:
     """A person's plans, the ended ones last."""
     context, service = _service()
     found = call(lambda: service.list(person_principal(context, user)))
     if as_json:
-        typer.echo(json.dumps([p.model_dump(mode="json") for p in found], indent=2))
+        print_json(found)
         return
     if not found:
         _say("no plans")
@@ -125,18 +126,21 @@ def list_plans(user: str = _USER, as_json: bool = _JSON) -> None:
 
 
 @app.command("show")
-def show(plan_id: str = _PLAN, user: str = _USER, as_json: bool = _JSON) -> None:
+def show(plan_id: str = _PLAN, user: str = _USER, as_json: bool = JSON_FLAG) -> None:
     """One plan: its next date, what it carries and what waits for the person."""
     context, service = _service()
     plan = call(lambda: service.get(person_principal(context, user), plan_id))
-    _dump(plan) if as_json else _show(plan)
+    print_json(plan) if as_json else _show(plan)
 
 
 @app.command("dates")
-def dates(plan_id: str = _PLAN, user: str = _USER) -> None:
+def dates(plan_id: str = _PLAN, user: str = _USER, as_json: bool = JSON_FLAG) -> None:
     """Every past due date, newest first, with what it did and why."""
     context, service = _service()
     found = call(lambda: service.dates(person_principal(context, user), plan_id))
+    if as_json:
+        print_json(found)
+        return
     table = Table(title=f"dates of {plan_id}")
     for col in ("due", "state", "money", "carried on", "bought", "reason"):
         table.add_column(col)
@@ -154,7 +158,7 @@ def dates(plan_id: str = _PLAN, user: str = _USER) -> None:
             ", ".join(f"{t} {q:g}" for t, q in shares) or "-",
             d.reason or "",
         )
-    Console().print(table)
+    console.print(table)
 
 
 @app.command("create")
@@ -329,17 +333,19 @@ def end(
     user: str = _USER,
 ) -> None:
     """End a plan for good. What it bought stays yours."""
-    if not yes and not typer.confirm(f"end {plan_id} for good?"):
-        raise typer.Exit(code=cli_common.ExitCode.FAILED)
+    confirm(f"end {plan_id} for good?", yes=yes)
     _act(plan_id, "end", user)
 
 
 @app.command("rebalance")
-def rebalance(plan_id: str = _PLAN, user: str = _USER) -> None:
+def rebalance(plan_id: str = _PLAN, user: str = _USER, as_json: bool = JSON_FLAG) -> None:
     """The trades that bring the plan back to its mix, with their cost and
     tax. Nothing is ordered."""
     context, service = _service()
     view = call(lambda: service.rebalance(person_principal(context, user), plan_id))
+    if as_json:
+        print_json(view)
+        return
     _say(f"the mix is off by {view.drift.largest:.1%}, your band is {view.drift.band:.1%}")
     for ln in view.trades.lines:
         if ln.quantity:
@@ -358,7 +364,7 @@ def replay(
     end_day: str | None = typer.Option(None, "--end", help="YYYY-MM-DD, default today"),
     benchmark: str | None = typer.Option(None, "--benchmark", help="one ticker to compare with"),
     user: str = _USER,
-    as_json: bool = _JSON,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """The plan's own terms over past prices, beside cash and a benchmark."""
     context, service = _service()
@@ -372,7 +378,7 @@ def replay(
         )
     )
     if as_json:
-        _dump(view)
+        print_json(view)
         return
     _say(f"{view.dates} dates from {view.start} to {view.end}")
     table = Table()
@@ -389,7 +395,7 @@ def replay(
             f"{o.money_return:.1%}{yearly}" if o.money_return is not None else "-",
             f"{o.worst_fall:.1%}" if o.worst_fall is not None else "-",
         )
-    Console().print(table)
+    console.print(table)
     for note in view.notes:
         _say(note)
 

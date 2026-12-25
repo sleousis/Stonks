@@ -176,6 +176,10 @@ class BaseStrategy:
     #: the tick may score this strategy in worker processes (see
     #: ``stonks.production.scoring``). Off unless a strategy opts in.
     parallel_scoring: ClassVar[bool] = False
+    #: ``save`` writes a fitted model in a format other than JSON. Only the
+    #: machine that fitted it loads it, so a lab run of this strategy goes to
+    #: a lab worker on the server when one is up (``lab/offload``).
+    saves_model_file: ClassVar[bool] = False
     #: True when the shares it picks are the strategy, such as a typed mix. A
     #: portfolio that sizes the book from scores then holds something else, and
     #: the follow step says so.

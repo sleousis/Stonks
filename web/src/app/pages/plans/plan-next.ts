@@ -74,7 +74,7 @@ import { sharesText } from './plan-text';
         <thead>
           <tr>
             <th scope="col">{{ 'Ticker' | t }}</th>
-            <th scope="col" class="num">{{ 'About' | t }}</th>
+            <th scope="col" class="num">{{ 'Quantity' | t }}</th>
             <th scope="col" class="num">{{ 'Price' | t }}</th>
           </tr>
         </thead>
@@ -113,11 +113,13 @@ import { sharesText } from './plan-text';
     }
     .facts {
       display: grid;
-      gap: var(--space-4);
+      grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+      gap: var(--space-4) var(--space-6);
       margin: 0;
     }
     .facts > div {
       display: grid;
+      align-content: start;
       gap: var(--space-1);
     }
     dt {
@@ -134,6 +136,11 @@ import { sharesText } from './plan-text';
     dd .warn {
       font-family: var(--font-sans);
       font-size: var(--text-sm);
+    }
+    /* A figure stays on one line, a sentence beside it wraps. */
+    .facts dd,
+    .lines td .muted {
+      white-space: normal;
     }
     .warn {
       color: var(--warn);

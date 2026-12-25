@@ -102,10 +102,12 @@ import {
           <header class="section-head">
             <h2 id="drafts-title">{{ 'A change waits for you' | t }}</h2>
           </header>
-          <p class="lead">
-            {{ 'It does nothing until you make it here.' | t }}
-          </p>
-          <app-plan-drafts [plan]="p" [disabled]="!canManage()" (changed)="show($event)" />
+          <div class="section-body">
+            <p class="lead">
+              {{ 'It does nothing until you make it here.' | t }}
+            </p>
+            <app-plan-drafts [plan]="p" [disabled]="!canManage()" (changed)="show($event)" />
+          </div>
         </section>
       }
 
@@ -114,34 +116,36 @@ import {
           <h2 id="next-title">{{ 'Next date' | t }}</h2>
           <app-mode-stamp [live]="p.money === 'real'" [stage]="stage(p)" />
         </header>
-        <p class="lead">{{ money(p) }}</p>
-        <p class="lead">
-          <strong>{{ acts(p).label | t }}.</strong> {{ acts(p).help | t }}
-        </p>
-        @if (p.status !== 'active') {
+        <div class="section-body">
+          <p class="lead">{{ money(p) }}</p>
           <p class="lead">
-            {{
-              p.status === 'paused'
-                ? ('This plan is paused. Nothing is bought until you resume it.' | t)
-                : ('This plan has ended.' | t)
-            }}
+            <strong>{{ acts(p).label | t }}.</strong> {{ acts(p).help | t }}
           </p>
-        }
-        @if (p.halts?.length) {
-          <div class="callout" data-tone="error" role="status">
-            <p class="callout-title">{{ 'Trading is stopped, so this plan buys nothing' | t }}</p>
-            @for (h of p.halts; track h) {
-              <p>{{ h }}</p>
-            }
-            <p>
-              {{ 'It goes on by itself once trading resumes.' | t }}
-              <a class="text-link" routerLink="/ops/halts">{{ 'See the stop' | t }}</a>
+          @if (p.status !== 'active') {
+            <p class="lead">
+              {{
+                p.status === 'paused'
+                  ? ('This plan is paused. Nothing is bought until you resume it.' | t)
+                  : ('This plan has ended.' | t)
+              }}
             </p>
-          </div>
-        }
-        @if (p.next; as n) {
-          <app-plan-next class="next-view" [next]="n" [currency]="p.terms.currency" />
-        }
+          }
+          @if (p.halts?.length) {
+            <div class="callout" data-tone="error" role="status">
+              <p class="callout-title">{{ 'Trading is stopped, so this plan buys nothing' | t }}</p>
+              @for (h of p.halts; track h) {
+                <p>{{ h }}</p>
+              }
+              <p>
+                {{ 'It goes on by itself once trading resumes.' | t }}
+                <a class="text-link" routerLink="/ops/halts">{{ 'See the stop' | t }}</a>
+              </p>
+            </div>
+          }
+          @if (p.next; as n) {
+            <app-plan-next class="next-view" [next]="n" [currency]="p.terms.currency" />
+          }
+        </div>
       </section>
 
       @if (p.stops?.length) {
@@ -149,21 +153,23 @@ import {
           <header class="section-head">
             <h2 id="stops-title">{{ 'Not bought for now' | t }}</h2>
           </header>
-          <p class="lead">
-            {{
-              'The plan keeps their share of the money and never picks something else for you. Change the mix when you know what you want.'
-                | t
-            }}
-          </p>
-          <ul class="stops" role="list">
-            @for (s of p.stops; track s.ticker) {
-              <li>
-                <span class="ticker">{{ s.ticker }}</span>
-                <span class="why">{{ reasonText(s.reason) }}</span>
-                <span class="num muted">{{ kept(s, p) }}</span>
-              </li>
-            }
-          </ul>
+          <div class="section-body">
+            <p class="lead">
+              {{
+                'The plan keeps their share of the money and never picks something else for you. Change the mix when you know what you want.'
+                  | t
+              }}
+            </p>
+            <ul class="stops" role="list">
+              @for (s of p.stops; track s.ticker) {
+                <li>
+                  <span class="ticker">{{ s.ticker }}</span>
+                  <span class="why">{{ reasonText(s.reason) }}</span>
+                  <span class="num-text muted">{{ kept(s, p) }}</span>
+                </li>
+              }
+            </ul>
+          </div>
         </section>
       }
 
@@ -172,7 +178,9 @@ import {
           <header class="section-head">
             <h2 id="mix-title">{{ 'The mix' | t }}</h2>
           </header>
-          <app-plan-mix [plan]="p" />
+          <div class="section-body">
+            <app-plan-mix [plan]="p" />
+          </div>
         </section>
       }
 
@@ -181,96 +189,98 @@ import {
           <header class="section-head">
             <h2 id="actions-title">{{ 'Change the plan' | t }}</h2>
           </header>
-          <div class="actions">
-            @if (p.status === 'active') {
-              <button
-                type="button"
-                class="btn"
-                [disabled]="busy() || !canManage()"
-                (click)="act(p, 'pause')"
-              >
-                {{ 'Pause' | t }}
-              </button>
-              <button
-                type="button"
-                class="btn"
-                [disabled]="busy() || !canManage() || !p.next || p.next.skipped"
-                (click)="act(p, 'skip')"
-              >
-                {{ 'Skip the next date' | t }}
-              </button>
-            } @else {
-              <button
-                type="button"
-                class="btn btn-primary"
-                [disabled]="busy() || !canManage()"
-                (click)="act(p, 'resume')"
-              >
-                {{ 'Resume' | t }}
-              </button>
-            }
-            <button
-              type="button"
-              class="btn"
-              [disabled]="busy() || !canManage()"
-              [attr.aria-expanded]="changing()"
-              (click)="changing.set(!changing())"
-            >
-              {{ 'Change how it works' | t }}
-            </button>
-            <button
-              type="button"
-              class="btn btn-danger"
-              [disabled]="busy() || !canManage()"
-              (click)="act(p, 'end')"
-            >
-              {{ 'End' | t }}
-            </button>
-            <app-permission-note permission="portfolio.manage" />
-          </div>
-          @if (changing()) {
-            <app-plan-change
-              [plan]="p"
-              (changed)="show($event); changing.set(false)"
-              (closed)="changing.set(false)"
-            />
-          }
-          @if (p.broker && p.terms.book !== 'broker') {
-            <div class="way">
-              <h3>{{ 'On the way to buying at your broker' | t }}</h3>
-              @if (p.broker.missing.length) {
-                <p>
-                  {{
-                    t(
-                      'Paper days: {n} of {need}. A day counts while the plan holds its mix on paper.',
-                      {
-                        n: p.broker.paper_days,
-                        need: p.broker.paper_days_needed,
-                      }
-                    )
-                  }}
-                </p>
-                <ul>
-                  @for (m of p.broker.missing; track m) {
-                    <li>{{ m }}</li>
-                  }
-                </ul>
-                <a
-                  class="text-link"
-                  routerLink="/going-live"
-                  [queryParams]="{ portfolio: p.portfolio_id }"
-                  >{{ 'See the whole path' | t }}</a
+          <div class="section-body">
+            <div class="actions">
+              @if (p.status === 'active') {
+                <button
+                  type="button"
+                  class="btn"
+                  [disabled]="busy() || !canManage()"
+                  (click)="act(p, 'pause')"
                 >
+                  {{ 'Pause' | t }}
+                </button>
+                <button
+                  type="button"
+                  class="btn"
+                  [disabled]="busy() || !canManage() || !p.next || p.next.skipped"
+                  (click)="act(p, 'skip')"
+                >
+                  {{ 'Skip the next date' | t }}
+                </button>
               } @else {
-                <p>
-                  {{
-                    'Every step is done. You can let the plan buy at your broker with Change how it works.'
-                      | t
-                  }}
-                </p>
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  [disabled]="busy() || !canManage()"
+                  (click)="act(p, 'resume')"
+                >
+                  {{ 'Resume' | t }}
+                </button>
               }
+              <button
+                type="button"
+                class="btn"
+                [disabled]="busy() || !canManage()"
+                [attr.aria-expanded]="changing()"
+                (click)="changing.set(!changing())"
+              >
+                {{ 'Change how it works' | t }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-danger"
+                [disabled]="busy() || !canManage()"
+                (click)="act(p, 'end')"
+              >
+                {{ 'End' | t }}
+              </button>
+              <app-permission-note permission="portfolio.manage" />
             </div>
-          }
+            @if (changing()) {
+              <app-plan-change
+                [plan]="p"
+                (changed)="show($event); changing.set(false)"
+                (closed)="changing.set(false)"
+              />
+            }
+            @if (p.broker && p.terms.book !== 'broker') {
+              <div class="way">
+                <h3>{{ 'On the way to buying at your broker' | t }}</h3>
+                @if (p.broker.missing.length) {
+                  <p>
+                    {{
+                      t(
+                        'Paper days: {n} of {need}. A day counts while the plan holds its mix on paper.',
+                        {
+                          n: p.broker.paper_days,
+                          need: p.broker.paper_days_needed,
+                        }
+                      )
+                    }}
+                  </p>
+                  <ul>
+                    @for (m of p.broker.missing; track m) {
+                      <li>{{ m }}</li>
+                    }
+                  </ul>
+                  <a
+                    class="text-link"
+                    routerLink="/going-live"
+                    [queryParams]="{ portfolio: p.portfolio_id }"
+                    >{{ 'See the whole path' | t }}</a
+                  >
+                } @else {
+                  <p>
+                    {{
+                      'Every step is done. You can let the plan buy at your broker with Change how it works.'
+                        | t
+                    }}
+                  </p>
+                }
+              </div>
+            }
+          </div>
         </section>
       }
 
@@ -278,7 +288,9 @@ import {
         <header class="section-head">
           <h2 id="dates-title">{{ 'Dates so far' | t }}</h2>
         </header>
-        <app-plan-dates [plan]="p" [dates]="dates" (changed)="reload()" />
+        <div class="section-body">
+          <app-plan-dates [plan]="p" [dates]="dates" (changed)="reload()" />
+        </div>
       </section>
 
       @if (p.terms.target.kind === 'mix') {
@@ -286,7 +298,9 @@ import {
           <header class="section-head">
             <h2 id="replay-title">{{ 'How it would have gone' | t }}</h2>
           </header>
-          <app-plan-replay [plan]="p" />
+          <div class="section-body">
+            <app-plan-replay [plan]="p" />
+          </div>
         </section>
       }
     }
