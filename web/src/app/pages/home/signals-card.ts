@@ -7,7 +7,7 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import type { FeedItemView, FillView, HaltView, TickRun } from '../../api/models';
 import { HealthService } from '../../api/health.service';
@@ -15,6 +15,7 @@ import { NotificationsService } from '../../api/notifications.service';
 import { TicksService } from '../../api/ticks.service';
 import type { TicketView } from '../../api/tickets.service';
 import { SessionService } from '../../core/auth/session.service';
+import { ServerClockService } from '../../core/http/server-clock';
 import {
   formatDate,
   formatPrice,
@@ -297,7 +298,7 @@ function weekdayOf(at: string | number, now: number): string | null {
                   <span class="visually-hidden">{{ 'New.' | t }}</span>
                 }
                 @if (r.link; as href) {
-                  <a [routerLink]="href" class="title">{{ r.title }}</a>
+                  <a [routerLink]="tree(href)" class="title">{{ r.title }}</a>
                 } @else {
                   <span class="title">{{ r.title }}</span>
                 }
@@ -519,6 +520,11 @@ export class SignalsCard {
   private readonly api = inject(NotificationsService);
   private readonly ticksApi = inject(TicksService);
   protected readonly day = inject(TradingDayService);
+  /** The countdown counts on the server's clock (REQ-UX-RESIL-10). */
+  private readonly clock = inject(ServerClockService);
+  private readonly router = inject(Router);
+  /** Parsed: as plain text the router would escape a `?` or `#` in a link. */
+  protected readonly tree = (link: string) => this.router.parseUrl(link);
   private readonly watch = inject(WatchlistContextService);
   private readonly counter = inject(NotificationFeedService);
   private readonly halts = inject(HaltStateService);
@@ -560,17 +566,15 @@ export class SignalsCard {
     this.store?.need('fills', 'waiting', 'runs');
     // The countdown shows seconds only in its last hour, so the clock ticks
     // every second then and on the next minute before that: no needless redraws.
-    let clock: ReturnType<typeof setTimeout> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = () => {
-      const now = Date.now();
+      const now = this.clock.now();
       this.now.set(now);
-      clock = setTimeout(tick, nextTickDelay(nextTradingRun(this.day.jobs(), now), now));
+      timer = setTimeout(tick, nextTickDelay(nextTradingRun(this.day.jobs(), now), now));
     };
-    clock = setTimeout(
-      tick,
-      nextTickDelay(nextTradingRun(this.day.jobs(), Date.now()), Date.now()),
-    );
-    inject(DestroyRef).onDestroy(() => clearTimeout(clock));
+    const start = this.clock.now();
+    timer = setTimeout(tick, nextTickDelay(nextTradingRun(this.day.jobs(), start), start));
+    inject(DestroyRef).onDestroy(() => clearTimeout(timer));
   }
 
   /** Fresh through the session: every minute, and when a trading run starts (UX-12). */
@@ -579,7 +583,7 @@ export class SignalsCard {
     { triggers: [this.day.runsPassed] },
   );
 
-  private readonly now = signal(Date.now());
+  private readonly now = signal(this.clock.now());
 
   /** Today's signals, narrowed to the picked watchlist (if any). */
   protected readonly signals = computed(() => {

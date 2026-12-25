@@ -182,6 +182,7 @@ from stonks.production.hooks import (
 from stonks.production.hooks.attribution import load_attribution
 from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.production.live.context import LiveContext
+from stonks.production.live.paper_controls import paper_controls
 from stonks.production.live.runaway import runaway_reason
 from stonks.production.live.settings import LiveSettings
 from stonks.production.live.stages import get_stage, trades_real_money
@@ -237,7 +238,12 @@ from stonks.production.shadow import (
 from stonks.production.signals import record_signals, signals_recorded
 from stonks.production.strategy_stops import GATE as STRATEGY_STOP_GATE
 from stonks.production.strategy_stops import gate_stopped, stopped_strategies
-from stonks.production.tca import annotate_orders, decision_values, tca_recorded
+from stonks.production.tca import (
+    annotate_orders,
+    decision_values,
+    record_arrival_quote,
+    tca_recorded,
+)
 from stonks.production.tick_deadline import TickDeadline, TickTimeoutError
 from stonks.production.tick_lock import tick_lock
 from stonks.production.tickets import (
@@ -385,6 +391,11 @@ class TickSettings:
     #: passes ``[production] paper_fills`` (``next_open`` by default); a
     #: direct construction keeps ``close``.
     paper_fills: PaperFillMode = "close"
+    #: ``[production] paper_controls`` (REQ-PORT-PRE-9): a paper book runs
+    #: the notional caps, the share cap and the price band as a live book
+    #: does. ``build_tick_settings`` passes it (on by default); a direct
+    #: construction leaves it off.
+    paper_controls: bool = False
     #: ``[backtest.execution]``: the fill model paper books fill through
     #: at the next open, the one backtests use.
     execution: ExecutionSettings = _IMMEDIATE_FILLS
@@ -1755,10 +1766,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             )
     #: The broker's own borrow source (19.14), read once per book.
     located: BorrowSource | None = None
-    if external:
-        # 19.8: a book at a real broker gives the live safeguards and the
-        # account rules its live context (the account, quotes, the owner's
-        # allocation, today's sent notional). They do nothing without it.
+    if external or settings.paper_controls:
         base = risk_context or RiskContext(
             portfolio=portfolio,
             prices=prices,
@@ -1768,9 +1776,19 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             as_of=as_of,
             allow_short=book.spec.allow_short,
         )
+        if not external:
+            # REQ-PORT-PRE-9: the paper soak tests the order controls that
+            # will guard real money
+            base = replace(base, paper=paper_controls(state, portfolio_id, as_of))
+        risk_context = base
+    if external:
+        # 19.8: a book at a real broker gives the live safeguards and the
+        # account rules its live context (the account, quotes, the owner's
+        # allocation, today's sent notional). They do nothing without it.
+        assert risk_context is not None
         live_tickers = {t for scores in signals.values() for t in scores} | set(held)
         risk_context = replace(
-            base,
+            risk_context,
             live=_live_context(run, book, broker, sorted(live_tickers), external_holdings),
         )
         if book.spec.allow_short:
@@ -1993,6 +2011,10 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     #: ``status_reason`` per client id (simulated partial fills).
     reasons: dict[str, str] = {}
 
+    #: The quotes the live safeguards read for this decision.
+    live = risk_context.live if risk_context is not None else None
+    live_quotes = live.quotes if live is not None else {}
+
     def place_external(order: Order) -> None:
         """The order row is committed as 'pending' *before* the broker sees
         the order, so no crash can leave a submitted order unrecorded: the
@@ -2004,6 +2026,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         nonlocal placed, fills_count, any_failure
         with state.transaction():
             _record_order(state, order, status="pending", portfolio_id=scope)
+            record_arrival_quote(state, order.client_id, live_quotes.get(order.ticker))
         try:
             sender.place_order(order)
         except OrderRejectedError as exc:
@@ -2248,7 +2271,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 body=f"The broker rejected {counted(len(rejected), 'order')}: {name_some(rejected)}",
                 # the run, so a second batch on one day still notifies
                 key=f"rejected:{portfolio_id}:{tick_id}",
-                deep_link=f"/orders?tick={quote(str(tick_id), safe='')}&status=not_filled",
+                # the runbook section, whose button opens this run's refused orders
+                deep_link=f"/help/runbooks?tick={quote(str(tick_id), safe='')}#refused-order",
                 urgency="high",
             )
 
@@ -2435,7 +2459,7 @@ def _unreconciled(run: _TickRun, book: TickBook, unresolved: Sequence[str]) -> B
             key=(
                 f"unreconciled:{book.portfolio_id}:{run.as_of.isoformat()}:{batch_key(unresolved)}"
             ),
-            deep_link="/orders",
+            deep_link="/help/runbooks#stuck-order",
             urgency="high",
         )
     return BookResult(

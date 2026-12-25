@@ -58,6 +58,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
 from typing import Any
@@ -73,10 +74,13 @@ from stonks.core.corporate_actions import CorporateAction, CorporateActions, Div
 from stonks.core.types import Portfolio
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES
 from stonks.fx.units import price_scales, quote_scale
+from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.store.bars import prices_relation
 from stonks.store.corporate_actions import LakeCorporateActions, new_events
 from stonks.store.state import SqliteState
+
+_log = get_logger("stonks.production.corporate_actions")
 
 
 def load_corporate_actions(lake: object, tickers: Iterable[str]) -> CorporateActions:
@@ -111,6 +115,26 @@ def _in_major_units(lake: Any, actions: CorporateActions) -> CorporateActions:
         for events in actions.by_ticker.values()
         for e in events
     )
+
+
+def actions_reader(
+    open_lake: Callable[[], AbstractContextManager[Any]],
+) -> Callable[[Sequence[str]], CorporateActions | None]:
+    """The splits and dividends a reconciliation check applies before it
+    compares (REQ-EXEC-REC-13), read through ``open_lake``. ``None`` while
+    the lake cannot be read: ownership then counts raw fills."""
+
+    def actions_for(tickers: Sequence[str]) -> CorporateActions | None:
+        if not tickers:
+            return None
+        try:
+            with open_lake() as lake:
+                return load_corporate_actions(lake, tickers)
+        except Exception as exc:
+            _log.info("reconcile.no_lake", error=str(exc))
+            return None
+
+    return actions_for
 
 
 def events_due(
@@ -507,12 +531,11 @@ def adjust_orders_for_splits(
 
 def _stop_rescale(state: SqliteState, ratio: float) -> tuple[str, list[float]]:
     """The ``stop_price`` part of a split's order update (migration 028): a
-    working stop (a protective stop, roadmap 19.10) moves with the shares."""
-    if not any(
-        r["name"] == "stop_price" for r in state.sql("SELECT name FROM pragma_table_info('orders')")
-    ):
-        return "", []
-    return ", stop_price = stop_price / ?", [ratio]
+    working stop (a protective stop, roadmap 19.10) moves with the shares.
+    So does the arrival quote its fills are judged against (migration 144)."""
+    known = {r["name"] for r in state.sql("SELECT name FROM pragma_table_info('orders')")}
+    moved = [c for c in ("stop_price", "arrival_bid", "arrival_ask") if c in known]
+    return "".join(f", {c} = {c} / ?" for c in moved), [ratio] * len(moved)
 
 
 def _rescale_fills(

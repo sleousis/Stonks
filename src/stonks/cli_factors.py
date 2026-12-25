@@ -395,17 +395,19 @@ def ranktest_verify(
         console.print(f"data changed for {', '.join(check.changed_tickers)}")
     else:
         console.print("data unchanged")
+    if not check.moved:
+        console.print("same numbers")
+    else:
+        _print_drifts(check.drifts)
     if check.moved:
-        _print_moved(check)
         raise typer.Exit(1)
-    console.print("same numbers")
 
 
-def _print_moved(check: Any) -> None:
-    table = Table(title=f"{len(check.drifts)} figures moved")
+def _print_drifts(drifts: Any) -> None:
+    table = Table(title=f"{len(drifts)} figures moved")
     for col in ("figure", "stored", "now", "change"):
         table.add_column(col)
-    for d in check.drifts:
+    for d in drifts:
         table.add_row(
             d.name,
             _fmt(d.stored, "{:+.6f}"),

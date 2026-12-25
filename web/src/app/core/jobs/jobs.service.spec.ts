@@ -7,7 +7,13 @@ import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
 import { AuthTokenService } from '../auth/auth-token.service';
 import { SessionService } from '../auth/session.service';
-import { type FetchLike, JOB_FETCH, JOB_POLL_MS, JobsService } from './jobs.service';
+import {
+  type FetchLike,
+  JOB_FETCH,
+  JOB_POLL_MAX_MS,
+  JOB_POLL_MS,
+  JobsService,
+} from './jobs.service';
 
 function sseBody(chunks: string[]) {
   const encoder = new TextEncoder();
@@ -150,6 +156,33 @@ describe('JobsService', () => {
 
     const events = await done;
     expect(events.at(-1)).toMatchObject({ status: 'failed', error: 'boom' });
+  });
+
+  it('falls back to polling when the stream drops mid-job, and shows the final state (REQ-API-MOB-5)', async () => {
+    // A phone that sleeps or switches network: the body just ends, no `done`.
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      body: sseBody([event('status', { progress: 0.3 })]),
+    });
+    const handle = jobs.track('j1');
+    (await nextRequest(controller, '/api/jobs/j1')).flush(job({ progress: 0.6 }));
+    (await nextRequest(controller, '/api/jobs/j1')).flush(
+      job({ status: 'succeeded', progress: 1 }),
+    );
+    const last = await handle.finished;
+    expect(last).toMatchObject({ status: 'succeeded', progress: 1 });
+    expect(handle.status()).toBe('succeeded');
+    expect(handle.done()).toBe(true);
+    expect(handle.error()).toBeNull();
+  });
+
+  it('polls at least every 5 s, also while the server cannot be reached (REQ-API-MOB-5)', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [...provideApi(), provideHttpClientTesting()] });
+    expect(TestBed.inject(JOB_POLL_MS)).toBeLessThanOrEqual(JOB_POLL_MAX_MS);
+    expect(JOB_POLL_MAX_MS).toBe(5000);
+    controller = TestBed.inject(HttpTestingController);
   });
 
   it('exposes progress as signals through track()', async () => {
