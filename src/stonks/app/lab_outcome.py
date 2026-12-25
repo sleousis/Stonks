@@ -20,6 +20,7 @@ from stonks.app.serialize import FiniteFloat, finite, to_jsonable
 from stonks.app.strategies import SurvivalReportView
 from stonks.fx.units import quote_units
 from stonks.logging import get_logger
+from stonks.stats.sharpe import haircut_sharpe
 
 _log = get_logger("stonks.app.lab_outcome")
 
@@ -41,6 +42,14 @@ class LabRunOutcome(BaseModel):
         default=None, description="Total return of the best settings over the validation window."
     )
     validation_sharpe: FiniteFloat = None
+    haircut_sharpe: FiniteFloat = Field(
+        default=None,
+        description="The validation Sharpe after a multiple-testing haircut for every setting "
+        "tried of the strategy (Harvey and Liu, Bonferroni). Null when there is no Sharpe.",
+    )
+    haircut_trials: int | None = Field(
+        default=None, description="The settings tried that the haircut allowed for."
+    )
     validation_max_drawdown: FiniteFloat = None
     equity: list[EquityPoint] = Field(
         default=[], description="Equity of the best settings over the validation window, thinned."
@@ -87,13 +96,34 @@ def price_currency(lake: Any, tickers: Iterable[str]) -> str | None:
     return units.pop() if len(found) == len(wanted) and len(units) == 1 else None
 
 
+def haircut_of(validation: Any, n_trials: int) -> float | None:
+    """The haircut Sharpe of the validation report's Sharpe over its own
+    span for ``n_trials`` tries (REQ-LAB-SURV-15), ``None`` when the report
+    has no finite Sharpe or no span to measure."""
+    sharpe = finite(getattr(validation, "sharpe", None))
+    dates = list(getattr(validation, "equity_dates", None) or [])
+    if sharpe is None or len(dates) < 2:
+        return None
+    years = (dates[-1] - dates[0]).days / 365.25
+    if years <= 0:
+        return None
+    return finite(haircut_sharpe(float(sharpe), years, max(1, int(n_trials))))
+
+
 def outcome_of(
-    reports: Sequence[Any], validation: Any, currency: str | None = None
+    reports: Sequence[Any],
+    validation: Any,
+    currency: str | None = None,
+    *,
+    n_trials: int | None = None,
 ) -> LabRunOutcome:
     """The outcome of a run from its survival reports and the backtest
     report of the fitted strategy over the validation window, with the
-    ``currency`` its curves are in (:func:`price_currency`)."""
+    ``currency`` its curves are in (:func:`price_currency`). With
+    ``n_trials`` (the strategy's tries in the ledger) it carries the haircut
+    Sharpe."""
     bench = getattr(validation, "benchmark", None)
+    haircut = haircut_of(validation, n_trials) if n_trials is not None else None
     return LabRunOutcome(
         survival_reports=[
             SurvivalReportView(
@@ -109,6 +139,8 @@ def outcome_of(
         benchmark=BenchmarkStatsView.of(bench) if bench is not None else None,
         validation_return=finite(validation.final_return),
         validation_sharpe=finite(validation.sharpe),
+        haircut_sharpe=haircut,
+        haircut_trials=n_trials if haircut is not None else None,
         validation_max_drawdown=finite(validation.max_drawdown),
         equity=curve_points(validation.equity_dates, validation.equity_curve),
         benchmark_equity=(

@@ -359,6 +359,9 @@ class TickSettings:
     decay: DecaySettings = field(default_factory=DecaySettings)
     #: ``[production.feature_drift]``: read by the ``feature_drift`` tick hook.
     feature_drift: FeatureDriftSettings = field(default_factory=FeatureDriftSettings)
+    #: ``[lifecycle] stale_candidate_days``: read by the ``stale_candidates``
+    #: tick hook (REQ-STRAT-MODEL-18).
+    stale_candidate_days: int = 60
     #: REQ-DATA-LOSS-7: past these ages index membership, fundamentals or
     #: calendars hold the strategies that read them from opening anything.
     data_age: DataAgeSettings = field(default_factory=DataAgeSettings)

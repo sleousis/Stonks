@@ -47,8 +47,9 @@ from stonks.app.flow_result import (
 from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobParked, JobRunner
 from stonks.app.lab_fairness import fairness_for
+from stonks.app.lab_jobs import LabFinishNotices
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
-from stonks.app.lab_outcome import outcome_of, price_currency, save_outcome
+from stonks.app.lab_outcome import haircut_of, outcome_of, price_currency, save_outcome
 from stonks.app.lab_register import (
     LAB_ACTOR,
     keep_fitted,
@@ -66,6 +67,7 @@ from stonks.app.universe_access import UniverseAccess
 from stonks.backtest import metrics as bt_metrics
 from stonks.backtest.benchmark import (
     DEFAULT_BENCHMARK,
+    EQUAL_WEIGHT,
     BenchmarkResult,
     benchmark_curve,
     with_benchmark,
@@ -498,6 +500,11 @@ class BacktestResult(BaseModel):
     #: The benchmark's buy-and-hold value on the strategy's equity
     #: timestamps, starting at the same capital.
     benchmark_equity: list[EquityPoint] = Field(default_factory=list)
+    #: The equal-weight universe, bought on the first day and held, when
+    #: ``benchmark`` is a single ticker (REQ-STRAT-STUDIO-24).
+    equal_weight: BenchmarkStatsView | None = None
+    #: Its value on the strategy's equity timestamps.
+    equal_weight_equity: list[EquityPoint] = Field(default_factory=list)
     #: Lot rounding and the minimum capital (roadmap 23.1).
     lots: LotView | None = None
     #: Why nothing filled, when nothing did (REQ-LAB-RUN-20). ``None`` once
@@ -883,6 +890,11 @@ class LabRunView(BaseModel):
     #: A rule strategy's summary, as on a backtest's result, over the
     #: validation window.
     summary: FlowResultView | None = None
+    #: The best settings' Sharpe over the validation window, and the same
+    #: after a multiple-testing haircut for ``n_trials_class`` tries
+    #: (REQ-LAB-SURV-15). Null when there is no Sharpe to judge.
+    validation_sharpe: FiniteFloat = None
+    haircut_sharpe: FiniteFloat = None
 
 
 def _last_bar_day(manifest: Mapping[str, Any]) -> date | None:
@@ -914,6 +926,10 @@ class LabExecution:
     validation_moments: ReturnMoments | None = None
     #: A rule strategy's summary over the validation window.
     summary: FlowResultView | None = None
+    #: The validation Sharpe and its haircut for the trial count
+    #: (REQ-LAB-SURV-15); ``None`` when not judged.
+    validation_sharpe: float | None = None
+    haircut_sharpe: float | None = None
 
     def view(self) -> LabRunView:
         result = self.result
@@ -955,6 +971,8 @@ class LabExecution:
             search_note=result.search_note,
             checks=self.check,
             summary=self.summary,
+            validation_sharpe=finite(self.validation_sharpe),
+            haircut_sharpe=finite(self.haircut_sharpe),
         )
 
 
@@ -1203,10 +1221,9 @@ def _execute_lab_run(
         validation = _validation_report(result, dataset)
         benchmark = getattr(validation, "benchmark", None)
         moments = _validation_moments(validation)
+    judged = flow is None or report_judged(validation)
     if state is not None:
-        _keep_outcome(
-            state, result, validation, dataset, judged=flow is None or report_judged(validation)
-        )
+        _keep_outcome(state, result, validation, dataset, judged=judged)
     check = watch.show(
         report=validation,
         # the backtest's fingerprint: the two are one look at one set
@@ -1264,6 +1281,8 @@ def _execute_lab_run(
         validation=_window_or_none(scoring_window(dataset, result.strategy)),
         window=dataset.full_window,
         validation_moments=moments,
+        validation_sharpe=finite(validation.sharpe) if judged else None,
+        haircut_sharpe=haircut_of(validation, result.n_trials_class) if judged else None,
     )
 
 
@@ -1465,11 +1484,15 @@ def _keep_outcome(
     trades to judge keeps no yearly or ratio figure (REQ-FLOW-HONEST-10)."""
     try:
         currency = price_currency(dataset.lake, dataset.universe)
-        outcome = outcome_of(result.survival_reports, validation, currency)
+        outcome = outcome_of(
+            result.survival_reports, validation, currency, n_trials=result.n_trials_class
+        )
         if not judged:
             outcome = outcome.model_copy(
                 update={
                     "validation_sharpe": None,
+                    "haircut_sharpe": None,
+                    "haircut_trials": None,
                     "benchmark": unjudged_benchmark(outcome.benchmark),
                 }
             )
@@ -1593,7 +1616,19 @@ def backtest_report(
         interval=interval,
         initial_value=report.equity_curve[0] if report.equity_curve else 1.0,
     )
-    return with_benchmark(report, curve), interval
+    # REQ-STRAT-STUDIO-24: next to a single-ticker benchmark, the
+    # equal-weight universe too, bought on the first day and held (P15).
+    equal_weight = None
+    if curve is not None and curve.name != EQUAL_WEIGHT:
+        equal_weight = benchmark_curve(
+            lake,
+            EQUAL_WEIGHT,
+            report.equity_dates,
+            universe=config.universe,
+            interval=interval,
+            initial_value=report.equity_curve[0] if report.equity_curve else 1.0,
+        )
+    return with_benchmark(report, curve, equal_weight), interval
 
 
 @dataclass(frozen=True)
@@ -1674,6 +1709,7 @@ def backtest_result(report: BacktestReport, interval: Interval, request: Any) ->
     stamps = [_as_datetime(ts) for ts in report.equity_dates]
     stats = report.trade_stats
     bench: BenchmarkResult | None = getattr(report, "benchmark", None)
+    ew: BenchmarkResult | None = getattr(report, "equal_weight", None)
     return BacktestResult(
         strategy_id=report.strategy_id,
         interval=interval.code,
@@ -1748,6 +1784,15 @@ def backtest_result(report: BacktestReport, interval: Interval, request: Any) ->
             if bench is not None
             else []
         ),
+        equal_weight=BenchmarkStatsView.of(ew) if ew is not None else None,
+        equal_weight_equity=(
+            [
+                EquityPoint(timestamp=ts, value=float(v))
+                for ts, v in zip(stamps, ew.curve.values, strict=True)
+            ]
+            if ew is not None
+            else []
+        ),
     )
 
 
@@ -1774,8 +1819,23 @@ class LabService:
         # The fairness cap (REQ-LAB-PAR-5): a person's third lab job waits.
         self._fairness = fairness_for(context)
         runner.set_start_gate(self._fairness.may_start)
+        # REQ-LAB-PROG-11: a long lab job tells its owner when it ends.
+        runner.add_finish_listener(
+            LabFinishNotices(
+                runner.store,
+                threshold_seconds=lambda: 60.0 * context.settings.lab.finish_notice_minutes,
+                publish=self._publish,
+            )
+        )
         self.lockbox = LabLockbox(context)
         self._universe_access = UniverseAccess(context)
+
+    def _publish(self, event: Any) -> None:
+        """Queue ``event`` on the person's feed and their channels."""
+        from stonks.notify.router import configured_router
+
+        with self._ctx.state() as state:
+            configured_router(state).publish(event)
 
     # ---- backtests ---------------------------------------------------------
 

@@ -76,9 +76,11 @@ Metric = Literal["sharpe", "cagr", "final_return"]
 
 
 def lean_result(result: Any) -> Any:
-    """A rule strategy's result with its summary first and without the
-    summary's curves: they are drawn, not read, and would push the verdict
-    over the result cap."""
+    """A result without the curves that are drawn, not read, and would push
+    the verdict over the result cap: the equal-weight universe's (its figures
+    stay), and a rule strategy's summary curves, with the summary first."""
+    if isinstance(result, dict):
+        result = {k: v for k, v in result.items() if k != "equal_weight_equity"}
     summary = result.get("summary") if isinstance(result, dict) else None
     if not isinstance(summary, dict):
         return result

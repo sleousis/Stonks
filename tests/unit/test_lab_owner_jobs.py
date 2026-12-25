@@ -1,0 +1,24 @@
+"""REQ-LAB-ROLE-11: the lab job kinds a disable cancels are the app's own."""
+
+from __future__ import annotations
+
+from stonks.app.factors import FACTOR_TEARSHEET_JOB
+from stonks.app.lab import BACKTEST_JOB, LAB_ENSURE_JOB, LAB_RUN_JOB, LAB_SWEEP_JOB
+from stonks.app.lab_verify import VERIFY_JOB
+from stonks.app.signals import SIGNAL_IC_JOB
+from stonks.app.studio import STUDIO_BACKTEST_JOB, STUDIO_LAB_RUN_JOB
+from stonks.lab.owner_jobs import LAB_JOB_KINDS
+
+
+def test_lab_job_kinds_name_the_apps_lab_jobs():
+    assert {
+        BACKTEST_JOB,
+        LAB_RUN_JOB,
+        LAB_ENSURE_JOB,
+        LAB_SWEEP_JOB,
+        VERIFY_JOB,
+        SIGNAL_IC_JOB,
+        STUDIO_BACKTEST_JOB,
+        STUDIO_LAB_RUN_JOB,
+        FACTOR_TEARSHEET_JOB,
+    } == LAB_JOB_KINDS

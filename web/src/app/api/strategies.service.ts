@@ -12,6 +12,7 @@ import {
   listStrategies,
   markStrategyReviewed,
   promoteStrategy,
+  reportStrategy,
   retireStrategy,
   shadowStrategy,
 } from './generated/sdk.gen';
@@ -96,5 +97,10 @@ export class StrategiesService {
   /** Record the author's or an admin's periodic review of an approved strategy (REQ-STRAT-MON-4). */
   markReviewed(strategyId: string, notes = '') {
     return unwrap(markStrategyReviewed({ path: { strategy_id: strategyId }, body: { notes } }));
+  }
+
+  /** Tell the admins a shared strategy is abusive or misleading (REQ-STRAT-SEC-10). */
+  report(strategyId: string, reason: string) {
+    return unwrap(reportStrategy({ path: { strategy_id: strategyId }, body: { reason } }));
   }
 }
