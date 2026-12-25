@@ -14,6 +14,7 @@ returns outside text gets a row in :data:`SOURCES`.
 from __future__ import annotations
 
 import functools
+import inspect
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -206,4 +207,7 @@ def install_outside_text(server: MCPServer) -> None:
         fields = frozenset(f for s in sources for f in s.fields)
         tool.fn = _marked(tool.fn, is_async=tool.is_async, fields=fields)
         tool.is_async = True
-        tool.description = f"{tool.description.rstrip()}\n\n{description_note(sources)}"
+        # Python 3.13 drops a docstring's indent when it compiles, 3.12 keeps
+        # it. Drop it before the note, which has none, hides it from cleandoc.
+        text = inspect.cleandoc(tool.description)
+        tool.description = f"{text}\n\n{description_note(sources)}"
