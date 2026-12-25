@@ -3631,7 +3631,7 @@ def _record_order(
     reset = ",\n            state = excluded.state" if has_state else ""
     if "sent_at" in ledger_columns(state, "orders"):
         # Sent again after it ended: it is for the session after this send,
-        # not the one of its first (migration 141, ``session_over``).
+        # not the one of its first (``session_over``).
         extra["sent_at"] = now
         reset += (
             ",\n            sent_at = CASE WHEN orders.status IN ('rejected', 'cancelled')"

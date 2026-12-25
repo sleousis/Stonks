@@ -965,7 +965,7 @@ def _working_rows(state: SqliteState, portfolio_id: str) -> list[Any]:
     is the last time each was sent: a rerun may send one again under the
     same client id, and ``created_at`` keeps the first time."""
     sent = "created_at"
-    if "sent_at" in ledger_columns(state, "orders"):  # migration 138
+    if "sent_at" in ledger_columns(state, "orders"):  # not on an older state DB
         sent = "COALESCE(sent_at, created_at)"
     rows = state.sql(
         "SELECT client_id, ticker, side, order_type, time_in_force, exec_algo, status, state,"
