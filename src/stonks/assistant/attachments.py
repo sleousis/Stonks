@@ -6,8 +6,10 @@ pixel cap (no decompression bombs), re-encoded without metadata, and a
 smaller copy is kept for the model and a thumbnail for the console. Text
 reaches the model wrapped as ``<attachment trust="untrusted">``. A PDF is
 kept as uploaded with its extracted text beside it (:mod:`stonks.assistant.pdf`,
-CHAT-ATT-18); the text reaches the model the same way. A video arrives as
-frames the browser took (no video decoding on the server). The only size
+CHAT-ATT-18); the text reaches the model the same way. A CSV reaches the
+model as a short table with its row count (:mod:`stonks.assistant.tabular`,
+CHAT-ATT-17), and text that is not UTF-8 is refused, never guessed. A
+video arrives as frames the browser took (no video decoding on the server). The only size
 limit is one file's bytes (CHAT-SAFE-20): no per-person totals.
 """
 
@@ -22,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from stonks.assistant import pdf
+from stonks.assistant import pdf, tabular
 from stonks.assistant.chat_store import ChatStore, now_iso
 from stonks.assistant.settings import AttachmentSettings
 
@@ -30,6 +32,7 @@ TEXT_TYPES = {
     "text/plain",
     "text/markdown",
     "text/csv",
+    "text/tab-separated-values",
     "application/json",
     "text/x-python",
     "application/x-yaml",
@@ -38,6 +41,9 @@ TEXT_TYPES = {
 TEXT_SUFFIXES = {".txt", ".md", ".csv", ".json", ".py", ".yaml", ".yml", ".log", ".tsv"}
 IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 PDF_TYPE = "application/pdf"
+#: Text files read as a table (CHAT-ATT-17), by suffix and by type.
+CSV_SUFFIXES = {".csv": None, ".tsv": "\t"}
+CSV_TYPES = {"text/csv": None, "text/tab-separated-values": "\t"}
 #: The only formats Pillow may open (no EPS, PSD, BMP, ...: fewer decoders).
 PIL_FORMATS = ("PNG", "JPEG", "WEBP", "GIF")
 #: Types a browser would render as a page or a script: refused (spec 6.5).
@@ -229,17 +235,67 @@ class AttachmentStore:
             )
         if mime in TEXT_TYPES or mime.startswith("text/") or suffix in TEXT_SUFFIXES:
             try:
-                data.decode("utf-8")
-            except UnicodeDecodeError:
-                raise AttachmentError("Text files must be UTF-8.") from None
+                tabular.decode_utf8(data)
+            except tabular.EncodingProblem as exc:
+                # reported, never guessed (CHAT-ATT-17): a wrong guess changes the numbers
+                raise AttachmentError(
+                    f"This file is not UTF-8 text (the first bad byte is byte {exc.position + 1})."
+                    " Save it as UTF-8 and attach it again.",
+                    code="bad_encoding",
+                ) from None
             # only a known text type is kept; anything else is served as plain text
             stored = mime if mime in TEXT_TYPES else "text/plain"
+            if suffix in CSV_SUFFIXES or mime in CSV_TYPES:
+                sep = CSV_SUFFIXES.get(suffix) or CSV_TYPES.get(mime)
+                return self._csv(owner_id, conversation_id, name, stored, data, sep)
             return self._store(owner_id, conversation_id, "text", name, stored, data, ".txt")
         raise AttachmentError(
             "Attach text files, PDFs or images (PNG, JPEG, WebP, GIF).",
             code="unsupported",
             status=415,
         )
+
+    def _csv(
+        self,
+        owner_id: str,
+        conversation_id: str | None,
+        name: str,
+        mime: str,
+        data: bytes,
+        delimiter: str | None,
+    ) -> Attachment:
+        """A CSV kept as uploaded, with the table summary the model reads beside it."""
+        s = self.settings
+        try:
+            table = tabular.summarize(
+                data, delimiter=delimiter, max_rows=s.max_csv_rows, max_columns=s.max_csv_columns
+            )
+        except tabular.TableProblem:  # not a table the reader can split: plain text
+            return self._store(owner_id, conversation_id, "text", name, mime, data, ".txt")
+        text = table.as_text().encode("utf-8")
+        att = self._store(
+            owner_id,
+            conversation_id,
+            "text",
+            name,
+            mime,
+            data,
+            ".txt",
+            extra={"meta": table.meta(), "extra_bytes": len(text)},
+        )
+        return self._beside(owner_id, att, f"{owner_id}/{att.id}.table.txt", text)
+
+    def _beside(self, owner_id: str, att: Attachment, model_rel: str, text: bytes) -> Attachment:
+        """Write the text the model reads next to the stored file."""
+        (self.root / model_rel).write_bytes(text)
+        with self._open() as state:
+            state.execute(
+                "UPDATE assistant_attachments SET model_rel_path = ? WHERE id = ?",
+                [model_rel, att.id],
+            )
+        found = self.get(owner_id, att.id)
+        assert found is not None
+        return found
 
     def _pdf(
         self, owner_id: str, conversation_id: str | None, name: str, data: bytes
@@ -263,16 +319,7 @@ class AttachmentStore:
             ".pdf",
             extra={"meta": read.meta(), "extra_bytes": len(text)},
         )
-        model_rel = f"{owner_id}/{att.id}.pdf.txt"
-        (self.root / model_rel).write_bytes(text)
-        with self._open() as state:
-            state.execute(
-                "UPDATE assistant_attachments SET model_rel_path = ? WHERE id = ?",
-                [model_rel, att.id],
-            )
-        found = self.get(owner_id, att.id)
-        assert found is not None
-        return found
+        return self._beside(owner_id, att, f"{owner_id}/{att.id}.pdf.txt", text)
 
     def _store(
         self,
@@ -432,7 +479,8 @@ class AttachmentStore:
         for att in self.many(owner_id, ids):
             name = att.name.replace('"', "'")
             if att.kind == "text":
-                rel = att.model_rel_path if att.mime == PDF_TYPE else att.rel_path
+                # a PDF's text (never its bytes) or a CSV's table, else the file
+                rel = att.model_rel_path or (None if att.mime == PDF_TYPE else att.rel_path)
                 if rel is None:
                     continue
                 text = self.path(rel).read_text(encoding="utf-8", errors="replace")

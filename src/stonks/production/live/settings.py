@@ -201,7 +201,8 @@ class LiveSettings(BaseModel):
     price_sources: list[str] = Field(default_factory=lambda: ["eodhd"], min_length=1)
     #: Live books decide after the close and write order tickets, which the
     #: ``live_submit`` job sends in the submit window (roadmap 19.8). Off:
-    #: an auto book sends its orders at once, as before. Books with an
+    #: an auto book sends its orders at once, and they wait at the broker
+    #: for the next open. Books with an
     #: ``approve`` subscription, and every close of a runaway run, always
     #: use tickets.
     submit_in_window: bool = False
@@ -215,9 +216,11 @@ class LiveSettings(BaseModel):
     #: waits for a person as a ticket held ``hard_to_borrow``, even in an
     #: auto book (roadmap 19.16).
     hard_to_borrow_fee_rate: float = Field(default=0.03, ge=0.0)
-    #: The start-of-day check cancels day and opening-auction orders still
-    #: working from an earlier session, so yesterday's decision never
-    #: fills late.
+    #: The start-of-day check cancels day and opening-auction orders whose
+    #: session is over, by the exchange's own calendar, so an old decision
+    #: never fills late. The owner is told of each one. An order sent after
+    #: the last close waits for the coming open and stays. (Orders that open
+    #: a position are cancelled under a halt whatever this says.)
     cancel_stale_orders: bool = True
     stages: StageGateSettings = Field(default_factory=StageGateSettings)
     reconcile: ReconcileSettings = Field(default_factory=ReconcileSettings)
