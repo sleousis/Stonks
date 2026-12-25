@@ -409,6 +409,7 @@ slow_query_window_minutes = 15
 # Unhealthy when the disk holding the lake has less free space than either
 # limit (REQ-OPS-HLT-9, docs/runbooks/disk-full.md). Never halts trading.
 # The backfill pauses itself below the same floor (REQ-DATA-BF-15).
+# An admin can change both in the console, without a restart.
 min_free_disk_pct = 15
 min_free_disk_gb = 20
 # Unhealthy when a notification waits longer than this to go out

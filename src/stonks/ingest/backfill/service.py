@@ -21,8 +21,11 @@ from stonks.ingest.pipeline import IngestPipeline
 from stonks.ingest.quality import BarQualityChecker
 from stonks.ingest.quality_config import DataQualityConfig
 from stonks.ingest.sources.base import DataSource, DataSourceError
+from stonks.logging import get_logger
 from stonks.store.duck import apply_limits, configure_limits
 from stonks.store.lake import DuckDBLake
+
+_log = get_logger("stonks.ingest.backfill")
 
 #: Plans that serve what the backfill asks for, per source id.
 FULL_PLANS: dict[str, frozenset[str]] = {"eodhd": frozenset({"all_in_one"})}
@@ -73,6 +76,26 @@ def low_disk_problem(settings: Any) -> str | None:
     return check_floor(
         settings.lake.path, min_pct=health.min_free_disk_pct, min_gb=health.min_free_disk_gb
     ).problem
+
+
+def low_disk_watch(base: Any) -> Callable[[], str | None]:
+    """:func:`low_disk_problem` for a run that loaded its settings once (the
+    standalone ``run``): every call reads the console overrides over
+    ``base`` again, so a floor an admin changes counts at the next batch.
+    While the state file cannot be read, the last settings read hold."""
+    from stonks.config_overrides import with_overrides
+
+    latest = base
+
+    def ask() -> str | None:
+        nonlocal latest
+        try:
+            latest = with_overrides(base)
+        except Exception as exc:
+            _log.warning("backfill.overrides_unreadable", error=str(exc))
+        return low_disk_problem(latest)
+
+    return ask
 
 
 def make_pipeline_factory(
@@ -303,5 +326,6 @@ __all__ = [
     "free_source_factory",
     "limit_duckdb",
     "low_disk_problem",
+    "low_disk_watch",
     "make_pipeline_factory",
 ]

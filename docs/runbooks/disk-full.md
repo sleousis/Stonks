@@ -1,6 +1,6 @@
 # Runbook: disk full
 
-Use this when the `disk_space` health check fails (under 15% or under 20 GB free on the data disk), `check-host.sh` alerts "disk ... % used", a backup fails with "not enough free space for a backup", or a tick, ingest or backfill fails with `database or disk is full`, `No space left on device` or a DuckDB IO error.
+Use this when the `disk_space` health check fails (under 15% or under 20 GB free on the data disk, unless an admin [changed the floor](#change-the-floor)), `check-host.sh` alerts "disk ... % used", a backup fails with "not enough free space for a backup", or a tick, ingest or backfill fails with `database or disk is full`, `No space left on device` or a DuckDB IO error.
 
 ```mermaid
 flowchart TD
@@ -107,6 +107,22 @@ Free a little room first. SQLite and DuckDB need some space just to roll back or
 6. **Lab temp files.** With no lab worker and no lab run going, files left in `lab_tmp/` by a crashed run can go. Stop the `lab-worker` service first.
 
 7. **Grow the volume** when the data itself is the size. Keep it under 70 % full, since backups and lab snapshots need room. A server deploy also wants twice the size of the data free (without `backups/`), and refuses to start without it. On the cloud VM, raise `volume_size_gb` (or resize in the provider console), then `sudo resize2fs /dev/disk/by-label/stonks-data`. See [deploy.md](../deploy.md).
+
+## Change the floor
+
+On a big disk 15% can be more room than you need. An admin can lower the floor in System, Settings, Data plan and disk, or in the shell:
+
+```bash
+uv run stonks settings set production.health.min_free_disk_pct 5 --reason "big disk, 5% is enough"
+uv run stonks settings set production.health.min_free_disk_gb 20 --reason "keep 20 GB"
+```
+
+- The percent goes from 1 to 50, the gigabytes from 5 up. The disk must stay above both.
+- It applies within seconds, without a restart: the health check and a running backfill read the new value.
+- A backfill that already paused stays paused. Resume it: `uv run stonks ingest backfill resume --reason "lower floor"`.
+- `uv run stonks settings reset production.health.min_free_disk_pct --reason "..."` goes back to the config file.
+
+Lowering the floor frees no space. Keep enough room for a backup of the lake.
 
 ## Pause while you work
 
