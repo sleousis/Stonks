@@ -188,6 +188,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  empty_chat: {
+    status: 409,
+    meaning: 'There is nothing in this chat to share yet.',
+    action: 'Send a message first, then share the chat.',
+    refusal: false,
+    generic: false,
+  },
   error: {
     status: 400,
     meaning: 'The request failed for a reason with no code of its own.',
@@ -501,6 +508,20 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     meaning: 'The order was refused by a halt, a risk rule or the live stage.',
     action: 'Read the detail and the halt or risk_adjustments fields, then change the order.',
     refusal: true,
+    generic: false,
+  },
+  password_change_required: {
+    status: 403,
+    meaning: 'You still use the first password an admin set.',
+    action: 'Choose your own password, then try again.',
+    refusal: true,
+    generic: false,
+  },
+  password_unchanged: {
+    status: 422,
+    meaning: 'The new password is the one you already have.',
+    action: 'Choose a different password.',
+    refusal: false,
     generic: false,
   },
   pdf_locked: {

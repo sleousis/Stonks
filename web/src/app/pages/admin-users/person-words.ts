@@ -11,6 +11,7 @@ export const FIX_LABEL: Readonly<Record<FixAction, string>> = {
   enable: msg('Enable'),
   approve: msg('Approve'),
   resend_confirmation: msg('Send the email again'),
+  resend_invite: msg('Send a new invite'),
   unlock: msg('Unlock'),
   send_test: msg('Send a test'),
 };

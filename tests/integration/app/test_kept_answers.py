@@ -29,6 +29,8 @@ SECRET_LINKS = {
     "startCalendarPush",
     "startConnectionPortal",
     "createTelegramLinkCode",
+    "inviteUser",
+    "reinviteUser",
 }
 
 

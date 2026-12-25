@@ -165,3 +165,42 @@ def test_deploy_token_is_written_to_a_file_and_never_printed(state_path, monkeyp
     other = tmp_path / "other.txt"
     refused = _run("deploy-token", "--email", "t@example.com", "--out", str(other))
     assert refused.exit_code == 1 and not other.exists()
+
+
+def test_sign_out_ends_sessions_of_one_person_or_everyone(state_path, monkeypatch):
+    """REQ-ACCT-SESS-9: nobody is disabled, and --all asks for typed words."""
+    monkeypatch.setenv("STONKS_AUTH_PASSWORD", PASSWORD)
+    assert _run("bootstrap", "--email", "owner@example.com").exit_code == 0
+    assert _run("create", "--email", "tess@example.com", "--name", "Tess").exit_code == 0
+    tess = _user(state_path, "tess@example.com").id
+
+    def open_sessions() -> None:
+        with SqliteState(state_path) as state:
+            state.execute("DELETE FROM sessions")
+            for user_id in (DEFAULT_OWNER_ID, tess):
+                state.execute(
+                    "INSERT INTO sessions (id_hash, user_id, csrf_hash, created_at, last_seen_at,"
+                    " expires_at, mfa_verified_at) VALUES (?, ?, 'c', ?, ?, '2999-01-01', ?)",
+                    [f"h-{user_id}", user_id, *["2998-01-01T00:00:00+00:00"] * 3],
+                )
+
+    def live() -> set[str]:
+        with SqliteState(state_path) as state:
+            rows = state.sql("SELECT user_id FROM sessions WHERE revoked_at IS NULL")
+        return {r["user_id"] for r in rows}
+
+    open_sessions()
+    assert _run("sign-out").exit_code != 0
+    assert _run("sign-out", "--email", "tess@example.com", "--all").exit_code != 0
+    one = _run("sign-out", "--email", "tess@example.com")
+    assert one.exit_code == 0 and "1 session" in one.output, one.output
+    assert live() == {DEFAULT_OWNER_ID}
+
+    open_sessions()
+    monkeypatch.setattr("stonks.cli.typed_phrase", lambda *a, **k: "sign out")
+    assert _run("sign-out", "--all").exit_code == 1 and len(live()) == 2
+    monkeypatch.setattr("stonks.cli.typed_phrase", lambda *a, **k: "SIGN EVERYONE OUT")
+    everyone = _run("sign-out", "--all")
+    assert everyone.exit_code == 0 and "2 sessions" in everyone.output, everyone.output
+    assert not live()
+    assert _user(state_path, "tess@example.com").status == "active"

@@ -447,6 +447,72 @@ def test_auto_is_refused_while_a_halt_is_in_force(state, alice, portfolios, subs
         subs.set_mode(alice, sub.id, Mode.AUTO)
 
 
+def test_sub13_the_halt_check_reads_today_from_the_app_clock(state, alice, portfolios):
+    """REQ-ACCT-SUB-13: a fixed clock sees the halts of its own day."""
+    from datetime import UTC, datetime
+
+    from stonks.core.clock import FixedClock
+    from stonks.production.halts import trip_halt
+
+    pf = _live(state, portfolios, alice)
+    then = FixedClock(datetime(2026, 3, 19, 15, tzinfo=UTC))
+    subs = SubscriptionRepository(state, clock=then)
+    sub = subs.subscribe(alice, strategy_id="s_active", portfolio_id=pf.id, mode=Mode.PAPER)
+    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO)
+    # a kill switch in force on 19 March only (it expires on the 20th)
+    trip_halt(
+        state,
+        "kill",
+        reason="stop",
+        actor=alice.actor,
+        scope="user",
+        user_id=alice.user_id,
+        expires_on=date(2026, 3, 20),
+        on=date(2026, 3, 19),
+    )
+    [blocker] = subs.auto_blockers(alice, sub.id)
+    assert blocker.startswith("trading is halted: kill (user ")
+    # the system clock is long past it, so today nothing blocks
+    assert SubscriptionRepository(state).auto_blockers(alice, sub.id) == []
+
+
+def test_pf5_a_paused_portfolio_gets_no_book_until_it_is_resumed(state, alice, portfolios, subs):
+    from stonks.production.tick import TickSettings, load_tick_plan
+
+    pf = portfolios.create(alice, name="Book")
+    subs.subscribe(alice, strategy_id="s_active", portfolio_id=pf.id, mode=Mode.PAPER)
+
+    def books() -> set[str]:
+        plan = load_tick_plan(state, TickSettings(universe=["UP.US"]), dry_run=True)
+        return {b.portfolio_id for b in plan.books}
+
+    assert pf.id in books()
+    portfolios.set_status(alice, pf.id, "paused", reason="holiday")
+    assert pf.id not in books()
+    portfolios.set_status(alice, pf.id, "active", reason="back")
+    assert pf.id in books()
+    [paused, resumed] = state.sql(
+        "SELECT details_json FROM audit_log WHERE action = 'portfolio.status' ORDER BY id"
+    )
+    assert json.loads(paused["details_json"])["reason"] == "holiday"
+    assert json.loads(resumed["details_json"])["reason"] == "back"
+
+
+def test_pf5_an_archived_portfolio_refuses_changes(state, alice, portfolios, subs):
+    from stonks.accounts.portfolios import PortfolioArchived
+
+    pf = portfolios.create(alice, name="Book")
+    portfolios.set_status(alice, pf.id, "archived", reason="done")
+    with pytest.raises(PortfolioArchived):
+        portfolios.rename(alice, pf.id, "New")
+    with pytest.raises(PortfolioArchived):
+        portfolios.set_risk_policy(alice, pf.id, {"max_open_positions": 3}, reason="x")
+    with pytest.raises(AccountsError, match="archived"):
+        subs.subscribe(alice, strategy_id="s_active", portfolio_id=pf.id, mode=Mode.PAPER)
+    # a status change back is the one change it takes
+    assert portfolios.set_status(alice, pf.id, "active", reason="again").status == "active"
+
+
 def test_user_risk_limits_are_validated_partial_and_audited(state, users, alice):
     assert users.risk_policy(alice.user_id) == {}
     stored = users.set_risk_policy(alice.user_id, {"max_weight_per_ticker": 0.2}, actor=alice.actor)
