@@ -21,6 +21,8 @@ PF = "pf_default"
 MON = T0  # 2026-09-28 13:30 UTC
 TUE = T0 + timedelta(days=1)
 CID = "t1-s1-AAPL.US-buy"
+#: Before Monday's open, so an order with no time in force is for its auction.
+BEFORE_THE_OPEN = MON - timedelta(minutes=30)
 
 
 @pytest.fixture
@@ -297,8 +299,9 @@ def test_sod_leaves_gtc_orders_alone(state):
 def test_eod_warns_on_a_stuck_order_and_a_missing_commission(state, sent):
     gw = FakeIbGateway()
     broker = ib_broker(state, gw)
-    bought(state, gw, broker, fill=False)  # still working after the close
-    insert_order(state, "t1-s1-AAPL.US-buy-2", qty=5)
+    # still working after the close
+    bought(state, gw, broker, created=BEFORE_THE_OPEN, fill=False)
+    insert_order(state, "t1-s1-AAPL.US-buy-2", created=BEFORE_THE_OPEN, qty=5)
     broker.place_order(
         Order(
             client_id="t1-s1-AAPL.US-buy-2",
@@ -326,7 +329,7 @@ def test_the_reconcile_warning_opens_a_page_the_owner_may_open(state, sent):
     """Several stuck orders open Orders, anything else the portfolio's page."""
     broker = ib_broker(state, FakeIbGateway())
     for i in range(2):
-        insert_order(state, f"{CID}-{i}", qty=5)
+        insert_order(state, f"{CID}-{i}", created=BEFORE_THE_OPEN, qty=5)
         broker.place_order(
             Order(
                 client_id=f"{CID}-{i}",

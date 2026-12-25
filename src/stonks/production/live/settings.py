@@ -206,7 +206,8 @@ class LiveSettings(BaseModel):
     #: The start-of-day check cancels day and opening-auction orders whose
     #: session is over, by the exchange's own calendar, so an old decision
     #: never fills late. The owner is told of each one. An order sent after
-    #: the last close waits for the coming open and stays.
+    #: the last close waits for the coming open and stays. (Orders that open
+    #: a position are cancelled under a halt whatever this says.)
     cancel_stale_orders: bool = True
     stages: StageGateSettings = Field(default_factory=StageGateSettings)
     reconcile: ReconcileSettings = Field(default_factory=ReconcileSettings)

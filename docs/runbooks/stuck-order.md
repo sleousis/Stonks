@@ -17,7 +17,7 @@ flowchart LR
 ## Why orders get stuck
 
 - `unknown`: the link dropped or timed out after the order may have left. Stonks never sends that client id again until reconciliation finds it at the broker.
-- Working at the close: a limit that never crossed, or an auction that did not fill.
+- Working at the close: a limit that never crossed, or an auction that did not fill. The end-of-day check names every order whose session is over, also one sent the evening before. An order for the next open is not stuck.
 - `PendingCancel`: IBKR accepted the cancel but the exchange has not confirmed it.
 
 While any order of a portfolio is `unknown`, that portfolio neither decides nor sends.

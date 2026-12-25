@@ -6,5 +6,5 @@ en = "Evening orders wait for the next open"
 el = "Οι βραδινές εντολές περιμένουν το επόμενο άνοιγμα"
 
 [body]
-en = "An order sent to Interactive Brokers after the market closes now stays there until the next open, also over a weekend or a holiday. Before, the morning check could cancel it. When Stonks cancels an old order, or cannot cancel one, you now get an alert."
-el = "Μια εντολή που στέλνεται στην Interactive Brokers μετά το κλείσιμο της αγοράς μένει πλέον εκεί μέχρι το επόμενο άνοιγμα, ακόμη και μετά από Σαββατοκύριακο ή αργία. Πριν, ο πρωινός έλεγχος μπορούσε να την ακυρώσει. Όταν το Stonks ακυρώνει μια παλιά εντολή, ή δεν μπορεί να την ακυρώσει, λαμβάνετε πλέον ειδοποίηση."
+en = "An order sent to Interactive Brokers after the market closes now stays there until the next open, also over a weekend or a holiday. Before, the morning check could cancel it. When Stonks cancels an old order, or a buy that still waits there while new buys are blocked, you now get an alert."
+el = "Μια εντολή που στέλνεται στην Interactive Brokers μετά το κλείσιμο της αγοράς μένει πλέον εκεί μέχρι το επόμενο άνοιγμα, ακόμη και μετά από Σαββατοκύριακο ή αργία. Πριν, ο πρωινός έλεγχος μπορούσε να την ακυρώσει. Όταν το Stonks ακυρώνει μια παλιά εντολή, ή μια αγορά που περιμένει ενώ οι νέες αγορές είναι μπλοκαρισμένες, λαμβάνετε πλέον ειδοποίηση."
