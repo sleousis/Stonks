@@ -8,6 +8,7 @@ answer itself from what ran.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
@@ -27,6 +28,9 @@ OUT_OF_TIME = "Not run: the time for this answer ran out."
 KEEP_GOING = "Keep going: do what was still open, then give the full answer."
 #: A job the turn saw unfinished. It may have ended since, so this says when.
 STILL_RUNNING = "(still running when last checked)"
+
+#: A Greek word. One letter is a symbol (a beta, a delta), not a language.
+_GREEK_WORD = re.compile(r"[\u0370-\u03ff\u1f00-\u1fff]{2,}")
 
 #: The loop's own tools and the looks at a job say nothing about what was read.
 _NOT_READ = frozenset({*catalog.META_TOOLS, *job_wait.JOB_READERS})
@@ -74,8 +78,18 @@ def request(ending: str, open_items: Sequence[str]) -> str:
     return first + REQUEST + still
 
 
-def by_code(ending: str, read: Sequence[str], open_items: Sequence[str]) -> str:
+def is_greek(text: str) -> bool:
+    """Whether a person's message is written in Greek."""
+    return _GREEK_WORD.search(text) is not None
+
+
+def by_code(
+    ending: str, read: Sequence[str], open_items: Sequence[str], *, greek: bool = False
+) -> str:
     """The answer when the model wrote none. It names steps and holds no figure."""
+    jobs = [i for i in open_items if i.endswith(STILL_RUNNING)]
+    if greek:
+        return _by_code_greek(ending, read, len(open_items) > len(jobs), bool(jobs))
     lines = [
         "There was no time left to write a full answer."
         if ending == DEADLINE
@@ -85,8 +99,29 @@ def by_code(ending: str, read: Sequence[str], open_items: Sequence[str]) -> str:
     ]
     if open_items:
         lines.append(f"- Not finished: {', '.join(open_items)}.")
-    if any(i.endswith(STILL_RUNNING) for i in open_items):
+    if jobs:
         lines.append("- A job goes on by itself. Its result will be on the Jobs page.")
     if read:
         lines += ["", "Open the steps above to see what they found."]
+    return "\n".join(lines)
+
+
+def _by_code_greek(ending: str, read: Sequence[str], steps_open: bool, job_open: bool) -> str:
+    """The same answer in Greek. The step names have Greek words only on the
+    page, so this points at the steps above instead of naming them."""
+    lines = [
+        "Δεν έμεινε χρόνος για μια πλήρη απάντηση."
+        if ending == DEADLINE
+        else "Το μοντέλο δεν έγραψε απάντηση.",
+        "",
+        "- Ανοίξτε τα βήματα παραπάνω για να δείτε τι βρήκαν."
+        if read
+        else "- Δεν έχει διαβαστεί τίποτα ακόμη.",
+    ]
+    if steps_open:
+        lines.append("- Κάποια βήματα δεν ολοκληρώθηκαν. Θα τα δείτε και αυτά παραπάνω.")
+    if job_open:
+        lines.append(
+            "- Μια εργασία συνεχίζεται μόνη της. Το αποτέλεσμά της θα είναι στη σελίδα Εργασίες."
+        )
     return "\n".join(lines)

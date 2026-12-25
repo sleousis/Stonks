@@ -208,6 +208,34 @@ def test_the_answer_the_code_writes_holds_no_figure():
     assert "nothing yet" in last_answer.by_code("max_steps", [], [])
 
 
+def test_a_greek_question_gets_the_codes_answer_in_greek():
+    """The step names are translated on the page only, so the Greek text
+    points at the steps instead of naming them in English."""
+    job = f"the lab run {last_answer.STILL_RUNNING}"
+    text = last_answer.by_code(
+        "deadline", ["Read prices"], ["Read your portfolio", job], greek=True
+    )
+    assert text.startswith("Δεν έμεινε χρόνος")
+    assert "δεν ολοκληρώθηκαν" in text and "Εργασίες" in text
+    assert not any(c.isascii() and c.isalpha() for c in text)
+    assert not any(c.isdigit() for c in text)
+    only_job = last_answer.by_code("deadline", [], [job], greek=True)
+    assert "δεν ολοκληρώθηκαν" not in only_job and "Εργασίες" in only_job
+
+
+@pytest.mark.parametrize(
+    ("text", "greek"),
+    [
+        ("Πώς πάει το χαρτοφυλάκιό μου;", True),
+        ("Σύγκρινε AAPL.US και MSFT.US", True),
+        ("What is the β of AAPL.US, and its Δ?", False),
+        ("", False),
+    ],
+)
+def test_a_greek_word_makes_a_question_greek_and_a_symbol_does_not(text, greek):
+    assert last_answer.is_greek(text) is greek
+
+
 # ---- room in the context -------------------------------------------------------------------------
 
 

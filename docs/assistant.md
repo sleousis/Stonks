@@ -153,10 +153,10 @@ told it timed out.
 A turn also has a deadline, and its last minute (`answer_reserve_seconds`) is
 kept for the answer. When the time for work is over, no more tools start and
 the model writes what it found and what is missing. If the model gives
-nothing, Stonks writes that list itself. The answer says that the time ran
-out and offers Keep going. The same happens when a turn runs out of steps or
-repeats itself. A wait for the model behind somebody else's answer does not
-count.
+nothing, Stonks writes a short answer itself, in English or Greek. The answer
+says that the time ran out and offers Keep going. The same happens when a turn
+runs out of steps or repeats itself. A wait for the model behind somebody
+else's answer does not count.
 
 A job can take minutes, so the assistant waits for it in short steps and
 shows its progress. It can wait again for a job that still runs. The wait ends

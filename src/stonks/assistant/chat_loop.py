@@ -1135,7 +1135,9 @@ class ChatTurn:
                 cut = turn.finish_reason == "length"
             self._close_text(status="cut_off" if cut else "complete")
         else:
-            self._text(last_answer.by_code(ending, last_answer.done(s.tool_payloads), open_items))
+            greek = any(last_answer.is_greek(t) for t in self._own_words())
+            read = last_answer.done(s.tool_payloads)
+            self._text(last_answer.by_code(ending, read, open_items, greek=greek))
             self._close_text(status="complete")
         await self._ground()
         s.ending = ending

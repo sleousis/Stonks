@@ -489,6 +489,15 @@ def test_a_loop_whose_summary_fails_still_says_what_ran(tmp_path):
     assert "Read your portfolio" in _answer(h, cid).content
 
 
+def test_a_greek_question_ends_with_a_greek_answer_from_the_code(tmp_path):
+    same = Script(calls=(call("get_portfolio", {"ticker": "A"}),))
+    model = FakeChatModel(turns=[same, same, same, Script(error="server busy")])
+    h = harness(tmp_path, model)
+    cid = h.conversation()
+    _go(h, cid, "Πώς πάει το χαρτοφυλάκιό μου;")
+    assert _answer(h, cid).content.startswith("Το μοντέλο δεν έγραψε απάντηση.")
+
+
 def test_the_last_answer_passes_the_claim_check(tmp_path):
     """An answer written at the deadline is held to the same honesty rules."""
     clock = Clock()
