@@ -74,6 +74,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks registry reject` | `POST /api/strategies/{strategy_id}/versions/{version}/reject` |
 | `stonks registry retire` | `POST /api/strategies/{strategy_id}/retire` |
 | `stonks registry retrain` | `POST /api/model-versions/retrain` |
+| `stonks registry rollback` | `POST /api/strategies/{strategy_id}/versions/{version}/rollback` |
 | `stonks registry shadow` | `POST /api/strategies/{strategy_id}/shadow` |
 | `stonks registry swap` | `POST /api/strategies/{strategy_id}/versions/{version}/swap` |
 | `stonks retention run` | `POST /api/ops/retention` |
@@ -421,24 +422,29 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/statement-imports/{import_id}/undo` | `stonks imports undo` |
 | `POST /api/statements/flags/review` | - |
 | `POST /api/strategies/{strategy_id}/promote` | `stonks registry promote` |
+| `POST /api/strategies/{strategy_id}/report` | - |
 | `POST /api/strategies/{strategy_id}/retire` | `stonks registry retire` |
 | `POST /api/strategies/{strategy_id}/review` | - |
 | `POST /api/strategies/{strategy_id}/shadow` | `stonks registry shadow` |
 | `POST /api/strategies/{strategy_id}/versions/{version}/reject` | `stonks registry reject` |
+| `POST /api/strategies/{strategy_id}/versions/{version}/rollback` | `stonks registry rollback` |
 | `POST /api/strategies/{strategy_id}/versions/{version}/swap` | `stonks registry swap` |
 | `POST /api/stream/engine-books/{book_id}/stop` | - |
 | `POST /api/stream/engine/start` | - |
 | `POST /api/stream/engine/stop` | - |
 | `POST /api/studio/drafts` | - |
+| `POST /api/studio/drafts/from-strategy/{strategy_id}` | - |
 | `DELETE /api/studio/drafts/{draft_id}` | - |
 | `PATCH /api/studio/drafts/{draft_id}` | - |
 | `POST /api/studio/drafts/{draft_id}/backtests` | - |
 | `POST /api/studio/drafts/{draft_id}/disable` | - |
+| `POST /api/studio/drafts/{draft_id}/duplicate` | - |
 | `POST /api/studio/drafts/{draft_id}/enable` | - |
 | `POST /api/studio/drafts/{draft_id}/flow/edits` | - |
 | `POST /api/studio/drafts/{draft_id}/lab-runs` | - |
 | `POST /api/studio/drafts/{draft_id}/practice-end` | - |
 | `POST /api/studio/drafts/{draft_id}/register` | - |
+| `POST /api/studio/drafts/{draft_id}/revisions/{number}/restore` | - |
 | `POST /api/studio/drafts/{draft_id}/validate` | - |
 | `POST /api/studio/first-visit` | - |
 | `POST /api/studio/flow/check` | - |

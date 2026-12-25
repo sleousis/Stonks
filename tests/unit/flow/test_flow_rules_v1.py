@@ -35,7 +35,9 @@ def test_the_golden_set_covers_every_part_of_version_1():
             used = {repr(getattr(getattr(s, part) if part else s, name)) for s in specs} - {
                 repr(default[name])
             }
-            assert used or name == "version", f"no golden spec changes {part}.{name}"
+            # Blocks hold no tunables: opening names them in left_out
+            # (tests/unit/flow/test_flow_market_filter.py).
+            assert used or name in ("version", "tunables"), f"no golden spec changes {part}.{name}"
     text = json.dumps([g["spec"] for g in GOLDEN])
     assert all(f'"{op}"' in text for op in ("<", "<=", ">", ">=", "crosses_above", "crosses_below"))
 
