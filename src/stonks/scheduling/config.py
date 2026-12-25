@@ -36,15 +36,16 @@ SchedulerBackend = Literal["auto", "api", "in_process", "local"]
 SchedulerLane = Literal["trading", "general"]
 TRADING_LANE: SchedulerLane = "trading"
 GENERAL_LANE: SchedulerLane = "general"
-#: The jobs a trading day depends on: splits and prices in, the price alerts
-#: and the second price check on them, the tick, orders out. One lane keeps
-#: them in that order, so a slow price ingest holds the others back instead of
-#: letting them read an old lake.
+#: The jobs a trading day depends on: splits and prices in, the price alerts,
+#: the second price check and the regular investing plans on them, the tick,
+#: orders out. One lane keeps them in that order, so a slow price ingest holds
+#: the others back instead of letting them read an old lake.
 DEFAULT_TRADING_ACTIONS: tuple[str, ...] = (
     "ingest_metadata",
     "ingest_prices",
     "price_alerts",
     "price_check",
+    "plans",
     "tick",
     "live_submit",
 )
@@ -249,6 +250,7 @@ def default_jobs() -> list[JobConfig]:
             name="plans",
             action="plans",
             trigger=SessionTriggerConfig(offset_minutes=43),
+            timeout_minutes=10,  # the tick waits for it on the trading lane
         ),
         # The second-source price check on the closes the ingest stored,
         # before the tick reads its holds (roadmap 23.6). Skips while

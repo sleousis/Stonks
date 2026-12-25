@@ -33,7 +33,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Any, ClassVar, NoReturn
 
 from stonks.accounts import NotFound, owned_portfolio
@@ -67,6 +67,7 @@ from stonks.app.plan_views import (
 )
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.notify.events import Event
 from stonks.plans import drafts, runner
@@ -164,7 +165,7 @@ class PlanService:
         self._ctx = context
         self._services = services
         self._publisher = publisher
-        self._clock = clock or (lambda: datetime.now(UTC))
+        self._clock = clock or SYSTEM_CLOCK.now
 
     def bind(self, services: Any) -> None:
         """The app's services, for deposits and orders (set once built)."""

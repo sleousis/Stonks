@@ -7390,6 +7390,12 @@
             "title": "Commission Multiplier",
             "type": "number"
           },
+          "crypto": {
+            "$ref": "#/components/schemas/CryptoExchangeChoice",
+            "default": {
+              "liquidity": "taker"
+            }
+          },
           "ibkr_fixed": {
             "$ref": "#/components/schemas/IbkrFixedFees",
             "default": {
@@ -9217,6 +9223,9 @@
             "$ref": "#/components/schemas/CommissionSettings",
             "default": {
               "commission_multiplier": 1.0,
+              "crypto": {
+                "liquidity": "taker"
+              },
               "ibkr_fixed": {
                 "max_fraction": 0.01,
                 "minimum": 1.0,
@@ -9606,6 +9615,34 @@
           "income"
         ],
         "title": "CoveredCallsView",
+        "type": "object"
+      },
+      "CryptoExchangeChoice": {
+        "additionalProperties": false,
+        "description": "``[backtest.costs.commissions.crypto]``: the crypto route whose fees\nthe ``crypto_exchange`` schedule charges (REQ-LEAD-COIN-1).\n\n``exchange`` names a route in :mod:`stonks.backtest.crypto_fees`.\n``None`` charges the highest first-tier taker fee among the planned\nroutes. ``liquidity`` says whether fills take liquidity (market orders,\nthe simulator's fills) or add it (resting limit orders).",
+        "properties": {
+          "exchange": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange"
+          },
+          "liquidity": {
+            "default": "taker",
+            "enum": [
+              "taker",
+              "maker"
+            ],
+            "title": "Liquidity",
+            "type": "string"
+          }
+        },
+        "title": "CryptoExchangeChoice",
         "type": "object"
       },
       "CursorPage_AuditEntryView_": {
@@ -18683,6 +18720,12 @@
             "title": "Max Bar Age Days",
             "type": "integer"
           },
+          "max_coin_bar_age_days": {
+            "default": 2,
+            "minimum": 1.0,
+            "title": "Max Coin Bar Age Days",
+            "type": "integer"
+          },
           "max_data_job_age_days": {
             "default": 4,
             "minimum": 0.0,
@@ -19724,6 +19767,91 @@
           }
         },
         "title": "IbkrTieredFees",
+        "type": "object"
+      },
+      "IdeaCheckView": {
+        "properties": {
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "idea_id": {
+            "title": "Idea Id",
+            "type": "string"
+          },
+          "moved": {
+            "title": "Moved",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "no_result",
+              "held_up",
+              "did_not_hold_up"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tolerance": {
+            "title": "Tolerance",
+            "type": "number"
+          },
+          "window_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window End"
+          },
+          "window_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Start"
+          }
+        },
+        "required": [
+          "idea_id",
+          "checked_at",
+          "state",
+          "moved",
+          "changes",
+          "tolerance",
+          "window_start",
+          "window_end",
+          "error"
+        ],
+        "title": "IdeaCheckView",
         "type": "object"
       },
       "ImageUpload": {
@@ -24387,6 +24515,16 @@
       },
       "LeaderboardRow": {
         "properties": {
+          "almost_same_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyTwin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "book_trades": {
             "title": "Book Trades",
             "type": "integer"
@@ -24514,6 +24652,16 @@
             ],
             "title": "Sort",
             "type": "string"
+          },
+          "track_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrackRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -36687,6 +36835,11 @@
       },
       "PlanBuyLineView": {
         "properties": {
+          "currency": {
+            "description": "The currency of every money figure here, the plan's.",
+            "title": "Currency",
+            "type": "string"
+          },
           "entered_at": {
             "anyOf": [
               {
@@ -36913,6 +37066,7 @@
         },
         "required": [
           "ticker",
+          "currency",
           "trade_date",
           "shares",
           "money",
@@ -37213,6 +37367,11 @@
             "description": "What the plan carries after it.",
             "title": "Carried Out"
           },
+          "currency": {
+            "description": "The currency of every money figure here, the plan's.",
+            "title": "Currency",
+            "type": "string"
+          },
           "due_date": {
             "format": "date",
             "title": "Due Date",
@@ -37274,6 +37433,7 @@
           "due_date",
           "state",
           "version",
+          "currency",
           "amount",
           "carried_in"
         ],
@@ -37461,6 +37621,19 @@
             ],
             "description": "After a split: whether your numbers count shares from before it (old) or after it (new). Asked for with a 409 when they look like old shares.",
             "title": "Counted"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of price and fee. It must be the plan's, which is the default.",
+            "title": "Currency"
           },
           "fee": {
             "anyOf": [
@@ -37660,6 +37833,11 @@
             "title": "Carried",
             "type": "number"
           },
+          "currency": {
+            "description": "The currency of every money figure here, the plan's.",
+            "title": "Currency",
+            "type": "string"
+          },
           "due_date": {
             "description": "The next due date.",
             "format": "date",
@@ -37719,6 +37897,7 @@
           "due_date",
           "trade_date",
           "skipped",
+          "currency",
           "amount",
           "carried"
         ],
@@ -45164,6 +45343,104 @@
           "notes"
         ],
         "title": "RebalancePlanView",
+        "type": "object"
+      },
+      "RecheckRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "alert": {
+            "default": false,
+            "title": "Alert",
+            "type": "boolean"
+          },
+          "every_days": {
+            "default": 30,
+            "maximum": 366.0,
+            "minimum": 1.0,
+            "title": "Every Days",
+            "type": "integer"
+          },
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Ids",
+            "type": "array"
+          },
+          "limit": {
+            "default": 10,
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tolerance"
+          }
+        },
+        "title": "RecheckRequest",
+        "type": "object"
+      },
+      "RecheckResultView": {
+        "properties": {
+          "alerted": {
+            "default": false,
+            "title": "Alerted",
+            "type": "boolean"
+          },
+          "checked": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Checked",
+            "type": "array"
+          },
+          "failed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "left_for_next_run": {
+            "default": 0,
+            "title": "Left For Next Run",
+            "type": "integer"
+          },
+          "moved": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Moved",
+            "type": "array"
+          },
+          "no_result": {
+            "default": 0,
+            "title": "No Result",
+            "type": "integer"
+          },
+          "not_due": {
+            "default": 0,
+            "title": "Not Due",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked",
+          "moved",
+          "failed"
+        ],
+        "title": "RecheckResultView",
         "type": "object"
       },
       "ReconcileReportView": {
@@ -54838,6 +55115,55 @@
         "title": "StrategyTarget",
         "type": "object"
       },
+      "StrategyTwin": {
+        "description": "The entry a strategy folds under, and why.",
+        "properties": {
+          "correlation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The correlation of their daily test returns, when it counted.",
+            "title": "Correlation"
+          },
+          "reason": {
+            "description": "same_rules: the same rules. correlated: daily test returns moved together.",
+            "enum": [
+              "same_rules",
+              "correlated"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "shared_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Test days both have, when the correlation counted.",
+            "title": "Shared Days"
+          },
+          "strategy_id": {
+            "description": "The strategy this one is almost the same as.",
+            "title": "Strategy Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy_id",
+          "reason"
+        ],
+        "title": "StrategyTwin",
+        "type": "object"
+      },
       "StreamHealthView": {
         "properties": {
           "backfills_failed": {
@@ -60159,6 +60485,46 @@
           "durationMs"
         ],
         "title": "TraceStepView",
+        "type": "object"
+      },
+      "TrackRecord": {
+        "description": "Strategies that finished their paper period, and how many held up.",
+        "properties": {
+          "finished": {
+            "description": "Strategies of every status that finished their paper period.",
+            "title": "Finished",
+            "type": "integer"
+          },
+          "held_up": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many of them did as well as their test suggested. Null below min_shown finished.",
+            "title": "Held Up"
+          },
+          "min_shown": {
+            "default": 10,
+            "description": "Finished paper periods needed before a share is shown.",
+            "title": "Min Shown",
+            "type": "integer"
+          },
+          "shown": {
+            "description": "True from min_shown finished paper periods.",
+            "title": "Shown",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "finished",
+          "held_up",
+          "shown"
+        ],
+        "title": "TrackRecord",
         "type": "object"
       },
       "TradableScopeSettings": {
@@ -91471,6 +91837,270 @@
           "health"
         ],
         "x-permission": "operations.run"
+      }
+    },
+    "/api/ideas/checks": {
+      "get": {
+        "description": "The newest check of each built-in idea: its date, how it stands and,\nwhen its result moved, what changed.",
+        "operationId": "listIdeaChecks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IdeaCheckView"
+                  },
+                  "title": "Response Listideachecks",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Checks",
+        "tags": [
+          "lab"
+        ]
+      }
+    },
+    "/api/ideas/recheck": {
+      "post": {
+        "description": "Queue a check of the built-in ideas on current data: every idea not\nchecked in ``every_days`` days, or the ideas of ``ids`` now. Fetch the\nresult from ``GET /api/ideas/recheck/jobs/{job_id}/result``.",
+        "operationId": "startIdeasRecheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RecheckRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Recheck",
+        "tags": [
+          "lab"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/ideas/recheck/jobs/{job_id}/result": {
+      "get": {
+        "description": "The result of a succeeded check job (409 until it has succeeded):\nthe ideas checked, moved and failed.",
+        "operationId": "getIdeasRecheckResult",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecheckResultView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Recheck Result",
+        "tags": [
+          "lab"
+        ]
       }
     },
     "/api/ingest/backfill/failed": {

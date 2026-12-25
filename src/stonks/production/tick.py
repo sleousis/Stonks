@@ -71,7 +71,7 @@ from urllib.parse import quote
 from stonks.accounts.book import BookSpec
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Mode, Subscription
 from stonks.accounts.models import Portfolio as AccountPortfolio
-from stonks.accounts.paper import ensure_paper_account
+from stonks.accounts.paper import ensure_paper_account, paper_account_id
 from stonks.accounts.retirement import ChoiceState, stopped_follows
 from stonks.backtest.costs import CostModel, CostModelSettings, FixedCostModel
 from stonks.backtest.fills import ExecutionSettings
@@ -111,6 +111,7 @@ from stonks.lifecycle.calibration import track_calibration
 from stonks.logging import get_logger, log_context
 from stonks.notify import Notification, Notifier
 from stonks.notify.events import Urgency, batch_key, name_some
+from stonks.plans.guard import plan_portfolios
 from stonks.portfolio import returns as portfolio_returns
 from stonks.portfolio.explain import TickerDecision
 from stonks.portfolio.explain import explain as explain_decisions
@@ -2683,7 +2684,10 @@ def load_tick_plan(
 
     The simulated default portfolio keeps a book while it holds positions,
     even with no strategy subscribed, so corporate actions on its holdings
-    still apply. Every book is tightened by its owner's risk limits.
+    still apply. So does the paper book a regular investing plan bought
+    into, a simulated portfolio or the paper account beside a portfolio at a
+    broker: a fixed mix plan runs it alone, with no strategy ever subscribed
+    (REQ-LEAD-PLAN-9). Every book is tightened by its owner's risk limits.
 
     At an external broker the system's paper ``pf_default`` rows stay paper
     (REQ-STRAT-GATE-18: only the owner turns a follow to approve or auto),
@@ -2704,6 +2708,7 @@ def load_tick_plan(
         )
     ]
     stopped = stopped_follows(state)
+    plan_books = plan_portfolios(state)
     global_construction = settings.construction.as_mapping()
     books: list[TickBook] = []
 
@@ -2724,11 +2729,13 @@ def load_tick_plan(
             owner_risk=owner_risk or None,
             stopped=stopped,
         )
-        if not spec.strategy_weights and not (keep_holdings and holds_positions(portfolio.id)):
+        on_paper = mode == "paper" and trades_at_broker(portfolio)
+        held_on = paper_account_id(portfolio.id) if on_paper else portfolio.id
+        if not spec.strategy_weights and not (keep_holdings and holds_positions(held_on)):
             return
         account: AccountPortfolio | None = portfolio
         parent: str | None = None
-        if mode == "paper" and trades_at_broker(portfolio):
+        if on_paper:
             paper = ensure_paper_account(state, portfolio, create=not dry_run)
             spec = replace(spec, portfolio_id=paper.id, broker="simulated")
             account, parent = paper, portfolio.id
@@ -2769,9 +2776,12 @@ def load_tick_plan(
             # account opens when something runs on it or is to be sold
             if any(not s.auto_paused or stopped.get(s.id) == "exit" for s in live):
                 add(portfolio, live, owner_risk, "auto")
-        # The simulated default portfolio keeps its book while it holds
-        # positions, so corporate actions apply with no strategy subscribed.
-        keep = portfolio.id == DEFAULT_PORTFOLIO_ID and not trades_at_broker(portfolio)
+        # The simulated default portfolio, and the paper book a plan bought
+        # into, stay while they hold positions, so corporate actions apply
+        # with no strategy subscribed.
+        keep = portfolio.id in plan_books or (
+            portfolio.id == DEFAULT_PORTFOLIO_ID and not trades_at_broker(portfolio)
+        )
         paper = [s for s in own if s.mode is Mode.PAPER]
         add(portfolio, paper, owner_risk, "paper", keep_holdings=keep)
     notify = tuple(s for s in subs if s.mode is Mode.NOTIFY)

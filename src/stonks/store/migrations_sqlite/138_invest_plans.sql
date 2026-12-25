@@ -4,8 +4,8 @@
 -- holds what it does now: the amount, the currency, the cadence, the first
 -- date, the target (a fixed mix of tickers with weights, or one followed
 -- strategy) and how it runs (on a simulated portfolio, or as reminders).
--- A change writes a new row of invest_plan_versions that applies from the
--- next due date, and the old rows stay as they were.
+-- A change writes a new row of invest_plan_versions that applies to every
+-- date from then on, and the old rows stay as they were.
 --
 -- invest_plan_dates has one row per due date and plan. Its primary key is
 -- what makes each date worked at most once (REQ-LEAD-PLAN-5): a second run
@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS invest_plan_versions (
     version        INTEGER NOT NULL,
     owner_id       TEXT NOT NULL,
     terms_json     TEXT NOT NULL,
-    -- the first due date this version applies to
+    -- the first day this version applies to
     effective_from TEXT NOT NULL,
     changed_by     TEXT NOT NULL,
     changed_at     TEXT NOT NULL,

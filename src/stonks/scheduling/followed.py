@@ -1,9 +1,10 @@
 """The tickers people follow, which the daily ingest adds to the production
 universe.
 
-A stock bought by hand, one from an imported statement, one on a watchlist
-and one with a price alert may all be outside ``[production].universe``.
-Without a daily close its value freezes, its exit is refused as stale and
+A stock bought by hand, one from an imported statement, one a regular
+investing plan buys, one on a watchlist and one with a price alert may all
+be outside ``[production].universe``. Without a daily close its value
+freezes, its exit is refused as stale, a plan buys it at an old price and
 its alert never fires, so the scheduled price ingest covers them too.
 
 Reads the state database only, so it works the same on every scheduler
@@ -48,6 +49,17 @@ def held(state: SqliteState) -> list[str]:
     return _priced(held_tickers(state, [r["id"] for r in books]))
 
 
+def planned(state: SqliteState) -> list[str]:
+    """Every ticker of a fixed mix a regular investing plan buys, of people
+    with an active account."""
+    rows = state.sql(
+        "SELECT p.terms_json FROM invest_plans p JOIN users u ON u.id = p.owner_id"
+        " WHERE p.status = 'active' AND u.status = 'active' ORDER BY p.created_at, p.id"
+    )
+    targets = [json.loads(r["terms_json"]).get("target") or {} for r in rows]
+    return _priced(t for target in targets for t in target.get("weights") or {})
+
+
 def watched(state: SqliteState, as_of: date) -> list[str]:
     """Tickers with a price alert, then tickers on a watchlist, of people
     with an active account. Short lists come first, so one whole index never
@@ -66,15 +78,16 @@ def watched(state: SqliteState, as_of: date) -> list[str]:
 def with_followed(
     universe: list[str], state_path: str | Path, as_of: date, *, limit: int, max_watched: int = 0
 ) -> list[str]:
-    """``universe``, then every held ticker, then at most ``max_watched``
-    tickers from alerts and watchlists. What is added never takes the list
-    past ``limit``, the most tickers one ingest accepts. A state database
-    that cannot be read leaves the universe as it is: the ingest still runs."""
+    """``universe``, then every held ticker and every one a plan buys, then
+    at most ``max_watched`` tickers from alerts and watchlists. What is added
+    never takes the list past ``limit``, the most tickers one ingest accepts.
+    A state database that cannot be read leaves the universe as it is: the
+    ingest still runs."""
     if not Path(state_path).exists():
         return universe
     try:
         with SqliteState(state_path) as state:
-            owned = held(state)
+            owned = list(dict.fromkeys([*held(state), *planned(state)]))
             others = watched(state, as_of) if max_watched > 0 else []
     except Exception as exc:
         _log.warning("ingest.followed_unreadable", error=f"{type(exc).__name__}: {exc}")

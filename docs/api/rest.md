@@ -540,6 +540,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/ideas/checks` | List Checks | sign-in |  | list[[IdeaCheckView](#ideacheckview)] |
+| POST | `/api/ideas/recheck` | Start Recheck | `lab.run` | [RecheckRequest](#recheckrequest) \| null | [Job](#job) |
+| GET | `/api/ideas/recheck/jobs/{job_id}/result` | Get Recheck Result | sign-in |  | [RecheckResultView](#recheckresultview) |
 | POST | `/api/lab/backtests` | Start Backtest | `lab.run` | [BacktestRequest](#backtestrequest) | [Job](#job) |
 | GET | `/api/lab/backtests/{job_id}/result` | Get Backtest Result | sign-in |  | [BacktestResult](#backtestresult) |
 | GET | `/api/lab/cost-models` | List Cost Models | sign-in |  | list[[CostModelPreset](#costmodelpreset)] |
@@ -2754,6 +2757,7 @@ Which CSV column holds which field. Only ``date`` is required, plus either a ``t
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `commission_multiplier` | number | no |  |
+| `crypto` | [CryptoExchangeChoice](#cryptoexchangechoice) | no |  |
 | `ibkr_fixed` | [IbkrFixedFees](#ibkrfixedfees) | no |  |
 | `ibkr_tiered` | [IbkrTieredFees](#ibkrtieredfees) | no |  |
 | `us_regulatory` | [UsRegulatoryFees](#usregulatoryfees) | no |  |
@@ -3160,6 +3164,15 @@ Covered call yield on a portfolio's holdings (REQ-ADV-OPTVIEW-8). Research only:
 | `income` | number | yes |  |
 | `portfolio_id` | string | yes |  |
 | `rows` | list[[CoveredCallRowView](#coveredcallrowview)] | yes |  |
+
+### CryptoExchangeChoice
+
+``[backtest.costs.commissions.crypto]``: the crypto route whose fees the ``crypto_exchange`` schedule charges (REQ-LEAD-COIN-1).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `exchange` | string \| null | no |  |
+| `liquidity` | "taker" \| "maker" | no |  |
 
 ### CursorPage_AuditEntryView_
 
@@ -4995,6 +5008,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | `late_fire_lookback_hours` | integer | no |  |
 | `late_fire_minutes` | integer | no |  |
 | `max_bar_age_days` | integer | no |  |
+| `max_coin_bar_age_days` | integer | no |  |
 | `max_data_job_age_days` | integer | no |  |
 | `min_free_disk_gb` | number | no |  |
 | `min_free_disk_pct` | number | no |  |
@@ -5203,6 +5217,20 @@ IBKR Pro Tiered, US stocks and ETFs. Source: the page above (minimum USD 0.35 pe
 | `minimum` | number | no |  |
 | `monthly_shares` | number | no |  |
 | `tiers` | list[list[any]] | no |  |
+
+### IdeaCheckView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `changes` | list[string] | yes |  |
+| `checked_at` | date-time | yes |  |
+| `error` | string \| null | yes |  |
+| `idea_id` | string | yes |  |
+| `moved` | boolean | yes |  |
+| `state` | "no_result" \| "held_up" \| "did_not_hold_up" | yes |  |
+| `tolerance` | number | yes |  |
+| `window_end` | date \| null | yes |  |
+| `window_start` | date \| null | yes |  |
 
 ### ImageUpload
 
@@ -5965,6 +5993,7 @@ Counts of one trading run over every book, for admins only.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `almost_same_as` | [StrategyTwin](#strategytwin) \| null | no |  |
 | `book_trades` | integer | yes |  |
 | `class_path` | string | yes |  |
 | `figures` | [StrategyFigures](#strategyfigures) | yes |  |
@@ -5987,6 +6016,7 @@ Counts of one trading run over every book, for admins only.
 | `as_of` | date \| null | yes |  |
 | `rows` | list[[LeaderboardRow](#leaderboardrow)] | yes |  |
 | `sort` | "verdict" \| "sharpe" \| "return" \| "drawdown" \| "trades" | yes |  |
+| `track_record` | [TrackRecord](#trackrecord) \| null | no |  |
 
 ### LedgerRunDetail
 
@@ -8575,6 +8605,7 @@ What a plan still needs before it may buy at your broker.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string | yes | The currency of every money figure here, the plan's. |
 | `entered_at` | date-time \| null | no |  |
 | `entered_by_you` | boolean | no | The person typed what they bought. Their own record, never a Stonks fill. |
 | `entered_fee` | number \| null | no |  |
@@ -8648,6 +8679,7 @@ A new plan: its terms and the portfolio it puts money into.
 | `book` | "own" \| "paper" \| "broker_paper" \| "real" | no | Whose money the date used: own (you bought at your own broker), paper, broker_paper (your broker's paper account) or real. |
 | `carried_in` | number | yes | What earlier dates carried into this one. |
 | `carried_out` | number \| null | no | What the plan carries after it. |
+| `currency` | string | yes | The currency of every money figure here, the plan's. |
 | `due_date` | date | yes |  |
 | `late_days` | integer | no |  |
 | `lines` | list[[PlanBuyLineView](#planbuylineview)] | no |  |
@@ -8705,6 +8737,7 @@ What you did with one line of a list.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `counted` | "old" \| "new" \| null | no | After a split: whether your numbers count shares from before it (old) or after it (new). Asked for with a 409 when they look like old shares. |
+| `currency` | string \| null | no | The currency of price and fee. It must be the plan's, which is the default. |
 | `fee` | number \| null | no | The fee you paid. |
 | `mark` | "done" \| "changed" \| "skipped" | yes |  |
 | `price` | number \| null | no | The price you paid. |
@@ -8738,6 +8771,7 @@ What the next date will do, worked out with today's prices.
 |-------|------|----------|-------------|
 | `amount` | number | yes |  |
 | `carried` | number | yes | Money earlier dates carry into it. |
+| `currency` | string | yes | The currency of every money figure here, the plan's. |
 | `due_date` | date | yes | The next due date. |
 | `estimated_fees` | number \| null | no | The cost model's fees and spread for the listed buys. |
 | `fee_share` | number \| null | no | estimated_fees over the amount. |
@@ -10190,6 +10224,28 @@ Where one person stands on the way to real money.
 | `tax_total` | number \| null | yes |  |
 | `total_cost` | number | yes |  |
 | `turnover` | number | yes | Traded value over the book's value. |
+
+### RecheckRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alert` | boolean | no |  |
+| `every_days` | integer | no |  |
+| `ids` | list[string] | no |  |
+| `limit` | integer | no |  |
+| `tolerance` | number \| null | no |  |
+
+### RecheckResultView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alerted` | boolean | no |  |
+| `checked` | list[string] | yes |  |
+| `failed` | list[string] | yes |  |
+| `left_for_next_run` | integer | no |  |
+| `moved` | list[string] | yes |  |
+| `no_result` | integer | no |  |
+| `not_due` | integer | no |  |
 
 ### ReconcileReportView
 
@@ -12167,6 +12223,17 @@ One strategy the portfolio follows: the plan only adds money for it to invest (R
 | `kind` | "strategy" | no |  |
 | `strategy_id` | string | yes |  |
 
+### StrategyTwin
+
+The entry a strategy folds under, and why.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `correlation` | number \| null | no | The correlation of their daily test returns, when it counted. |
+| `reason` | "same_rules" \| "correlated" | yes | same_rules: the same rules. correlated: daily test returns moved together. |
+| `shared_days` | integer \| null | no | Test days both have, when the correlation counted. |
+| `strategy_id` | string | yes | The strategy this one is almost the same as. |
+
 ### StreamHealthView
 
 | Field | Type | Required | Description |
@@ -13149,6 +13216,17 @@ Paper books or real-money books alone, in the totals currency.
 | `durationMs` | integer | yes |  |
 | `status` | string | yes |  |
 | `tool` | string | yes |  |
+
+### TrackRecord
+
+Strategies that finished their paper period, and how many held up.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `finished` | integer | yes | Strategies of every status that finished their paper period. |
+| `held_up` | integer \| null | yes | How many of them did as well as their test suggested. Null below min_shown finished. |
+| `min_shown` | integer | no | Finished paper periods needed before a share is shown. |
+| `shown` | boolean | yes | True from min_shown finished paper periods. |
 
 ### TradableScopeSettings
 

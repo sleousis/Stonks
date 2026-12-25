@@ -115,7 +115,7 @@ def real_money_books(state: SqliteState, strategy_id: str | None = None) -> int:
 
 def _real_money_plans(state: SqliteState) -> int:
     """The portfolios at a real-money stage whose fixed mix plan orders at
-    the broker (0 on a state DB before migration 137)."""
+    the broker (0 on a state DB before migration 138)."""
     if not state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'invest_plans'"):
         return 0
     marks = ", ".join("?" * len(REAL_MONEY))

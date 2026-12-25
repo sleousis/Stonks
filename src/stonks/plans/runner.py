@@ -58,9 +58,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any, Literal, Protocol
 
+from stonks.core.clock import SYSTEM_CLOCK, iso_now
 from stonks.core.corporate_actions import Split
 from stonks.insights.flows import plan_actor
 from stonks.logging import get_logger
@@ -312,7 +313,7 @@ def _no_crash(step: str) -> None:
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat()
+    return iso_now(SYSTEM_CLOCK)
 
 
 def plan_client_key(plan_id: str, due: date, ticker: str) -> str:
@@ -1499,7 +1500,7 @@ def mark_line(
     now = _now()
     basis, factor = line["basis_date"], line["split_factor"]
     if mark != "skipped":  # what was typed counts from today, in today's shares
-        basis, factor = (today or datetime.now(UTC).date()).isoformat(), 1.0
+        basis, factor = (today or SYSTEM_CLOCK.now().date()).isoformat(), 1.0
     with state.transaction():
         state.execute(
             "UPDATE invest_plan_lines SET status = ?, entered_shares = ?, entered_price = ?,"

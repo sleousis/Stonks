@@ -224,9 +224,24 @@ def test_trading_actions_get_the_trading_lane_by_default():
         "ingest_prices",
         "price_alerts",
         "price_check",
+        "plans",
         "tick",
         "live_submit",
     }
+
+
+def test_the_plans_wait_for_prices_and_never_hold_the_tick_for_long():
+    """A plan buys at the day's closes, before the tick invests the money of
+    a strategy plan (REQ-LEAD-PLAN-2). A plans run that hangs lets go."""
+    config = SchedulerConfig()
+    for job in config.jobs:
+        job.enabled = True
+    specs = {s.action: s for s in build_job_specs(config, env={})}
+    assert specs["plans"].lane == specs["ingest_prices"].lane == specs["tick"].lane
+    offsets = [specs[a].trigger.offset for a in ("ingest_prices", "price_check", "plans", "tick")]
+    assert offsets == sorted(offsets) and len(set(offsets)) == 4
+    assert specs["plans"].timeout is not None
+    assert specs["plans"].timeout <= timedelta(minutes=10)
 
 
 def test_the_price_check_waits_for_a_slow_price_ingest(store):
