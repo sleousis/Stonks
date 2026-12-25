@@ -441,6 +441,7 @@ class AssistantRuntime:
                     running.turn = turn
                     turn.take_steered = lambda leaf: self._take_steered(running, leaf)
                     turn.pause_due = lambda: self._pause_due(running)
+                    turn.give_way = lambda: running.steer_requested or self._pause_due(running)
                     await turn.run()
             except anyio.get_cancelled_exc_class():
                 raise

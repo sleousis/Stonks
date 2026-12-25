@@ -985,7 +985,8 @@ Limits, all under `[assistant]`:
 | `idle_timeout_seconds` | 30 | Between tokens. |
 | `slow_mode_idle_factor` | 3 | The idle timeout is this many times longer while the chat's model runs partly or wholly on the processor (slow mode). |
 | `turn_deadline_seconds` | 300 | One whole turn. |
-| `tool_timeout_seconds` | 30 | One tool call. |
+| `answer_reserve_seconds` | 60 | The end of the turn that is kept for the last answer. Tools stop before it. Never more than a third of the turn, and longer in slow mode. |
+| `tool_timeout_seconds` | 30 | One tool call. A wait on a job is not cut off by it: it runs in steps of at most 10 seconds. |
 | `max_steps` | 8 | Model calls per turn. |
 | `queue_cap` | 10 | Messages waiting per chat. |
 | `deleted_retention_days`, `retention_days` | 7, 180 | Recently deleted, then old chats. The daily `assistant_purge` job removes them. |
