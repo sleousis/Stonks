@@ -95,6 +95,9 @@ class VolumeReport:
     unknown: list[str] = field(default_factory=list)
     #: The splits of those that could be measured.
     splits: list[MeasuredSplit] = field(default_factory=list)
+    #: The same for the series on record as traded. A few of them jump by
+    #: chance, and more than a few would say that the record is wrong.
+    on_record: list[MeasuredSplit] = field(default_factory=list)
 
     @property
     def jumps(self) -> list[MeasuredSplit]:
@@ -133,43 +136,25 @@ def _split_series(lake: DuckDBLake, tickers: Collection[str] | None, today: date
     ).fetchdf()
 
 
-def _known_from(lake: DuckDBLake, tickers: list[str]) -> dict[str, datetime]:
-    """The first bar of each daily series all of whose writers stored volume
-    as traded. A lake before migration 040 knows none."""
-    columns = {r[0] for r in lake.con.execute("DESCRIBE bar_series_writes").fetchall()}
-    if "volume_basis" not in columns:
-        return {}
-    rows = lake.con.execute(
-        "SELECT ticker, MIN(first_bar) FROM bar_series_writes"
-        " WHERE interval = '1d' AND ticker = ANY(?) GROUP BY ticker"
-        " HAVING bool_and(volume_basis IS NOT DISTINCT FROM 'as_traded')",
-        [tickers],
-    ).fetchall()
-    return {str(t): first for t, first in rows}
-
-
 def series_with_split(
     lake: DuckDBLake, tickers: Collection[str] | None = None, *, today: date | None = None
-) -> tuple[int, list[str]]:
-    """How many stored daily series have a split after their first bar, and
-    the ones among them whose volume basis is not on record."""
+) -> tuple[list[str], list[str]]:
+    """The stored daily series with a split after their first bar, and the
+    ones among them whose volume basis is not on record."""
     splits = _split_series(lake, tickers, today or datetime.now(UTC).date())
     last_split = {
         str(r.ticker): pd.Timestamp(cast(date, r.last_split)) for r in splits.itertuples()
     }
     names = list(last_split)
-    total = 0
+    held: list[str] = []
     unknown: list[str] = []
     for start in range(0, len(names), _CHUNK):
         chunk = names[start : start + _CHUNK]
-        spans, known = lake.bar_spans(chunk, Interval.DAY_1), _known_from(lake, chunk)
-        for ticker in chunk:
-            if ticker not in spans or pd.Timestamp(spans[ticker][0]) >= last_split[ticker]:
-                continue
-            total += 1
-            if ticker not in known or known[ticker] > spans[ticker][0]:
-                unknown.append(ticker)
-    return total, unknown
+        spans = lake.bar_spans(chunk, Interval.DAY_1)
+        chunk = [t for t in chunk if t in spans and pd.Timestamp(spans[t][0]) < last_split[t]]
+        held += chunk
+        unknown += lake.unknown_volume(chunk, Interval.DAY_1)
+    return held, unknown
 
 
 def measured_splits(
@@ -220,8 +205,15 @@ def volume_report(
     lake: DuckDBLake, tickers: Collection[str] | None = None, *, today: date | None = None
 ) -> VolumeReport:
     """What a correction would go through, and where the fault shows."""
-    total, unknown = series_with_split(lake, tickers, today=today)
-    return VolumeReport(total, unknown, measured_splits(lake, unknown, today=today))
+    held, unknown = series_with_split(lake, tickers, today=today)
+    of_unknown = set(unknown)
+    splits = measured_splits(lake, held, today=today)
+    return VolumeReport(
+        len(held),
+        unknown,
+        [s for s in splits if s.ticker in of_unknown],
+        [s for s in splits if s.ticker not in of_unknown],
+    )
 
 
 # ---- the correction --------------------------------------------------------------------
@@ -400,6 +392,12 @@ def _print_report(report: VolumeReport, limit: int) -> None:
         )
     if len(report.jumps) > limit:
         print(f"  and {len(report.jumps) - limit:,} more")
+    if report.on_record:
+        jumps = sum(s.shows_fault for s in report.on_record)
+        print(
+            f"In series on record as traded, {jumps:,} of {len(report.on_record):,} splits"
+            " jump like that. A few do by chance."
+        )
     if report.unknown:
         print(
             f"The correction asks the vendor about {report.calls:,} times:"
@@ -409,7 +407,8 @@ def _print_report(report: VolumeReport, limit: int) -> None:
 
 def _per_market(splits: Iterable[MeasuredSplit]) -> list[str]:
     """How many of the measured splits show the jump, per market, with
-    reverse splits apart: the vendor's documents do not speak of those."""
+    reverse splits apart: the vendor's rule was checked against its answers
+    for large US splits only."""
     markets: dict[str, list[MeasuredSplit]] = defaultdict(list)
     for split in splits:
         markets[split.ticker.rpartition(".")[2]].append(split)

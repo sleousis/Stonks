@@ -1244,6 +1244,17 @@ class DuckDBLake:
         rows = self.con.execute(sql, [code, tickers]).fetchall()
         return {str(t): (first, last) for t, first, last in rows if first is not None}
 
+    def unknown_volume(self, tickers: list[str], interval: Interval) -> list[str]:
+        """Those of ``tickers`` whose stored series holds bars nobody vouched
+        for, so in whose shares their volume is counted is not on record."""
+        spans = self.bar_spans(tickers, interval)
+        known = (
+            _writes.known_from(self.con, tickers, interval.code)
+            if self._has_table(_writes.TABLE)
+            else {}
+        )
+        return [t for t in tickers if t in spans and (t not in known or known[t] > spans[t][0])]
+
     def label_volume_basis(
         self, ticker: str, interval: Interval, basis: VolumeBasis | None
     ) -> None:

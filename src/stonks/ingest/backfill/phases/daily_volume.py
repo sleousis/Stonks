@@ -37,7 +37,7 @@ class DailyVolumePhase(BackfillPhase):
 
     def list_units(self, ctx: BackfillContext) -> Iterable[UnitSpec]:
         skip = {e.upper() for e in ctx.settings.skip_exchanges}
-        _total, unknown = series_with_split(ctx.lake, today=ctx.today)
+        _held, unknown = series_with_split(ctx.lake, today=ctx.today)
         for ticker in unknown:
             exchange = exchange_of(ticker)
             if exchange not in skip:

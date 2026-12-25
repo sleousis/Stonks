@@ -7,7 +7,8 @@ What each source sends, from its documents and recorded answers
 (``tests/fixtures/eodhd/split_windows.json``):
 
 - **EODHD, daily and bulk:** the close as traded, the volume in the shares of
-  the moment of the fetch ("adjusted for splits only"). A bar fetched after a
+  the moment of the fetch: multiplied before a split, divided before a
+  reverse split (https://eodhd.com/help/methodology). A bar fetched after a
   split carries the split's ratio, and the same bar fetched before the split
   does not. :func:`volume_as_traded` divides it out.
 - **EODHD, intraday:** as traded, prices and volume. The vendor never

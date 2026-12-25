@@ -110,14 +110,14 @@ A bar's volume is the number of shares that traded that day, in that day's share
 
 | Source | What it sends | What happens |
 |---|---|---|
-| EODHD, daily and bulk | The close as traded, the volume restated for every split up to the moment of the fetch | The adapter divides the volume by the later splits the answer already holds (`ingest/share_volume.py`) |
+| EODHD, daily and bulk | The close as traded, the volume [restated](https://eodhd.com/help/methodology) for every split up to the moment of the fetch | The adapter divides the volume by the later splits the answer already holds (`ingest/share_volume.py`) |
 | EODHD, intraday | Prices and volume as traded, never restated | Stored as sent |
 | Yahoo, daily and intraday | Prices and volume both restated | The adapter turns both back |
 | Live streams | The trades themselves | Stored as sent |
 | Weekly and longer bars | Built from the stored daily bars | The sum of the daily volumes. A bucket with a split inside it mixes both share units, as its prices do |
 
 - Each row says its basis (`RawPriceBar.volume_basis`), and the ingest pipeline refuses a row that is not as traded. The ticker then fails with the reason, or the fallback source answers.
-- `bar_series_writes.volume_basis` (migration 040) keeps `as_traded` for a series all of whose bars came in that way. NULL means that the series holds bars from before the rule.
+- `bar_series_writes.volume_basis` (migration 040) keeps `as_traded` for a series all of whose bars came in that way. NULL means that the series holds bars nobody vouched for, such as bars from before the rule. A writer that does not name a basis takes the label off, and a rescale after a dividend passes on only what was known.
 - `features/price_adjustment.py` is the only place that restates volume when bars are read, for signals, factors, risk rules, fills and the adjusted chart.
 - Older bars are found and corrected on request: see [Volume before splits](../backfill.md#volume-before-splits).
 

@@ -7,9 +7,10 @@
 -- through the series with a split that are still NULL.
 ALTER TABLE bar_series_writes ADD COLUMN volume_basis VARCHAR;
 
--- Known already: Yahoo bars were always turned back to as traded by their
--- adapter, live bars are the trades themselves, and EODHD never restates a
--- published intraday bar.
+-- Known already: live bars are the trades themselves, EODHD never restates a
+-- published intraday bar, and the Yahoo adapter always turned its bars back.
+-- Nothing is claimed about daily bars, Yahoo's included: a rescale after a
+-- split or dividend wrote the older bars of another source back under the
+-- name of the one that topped the series up.
 UPDATE bar_series_writes SET volume_basis = 'as_traded'
- WHERE source IN ('yahoo', 'stream')
-    OR (source = 'eodhd' AND interval IN ('1m', '5m', '1h'));
+ WHERE source IN ('yahoo', 'stream', 'eodhd') AND interval IN ('1m', '5m', '15m', '30m', '1h');

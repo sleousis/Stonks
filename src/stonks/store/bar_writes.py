@@ -21,7 +21,8 @@ in the caller's transaction, with the bars.
 A writer that knows its bars hold volume as traded says so in the tag
 (migration 040). The row takes the label only from a write that covers every
 bar it has to speak for: the bars of the row, and for a new row the bars the
-series held before. So a top-up never vouches for the older bars behind it.
+series held before, unless those are known already. So a top-up never vouches
+for the older bars behind it. A write that says nothing takes the label off.
 """
 
 from __future__ import annotations
@@ -71,12 +72,14 @@ _UPSERT = f"""
         run_id = EXCLUDED.run_id,
         first_bar = LEAST({TABLE}.first_bar, EXCLUDED.first_bar),
         last_bar = GREATEST({TABLE}.last_bar, EXCLUDED.last_bar),
-        written_at = EXCLUDED.written_at
+        written_at = EXCLUDED.written_at,
+        volume_basis = CASE WHEN ? THEN {TABLE}.volume_basis END
 """
 _UPDATE = f"""
     UPDATE {TABLE} SET run_id = ?, first_bar = LEAST(first_bar, ?),
         last_bar = GREATEST(last_bar, ?), written_at = ?,
-        volume_basis = CASE WHEN ? AND ? <= first_bar AND ? >= last_bar THEN ?
+        volume_basis = CASE WHEN NOT ? THEN NULL
+                            WHEN ? <= first_bar AND ? >= last_bar THEN ?
                             ELSE volume_basis END
      WHERE ticker = ? AND interval = ? AND source = ?
 """
@@ -158,14 +161,15 @@ def _write(
     stamp: datetime,
     stored_span: StoredSpan,
 ) -> None:
-    source, run_id, basis = tag.source or UNKNOWN_SOURCE, tag.run_id, tag.volume_basis
+    source, run_id = tag.source or UNKNOWN_SOURCE, tag.run_id
     if len(spans) > _POINT_LIMIT:
         with registered(con, "_bar_writes_in", spans):
             # a set of new rows claims no volume basis: nobody looked at each
-            con.execute(_UPSERT, [source, run_id, stamp])
+            con.execute(_UPSERT, [source, run_id, stamp, tag.volume_basis is not None])
         return
     for ticker, interval, first_bar, last_bar in spans.itertuples(index=False, name=None):
         first, last = first_bar.to_pydatetime(), last_bar.to_pydatetime()
+        basis = tag.volume_basis
         label = [basis is not None, first, last, basis]
         changed = con.execute(
             _UPDATE, [run_id, first, last, stamp, *label, ticker, interval, source]
@@ -173,10 +177,13 @@ def _write(
         row = changed.fetchone()
         if row is None or not row[0]:
             held = stored_span(ticker, interval) if basis is not None else None
-            whole = held is None or (first <= held[0] and last >= held[1])
+            if held is not None and (first > held[0] or last < held[1]):
+                known = known_from(con, [ticker], interval).get(ticker)
+                if known is None or known > held[0]:
+                    basis = None  # bars nobody vouched for
             con.execute(
                 f"INSERT INTO {TABLE} VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                [ticker, interval, source, run_id, first, last, stamp, basis if whole else None],
+                [ticker, interval, source, run_id, first, last, stamp, basis],
             )
 
 
@@ -210,6 +217,22 @@ def label_series(
         " first_bar = EXCLUDED.first_bar, volume_basis = EXCLUDED.volume_basis",
         [ticker, interval, UNKNOWN_SOURCE, first, last, stamp, basis],
     )
+
+
+def known_from(
+    con: duckdb.DuckDBPyConnection, tickers: list[str], interval: str
+) -> dict[str, datetime]:
+    """The first bar on record of each series of ``tickers`` all of whose
+    writers stored volume as traded. A series with older bars than that holds
+    some nobody vouched for. A lake before migration 040 knows none."""
+    if "volume_basis" not in {r[0] for r in con.execute(f"DESCRIBE {TABLE}").fetchall()}:
+        return {}
+    rows = con.execute(
+        f"SELECT ticker, MIN(first_bar) FROM {TABLE} WHERE interval = ? AND ticker = ANY(?)"
+        " GROUP BY ticker HAVING bool_and(volume_basis IS NOT DISTINCT FROM 'as_traded')",
+        [interval, tickers],
+    ).fetchall()
+    return {str(ticker): first for ticker, first in rows}
 
 
 def writes(con: duckdb.DuckDBPyConnection, tickers: list[str]) -> pd.DataFrame:

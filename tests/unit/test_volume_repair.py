@@ -7,11 +7,13 @@ from __future__ import annotations
 from collections.abc import Iterable
 from contextlib import nullcontext
 from datetime import UTC, date, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
+import stonks.store
 from stonks.app.market import MarketDataService
 from stonks.app.market_breadth import index_closes
 from stonks.core.interval import Interval
@@ -37,6 +39,7 @@ from stonks.store.state import SqliteState
 from stonks.strategies._common import get_last_n_bars
 from tests.fixtures.universes import FakeListingSource
 
+MIGRATIONS = Path(stonks.store.__file__).parent / "migrations_duckdb"
 SPLIT_DAY = date(2024, 6, 10)  # ten for one
 DAYS = [d.date() for d in pd.bdate_range("2024-05-01", "2024-07-19")]
 TODAY = date(2024, 7, 22)
@@ -109,6 +112,11 @@ def _basis(lake: DuckDBLake, ticker: str = "A.US") -> list[str | None]:
     return [r[0] for r in rows]
 
 
+def _unknown(lake: DuckDBLake) -> list[str]:
+    """The series with a split the correction would go through."""
+    return series_with_split(lake, today=TODAY)[1]
+
+
 def _pipeline(lake: DuckDBLake, bars: list[RawPriceBar], **kwargs) -> IngestPipeline:
     served: dict[str, list[RawPriceBar]] = {}
     for bar in bars:
@@ -143,14 +151,14 @@ def test_a_new_series_is_known_to_be_as_traded(lake):
     _store_split(lake)
     _pipeline(lake, _as_traded()).run_prices(["A.US"])
     assert _basis(lake) == ["as_traded"]
-    assert series_with_split(lake, today=TODAY) == (1, [])
+    assert _unknown(lake) == []
 
 
 def test_a_top_up_does_not_vouch_for_the_bars_behind_it(lake):
     _seed_old(lake)
     _pipeline(lake, _as_traded(days=DAYS[-3:])).run_prices(["A.US"], since=DAYS[-3])
     assert _basis(lake) == [None]
-    assert series_with_split(lake, today=TODAY) == (1, ["A.US"])
+    assert _unknown(lake) == ["A.US"]
 
 
 def test_older_history_fetched_later_does_not_vouch_for_the_middle(lake):
@@ -159,7 +167,7 @@ def test_older_history_fetched_later_does_not_vouch_for_the_middle(lake):
     source.run_prices(["A.US"], since=DAYS[-3])
     early = [d.date() for d in pd.bdate_range("2024-04-01", "2024-04-30")]
     _pipeline(lake, [_bar(d, 900) for d in early]).run_prices(["A.US"], until=early[-1])
-    assert series_with_split(lake, today=TODAY) == (1, ["A.US"])
+    assert _unknown(lake) == ["A.US"]
 
 
 def test_a_full_fetch_makes_the_series_known(lake):
@@ -167,6 +175,87 @@ def test_a_full_fetch_makes_the_series_known(lake):
     _pipeline(lake, _as_traded()).run_prices(["A.US"])
     assert _basis(lake) == ["as_traded"]
     assert _volumes(lake) == TRADED
+
+
+def test_a_rescale_does_not_vouch_for_the_bars_it_rewrites(lake):
+    """A fallback source tops the series up after a dividend, so the older
+    bars get their new adjusted close under its name. Their volume is still
+    whatever it was."""
+    _seed_old(lake)
+    last = DAYS[-3:]
+    _pipeline(lake, _as_traded(days=last)).run_prices(["A.US"], since=last[0])
+    lake.label_volume_basis("A.US", Interval.DAY_1, None)
+    lake.con.execute(
+        "UPDATE bar_series_writes SET volume_basis = 'as_traded', first_bar = ?", [last[0]]
+    )
+    paid = [b.model_copy(update={"adj_close": 99.0}) for b in _as_traded(days=last)]
+    _pipeline(lake, paid).run_prices(["A.US"], since=last[0])
+    assert lake.get_prices("A.US", DAYS[0], DAYS[0])["adj_close"].iloc[0] == pytest.approx(99.0)
+    assert _unknown(lake) == ["A.US"]
+
+
+def test_a_rescale_keeps_what_is_known_about_a_series(lake):
+    """A dividend every quarter must not send a checked series back to the
+    correction."""
+    _store_split(lake)
+    _pipeline(lake, _as_traded()).run_prices(["A.US"])
+    last = DAYS[-3:]
+    paid = [b.model_copy(update={"adj_close": 99.0}) for b in _as_traded(days=last)]
+    _pipeline(lake, paid).run_prices(["A.US"], since=last[0])
+    assert lake.get_prices("A.US", DAYS[0], DAYS[0])["adj_close"].iloc[0] == pytest.approx(99.0)
+    assert _unknown(lake) == []
+
+
+def test_another_source_topping_up_a_known_series_keeps_it_known(lake):
+    _store_split(lake)
+    _pipeline(lake, _as_traded()).run_prices(["A.US"])
+    lake.upsert_prices(
+        pd.DataFrame([_bar(TODAY, 10_500).model_dump(exclude={"volume_basis"})]),
+        volume_basis="as_traded",
+    )
+    assert _basis(lake) == ["as_traded", "as_traded"]
+    assert _unknown(lake) == []
+
+
+def test_a_writer_that_says_nothing_takes_the_label_off(lake):
+    _store_split(lake)
+    _pipeline(lake, _as_traded()).run_prices(["A.US"])
+    source = lake.bar_writes(["A.US"])["source"].iloc[0]
+    old = pd.DataFrame([_bar(DAYS[0], _old_volume(DAYS[0])).model_dump(exclude={"volume_basis"})])
+    lake.upsert_bars(
+        old.assign(timestamp=pd.to_datetime(old["date"])), interval=Interval.DAY_1, source=source
+    )
+    assert _unknown(lake) == ["A.US"]
+
+
+def test_the_migration_claims_nothing_about_daily_bars(tmp_path):
+    """Before it, a rescale wrote older bars of another source back under the
+    name of the source that topped the series up, so no daily row proves
+    where the volume of its bars came from."""
+    with DuckDBLake(tmp_path / "old.duckdb") as old:
+        old.migrate()
+        old.con.execute("ALTER TABLE bar_series_writes DROP COLUMN volume_basis")
+        for source, interval in (
+            ("yahoo", "1d"),
+            ("eodhd", "1d"),
+            ("eodhd", "1h"),
+            ("yahoo", "1h"),
+        ):
+            old.con.execute(
+                "INSERT INTO bar_series_writes VALUES ('A.US', ?, ?, NULL, ?, ?, ?)",
+                [interval, source, DAYS[0], DAYS[-1], DAYS[-1]],
+            )
+        sql = (MIGRATIONS / "040_volume_basis.sql").read_text("utf-8")
+        old.con.execute(sql)
+        rows = old.con.execute(
+            "SELECT source, interval, volume_basis FROM bar_series_writes ORDER BY ALL"
+        ).fetchall()
+    assert rows == [
+        ("eodhd", "1d", None),
+        ("eodhd", "1h", "as_traded"),
+        ("yahoo", "1d", None),
+        ("yahoo", "1h", "as_traded"),
+    ]
 
 
 # ---- the check --------------------------------------------------------------------------------
@@ -187,7 +276,7 @@ def test_the_check_names_the_jump_and_changes_nothing(lake):
 
 
 def test_the_check_says_per_market_and_direction_where_the_fault_shows(lake, capsys):
-    """The vendor's documents say nothing about reverse splits, so a person
+    """The vendor's rule was checked on large US splits only, so a person
     sees how many of each kind show the fault before correcting anything."""
     _seed_old(lake)
     _seed_reverse(lake, "R.LSE", restated=True)
@@ -235,6 +324,17 @@ def test_the_check_finds_nothing_in_as_traded_volume(lake):
     correct_volume(lake, "A.US", _as_traded())
     report = volume_report(lake, today=TODAY)
     assert (report.with_split, report.unknown, report.jumps) == (1, [], [])
+    # it still looks, so a person sees that the correction worked
+    assert [(s.ticker, s.shows_fault) for s in report.on_record] == [("A.US", False)]
+
+
+def test_the_check_would_show_a_record_that_is_wrong(lake, capsys):
+    _seed_old(lake)
+    lake.label_volume_basis("A.US", Interval.DAY_1, "as_traded")
+    report = volume_report(lake, today=TODAY)
+    assert (report.unknown, report.jumps) == ([], [])
+    _print_report(report, limit=5)
+    assert "In series on record as traded, 1 of 1 splits jump" in capsys.readouterr().out
 
 
 def test_a_split_before_the_first_bar_or_after_today_is_no_concern(lake):
@@ -247,7 +347,7 @@ def test_a_split_before_the_first_bar_or_after_today_is_no_concern(lake):
             ]
         )
     )
-    assert series_with_split(lake, today=TODAY) == (0, [])
+    assert volume_report(lake, today=TODAY).with_split == 0
 
 
 # ---- the correction ------------------------------------------------------------------------------
@@ -264,7 +364,7 @@ def test_the_correction_replaces_only_the_volume_before_the_split(lake):
     assert done.changed == sum(d < SPLIT_DAY for d in DAYS) and done.unmatched == 0
     assert _volumes(lake) == TRADED
     pd.testing.assert_frame_equal(lake.get_prices("A.US", DAYS[0], DAYS[-1])[prices], before)
-    assert series_with_split(lake, today=TODAY) == (1, [])
+    assert _unknown(lake) == []
     # its own backup holds the old values, not the revision log
     assert len(lake.con.execute("SELECT * FROM bar_revisions").fetchall()) == revisions
     assert done.backup is not None
@@ -299,7 +399,7 @@ def test_bars_the_vendor_no_longer_sends_keep_their_volume(lake):
     assert done.unmatched == 2
     assert _volumes(lake)[DAYS[0]] == _old_volume(DAYS[0])
     # and the series still says its basis is not known
-    assert series_with_split(lake, today=TODAY) == (1, ["A.US"])
+    assert _unknown(lake) == ["A.US"]
 
 
 def test_weekly_bars_built_from_the_daily_ones_follow(lake):
@@ -322,7 +422,7 @@ def test_a_restore_puts_the_old_volumes_back(lake):
     assert restored == {"A.US": sum(d < SPLIT_DAY for d in DAYS) - 1}
     want = {d: _old_volume(d) for d in DAYS} | {DAYS[0]: 77}
     assert _volumes(lake) == want
-    assert series_with_split(lake, today=TODAY) == (1, ["A.US"])
+    assert _unknown(lake) == ["A.US"]
     assert restore_volume(lake) == {}
 
 

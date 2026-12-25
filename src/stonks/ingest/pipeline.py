@@ -886,7 +886,11 @@ class IngestPipeline:
         quality.readjusted[ticker] = factor
         if rest.empty:
             return clean
-        self._lake.upsert_bars(rest, interval=Interval.DAY_1)
+        # the volume goes back as it was: what is known about it stays known
+        unknown = self._lake.unknown_volume([ticker], Interval.DAY_1)
+        self._lake.upsert_bars(
+            rest, interval=Interval.DAY_1, volume_basis=None if unknown else "as_traded"
+        )
         self._log.warning(
             "bars.readjusted",
             ticker=ticker,
