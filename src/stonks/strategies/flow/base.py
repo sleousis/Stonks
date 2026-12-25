@@ -97,6 +97,8 @@ class RulesDraft:
     rank: dict[str, Any] = default(default_factory=dict)
     sizing: dict[str, Any] = default(default_factory=dict)
     risk: dict[str, Any] = default(default_factory=dict)
+    #: The market filter on new buys (REQ-STRAT-STUDIO-21), or none.
+    regime: dict[str, Any] | None = None
 
 
 class Block(ABC):

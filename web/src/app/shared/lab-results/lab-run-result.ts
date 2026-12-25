@@ -197,6 +197,26 @@ function paramText(v: unknown): string {
           [value]="count(r.n_trials_class)"
           [detail]="'Of this strategy' | t"
         />
+        @if (judged() && sharpe(r.validation_sharpe); as raw) {
+          <app-stat-tile
+            bare
+            class="sharpe-raw"
+            [label]="'Sharpe on unseen days' | t"
+            [value]="raw"
+            [detail]="'Best settings, as measured' | t"
+            help="sharpe"
+          />
+          @if (sharpe(r.haircut_sharpe); as cut) {
+            <app-stat-tile
+              bare
+              class="sharpe-haircut"
+              [label]="'Sharpe after the luck cut' | t"
+              [value]="cut"
+              [detail]="triedDetail()"
+              help="haircut_sharpe"
+            />
+          }
+        }
       </div>
       <!-- The tuned score is fitted to the past: muted detail, never the outcome. -->
       @if (!r.summary && r.checks; as c) {
@@ -582,6 +602,20 @@ export class LabRunResultView {
         ...(this.judged() ? splitMetrics(r.test_id, r.metrics) : { key: [], rest: [] }),
       })),
   );
+
+  /** How many tries the haircut allowed for, in words. */
+  protected readonly triedDetail = computed(() => {
+    const r = this.result();
+    const n = r.n_trials_class || r.n_trials_run;
+    return n === 1
+      ? t('Allows for the one setting tried')
+      : t('Allows for all {n} settings tried', { n: this.count(n) });
+  });
+
+  /** A Sharpe ratio to show, or null when there is none. */
+  protected sharpe(v: number | null | undefined): string | null {
+    return typeof v === 'number' && Number.isFinite(v) ? formatNumber(v, { digits: 2 }) : null;
+  }
 
   protected count(v: number | undefined): string {
     return typeof v === 'number' ? formatNumber(v, { digits: 0 }) : MISSING;

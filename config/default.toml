@@ -543,9 +543,16 @@ embargo_bars = 0
 # result. `--no-preflight` / `--strict` and the API fields override these.
 preflight = true
 strict_preflight = false           # true: every warning is an error
+# A lab run, sweep, Studio lab run or verify that ran at least this many
+# minutes tells the person who started it when it ends, on the channels they
+# chose (web push, Telegram). 0 turns the notice off.
+finish_notice_minutes = 2
 # A run warns when its strategy class was already scored this many times on
 # the same validation window, which has then become in-sample (P7). 0 = off.
 window_reuse_limit = 10
+# A run warns when its strategy tunes more settings than this, since each
+# extra one makes overfitting easier (P4). Pinned settings do not count. 0 = off.
+free_params_limit = 5
 
 [lab.walk_forward]
 # Defaults for `stonks lab run --walk-forward` (CLI flags override).
@@ -594,6 +601,13 @@ lease_seconds = 120
 # strategies of `statuses` and alerts on the ones that moved.
 tolerance = 0.05
 statuses = ["active"]
+# A read-only lake snapshot of every strategy that turns active is kept, so
+# `stonks lab verify --snapshot` can rescore it on the exact data after a
+# vendor restatement (REQ-LAB-REPRO-9). They use at most `snapshot_max_gb`:
+# over it, retired strategies' snapshots go oldest first, an active one stays.
+# `snapshot_dir` defaults to `strategy_snapshots` next to the lake.
+keep_snapshots = true
+snapshot_max_gb = 50
 
 [lab.limits]
 # The largest request the lab takes (owner LAB8), refused in words before
@@ -1145,6 +1159,7 @@ min_days_between_fits = 5         # a newer fit is kept, not redone (unless forc
 fit_timeout_seconds = 1800        # a fit past 30 minutes is stopped and recorded as failed
 max_missing_share = 0.0           # share of tickers with no bars a fit may still run on
 max_trial_days = 90               # a candidate on trial is kept until its book has swap.min_days, at most this long
+stale_candidate_days = 60         # admins get one alert about a candidate left this long
 
 [lifecycle.swap]
 min_days = 20                     # candidate model book days before a swap
@@ -1459,6 +1474,7 @@ log_days = 90
 log_dirs = []
 sign_in_days = 90                 # login attempts, ended sessions, expired API tokens (at least 90)
 engine_telemetry_days = 365       # intraday P&L snapshots, status and latency of stopped engines
+lab_job_days = 180                # finished lab jobs with their results; the trial ledger is kept forever
 quarantine_days = 730
 ingest_run_days = 730
 option_quote_days = 0             # days of option quotes kept; 0 keeps every day
