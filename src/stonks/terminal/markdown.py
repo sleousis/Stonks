@@ -207,10 +207,12 @@ class Markdown:
         elif item := _ITEM.match(text):
             deep = " " * min(len(item[1].expandtabs(4)), 8)
             mark = "-" if item[2] in "-*+" else item[2]
-            first, indent = [("", f"{deep}{mark} ")], deep + " " * (len(mark) + 1)
+            first = [("", f"{deep}{mark} ")]
+            indent = deep + " " * (len(mark) + 1)
             text = text[item.end() :]
         elif quote := _QUOTE.match(text):
-            first, indent, role = [("dim", "| ")], "| ", "dim"
+            first = [("dim", "| ")]
+            indent, role = "| ", "dim"
             text = text[quote.end() :]
         out = self._before_block(tight=bool(first))
         self._wrapper = Wrapper(self._width(), first=first, indent=indent)

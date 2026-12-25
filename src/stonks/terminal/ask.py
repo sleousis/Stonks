@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
 from dataclasses import asdict, dataclass, field
 from typing import Any, Protocol, TextIO
@@ -310,7 +310,7 @@ class Asking:
 
     # ---- the answer -------------------------------------------------------------------
 
-    async def _items(self) -> AsyncIterator[Item]:
+    async def _items(self) -> AsyncGenerator[Item, None]:
         def lost(gone: bool) -> None:
             self._progress.set("Connection lost, trying again" if gone else self._reader.status)
 

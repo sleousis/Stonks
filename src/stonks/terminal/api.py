@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import AsyncIterable, AsyncIterator, Callable, Mapping
+from collections.abc import AsyncGenerator, AsyncIterable, Callable, Mapping
 from contextlib import aclosing
 from typing import Any, Self
 from uuid import uuid4
@@ -45,7 +45,7 @@ def new_message_id() -> str:
     return str(uuid4())
 
 
-async def frames(chunks: AsyncIterable[bytes]) -> AsyncIterator[dict[str, Any]]:
+async def frames(chunks: AsyncIterable[bytes]) -> AsyncGenerator[dict[str, Any], None]:
     """The events of a server-sent stream. A frame that is not a JSON object
     is skipped."""
     buffer, data = b"", list[bytes]()
@@ -224,7 +224,7 @@ class ChatApi(ApiClient):
         *,
         lost: Callable[[bool], None] = lambda _: None,
         patience: float | None = None,
-    ) -> AsyncIterator[dict[str, Any]]:
+    ) -> AsyncGenerator[dict[str, Any], None]:
         """Every event after ``after``, over as many connections as it takes.
 
         ``lost`` hears when the connection breaks and when it is back. With

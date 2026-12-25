@@ -22,6 +22,7 @@ from typer.testing import CliRunner, Result
 from stonks import cli
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.cli_common import ExitCode
+from stonks.logging import RotatingLogFile
 from stonks.terminal.api import ChatApi
 from stonks.terminal.chat import Chat
 from stonks.terminal.prompt import ChatPrompt
@@ -54,8 +55,12 @@ def model(app, bridge) -> FakeChatModel:
 
 
 @pytest.fixture
-def url(app, model) -> Iterator[str]:
-    """The app on a loopback port. No lifespan jobs are needed here."""
+def url(app, model, tmp_path, monkeypatch) -> Iterator[str]:
+    """The app on a loopback port. No lifespan jobs are needed here. It logs
+    to a file, as an installed one does: it shares its process with the
+    command here, and stdout belongs to the command."""
+    log = RotatingLogFile(tmp_path / "app.log", max_bytes=10_000_000, files=1)
+    monkeypatch.setattr("stonks.logging._OUT.sink", log)
     config = uvicorn.Config(
         app, host="127.0.0.1", port=0, log_config=None, timeout_graceful_shutdown=1
     )
@@ -70,6 +75,7 @@ def url(app, model) -> Iterator[str]:
     yield f"http://127.0.0.1:{port}"
     server.should_exit = True
     thread.join(20)
+    log.close()
     assert not thread.is_alive()
 
 

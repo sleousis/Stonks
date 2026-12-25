@@ -138,8 +138,9 @@ class Chat:
         if not name:
             return [("dim", rest)]
         ink: Role = "live" if stamp == "LIVE" else "dim"
+        spans: Line = [("dim", f"{name} "), (ink, stamp), ("dim", f" | {rest}")]
         line: Line = []
-        for role, text in (("dim", f"{name} "), (ink, stamp), ("dim", f" | {rest}")):
+        for role, text in spans:
             add(line, role, text)
         return line
 
