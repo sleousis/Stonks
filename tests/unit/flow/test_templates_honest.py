@@ -8,13 +8,7 @@ from pathlib import Path
 
 from stonks.app.studio import RuleTemplateView
 from stonks.strategies.rules.spec import RiskExits, Sizing, validate_spec
-from stonks.strategies.rules.templates import (
-    BUY_A_NEW_HIGH,
-    BUY_THE_DIP,
-    GOOD_COMPANIES,
-    RIDE_THE_TREND,
-    TEMPLATES,
-)
+from stonks.strategies.rules.templates import TEMPLATES
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -26,8 +20,12 @@ SIZING = {"max_positions", "top_k", "allocation"}
 
 
 def test_templates_keep_the_order_a_person_reads_them_in() -> None:
-    order = (BUY_THE_DIP, RIDE_THE_TREND, BUY_A_NEW_HIGH, GOOD_COMPANIES)
-    assert list(TEMPLATES) == [t.id for t in order]
+    assert list(TEMPLATES) == [
+        "rsi_mean_reversion",
+        "sma_trend_following",
+        "donchian_breakout",
+        "good_companies",
+    ]
 
 
 def test_a_template_carries_no_result_to_sort_or_badge_by() -> None:

@@ -37,6 +37,7 @@ def market(lake: DuckDBLake) -> tuple[DuckDBLake, np.ndarray]:
     vix = pd.DataFrame(
         {
             "country_iso": "USA",
+            "country_name": "United States",
             "indicator": "vix_spot",
             "observation_date": days.date,
             "period": "daily",
@@ -72,7 +73,7 @@ def test_every_day_says_what_the_strategy_says(
 
     spec = {
         "version": 1,
-        "indicators": [{"id": "close", "kind": "price"}],
+        "indicators": [{"id": "close", "kind": "close"}],
         "entry": {
             "type": "compare",
             "left": {"type": "indicator", "id": "close"},
