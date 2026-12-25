@@ -65,10 +65,13 @@ def registered_by_run(state: Any, run_id: str) -> str | None:
     return str(rows[0]["strategy_id"]) if rows else None
 
 
-def keep_fitted(registry: StrategyRegistry, result: Any) -> str | None:
+def keep_fitted(
+    registry: StrategyRegistry, result: Any, *, meta: dict[str, Any] | None = None
+) -> str | None:
     """Keep the fitted strategy of a passing ``result``
     (:class:`~stonks.lab.runner.LabRunResult`) and return the hash of its
-    files. ``None`` when the run may not go on trial as it is, or when the
+    files. ``meta`` is stored with it (the run's own by default). ``None``
+    when the run may not go on trial as it is, or when the
     files could not be written: the run still finished."""
     if result.verdict != "pass" or not result.run_id:
         return None
@@ -79,7 +82,7 @@ def keep_fitted(registry: StrategyRegistry, result: Any) -> str | None:
             result.run_id,
             result.strategy,
             list(result.survival_reports),
-            meta=result.artifact_meta,
+            meta=result.artifact_meta if meta is None else meta,
         )
     except Exception as exc:
         _log.warning(

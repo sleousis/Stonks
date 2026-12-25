@@ -326,6 +326,14 @@ per_exchange = true                # each ticket leads up to its own exchange's 
 window_minutes = 20                # the live_submit job fires at open minus this
 deadline_minutes = 2               # unsent tickets expire at open minus this
 
+[production.live.submit.crypto]
+# Live coin tickets go out after the daily close at 00:00 UTC on all seven
+# days (REQ-LEAD-COIN-2), each in the window of its own calendar, so in a
+# book of stocks and coins neither waits for the other (REQ-LEAD-COIN-3).
+# The crypto_live_submit jobs fire at 00:10, 00:45 and 01:45 UTC.
+after_close_minutes = 5            # the window opens at 00:00 UTC plus this
+window_minutes = 120               # unsent coin tickets expire this long after it opens
+
 [production.live.stages]
 # Stage gates (roadmap 19.9). A promotion needs every check to pass, a
 # fresh second factor and a typed confirmation. A dirty week only alerts.
@@ -399,6 +407,9 @@ max_missed_sessions = 0
 # Late prices older than this many calendar days stop new buys for everyone.
 # It is also the limit for an exchange without a known calendar.
 max_bar_age_days = 4
+# A coin a real-money portfolio holds trades every day: its latest bar may be
+# this many days old, weekends included (REQ-LEAD-COIN-4). Alerts, never halts.
+max_coin_bar_age_days = 2
 stuck_tick_minutes = 60
 stuck_ingest_minutes = 180
 ingest_failure_lookback_hours = 24
@@ -465,7 +476,13 @@ fee_bps = 0.5
 
 [backtest.costs.asset_classes.crypto]
 half_spread_bps = 5.0
-fee_bps = 10.0
+# The highest first-tier taker fee among the planned crypto routes (Kraken
+# spot, 0.80%), so a low guess never makes a losing idea look good
+# (REQ-LEAD-COIN-1). To charge one route's maker, taker and minimum fees
+# instead, set fee_bps = 0.0 and commission = "crypto_exchange", and name the
+# route under [backtest.costs.commissions.crypto] (kraken, bitvavo_eur,
+# bitvavo_usdc or ibkr_crypto, from src/stonks/backtest/crypto_fees/).
+fee_bps = 80.0
 
 [backtest.costs.asset_classes.commodity]
 half_spread_bps = 3.0
@@ -487,6 +504,9 @@ fee_bps = 1.0
 # max_fraction = 0.01
 # exchange_per_share = 0.003   # taking liquidity, Reg NMS cap
 # clearing_per_share = 0.0002  # NSCC and DTC
+# [backtest.costs.commissions.crypto]
+# exchange = "kraken"      # unset: the highest planned first-tier taker fee
+# liquidity = "taker"      # or "maker" for resting limit orders
 # [backtest.costs.commissions.us_regulatory]
 # sec_rate_per_million = 27.80  # SEC Section 31 fee rate advisory
 # taf_per_share = 0.000166      # FINRA By-Laws Schedule A

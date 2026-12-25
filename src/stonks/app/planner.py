@@ -350,7 +350,7 @@ class ExecutionService:
         tick's and a manual order's do: a rule may shrink or drop a trade,
         and what it did is on the ticket and in the plan's notes."""
         _allow(who, Permission.PORTFOLIO_TRADE)
-        from stonks.production.tickets import list_tickets, submit_window, write_tickets
+        from stonks.production.tickets import list_tickets, order_windows, write_tickets
 
         account, book = self._book(who, body.portfolio_id)
         with closing_broker(book.broker):
@@ -390,6 +390,7 @@ class ExecutionService:
                 # judge in it, as the tick's do (REQ-PORT-CON-19)
                 marks = {ln.ticker: ln.price for ln in plan.lines if ln.price is not None}
                 risk = self._risk(state, lake, orders, book, holdings, marks, plan.as_of, fx)
+                classes = lake.get_asset_classes([o.ticker for o in risk.orders])
         # the broker and the tickets read prices in the instrument's currency
         allowed = [_native(o, fx) for o in risk.orders]
         adjustments = [a.as_dict() for a in risk.adjustments]
@@ -405,12 +406,9 @@ class ExecutionService:
             )
         rules = {o.client_id: [a for a in adjustments if a["ticker"] == o.ticker] for o in allowed}
         with self._ctx.state() as state:
+            # coins after the 00:00 UTC close, stocks before the open (REQ-LEAD-COIN-3)
             submit = self._ctx.settings.production.live.submit
-            as_of = plan.as_of
-
-            def window(order: Any) -> Any:
-                return submit_window(as_of, submit, order.ticker)
-
+            window = order_windows(plan.as_of, now, submit, classes)
             written = write_tickets(
                 state,
                 allowed,

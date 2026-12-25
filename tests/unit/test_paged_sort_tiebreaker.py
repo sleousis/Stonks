@@ -161,6 +161,12 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
         "production/order_drafts.py",
         "ORDER BY created_at DESC, id DESC",
     ),
+    "services.plans.list": (
+        "app/plans.py",
+        "ORDER BY status = 'ended', created_at, id",
+    ),
+    # One plan per read: PRIMARY KEY (plan_id, due_date).
+    "services.plans.dates": ("app/plans.py", "ORDER BY due_date DESC"),
     "services.portfolio.list_mine": ("accounts/portfolios.py", "ORDER BY p.created_at, p.id"),
     "services.portfolio_access.shares": ("accounts/shares.py", "ORDER BY created_at, id"),
     "services.portfolio.trading_modes": ("accounts/portfolios.py", "ORDER BY p.created_at, p.id"),

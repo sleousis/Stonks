@@ -121,6 +121,7 @@ from stonks.lifecycle.calibration import track_calibration
 from stonks.logging import get_logger, log_context
 from stonks.notify import Notification, Notifier
 from stonks.notify.events import Urgency, batch_key, name_some
+from stonks.plans.guard import plan_portfolios
 from stonks.portfolio import returns as portfolio_returns
 from stonks.portfolio.explain import TickerDecision
 from stonks.portfolio.explain import explain as explain_decisions
@@ -258,7 +259,7 @@ from stonks.production.tick_deadline import TickDeadline, TickTimeoutError
 from stonks.production.tick_lock import tick_lock
 from stonks.production.tickets import (
     hard_to_borrow_orders,
-    submit_window,
+    order_windows,
     sync_submitted,
     ticket_hold,
     tickets_recorded,
@@ -2240,14 +2241,28 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             risk_adjustments.extend(second.adjustments)
             buys = second.orders
         ticket_summary = _write_book_tickets(
-            run, book, broker, [*sells, *buys], risk_adjustments, runaway, hard_to_borrow
+            run,
+            book,
+            broker,
+            [*sells, *buys],
+            risk_adjustments,
+            runaway,
+            hard_to_borrow,
+            asset_classes=asset_classes,
         )
     else:
         if hard_to_borrow:
             waiting = [o for o in sells if o.client_id in hard_to_borrow]
             sells = [o for o in sells if o.client_id not in hard_to_borrow]
             ticket_summary = _write_book_tickets(
-                run, book, broker, waiting, risk_adjustments, runaway, hard_to_borrow
+                run,
+                book,
+                broker,
+                waiting,
+                risk_adjustments,
+                runaway,
+                hard_to_borrow,
+                asset_classes=asset_classes,
             )
         # Sells first. The first risk pass counted their expected proceeds,
         # so buys are re-checked against the portfolio as it stands after
@@ -2606,22 +2621,27 @@ def _write_book_tickets(
     adjustments: Sequence[RiskAdjustment],
     runaway: bool,
     hard_to_borrow: Collection[str] = (),
+    *,
+    asset_classes: Mapping[str, str] | None = None,
 ) -> dict[str, int]:
     """One ticket per order (an order already in the ledger is left out),
     with the rules that touched it and the broker's what-if answer. The
-    owner hears when tickets wait for them."""
+    owner hears when tickets wait for them. Each ticket gets the window of
+    its own calendar: coins after the 00:00 UTC close, stocks before the
+    next open (REQ-LEAD-COIN-2, -3)."""
     state = run.state
     fresh = [o for o in orders if _live_order_status(state, o.client_id) is None]
     approve = _approve_strategies(book)
     auto = {s for s, m in book.spec.strategy_modes.items() if m is Mode.AUTO}
     rules = {o.client_id: [a.as_dict() for a in adjustments if a.ticker == o.ticker] for o in fresh}
+    decided = datetime.now(UTC)
     written = write_tickets(
         state,
         fresh,
         portfolio_id=book.portfolio_id,
         tick_id=run.tick_id,
         as_of=run.as_of,
-        window=lambda o: submit_window(run.as_of, run.settings.live.submit, o.ticker),
+        window=order_windows(run.as_of, decided, run.settings.live.submit, asset_classes),
         hold=lambda o: ticket_hold(
             o,
             approve_strategies=approve,
@@ -2629,7 +2649,7 @@ def _write_book_tickets(
             runaway=runaway,
             hard_to_borrow=o.client_id in hard_to_borrow,
         ),
-        now=datetime.now(UTC),
+        now=decided,
         rules=rules,
         previews=_what_if(broker, fresh, run.log),
     )
@@ -2895,7 +2915,9 @@ def load_tick_plan(
 
     The simulated default portfolio keeps a book while it holds positions,
     even with no strategy subscribed, so corporate actions on its holdings
-    still apply. Every book is tightened by its owner's risk limits.
+    still apply. So does a simulated portfolio a regular investing plan
+    bought into: a fixed mix plan runs it alone, with no strategy ever
+    subscribed (REQ-LEAD-PLAN-9). Every book is tightened by its owner's risk limits.
 
     At an external broker the system's paper ``pf_default`` rows stay paper
     (REQ-STRAT-GATE-18: only the owner turns a follow to approve or auto),
@@ -2916,6 +2938,7 @@ def load_tick_plan(
         )
     ]
     stopped = stopped_follows(state)
+    plan_books = plan_portfolios(state)
     global_construction = settings.construction.as_mapping()
     books: list[TickBook] = []
 
@@ -2981,9 +3004,12 @@ def load_tick_plan(
             # account opens when something runs on it or is to be sold
             if any(not s.auto_paused or stopped.get(s.id) == "exit" for s in live):
                 add(portfolio, live, owner_risk, "auto")
-        # The simulated default portfolio keeps its book while it holds
-        # positions, so corporate actions apply with no strategy subscribed.
-        keep = portfolio.id == DEFAULT_PORTFOLIO_ID and not trades_at_broker(portfolio)
+        # The simulated default portfolio, and one a plan bought into, keep
+        # their book while they hold positions, so corporate actions apply
+        # with no strategy subscribed.
+        keep = not trades_at_broker(portfolio) and (
+            portfolio.id == DEFAULT_PORTFOLIO_ID or portfolio.id in plan_books
+        )
         paper = [s for s in own if s.mode is Mode.PAPER]
         add(portfolio, paper, owner_risk, "paper", keep_holdings=keep)
     notify = tuple(s for s in subs if s.mode is Mode.NOTIFY)

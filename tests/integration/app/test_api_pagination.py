@@ -75,6 +75,8 @@ CATALOGS = {
     "/api/statement-imports/mappings",
     # One row per day of the asked window, at most 366 (the route caps it).
     "/api/data/quality/days",
+    # The newest check of each built-in idea: one row per idea, set by the code.
+    "/api/ideas/checks",
 }
 
 #: Record lists that were plain lists before AS-17 (a route with no id in

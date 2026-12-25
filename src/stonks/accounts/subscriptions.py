@@ -134,6 +134,7 @@ class SubscriptionRepository:
         if not (math.isfinite(weight) and 0 <= weight <= MAX_WEIGHT):
             raise AccountsError(f"weight must be finite and in [0, {MAX_WEIGHT:g}], got {weight}")
         self._refuse_second_follow(scope, strategy_id, portfolio_id)
+        self._refuse_mix_plan(portfolio_id, mode)
         if weight == 0 and mode.needs_portfolio and portfolio_id is not None:
             others = self._state.sql(
                 "SELECT 1 FROM subscriptions WHERE portfolio_id = ? AND enabled = 1"
@@ -170,6 +171,17 @@ class SubscriptionRepository:
                 details={"strategy_id": strategy_id, "mode": mode.value},
             )
         return self.get(scope, sub_id)
+
+    def _refuse_mix_plan(self, portfolio_id: str | None, mode: Mode) -> None:
+        """A portfolio a fixed mix plan runs takes no strategy that trades
+        (REQ-LEAD-PLAN-9). Alerts only never trade, so they stay allowed."""
+        from stonks.plans.guard import MIX_OWNS_IT, mix_plan_on
+
+        if portfolio_id is None or not mode.needs_portfolio:
+            return
+        plan = mix_plan_on(self._state, portfolio_id)
+        if plan is not None:
+            raise AccountsError(MIX_OWNS_IT.format(plan=plan))
 
     def _refuse_second_follow(
         self, scope: Scope, strategy_id: str, portfolio_id: str | None
@@ -245,6 +257,7 @@ class SubscriptionRepository:
             self._check_mode_allowed(self._strategy_status(sub.strategy_id), mode, sub.strategy_id)
             if mode.needs_portfolio and sub.portfolio_id is None:
                 raise AccountsError(f"{mode.value} mode needs a portfolio")
+        self._refuse_mix_plan(sub.portfolio_id, mode)
         return details
 
     def _write_mode(
@@ -295,6 +308,8 @@ class SubscriptionRepository:
         sub = self.get(scope, subscription_id)
         if sub.enabled is enabled:
             return sub
+        if enabled:
+            self._refuse_mix_plan(sub.portfolio_id, sub.mode)
         with self._state.transaction():
             self._state.execute(
                 "UPDATE subscriptions SET enabled = ?, updated_at = ? WHERE id = ?",

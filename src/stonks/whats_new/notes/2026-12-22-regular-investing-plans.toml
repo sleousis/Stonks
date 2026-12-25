@@ -1,0 +1,10 @@
+kind = "new"
+link = "/plans"
+
+[title]
+en = "Invest a set amount on a schedule"
+el = "Επενδύστε ένα σταθερό ποσό σε τακτές ημερομηνίες"
+
+[body]
+en = "Put the same amount into a portfolio every week, month or quarter. On a practice portfolio Stonks buys for you with pretend money. Otherwise you get a list on the day, buy at your own broker and tick off what you bought."
+el = "Βάλτε το ίδιο ποσό σε ένα χαρτοφυλάκιο κάθε εβδομάδα, μήνα ή τρίμηνο. Σε χαρτοφυλάκιο εξάσκησης το Stonks αγοράζει για εσάς με εικονικά χρήματα. Αλλιώς παίρνετε μια λίστα την ημέρα εκείνη, αγοράζετε στον δικό σας χρηματιστή και σημειώνετε τι αγοράσατε."

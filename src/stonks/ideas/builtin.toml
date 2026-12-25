@@ -14,6 +14,27 @@
 # Liquid US funds across stocks, bonds, gold and real estate (the starter set).
 tickers = ["SPY.US", "QQQ.US", "IWM.US", "EFA.US", "EEM.US", "TLT.US", "IEF.US", "GLD.US", "VNQ.US", "XLE.US"]
 
+# European versions (REQ-LEAD-IDEA-4). An EU or UK retail person may not buy
+# a US fund, which has no key information document (PRIIPs). Each US fund
+# below has a fund on Xetra, domiciled in the EEA, that plays the same role.
+# An idea that trades any of these funds gets a second version, "<id>_eu",
+# with every fund swapped, also in the strategy's own default params. An
+# idea that trades a US fund missing here is refused. "differs" says where
+# the European fund is not the same exposure.
+[eu_funds]
+"SPY.US" = { ticker = "SXR8.XETRA", isin = "IE00B5BMR087", name = "iShares Core S&P 500 UCITS ETF" }
+"QQQ.US" = { ticker = "SXRV.XETRA", isin = "IE00B53SZB19", name = "iShares Nasdaq 100 UCITS ETF" }
+"IWM.US" = { ticker = "ZPRR.XETRA", isin = "IE00BJ38QD84", name = "SPDR Russell 2000 US Small Cap UCITS ETF" }
+"EFA.US" = { ticker = "EXSA.XETRA", isin = "DE0002635307", name = "iShares STOXX Europe 600 UCITS ETF (DE)", differs = "Europe only, without Japan and the Pacific" }
+"EEM.US" = { ticker = "IS3N.XETRA", isin = "IE00BKM4GZ66", name = "iShares Core MSCI EM IMI UCITS ETF" }
+"TLT.US" = { ticker = "IS04.XETRA", isin = "IE00BSKRJZ44", name = "iShares $ Treasury Bond 20+yr UCITS ETF" }
+"IEF.US" = { ticker = "SXRM.XETRA", isin = "IE00B3VWN518", name = "iShares $ Treasury Bond 7-10yr UCITS ETF" }
+"GLD.US" = { ticker = "4GLD.XETRA", isin = "DE000A0S9GB0", name = "Xetra-Gold", differs = "A bond backed by physical gold, not a fund" }
+"VNQ.US" = { ticker = "IQQ6.XETRA", isin = "IE00B1FZS350", name = "iShares Developed Markets Property Yield UCITS ETF", differs = "Property of all developed markets, not the US only" }
+"XLE.US" = { ticker = "QDVF.XETRA", isin = "IE00B42NKQ00", name = "iShares S&P 500 Energy Sector UCITS ETF" }
+"BIL.US" = { ticker = "XEON.XETRA", isin = "LU0290358497", name = "Xtrackers II EUR Overnight Rate Swap UCITS ETF", differs = "Euro cash at the overnight rate, not US Treasury bills" }
+"AGG.US" = { ticker = "EUNA.XETRA", isin = "IE00BDBRDM35", name = "iShares Core Global Aggregate Bond UCITS ETF EUR Hedged", differs = "Bonds of the whole world hedged to the euro, listed since 2017" }
+
 # -- benchmark -------------------------------------------------------------
 
 [[idea]]

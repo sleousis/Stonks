@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/lab"
+
+[title]
+en = "Crypto tests now pay real trading fees"
+el = "Οι δοκιμές με κρυπτονομίσματα πληρώνουν πλέον πραγματικές χρεώσεις"
+
+[body]
+en = "Tests of crypto strategies used to charge a fee far below what an exchange charges a small account. They now charge 0.8% a trade, the fee of the dearest exchange we plan to use. Crypto results may look worse than before, and that is the honest number."
+el = "Οι δοκιμές στρατηγικών με κρυπτονομίσματα χρέωναν μια προμήθεια πολύ χαμηλότερη από αυτή που χρεώνει ένα ανταλλακτήριο σε έναν μικρό λογαριασμό. Τώρα χρεώνουν 0,8% σε κάθε συναλλαγή, την προμήθεια του ακριβότερου ανταλλακτηρίου που σκοπεύουμε να χρησιμοποιήσουμε. Τα αποτελέσματα με κρυπτονομίσματα μπορεί να φαίνονται χειρότερα από πριν, και αυτός είναι ο ειλικρινής αριθμός."

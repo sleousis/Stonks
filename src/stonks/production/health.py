@@ -8,6 +8,9 @@ Checks:
   when no calendar knows the exchange (no bars at all is unhealthy). It
   opens the global operational halt once the bar is older than that limit
   too: a short outage is seen at once and paper goes on (REQ-DATA-LOSS-2);
+- ``coin_freshness:<ticker>`` (with settings): each coin a real-money
+  portfolio holds has a daily bar at most ``max_coin_bar_age_days`` old,
+  weekends included (REQ-LEAD-COIN-4). It never opens the operational halt;
 - ``stuck_ticks``: no ``tick_runs`` row sits in ``running`` longer than
   ``stuck_tick_minutes`` (a crashed or hung tick);
 - ``stuck_ingest_runs``: an ``ingest_runs`` row whose process still runs it
@@ -71,7 +74,7 @@ memory is the one-row ``health_alert_state`` table in the state DB.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -155,6 +158,12 @@ def check_health(
     if lake is not None:
         checks.extend(
             _guard("freshness", lambda: _freshness(lake, universe, config, now, state=state))
+        )
+    if lake is not None and settings is not None:
+        checks.extend(
+            _guard(
+                "coin_freshness", lambda: _live_coin_freshness(state, lake, settings, config, now)
+            )
         )
     checks.extend(_guard("stuck_ticks", lambda: [_stuck_ticks(state, config, now)]))
     if lake is not None:
@@ -650,6 +659,52 @@ def _freshness(
             why = f"{counted(missed, 'session')} missed, max {config.max_missed_sessions}"
         detail = f"latest bar {last.isoformat()} ({why})"
         checks.append(HealthCheck(name=name, ok=ok, detail=detail, opens_halt=too_old))
+    return checks
+
+
+def _live_coin_freshness(
+    state: SqliteState, lake: DuckDBLake, settings: Any, config: HealthConfig, now: datetime
+) -> list[HealthCheck]:
+    """``coin_freshness:<ticker>`` for each coin a real-money portfolio
+    holds (REQ-LEAD-COIN-4). None held: no check."""
+    from stonks.production.live.coins import live_coin_holdings, live_coin_tickers
+
+    coins = live_coin_tickers(live_coin_holdings(state, settings, now=now))
+    if not coins:
+        return []
+    df = lake.sql(
+        f"SELECT ticker, MAX(date) AS latest FROM {prices_relation(lake, coins)}"
+        " WHERE ticker = ANY(?) GROUP BY ticker",
+        [coins],
+    )
+    latest = {t: _as_date(d) for t, d in zip(df["ticker"], df["latest"], strict=True)}
+    return coin_freshness(latest, coins, config, now)
+
+
+def coin_freshness(
+    latest: Mapping[str, date], coins: Sequence[str], config: HealthConfig, now: datetime
+) -> list[HealthCheck]:
+    """One check per coin: its latest daily bar is at most
+    ``max_coin_bar_age_days`` old, counted on every day of the week. The
+    detail moves each day, so the alert compares the coin's state only."""
+    today = now.astimezone(UTC).date()
+    limit = config.max_coin_bar_age_days
+    checks: list[HealthCheck] = []
+    for coin in coins:
+        name = f"coin_freshness:{coin}"
+        last = latest.get(coin)
+        if last is None:
+            checks.append(HealthCheck(name=name, ok=False, detail="no daily bars"))
+            continue
+        age = (today - last).days
+        checks.append(
+            HealthCheck(
+                name=name,
+                ok=age <= limit,
+                detail=f"latest bar {last.isoformat()} ({age}d old, max {limit}d)",
+                alert_key=f"{name}:{'ok' if age <= limit else 'stale'}",
+            )
+        )
     return checks
 
 

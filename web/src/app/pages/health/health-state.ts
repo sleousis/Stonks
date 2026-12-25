@@ -37,6 +37,10 @@ export const LEVEL_URGENCY: Record<HealthLevel, string> = {
 };
 
 const FRESHNESS_PREFIX = 'freshness:';
+/** A coin a real-money portfolio holds: fresh on weekends too (REQ-LEAD-COIN-4). */
+const COIN_FRESHNESS_PREFIX = 'coin_freshness:';
+const isFreshness = (name: string) =>
+  name.startsWith(FRESHNESS_PREFIX) || name.startsWith(COIN_FRESHNESS_PREFIX);
 /** A scheduled data job's last success (REQ-DATA-FRESH-9). */
 const DATA_JOB_PREFIX = 'data_job:';
 /** One check per broker gateway; the broker gateways panel shows them. */
@@ -64,7 +68,7 @@ export function isNoDataYet(check: HealthCheckView): boolean {
 export function checkLevel(check: HealthCheckView): HealthLevel {
   if (check.ok || isNoDataYet(check)) return 'good';
   if (check.detail.startsWith('check error')) return 'critical';
-  if (check.name.startsWith(FRESHNESS_PREFIX)) {
+  if (isFreshness(check.name)) {
     const missed = MISSED_RE.exec(check.detail);
     if (missed) {
       return Number(missed[1]) - Number(missed[2]) > CRITICAL_MISSED ? 'critical' : 'warning';
@@ -231,8 +235,15 @@ export function checkThreshold(name: string, cfg: HealthConfig | null | undefine
         ? t('At most 1 trading day missing')
         : t('At most {n} trading days missing', { n: missed });
     }
+    case 'coin_freshness': {
+      const days = cfg.max_coin_bar_age_days;
+      if (days == null) return null;
+      return days === 1
+        ? t('Latest price at most {n} day old', { n: days })
+        : t('Latest price at most {n} days old', { n: days });
+    }
     default:
-      return name.startsWith(FRESHNESS_PREFIX) ? checkThreshold('freshness', cfg) : null;
+      return isFreshness(name) ? checkThreshold(name.split(':')[0], cfg) : null;
   }
 }
 
@@ -252,6 +263,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
     title: msg('Price data is up to date'),
     meaning: msg(
       'Each traded ticker has a recent daily price, so trading runs decide on current data.',
+    ),
+  },
+  coin_freshness: {
+    title: msg('Coin prices are up to date'),
+    meaning: msg(
+      'Each coin held with real money has a recent daily price. Coins trade every day, so this counts weekends too.',
     ),
   },
   stuck_ticks: {
@@ -410,8 +427,8 @@ export const CHECK_TITLES: Record<string, string> = Object.fromEntries(
 /** "Stuck trading runs", "Freshness of AAPL.US"; never the raw id. */
 export function checkTitle(name: string): string {
   if (CHECKS[name]) return t(CHECKS[name].title);
-  if (name.startsWith(FRESHNESS_PREFIX)) {
-    return t('Freshness of {ticker}', { ticker: name.slice(FRESHNESS_PREFIX.length) });
+  if (isFreshness(name)) {
+    return t('Freshness of {ticker}', { ticker: name.slice(name.indexOf(':') + 1) });
   }
   if (name.startsWith(BROKER_PREFIX)) {
     return t('Broker gateway {name}', { name: name.slice(BROKER_PREFIX.length) });
@@ -439,8 +456,8 @@ export const CHECK_ACTIONS: Readonly<Record<string, { label: string; link: strin
 
 /** One line on what the check watches, or null for a check we do not know. */
 export function checkMeaning(name: string): string | null {
-  const base = name.startsWith(FRESHNESS_PREFIX)
-    ? 'freshness'
+  const base = isFreshness(name)
+    ? name.split(':')[0]
     : name.startsWith(DATA_JOB_PREFIX)
       ? 'data_job'
       : name;
@@ -498,7 +515,7 @@ export function plainDetail(check: HealthCheckView): string {
     return t('The check could not run: {why}.', { why: reason });
   }
   let m: RegExpExecArray | null;
-  if (check.name.startsWith(FRESHNESS_PREFIX) || check.name === 'freshness') {
+  if (isFreshness(check.name) || check.name === 'freshness') {
     if (d === 'no daily bars') return t('No daily prices stored yet.');
     if (d.startsWith(NO_DATA_YET)) return t('No data yet. Next step: run the first data update.');
     if ((m = /^latest bar (\S+) \((\d+) sessions? missed/.exec(d))) {

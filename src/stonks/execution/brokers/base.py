@@ -489,6 +489,17 @@ class OpenOrderSource(Protocol):
     def open_orders(self) -> Sequence[BrokerOpenOrder]: ...
 
 
+@runtime_checkable
+class BatchFunder(Protocol):
+    """Optional capability: make the money for a batch of buys ready in one
+    step, so a plan date converts at most once per currency for all its
+    buys (REQ-LEAD-COST-3). ``group_id`` names the batch (a plan and its
+    due date): the same batch sent again never converts twice. Raises
+    ``OrderRejectedError`` when the money cannot be made ready."""
+
+    def prefund(self, orders: Sequence[Order], group_id: str) -> None: ...
+
+
 #: Capability name per protocol, for logs, health and the console.
 CAPABILITIES: tuple[tuple[str, type], ...] = (
     ("order_state", OrderStateSource),
@@ -500,6 +511,7 @@ CAPABILITIES: tuple[tuple[str, type], ...] = (
     ("quotes", QuoteSource),
     ("open_orders", OpenOrderSource),
     ("borrow", BorrowLocator),
+    ("prefund", BatchFunder),
 )
 
 

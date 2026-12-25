@@ -43,7 +43,7 @@ def test_reports_list_and_read(client, settings, people):
     assert got.status_code == 200
     view = got.json()
     assert (view["kind"], view["status"], view["portfolio_id"]) == ("sod", "clean", pid)
-    assert view["external"] == {"positions": {"MSFT.US": 3.0}, "orders": []}
+    assert view["external"] == {"positions": {"MSFT.US": 3.0}, "orders": [], "fractions": {}}
     assert view["items"] == [] and view["halt_id"] is None and view["paused"] == []
 
 

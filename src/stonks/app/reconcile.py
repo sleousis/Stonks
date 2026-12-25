@@ -17,7 +17,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from stonks.accounts import NotFound, PortfolioRepository, owned_portfolio
 from stonks.app.context import AppContext
@@ -71,6 +71,12 @@ class ExternalView(BaseModel):
 
     positions: dict[str, float]
     orders: list[ExternalOrderView]
+    fractions: dict[str, float] = Field(
+        default_factory=dict,
+        description="The part below one share of each holding at a broker that takes whole "
+        "shares only (REQ-LEAD-BUY-10). It was bought outside Stonks, is never drift, and only "
+        "the broker can sell it, so it is to be marked Sell this part at your broker.",
+    )
 
 
 class ReconcileReportView(BaseModel):
@@ -180,6 +186,7 @@ def report_view(
         external=ExternalView(
             positions={str(k): float(v) for k, v in (external.get("positions") or {}).items()},
             orders=[ExternalOrderView(**o) for o in external.get("orders") or []],
+            fractions={str(k): float(v) for k, v in (external.get("fractions") or {}).items()},
         ),
         summary=dict(r.summary),
         detail=r.detail,

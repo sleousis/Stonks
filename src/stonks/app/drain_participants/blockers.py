@@ -25,6 +25,7 @@ LAB_KINDS = frozenset(
         "lab_verify",
         "lab_strategy_snapshot",
         "model_retrain",
+        "ideas_recheck",
     }
 )
 
