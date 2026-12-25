@@ -13,8 +13,9 @@
 # running, or does not answer (REQ-OPS-DEP-17). An api that does not run at
 # all needs no override.
 #
-# --with-data throws away everything written since that deploy (ticks, orders,
-# ingests). Use it only when the newer version's migrations broke the old one.
+# --with-data goes on without everything written since that deploy (ticks,
+# orders, ingests), which stays in pre-restore-<time> in the data folder. Use
+# it only when the newer version's migrations broke the old one.
 set -Eeuo pipefail
 
 DEPLOY_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -60,18 +61,44 @@ if ! verify_provenance "$(env_get STONKS_IMAGE):$target"; then
 	exit 1
 fi
 log "rolling back ${current:-unknown} -> $target"
-drain_app "rollback to $target" "$override_reason" || exit 4
-stop_writers
-
+# Everything that can say no comes before the app is stopped.
+data_ready || exit 1
 if [ "$with_data" = 1 ]; then
 	snap="$(find "$(snapshot_dir)" -maxdepth 1 -name "pre-${current}-*.tar.gz" -printf '%f\n' 2>/dev/null | sort | tail -n 1)"
 	[ -n "$snap" ] || {
-		log "no pre-deploy snapshot for $current"
+		log "no pre-deploy snapshot for $current, nothing was stopped"
 		exit 1
 	}
+	snapshot_room || exit 1
+fi
+drain_app "rollback to $target" "$override_reason" || exit 4
+ran=1
+! writers_stopped || ran=0
+stop_writers
+
+# The data is what it was, so the version that ran goes on. When none ran, the
+# containers may be of a version whose deploy failed.
+give_up() {
+	if [ "$ran" = 0 ]; then
+		notify error "rollback to $target stopped: $1. The data is as it was. The app did not run before, so nothing was started"
+		exit 1
+	fi
+	notify error "rollback to $target stopped: $1. ${current:-the current version} is started again on the data as it was"
+	start_writers || log "it did not start, run: docker compose up -d"
+	exit 1
+}
+
+if [ "$with_data" = 1 ]; then
 	# Keep what we are about to overwrite, just in case.
-	snapshot_create "before-rollback-$(date -u +%Y%m%dT%H%M%SZ)"
-	snapshot_restore "$snap"
+	snapshot_create "before-rollback-$(date -u +%Y%m%dT%H%M%SZ)" || give_up "the safety copy of the data failed"
+	restored=0
+	snapshot_restore "$snap" || restored=$?
+	if [ "$restored" = 1 ]; then
+		give_up "the snapshot could not be put back"
+	elif [ "$restored" != 0 ]; then
+		notify error "rollback to $target stopped and nothing was started: the data folder is not whole, see docs/runbooks/deploy-failed.md"
+		exit 1
+	fi
 fi
 
 env_set STONKS_IMAGE_TAG "$target"
