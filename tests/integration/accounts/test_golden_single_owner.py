@@ -149,11 +149,13 @@ def _scenario(root: Path, lake, monkeypatch, ids: _TickIds, *, upgrade: bool) ->
         for table in ("orders", "fills", "portfolio_snapshots"):
             owners = {r[0] for r in state.sql(f"SELECT portfolio_id FROM {table}")}
             assert owners == {"pf_default"}, table
-        # What a strategy buys after the upgrade is its own sleeve from then on.
+        # Every strategy's holding is its own sleeve from the upgrade on, also
+        # what it bought before: the order says whose it is.
         rows = state.sql(
             "SELECT strategy_id, as_of FROM risk_snapshots WHERE strategy_id <> ?", [PORTFOLIO_BOOK]
         )
         assert {(r["strategy_id"], date.fromisoformat(r["as_of"])) for r in rows} == {
+            *(("mom", day) for day in DAYS[1:]),
             ("bh_down", DAYS[1]),
             ("bh_down", DAYS[2]),
             ("bh_flat", DAYS[2]),
@@ -176,10 +178,11 @@ def test_upgrade_to_accounts_changes_nothing(tmp_path, lake_trending, monkeypatc
     assert legacy["orders"] and legacy["fills"] and legacy["shadow_decisions"]
     assert len(legacy["pnl"]) == len(DAYS)
 
-    # The approved strategy bought its holding before the upgrade, when nothing
-    # recorded whose a holding is. No sleeve is no trial record, never the
-    # shared book.
-    assert legacy["sleeve_days"] == upgraded["sleeve_days"] == []
+    # The approved strategy bought its holding before the upgrade. Its trial
+    # record starts with the upgrade: the old schema has no sleeves, and no
+    # sleeve is no record, never the shared book.
+    assert legacy.pop("sleeve_days") == []
+    assert upgraded.pop("sleeve_days") == DAYS[1:]
 
     assert upgraded_results == legacy_results
     for key in legacy:
