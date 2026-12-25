@@ -11765,7 +11765,7 @@ export type InsightsView = {
     /**
      * Currency
      *
-     * Reporting currency. Amounts are not FX-converted.
+     * The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.
      */
     currency: string;
     /**
@@ -11788,7 +11788,7 @@ export type InsightsView = {
     /**
      * Fx As Of
      *
-     * The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12).
+     * The oldest exchange rate day behind the amounts; null when no rate was needed (REQ-BOOKS-X-12).
      */
     fx_as_of?: string | null;
     /**
@@ -11884,14 +11884,22 @@ export type InsightsView = {
     taken_at: string | null;
     /**
      * Total Value
+     *
+     * Cash plus every holding with a price and an FX rate. What it leaves out is named in unpriced and unconverted.
      */
     total_value: number;
     /**
      * Total Value Base
      *
-     * Cash (kept in the base currency) plus every priced holding converted to the base currency at the latest FX rate; null when a held currency has no rate.
+     * total_value, or null when a held currency has no FX rate, so a total that leaves holdings out is never read as the whole.
      */
     total_value_base?: number | null;
+    /**
+     * Unconverted
+     *
+     * Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2).
+     */
+    unconverted?: Array<string>;
     /**
      * Uncovered
      *
@@ -15049,7 +15057,7 @@ export type LookThroughView = {
     /**
      * Currency
      *
-     * Reporting currency. Amounts are not FX-converted.
+     * The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.
      */
     currency: string;
     /**
@@ -15058,6 +15066,12 @@ export type LookThroughView = {
      * Held funds (ETFs) with no holdings list, counted as one name each.
      */
     funds_without_list?: Array<string>;
+    /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the amounts when it is more than 5 business days old; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
     look_through: LookThrough;
     /**
      * Not Looked Through
@@ -15077,6 +15091,12 @@ export type LookThroughView = {
      * Total Value
      */
     total_value: number;
+    /**
+     * Unconverted
+     *
+     * Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2).
+     */
+    unconverted?: Array<string>;
     /**
      * Unpriced
      *
@@ -22749,6 +22769,8 @@ export type PositionView = {
     unrealized_pnl_pct?: number | null;
     /**
      * Weight
+     *
+     * market_value_base over the book's value in its base currency (cash plus every holding with a price and an FX rate); null for a holding without either.
      */
     weight: number | null;
 };
@@ -36619,7 +36641,7 @@ export type InsightsViewWritable = {
     /**
      * Currency
      *
-     * Reporting currency. Amounts are not FX-converted.
+     * The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.
      */
     currency: string;
     /**
@@ -36636,7 +36658,7 @@ export type InsightsViewWritable = {
     /**
      * Fx As Of
      *
-     * The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12).
+     * The oldest exchange rate day behind the amounts; null when no rate was needed (REQ-BOOKS-X-12).
      */
     fx_as_of?: string | null;
     /**
@@ -36732,14 +36754,22 @@ export type InsightsViewWritable = {
     taken_at: string | null;
     /**
      * Total Value
+     *
+     * Cash plus every holding with a price and an FX rate. What it leaves out is named in unpriced and unconverted.
      */
     total_value: number;
     /**
      * Total Value Base
      *
-     * Cash (kept in the base currency) plus every priced holding converted to the base currency at the latest FX rate; null when a held currency has no rate.
+     * total_value, or null when a held currency has no FX rate, so a total that leaves holdings out is never read as the whole.
      */
     total_value_base?: number | null;
+    /**
+     * Unconverted
+     *
+     * Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2).
+     */
+    unconverted?: Array<string>;
     /**
      * Uncovered
      *

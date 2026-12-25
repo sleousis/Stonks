@@ -83,7 +83,7 @@
     @if (insights.hasValue() && insights.value().fx_stale_day; as day) {
       <app-stale-note class="stale-note" [day]="day" [text]="staleRate | t" />
     }
-    @if (partial(); as text) {
+    @for (text of partial(); track text) {
       <app-left-out-note class="partial-note" [text]="text" />
     }
     <details class="explain">
@@ -122,9 +122,6 @@
 
     @if (insights.hasValue()) {
       @let i = insights.value();
-      @if (baseLine(); as line) {
-        <p class="base-line">{{ line }}</p>
-      }
       @if (notes().length || i.uncovered.length) {
         <ul class="callout notes" [attr.aria-label]="'About these numbers' | t">
           @for (note of notes(); track note) {

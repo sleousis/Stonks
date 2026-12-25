@@ -21424,7 +21424,7 @@
             "type": "number"
           },
           "currency": {
-            "description": "Reporting currency. Amounts are not FX-converted.",
+            "description": "The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.",
             "title": "Currency",
             "type": "string"
           },
@@ -21472,7 +21472,7 @@
                 "type": "null"
               }
             ],
-            "description": "The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12).",
+            "description": "The oldest exchange rate day behind the amounts; null when no rate was needed (REQ-BOOKS-X-12).",
             "title": "Fx As Of"
           },
           "fx_missing": {
@@ -21637,6 +21637,7 @@
             "title": "Taken At"
           },
           "total_value": {
+            "description": "Cash plus every holding with a price and an FX rate. What it leaves out is named in unpriced and unconverted.",
             "title": "Total Value",
             "type": "number"
           },
@@ -21649,8 +21650,16 @@
                 "type": "null"
               }
             ],
-            "description": "Cash (kept in the base currency) plus every priced holding converted to the base currency at the latest FX rate; null when a held currency has no rate.",
+            "description": "total_value, or null when a held currency has no FX rate, so a total that leaves holdings out is never read as the whole.",
             "title": "Total Value Base"
+          },
+          "unconverted": {
+            "description": "Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unconverted",
+            "type": "array"
           },
           "uncovered": {
             "description": "Broker symbols no ticker maps to.",
@@ -27732,7 +27741,7 @@
             "type": "string"
           },
           "currency": {
-            "description": "Reporting currency. Amounts are not FX-converted.",
+            "description": "The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.",
             "title": "Currency",
             "type": "string"
           },
@@ -27743,6 +27752,19 @@
             },
             "title": "Funds Without List",
             "type": "array"
+          },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts when it is more than 5 business days old; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
           },
           "look_through": {
             "$ref": "#/components/schemas/LookThrough"
@@ -27769,6 +27791,14 @@
           "total_value": {
             "title": "Total Value",
             "type": "number"
+          },
+          "unconverted": {
+            "description": "Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unconverted",
+            "type": "array"
           },
           "unpriced": {
             "description": "Holdings without a price, left out of the numbers (REQ-BOOKS-ST-2).",
@@ -40996,6 +41026,7 @@
                 "type": "null"
               }
             ],
+            "description": "market_value_base over the book's value in its base currency (cash plus every holding with a price and an FX rate); null for a holding without either.",
             "title": "Weight"
           }
         },

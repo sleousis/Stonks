@@ -20,7 +20,7 @@ import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { strategyDisplayName } from '../../shared/strategy-names';
-import { STALE_FIGURES, StaleNote } from '../../shared/ui/figure-notes';
+import { LeftOutNote, STALE_FIGURES, StaleNote } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -31,6 +31,7 @@ import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/stat
 import { GreeksCard } from './greeks-card';
 import { InsightsNav } from './insights-nav';
 import { type LimitRow, STATUS_TEXT, limitRows, noLimitText } from './limit-rows';
+import { leftOutTexts } from './unpriced';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BookStamp } from '../../shared/ui/book-stamp';
@@ -94,6 +95,7 @@ export function violationText(count: number, ratio: number | null, kupiec: numbe
     ErrorState,
     NoBook,
     StaleNote,
+    LeftOutNote,
     PermissionNote,
   ],
   templateUrl: './risk.page.html',
@@ -164,6 +166,10 @@ export class RiskPage {
     const effective = this.mine.hasValue() ? this.mine.value().effective : system;
     return limitRows(this.insights.hasValue() ? this.insights.value() : null, effective, system);
   });
+  /** Holdings the readings leave out for want of a price or an exchange rate. */
+  protected readonly partial = computed(() =>
+    this.insights.hasValue() ? leftOutTexts(this.insights.value()) : [],
+  );
   /** Only the measures that have a limit get a row. */
   protected readonly limited = computed(() => this.rows().filter((r) => r.status !== 'none'));
   /** The rest, folded into one sentence. */

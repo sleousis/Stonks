@@ -9643,6 +9643,8 @@
   "Loading the dividends": "Φόρτωση των μερισμάτων",
   "1 holding has no price and is left out: {names}.": "1 θέση δεν έχει τιμή και μένει εκτός: {names}.",
   "{n} holdings have no price and are left out: {names}.": "{n} θέσεις δεν έχουν τιμή και μένουν εκτός: {names}.",
+  "1 holding has no exchange rate to {currency} and is left out: {names}.": "1 θέση δεν έχει ισοτιμία σε {currency} και μένει εκτός: {names}.",
+  "{n} holdings have no exchange rate to {currency} and are left out: {names}.": "{n} θέσεις δεν έχουν ισοτιμία σε {currency} και μένουν εκτός: {names}.",
   "Saved the note for {day}.": "Η σημείωση για {day} αποθηκεύτηκε.",
   "Could not load the note of this day": "Δεν φορτώθηκε η σημείωση αυτής της ημέρας",
   "Loading the note of this day": "Φόρτωση της σημείωσης αυτής της ημέρας",

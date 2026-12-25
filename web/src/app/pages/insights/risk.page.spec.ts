@@ -155,6 +155,22 @@ describe('RiskPage', () => {
     expect(link?.getAttribute('href')).toBe('/going-live#limits');
   });
 
+  it('says which holdings the readings leave out (REQ-BOOKS-ST-2)', async () => {
+    insights = {
+      ...INSIGHTS,
+      currency: 'EUR',
+      unpriced: ['AAA.US', 'BBB.US'],
+      unconverted: ['7203.TSE'],
+    };
+    await flushAll();
+    const partial = [...el.querySelectorAll('app-left-out-note')].map((n) => n.textContent);
+    expect(partial).toHaveLength(2);
+    expect(partial[0]).toContain('2 holdings have no price and are left out: AAA.US, BBB.US.');
+    expect(partial[1]).toContain(
+      '1 holding has no exchange rate to EUR and is left out: 7203.TSE.',
+    );
+  });
+
   it('shows no empty list when no limit is set, only the one line (PB-02)', async () => {
     policy = {
       ...POLICY,

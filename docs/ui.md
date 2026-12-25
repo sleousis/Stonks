@@ -1257,7 +1257,8 @@ flowchart LR
   and drawdown from `GET /api/insights`, against `GET /api/risk/policy`,
   and the VaR violation ratio from `GET /api/risk/live` against its 0.5 to
   1.5 band. At 80% of a limit a row reads "Near the limit". The status is
-  always written out next to the meter.
+  always written out next to the meter. A holding the readings leave out, for
+  want of a price or an exchange rate, is named under the list.
 - **Your own limits.** The rows use `GET /api/risk/limits` `effective`:
   the system policy tightened by your own limits (largest holding, open
   positions, cash to keep). A row your own limit sets carries a "Your
