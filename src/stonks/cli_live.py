@@ -633,9 +633,14 @@ def rehearsal_record(
 
 
 @rehearsal_app.command("list")
-def rehearsal_list(portfolio: str = typer.Argument(..., help="portfolio id")) -> None:
+def rehearsal_list(
+    portfolio: str = typer.Argument(..., help="portfolio id"), as_json: bool = JSON_FLAG
+) -> None:
     """The rehearsals recorded for a portfolio, newest first."""
     view = _call(lambda: _readiness().rehearsals(_operator(), portfolio))
+    if as_json:
+        print_json(view)
+        return
     if not view.items:
         console.print(f"no rehearsal recorded for {portfolio}")
         return
@@ -650,11 +655,16 @@ def rehearsal_list(portfolio: str = typer.Argument(..., help="portfolio id")) ->
 
 
 @app.command("downtime")
-def downtime_list(portfolio: str = typer.Argument(..., help="portfolio id")) -> None:
+def downtime_list(
+    portfolio: str = typer.Argument(..., help="portfolio id"), as_json: bool = JSON_FLAG
+) -> None:
     """Times Stonks was off for a full session while the portfolio traded
     real money, and what changed meanwhile. The owner confirms each one in
     the web app (Portfolios), which lets new buys go out again."""
     view = _call(lambda: _readiness().downtime(_operator(), portfolio))
+    if as_json:
+        print_json(view)
+        return
     if not view.holds:
         console.print(f"{portfolio}: no time off recorded")
         return

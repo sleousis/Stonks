@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from typer.testing import CliRunner
 
@@ -173,6 +175,9 @@ def test_a_rehearsal_is_recorded_from_the_shell(runner, home):
     assert "gateway" in got.output and "not passed" in got.output and "recorded" in got.output
     listed = runner.invoke(app, ["live", "rehearsal", "list", "pf_default"])
     assert listed.exit_code == 0 and "reauth" in listed.output
+    as_json = runner.invoke(app, ["live", "rehearsal", "list", "pf_default", "--json"])
+    [rehearsal] = json.loads(as_json.stdout)["items"]
+    assert (rehearsal["kind"], rehearsal["passed"]) == ("reauth", False)
     with _state(home) as state:
         [row] = state.sql("SELECT kind, passed, ran_by FROM live_rehearsals")
     assert (row["kind"], row["passed"]) == ("reauth", 0) and row["ran_by"].startswith("cli")
@@ -182,3 +187,5 @@ def test_downtime_lists_nothing_when_stonks_was_never_off(runner, home):
     got = runner.invoke(app, ["live", "downtime", "pf_default"])
     assert got.exit_code == 0, got.output
     assert "no time off recorded" in got.output
+    as_json = runner.invoke(app, ["live", "downtime", "pf_default", "--json"])
+    assert json.loads(as_json.stdout)["holds"] == []
