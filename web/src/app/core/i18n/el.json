@@ -10145,6 +10145,7 @@
   "Currency converted at the broker": "Έγινε μετατροπή νομίσματος στον χρηματιστή",
   "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα",
   "Open this order": "Άνοιγμα αυτής της εντολής",
+  "Open this portfolio": "Άνοιγμα αυτού του χαρτοφυλακίου",
   "Open the refused orders": "Άνοιγμα των εντολών που απορρίφθηκαν",
   "Open this stop": "Άνοιγμα αυτής της διακοπής",
   "Pause {name}": "Παύση {name}",

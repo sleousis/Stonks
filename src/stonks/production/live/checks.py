@@ -42,6 +42,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Literal, cast
+from urllib.parse import quote
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.corporate_actions import CorporateActions, Split
@@ -117,8 +118,7 @@ _log = get_logger("stonks.production.live.checks")
 
 TABLE = "reconcile_reports"
 ACTOR = "service:reconcile"
-#: The console's runbook sections (``/help/runbooks``, REQ-EXEC-OPS-6).
-OUTAGE_LINK = "/help/runbooks#broker-outage"
+#: The console's runbook section (``/help/runbooks``, REQ-EXEC-OPS-6).
 STUCK_LINK = "/help/runbooks#stuck-order"
 
 CheckKind = Literal["sod", "submit", "eod", "adhoc"]
@@ -501,8 +501,8 @@ def _last_prices(state: SqliteState, broker: Broker, tickers: Sequence[str]) -> 
         out[str(r["ticker"])] = float(r["price"])
     if isinstance(broker, QuoteSource):
         try:
-            for ticker, quote in broker.quotes(tickers).items():
-                price = quote.last or quote.mid
+            for ticker, seen in broker.quotes(tickers).items():
+                price = seen.last or seen.mid
                 if price:
                     out[ticker] = float(price)
         except Exception as exc:
@@ -1145,7 +1145,7 @@ def _alert_outage(
         "this portfolio today. The next day decides afresh.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"reconcile_outage:{portfolio_id}:{day.isoformat()}",
-        deep_link=OUTAGE_LINK,
+        deep_link=f"/help/runbooks?portfolio={portfolio_id}#broker-outage",
         portfolio_id=portfolio_id,
     )
     _send(state, publish, event)
@@ -1169,10 +1169,18 @@ def _alert_warnings(
         urgency="high" if stuck else "normal",
         title="Stuck order at the close" if stuck else "Reconciliation warning",
         body=f"The {kind} check found {counted(len(items), 'item')} to look at: {names}. "
-        "Nothing is halted. See the reconcile report.",
+        "Nothing is halted.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"reconcile_warn:{portfolio_id}:{kind}:{day.isoformat()}",
-        deep_link=STUCK_LINK if stuck else "/health",
+        # The steps for a stuck order, which open the order itself or Orders.
+        # Anything else opens the portfolio's own page.
+        deep_link=(
+            f"/help/runbooks?order={quote(stuck[0].key, safe='')}#stuck-order"
+            if len(stuck) == 1
+            else STUCK_LINK
+            if stuck
+            else f"/profile/live/{portfolio_id}"
+        ),
         portfolio_id=portfolio_id,
     )
     _send(state, publish, event)

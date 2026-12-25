@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { SessionService } from '../../core/auth/session.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -10,8 +11,9 @@ import { RUNBOOKS, itemLink } from './runbooks';
  * Help > When something stops: what Stonks did, what to do and where, one
  * section per kind of alert. Urgent trading alerts open their own section
  * (REQ-EXEC-OPS-6). It reads nothing, so it works while the broker is away.
- * An alert about one order, run or stop names it (`?order=`, `?tick=`,
- * `?halt=`), and its section then opens that item first.
+ * An alert about one order, run, stop or portfolio names it (`?order=`,
+ * `?tick=`, `?halt=`, `?portfolio=`), and its section then opens that item
+ * first. A page only admins can open is offered to admins only.
  */
 @Component({
   selector: 'app-runbooks-page',
@@ -25,7 +27,7 @@ import { RUNBOOKS, itemLink } from './runbooks';
       [backLabel]="'Help' | t"
     />
     <div class="section-stack">
-      @for (r of runbooks; track r.id) {
+      @for (r of runbooks(); track r.id) {
         <section
           *appSection
           class="page-section"
@@ -81,14 +83,25 @@ import { RUNBOOKS, itemLink } from './runbooks';
   `,
 })
 export class RunbooksPage {
-  protected readonly runbooks = RUNBOOKS;
+  private readonly session = inject(SessionService);
+  protected readonly runbooks = computed(() => {
+    const admin = this.session.isAdmin();
+    return RUNBOOKS.map((r) => (admin && r.admin ? { ...r, ...r.admin } : r));
+  });
   /** `?order=`: the refused order an alert is about. */
   readonly order = input<string | undefined>();
   /** `?tick=`: the trading run whose orders were refused. */
   readonly tick = input<string | undefined>();
   /** `?halt=`: the stop an alert is about. */
   readonly halt = input<string | undefined>();
+  /** `?portfolio=`: the portfolio whose broker an alert is about. */
+  readonly portfolio = input<string | undefined>();
   protected readonly item = computed(() =>
-    itemLink({ order: this.order(), tick: this.tick(), halt: this.halt() }),
+    itemLink({
+      order: this.order(),
+      tick: this.tick(),
+      halt: this.halt(),
+      portfolio: this.portfolio(),
+    }),
   );
 }
