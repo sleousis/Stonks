@@ -53,7 +53,8 @@ __all__ = [
 #: about two months. Under it the 95% range of a pair is wider than 0.6.
 MIN_SHARED_DAYS = 40
 #: Calendar days a name's last price may trail the newest one. Past it the
-#: name has stopped trading and would end the shared period for everybody.
+#: name has stopped trading and would end the shared period for everybody. A
+#: first price this close to the period's start is a weekend or a holiday.
 MAX_TRAIL_DAYS = 10
 
 
@@ -211,12 +212,13 @@ def shared_returns(
         return SharedReturns(pd.DataFrame(), left_out=out)
     rows = frame[kept].dropna()
     begins = max(first[n] for n in kept)
+    late = (begins - frame.index[0]).days > MAX_TRAIL_DAYS
     return SharedReturns(
         returns=daily_returns(rows),
         first_day=rows.index[0].date(),
         last_day=rows.index[-1].date(),
         left_out=out,
-        limited_by=tuple(n for n in kept if first[n] == begins and begins > frame.index[0]),
+        limited_by=tuple(n for n in kept if late and first[n] == begins),
     )
 
 

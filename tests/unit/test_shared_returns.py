@@ -130,6 +130,17 @@ def test_the_name_that_shortens_the_period_is_named() -> None:
     assert shared_returns(_frame(A_US=_walk(1), B_US=_walk(2))).limited_by == ()
 
 
+def test_a_market_that_opens_a_few_days_later_limits_nothing() -> None:
+    """The period starts on a Saturday, when only the coin has a price. The
+    shares did not start late, so none of them is named."""
+    every_day = pd.date_range("2026-01-03", periods=120, freq="D")
+    work_days = every_day[every_day.day_of_week < 5]
+    closes = _frame(COIN_CC=_walk(1, every_day), SHARE_US=_walk(2, work_days))
+    shared = shared_returns(closes)
+    assert shared.first_day == date(2026, 1, 5)
+    assert shared.limited_by == ()
+
+
 def test_a_price_of_zero_or_less_is_no_price() -> None:
     bad = _walk(2)
     bad.iloc[50] = 0.0

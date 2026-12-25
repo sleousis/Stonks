@@ -17,7 +17,7 @@ from datetime import date
 import pandas as pd
 
 from stonks.fx.rates import FxRates
-from stonks.fx.used import MAX_RATE_AGE_DAYS
+from stonks.fx.used import is_stale
 
 
 @dataclass(frozen=True)
@@ -79,8 +79,8 @@ def closes_in_base(
 ) -> tuple[pd.DataFrame, list[str]]:
     """``(closes, missing)``: daily closes (one column per ticker) in
     ``base``, each at the rate of its own day, so a move of the currency is
-    part of the return. A day whose latest rate is more than a week old has
-    no price. ``missing`` names the currencies with no usable rate at all.
+    part of the return. A day whose latest rate is stale (over 5 business
+    days old, ``fx/used.py``) has no price. ``missing`` names the currencies with no usable rate at all.
     A ticker without a currency counts as ``base``."""
     out = closes.copy()
     missing: set[str] = set()
@@ -100,7 +100,4 @@ def closes_in_base(
 
 def _fresh_rate(fx: FxRates, source: str, target: str, day: date) -> float:
     rate = fx.rate(source, target, day)
-    read = fx.rate_day(source, target, day)
-    if rate is None or (read is not None and (day - read).days > MAX_RATE_AGE_DAYS):
-        return float("nan")
-    return rate
+    return float("nan") if rate is None or is_stale(fx.rate_day(source, target, day), day) else rate
