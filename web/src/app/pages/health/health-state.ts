@@ -500,6 +500,7 @@ export function plainDetail(check: HealthCheckView): string {
   let m: RegExpExecArray | null;
   if (check.name.startsWith(FRESHNESS_PREFIX) || check.name === 'freshness') {
     if (d === 'no daily bars') return t('No daily prices stored yet.');
+    if (d.startsWith(NO_DATA_YET)) return t('No data yet. Next step: run the first data update.');
     if ((m = /^latest bar (\S+) \((\d+) sessions? missed/.exec(d))) {
       const n = Number(m[2]);
       if (n === 0) return t('Latest price {date}, no trading day missing.', { date: m[1] });
@@ -510,7 +511,6 @@ export function plainDetail(check: HealthCheckView): string {
         { date: m[1] },
       );
     }
-    if (d.startsWith(NO_DATA_YET)) return t('No data yet. Next step: run the first data update.');
     if ((m = /^latest bar (\S+) \((\d+)d old/.exec(d))) {
       return plural(
         Number(m[2]),

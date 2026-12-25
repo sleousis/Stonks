@@ -3149,9 +3149,23 @@ export type CalendarView = {
      */
     filings?: Array<FilingEvent>;
     /**
+     * Held In
+     */
+    held_in?: {
+        [key: string]: Array<HeldIn>;
+    };
+    /**
+     * Refreshed At
+     */
+    refreshed_at?: string | null;
+    /**
      * Scope
      */
     scope: 'all' | 'holdings' | 'watchlists' | 'tickers';
+    /**
+     * Stale
+     */
+    stale?: boolean;
     /**
      * Start
      */
@@ -5608,6 +5622,31 @@ export type DataSourceInfo = {
 };
 
 /**
+ * DataUpdate
+ *
+ * When one kind of data a strategy, screen or universe reads last
+ * arrived, and whether it is past its set age.
+ */
+export type DataUpdate = {
+    /**
+     * Kind
+     */
+    kind: 'index_membership' | 'fundamentals' | 'calendars';
+    /**
+     * Last Update At
+     */
+    last_update_at?: string | null;
+    /**
+     * Max Age Days
+     */
+    max_age_days: number;
+    /**
+     * Stale
+     */
+    stale?: boolean;
+};
+
+/**
  * DayChangeView
  *
  * A book's headline value and change on its latest day. ``/api/pnl``
@@ -7417,6 +7456,10 @@ export type EarningsEvent = {
      */
     currency?: string | null;
     /**
+     * Date Status
+     */
+    date_status?: 'confirmed' | 'estimated' | null;
+    /**
      * Eps Actual
      */
     eps_actual?: number | null;
@@ -8854,6 +8897,7 @@ export type FactorTearSheetView = {
      * Size Basis
      */
     size_basis?: string;
+    spread_after_costs?: SpreadAfterCostsView | null;
     /**
      * Status
      */
@@ -9272,6 +9316,22 @@ export type FillView = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * FilterDrop
+ *
+ * How many candidates one metric filter removes on its own.
+ */
+export type FilterDrop = {
+    /**
+     * Metric
+     */
+    metric: string;
+    /**
+     * Removed
+     */
+    removed: number;
 };
 
 /**
@@ -10876,6 +10936,26 @@ export type HeatmapView = {
      * Y Values
      */
     y_values: Array<unknown>;
+};
+
+/**
+ * HeldIn
+ *
+ * A portfolio of the caller that holds a ticker (REQ-UNIV-CAL-9).
+ */
+export type HeldIn = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Trading
+     */
+    trading: 'paper' | 'live';
 };
 
 /**
@@ -15937,6 +16017,34 @@ export type MeView = {
      * Via
      */
     via: 'session' | 'token' | 'legacy' | 'cli' | 'scheduler' | 'assistant' | 'telegram';
+};
+
+/**
+ * MembersInYear
+ *
+ * How many members the history names on one day of a year.
+ */
+export type MembersInYear = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Members
+     */
+    members: number;
+    /**
+     * Share
+     */
+    share?: number | null;
+    /**
+     * Thin
+     */
+    thin?: boolean;
+    /**
+     * Year
+     */
+    year: number;
 };
 
 /**
@@ -27340,9 +27448,29 @@ export type ScreenResult = {
      */
     candidates: number;
     /**
+     * Data Updates
+     */
+    data_updates?: Array<DataUpdate>;
+    /**
+     * Filter Drops
+     */
+    filter_drops?: Array<FilterDrop>;
+    /**
      * Fx Missing
      */
     fx_missing?: Array<string>;
+    /**
+     * Last Bar Date
+     */
+    last_bar_date?: string | null;
+    /**
+     * Last Session
+     */
+    last_session?: string | null;
+    /**
+     * Last Statement Date
+     */
+    last_statement_date?: string | null;
     /**
      * Matched
      */
@@ -27356,9 +27484,17 @@ export type ScreenResult = {
      */
     rows: Array<ScreenRow>;
     /**
+     * Stale
+     */
+    stale?: Array<'bars' | 'statements'>;
+    /**
      * Truncated
      */
     truncated: boolean;
+    /**
+     * Warnings
+     */
+    warnings?: Array<string>;
 };
 
 /**
@@ -27458,6 +27594,10 @@ export type ScreenSpec = {
      * Base Currency
      */
     base_currency?: string | null;
+    /**
+     * Beta Benchmark
+     */
+    beta_benchmark?: string;
     /**
      * Columns
      */
@@ -28944,6 +29084,63 @@ export type SpecValidateRequest = {
 };
 
 /**
+ * SpreadAfterCostsView
+ *
+ * The long-short book per holding period before and after the cost
+ * model's estimate for its turnover (REQ-UNIV-FAC-9).
+ */
+export type SpreadAfterCostsView = {
+    /**
+     * Asset Class
+     */
+    asset_class: string;
+    /**
+     * Costs Mean
+     */
+    costs_mean?: number | null;
+    /**
+     * Gross Mean
+     */
+    gross_mean?: number | null;
+    /**
+     * Long Turnover
+     */
+    long_turnover?: number | null;
+    /**
+     * N Periods
+     */
+    n_periods?: number;
+    /**
+     * Net Annual
+     */
+    net_annual?: number | null;
+    /**
+     * Net Mean
+     */
+    net_mean?: number | null;
+    /**
+     * Net T
+     */
+    net_t?: number | null;
+    /**
+     * One Way Bps
+     */
+    one_way_bps?: number | null;
+    /**
+     * Period Bars
+     */
+    period_bars: number;
+    /**
+     * Periods Per Year
+     */
+    periods_per_year?: number | null;
+    /**
+     * Short Turnover
+     */
+    short_turnover?: number | null;
+};
+
+/**
  * SqueezeGuardSettings
  */
 export type SqueezeGuardSettings = {
@@ -29828,6 +30025,10 @@ export type StrategyDetail = {
      * Created At
      */
     created_at: string;
+    /**
+     * Data Updates
+     */
+    data_updates?: Array<DataUpdate>;
     /**
      * Draft Id
      */
@@ -31654,7 +31855,7 @@ export type SystemSettingView = {
     /**
      * Group
      */
-    group: 'risk' | 'trading' | 'notifications' | 'schedule' | 'accounts' | 'assistant' | 'intraday' | 'studio';
+    group: 'risk' | 'trading' | 'notifications' | 'schedule' | 'accounts' | 'assistant' | 'intraday' | 'studio' | 'data';
     /**
      * Help
      */
@@ -31707,6 +31908,12 @@ export type SystemSettingsView = {
      * Items
      */
     items: Array<SystemSettingView>;
+    /**
+     * Licence Warning
+     *
+     * REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning.
+     */
+    licence_warning?: Array<string>;
 };
 
 /**
@@ -34460,6 +34667,38 @@ export type UndoEffect = {
 };
 
 /**
+ * UniverseCoverage
+ *
+ * Members per year against the expected count (REQ-UNIV-SET-20).
+ *
+ * A history that names fewer members going back (an index source that
+ * only knows today's names, or a short changes list) biases a backtest
+ * towards survivors (P14).
+ */
+export type UniverseCoverage = {
+    /**
+     * Expected
+     */
+    expected?: number | null;
+    /**
+     * Thin Until
+     */
+    thin_until?: number | null;
+    /**
+     * Universe Id
+     */
+    universe_id: string;
+    /**
+     * Warning
+     */
+    warning?: string | null;
+    /**
+     * Years
+     */
+    years?: Array<MembersInYear>;
+};
+
+/**
  * UniverseCreate
  */
 export type UniverseCreate = {
@@ -34517,6 +34756,10 @@ export type UniverseMembers = {
      * As Of
      */
     as_of: string;
+    /**
+     * As Of Default
+     */
+    as_of_default?: boolean;
     /**
      * Count
      */
@@ -34658,6 +34901,10 @@ export type UniverseView = {
      */
     created_at?: string | null;
     /**
+     * Data Updates
+     */
+    data_updates?: Array<DataUpdate>;
+    /**
      * Description
      */
     description?: string | null;
@@ -34715,6 +34962,14 @@ export type UniverseView = {
     spec: {
         [key: string]: unknown;
     };
+    /**
+     * Stale
+     */
+    stale?: boolean;
+    /**
+     * Stale Reason
+     */
+    stale_reason?: string | null;
     /**
      * Trading
      */
@@ -35399,6 +35654,30 @@ export type WalkForwardConfig = {
      * Train Days
      */
     train_days?: number | null;
+};
+
+/**
+ * WatchlistAdd
+ *
+ * Tickers to add to a list in one action, for example a screen's rows
+ * (REQ-UNIV-SCR-19). Ones already on it stay where they are.
+ */
+export type WatchlistAdd = {
+    /**
+     * Tickers
+     */
+    tickers: Array<string>;
+};
+
+/**
+ * WatchlistAdded
+ */
+export type WatchlistAdded = {
+    /**
+     * Added
+     */
+    added: number;
+    watchlist: WatchlistView;
 };
 
 /**
@@ -68749,6 +69028,52 @@ export type UpdateUniverseResponses = {
 
 export type UpdateUniverseResponse = UpdateUniverseResponses[keyof UpdateUniverseResponses];
 
+export type GetUniverseCoverageData = {
+    body?: never;
+    path: {
+        /**
+         * Universe Id
+         */
+        universe_id: string;
+    };
+    query?: never;
+    url: '/api/universes/{universe_id}/coverage';
+};
+
+export type GetUniverseCoverageErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetUniverseCoverageError = GetUniverseCoverageErrors[keyof GetUniverseCoverageErrors];
+
+export type GetUniverseCoverageResponses = {
+    /**
+     * Successful Response
+     */
+    200: UniverseCoverage;
+};
+
+export type GetUniverseCoverageResponse = GetUniverseCoverageResponses[keyof GetUniverseCoverageResponses];
+
 export type EnsureUniverseDataData = {
     body: EnsureDataRequest;
     path: {
@@ -69231,6 +69556,52 @@ export type UpdateWatchlistResponses = {
 };
 
 export type UpdateWatchlistResponse = UpdateWatchlistResponses[keyof UpdateWatchlistResponses];
+
+export type AddWatchlistTickersData = {
+    body: WatchlistAdd;
+    path: {
+        /**
+         * Watchlist Id
+         */
+        watchlist_id: string;
+    };
+    query?: never;
+    url: '/api/watchlists/{watchlist_id}/tickers';
+};
+
+export type AddWatchlistTickersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AddWatchlistTickersError = AddWatchlistTickersErrors[keyof AddWatchlistTickersErrors];
+
+export type AddWatchlistTickersResponses = {
+    /**
+     * Successful Response
+     */
+    200: WatchlistAdded;
+};
+
+export type AddWatchlistTickersResponse = AddWatchlistTickersResponses[keyof AddWatchlistTickersResponses];
 
 export type GetWhatsNewData = {
     body?: never;

@@ -466,4 +466,5 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/watchlists` | - |
 | `DELETE /api/watchlists/{watchlist_id}` | - |
 | `PATCH /api/watchlists/{watchlist_id}` | - |
+| `POST /api/watchlists/{watchlist_id}/tickers` | - |
 | `POST /api/whats-new/seen` | - |

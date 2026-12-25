@@ -5,7 +5,9 @@ Checks:
 - ``freshness:<ticker>``: at most ``max_missed_sessions`` sessions of the
   ticker's own exchange are missing (:mod:`stonks.scheduling.freshness`), or
   the latest daily bar is at most ``max_bar_age_days`` calendar days old
-  when no calendar knows the exchange (no bars at all is unhealthy);
+  when no calendar knows the exchange (no bars at all is unhealthy). It
+  opens the global operational halt once the bar is older than that limit
+  too: a short outage is seen at once and paper goes on (REQ-DATA-LOSS-2);
 - ``stuck_ticks``: no ``tick_runs`` row sits in ``running`` longer than
   ``stuck_tick_minutes`` (a crashed or hung tick);
 - ``stuck_ingest_runs``: an ``ingest_runs`` row whose process still runs it
@@ -110,6 +112,8 @@ class HealthCheck:
     #: The raw error of a check that crashed. Shown to admins only
     #: (REQ-DATA-SURF-14): it can name files and tables.
     error_detail: str | None = None
+    #: ``False``: this failure of an operational check stops nobody yet.
+    opens_halt: bool = True
 
 
 @dataclass(frozen=True)
@@ -267,9 +271,9 @@ def _failures_text(failures: Sequence[HealthCheck]) -> str:
 
 def _stops_trading(failures: Sequence[HealthCheck]) -> bool:
     """Whether these failures open the global operational halt."""
-    from stonks.production.halts import OPERATIONAL_CHECKS
+    from stonks.production.halts import halting_checks
 
-    return any(c.name.split(":", 1)[0] in OPERATIONAL_CHECKS for c in failures)
+    return bool(halting_checks(failures))
 
 
 HEALTH_FAILED_TITLE = "stonks health check failed"
@@ -636,15 +640,16 @@ def _freshness(
             checks.append(HealthCheck(name=name, ok=False, detail="no daily bars"))
             continue
         missed = rule.missed(ticker, last)
+        age = (today - last).days
+        too_old = age > config.max_bar_age_days
         if missed is None:
-            age = (today - last).days
-            ok = age <= config.max_bar_age_days
+            ok = not too_old
             why = f"{age}d old, max {config.max_bar_age_days}d"
         else:
             ok = missed <= config.max_missed_sessions
             why = f"{counted(missed, 'session')} missed, max {config.max_missed_sessions}"
         detail = f"latest bar {last.isoformat()} ({why})"
-        checks.append(HealthCheck(name=name, ok=ok, detail=detail))
+        checks.append(HealthCheck(name=name, ok=ok, detail=detail, opens_halt=too_old))
     return checks
 
 

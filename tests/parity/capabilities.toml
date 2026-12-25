@@ -369,6 +369,15 @@ cli = "stonks universe history"
 mcp = "get_universe_history"
 
 [[capability]]
+id = "universes.coverage"
+domain = "universes"
+title = "Members per year against today's count, warned when the history thins out"
+routes = ["GET /api/universes/{universe_id}/coverage"]
+console = "getUniverseCoverage"
+cli = "stonks universe coverage"
+mcp = "get_universe_coverage"
+
+[[capability]]
 id = "universes.exchanges"
 domain = "universes"
 title = "Exchanges our instruments name, for an exchange universe"
@@ -2646,8 +2655,12 @@ mcp = ["list_watchlists", "get_watchlist"]
 id = "watchlists.write"
 domain = "data"
 title = "Create, rename and edit a watchlist"
-routes = ["POST /api/watchlists", "PATCH /api/watchlists/{watchlist_id}"]
-console = ["createWatchlist", "updateWatchlist"]
+routes = [
+  "POST /api/watchlists",
+  "PATCH /api/watchlists/{watchlist_id}",
+  "POST /api/watchlists/{watchlist_id}/tickers",
+]
+console = ["createWatchlist", "updateWatchlist", "addWatchlistTickers"]
 cli = { limited = "personal lists live in the console and MCP" }
 mcp = ["create_watchlist", "update_watchlist"]
 

@@ -26,7 +26,7 @@ from stonks.app.reasons import PersonReason, person_reason
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
-from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.ingest.quality_config import QuarantineReason
 from stonks.retention import retention_rules
 
@@ -257,7 +257,7 @@ class QuarantineService:
         ``days`` days, newest first, days with neither left out
         (REQ-DATA-QUAL-15)."""
         require(principal, Permission.READ)
-        since = SYSTEM_CLOCK.now().date() - timedelta(days=days - 1)
+        since = today(SYSTEM_CLOCK) - timedelta(days=days - 1)
         with self._ctx.lake() as lake:
             frame = lake.quality_days(since)
         out: dict[date, QualityDayView] = {}

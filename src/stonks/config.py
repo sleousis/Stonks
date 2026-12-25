@@ -32,6 +32,7 @@ from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig
 from stonks.factors.settings import FactorSettings
 from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
+from stonks.ingest.data_dependencies import DataAgeSettings
 from stonks.ingest.ensure_settings import EnsureSettings, EodhdCallCosts
 from stonks.ingest.estimates_settings import EstimatesRefreshSettings
 from stonks.ingest.quality_config import (
@@ -442,8 +443,9 @@ class HealthConfig(BaseModel):
     # ticker's own exchange should be stored and are not (REQ-DATA-FRESH-4,
     # ``scheduling/freshness.py``). Holidays and weekends never count.
     max_missed_sessions: int = Field(default=0, ge=0)
-    # For a ticker whose exchange has no calendar: the most calendar days
-    # its latest daily bar may be old.
+    # The most calendar days a ticker's latest daily bar may be old. A ticker
+    # with late prices that is also past it stops new buys for everyone (the
+    # operational halt), and an exchange without a calendar is judged by it.
     max_bar_age_days: int = Field(default=4, ge=0)
     stuck_tick_minutes: int = Field(default=60, ge=1)
     stuck_ingest_minutes: int = Field(default=180, ge=1)
@@ -583,6 +585,10 @@ class ProductionConfig(BaseModel):
     # ``[production.new_strategy_watch]`` (REQ-STRAT-MON-6): the approving
     # admin hears of a new strategy's live fills and rule hits.
     new_strategy_watch: NewStrategyWatchSettings = NewStrategyWatchSettings()
+    # ``[production.data_age]`` (REQ-DATA-LOSS-7): past this age, index
+    # membership, fundamentals or calendars hold the strategies that read
+    # them from opening anything new.
+    data_age: DataAgeSettings = DataAgeSettings()
 
     # ``[production.decisions]``: why a ticker did or did not trade, per
     # tick and book (roadmap 23.7).

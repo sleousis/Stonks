@@ -18,6 +18,7 @@ def _earn(ticker: str, period: date, report: date, **kw) -> EarningsEventRow:
 def test_migration_creates_calendar_tables(lake):
     tables = set(lake.tables())
     assert {"earnings_calendar", "dividend_calendar", "economic_events"} <= tables
+    assert {"earnings_calendar_versions", "dividend_calendar_versions"} <= tables
 
 
 def test_earnings_upsert_is_idempotent_and_moves_report_date(lake):
@@ -179,3 +180,88 @@ def test_news_and_sentiment_reads(lake):
         (date(2026, 9, 20), 0.5, 3),
         (date(2026, 9, 21), 0.2, 1),
     ]
+
+
+# ---- versions (REQ-UNIV-CAL-4) and estimated dates (REQ-UNIV-CAL-5) ---------------
+
+T1 = datetime(2026, 10, 1, 6, 0)
+T2 = datetime(2026, 10, 8, 6, 0)
+
+
+def test_earnings_versions_keep_what_was_known_on_each_day(lake):
+    store = CalendarStore(lake)
+    first = _earn("AAPL.US", date(2026, 9, 30), date(2026, 10, 29), eps_estimate=1.0)
+    store.upsert_earnings([first], source="fake", known_at=T1)
+    # the same numbers again add no version
+    store.upsert_earnings([first], source="fake", known_at=T1 + pd.Timedelta(hours=1))
+    store.upsert_earnings(
+        [_earn("AAPL.US", date(2026, 9, 30), date(2026, 10, 30), eps_estimate=1.2)],
+        source="fake",
+        known_at=T2,
+    )
+    assert lake.sql("SELECT COUNT(*) AS n FROM earnings_calendar_versions").n[0] == 2
+    before = lake.get_earnings_calendar_as_of(T2 - pd.Timedelta(seconds=1))
+    assert list(before["report_date"]) == [date(2026, 10, 29)]
+    assert list(before["eps_estimate"]) == [1.0]
+    after = lake.get_earnings_calendar_as_of(T2, tickers=["AAPL.US"])
+    assert list(after["report_date"]) == [date(2026, 10, 30)]
+    assert list(after["eps_estimate"]) == [1.2]
+    assert lake.get_earnings_calendar_as_of(T1 - pd.Timedelta(days=1)).empty
+    assert lake.get_earnings_calendar_as_of(T2, tickers=[]).empty
+
+
+def test_dividend_versions_keep_the_merged_row(lake):
+    store = CalendarStore(lake)
+    store.upsert_dividends(
+        [DividendEventRow(ticker="KO.US", ex_date=date(2026, 11, 28), amount=0.51)],
+        source="fake",
+        known_at=T1,
+    )
+    # a later row without the amount keeps it, and changes only the pay date
+    store.upsert_dividends(
+        [DividendEventRow(ticker="KO.US", ex_date=date(2026, 11, 28), pay_date=date(2026, 12, 15))],
+        source="fake",
+        known_at=T2,
+    )
+    got = lake.sql(
+        "SELECT amount, pay_date, known_at FROM dividend_calendar_versions ORDER BY known_at"
+    )
+    assert list(got["amount"]) == [0.51, 0.51]
+    assert pd.isna(got["pay_date"][0])
+    assert got["pay_date"][1].date() == date(2026, 12, 15)
+
+
+def test_a_point_in_time_view_sees_the_calendar_as_known(lake):
+    from stonks.store.pit import PointInTimeLake
+
+    store = CalendarStore(lake)
+    store.upsert_earnings(
+        [_earn("AAPL.US", date(2026, 9, 30), date(2026, 10, 29), eps_estimate=1.0)],
+        source="fake",
+        known_at=T1,
+    )
+    store.upsert_earnings(
+        [_earn("AAPL.US", date(2026, 9, 30), date(2026, 10, 30), eps_estimate=1.2)],
+        source="fake",
+        known_at=T2,
+    )
+    early = PointInTimeLake(lake, datetime(2026, 10, 5)).get_earnings_calendar_as_known()
+    assert list(early["report_date"]) == [date(2026, 10, 29)]
+    late = PointInTimeLake(lake, datetime(2026, 10, 9)).get_earnings_calendar_as_known(["AAPL.US"])
+    assert list(late["eps_estimate"]) == [1.2]
+
+
+def test_an_earnings_row_says_whether_its_date_is_estimated(lake):
+    store = CalendarStore(lake)
+    store.upsert_earnings(
+        [
+            _earn("A.US", date(2026, 9, 30), date(2026, 10, 20), date_status="estimated"),
+            _earn("B.US", date(2026, 9, 30), date(2026, 10, 21), date_status="confirmed"),
+            _earn("C.US", date(2026, 9, 30), date(2026, 10, 22)),
+        ],
+        source="fake",
+    )
+    got = store.earnings(date(2026, 10, 1), date(2026, 10, 31))
+    assert [e.date_status for e in got] == ["estimated", "confirmed", None]
+    versions = lake.get_earnings_calendar_as_of(datetime.now(UTC).replace(tzinfo=None))
+    assert sorted(versions["date_status"].dropna()) == ["confirmed", "estimated"]

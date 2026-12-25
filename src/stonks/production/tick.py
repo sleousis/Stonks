@@ -107,6 +107,14 @@ from stonks.execution.reconcile import (
 )
 from stonks.factors.style import safe_style_exposures, uses_style_model
 from stonks.fx import FxRates, load_fx_rates
+from stonks.ingest.data_dependencies import (
+    DataAgeSettings,
+    DataKind,
+    index_universe_ids,
+    kinds_for_strategy,
+    last_updates,
+    stale_kinds,
+)
 from stonks.lifecycle.calibration import track_calibration
 from stonks.logging import get_logger, log_context
 from stonks.notify import Notification, Notifier
@@ -191,6 +199,7 @@ from stonks.production.live.stops import (
     tag_exits,
 )
 from stonks.production.monitor_settings import RiskMonitorSettings
+from stonks.production.order_lineage import data_lineage, stamp_lineage
 from stonks.production.ownership import (
     drop_unowned_crossings,
     managed_view,
@@ -346,6 +355,9 @@ class TickSettings:
     decay: DecaySettings = field(default_factory=DecaySettings)
     #: ``[production.feature_drift]``: read by the ``feature_drift`` tick hook.
     feature_drift: FeatureDriftSettings = field(default_factory=FeatureDriftSettings)
+    #: REQ-DATA-LOSS-7: past these ages index membership, fundamentals or
+    #: calendars hold the strategies that read them from opening anything.
+    data_age: DataAgeSettings = field(default_factory=DataAgeSettings)
 
     #: ``[production.decisions]``: why a ticker did or did not trade (23.7).
     decisions: DecisionSettings = field(default_factory=DecisionSettings)
@@ -782,6 +794,10 @@ class _TickRun:
     #: Tickers the second-source price check held on this day (roadmap
     #: 23.6): not buyable, closes still go out.
     price_holds: frozenset[str] = frozenset()
+    #: REQ-DATA-LOSS-7: strategies whose index membership, fundamentals or
+    #: calendars are past their set age, with those kinds. They open
+    #: nothing new, their exits go on.
+    data_stale: Mapping[str, tuple[DataKind, ...]] = field(default_factory=dict)
     #: The time limit of the phase running now (REQ-PORT-TICK-10).
     deadline: TickDeadline | None = None
     _shadow: SignalSet | None = None
@@ -937,6 +953,7 @@ def _run_tick_body(
         statuses=(statuses := {h.id: h.status for h in registry.list_all()}),
         active=frozenset(sid for sid, st in statuses.items() if st == "active"),
         price_holds=_price_holds(state, as_of),
+        data_stale=_data_stale(lake, registry, settings, as_of),
         _pit=pit,
     )
     _expect_consumers(run)
@@ -1891,6 +1908,11 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     proposed, decisions = _gate_stopped_strategies(
         demoted, STRATEGY_DEMOTED_GATE, proposed, decisions, log
     )
+    # REQ-DATA-LOSS-7: a strategy whose index membership, fundamentals or
+    # calendars stopped updating opens nothing; its exits go on.
+    proposed, decisions = _gate_stopped_strategies(
+        set(run.data_stale), DATA_STALE_GATE, proposed, decisions, log
+    )
     _note_data_held(run, portfolio_id, held_by_data)
     if decisions is not None:
         decisions = mark_decisions(decisions, outside, "scope")
@@ -1931,6 +1953,16 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         volumes=book_prices.volumes,
         asset_classes=asset_classes,
     )
+    # REQ-DATA-GOV-5: each order links the data it used (bar session,
+    # source and run, the day's price check).
+    if orders_with_tick:
+        priced = {
+            o.ticker: book_prices.bar_dates[o.ticker]
+            for o in orders_with_tick
+            if o.ticker in book_prices.bar_dates
+        }
+        lineage = data_lineage(lake, state, priced, as_of)
+        orders_with_tick = stamp_lineage(orders_with_tick, lineage)
     open_conflicts: list[dict[str, str]] = []
     if external:
         orders_with_tick, open_conflicts = _drop_open_order_conflicts(
@@ -2247,6 +2279,15 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             **({"fx_missing": pipeline.fx_missing} if pipeline.fx_missing else {}),
             **(pipeline.lots.summary() if pipeline.lots is not None else {}),
             **({"price_check_held": sorted(run.price_holds)} if run.price_holds else {}),
+            **(
+                {"data_stale": {k: list(v) for k, v in stale_strategies.items()}}
+                if (
+                    stale_strategies := {
+                        k: v for k, v in run.data_stale.items() if k in strategy_ids
+                    }
+                )
+                else {}
+            ),
             **({"outside_universe_skipped": outside} if outside else {}),
             **({"external_holdings_skipped": external_skipped} if external_skipped else {}),
             **({"retired_exits": sorted(o.ticker for o in exits)} if exits else {}),
@@ -3139,6 +3180,45 @@ def _client_id_fn(as_of: date, portfolio_id: str) -> Callable[[str | None, str, 
         )
 
     return make
+
+
+#: The gate name decisions and logs carry for REQ-DATA-LOSS-7.
+DATA_STALE_GATE = "data_stale"
+
+
+def _data_stale(
+    lake: DuckDBLake, registry: StrategyRegistry, settings: TickSettings, as_of: date
+) -> dict[str, tuple[DataKind, ...]]:
+    """REQ-DATA-LOSS-7: each strategy that reads index membership,
+    fundamentals or calendars past their set age, with the stale kinds. A
+    read that fails holds nothing and is logged."""
+    if not settings.data_age.enabled:
+        return {}
+    try:
+        index = settings.universe_id is not None and settings.universe_id in index_universe_ids(
+            lake
+        )
+        reads = {
+            h.id: kinds_for_strategy(h.class_path, h.params, index_universe=index)
+            for h in registry.list_all()
+            if h.status != "retired"
+        }
+        reads = {sid: kinds for sid, kinds in reads.items() if kinds}
+        if not reads:
+            return {}
+        now = datetime.combine(as_of + timedelta(days=1), time(), UTC)
+        stale = stale_kinds(last_updates(lake), now, settings.data_age)
+    except Exception as exc:
+        _log.warning("tick.data_age_unreadable", error=str(exc))
+        return {}
+    held: dict[str, tuple[DataKind, ...]] = {
+        sid: tuple(k for k in kinds if k in stale)
+        for sid, kinds in reads.items()
+        if any(k in stale for k in kinds)
+    }
+    if held:
+        _log.warning("tick.data_stale", strategies={k: list(v) for k, v in held.items()})
+    return held
 
 
 def _price_holds(state: SqliteState, as_of: date) -> frozenset[str]:

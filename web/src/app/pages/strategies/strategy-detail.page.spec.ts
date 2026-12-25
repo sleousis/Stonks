@@ -409,6 +409,23 @@ describe('StrategyDetailPage', () => {
     expect(note).toContain('Stale: prices missing');
   });
 
+  it('warns when the company figures it reads stopped updating (REQ-DATA-LOSS-7)', async () => {
+    await load({
+      ...DETAIL,
+      data_updates: [
+        {
+          kind: 'fundamentals',
+          last_update_at: '2020-01-02T08:00:00Z',
+          max_age_days: 120,
+          stale: true,
+        },
+      ],
+    });
+    const note = el.querySelector('app-data-updates.data-updates')!.textContent!;
+    expect(note).toContain('Company figures last updated');
+    expect(note).toContain('this strategy opens no new positions');
+  });
+
   it('marks figures that cannot be worked out, with the reason it was given (REQ-STRAT-STATE-7)', async () => {
     const gone = figures({ unavailable: true, unavailable_detail: 'Its files are missing' });
     await load(DETAIL, HISTORY, { figures: gone, curve: [] });

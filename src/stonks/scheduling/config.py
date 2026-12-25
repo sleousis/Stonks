@@ -96,7 +96,8 @@ class JobConfig(BaseModel):
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``, ``speed_check``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``estimates_refresh``,
-    #: ``slo_report``, ``notification_digest``, ``sample_check``, ``record_timestamps``).
+    #: ``slo_report``, ``notification_digest``, ``sample_check``, ``record_timestamps``,
+    #: ``data_plan_reminders``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -193,7 +194,9 @@ def default_jobs() -> list[JobConfig]:
     quarterly controls review once per quarter until it is signed off.
     ``platform_alerts`` (every 5 minutes) sends the platform monitor's
     warnings and a stale-backup warning to the admins once per episode, and
-    skips while no monitor token is set."""
+    skips while no monitor token is set.
+    ``data_plan_reminders`` (08:20 UTC) tells the admins 30, 7 and 1 days
+    before a data plan's recorded end date, once per mark."""
     return [
         JobConfig(
             name="universes_refresh",
@@ -548,6 +551,12 @@ def default_jobs() -> list[JobConfig]:
             action="controls_review",
             trigger=DailyTriggerConfig(at=time(8, 0), weekdays=[0]),
             catch_up="none",
+        ),
+        # REQ-DATA-LOSS-5: the data plan's end date, 30, 7 and 1 days ahead.
+        JobConfig(
+            name="data_plan_reminders",
+            action="data_plan_reminders",
+            trigger=DailyTriggerConfig(at=time(8, 20)),
         ),
         # LAB1: a lab job with no progress for 30 minutes alerts its owner
         # and the admins once. Nothing stops it.

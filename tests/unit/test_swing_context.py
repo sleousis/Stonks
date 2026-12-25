@@ -508,7 +508,7 @@ def earnings_lake(make_lake):
     ]
     frame = pd.DataFrame(rows)
     lake.con.register("_e", frame)
-    lake.con.execute("INSERT INTO earnings_calendar SELECT * FROM _e")
+    lake.con.execute("INSERT INTO earnings_calendar BY NAME SELECT * FROM _e")
     lake.con.unregister("_e")
     return lake
 
