@@ -4,12 +4,14 @@ import { HaltsService } from '../../api/halts.service';
 import type { HaltView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { BROKER_RUNBOOK_URL } from '../../core/halts/broker-runbook';
+import { notCancelledText } from '../../core/halts/halt-cancels';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { toApiError } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { OutagesService } from '../../core/status/outages.service';
-import { BROKER_RUNBOOK_URL, KILL_ANSWER_MS } from '../../shared/ui/kill-sheet';
+import { KILL_ANSWER_MS } from '../../shared/ui/kill-sheet';
 import { outageText } from '../../shell/shell-notices';
 import { PublicSheet } from '../signup/public-sheet';
 
@@ -32,6 +34,11 @@ export const DEPUTY_REASON = msg('Stopped by the deputy.');
       @if (halts.status() === 'unknown') {
         <p class="callout" data-tone="warn">
           {{ 'Stonks did not answer, so this may be out of date.' | t }}
+        </p>
+      }
+      @if (notCancelled(); as left) {
+        <p class="callout" data-tone="warn" role="status">
+          <strong>{{ left }}</strong> {{ 'Stonks tries again every few minutes.' | t }}
         </p>
       }
       <p>
@@ -121,6 +128,10 @@ export class DeputyPage {
   /** The stops that cover every portfolio: the only ones a deputy is shown. */
   private readonly global = computed(() =>
     this.halts.active().filter((h) => h.active && h.scope === 'global'),
+  );
+  /** The orders the stop could not cancel, as a number: whose they are is private. */
+  protected readonly notCancelled = computed(() =>
+    this.global().map(notCancelledText).filter(Boolean).join(' '),
   );
   protected readonly state = computed(() => {
     if (this.global().some((h) => h.halt === 'all')) return 'stopped';

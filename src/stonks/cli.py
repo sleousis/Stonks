@@ -2299,9 +2299,9 @@ def audit_filing_review_score_cmd(
         payload = {"review": score.to_dict(), "vendor": vendor.to_dict()}
         json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     colour = "green" if score.passed else "red"
-    verdict = "passes" if score.passed else ("fails" if score.complete else "is not finished")
+    status = "passes" if score.passed else ("fails" if score.complete else "is not finished")
     console.print(
-        f"review [{colour}]{verdict}[/{colour}]: {score.matched} of {score.checked} read figures"
+        f"review [{colour}]{status}[/{colour}]: {score.matched} of {score.checked} read figures"
         f" match, {required} must be read and at most {allowed_misses} may differ"
     )
     for miss in score.misses[:20]:
@@ -2360,13 +2360,13 @@ def audit_sample_check_cmd(
         json_path.write_text(json.dumps(check.to_dict(), indent=2), encoding="utf-8")
     for half, label in ((check.prices, "prices"), (check.statements, "statements")):
         rate = half.match_rate
-        colour = "red" if half.alert else "green"
-        verdict = "under the rate" if half.alert else "ok"
+        status, colour = ("too few match", "red") if half.alert else ("ok", "green")
         figure = "nothing to compare" if rate is None else f"{rate:.2%}"
         console.print(
             f"{label} vs {check.source if half is check.prices else 'SEC'}: "
-            f"{half.matched} of {half.compared} match ({figure}, needs {half.min_match_rate:.0%}),"
-            f" [{colour}]{verdict}[/{colour}], {half.unknown} of {half.sampled} not checkable"
+            f"{half.matched} of {half.compared} match ({figure},"
+            f" needs {half.min_match_rate:.0%}): [{colour}]{status}[/{colour}],"
+            f" {half.unknown} of {half.sampled} not checkable"
         )
         for miss in half.misses[:10]:
             where = miss.get("day") or miss.get("period_end")
@@ -3354,9 +3354,9 @@ def _print_halts(views: list[Any]) -> None:
             if h.scope == "user"
             else f"portfolio {h.portfolio_id}"
         )
-        state = (
-            "active" if h.active else f"cleared by {h.cleared_by}" if h.cleared_at else "expired"
-        )
+        state = "active" if h.active else "expired"
+        if h.cleared_at:
+            state = f"cleared {h.cleared_at} by {h.cleared_by}: {h.clear_reason or '-'}"
         table.add_row(
             str(h.id),
             h.kind,

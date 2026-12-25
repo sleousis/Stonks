@@ -18,9 +18,11 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.connections import (
     BrokerAccountView,
+    ClaimGatewayRequest,
     ConnectionView,
     ConnectWithKeysRequest,
     DisconnectView,
+    IbkrGatewayChoice,
     LinkAccountRequest,
     LinkResultView,
     PortalLinkView,
@@ -98,6 +100,43 @@ def complete_portal(
     """Finish a hosted-login connection: checks the one-time ``state`` and
     lists the accounts the user linked at the provider."""
     return services.connections.complete_portal(scope, connection_id, state, status)
+
+
+@router.get(
+    "/gateways", response_model=list[IbkrGatewayChoice], operation_id="listConnectionGateways"
+)
+def list_gateways(services: ServicesDep, scope: ScopeDep) -> list[IbkrGatewayChoice]:
+    """The IB Gateways for a person's own IBKR login: yours, and the ones an
+    admin prepared that are free to take. Another person's never shows."""
+    return services.connections.gateways(scope)
+
+
+@router.post(
+    "/gateways",
+    status_code=201,
+    response_model=IbkrGatewayChoice,
+    operation_id="claimConnectionGateway",
+    dependencies=needs(Permission.CONNECTION_MANAGE),
+)
+def claim_gateway(
+    body: ClaimGatewayRequest, services: ServicesDep, scope: ScopeDep
+) -> IbkrGatewayChoice:
+    """Take a free gateway for your own IBKR account. It serves only your
+    portfolios from then on. The IBKR login is typed on the server, never
+    here. 409 when the gateway or the account is taken."""
+    return services.connections.claim_gateway(scope, body)
+
+
+@router.delete(
+    "/gateways/{name}",
+    status_code=204,
+    operation_id="releaseConnectionGateway",
+    dependencies=needs(Permission.CONNECTION_MANAGE),
+)
+def release_gateway(name: str, services: ServicesDep, scope: ScopeDep) -> None:
+    """Give up your own gateway. 409 while a portfolio still reads it. Nobody
+    can take it again until an admin has cleared its login."""
+    services.connections.release_gateway(scope, name)
 
 
 @router.get("/{connection_id}", response_model=ConnectionView, operation_id="getConnection")

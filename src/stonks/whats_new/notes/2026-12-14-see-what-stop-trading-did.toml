@@ -1,0 +1,10 @@
+kind = "better"
+link = "/ops/halts"
+
+[title]
+en = "See what Stop trading did at your broker"
+el = "Δείτε τι έκανε η Διακοπή συναλλαγών στον χρηματιστή σας"
+
+[body]
+en = "When you stop trading, you now see each order at your broker and whether it was cancelled. If one was not, Stonks tells you what to do next. You also get a message when trading starts again, with who did it and why."
+el = "Όταν σταματάτε τις συναλλαγές, βλέπετε πλέον κάθε εντολή στον χρηματιστή σας και αν ακυρώθηκε. Αν κάποια δεν ακυρώθηκε, το Stonks σας λέει τι να κάνετε. Παίρνετε επίσης μήνυμα όταν οι συναλλαγές ξεκινούν πάλι, με το ποιος το έκανε και γιατί."

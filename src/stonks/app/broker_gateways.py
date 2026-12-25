@@ -1,14 +1,16 @@
 """GatewayHealthService: the IB Gateways the ``broker_health`` job checks
 (roadmap 19.4), for the Health page.
 
-One row per gateway listed under ``[brokers.ibkr.gateways]`` or seen by the
-job: connected or not, the last check and the last good one, how long it
-has been down, and the auto subscriptions paused on its portfolios.
+Admins get one row per gateway listed under ``[brokers.ibkr.gateways]`` or
+seen by the job: connected, logged in, on the right account, the last check
+and the last good one, the next weekly login, how long it has been down,
+and the auto subscriptions paused on its portfolios (REQ-EXEC-OPS-8).
 
-Gateway rows are system facts, so any reader sees them. Portfolios follow
-the usual visibility rule: a person sees the names and paused books of
-their own portfolios only, admins included. Others' paused books count in
-``paused_elsewhere`` without names.
+Everyone gets one row per portfolio of their own that trades through a
+gateway: the broker is connected, or unavailable since a time. Traders see
+nothing else of a gateway. Portfolios follow the usual visibility rule: a
+person sees the names and paused books of their own portfolios only, admins
+included. Others' paused books count in ``paused_elsewhere`` without names.
 """
 
 from __future__ import annotations
@@ -18,13 +20,18 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from stonks.accounts import Role
 from stonks.app.context import AppContext
 from stonks.app.serialize import UtcText
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.execution.brokers.ibkr.efficiency import broker_day, order_efficiency
-from stonks.production.broker_health import GatewayStatus, gateway_statuses
+from stonks.production.broker_health import (
+    GatewayStatus,
+    gateway_statuses,
+    next_weekly_login,
+)
 from stonks.store.state import SqliteState
 
 
@@ -70,6 +77,12 @@ class GatewayView(BaseModel):
     #: A real fault (``login_refused``, ``wrong_account``,
     #: ``competing_session``), or ``None``.
     fault: str | None
+    #: Whether IBKR is logged in, ``None`` while the gateway does not answer.
+    logged_in: bool | None = None
+    #: Whether it is the expected account, ``None`` when that is not known.
+    account_matches: bool | None = None
+    #: When the weekly login has to be approved again.
+    next_reauth_at: UtcText
     detail: str | None
     latency_ms: float | None
     order_efficiency: OrderEfficiencyView
@@ -83,10 +96,26 @@ class GatewayView(BaseModel):
     paused_elsewhere: int
 
 
+class PortfolioBrokerView(BaseModel):
+    """One of your portfolios that trades through a gateway."""
+
+    portfolio_id: str
+    portfolio_name: str
+    mode: Literal["paper", "live"]
+    #: ``not_checked`` until the health job has looked once.
+    status: Literal["connected", "unavailable", "not_checked"]
+    unavailable_since: UtcText | None = None
+    #: Your auto subscriptions the outage paused.
+    paused_books: list[PausedBookView] = []
+
+
 class GatewayHealthView(BaseModel):
     #: Whether any gateway is listed in the settings.
     configured: bool
+    #: Admins only, empty for everyone else.
     gateways: list[GatewayView]
+    #: Your own portfolios that trade through a gateway.
+    portfolios: list[PortfolioBrokerView] = []
 
 
 class GatewayHealthService:
@@ -96,16 +125,21 @@ class GatewayHealthService:
     def gateways(self, principal: Principal) -> GatewayHealthView:
         require(principal, Permission.READ)
         listed = self._ctx.settings.brokers.ibkr.gateways
+        admin = principal.role == Role.ADMIN
         with self._ctx.state() as state:
             stored = {s.gateway: s for s in gateway_statuses(state)}
             names = sorted(set(listed) | set(stored))
-            views = []
+            views: list[GatewayView] = []
+            books: list[PortfolioBrokerView] = []
             for name in names:
                 cfg = listed.get(name)
                 portfolios = list(cfg.portfolios) if cfg is not None else []
                 mode = cfg.mode if cfg is not None else stored[name].mode
-                views.append(self._view(state, principal, name, mode, stored.get(name), portfolios))
-        return GatewayHealthView(configured=bool(listed), gateways=views)
+                status = stored.get(name)
+                books += _books(state, principal, mode, status, portfolios)
+                if admin:
+                    views.append(self._view(state, principal, name, mode, status, portfolios))
+        return GatewayHealthView(configured=bool(listed), gateways=views, portfolios=books)
 
     def _view(
         self,
@@ -118,7 +152,11 @@ class GatewayHealthService:
     ) -> GatewayView:
         mine = _owned(state, principal, portfolios)
         paused = _paused(state, portfolios)
+        logged_in, account_matches = _login(status)
         return GatewayView(
+            logged_in=logged_in,
+            account_matches=account_matches,
+            next_reauth_at=next_weekly_login(SYSTEM_CLOCK.now()).isoformat(timespec="seconds"),
             gateway=name,
             mode=mode,
             connected=bool(status and status.connected),
@@ -150,6 +188,47 @@ class GatewayHealthService:
             limit=settings.limit,
             status=counted.status(settings),
         )
+
+
+def _login(status: GatewayStatus | None) -> tuple[bool | None, bool | None]:
+    """Logged in, and on the expected account, as the last check found."""
+    if status is None:
+        return None, None
+    if status.connected:
+        return True, True
+    if status.fault == "login_refused":
+        return False, None
+    if status.fault == "wrong_account":
+        return True, False
+    return None, None
+
+
+def _books(
+    state: SqliteState,
+    principal: Principal,
+    mode: Literal["paper", "live"],
+    status: GatewayStatus | None,
+    portfolios: list[str],
+) -> list[PortfolioBrokerView]:
+    """The caller's portfolios on one gateway. No gateway name, fault or
+    detail: those are the admin's."""
+    mine = _owned(state, principal, portfolios)
+    paused = _paused(state, list(mine))
+    return [
+        PortfolioBrokerView(
+            portfolio_id=pid,
+            portfolio_name=name,
+            mode=mode,
+            status="not_checked"
+            if status is None
+            else "connected"
+            if status.connected
+            else "unavailable",
+            unavailable_since=status.down_since if status and not status.connected else None,
+            paused_books=[p for p in paused if p.portfolio_id == pid],
+        )
+        for pid, name in sorted(mine.items(), key=lambda kv: kv[1])
+    ]
 
 
 def _owned(state: SqliteState, principal: Principal, ids: list[str]) -> dict[str, str]:

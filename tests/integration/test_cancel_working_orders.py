@@ -190,6 +190,22 @@ def test_a_split_adjusted_partial_fill_gets_no_fake_delta_at_reconcile(state):
     assert order_row(state, "2026-03-17:x:AAPL.US:buy")["quantity"] == 20.0
 
 
+def test_a_split_moves_the_stored_arrival_quote_with_the_shares(state):
+    """REQ-EXEC-TCA-3: post-split fills are judged on a post-split quote."""
+    from datetime import date
+
+    from stonks.core.corporate_actions import Split
+    from stonks.production.corporate_actions import adjust_orders_for_splits
+
+    cid = "2026-03-17:x:AAPL.US:buy"
+    insert_order(state, cid, qty=10.0)
+    state.execute("UPDATE orders SET arrival_bid = 99, arrival_ask = 101")
+    split = Split("AAPL.US", date(2026, 3, 18), 2.0)
+    adjust_orders_for_splits(state, [cid], [split], now="now")
+    row = order_row(state, cid)
+    assert (row["arrival_bid"], row["arrival_ask"]) == (49.5, 50.5)
+
+
 class GlobalCancellingBroker(CancellingBroker):
     """Single cancels can fail (another client owns the order), but a
     global cancel reaches every working order (roadmap 19.17)."""
@@ -313,8 +329,13 @@ def _five(state, broker) -> list[str]:
 def test_a_broker_that_stopped_answering_is_not_asked_about_every_order(state):
     broker = SilentBroker({f"o{n}" for n in range(1, 5)})
     ids = _five(state, broker)
-    first = cancel_working_orders(broker, state, portfolio_id="pf_default")
+    results: dict[str, str] = {}
+    first = cancel_working_orders(
+        broker, state, portfolio_id="pf_default", on_result=results.__setitem__
+    )
     assert broker.asked == ["o0", "o1", "o2"]
+    # the orders it was not asked about have their result too, at once
+    assert results == {"o0": "cancelled", **dict.fromkeys(ids[1:], "failed")}
     assert first.unreachable and first.cancelled == ("o0",)
     assert list(first.failed) == ids[1:]
     # the second sweep of the press does not start over
@@ -344,5 +365,10 @@ def test_the_second_sweep_keeps_an_accepted_cancel_that_is_not_done_yet(state):
     broker.set("b", "filled", 10.0, 100.0)
     first = CancelSummary(cancelled=("a",))
     broker.cancel_order = lambda _cid: False  # type: ignore[method-assign]
-    summary = sweep_after_sends(broker, state, first, portfolio_id="pf_default")
+    results: dict[str, str] = {}
+    summary = sweep_after_sends(
+        broker, state, first, portfolio_id="pf_default", on_result=results.__setitem__
+    )
     assert summary.cancelled == ("a",) and summary.failed == ()
+    assert summary.not_cancelled == ("b",)
+    assert results == {"a": "cancelled", "b": "gone"}

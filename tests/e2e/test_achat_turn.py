@@ -219,9 +219,9 @@ def test_e2e_21_cold_model_load(browse, stack, viewport):
     """ACHAT-E2E-21, CHAT-STREAM-24."""
     page = open_chat(browse(person(stack, viewport, "e21")))
     send(page, "Hello [[scenario:cold_load]]")
-    # Counted from the send. On a server that just started, the first message
-    # also waits for the tool list, before the model's 1.5 s cold check begins.
-    expect(status(page)).to_contain_text("Loading e2e-keyword into memory", timeout=15_000)
+    # The 1.5 s of CHAT-STREAM-24 count from the start of the turn, not from Send:
+    # a server that just started can take seconds to accept its first message.
+    expect(status(page)).to_contain_text("Loading e2e-keyword into memory")
     expect(answers(page).last).to_contain_text("Hello. Ask me about your portfolio.")
     wait_idle(page)
 

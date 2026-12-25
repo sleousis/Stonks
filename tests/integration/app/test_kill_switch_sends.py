@@ -91,12 +91,18 @@ def test_a_dead_gateway_still_waits_for_the_send_in_flight(
 
     monkeypatch.setattr(broker, "ensure_ready", down, raising=False)
     halts = HaltService(services.context, brokers=lambda p: broker if p == "pf_default" else None)
+    _pending_order(settings, "before")
     started = threading.Event()
+    midway: list[dict[str, str]] = []
 
     def send() -> None:
         with SqliteState(settings.state.path) as state, locks.send_lock(state, "pf_default"):
             started.set()
             threading.Event().wait(0.5)
+            # another open console already reads what could not be cancelled
+            midway.extend(
+                {c.client_id: c.status for c in v.cancels} for v in halts.list(people["owner"])
+            )
             _pending_order(settings, "last")
 
     sender = threading.Thread(target=send)
@@ -104,7 +110,8 @@ def test_a_dead_gateway_still_waits_for_the_send_in_flight(
     assert started.wait(5)
     view = halts.engage_kill(people["owner"], KillSwitchRequest(scope="global", reason="stop"))
     sender.join()
-    assert view.cancels_pending == ["last"]
+    assert midway == [{"before": "failed"}]
+    assert sorted(view.cancels_pending) == ["before", "last"]
     assert broker.cancelled == []
 
 

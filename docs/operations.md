@@ -220,8 +220,8 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `backup`: `[backup]` target and retention | 05:00 UTC daily | 120 min |
 | `offsite_backup`: the newest backup, encrypted, to the `[backup.offsite]` bucket (see [Backups off the machine](#backups-off-the-machine)); skips while it is off | 05:45 UTC daily | 240 min |
 | `restore_drill`: restore the newest copy from the bucket, or the newest local backup while off-machine backup is off, into a scratch folder, timed against the RTO. It runs when the last drill is 30 days old | Sunday 06:30 UTC | none |
+| `connections_sync`: broker connections whose sync is due | every 5 minutes | none |
 | `sample_check`: a random sample of stored prices, splits, dividends and statement values against a second source, both match rates stored, an alert to the admins under 99% or 97% (see [EDGAR](edgar.md#sample-check-against-a-second-source)). It runs when the last run is 28 days old and skips while `[production.sample_check]` is off | Sunday 07:30 UTC | none |
-| `connections_sync`: broker connections whose sync is due | every hour | none |
 | `record_timestamps`: an outside timestamp for the newest sealed entry of each record whose owner turned them on (see Declared and sealed records); skips while none has | every hour | none |
 | `broker_health`: probes each IB Gateway (see Live trading) | every 5 minutes | none |
 | `ibkr_reauth_reminder`: push to approve the weekly IBKR login | Sunday 18:00 New York | none |
@@ -649,6 +649,7 @@ A backup is older than the data it replaces, so a restore makes the restored sta
 - **Chat share links close.** Every read-only link to an assistant chat stops working, because one that was stopped after the backup would open again. People make a new link when they still want to share (CHAT-LIST-9).
 - **The lake is marked.** The restored lake gets one `lake_restores` row: the backup, when it was taken and when it was restored. Every lab run and tick after it records that mark, and `stonks lab verify` names the restore next to a score that moved (REQ-DATA-GOV-7).
 - **Books at a broker stop.** Every portfolio at `broker_paper` or above, and the default book when the system broker is live, gets a `broker_drift` halt that stops buys and sells (REQ-OPS-BAK-18). Only an admin can clear it, with a reason, and only after a reconcile since the restore came back `clean` or `warn` and no ticket from before the restore still waits to be sent. Run `uv run stonks reconcile run --portfolio <id>`, reject old tickets, then clear the halt.
+- **Halts come back as they were, and buys wait for a health check.** Every halt that was open in the backup is open again, with its reason. The global `operational` halt is on after every restore, so no portfolio buys until a health check passes on the restored data (REQ-PORT-CC-10). Nobody clears it by hand. Run `uv run stonks health` or wait for the scheduled job. A halt turned on after the backup was taken is not in it: turn it on again if you still need it.
 - **The lake is not rewritten.** `known_at` and every `_versions` row come back exactly as backed up, so point-in-time reads match (REQ-OPS-BAK-19).
 
 ### Backup health
@@ -875,7 +876,7 @@ The scheduler runs the delivery worker, and `stonks serve` runs it while no sche
 | `order` | Orders rejected or not reconciled (high on real money), orders waiting for approval (normal). | see left |
 | `risk` | Halts, limits, broker drift and failures. | high on real money |
 | `risk` | A live stage moved: the owner, and the admins when real money is involved. | high when real money is left, else normal |
-| `risk` | Live orders cost more than the cost model expects over the newest 20 fills (`[production.live.tca_alert]`): the owner and the admins. | normal |
+| `risk` | Live orders cost more than the cost model expects over the newest 20 fills of the portfolio, of one strategy or of one order type (`[production.live.tca_alert]`): the owner and the admins. One alert names all that stand out, and each is named again only after 20 new fills. | normal |
 | `briefing` | The assistant's morning note, with its own switches apart from `system`. A teaser that opens the briefing's own conversation. | normal |
 
 A delivery older than its category allows is marked `expired` and never sent, on any channel, whether it waited for a retry or for quiet hours: `signal`, `price_alert` and `briefing` 12 hours, the rest 24 hours (`TTL_SECONDS` in `notify/events.py`).
@@ -1330,7 +1331,8 @@ uv run python -m stonks.connections rotate-keys       # after adding a new maste
 - Credentials come from `STONKS_CONNECT_<FIELD>` or a hidden prompt, never from arguments, and are sealed with the master key from `STONKS_SECRET_KEYS`. Keep the old keys listed after a new one until `rotate-keys` has run.
 - SnapTrade needs `STONKS_SNAPTRADE_CLIENT_ID` and `STONKS_SNAPTRADE_CONSUMER_KEY` and connects through its portal (`connect snaptrade --redirect URL`, then `callback`).
 - A sync writes one `portfolio_snapshots` row per portfolio and day (`source` other than `tick`), and is safe to repeat.
-- The scheduler's `connections_sync` job runs `sync --due` every hour. Without the scheduler, run it from cron or a timer.
+- The scheduler's `connections_sync` job runs `sync --due` every 5 minutes. It syncs only what is due: every 15 minutes in US market hours and every hour otherwise (`[connections] market_hours_sync_minutes`, `off_hours_sync_minutes`). Without the scheduler, run it from cron or a timer.
+- Each connection shows one state: never synced, syncing, synced, out of date (no sync for twice its interval) or failed, with the reason and the next try. Every portfolio that reads a connection which is out of date or failed says so, with a button to sync now. The server decides it in `connections/sync_state.py`. Imported files never go out of date.
 
 ### eToro
 
@@ -1423,7 +1425,7 @@ Phase 19 is built up to 19.18: the IBKR adapter (`execution/brokers/ibkr/`), the
 
 ### IB Gateway health
 
-List the gateways under `[brokers.ibkr.gateways.<name>]` (`host`, `port`, `mode`, `portfolios`). Credentials never go there: the IBKR login lives in the gateway's Docker secret files (`deploy/ibkr/README.md`).
+List the gateways under `[brokers.ibkr.gateways.<name>]` (`host`, `port`, `mode`, `portfolios`, or `claimable = true` for a spare one a person takes for their own login). Credentials never go there: the IBKR login lives in the gateway's Docker secret files (`deploy/ibkr/README.md`).
 
 - `broker_health` probes each gateway every 5 minutes and stores the result in `broker_gateway_status`.
 - After `alert_after_failures` failed checks in a row (2), the owners of its portfolios and the admins get one high-urgency push a day.
@@ -1431,6 +1433,8 @@ List the gateways under `[brokers.ibkr.gateways.<name>]` (`host`, `port`, `mode`
 - A short outage only skips the day. Yesterday's decisions are never sent late.
 - The same job watches IBKR's Order Efficiency Ratio: the day's order messages (orders and cancels) divided by the orders that filled plus one. IBKR calls more than 20 excessive. From 15 on, on a day with at least 100 messages, the owners of the gateway's portfolios get one push a day, and one more when the ratio passes 20. Set it under `[brokers.ibkr.efficiency]`. The gateway card on Health shows today's ratio. A changed order counts as two messages, because Stonks cancels and sends a new one. The count is Stonks' own, kept in `broker_order_messages` with a hashed account id, and covers only orders Stonks sent.
 - `ibkr_reauth_reminder` pushes on Sunday evening: approve the IBKR login on your phone.
+- Admins see each gateway on the Health page: connected, logged in, on the right account, the last good check and the next weekly login. Traders see only their own portfolios there, with the broker connected or unavailable since when.
+- The urgent alerts open the matching section of the console's runbook page, Help, When something stops (`/help/runbooks`). The server commands for the same cases are in `docs/runbooks/`.
 
 ### Tickets and the submit window
 
@@ -1564,7 +1568,7 @@ The page only reads; each change happens on the linked page with its own ticket 
 
 ### Live safeguards
 
-These risk rules act only on books at a real broker and never drop a closing order. The live caps are on by default (REQ-PORT-PRE-4): 5,000 per order, 25,000 a day and a 5% price band, in the portfolio currency, and at most 25 opening orders per run. A portfolio can only tighten them. While any of the four is unset or zero, the `live_caps_required` rule drops every opening order of a live book and names the setting: a live book opens nothing (REQ-EXEC-SAFE-13). A negative value never loads. The other rules are off by default:
+These risk rules act on books at a real broker and never drop a closing order. Three of them also act on paper books: `live_notional_caps`, `live_share_caps` and `price_band`, with the same settings, so a paper soak tests the controls that will guard real money (REQ-PORT-PRE-9). On a paper book the band works from the latest close, so its orders carry a limit 1% from it and an order can stay unfilled when the next open gaps further. Set `[production] paper_controls = false` to turn this off. Backtests never run them. The live caps are on by default (REQ-PORT-PRE-4): 5,000 per order, 25,000 a day and a 5% price band, in the portfolio currency, and at most 25 opening orders per run. A portfolio can only tighten them. While any of the four is unset or zero, the `live_caps_required` rule drops every opening order of a live book and names the setting: a live book opens nothing (REQ-EXEC-SAFE-13). A negative value never loads. The other rules are off by default:
 
 | Rule | Setting under `[production.risk.rules.*]` | Effect |
 |------|-------------------------------------------|--------|
@@ -1737,7 +1741,7 @@ flowchart LR
 | `month_loss` | Value is 6% below the month's first snapshot. | At the start of next month, or when cleared. |
 | `week_loss` | Value fell 4% over 5 snapshots. | At the start of next month, or when cleared. |
 | `drawdown` | Value is 20% below its peak. | Only when a person clears it. |
-| `operational` | The scheduled health job or `stonks health` finds stale data or a stuck run. | When one of them passes again. |
+| `operational` | The scheduled health job or `stonks health` finds stale data or a stuck run, or a backup was restored. | When one of them passes again. |
 | `kill` | A person turns on the kill switch. | Resume with the typed confirmation. |
 | `runaway` | A live run tries to close more positions than `max_orders_per_run.max_closing_orders`, or an intraday book goes over `intraday_order_rate`. | Only when a person clears it. |
 | `broker_drift` | Reconciliation finds a difference it cannot explain (see [Reconciliation and drift](#reconciliation-and-drift)). New buys stop, closes still work. | Only when a person clears it. |
@@ -1752,7 +1756,9 @@ flowchart LR
 - Engaging also cancels the orders your portfolios still have working at a broker (only orders that open a position with `buys_only`), and books the result. That covers the default portfolio at the broker of `[brokers]` and every portfolio linked to a broker account. A failed cancel is logged and audited but never undoes the halt. Engage again to retry.
 - Engaging writes the state store only. It never opens the lake, the lab, a data vendor or the model server, so it works in under 2 seconds while an ingest or a tick holds the lake and while those are down.
 - While the broker gateway is down the halt is still recorded at once and blocks every later order. The orders whose cancel could not be sent show on the halt as `cancels_pending`, and so do the orders of a connection that cannot be opened and an order the broker does not list yet. Stonks asks a gateway that is down once, not once per order, and does not wait for it to come back, so it does not hold up the cancels of the next portfolio. The `halt_cancels` job tries them every 2 minutes and sends them once the gateway answers. A resume ends the queue.
-- The console, `stonks halts kill` and the Telegram `/kill` reply say how many orders are not cancelled. You see the orders of your own portfolios. An admin gets only a number for other people's (`cancels_pending_elsewhere`), because those orders are private.
+- The first cancel reaches the broker within 5 seconds of the press (REQ-PORT-HALT-9, owner decision PORT7). The `kill_switch.cancel_orders` audit row keeps the measured time (`first_cancel_seconds`), and the log warns when it took longer. The drill fails when it does.
+- Each order's result shows on the halt as `cancels`, as it comes: `waiting`, `sent` (the broker took it and has not confirmed it), `confirmed`, `filled` (it filled first) or `failed` with the next step: `again` (the job tries it again) or `by_hand` (this broker cannot cancel for Stonks, so cancel it there). The red bar counts them and the Stop and resume page lists them. A run that died halfway counts as failed after 5 minutes and is tried again.
+- You see the orders of your own portfolios. An admin and the deputy get only the number of other people's orders that are not cancelled (`cancels_failed_elsewhere`), because those orders are private. `stonks halts kill` and the Telegram `/kill` reply also say how many orders are not cancelled.
 - Orders Stonks sends in parts (TWAP and VWAP at a broker without them) stop at once: the parts not sent yet are skipped, a part still working is cancelled, and the parent order ends `cancelled` with the reason "stopped by halt" and what it filled.
 - A manual order a halt refuses answers 409 `order_refused` with `halt`: the halt's `id`, `kind`, `scope` and target. That is the halt to resume or clear.
 - Every log line of a halt action carries its `run_id`, and every log line inside a trading run carries its `tick_id`, from the gates, halts and risk rules too.
@@ -1760,7 +1766,10 @@ flowchart LR
 - Real money (`real_money` on the halt: it covers a portfolio at stage `live_small` or `live_scale`, or `pf_default` with a live broker) keeps the full ritual. A resume needs the text `RESUME TRADING` and a fresh second factor in a web session. A clear needs a fresh second factor (`risk.reset_live`). A halt over paper only needs the reason, from the web app, the CLI or a token.
 - Before the phrase, the console, `stonks halts resume` and `GET /api/halts/{id}/resume-checks` show the resume checks for each covered portfolio at a real broker: the gateway answers, the last reconcile was clean, the account reads, and net liquidation is at least `[production.live.resume] min_equity_multiple` (1.5) times the largest position. A failed check refuses the resume unless you override it (`override_checks`, `--override-checks`). The audit row keeps the checks and the override. An unknown answer is shown and never blocks. You see the checks of your own portfolios. An admin who resumes everyone gets one line for the others (`other_portfolios`): how many failed. An account Stonks only reads has nothing to check.
 - Every action writes an `audit_log` row. Every clear also writes a `risk_reset` row in `status_changes`.
-- A trip sends a `risk` notification to the portfolio owner, or to the admins for a global halt.
+- A trip sends a `risk` notification to the portfolio owner, or to the admins for a global halt. It names the scope, the kind and the reason and links to Stop and resume. No message outside the app shows an amount of money.
+- A resume or a clear tells the same people once, with who did it, the reason and the PAPER or LIVE stamp (`production/halt_notices.py`). It never says trading resumed while another halt still holds the same orders.
+- When the operational halt closes by itself, each owner of a portfolio it covered is told once that buying resumed and why it had stopped. The admins hear it too.
+- A halt turned on elsewhere shows on every open console within 10 seconds: at once over the event stream, and by a poll every 8 seconds while the stream is down. The stream sends a beat every 3 seconds. After 7 seconds of silence the console treats it as lost, polls and reconnects.
 - A halt on a broker portfolio also stops its paper account.
 - MCP can list halts and turn the kill switch on (with `confirm=true`). It cannot resume.
 - `risk_halts` is append-only: a trigger refuses every delete, and every update except the one clear (who, when, why).
@@ -2027,7 +2036,7 @@ uv run stonks ingest fx --pairs EURUSD,GBPUSD --since 2024-01-01
 
 Run it after the daily price ingest, for every pair between a held currency and a base currency (one pair per currency to USD is enough: Stonks crosses through USD). Each pair is one unit of the `ingest_runs` row, so a bad pair never blocks the rest. Without a rate the base totals stay empty and `fx_missing` names the currency. Tax files come from `stonks tax gains|dividends --year Y [--portfolio ID] [--out FILE]`.
 
-A book at a real broker trades in its base currency. The tick reads the FX rates known on the decision day (never a later one) and sizes every order in that currency. The live caps, the price band and today's sent notional use the same currency. An opening order on an instrument whose currency has no rate is dropped, and the tick summary names it under `fx_missing`. A closing order still goes. Orders reach the broker priced in the instrument's own currency. The book's snapshot values its holdings in its base currency too.
+A book at a real broker trades in its base currency. The tick reads the FX rates known on the decision day (never a later one) and sizes every order in that currency. The live caps, the price band and today's sent notional use the same currency. An opening order on an instrument whose currency has no rate, or only a rate more than one trading day old, is dropped and the pair is named (REQ-EXEC-SAFE-14). The tick summary lists the missing ones under `fx_missing`. The owner's allocation and the account's value are converted with the same rates: while one of them cannot be, nothing new opens. So keep `stonks ingest fx` in the daily schedule for a book that holds another currency. A closing order still goes. Orders reach the broker priced in the instrument's own currency. The book's snapshot values its holdings in its base currency too.
 
 A simulated paper book still works in one unit: its ledger settles fills in the instrument's currency, so it is not converted yet.
 
@@ -2039,11 +2048,13 @@ Every order the tick places records its decision: the price the strategy decided
 
 ```bash
 uv run stonks tca summary                     # the default portfolio, all orders
-uv run stonks tca summary --by strategy       # or ticker, portfolio, day, week, month
+uv run stonks tca summary --by strategy       # or ticker, portfolio, algo, order_type, day, week, month
+uv run stonks tca quality --month 2026-11     # one month by order type
 uv run stonks tca journal --since 2026-09-01  # orders with reason, outcome and notes
 uv run stonks tca order <client-id>           # one order in full
 uv run stonks tca note <client-id> "text"     # add a note
 uv run stonks tca edit-note <note-id> "text"  # change your note
+uv run stonks tca note-history <note-id>      # every saved text of a note
 uv run stonks tca refresh                     # fill next-session prices from the lake
 ```
 
@@ -2058,6 +2069,18 @@ The summary shows implementation shortfall in basis points of the traded value a
 - `model` and `gap`: the cost model's estimate and the realised shortfall minus that estimate. A gap that stays above zero means the cost model is too cheap.
 
 An order with no decision price (a manual order placed while prices were stale, or an imported trade) has no shortfall. The journal keeps its row with the reason, and the summary leaves it out and says how many it left out.
+
+### Execution quality by month
+
+The journal's Costs view, `GET /api/tca/quality` and `stonks tca quality` show one month by order type: limit on open, limit with a price collar (Stonks set the limit), a limit a person set, stop, each algo, and market. A month with real-money orders shows only those, and says how many paper orders it left out.
+
+- **Fill rate**: the filled share of what was ordered, by value. Orders still working and orders the broker refused do not count.
+- **Price improvement**: positive when fills beat the market they met. That market is the live quote Stonks held when it sent the order (the ask for a buy, the bid for a sell), kept in `orders.arrival_bid` and `arrival_ask`. Stonks reads a quote before it sends an opening ticket while the price band is on, and for the orders a run sends without a ticket. Without a live quote with both sides it is the arrival price, and `against_quote` says how many orders had a quote.
+- **Cost against the model**: the shortfall minus the cost model's estimate.
+
+Orders are weighed in the portfolio's base currency. An order whose currency has no FX rate is left out and counted.
+
+An edit to an order note keeps the earlier text (`journal_note_versions`, append-only). A note edited before this was kept starts with the text it had then.
 
 The next session's open and close arrive a day later. The tick fills them in after every run, and `stonks tca refresh` does it by hand. For an external broker the arrival price is that next open. For a paper book it is the open it filled at, before costs.
 

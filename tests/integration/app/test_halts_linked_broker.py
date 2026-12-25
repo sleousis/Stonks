@@ -18,6 +18,7 @@ import pytest
 from stonks.accounts import Scope
 from stonks.app.errors import ConflictError
 from stonks.app.halts import (
+    HaltCancelView,
     HaltService,
     KillSwitchRequest,
     ResumeRequest,
@@ -102,6 +103,17 @@ def halts(services) -> HaltService:
     return HaltService(services.context)
 
 
+def _cancels(row) -> dict:
+    """What an audit row says of the cancels, without how long they took."""
+    details = json.loads(row["details_json"])
+    details.pop("first_cancel_seconds", None)
+    return details
+
+
+def _outcomes(view) -> dict[str, tuple[str, str | None]]:
+    return {c.client_id: (c.status, c.next_step) for c in view.cancels}
+
+
 def _kill(scope: str, linked: Linked, **more) -> KillSwitchRequest:
     portfolio_id = linked.pid if scope == "portfolio" else None
     return KillSwitchRequest(scope=scope, portfolio_id=portfolio_id, reason="stop", **more)
@@ -119,7 +131,7 @@ def test_stop_trading_cancels_the_working_order_at_the_linked_broker(
     assert view.cancels_pending == []
     [row] = _audit(settings, "kill_switch.cancel_orders")
     assert row["portfolio_id"] == linked.pid
-    assert json.loads(row["details_json"]) == {"cancelled": ["w1"], "failed": []}
+    assert _cancels(row) == {"cancelled": ["w1"], "failed": []}
 
 
 def test_the_real_money_stage_never_holds_a_cancel(halts, people, linked, settings):
@@ -207,9 +219,13 @@ def test_an_order_left_working_is_never_silent(
         monkeypatch.setattr("stonks.execution.cancel.cancel_working_orders", broken)
     halts = HaltService(services.context, brokers=lambda _pid: object())
     view = halts.engage_kill(people["trader"], _kill("portfolio", linked))
-    assert view.cancels_pending == ["w1"]
+    by_hand = why == "it cannot cancel"
+    assert _outcomes(view) == {"w1": ("failed", "by_hand" if by_hand else "again")}
+    assert "1 order at a broker is NOT cancelled." in view.not_cancelled()
     [row] = _audit(settings, "kill_switch.cancel_orders")
-    assert json.loads(row["details_json"]) == {"cancelled": [], "failed": ["w1"]}
+    assert _cancels(row) == {
+        "cancelled": [], "failed": ["w1"], **({"unsupported": True} if by_hand else {})
+    }  # fmt: skip
 
 
 def test_what_the_first_sweep_cancelled_stays_on_record_when_the_second_breaks(
@@ -224,7 +240,7 @@ def test_what_the_first_sweep_cancelled_stays_on_record_when_the_second_breaks(
     halts.engage_kill(people["trader"], _kill("portfolio", linked))
     assert _order_status(settings, "w1") == "cancelled"
     [row] = _audit(settings, "kill_switch.cancel_orders")
-    assert json.loads(row["details_json"]) == {"cancelled": ["w1"], "failed": []}
+    assert _cancels(row) == {"cancelled": ["w1"], "failed": []}
 
 
 def test_a_portfolio_with_nothing_working_needs_no_broker(halts, people, linked):
@@ -241,12 +257,13 @@ def test_only_the_owner_sees_which_orders_are_left(halts, people, linked, settin
     linked.working("w1")
     linked.book.fail = ProviderUnavailable("the fake broker is down")
     pressed = halts.engage_kill(people["owner"], _kill("global", linked))
-    assert (pressed.cancels_pending, pressed.cancels_pending_elsewhere) == ([], 1)
+    assert (pressed.cancels_pending, pressed.cancels_failed_elsewhere) == ([], 1)
 
     def seen(who) -> tuple[list[str], int]:
         [view] = halts.list(who)
         assert halts.get(who, view.id) == view
-        return view.cancels_pending, view.cancels_pending_elsewhere
+        assert [c.client_id for c in view.cancels] == view.cancels_pending
+        return view.cancels_pending, view.cancels_failed_elsewhere
 
     assert seen(people["trader"]) == (["w1"], 0)
     assert seen(people["owner"]) == ([], 1)
@@ -426,18 +443,27 @@ def test_an_order_the_daily_run_left_at_a_linked_ibkr_account_is_cancelled(
 
 # ---- the plain-text replies ------------------------------------------------------------
 
+AGAIN = "Stonks tries again every few minutes. To be sure now, cancel"
+
 
 @pytest.mark.parametrize(
     ("mine", "elsewhere", "text"),
     [
         ([], 0, ""),
-        (["a"], 0, "1 order at a broker is NOT cancelled."),
-        (["a"], 2, "3 orders at a broker are NOT cancelled."),
+        (["sent"], 0, ""),
+        (["by_hand"], 0, "1 order at a broker is NOT cancelled. Cancel it at the broker."),
+        (["again", "sent"], 0, f"1 order at a broker is NOT cancelled. {AGAIN} it at the broker."),
+        (["by_hand"], 2, f"3 orders at a broker are NOT cancelled. {AGAIN} them at the broker."),
     ],
 )
 def test_what_is_left_reads_as_one_sentence(halts, people, linked, mine, elsewhere, text):
     view = halts.engage_kill(people["trader"], _kill("portfolio", linked))
-    said = view.model_copy(
-        update={"cancels_pending": mine, "cancels_pending_elsewhere": elsewhere}
-    ).not_cancelled()
-    assert said.startswith(text) and bool(said) == bool(text)
+    cancels = [
+        HaltCancelView(client_id="a", portfolio_id=linked.pid, ticker=None, side=None, quantity=None,
+                       status="sent" if what == "sent" else "failed",
+                       next_step=None if what == "sent" else what,
+                       at="2026-03-17T13:00:00+00:00")
+        for what in mine
+    ]  # fmt: skip
+    left = view.model_copy(update={"cancels": cancels, "cancels_failed_elsewhere": elsewhere})
+    assert left.not_cancelled() == text

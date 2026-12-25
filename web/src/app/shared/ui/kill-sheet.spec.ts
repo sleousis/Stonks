@@ -11,7 +11,8 @@ import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { book } from '../../../testing/portfolio-fixtures';
 import { toApiError } from '../../core/http/api-error';
-import { BROKER_RUNBOOK_URL, KILL_ANSWER_MS, KillSheet } from './kill-sheet';
+import { BROKER_RUNBOOK_URL } from '../../core/halts/broker-runbook';
+import { KILL_ANSWER_MS, KillSheet } from './kill-sheet';
 
 describe('KillSheet', () => {
   function render(books = [book({ id: 'pf_1', name: 'Main', is_default: true })]) {
@@ -98,7 +99,6 @@ describe('KillSheet', () => {
       books?: ReturnType<typeof book>[];
       drafts?: OrderDraftView[];
       admin?: boolean;
-      left?: Partial<HaltView>;
     }) {
       const options = signal(
         opts.books ?? [
@@ -110,10 +110,11 @@ describe('KillSheet', () => {
         id: 5,
         kind: 'kill',
         active: true,
-        ...opts.left,
+        cancels_pending: ['o1', 'o2'],
       });
       const success = vi.fn();
       const add = vi.fn();
+      const active = signal<HaltView[]>([]);
       TestBed.configureTestingModule({
         providers: [
           { provide: HaltsService, useValue: { kill } },
@@ -125,6 +126,7 @@ describe('KillSheet', () => {
             provide: HaltStateService,
             useValue: {
               add,
+              active,
               refresh: vi.fn().mockResolvedValue(undefined),
               scopeText: () => () => 'Portfolio Main',
             },
@@ -157,7 +159,7 @@ describe('KillSheet', () => {
         fixture.detectChanges();
       };
       const line = () => el.querySelector('.waiting-line')?.textContent?.trim() ?? null;
-      return { fixture, el, pick, line, kill, success, add };
+      return { fixture, el, pick, line, kill, success, add, active };
     }
 
     it('names the waiting orders on the picked portfolio, and the count follows the scope', async () => {
@@ -210,35 +212,36 @@ describe('KillSheet', () => {
       );
     });
 
-    it.each<[string, Partial<HaltView>, string]>([
-      [
-        'one of yours',
-        { cancels_pending: ['o1'] },
-        '1 order at your broker is NOT cancelled. Stonks tries again every few minutes. To be sure now, cancel it at your broker.',
-      ],
-      [
-        'several of yours',
-        { cancels_pending: ['o1', 'o2'] },
-        '2 orders at your broker are NOT cancelled. Stonks tries again every few minutes. To be sure now, cancel them at your broker.',
-      ],
-      [
-        'one of yours and more elsewhere',
-        { cancels_pending: ['o1'], cancels_pending_elsewhere: 3 },
-        "1 order at your broker is NOT cancelled. 3 orders in other people's portfolios are NOT cancelled. Stonks tries again every few minutes. To be sure now, cancel it at your broker.",
-      ],
-      [
-        'only one elsewhere',
-        { cancels_pending: [], cancels_pending_elsewhere: 1 },
-        "1 order in another person's portfolio is NOT cancelled. Stonks tries again every few minutes.",
-      ],
-    ])('says which orders are still at a broker: %s', async (_name, left, text) => {
-      const { fixture, el, add } = await open({ left });
+    it('closes as soon as the halt shows, while the broker still answers (REQ-PORT-HALT-9)', async () => {
+      const { fixture, el, kill, add, active } = await open({});
+      let answer!: (v: unknown) => void;
+      kill.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      const halt = {
+        id: 5,
+        kind: 'kill',
+        scope: 'portfolio',
+        portfolio_id: 'pf_main',
+        halt: 'all',
+        active: true,
+      } as HaltView;
+      // One that was on before the press is not this press.
+      active.set([{ ...halt, id: 4, halt: 'buys' }]);
       el.querySelector<HTMLFormElement>('.kill-form')!.dispatchEvent(new Event('submit'));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.open()).toBe(true);
+      // Another portfolio's halt is not this press either.
+      active.update((l) => [...l, { ...halt, id: 6, portfolio_id: 'pf_side' }]);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.open()).toBe(true);
+      active.update((l) => [...l, halt]);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.open()).toBe(false);
+      expect(add).toHaveBeenCalledWith(halt, 'Trading stopped for Main.');
+      // The late answer changes nothing: the halt state reads the results.
+      answer({ ...halt, cancels: [] });
       await fixture.whenStable();
-      expect(add).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 5 }),
-        `Trading stopped for Main. ${text}`,
-      );
+      expect(add).toHaveBeenCalledTimes(1);
+      expect(fixture.componentInstance.open()).toBe(false);
     });
 
     it('sends once when the button is pressed twice (REQ-UX-MONEY-12)', async () => {

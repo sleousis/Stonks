@@ -20,6 +20,8 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from functools import partial
+from typing import Literal
 
 from stonks.core.types import OrderSide
 from stonks.execution.brokers.base import GlobalCanceller, OrderCanceller, OrderStateSource
@@ -36,6 +38,11 @@ CANCEL_REASON = "cancelled by the kill switch"
 #: After this many orders in a row without an answer the broker is taken as
 #: down. Each one may wait for a timeout, and other portfolios wait behind.
 NO_ANSWER_LIMIT = 2
+
+#: What one cancel came to: the broker took it (``cancelled``), the order no
+#: longer works (``gone``), or it still works (``failed``: the cancel or its
+#: sync raised, or the broker had nothing to cancel for it).
+CancelResult = Literal["cancelled", "gone", "failed"]
 
 
 @dataclass(frozen=True)
@@ -64,6 +71,8 @@ def cancel_working_orders(
     global_fallback: bool = False,
     accepted_before: Collection[str] = (),
     now: datetime | None = None,
+    on_start: Callable[[list[str]], None] | None = None,
+    on_result: Callable[[str, CancelResult], None] | None = None,
 ) -> CancelSummary:
     """Cancel ``portfolio_id``'s working orders on ``sides`` at ``broker``.
     ``openings_only`` (a reduce-only halt, BE-12): only orders that open a
@@ -74,7 +83,11 @@ def cancel_working_orders(
     switch while a tick owns the orders at IBKR, roadmap 19.17). The caller
     decides it is safe: every order at that broker is to go.
     ``accepted_before``: orders whose cancel this broker took in an earlier
-    sweep, so having nothing more to cancel for them is no failure."""
+    sweep, so having nothing more to cancel for them is no failure.
+
+    ``on_start`` gets the orders to cancel just before the first one, and
+    ``on_result`` each order's result as it comes. Both only report: what
+    they raise is logged and the cancels go on."""
     if not isinstance(broker, OrderCanceller) or not isinstance(broker, OrderStateSource):
         _log.warning("cancel.unsupported", portfolio_id=portfolio_id)
         return CancelSummary(unsupported=True)
@@ -86,6 +99,13 @@ def cancel_working_orders(
     still_working: list[str] = []
     unreachable = False
     no_answer = 0
+    if ids and on_start is not None:
+        _report(partial(on_start, ids))
+
+    def result(client_id: str, outcome: CancelResult) -> None:
+        if on_result is not None:
+            _report(partial(on_result, client_id, outcome))
+
     for n, client_id in enumerate(ids, start=1):
         try:
             accepted = broker.cancel_order(client_id)
@@ -93,11 +113,17 @@ def cancel_working_orders(
         except Exception as exc:
             _log.warning("cancel.order_failed", client_id=client_id, error=str(exc))
             failed.append(client_id)
+            result(client_id, "failed")
             no_answer = no_answer + 1 if is_short_outage(exc) else 0
             if no_answer < NO_ANSWER_LIMIT:
                 continue
             unreachable = True
-            failed += [c for c in ids[n:] if c not in accepted_before]
+            for not_asked in ids[n:]:
+                if not_asked in accepted_before:
+                    result(not_asked, "cancelled")
+                else:
+                    failed.append(not_asked)
+                    result(not_asked, "failed")
             break
         no_answer = 0
         if accepted:
@@ -106,16 +132,23 @@ def cancel_working_orders(
                 [CANCEL_REASON, client_id],
             )
             cancelled.append(client_id)
-        elif client_id in accepted_before or not _still_working(state, client_id):
+            result(client_id, "cancelled")
+        elif client_id in accepted_before:
+            result(client_id, "cancelled")
+        elif not _still_working(state, client_id):
             not_cancelled.append(client_id)
+            result(client_id, "gone")
         else:
             _log.warning("cancel.still_working", client_id=client_id)
             still_working.append(client_id)
+            result(client_id, "failed")
     if failed and global_fallback and isinstance(broker, GlobalCanceller):
         failed, rescued = _cancel_all_then_sync(
             broker.cancel_all, broker, state, [*failed, *still_working], portfolio_id, now
         )
         cancelled.extend(rescued)
+        for client_id in rescued:
+            result(client_id, "cancelled")
         unreachable = unreachable and not rescued
     else:
         failed += still_working
@@ -133,6 +166,14 @@ def cancel_working_orders(
         failed=tuple(failed),
         unreachable=unreachable,
     )
+
+
+def _report(call: Callable[[], None]) -> None:
+    """A report never stops a cancel."""
+    try:
+        call()
+    except Exception as exc:
+        _log.warning("cancel.report_failed", error=str(exc))
 
 
 def working_order_ids(
@@ -177,6 +218,8 @@ def sweep_after_sends(
     openings_only: bool = False,
     global_fallback: bool = False,
     wait: float | None = None,
+    on_start: Callable[[list[str]], None] | None = None,
+    on_result: Callable[[str, CancelResult], None] | None = None,
 ) -> CancelSummary:
     """The kill switch's second sweep (finding 164). Waits up to ``wait``
     seconds for a send in flight on ``portfolio_id`` to end (its send lock),
@@ -184,7 +227,9 @@ def sweep_after_sends(
     out, whatever is still working is reported failed, so the
     ``halt_cancels`` job tries it again once the broker lists it. After a
     ``first`` that found the broker ``unreachable`` it only waits and
-    reports: the broker is not asked again. Never raises for the lock."""
+    reports: the broker is not asked again. ``on_start`` and ``on_result``
+    hear of the second sweep's cancels, as in :func:`cancel_working_orders`.
+    Never raises for the lock."""
     from stonks.production import send_lock as locks
 
     wait = locks.KILL_WAIT_SECONDS if wait is None else wait
@@ -205,6 +250,8 @@ def sweep_after_sends(
             openings_only=openings_only,
             global_fallback=global_fallback,
             accepted_before=first.cancelled,
+            on_start=on_start,
+            on_result=on_result,
         )
         failed = list(again.failed)
         if not taken:
