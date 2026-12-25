@@ -11,11 +11,12 @@ with what each one lacks.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 import pandas as pd
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.futures import FuturesContract, priceable
 
 __all__ = ["load_contracts", "priceable", "upsert_contracts"]
@@ -43,7 +44,7 @@ def upsert_contracts(con: Any, contracts: Iterable[FuturesContract]) -> int:
     rows = [c.to_row() for c in contracts]
     if not rows:
         return 0
-    now = datetime.now(UTC).replace(tzinfo=None)
+    now = SYSTEM_CLOCK.now().replace(tzinfo=None)
     names = ", ".join((*_COLUMNS, "updated_at"))
     marks = ", ".join("?" for _ in range(len(_COLUMNS) + 1))
     keep = ", ".join(f"{c} = COALESCE(EXCLUDED.{c}, futures_contracts.{c})" for c in _KEEP)
