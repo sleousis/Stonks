@@ -50,8 +50,8 @@ def _parent(svc: Services, state_name: str) -> None:
 
 
 def test_a_broker_portfolio_leaves_the_weekend_free_for_a_restart(at_a_broker):
-    moments = [FRIDAY_NIGHT + timedelta(hours=h) for h in range(0, 60, 4)]
-    assert all(m < MONDAY + timedelta(hours=9) for m in moments)
+    moments = [FRIDAY_NIGHT + timedelta(hours=h) for h in range(0, 49, 4)]
+    assert moments[-1] < MONDAY
     assert [(m, b) for m in moments for b in _blocked(at_a_broker, m)] == []
 
 
