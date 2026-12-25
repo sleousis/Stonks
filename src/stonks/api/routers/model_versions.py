@@ -19,6 +19,7 @@ from stonks.app.model_versions import (
     ModelVersionView,
     RetrainRequest,
     RetrainResultView,
+    RollbackRequest,
     SwapReportView,
     VersionChangeRequest,
     VersionEventView,
@@ -125,6 +126,29 @@ def reject_version(
     """Drop a candidate: the strategy's author or an admin. Needs a
     ``reason`` (422 without one)."""
     return services.model_versions.reject(
+        strategy_id, version, actor=principal.actor, reason=body.reason, principal=principal
+    )
+
+
+@router.post(
+    "/api/strategies/{strategy_id}/versions/{version}/rollback",
+    response_model=ModelVersionView,
+    operation_id="rollbackModelVersion",
+    dependencies=needs(Permission.STRATEGY_GO_LIVE),
+)
+def rollback_version(
+    strategy_id: str,
+    version: Version,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    body: RollbackRequest,
+) -> ModelVersionView:
+    """Make the version the last swap archived live again, through the same
+    logged swap: admins only (403 otherwise). Needs a ``reason`` of at least
+    20 characters, and only that version may come back (422 otherwise). A
+    real tick or an engine session that trades the strategy blocks it (409).
+    Needs a second factor from the last few minutes (step-up)."""
+    return services.model_versions.rollback(
         strategy_id, version, actor=principal.actor, reason=body.reason, principal=principal
     )
 

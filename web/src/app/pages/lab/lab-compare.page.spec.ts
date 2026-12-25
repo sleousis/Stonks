@@ -1,3 +1,4 @@
+import { NA } from '../../shared/metrics';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -121,7 +122,11 @@ describe('LabComparePage', () => {
       ['20', '20'],
       ['140', '140'],
     ]);
-    expect(cells('Sharpe')).toEqual([['1.1 (140 tries)', '0.5 (140 tries)']]);
+    expect(cells('Sharpe')).toEqual([
+      ['1.1 (140 tries)', '0.5 (140 tries)'],
+      // the haircut: these stored outcomes predate it (REQ-LAB-SURV-15)
+      [`${NA}Not available`, `${NA}Not available`],
+    ]);
     const text = el.querySelector('app-compare-results')!.textContent!;
     expect(text).toContain('Not run'); // mcpt ran in one of them only
     expect(text).toContain('Passed');

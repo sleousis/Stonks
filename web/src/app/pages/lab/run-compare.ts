@@ -118,6 +118,11 @@ export function runGroups(
           (r) => sharpeWithTries(r.outcome?.validation_sharpe, r.n_trials_class),
           'sharpe',
         ),
+        row(
+          msg('Sharpe after the luck cut'),
+          (r) => sharpeWithTries(r.outcome?.haircut_sharpe, r.outcome?.haircut_trials),
+          'haircut_sharpe',
+        ),
         row(msg('Worst drop'), (r) => pctOrNa(r.outcome?.validation_max_drawdown), 'max_drawdown'),
         row(
           msg('Yearly return over the benchmark'),

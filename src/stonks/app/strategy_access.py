@@ -21,9 +21,11 @@ from stonks.accounts.models import DEFAULT_OWNER_ID, Role
 from stonks.app.errors import ConflictError
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.principal import ApiScope, Principal
+from stonks.registry.provenance import is_source
 from stonks.registry.store import StrategyRegistry
 
 __all__ = [
+    "ANOTHER_MEMBER",
     "REGISTERED_REASON",
     "approver_id",
     "author_ids",
@@ -33,16 +35,21 @@ __all__ = [
     "record_job_author",
     "refuse_restarting_others",
     "require_manager",
+    "visible_creator",
 ]
 
 #: The reason of the ``config`` row that names a strategy's author.
 REGISTERED_REASON = "Put on trial"
+#: What ``created_by`` says of another person to somebody who is no admin.
+ANOTHER_MEMBER = "member"
 
 
 def record_author(registry: StrategyRegistry, strategy_id: str, owner_id: str | None) -> None:
     """Record that ``owner_id`` put ``strategy_id`` on trial (nothing for a
-    job or draft without an owner)."""
+    job or draft without an owner). The person also becomes its creator
+    when a source (the lab, the Studio) registered it (REQ-STRAT-REG-16)."""
     if owner_id:
+        registry.set_creator(strategy_id, owner_id)
         registry.record_intervention(
             "config",
             actor=f"user:{owner_id}",
@@ -86,6 +93,17 @@ def author_ids(state: Any, strategy_ids: Iterable[str]) -> dict[str, str]:
     return out | recorded
 
 
+def visible_creator(created_by: str | None, principal: Principal | None) -> str | None:
+    """``created_by`` as ``principal`` may read it. A person's id is for that
+    person and the admins; anybody else reads :data:`ANOTHER_MEMBER`, so the
+    strategy list never tells one trader who the others are."""
+    if created_by is None or is_source(created_by) or principal is None:
+        return created_by
+    if principal.role is Role.ADMIN or principal.scope.is_service:
+        return created_by
+    return created_by if created_by == principal.user_id else ANOTHER_MEMBER
+
+
 def manages(state: Any, principal: Principal | None, strategy_id: str) -> bool:
     """``principal`` may demote, retire, review or swap ``strategy_id``: its
     author, or an admin whose credential carries the admin scope."""
@@ -112,15 +130,15 @@ def approver_id(actor: str) -> str:
     return actor.removeprefix("user:") if actor.startswith("user:") else DEFAULT_OWNER_ID
 
 
-def hold_live_follows(state: Any, strategy_id: str, status: str) -> None:
+def hold_live_follows(state: Any, strategy_id: str, status: str) -> list[str]:
     """Part of an approval, with the ``status`` the strategy left. An
     approve or auto follow of a strategy that is not active may not trade,
     and the next trading run would pause it (BE-01). Pause one that nobody
     paused yet, or this approval would start its real orders. Its owner
-    resumes it through the checklist."""
+    resumes it through the checklist. Returns the paused ids."""
     from stonks.production.auto_pause import pause_auto_for_strategy
 
-    pause_auto_for_strategy(state, strategy_id, status)
+    return pause_auto_for_strategy(state, strategy_id, status)
 
 
 def refuse_restarting_others(state: Any, strategy_id: str, approver: str) -> None:
