@@ -4,6 +4,9 @@ what it says matches what it does with a stop order."""
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from stonks.backtest.simulated_broker import SimulatedBroker
@@ -24,8 +27,11 @@ from stonks.execution.brokers.base import (
 )
 from stonks.execution.brokers.etoro.broker import EtoroBroker
 from stonks.execution.brokers.ibkr.broker import IbkrBroker
+from stonks.production.live.stop_support import provider_stop_support
 from tests.fakes.etoro_server import FakeEtoro
 from tests.unit.test_etoro_broker import broker as etoro
+
+GREEK = Path(__file__).parents[2] / "web/src/app/core/i18n/el.json"
 
 STOP = Order(
     client_id="e1:stop",
@@ -109,3 +115,19 @@ def test_a_broker_of_market_orders_only_never_claims_to_hold_a_stop():
 def test_the_system_broker_answers_without_being_opened(kind, holds):
     support = kind_stop_support(kind)
     assert (None if support is None else support.holds) is holds
+
+
+def test_the_console_says_every_reason_in_greek():
+    """The sentence comes from here, so a new broker or a new wording needs
+    its Greek: alone, and as the gate says it."""
+    greek = json.loads(GREEK.read_text(encoding="utf-8"))
+    said = [provider_stop_support(n) for n in (*provider_classes(), "csv") if "fake" not in n]
+    said += [s for kind in ("ibkr", "alpaca") if (s := kind_stop_support(kind))]
+    sentences = {s.sentence for s in said if s.sentence}
+    assert len(sentences) >= 5
+    way = (
+        ". Accept in writing that positions have no stop while Stonks is off, or use a broker"
+        " where Stonks can place one"
+    )
+    missing = [text for s in sorted(sentences) for text in (s, s + way) if text not in greek]
+    assert missing == []
