@@ -126,6 +126,8 @@ class Fact:
     #: The day of its row, and whether that is a time within the day.
     day: date | None = None
     timed: bool = False
+    #: The day ends a period, such as a quarter that is reported a month later.
+    period: bool = False
     #: Read from words: a title, a note, a warning.
     worded: bool = False
     #: What those words call it: a gain (1), a loss (-1) or neither.
@@ -197,6 +199,7 @@ class _Place:
     row: str | None = None
     day: date | None = None
     timed: bool = False
+    period: bool = False
     listed: int | None = None
     #: The tool and keys that lead here: rows of one list are one kind.
     path: str = ""
@@ -220,6 +223,23 @@ def walk_tools(tools: Sequence[ToolData], *, first: int = 0) -> Walk:
         )
         _walk(data.result, place, out, partial=False)
     return out
+
+
+def tickers_in(tools: Sequence[ToolData]) -> list[str]:
+    """The tickers the results and their arguments hold, in order. Those in
+    the middle of a sentence are left out."""
+    found: set[str] = set()
+    left: list[Any] = [part for data in tools for part in (data.arguments, data.result)]
+    while left:
+        item = left.pop()
+        if isinstance(item, Mapping):
+            left.extend(item.keys())  # pyright: ignore[reportUnknownArgumentType]
+            left.extend(item.values())  # pyright: ignore[reportUnknownArgumentType]
+        elif isinstance(item, list | tuple):
+            left.extend(item)  # pyright: ignore[reportUnknownArgumentType]
+        elif isinstance(item, str) and TICKER.fullmatch(item):
+            found.add(item)
+    return sorted(found)
 
 
 def walk_texts(texts: Sequence[str], *, tool: int = -1) -> list[Fact]:
@@ -300,22 +320,28 @@ def _walk_row(row: dict[str, Any], at: _Place, out: Walk) -> None:
             # the points of a series are what the series is: "drawdown": [{"value": ...}]
             series = isinstance(value, list) and key not in ("values", "points", "data")
             hint = measures.of_key(key) if series else here.hint
-            # an option chain holds both sides of a strike: {"strike": 250, "call": {...}}
-            side = f"{here.row} {key}" if here.row and key in OPTION_TYPES else here.row
-            inside = _moved(inside, hint=hint, path=f"{here.path}.{key}", row=side)
+            # an option chain holds both sides of a strike: {"strike": 250, "call": {...}},
+            # and "the 250 call" is as good a name as any
+            path = f"{here.path}.{key}"
+            inside = _moved(inside, hint=hint, path=path)
+            if key in OPTION_TYPES and here.row and _is_number(row.get("strike")):
+                side = f"{here.row} {key}"
+                entities = _one_of_kind(here, _option_names(side), out)
+                inside = _moved(inside, row=side, entities=entities)
         _walk(value, inside, out, partial=cut_here)
 
 
 def _row_place(row: Mapping[str, Any], at: _Place, out: Walk) -> _Place:
     """The place of one row: its ticker, name, day, mode and currency."""
     stamp = row_stamp(row)
-    as_of, day, timed = at.as_of, at.day, at.timed
+    as_of, day, timed, period = at.as_of, at.day, at.timed, at.period
     if stamp is not None:
         when, key = stamp
         as_of = int(when.timestamp() * 1000)
         out.stamps.append(as_of)
         if key in DAY_KEYS:
             day, timed = when.date(), (when.hour, when.minute) != (0, 0)
+            period = key == "period_end"
     ticker, entities = _row_entities(row, at, out)
     unit = row.get("unit")
     return _moved(
@@ -323,6 +349,7 @@ def _row_place(row: Mapping[str, Any], at: _Place, out: Walk) -> _Place:
         as_of=as_of,
         day=day,
         timed=timed,
+        period=period,
         mode=row_mode(row) or at.mode,
         ticker=ticker,
         entities=entities,
@@ -349,14 +376,25 @@ def _row_entities(
             return ticker, _about(at.entities, ticker)
     if at.listed is None:  # a lone object needs no name to be told apart
         return at.ticker, at.entities
-    names = _names_of(row)
-    if not names:
-        return at.ticker, at.entities
+    is_option = row.get("type") in OPTION_TYPES and _is_number(row.get("strike"))
+    option = _row_name(row, own_ticker=False) if is_option else None
+    names = _option_names(option) if option else _names_of(row)
+    return at.ticker, _one_of_kind(at, names, out) if names else at.entities
+
+
+def _one_of_kind(at: _Place, names: Sequence[str], out: Walk) -> frozenset[Entity]:
+    """What the row is about, with its own name among the rows of its list."""
     entity: Entity = (at.path, names[0])
     for n in names:
         out.names.setdefault(n, set()).add(entity)
-    kept = {e for e in at.entities if e[0] != at.path}
-    return at.ticker, frozenset({*kept, entity})
+    return frozenset({*(e for e in at.entities if e[0] != at.path), entity})
+
+
+def _option_names(option: str) -> list[str]:
+    """What an answer calls an option: "the 250 call", then only "the 250" or
+    "the 250 strike"."""
+    strike = option.partition(" ")[0]
+    return [option, f"the {option}", f"{strike} strike", f"the {strike} strike", f"the {strike}"]
 
 
 def _names_of(row: Mapping[str, Any]) -> list[str]:
@@ -424,6 +462,7 @@ def _fact(value: float, at: _Place, *, whole: bool, percent: bool = False) -> Fa
         at.row,
         at.day,
         at.timed,
+        at.period,
         from_file=at.from_file,
     )
 
@@ -477,7 +516,10 @@ def name_ticker(out: Walk, ticker: str, name: str | None) -> None:
     if len(base) >= 2:
         said.add(base)
     if name and len(name) >= 3:
-        said |= {name, _LEGAL.sub("", name).strip(" ,.")}
+        short = _LEGAL.sub("", name).strip(" ,.")
+        said |= {name, short}
+        if short.isupper() and len(short) >= 5:
+            said.add(short.title())  # "NVIDIA" is Nvidia in a sentence
     for text in said:
         if text:
             out.names.setdefault(text, set()).add(entity)
@@ -599,6 +641,7 @@ __all__ = [
     "arg_ticker",
     "name_ticker",
     "parse_time",
+    "tickers_in",
     "walk_texts",
     "walk_tools",
     "written_day",

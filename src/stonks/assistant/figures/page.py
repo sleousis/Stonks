@@ -8,7 +8,13 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from stonks.assistant.figures import measures, phrases
-from stonks.assistant.figures.dates import DaySpan, blank, read_weekdays, read_years
+from stonks.assistant.figures.dates import (
+    DaySpan,
+    blank,
+    read_months,
+    read_weekdays,
+    read_years,
+)
 from stonks.assistant.figures.facts import TICKER, TICKER_KIND, Entity
 from stonks.assistant.figures.layout import Span
 from stonks.assistant.figures.phrases import SaidUnit
@@ -107,7 +113,8 @@ class Page:
         subjects = names.find(text)
         written = [(d.start, d.end) for d in days]
         rest = blank(text, written)
-        all_days = sorted([*days, *read_weekdays(rest), *read_years(rest)], key=lambda d: d.start)
+        named = (*read_weekdays(rest), *read_months(rest), *read_years(rest))
+        all_days = sorted([*days, *named], key=lambda d: d.start)
         # "sold AAPL.US at": a name stands inside the words of a measure
         plain = blank(folded, [*written, *((s.start, s.end) for s in subjects)])
         words = [Word(s, e, mid) for s, e, mid in measures.in_words(plain)]
@@ -140,8 +147,10 @@ class Page:
     def names_another(self, span: Span) -> bool:
         """Whether the words name something the tool data does not hold, so
         the ticker before no longer counts."""
-        if _OTHER.search(self.said(span)):
-            return True
+        return _OTHER.search(self.said(span)) is not None or self.has_unknown_name(span)
+
+    def has_unknown_name(self, span: Span) -> bool:
+        """Whether a capitalised word stands there that names nothing known."""
         known = [(t.start, t.end) for t in (*self.words, *self.days, *self.subjects)]
         return any(
             not _NO_NAME.fullmatch(fold(m.group(0)))
@@ -161,7 +170,7 @@ _CAPITAL = re.compile(r"\b[A-ZΑ-ΩΆΈΉΊΌΎΏ][\w&'-]+")
 _NO_NAME = re.compile(
     r"(?:the|its?|it's|this|that|these|those|an?|and|but|on|in|at|with|over|for|from|since|also"
     r"|meanwhile|today|yesterday|your?|my|our|compared|versus|both|here|now|then|so|as|of|by|to|is"
-    r"|pe?|e|eps|roe|roa|usd|eur|gbp|chf|ytd|etf|cagr|sharpe|sortino|beta|live|paper|q[1-4]"
+    r"|pe?|e|eps|roe|roa|usd|eur|gbp|gbx|chf|jpy|cad|aud|nzd|sek|nok|dkk|pln|hkd|sgd|ytd|etf|cagr|sharpe|sortino|beta|live|paper|q[1-4]"
     r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day|prices?|closed?|returns?|market|value|volume"
     r"|dividend|yield|change|profit|loss"
     r"|η|οι?|τον?|τα|την?|τησ|τισ|τουσ?|των|στ(?:η|ην|ο|ον|α|ισ|ουσ)|σασ|και|αλλα|ενω|απο|με|για"
@@ -199,8 +208,10 @@ class Names:
             for m in pattern.finditer(source) if pattern else ():
                 if any(m.start() < f.end and f.start < m.end() for f in found):
                     continue
-                # one lower case word may be only a word: it needs a second name of its kind
+                # one lower case word may be only a word: it needs what it is a name
+                # of ("the momentum strategy") or a second name of its kind
                 alone = pattern is self._phrases and " " not in m[0]
+                alone = alone and not _KIND_AFTER.match(lowered, m.end())
                 if not alone or _of_one_list(names[m[0]], found):
                     found.append(Subject(m.start(), m.end(), names[m[0]]))
         return sorted(found, key=lambda s: s.start)
@@ -224,6 +235,7 @@ _A_WORD = re.compile(
     r"(?i:it|ai|on|or|so|all|now|are|be|can|go|has|he|you|us|eu|uk|am|pm|an|at|pe|pb|ps|ev|roe|eps"
     r"|low|high|open|cost|real|fast|key|well|one|two)"
 )
+_KIND_AFTER = re.compile(r"\s(?:strategy|portfolio|book|account|screen|sector)\b")
 _TICKER = re.compile(rf"(?<![\w.]){TICKER.pattern}(?!\w)")
 
 

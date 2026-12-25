@@ -5,6 +5,7 @@ reload and fill the turn's metrics. A past-date question passes ``as_of``."""
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Sequence
 from typing import Any
 
@@ -184,3 +185,66 @@ def test_a_figure_from_a_file_of_the_chat_names_the_file(tmp_path):
     assert (ko["source"]["file"], ko["source"]["ticker"]) == ("trades.csv", "KO")
     assert ko["source"]["toolCallId"] is None
     assert (aapl["status"], aapl["mismatch"]["on"]) == ("unverified", "sign")
+
+
+class CompareBridge(FakeBridge):
+    """Two tickers with no company name in the result."""
+
+    async def call(
+        self, name: str, arguments: dict[str, Any], progress: Progress | None = None
+    ) -> ToolOutcome:
+        rows = [
+            {"ticker": "AAPL.US", "volatility": 0.244},
+            {"ticker": "MSFT.US", "volatility": 0.219},
+        ]
+        return ToolOutcome(ok=True, content={"series": rows})
+
+
+def _apple_with_the_volatility_of_microsoft(tmp_path, names_for: Any) -> dict[str, Any]:
+    model = StreamModel(
+        calls=_tool_then("Apple's volatility is 21.9%.", ToolCall("c1", "get_portfolio", {}))
+    )
+    h = harness(tmp_path, model, bridge=CompareBridge(), turn_kw={"names_for": names_for})
+    cid = h.conversation()
+    _turn(h, cid, "How risky is Apple?")
+    [g] = _grounding(h, cid)
+    assert g["state"] == "checked"
+    [figure] = g["figures"]
+    return figure
+
+
+def test_a_company_is_known_by_its_name_when_the_results_only_hold_its_code(tmp_path):
+    asked: list[list[str]] = []
+
+    def names_for(tickers: Sequence[str]) -> dict[str, str]:
+        asked.append(list(tickers))
+        return {"AAPL.US": "Apple Inc", "MSFT.US": "Microsoft Corporation"}
+
+    figure = _apple_with_the_volatility_of_microsoft(tmp_path, names_for)
+    assert asked == [["AAPL.US", "MSFT.US"]]
+    assert (figure["status"], figure["mismatch"]["on"]) == ("unverified", "ticker")
+    assert figure["source"]["ticker"] == "MSFT.US"
+
+
+def test_a_failing_name_lookup_leaves_the_check_as_it_was(tmp_path):
+    def busy(tickers: Sequence[str]) -> dict[str, str]:
+        raise RuntimeError("the lake is busy")
+
+    assert _apple_with_the_volatility_of_microsoft(tmp_path, busy)["status"] == "verified"
+
+
+def test_a_slow_name_lookup_never_holds_the_answer(tmp_path, monkeypatch):
+    from stonks.assistant import chat_loop
+
+    monkeypatch.setattr(chat_loop, "NAMES_SECONDS", 0.05)
+    release = threading.Event()
+
+    def slow(tickers: Sequence[str]) -> dict[str, str]:
+        release.wait(20)
+        return {"AAPL.US": "Apple Inc"}
+
+    try:
+        assert _apple_with_the_volatility_of_microsoft(tmp_path, slow)["status"] == "verified"
+        assert not release.is_set()
+    finally:
+        release.set()

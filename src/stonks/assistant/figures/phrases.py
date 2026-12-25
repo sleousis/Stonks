@@ -14,13 +14,14 @@ SaidUnit = Literal["money", "percent", "multiple", ""]
 _DOWN = re.compile(
     r"\b(?:loss(?:es)?|lost|lose[sd]?|losing|down|fell|fall(?:s|en|ing)?|drop(?:s|ped|ping)?"
     r"|declin(?:e[sd]?|ing)|decreas\w+|slid|slip\w*|minus|shed|tumbl\w+|plung\w+|sank|shrank"
-    r"|contract(?:ed|ion)|underperform\w*|lag(?:s|ged|ging)?|under water"
+    r"|contract(?:ed|ion)|underperform\w*|lag(?:s|ged|ging)?|under water|took away|subtract\w*"
+    r"|detract\w*|costs? (?:you|(?:the|your) (?:portfolio|book|account))|αφαιρ\w+"
     r"|ζημι\w+|απωλει\w+|πτωσ\w+|επεσ\w+|πεφτ\w+|μειω\w+|υποχωρ\w+|εχασ\w+|χαν(?:ει|ουν))\b|[↓▼🔻📉]"
 )
 _UP = re.compile(
     r"\b(?:up|rose|rise[sn]?|rising|gain(?:s|ed|ing)?|grew|grow(?:s|n|ing)?|increas\w+|climb\w*"
     r"|advanc(?:ed?|es|ing)|jump\w*|surg\w+|rall(?:y|ied)|added|profits?|earned|made|outperform\w*"
-    r"|κερδ(?:οσ|η|ιζ\w+|ισ\w+)|ανεβ\w+|ανοδ\w+|αυξη\w+|αυξαν\w+)\b|[↑▲🔺📈]"
+    r"|κερδ(?:οσ|η|ιζ\w+|ισ\w+)|προσθ\w+|ανεβ\w+|ανοδ\w+|αυξη\w+|αυξαν\w+)\b|[↑▲🔺📈]"
 )
 #: Words that compare. They say a direction in "3% below" and "missed by 3%", and
 #: none in "below 240" or "the best is 251".

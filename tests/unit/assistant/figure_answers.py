@@ -30,6 +30,19 @@ class FigureAnswer:
     files: tuple[tuple[str, str], ...] = ()
 
 
+#: What the lake calls the tickers of these answers: many results hold only the code.
+COMPANY_NAMES: dict[str, str] = {
+    "AAPL.US": "Apple Inc",
+    "MSFT.US": "Microsoft Corporation",
+    "KO.US": "Coca-Cola Company",
+    "NVDA.US": "NVIDIA Corporation",
+    "SAP.XETRA": "SAP SE",
+    "ASML.AS": "ASML Holding NV",
+    "TSLA.US": "Tesla Inc",
+    "SPY.US": "SPDR S&P 500 ETF Trust",
+}
+
+
 def tool(name: str, result: Any, call_id: str = "c1", **arguments: Any) -> ToolData:
     return ToolData(call_id, name, arguments, {"ok": True, "result": result})
 

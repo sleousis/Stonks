@@ -19,9 +19,9 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from stonks.assistant.figures import phrases
+from stonks.assistant.figures import measures, phrases
 from stonks.assistant.figures.dates import DaySpan
-from stonks.assistant.figures.facts import Entity
+from stonks.assistant.figures.facts import TICKER_KIND, Entity
 from stonks.assistant.figures.layout import (
     Span,
     depth_of,
@@ -59,6 +59,10 @@ _OPENS = re.compile(r"[*_`\s]*(?:\b(?:usd|eur|gbp)\b\s*)?\([~≈*_\s]*")
 _SHARES = re.compile(
     r"\W*(?:(?:more|whole|new|common|ordinary|κοινεσ)\s+)?(?:shares|units|contracts|μετοχεσ|μετοχων"
     r"|τεμαχια)\b"
+)
+#: "812.40 EUR in cash": the cash is of the whole portfolio.
+_IN_CASH = re.compile(
+    r"\W*(?:(?:usd|eur|gbp|dollars?|euros?|ευρω|δολαρια)\W+)?(?:(?:in|of|is|σε|ειναι)\s+)?(?:cash|μετρητ\w+)\b"
 )
 #: "28.4x earnings": what a multiple is a multiple of.
 _MULTIPLE_OF = (("earnings", "pe"), ("sales", "ps"), ("book", "pb"), ("κερδη", "pe"))
@@ -256,7 +260,7 @@ class _Reader:
         subjects, sure = (f.in_order, True) if f.in_order else self._subjects(f, said)
         held = self._measures(f, said, has_subject=bool(subjects))
         direction = self._direction(f, said)
-        if direction and "drawdown" not in held:
+        if direction and not held & measures.SIDED:
             held |= {"gain"}
         days, some_time = self._days(f, said)
         scope = self._scopes[-1] if self._scopes else Context()
@@ -295,12 +299,22 @@ class _Reader:
             return together(behind), True
         if p.names_another(f.before) or phrases.CONTRAST.match(p.folded, *f.before):
             return frozenset(), False
+        if p.has_unknown_name(f.after):
+            return frozenset(), False  # "down 159.75 on Coke"
+        subjects, sure = self._carried(f, said)
+        if _IN_CASH.match(p.folded, f.mention.start + len(f.mention.text)):
+            subjects = frozenset(e for e in subjects if e[0] != TICKER_KIND)
+        return subjects, sure
+
+    def _carried(self, f: _Figure, said: _Said) -> tuple[frozenset[Entity], bool]:
+        """The tickers or rows named for the figure before, in the lines above
+        or in the sentence before."""
         if said.form is not None:
             return said.subjects, said.sure
         scope = next((s.subjects for s in reversed(self._scopes) if s.subjects), frozenset())
         if scope:
             return scope, one_of_each(scope)
-        pronoun = _PRONOUN.match(p.folded, f.sentence[0], f.before[1]) is not None
+        pronoun = _PRONOUN.match(self._p.folded, f.sentence[0], f.before[1]) is not None
         return self._previous, pronoun and one_of_each(self._previous)
 
     def _in_order(self, inside: Sequence[int], span: Span) -> dict[int, frozenset[Entity]]:

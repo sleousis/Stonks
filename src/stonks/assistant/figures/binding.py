@@ -70,9 +70,13 @@ class _Held:
     by_tool: dict[int, set[frozenset[str]]] = field(default_factory=dict[int, set[frozenset[str]]])
     #: The values under each key.
     values: dict[str, set[float]] = field(default_factory=dict[str, set[float]])
+    #: The keys with a minus under them.
+    minus: set[str] = field(default_factory=set[str])
 
     def add(self, fact: Fact) -> None:
         self.values.setdefault(fact.field, set()).add(fact.value)
+        if fact.value < 0:
+            self.minus.add(fact.field)
         if fact.measures:
             self.measures.add(fact.measures)
         if fact.measures and not fact.worded:
@@ -163,7 +167,7 @@ class FigureIndex:
             self._ticker(claim, fact),
             self._measure(claim, fact),
             _unit(claim, fact),
-            _sign(claim, fact),
+            _sign(claim, fact, signed=self._signed(fact)),
             self._day(claim, fact),
             self._row(claim, fact),
         )
@@ -239,10 +243,30 @@ class FigureIndex:
             return Mismatch("measure", min(said, key=lambda m: (m == "gain", m)))
         if fact.worded:
             return None
+        beside = self._beside(claim, fact)
+        if beside is not None:
+            return Mismatch("measure", beside)
         if claim.own and "benchmark_return" in fact.measures:
             return Mismatch("measure", "return")
         if claim.average and self._rows(fact).count > 1 and not _is_average(fact.field):
             return Mismatch("measure", "average")
+        return None
+
+    def _beside(self, claim: Claim, fact: Fact) -> str | None:
+        """The measure the text names when this figure only may be it and the
+        same result holds it for the same thing: a plain "price" is no average
+        cost then, nor is the value of a key nobody knows."""
+        said = claim.measures - {"gain"}
+        if fact.measures:
+            narrower = all(measures.narrows(m, h) for m in said for h in fact.measures)
+            if measures.is_signed(fact.measures) or not narrower:
+                return None
+        elif fact.value.is_integer() or any(measures.BY_ID[m].vague for m in said):
+            return None  # a whole number of an unknown key is a count of something
+        same = [self._of[e] for e in fact.entities] or [self._all]
+        for m in sorted(said):
+            if all(any(m in s for s in held.by_tool.get(fact.tool, ())) for held in same):
+                return m
         return None
 
     def _holds(self, said: str, claim: Claim) -> bool:
@@ -256,6 +280,13 @@ class FigureIndex:
 
     def _rows(self, fact: Fact) -> _Rows:
         return self._groups.get(_group(fact)) or _Rows()
+
+    def _signed(self, fact: Fact) -> bool:
+        """Whether a minus is a loss: its measure says so, or no measure knows
+        its key and the data has a minus under it."""
+        if fact.measures:
+            return measures.is_signed(fact.measures)
+        return fact.field in self._all.minus
 
     def _day(self, claim: Claim, fact: Fact) -> Mismatch | None:
         if not (claim.days or claim.latest) or fact.day is None or fact.worded:
@@ -329,7 +360,7 @@ def _unit_said(claim: Claim) -> str:
     return "ratio" if claim.unit == "multiple" else claim.unit
 
 
-def _sign(claim: Claim, fact: Fact) -> Mismatch | None:
+def _sign(claim: Claim, fact: Fact, *, signed: bool) -> Mismatch | None:
     """A gain written as a loss, or a loss with no word or sign for it."""
     if not fact.value:
         return None
@@ -340,7 +371,7 @@ def _sign(claim: Claim, fact: Fact) -> Mismatch | None:
     leans = measures.leaning(fact.measures)
     if leans:  # "178 stocks advanced" when 178 declined
         return Mismatch("sign", "gain" if said > 0 else "loss") if said * leans < 0 else None
-    if not measures.is_signed(fact.measures):
+    if not signed:
         return None
     if fact.value > 0:
         return Mismatch("sign", "loss") if said < 0 else None
@@ -354,6 +385,8 @@ def _sign(claim: Claim, fact: Fact) -> Mismatch | None:
 def _same_day(span: DaySpan, fact: Fact) -> bool:
     if fact.day is None:
         return False
+    if fact.period and span.day is None and span.year is None and span.month is not None:
+        return True  # "the results of October" are those of the quarter to September
     near = (-1, 0, 1) if fact.timed else (0,)  # a time may be a day off by its zone
     return any(span.holds(fact.day + timedelta(days=n)) for n in near)
 

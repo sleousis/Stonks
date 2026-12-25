@@ -28,7 +28,7 @@ import json
 import math
 import re
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any
@@ -58,6 +58,7 @@ from stonks.assistant.context import (
 )
 from stonks.assistant.errors import ModelTimeout
 from stonks.assistant.events import ChatEvent
+from stonks.assistant.figures.facts import tickers_in
 from stonks.assistant.figures.files import read_parts
 from stonks.assistant.guard import Gate
 from stonks.assistant.injection import looks_like_injection
@@ -175,6 +176,8 @@ META_TOOLS = catalog.META_TOOLS
 #: The grounding check's budget once the answer is written (a cold exchange
 #: calendar takes about 3.5 s to load once per process).
 GROUNDING_SECONDS = 8.0
+#: The longest wait for the company names the check reads the answer with.
+NAMES_SECONDS = 1.0
 
 
 class SessionRevoked(RuntimeError):
@@ -359,6 +362,7 @@ class ChatTurn:
         wall_ms: Callable[[], int] = lambda: int(time.time() * 1000),
         skill_loader: Callable[[str], str | None] | None = None,
         confirm_details: ConfirmDetails | None = None,
+        names_for: Callable[[Sequence[str]], Mapping[str, str]] | None = None,
     ) -> None:
         self.input = turn
         self.state = TurnState.start(turn.parent_id, turn.carried)
@@ -394,6 +398,8 @@ class ChatTurn:
         self._write_check = write_check
         self._cross_user = cross_user
         self._confirm_details = confirm_details
+        #: The company names of tickers, for the figure check.
+        self._names_for = names_for
         #: Which assistant message made each tool call (its tool metas go there).
         self._call_parent: dict[str, int] = {}
         #: Asked once when the first byte is slow; the model's own probe by default.
@@ -1141,6 +1147,20 @@ class ChatTurn:
         sent = (m for m in path if m.role == "user" and m.attachments)
         return [part for m in sent for part in read_parts(self._images_for(m)[0])]
 
+    async def _company_names(self, tools: Sequence[ToolData]) -> Mapping[str, str]:
+        """What people call the tickers of the turn (CHAT-GRND-1). A lookup
+        that fails or is slow gives none: the check then knows the codes and
+        the names the results hold, and the answer never waits for it."""
+        tickers = tickers_in(tools) if self._names_for is not None else []
+        if self._names_for is None or not tickers:
+            return {}
+        try:
+            with anyio.move_on_after(NAMES_SECONDS):
+                return await to_thread.run_sync(self._names_for, tickers, abandon_on_cancel=True)
+        except Exception as exc:
+            _log.warning("assistant.company_names_failed", error=type(exc).__name__)
+        return {}
+
     def _model_cutoff(self) -> date | None:
         if self._cfg.model_cutoff is not None:
             return self._cfg.model_cutoff
@@ -1164,6 +1184,7 @@ class ChatTurn:
             tools, users = self._turn_data()
             now = datetime.fromtimestamp(self._wall_ms() / 1000, UTC)
             cutoff = self._model_cutoff()
+            company_names = await self._company_names(tools)
 
             def check() -> dict[str, Any]:
                 return build_grounding(
@@ -1178,6 +1199,7 @@ class ChatTurn:
                     pit=s.pit,
                     not_checked=s.not_checked,
                     files=self._attached_files(),
+                    company_names=company_names,
                 )
 
             with anyio.fail_after(GROUNDING_SECONDS):

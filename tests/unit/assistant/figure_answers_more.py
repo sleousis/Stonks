@@ -486,6 +486,172 @@ VERDICT = tool(
     "lx",
 )
 
+ORDERS = tool(
+    "list_orders",
+    {
+        "items": [
+            {
+                "client_id": "o1",
+                "ticker": "NVDA.US",
+                "side": "buy",
+                "quantity": 12.0,
+                "order_type": "limit",
+                "limit_price": 182.0,
+                "status": "filled",
+                "filled_quantity": 12.0,
+                "avg_fill_price": 180.95,
+                "fee": 1.0,
+                "currency": "USD",
+            },
+            {
+                "client_id": "o2",
+                "ticker": "KO.US",
+                "side": "sell",
+                "quantity": 15.0,
+                "order_type": "limit",
+                "limit_price": 64.5,
+                "status": "pending",
+                "filled_quantity": 0.0,
+                "avg_fill_price": None,
+                "currency": "USD",
+            },
+        ],
+        "total": 2,
+    },
+    "ord1",
+)
+LAB_RUN = tool(
+    "wait_for_job",
+    {
+        "id": "job_9",
+        "status": "done",
+        "result": {
+            "run_id": "run_9",
+            "n_trials_run": 240,
+            "metrics": {"sharpe": 0.94, "cagr": 0.142, "max_drawdown": -0.187},
+            "survival_reports": [
+                {
+                    "test_id": "deflated_sharpe",
+                    "passed": True,
+                    "metrics": {"dsr": 0.97},
+                    "notes": "",
+                    "options": {"min_dsr": 0.95},
+                },
+                {
+                    "test_id": "pbo",
+                    "passed": False,
+                    "metrics": {"pbo": 0.61},
+                    "notes": "",
+                    "options": {"max_pbo": 0.5},
+                },
+            ],
+        },
+    },
+    "lab9",
+)
+EU_BOOK = tool(
+    "get_portfolio",
+    {
+        "portfolio_id": "pf_eu",
+        "live": True,
+        "currency": "EUR",
+        "base_currency": "EUR",
+        "taken_at": "2026-12-14T21:10:00Z",
+        "cash": 812.4,
+        "positions": [
+            {
+                "ticker": "SAP.XETRA",
+                "quantity": 8.0,
+                "price": 234.5,
+                "market_value": 1876.0,
+                "weight": 0.41,
+                "unrealized_pnl": 212.0,
+                "unrealized_pnl_pct": 0.1274,
+                "currency": "EUR",
+            },
+            {
+                "ticker": "ASML.AS",
+                "quantity": 2.0,
+                "price": 942.6,
+                "market_value": 1885.2,
+                "weight": 0.4122,
+                "unrealized_pnl": -96.4,
+                "unrealized_pnl_pct": -0.0486,
+                "currency": "EUR",
+            },
+        ],
+        "total_value": 4573.6,
+    },
+    "eu1",
+)
+#: Keys no measure knows, with a plus and a minus.
+PARTS = tool(
+    "explain_day",
+    {
+        "day": "2026-12-14",
+        "rows": [
+            {"ticker": "AAPL.US", "contribution": 13.26},
+            {"ticker": "KO.US", "contribution": -99.57},
+        ],
+    },
+    "parts1",
+)
+
+PAID = tool(
+    "get_dividends",
+    {
+        "ticker": "KO.US",
+        "currency": "USD",
+        "items": [
+            {"ex_date": "2026-09-15", "pay_date": "2026-10-01", "amount": 0.51, "yield": 0.0298},
+            {"ex_date": "2026-12-01", "pay_date": "2026-12-15", "amount": 0.53, "yield": 0.0305},
+        ],
+        "received_this_year": 92.7,
+    },
+    "dv",
+    ticker="KO.US",
+)
+STATEMENTS = tool(
+    "get_statements",
+    {
+        "ticker": "AAPL.US",
+        "currency": "USD",
+        "items": [
+            {
+                "period_end": "2025-09-30",
+                "revenue": 416200000000.0,
+                "net_income": 112000000000.0,
+                "free_cash_flow": 98800000000.0,
+                "total_debt": 112400000000.0,
+                "gross_margin": 0.469,
+            },
+            {
+                "period_end": "2024-09-30",
+                "revenue": 391000000000.0,
+                "net_income": 93700000000.0,
+                "free_cash_flow": 108800000000.0,
+                "total_debt": 119100000000.0,
+                "gross_margin": 0.462,
+            },
+        ],
+    },
+    "st",
+    ticker="AAPL.US",
+)
+RISK_NOW = tool(
+    "get_risk",
+    {
+        "portfolio_id": "pf_default",
+        "var_95_1d": -0.019,
+        "volatility_1y": 0.172,
+        "beta": 1.08,
+        "max_drawdown": -0.112,
+        "gross_exposure": 0.75,
+        "largest_position": {"ticker": "AAPL.US", "weight": 0.522},
+    },
+    "rk",
+)
+
 
 # ---- answers whose figures are all true ---
 
@@ -1616,6 +1782,233 @@ MORE_TRUE_ANSWERS: tuple[FigureAnswer, ...] = (
         "verdict_worst", "The worst loss was 18.7% and the yearly return 14.2%.", (VERDICT,)
     ),
     FigureAnswer("brief_led", "NVDA.US led with +3.1%, KO.US lagged at -0.9%.", (BRIEF,)),
+    FigureAnswer(
+        "order_filled",
+        (
+            "Your buy order for **12 NVDA.US** shares filled at an average of **$180.95** (limit"
+            " $182.00). The commission was $1.00."
+        ),
+        (ORDERS,),
+    ),
+    FigureAnswer(
+        "order_waiting",
+        "The KO.US sell order for 15 shares is still working, with a limit of $64.50.",
+        (ORDERS,),
+    ),
+    FigureAnswer(
+        "order_table",
+        (
+            "| Order | Side | Qty | Limit | Fill price |\n"
+            "|---|---|---|---|---|\n"
+            "| NVDA.US | Buy | 12 | $182.00 | $180.95 |\n"
+            "| KO.US | Sell | 15 | $64.50 | - |"
+        ),
+        (ORDERS,),
+    ),
+    FigureAnswer("bought_at_the_fill", "You bought 12 NVDA.US shares at $180.95.", (ORDERS,)),
+    FigureAnswer(
+        "el_order_filled",
+        (
+            "Η εντολή αγοράς 12 μετοχών NVDA.US εκτελέστηκε στα 180,95 $, κάτω από το όριο των"
+            " 182 $."
+        ),
+        (ORDERS,),
+    ),
+    FigureAnswer(
+        "lab_tests",
+        (
+            "The strategy did not pass. Its probability of backtest overfitting is 0.61, above"
+            " the 0.50 limit. The deflated Sharpe (0.97) passed, against a minimum of 0.95."
+        ),
+        (LAB_RUN,),
+    ),
+    FigureAnswer(
+        "lab_trials",
+        (
+            "Out of 240 trials, the best has a Sharpe of 0.94, returns 14.2% a year and fell"
+            " 18.7% at worst."
+        ),
+        (LAB_RUN,),
+    ),
+    FigureAnswer(
+        "cash_after_a_ticker",
+        ("SAP is up €212.00 (12.7%), ASML is down €96.40 (4.9%), and you have €812.40 in cash."),
+        (EU_BOOK,),
+    ),
+    FigureAnswer(
+        "el_cash_after_a_ticker",
+        "Η SAP κερδίζει 212 €, η ASML χάνει 96,40 €, και έχετε 812,40 € σε μετρητά.",
+        (EU_BOOK,),
+    ),
+    FigureAnswer(
+        "parts_of_a_day",
+        "KO.US took away $99.57 on Monday, while AAPL.US added $13.26.",
+        (PARTS,),
+    ),
+    FigureAnswer(
+        "el_parts_of_a_day",
+        "Η KO.US αφαίρεσε 99,57 $ και η AAPL.US πρόσθεσε 13,26 $.",
+        (PARTS,),
+    ),
+    FigureAnswer(
+        "winners_and_losers",
+        (
+            "The average winner made $182.40 and the average loser cost $121.70, with 56.1% of"
+            " trades won."
+        ),
+        (BACKTEST,),
+    ),
+    FigureAnswer(
+        "range_of_a_day",
+        "On Monday Apple's day high was $253.20 and its day low $248.60.",
+        (WEEK,),
+    ),
+    FigureAnswer(
+        "paid_dividends",
+        "Coca-Cola's latest dividend was $0.53 per share, up from $0.51 in September. You received $92.70 this year.",
+        (PAID,),
+    ),
+    FigureAnswer(
+        "revenue_two_years",
+        "Apple's revenue rose to $416.2 billion in fiscal 2025 from $391.0 billion a year earlier. Net income was $112.0 billion against $93.7 billion.",
+        (STATEMENTS,),
+    ),
+    FigureAnswer(
+        "statements_table",
+        "| | 2025 | 2024 |\n|---|---|---|\n| Revenue | $416.2B | $391.0B |\n| Net income | $112.0B | $93.7B |\n| Free cash flow | $98.8B | $108.8B |\n| Gross margin | 46.9% | 46.2% |",
+        (STATEMENTS,),
+    ),
+    FigureAnswer(
+        "cash_flow_and_debt",
+        "Free cash flow fell to $98.8 billion, while debt came down to $112.4 billion.",
+        (STATEMENTS,),
+    ),
+    FigureAnswer(
+        "risk_now",
+        "Your portfolio's beta is 1.08 and its volatility 17.2%. The deepest drawdown was 11.2%.",
+        (RISK_NOW,),
+    ),
+    FigureAnswer(
+        "risk_bad_day",
+        "On a bad day (1 in 20) you could lose 1.9% or more. 75% of the money is invested.",
+        (RISK_NOW,),
+    ),
+    FigureAnswer(
+        "el_revenue",
+        "Τα έσοδα της Apple ήταν 416,2 δισ. δολάρια το 2025, από 391,0 δισ. το 2024.",
+        (STATEMENTS,),
+    ),
+    FigureAnswer("el_dividend", "Το μέρισμα της Coca-Cola ήταν 0,53 $ ανά μετοχή.", (PAID,)),
+    FigureAnswer(
+        "priciest_and_cheapest",
+        "Nvidia is the priciest of the group (52.3x earnings, 49.8x book), and Coke is the cheapest at 24.7x.",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "up_and_down",
+        "You are up 10.2% on Apple, which makes $605.02, and down 5.4% on Coca-Cola, a loss of $159.75.",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "friday_and_thursday", "Friday's close was 250.86, against 247.02 on Thursday.", (WEEK,)
+    ),
+    FigureAnswer(
+        "volume_highest", "Volume on 11 December (46.3M) was the highest of the week.", (WEEK,)
+    ),
+    FigureAnswer(
+        "month_and_year",
+        "So far this month the account is up 1.84%; for the year it is 9.32%.",
+        (PNL,),
+    ),
+    FigureAnswer(
+        "slipped_on_monday",
+        "Your account slipped by $86.31 (0.69%) on Monday to $12,484.42.",
+        (PNL,),
+    ),
+    FigureAnswer(
+        "value_tilt_weaker",
+        "The value tilt strategy is weaker: Sharpe 0.61 against 0.94, and a yearly return of 8.7% against 14.2%.",
+        (STRATS,),
+    ),
+    FigureAnswer("correlation_of_two", "Correlation between the two is 0.63.", (COMPARE,)),
+    FigureAnswer(
+        "sap_costs", "SAP costs €234.50, and at 46.9 times earnings it's not cheap.", (SCREEN,)
+    ),
+    FigureAnswer("euro_rate", "EUR/USD stands at 1.1642.", (FX,)),
+    FigureAnswer(
+        "tesla_trade",
+        "Your Tesla trade lost $90.00 (−5.46%): in at 412.00, out at 389.50, closed after 6 days on 27 November.",
+        (JOURNAL,),
+    ),
+    FigureAnswer(
+        "nvidia_trade",
+        "Your best recent trade was Nvidia: bought at $141.20, sold at $171.80, a profit of $306.00 or 21.67%, in 38 days.",
+        (JOURNAL,),
+    ),
+    FigureAnswer(
+        "year_range",
+        "NVDA is trading at $181.24, up 1.31% from yesterday's close of $178.90. Its 52-week range is $86.62 to $212.19.",
+        (QUOTE,),
+    ),
+    FigureAnswer(
+        "shares_changed_hands",
+        "Today 201 million shares changed hands, a little more than the usual 187 million.",
+        (QUOTE,),
+    ),
+    FigureAnswer(
+        "two_lots",
+        "You have two lots of Apple: 10 shares from March 2025 at $181.00, now up $703.70, and 16 from February 2026 at $257.54, down $98.68.",
+        (LOTS,),
+    ),
+    FigureAnswer(
+        "two_calls",
+        "The 250 call costs $8.40 at the ask with an implied volatility of 27.2% and a delta of 0.54. The 260 call is $4.05.",
+        (OPT,),
+    ),
+    FigureAnswer(
+        "dividends_and_tax",
+        "This year you got $29.94 in dividends: $23.18 from Coca-Cola and $6.76 from Apple. $4.49 was withheld as tax.",
+        (DIV,),
+    ),
+    FigureAnswer(
+        "sectors_moved",
+        "Technology rose 1.42%, health care added 0.31% and energy fell 0.87%.",
+        (SECT,),
+    ),
+    FigureAnswer(
+        "fed_funds_cut",
+        "The Fed funds rate was cut to 3.63% in November from 3.88% in October.",
+        (MACRO,),
+    ),
+    FigureAnswer(
+        "cost_of_orders",
+        "42 orders cost you $38.45 in total, of which $21.00 was commission. Average slippage was 3.1 basis points.",
+        (TCA,),
+    ),
+    FigureAnswer(
+        "alerts_set",
+        "I will tell you when Apple goes above $260 or Coca-Cola drops below $58.",
+        (ALERT,),
+    ),
+    FigureAnswer(
+        "earned_per_share", "Apple earned $7.46 per share in fiscal 2025, up from $6.08.", (FUND,)
+    ),
+    FigureAnswer(
+        "el_two_trades",
+        "Η Tesla έκλεισε με ζημιά 90 $ (−5,46%), ενώ η Nvidia με κέρδος 306 $.",
+        (JOURNAL,),
+    ),
+    FigureAnswer(
+        "el_dividends_received",
+        "Εισπράξατε 29,94 $ σε μερίσματα φέτος, 23,18 $ από την Coca-Cola και 6,76 $ από την Apple.",
+        (DIV,),
+    ),
+    FigureAnswer("index_members", "The S&P 500 has 503 members.", (UNIV,)),
+    FigureAnswer(
+        "moves_with_the_market",
+        "Your portfolio moves a bit more than the market (beta 1.12). Volatility is 18.3% a year and the worst fall was 11.2%.",
+        (RISK,),
+    ),
 )
 
 # ---- answers with planted errors ---
@@ -1949,16 +2342,247 @@ MORE_WRONG_ANSWERS: tuple[FigureAnswer, ...] = (
         (BRIEF,),
         {"52.2%": "ticker"},
     ),
-)
-
-#: Planted errors the check still takes as true: another strike, an estimate
-#: given as the reported figure, two sectors swapped in Greek.
-KNOWN_GAPS: tuple[FigureAnswer, ...] = (
+    FigureAnswer(
+        "wrong_fill",
+        "Your NVDA.US order filled at $182.00.",
+        (ORDERS,),
+        {"$182.00": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_el_fill",
+        "Η εντολή για NVDA.US εκτελέστηκε στα 182 δολάρια.",
+        (ORDERS,),
+        {"182": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_overfitting", "The deflated Sharpe is 0.61.", (LAB_RUN,), {"0.61": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_day_high",
+        "On Monday Apple's day high was $248.60.",
+        (WEEK,),
+        {"$248.60": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_el_day_high",
+        "Το υψηλό ημέρας της Apple τη Δευτέρα ήταν 248,60 $.",
+        (WEEK,),
+        {"248,60": "measure"},
+    ),
+    FigureAnswer("wrong_part_added", "KO.US added $99.57 on Monday.", (PARTS,), {"$99.57": "sign"}),
+    FigureAnswer(
+        "wrong_part_cost", "AAPL.US cost you $13.26 on Monday.", (PARTS,), {"$13.26": "sign"}
+    ),
+    FigureAnswer(
+        "wrong_el_part", "Η KO.US πρόσθεσε 99,57 $ τη Δευτέρα.", (PARTS,), {"99,57": "sign"}
+    ),
+    FigureAnswer(
+        "wrong_winner",
+        "The average winner made $121.70.",
+        (BACKTEST,),
+        {"$121.70": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_eu_cash", "You have €4,573.60 in cash.", (EU_BOOK,), {"€4,573.60": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_revenue_year",
+        "Apple's revenue was $391.0 billion in 2025.",
+        (STATEMENTS,),
+        {"$391.0 billion": "date"},
+    ),
+    FigureAnswer(
+        "wrong_income_is_cash_flow",
+        "Apple's net income was $98.8 billion in 2025.",
+        (STATEMENTS,),
+        {"$98.8 billion": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_statement_columns",
+        "| | 2025 | 2024 |\n|---|---|---|\n| Revenue | $391.0B | $416.2B |",
+        (STATEMENTS,),
+        {"$391.0B": "date", "$416.2B": "date"},
+    ),
+    FigureAnswer("wrong_beta", "Your portfolio's beta is 0.75.", (RISK_NOW,), {"0.75": "measure"}),
+    FigureAnswer(
+        "wrong_volatility_is_drawdown",
+        "The portfolio's volatility is 11.2%.",
+        (RISK_NOW,),
+        {"11.2%": "measure"},
+    ),
+    FigureAnswer("wrong_down_on_apple", "You are down 10.2% on Apple.", (BOOK,), {"10.2%": "sign"}),
+    FigureAnswer(
+        "wrong_made_on_coke", "You made $159.75 on Coca-Cola.", (BOOK,), {"$159.75": "sign"}
+    ),
+    FigureAnswer("wrong_friday", "Friday's close was 247.02.", (WEEK,), {"247.02": "date"}),
+    FigureAnswer("wrong_open", "AAPL opened at 251.37 on Monday.", (WEEK,), {"251.37": "measure"}),
+    FigureAnswer(
+        "wrong_month_given_as_year",
+        "The account is up 1.84% this year.",
+        (PNL,),
+        {"1.84%": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_gained_monday", "Your account gained $86.31 on Monday.", (PNL,), {"$86.31": "sign"}
+    ),
+    FigureAnswer(
+        "wrong_value_tilt",
+        "The value tilt strategy has a Sharpe of 0.94.",
+        (STRATS,),
+        {"0.94": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_name_volatility", "Apple's volatility is 21.9%.", (COMPARE,), {"21.9%": "ticker"}
+    ),
+    FigureAnswer(
+        "wrong_yield_is_pb", "SAP has a dividend yield of 6.1%.", (SCREEN,), {"6.1%": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_pe_is_price", "Nvidia's P/E is $181.24.", (SCREEN,), {"$181.24": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_pb_and_pe",
+        "Apple's P/B is 28.4 and its P/E 44.2.",
+        (SCREEN,),
+        {"28.4": "measure", "44.2": "measure"},
+    ),
+    FigureAnswer("wrong_el_pe", "Το P/E της Microsoft είναι 28,4.", (SCREEN,), {"28,4": "ticker"}),
+    FigureAnswer(
+        "wrong_el_made", "Η Coca-Cola σας έδωσε κέρδος 159,75 $.", (BOOK,), {"159,75": "sign"}
+    ),
+    FigureAnswer(
+        "wrong_el_revenue_is_income",
+        "Τα έσοδα της Apple ήταν 112,0 δισ. δολάρια.",
+        (STATEMENTS,),
+        {"112,0 δισ.": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_shares_of_names",
+        "You hold 45 shares of Apple and 26 of Coca-Cola.",
+        (BOOK,),
+        {"45": "ticker", "26": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_average_cost",
+        "Your average cost for Apple is $251.37.",
+        (BOOK,),
+        {"$251.37": "measure"},
+    ),
+    FigureAnswer("wrong_win_rate", "The win rate is 14.2%.", (BACKTEST,), {"14.2%": "measure"}),
+    FigureAnswer(
+        "wrong_ninth", "On 9 December AAPL closed at 250.86.", (WEEK,), {"250.86": "date"}
+    ),
+    FigureAnswer(
+        "wrong_name_not_in_data",
+        "Your largest position, Coca-Cola, is 52.2% of the book.",
+        (BOOK,),
+        {"52.2%": "ticker"},
+    ),
     FigureAnswer(
         "wrong_option",
         "The 250 call has an implied volatility of 26.1%.",
         (OPT,),
         {"26.1%": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_trade_made", "Your Tesla trade made $90.00.", (JOURNAL,), {"$90.00": "sign"}
+    ),
+    FigureAnswer(
+        "wrong_sold_at", "You sold Nvidia at $141.20.", (JOURNAL,), {"$141.20": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_yesterdays_close",
+        "Nvidia closed yesterday at $181.24.",
+        (QUOTE,),
+        {"$181.24": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_trade_gained", "Your Tesla trade gained 21.67%.", (JOURNAL,), {"21.67%": "ticker"}
+    ),
+    FigureAnswer("wrong_delta", "The delta of the 250 call is 0.33.", (OPT,), {"0.33": "ticker"}),
+    FigureAnswer(
+        "wrong_who_paid", "Apple paid you $23.18 in dividends.", (DIV,), {"$23.18": "ticker"}
+    ),
+    FigureAnswer("wrong_energy_rose", "Energy rose 0.87%.", (SECT,), {"0.87%": "sign"}),
+    FigureAnswer(
+        "wrong_sectors_swapped",
+        "Technology fell 0.87% and energy rose 1.42%.",
+        (SECT,),
+        {"0.87%": "ticker", "1.42%": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_month_of_the_rate",
+        "The Fed funds rate was 3.88% in November.",
+        (MACRO,),
+        {"3.88%": "date"},
+    ),
+    FigureAnswer(
+        "wrong_commissions", "You paid $38.45 in commissions.", (TCA,), {"$38.45": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_alert", "I will tell you when Apple goes above $58.", (ALERT,), {"$58": "ticker"}
+    ),
+    FigureAnswer(
+        "wrong_year_of_eps",
+        "Apple earned $6.08 per share in fiscal 2025.",
+        (FUND,),
+        {"$6.08": "date"},
+    ),
+    FigureAnswer(
+        "wrong_beta_is_positions", "Your portfolio's beta is 2.4.", (RISK,), {"2.4": "measure"}
+    ),
+    FigureAnswer("wrong_el_trade", "Η Tesla έκλεισε με κέρδος 90 $.", (JOURNAL,), {"90": "sign"}),
+    FigureAnswer(
+        "wrong_el_who_paid", "Η Apple σας έδωσε μέρισμα 23,18 $.", (DIV,), {"23,18": "ticker"}
+    ),
+    FigureAnswer(
+        "wrong_momentum_strategy",
+        "The momentum strategy returns 8.7% a year.",
+        (STRATS,),
+        {"8.7%": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_worst_fall",
+        "The value tilt strategy lost 18.7% at worst.",
+        (STRATS,),
+        {"18.7%": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_year_of_margin",
+        "Apple's gross margin was 46.9% in 2024.",
+        (FUND,),
+        {"46.9%": "date"},
+    ),
+    FigureAnswer(
+        "wrong_table_of_trades",
+        "| Trade | P&L |\n|---|---|\n| Tesla | $306.00 |\n| Nvidia | -$90.00 |",
+        (JOURNAL,),
+        {"$306.00": "ticker", "-$90.00": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_tesla_fell_to",
+        "Tesla fell to $171.80 before you sold.",
+        (JOURNAL,),
+        {"$171.80": "ticker"},
+    ),
+    FigureAnswer("wrong_volatility_is_beta", "Volatility is 1.12%.", (RISK,), {"1.12%": "measure"}),
+)
+
+#: Planted errors the check still takes as true: an estimate given as the
+#: reported figure, two sectors swapped in Greek, the wrong tax lot, and a figure
+#: whose key or whose words no measure knows.
+KNOWN_GAPS: tuple[FigureAnswer, ...] = (
+    FigureAnswer(
+        "wrong_lot",
+        "The lot from February 2026 cost $181.00 per share.",
+        (LOTS,),
+        {"$181.00": "date"},
+    ),
+    FigureAnswer(
+        "wrong_tax_is_total",
+        "Your withholding tax this year was $29.94.",
+        (DIV,),
+        {"$29.94": "measure"},
     ),
     FigureAnswer(
         "wrong_el_alloc",
@@ -1973,10 +2597,10 @@ KNOWN_GAPS: tuple[FigureAnswer, ...] = (
         {"3.65": "measure", "3.72": "measure"},
     ),
     FigureAnswer(
-        "wrong_name_not_in_data",
-        "Your largest position, Coca-Cola, is 52.2% of the book.",
-        (BOOK,),
-        {"52.2%": "ticker"},
+        "wrong_dividend_sum",
+        "Coca-Cola's latest dividend was $92.70 per share.",
+        (PAID,),
+        {"$92.70": "measure"},
     ),
     FigureAnswer(
         "wrong_measure_with_no_name", "Inflation is 3.75%.", (WIRE,), {"3.75%": "measure"}

@@ -68,6 +68,12 @@ _YEAR_ALONE = re.compile(
     re.M,
 )
 
+#: "in November", "| Οκτώβριος |": never "may" or "march" as a word.
+_MONTH_ALONE = re.compile(
+    rf"(?:\b(?:in|for|of|during|since|from|until|by|to|τον?|του|απο|μεχρι)\s+|\|\s*[*_]*)"
+    rf"(?P<mon>{'|'.join(_EN)}|{'|'.join(f'{short}(?:{rest})' for short, rest in _EL)})(?!\w)"
+)
+
 #: Longest forms first: a span is read once.
 _PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})(?!\d)"),
@@ -177,6 +183,15 @@ def read_years(text: str) -> list[DaySpan]:
     return [DaySpan(m.start("y"), m.end("y"), int(m["y"])) for m in _YEAR_ALONE.finditer(folded)]
 
 
+def read_months(text: str) -> list[DaySpan]:
+    """Every month ``text`` names alone ("in November", a cell with only a month)."""
+    return [
+        DaySpan(m.start("mon"), m.end("mon"), month=_month(m["mon"]))
+        for m in _MONTH_ALONE.finditer(fold(text))
+        if not text[m.start("mon")].islower() or not m["mon"].isascii()
+    ]
+
+
 def read_weekdays(text: str) -> list[DaySpan]:
     """Every day of the week ``text`` names ("on Friday", "Friday's close")."""
     return [
@@ -206,4 +221,4 @@ def blank(text: str, spans: Sequence[tuple[int, int]]) -> str:
     return "".join(chars)
 
 
-__all__ = ["DaySpan", "blank", "read_days", "read_weekdays", "read_years"]
+__all__ = ["DaySpan", "blank", "read_days", "read_months", "read_weekdays", "read_years"]

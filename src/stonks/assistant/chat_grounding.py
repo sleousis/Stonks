@@ -57,6 +57,7 @@ from stonks.assistant.figures.facts import (
     Issue,
     ToolData,
     Walk,
+    name_ticker,
     parse_time,
     walk_texts,
     walk_tools,
@@ -154,12 +155,16 @@ def build_grounding(
     sessions_behind: SessionsBehind | None = None,
     sessions_since: SessionsSince | None = None,
     files: Sequence[tuple[str, str]] = (),
+    company_names: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """The ``stonks.grounding`` value for one answer. ``files``: the name and
-    text of each attached file as the model read it."""
+    text of each attached file as the model read it. ``company_names``: what
+    people call the tickers of the turn, for the results that only hold codes."""
     cfg = settings or GroundingSettings()
     visible = _visible(answer)
     walk = walk_tools(tools)
+    for ticker, name in (company_names or {}).items():
+        name_ticker(walk, ticker, name)
     days = read_days(visible)
     figures = _figures(visible, days, tools, walk, user_texts, files, cfg)
 

@@ -10,10 +10,11 @@ from pathlib import Path
 import pytest
 
 from stonks.assistant.figures import measures, phrases
-from stonks.assistant.figures.dates import read_days, read_weekdays, read_years
-from stonks.assistant.figures.facts import Fact, ToolData, walk_tools
+from stonks.assistant.figures.dates import read_days, read_months, read_weekdays, read_years
+from stonks.assistant.figures.facts import Fact, ToolData, tickers_in, walk_tools
 from stonks.assistant.figures.files import as_tools, read_parts
 from stonks.assistant.figures.free import index_names, time_spans
+from stonks.assistant.figures.page import Names
 from stonks.assistant.figures.words import fold
 from stonks.assistant.grounding import extract_numbers
 
@@ -71,6 +72,9 @@ def test_a_key_nobody_knows_says_nothing():
         ("sharpe", "sortino", False),
         ("gain", "unrealised_pnl", True),
         ("limit_price", "close", False),
+        ("limit_price", "fill_price", False),
+        ("entry_price", "fill_price", True),
+        ("win", "loss", False),
     ],
 )
 def test_words_fit_a_measure_on_the_same_line_of_the_tree(said: str, held: str, fits: bool):
@@ -132,6 +136,13 @@ def test_weekdays_and_years_name_the_days_they_may_mean():
     assert read_years("a price of 2025 USD") == []
 
 
+def test_a_month_alone_is_a_time_and_the_word_may_is_none():
+    text = "It was 3.63% in November, from 3.88% in October. Τον Μάρτιο έπεσε."
+    assert [d.month for d in read_months(text)] == [11, 10, 3]
+    assert read_months("It may rise. We march on. | may |") == []
+    assert [d.month for d in read_months("| May | 3.88% |")] == [5]
+
+
 # ---- facts -----------------------------------------------------------------------------
 
 
@@ -177,9 +188,36 @@ def test_the_row_of_a_figure_has_the_name_people_read(result: object, row: str |
     assert [f.row for f in _facts(result) if f.size == 1.5] == [row]
 
 
+def test_an_option_is_known_by_its_strike_and_side():
+    chain = {
+        "underlying": "AAPL.US",
+        "rows": [{"strike": 250, "call": {"iv": 0.27}, "put": {"iv": 0.3}}],
+    }
+    names = Names(walk_tools([ToolData("c1", "get_x", {}, chain)]).names)
+    [call] = names.find("the 250 call has an IV of 27%")
+    [both] = names.find("and the 250 strike")
+    assert len(call.entities) == 1 and len(both.entities) == 2
+    assert names.numbered("the 250 call") == [(0, 12)]  # the strike is no figure then
+
+
+def test_a_lower_case_word_is_a_name_only_beside_what_it_names():
+    rows = {"items": [{"id": "momentum_ab12", "name": "Momentum"}, {"id": "v", "name": "Value"}]}
+    names = Names(walk_tools([ToolData("c1", "get_x", {}, rows)]).names)
+    assert len(names.find("the momentum strategy fell")) == 1
+    assert names.find("the momentum of the stock") == []
+
+
 def test_a_company_name_loses_its_legal_ending():
     walk = walk_tools([ToolData("c1", "x", {}, [{"ticker": "KO.US", "name": "Coca-Cola Company"}])])
     assert set(walk.names) == {"KO.US", "KO", "Coca-Cola Company", "Coca-Cola"}
+
+
+def test_the_tickers_of_the_results_are_found_wherever_they_stand():
+    data = ToolData(
+        "c1", "get_x", {"tickers": ["KO.US"]}, {"rows": [{"ticker": "MSFT.US"}], "AAPL.US": 1}
+    )
+    assert tickers_in([data]) == ["AAPL.US", "KO.US", "MSFT.US"]
+    assert tickers_in([ToolData("c1", "get_x", {}, {"note": "Sell AAPL.US now"})]) == []
 
 
 def test_the_length_of_a_cut_list_is_no_fact():

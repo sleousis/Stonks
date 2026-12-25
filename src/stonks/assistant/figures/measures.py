@@ -45,10 +45,13 @@ class Measure:
     leans: int = 0
 
 
-def _end_of_range(word: str) -> str:
+def _end_of_range(word: str, greek: str) -> str:
     """The words for a day's high or low, and not "a high P/E"."""
     of = r"(?: (?:price|of|on|was|is|at|for)\b|:)"
-    return rf"(?<=the )(?:day'?s |intraday |daily |session )?{word}\b(?={of})"
+    return (
+        rf"(?<=the ){word}\b(?={of})|(?:(?:to)?day['’]?s|day|intraday|daily|session) {word}\b"
+        rf"|{greek} (?:τησ )?ημερασ|ημερησιο {greek}"
+    )
 
 
 #: Most specific first: the first pattern that matches at a place wins.
@@ -124,6 +127,9 @@ MEASURES: tuple[Measure, ...] = (
             r"volatility(?: \w+)?|vol|sigma"),
     Measure("deflated_sharpe", "Deflated Sharpe", "ratio",
             r"deflated sharpe(?: ratio)?|probabilistic sharpe(?: ratio)?", r"dsr|deflated sharpe|psr"),
+    Measure("pbo", "Chance of overfitting", "any",
+            r"pbo\b|(?:probability|chance|risk) of (?:backtest )?overfitting|overfitting (?:probability|risk)"
+            r"|πιθανοτητα υπερπροσαρμογησ", r"pbo"),
     Measure("sharpe", "Sharpe ratio", "ratio", r"sharpe(?: ratio)?s?\b",
             r"(?:validation |rolling |benchmark |luck |residual )?sharpe"),
     Measure("sortino", "Sortino ratio", "ratio", r"sortino(?: ratio)?", r"sortino"),
@@ -150,9 +156,11 @@ MEASURES: tuple[Measure, ...] = (
             r"(?:total |day |other day |avg |high water )?(?:pnl|p l|profit)(?: base| pct)?"
             r"|κερδ(?:οσ|η)(?: ?/ ?ζημι(?:α|εσ))?",
             parent="gain", signed=True, also=("return", "win", "loss"), vague=True),
-    Measure("loss", "Loss", "any", r"average loss(?:es)?|avg\.? loss|largest loss|biggest loss|μεση ζημια",
+    Measure("loss", "Loss", "any",
+            r"(?:average|avg\.?|largest|biggest) (?:loss(?:es)?\b|loser\b|losing trade)|μεση ζημια",
             r"(?:avg |largest |max |hard )?loss(?:es)?(?: \w+)?|ζημι(?:α|εσ)", also=("gain", "pnl"), vague=True),
-    Measure("win", "Win", "any", r"(?:average|avg\.?) win\b(?! ?(?:/|and) ?loss)|largest win|biggest win|μεσο κερδοσ",
+    Measure("win", "Win", "any",
+            r"(?:average|avg\.?|largest|biggest) (?:win\b(?! ?(?:/|and) ?loss)|winner\b|winning trade)|μεσο κερδοσ",
             r"(?:avg |largest )?win", also=("gain", "pnl"), vague=True),
     Measure("weight", "Share of the portfolio", "percent",
             r"weights?\b|weightings?|allocations?|allocated"
@@ -162,8 +170,8 @@ MEASURES: tuple[Measure, ...] = (
     Measure("avg_cost", "Average cost", "money",
             r"average (?:cost|price|entry)(?: per share| price)?|avg\.? (?:cost|price)|cost per share"
             r"|μεσ\w+ (?:κοστοσ|τιμη)(?: κτησησ| αγορασ)?",
-            r"avg cost|average cost|avg fill price|cost per share", parent="price",
-            also=("cost", "entry_price"), vague=True),
+            r"avg cost|average cost|cost per share", parent="price",
+            also=("cost", "entry_price", "fill_price"), vague=True),
     Measure("cost_basis", "Cost basis", "money", r"cost basis|κοστοσ κτησησ", r"cost basis",
             also=("cost", "value")),
     Measure("buying_power", "Buying power", "money", r"buying power|αγοραστικη δυναμη",
@@ -206,10 +214,10 @@ MEASURES: tuple[Measure, ...] = (
     Measure("close", "Close", "money", r"clos(?:e|es|ed|ing)\b(?: prices?)?(?! to\b)|κλεισιμο\w*|εκλεισ\w+",
             r"(?:adj |last |vendor |prev(?:ious)? )?close(?: price)?", parent="price",
             also=("high", "low")),
-    Measure("high", "Day high", "money", _end_of_range("high"), r"high|day high", parent="price"),
-    Measure("low", "Day low", "money", _end_of_range("low"), r"low|day low", parent="price"),
+    Measure("high", "Day high", "money", _end_of_range("high", "υψηλο"), r"high|day high", parent="price"),
+    Measure("low", "Day low", "money", _end_of_range("low", "χαμηλο"), r"low|day low", parent="price"),
     Measure("limit_price", "Limit price", "money", r"limit price|limit orders? (?:at|for)|at a limit of|οριακη τιμη",
-            r"limit(?: price)?", parent="price"),
+            r"limit price", parent="price"),
     Measure("stop_price", "Stop price", "money",
             r"stop price|stop[- ]loss (?:price|level|at)|stopped out at|τιμη stop",
             r"stop(?: price| level)?",
@@ -217,16 +225,20 @@ MEASURES: tuple[Measure, ...] = (
     Measure("target_price", "Target price", "money", r"price targets?|target prices?|τιμη στοχοσ",
             r"target price|price target", parent="price"),
     Measure("strike", "Strike", "money", r"strikes?\b", r"strike", parent="price"),
+    Measure("fill_price", "Fill price", "money",
+            r"fill price|(?:filled|executed)\s+(?:\w+\s+){0,3}?(?:at|for)\b|τιμη εκτελεσησ|εκτελεσ\w+ στ\w+",
+            r"(?:avg |average )?fill(?:ed)? price", parent="price",
+            also=("entry_price", "exit_price", "avg_cost"), vague=True),
     Measure("entry_price", "Entry price", "money",
             r"entry price|bought\s+(?:\w+\s+){0,2}at|in at|τιμη αγορασ|αγορασ\w+ στ\w+", r"entry(?: price| px)?",
-            parent="price", vague=True),
+            parent="price", also=("fill_price",), vague=True),
     Measure("exit_price", "Exit price", "money", r"exit price|sold\s+(?:\w+\s+){0,2}at|out at|τιμη πωλησησ",
-            r"exit(?: price| px)?", parent="price", vague=True),
+            r"exit(?: price| px)?", parent="price", also=("fill_price",), vague=True),
     Measure("price", "Price", "money",
             r"(?:share |stock )?prices?\b|priced at|trad(?:es|ed|ing) (?:at|near|around|for)\b(?! (?:an? |its |about )*(?:\w+ )?(?:p\s?/|pe\b|multiple))"
             r"|quoted at"
             r"|τιμ(?:η|ησ|εσ|ων)\b|διαπραγματευετ\w+",
-            r"(?:reference |last |fill |arrival |decision |benchmark |market )?price|px|last|mark|quote|vwap", vague=True),
+            r"(?:reference |last |arrival |decision |benchmark |market )?price|px|last|mark|quote|vwap", vague=True),
     # ---- gains
     Measure("benchmark_return", "Return of the benchmark", "percent",
             r"(?:benchmark|index|market)(?:'s)? returns?|αποδοσ\w+ του δεικτη",
@@ -242,6 +254,8 @@ MEASURES: tuple[Measure, ...] = (
 )  # fmt: skip
 
 BY_ID: dict[str, Measure] = {m.id: m for m in MEASURES}
+#: Measures that are a gain or a loss already: "the average winner made 182.40".
+SIDED = frozenset({"drawdown", "win", "loss"})
 
 _WORDS = re.compile("|".join(f"(?P<{m.id}>(?<!\\w)(?:{m.words}))" for m in MEASURES if m.words))
 _KEYS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
@@ -326,6 +340,11 @@ def fits(said: str, held: str) -> bool:
     return said in up or held in _line(said) or any(said in BY_ID[m].also for m in up)
 
 
+def narrows(said: str, held: str) -> bool:
+    """Whether ``said`` is one kind of ``held``: "average cost" for a price."""
+    return said != held and held in _line(said)
+
+
 def agree(said: Iterable[str], held: Iterable[str]) -> bool:
     """Whether any measure said fits any measure held. True when either side
     does not say."""
@@ -355,6 +374,7 @@ def label_of(measures: Iterable[str]) -> tuple[str, str] | None:
 __all__ = [
     "BY_ID",
     "MEASURES",
+    "SIDED",
     "Measure",
     "Unit",
     "agree",
@@ -364,6 +384,7 @@ __all__ = [
     "key_words",
     "label_of",
     "leaning",
+    "narrows",
     "of_key",
     "of_name",
     "unit_of",

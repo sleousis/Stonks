@@ -183,12 +183,18 @@ flowchart LR
   A new form of an answer goes into `figure_answers_more.py`, with its true
   figures and its planted errors, before the reader changes.
 
-Known gaps are listed in that file as `KNOWN_GAPS`: another option of the same
-ticker, an estimate given as the reported figure, two sector weights swapped in
-Greek, a company called by a name the data does not hold ("Coca-Cola" when the
-portfolio only says `KO.US`), and a mix-up inside a news sentence about something
-`measures.py` has no word for, such as inflation. The source beside the figure
-still names the strike, the sector or the ticker when the data has one.
+- Many results hold only `KO.US` while the answer says "Coca-Cola". The loop asks
+  the lake for the names of the turn's tickers (`app/assistant_names.py`), for one
+  second at most. With no answer the check runs with the codes, and is less sharp
+  but never stricter.
+- A key no measure knows still has a sign when the data has a minus under it, and it
+  is not taken for a measure the same result holds by name.
+
+Known gaps are listed in that file as `KNOWN_GAPS`: an estimate given as the
+reported figure, two sector weights swapped in Greek, the wrong tax lot of one
+ticker, a yearly sum given as one dividend or as its tax, and a mix-up inside a
+news sentence about something `measures.py` has no word for, such as inflation.
+The source beside the figure still names what the data calls it.
 
 A `not_from_stonks` figure carries `computable` (`return`, `pnl`,
 `position_value` or `position_size`). "Compute it" sends a message that asks

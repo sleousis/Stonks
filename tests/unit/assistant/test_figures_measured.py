@@ -3,16 +3,17 @@ true figures it marks as not checked, and planted errors it takes as true.
 Counted over the answers of ``figure_answers.py`` and ``figure_answers_more.py``
 and over every eval case of the assistant.
 
-The answers of ``figure_answers_more.py`` were written in eight groups after
-the reader. Run unseen, the groups had 5.6%, 15.5%, 8.7%, 9.0%, 2.9%, 1.0%, 0%
-and 4.6% of their true figures marked, and what they showed was then fixed. The
-last two groups had 34 planted errors, three of which were missed and are in
+The answers of ``figure_answers_more.py`` were written in eleven groups after
+the reader. Run unseen, the groups had 5.6%, 15.5%, 8.7%, 9.0%, 2.9%, 1.0%, 0%,
+4.6%, 1.3%, 0% and 0% of their true figures marked, and what they showed was then
+fixed. The last three groups had 68 planted errors of kinds the reader had not
+seen, and 20 of them were missed at first. What is still missed is in
 ``KNOWN_GAPS``. New forms of an answer belong there.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,6 +26,7 @@ from stonks.assistant.chat_grounding import ToolData, build_grounding
 from stonks.assistant.eval_chat import CHAT_CASES, run_chat_case
 from stonks.assistant.evals import CASES, TRADING_CASES, fake_model_for, run_case
 from tests.unit.assistant.figure_answers import (
+    COMPANY_NAMES,
     TRUE_ANSWERS,
     WRONG_ANSWERS,
     FigureAnswer,
@@ -45,20 +47,27 @@ EVAL_FIGURES_WITHOUT_DATA = {
 }
 
 
-def _figures(case: FigureAnswer) -> list[dict[str, Any]]:
+def _figures(case: FigureAnswer, names: Mapping[str, str] = COMPANY_NAMES) -> list[dict[str, Any]]:
     value = build_grounding(
-        case.answer, list(case.tools), message_id=1, now=NOW, files=list(case.files)
+        case.answer,
+        list(case.tools),
+        message_id=1,
+        now=NOW,
+        files=list(case.files),
+        company_names=names,
     )
     return value["figures"]
 
 
-def _count(cases: Sequence[FigureAnswer]) -> tuple[int, list[str], int, list[str]]:
+def _count(
+    cases: Sequence[FigureAnswer], names: Mapping[str, str] = COMPANY_NAMES
+) -> tuple[int, list[str], int, list[str]]:
     """``(true, marked, planted, missed)``."""
     true, planted = 0, 0
     marked: list[str] = []
     missed: list[str] = []
     for case in cases:
-        for f in _figures(case):
+        for f in _figures(case, names):
             verified = f["status"] == "verified"
             if f["text"] in case.wrong:
                 planted += 1
@@ -71,18 +80,27 @@ def _count(cases: Sequence[FigureAnswer]) -> tuple[int, list[str], int, list[str
     return true, marked, planted, missed
 
 
+EVERYTHING: tuple[FigureAnswer, ...] = (
+    *(filled(c) for c in TRUE_ANSWERS),
+    *WRONG_ANSWERS,
+    *MORE_TRUE_ANSWERS,
+    *MORE_WRONG_ANSWERS,
+    *KNOWN_GAPS,
+)
+
+
 def test_true_figures_are_rarely_marked_and_planted_errors_are_caught():
-    everything = [
-        *(filled(c) for c in TRUE_ANSWERS),
-        *WRONG_ANSWERS,
-        *MORE_TRUE_ANSWERS,
-        *MORE_WRONG_ANSWERS,
-        *KNOWN_GAPS,
-    ]
-    true, marked, planted, missed = _count(everything)
-    assert true > 850 and planted > 140, "the corpus shrank"
+    true, marked, planted, missed = _count(EVERYTHING)
+    assert true > 1000 and planted > 180, "the corpus shrank"
     assert len(marked) <= 0.01 * true, marked
     assert len(missed) <= 0.05 * planted, missed
+
+
+def test_with_no_company_names_the_check_is_no_stricter():
+    """The lake is busy: the answers are read with what the results hold."""
+    true, marked, planted, missed = _count(EVERYTHING, {})
+    assert len(marked) <= 0.01 * true, marked
+    assert len(missed) <= 0.12 * planted, missed
 
 
 @pytest.mark.parametrize("case", MORE_TRUE_ANSWERS, ids=lambda c: c.name)

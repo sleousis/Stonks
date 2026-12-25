@@ -80,7 +80,7 @@ def _claim(
     percent = unit == "percent"
     direction = phrases.direction_before(before)
     direction = direction or phrases.direction_after(after, percent=percent)
-    if direction and "drawdown" not in said:
+    if direction and not said & measures.SIDED:
         said |= {"gain"}
     return Claim(
         m,
