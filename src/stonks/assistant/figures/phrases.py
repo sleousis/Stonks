@@ -16,7 +16,7 @@ _DOWN = re.compile(
     r"|declin(?:e[sd]?|ing)|decreas\w+|slid|slip\w*|minus|shed|tumbl\w+|plung\w+|sank|shrank"
     r"|contract(?:ed|ion)|underperform\w*|lag(?:s|ged|ging)?|under water|took away|subtract\w*"
     r"|detract\w*|costs? (?:you|(?:the|your) (?:portfolio|book|account))|αφαιρ\w+"
-    r"|ζημι\w+|απωλει\w+|πτωσ\w+|επεσ\w+|πεφτ\w+|μειω\w+|υποχωρ\w+|εχασ\w+|χαν(?:ει|ουν))\b|[↓▼🔻📉]"
+    r"|ζημι\w+|απωλει\w+|πτωσ\w+|επεσ\w+|πεφτ\w+|μειω\w+|υποχωρ\w+|εχασ\w+|χαν(?:ει|ουν)|χασ(?:ω|εισ?|ουμε|ετε|ουν))\b|[↓▼🔻📉]"
 )
 _UP = re.compile(
     r"\b(?:up|rose|rise[sn]?|rising|gain(?:s|ed|ing)?|grew|grow(?:s|n|ing)?|increas\w+|climb\w*"
@@ -40,10 +40,12 @@ _NO_DIRECTION = re.compile(
     r"|κερδοζημι\w+|κερδ\w+ (?:και|η|/) ζημι\w+|κερδη ανα μετοχη|καθαρα κερδη|μεγιστ\w+ πτωσ\w+"
     r"|πολλαπλασιαστ\w+ κερδων"
 )
-#: The words right before a level: "fell to 247", "down from 249", "below 240".
+#: The words right before a level: "fell to 247", "down from 249", "below 240",
+#: and not "lost more than 5%".
 _LEVEL = re.compile(
-    r"(?:\b(?:to|at|from|into|towards?|near|below|above|than|σε|στα|στο|στισ|στη|στην|απο)\s+"
-    r"(?:(?:about|around|roughly|nearly|just|περιπου)\s+)?|[=:→]\s*)[~≈*_(]*$"
+    r"(?:\b(?:to|at|from|into|towards?|near|below|above|(?<!more )(?<!less )than|σε|στα|στο|στισ|στη"
+    r"|στην|(?<!περισσοτερο )(?<!λιγοτερο )απο)\s+"
+    r"(?:(?:about|around|roughly|nearly|just|(?:more|less) than|περιπου)\s+)?|[=:→]\s*)[~≈*_(]*$"
 )
 _BY = re.compile(r"\b(?:by|κατα)\s[~≈*_(]*(?:(?:about|around|nearly|περιπου)\s)?$")
 _EXTREME = re.compile(

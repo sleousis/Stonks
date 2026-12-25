@@ -177,7 +177,7 @@ MEASURES: tuple[Measure, ...] = (
     Measure("buying_power", "Buying power", "money", r"buying power|αγοραστικη δυναμη",
             r"buying power(?: \w+)?|available funds"),
     Measure("cash", "Cash", "money", r"cash\b|μετρητ\w+|ρευστ\w+",
-            r"(?:settled |initial |starting )?cash(?: before| after)?", also=("value",), vague=True),
+            r"(?:settled |initial |starting )?cash(?: before| after)?", vague=True),
     Measure("value", "Value", "money",
             r"(?:market |total |portfolio |account )?values?\b|worth\b|valued at|equity\b|nav\b|notional"
             r"|αξι(?:α|ζ)\w*|αποτιμα\w+",
@@ -216,7 +216,8 @@ MEASURES: tuple[Measure, ...] = (
             also=("high", "low")),
     Measure("high", "Day high", "money", _end_of_range("high", "υψηλο"), r"high|day high", parent="price"),
     Measure("low", "Day low", "money", _end_of_range("low", "χαμηλο"), r"low|day low", parent="price"),
-    Measure("limit_price", "Limit price", "money", r"limit price|limit orders? (?:at|for)|at a limit of|οριακη τιμη",
+    Measure("limit_price", "Limit price", "money", r"limit price|limit orders? (?:at|for)|(?:at|against) (?:a|your|the) limit of|your limit (?:of|was|is)\b"
+            r"|οριακη τιμη",
             r"limit price", parent="price"),
     Measure("stop_price", "Stop price", "money",
             r"stop price|stop[- ]loss (?:price|level|at)|stopped out at|τιμη stop",

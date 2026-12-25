@@ -653,8 +653,6 @@ RISK_NOW = tool(
 )
 
 
-# ---- answers whose figures are all true ---
-
 #: Two portfolios that never traded: no gain, no trade count, only levels.
 NEW_BOOKS = tool(
     "list_portfolios",
@@ -668,6 +666,8 @@ NEW_BOOKS = tool(
 )
 #: A quote with a price and nothing that moved.
 PLAIN_QUOTE = tool("get_quote", {"ticker": "AAPL.US", "price": 251.37}, "call_plain_quote")
+
+# ---- answers whose figures are all true ---
 
 MORE_TRUE_ANSWERS: tuple[FigureAnswer, ...] = (
     FigureAnswer(
@@ -2128,6 +2128,112 @@ MORE_TRUE_ANSWERS: tuple[FigureAnswer, ...] = (
     FigureAnswer("up_at_a_plain_price", "Apple is up, at 251.37 now.", (PLAIN_QUOTE,)),
     FigureAnswer("made_it_to_a_plain_price", "Apple made it to $251.37 today.", (PLAIN_QUOTE,)),
     FigureAnswer("el_rose_to_a_plain_price", "Η Apple ανέβηκε στα 251,37 $.", (PLAIN_QUOTE,)),
+    FigureAnswer(
+        "wordy_orders",
+        "Here is a summary of your orders:\n\n1. **NVDA.US** (Buy, 12 shares)\n   - **Status:** Filled\n   - **Limit price:** $182.00\n   - **Average fill price:** $180.95\n   - **Fee:** $1.00\n2. **KO.US** (Sell, 15 shares)\n   - **Status:** Pending\n   - **Limit price:** $64.50\n\nLet me know if you want to cancel anything!",
+        (ORDERS,),
+    ),
+    FigureAnswer(
+        "wordy_saved",
+        "Your Nvidia order filled at $180.95, which is a bit better than your limit of $182.00.",
+        (ORDERS,),
+    ),
+    FigureAnswer(
+        "wordy_lab",
+        "The job finished! After **240 trials**, the best setup reached a Sharpe ratio of **0.94** and an annual return of **14.2%**, but its worst drawdown was **18.7%**. It passed the deflated Sharpe test (0.97 against a minimum of 0.95) and failed the overfitting test, with a PBO of 0.61 where at most 0.5 is allowed.",
+        (LAB_RUN,),
+    ),
+    FigureAnswer(
+        "wordy_eu",
+        "Your live portfolio is worth €4,573.60 in total. It holds two positions:\n\n- **SAP** - 8 shares worth €1,876.00 (41% of the portfolio), currently **up €212.00** (+12.74%)\n- **ASML** - 2 shares worth €1,885.20 (41.2% of the portfolio), currently **down €96.40** (-4.86%)\n\nThe remaining €812.40 is cash.",
+        (EU_BOOK,),
+    ),
+    FigureAnswer(
+        "wordy_risk",
+        "Overall your risk looks moderate. On 95% of days you should not lose more than 1.9% of the portfolio. Its beta is 1.08, so it moves slightly more than the market, and its yearly volatility is 17.2%. The deepest fall so far was 11.2%.",
+        (RISK_NOW,),
+    ),
+    FigureAnswer(
+        "wordy_risk_conc",
+        "One thing to watch: Apple alone makes up 52.2% of your portfolio.",
+        (RISK_NOW,),
+    ),
+    FigureAnswer(
+        "wordy_statements",
+        "Apple's revenue grew from $391.0 billion in fiscal 2024 to $416.2 billion in fiscal 2025, while net income rose from $93.7 billion to $112.0 billion. Free cash flow fell from $108.8 billion to $98.8 billion.",
+        (STATEMENTS,),
+    ),
+    FigureAnswer(
+        "wordy_statement_table",
+        "| Metric | FY2025 | FY2024 |\n|---|---|---|\n| Revenue | $416.2B | $391.0B |\n| Net income | $112.0B | $93.7B |\n| Gross margin | 46.9% | 46.2% |\n| Total debt | $112.4B | $119.1B |",
+        (STATEMENTS,),
+    ),
+    FigureAnswer(
+        "wordy_divs",
+        "You received two dividends this year: $23.18 from Coca-Cola on 1 October and $6.76 from Apple on 13 November. That is $29.94 before tax, and $4.49 was withheld.",
+        (DIV,),
+    ),
+    FigureAnswer(
+        "wordy_ko_div",
+        "Coca-Cola's next payment is $0.53 per share, going out on 15 December (yield about 3.05%). The one before was $0.51.",
+        (PAID,),
+    ),
+    FigureAnswer(
+        "wordy_compare",
+        "Over the past year, Apple returned 12.1% with volatility of 24.4%, compared with a loss of 4.3% and volatility of 21.9% for Microsoft. Apple also had the milder drawdown: 16.3% versus 20.1%.",
+        (COMPARE,),
+    ),
+    FigureAnswer(
+        "wordy_compare_table",
+        "| | Apple | Microsoft |\n|---|---|---|\n| Total return | 12.1% | -4.3% |\n| Volatility | 24.4% | 21.9% |\n| Max drawdown | -16.3% | -20.1% |",
+        (COMPARE,),
+    ),
+    FigureAnswer(
+        "wordy_journal",
+        "You closed two trades in November. The Nvidia trade was the winner: bought at $141.20, sold at $171.80 after 38 days, for a profit of $306.00 (2.4R). The Tesla trade lost $90.00 (-0.9R) in 6 days.",
+        (JOURNAL,),
+    ),
+    FigureAnswer(
+        "wordy_options",
+        "For the 15 January expiry, the $250 call is quoted at 8.20 / 8.40 with a delta of 0.54, and the $260 call at 3.90 / 4.05 with a delta of 0.33. Implied volatility is 27.2% and 26.1%.",
+        (OPT,),
+    ),
+    FigureAnswer(
+        "wordy_alerts",
+        "You have 2 active alerts: one if Apple rises above $260, and one if Coca-Cola drops below $58.",
+        (ALERT,),
+    ),
+    FigureAnswer(
+        "wordy_tca",
+        "Across 42 orders, trading cost you $38.45 in total, of which $21.00 was commission. Average slippage was 3.1 bps.",
+        (TCA,),
+    ),
+    FigureAnswer(
+        "wordy_alloc",
+        "Technology is your largest slice at 52.2% ($6,535.62), followed by cash at 25% ($3,120.55) and consumer staples at about 22.6% ($2,828.25).",
+        (ALLOC,),
+    ),
+    FigureAnswer(
+        "wordy_factor",
+        "By 12-1 momentum, Nvidia ranks first (0.352), SAP second (0.198) and Apple third (0.117).",
+        (FACTOR,),
+    ),
+    FigureAnswer(
+        "wordy_halt",
+        "Trading is halted for this portfolio because it was down 6.2% on the day, which is past the 5% limit.",
+        (HALT,),
+    ),
+    FigureAnswer(
+        "wordy_parts",
+        "Coca-Cola took $99.57 off your result today, while Apple added $13.26.",
+        (PARTS,),
+    ),
+    FigureAnswer("wordy_fx", "At today's rate of 1.1642, one euro buys about 1.16 dollars.", (FX,)),
+    FigureAnswer(
+        "wordy_screen",
+        "Out of 812 candidates, 5 matched. The cheapest by P/E is Coca-Cola (24.7), and the most expensive is Nvidia (52.3).",
+        (SCREEN,),
+    ),
 )
 
 # ---- answers with planted errors ---
@@ -2790,6 +2896,109 @@ MORE_WRONG_ANSWERS: tuple[FigureAnswer, ...] = (
     ),
     FigureAnswer(
         "wrong_price_as_a_gain", "Apple gained 251.37 today.", (PLAIN_QUOTE,), {"251.37": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_wordy_orders",
+        "Your Nvidia order filled at $182.00, against a limit of $180.95.",
+        (ORDERS,),
+        {"$182.00": "measure", "$180.95": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_lab",
+        "It passed the deflated Sharpe test with 0.61 and failed the overfitting test with a PBO of 0.97.",
+        (LAB_RUN,),
+        {"0.61": "measure", "0.97": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_eu",
+        "SAP is down €212.00 and ASML is up €96.40.",
+        (EU_BOOK,),
+        {"€212.00": "sign", "€96.40": "sign"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_eu_cash",
+        "Your live portfolio is worth €812.40.",
+        (EU_BOOK,),
+        {"€812.40": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_risk",
+        "Your yearly volatility is 11.2% and the deepest fall was 17.2%.",
+        (RISK_NOW,),
+        {"11.2%": "measure", "17.2%": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_statement",
+        "Apple's revenue was $391.0 billion in fiscal 2025.",
+        (STATEMENTS,),
+        {"$391.0 billion": "date"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_statement_table",
+        "| Metric | FY2025 | FY2024 |\n|---|---|---|\n| Revenue | $391.0B | $416.2B |",
+        (STATEMENTS,),
+        {"$391.0B": "date", "$416.2B": "date"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_income",
+        "Apple's net income was $98.8 billion in fiscal 2025.",
+        (STATEMENTS,),
+        {"$98.8 billion": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_divs",
+        "You received $23.18 from Apple and $6.76 from Coca-Cola.",
+        (DIV,),
+        {"$23.18": "ticker", "$6.76": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_compare",
+        "Microsoft had the milder drawdown: 16.3% versus 20.1% for Apple.",
+        (COMPARE,),
+        {"16.3%": "ticker", "20.1%": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_compare_table",
+        "| | Apple | Microsoft |\n|---|---|---|\n| Volatility | 21.9% | 24.4% |",
+        (COMPARE,),
+        {"21.9%": "ticker", "24.4%": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_journal",
+        "The Nvidia trade was the winner, for a profit of $306.00, while Tesla made $90.00.",
+        (JOURNAL,),
+        {"$90.00": "sign"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_options",
+        "The $250 call has a delta of 0.33 and the $260 call a delta of 0.54.",
+        (OPT,),
+        {"0.33": "ticker", "0.54": "ticker"},
+    ),
+    FigureAnswer("wrong_wordy_tca", "Average slippage was 21 bps.", (TCA,), {"21 bps": "unit"}),
+    FigureAnswer(
+        "wrong_wordy_alloc",
+        "Consumer staples is your largest slice at 52.2%.",
+        (ALLOC,),
+        {"52.2%": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_factor",
+        "By 12-1 momentum, Apple ranks first (0.352).",
+        (FACTOR,),
+        {"0.352": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_parts",
+        "Apple took $99.57 off your result today.",
+        (PARTS,),
+        {"$99.57": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_wordy_ko_gain",
+        "Coca-Cola added $99.57 to your result today.",
+        (PARTS,),
+        {"$99.57": "sign"},
     ),
 )
 

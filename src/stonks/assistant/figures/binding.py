@@ -261,6 +261,8 @@ class FigureIndex:
         same result holds it for the same thing: a plain "price" is no average
         cost then, nor is the value of a key nobody knows."""
         said = claim.measures - {"gain"}
+        if not fact.measures and "gain" in claim.measures:
+            return None  # "lose more than 1.9% of the portfolio" is no share of it
         if fact.measures:
             narrower = all(measures.narrows(m, h) for m in said for h in fact.measures)
             if measures.is_signed(fact.measures) or not narrower:
@@ -364,6 +366,8 @@ def _is_average(key: str) -> bool:
 
 
 def _unit(claim: Claim, fact: Fact) -> Mismatch | None:
+    if claim.mention.bps and fact.size == claim.mention.value and "bps" not in fact.field:
+        return Mismatch("unit", "percent")  # "21 bps" is no 21.00 dollars
     if not claim.unit or fact.unit == "any":
         return None
     held = "multiple" if fact.unit == "ratio" else fact.unit

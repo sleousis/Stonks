@@ -285,6 +285,13 @@ def test_index_names_and_spans_of_time_are_no_figures():
     assert spans == {"30", "50", "14", "10"}
 
 
+@pytest.mark.parametrize(
+    "text", ["On 95% of days you lose less.", "VaR 95%", "με εμπιστοσύνη: 99% των ημερών"]
+)
+def test_the_level_of_a_risk_figure_is_no_figure(text: str):
+    assert [m.start in time_spans(text) for m in extract_numbers(text)] == [True]
+
+
 def test_a_length_of_time_on_its_own_stays_a_figure():
     text = "You held it for 47 days."
     assert [m.start in time_spans(text) for m in extract_numbers(text)] == [False]
@@ -302,6 +309,9 @@ def test_a_length_of_time_on_its_own_stays_a_figure():
         ("a profit or loss of ", 0),
         ("η μετοχή έχασε ", -1),
         ("με κέρδος ", 1),
+        ("you may lose more than ", -1),
+        ("it rose to more than ", 0),
+        ("μπορεί να χάσετε περισσότερο από ", -1),
     ],
 )
 def test_the_words_before_a_figure_give_its_direction(before: str, direction: int):

@@ -30,8 +30,9 @@ _SPANS = re.compile(
     r"|\b(?:top|bottom|κορυφαι\w+|πρωτ(?:οι|εσ|α|ουσ))\s+(?P<e>\d+)\b(?![.,]\d|%)"
     r"|(?<!\d)(?P<h>\d{1,6})[-/]\d+ (?:months? )?(?:momentum|reversal|cross|crossover|split)\b|\b(?:1|one) in (?P<i>\d+)\b"
     r"|\b(?:rsi|sma|ema|atr|macd|adx)\s?\(\s?(?P<f>\d+)"
-    # the level of a "VaR 95%" and a "95% confidence interval"
-    r"|\bvar \(?(?P<j>9\d(?:\.\d)?)\s?%|(?P<k>9\d(?:\.\d)?)\s?% (?:var|confidence|ci)\b"
+    # the level of a "VaR 95%", a "95% confidence interval" and "on 95% of days"
+    r"|\bvar \(?(?P<j>9\d(?:[.,]\d)?)\s?%|(?P<k>9\d(?:[.,]\d)?)\s?% (?:var|confiden(?:ce|t)|ci"
+    r"|of (?:(?:the|all) )?(?:trading )?days|των ημερων|βεβαιοτητα|εμπιστοσυνη\w*)\b"
 )
 
 
