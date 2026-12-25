@@ -416,7 +416,9 @@ def test_a_broker_rejection_fails_the_ticket(world):
     [ticket] = list_tickets(world.state, portfolio_ids=[world.live])
     assert ticket.status == "failed" and ticket.status_reason == SENTENCES["no_price"]
     assert _live_row(world, ticket.client_id) == ("rejected", "rejected")
-    [row] = [o for o in world.orders(world.live) if o["client_id"] == ticket.client_id]
+    [row] = world.state.sql(
+        "SELECT status_reason FROM orders WHERE client_id = ?", [ticket.client_id]
+    )
     assert row["status_reason"] == SENTENCES["no_price"]
 
 

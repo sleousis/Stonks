@@ -80,8 +80,8 @@ def _until(v: Visit, say: Speaks, done: Locator) -> None:
     expect(done.first).to_be_visible(timeout=30_000)
 
 
-def _connect(v: Visit, say: Speaks) -> str:
-    """Type a refused key, then a good one. Returns the connection's page."""
+def _connect(v: Visit, say: Speaks) -> None:
+    """Type a key the broker refuses, then a good one."""
     page = v.go("/connections")
     row = page.locator("li.provider", has_text=say(BROKER))
     expect(row).to_be_visible()
@@ -105,20 +105,17 @@ def _connect(v: Visit, say: Speaks) -> str:
 
     send(f"phone-route-{say.language}")
     page.wait_for_url(re.compile(r"/connections/[^/]+$"), timeout=30_000)
-    return page.url
 
 
-def _link_a_portfolio(v: Visit, say: Speaks) -> str:
-    """Give the account a portfolio of its own. Returns the portfolio's id."""
+def _its_portfolio(v: Visit, say: Speaks) -> str:
+    """Connecting gives the account a portfolio of its own. Returns its id."""
     page = v.page
     account = page.locator("app-account-list li.account")
     expect(account).to_have_count(1)
+    expect(account.get_by_role("button", name=say("Link again"), exact=True)).to_be_visible()
     _follows_the_rules(v, f"connection-{say.language}")
-    account.get_by_role("button", name=say("Link"), exact=True).click()
-    page.get_by_role("dialog").get_by_role("button", name=say("Link"), exact=True).click()
-    expect(account.get_by_role("button", name=say("Link again"))).to_be_visible(timeout=30_000)
     accounts = v.api("GET", f"/api/connections/{page.url.rsplit('/', 1)[1]}/accounts").json()
-    [pid] = [a["portfolio_id"] for a in accounts]
+    [pid] = [a["portfolio_id"] for a in accounts["items"]]
     return pid
 
 
@@ -179,7 +176,7 @@ def test_a_broker_route_works_on_a_small_phone(browse, stack, language, lift_hal
 
     _connect(v, say)
     expect(v.page.locator("html")).to_have_attribute("lang", language)
-    pid = _link_a_portfolio(v, say)
+    pid = _its_portfolio(v, say)
     # Past midnight UTC it is still the day before in New York, so "Send by"
     # names the weekday there: its longest form, whatever time the test runs.
     tomorrow = datetime.now(UTC).date() + timedelta(days=1)

@@ -19,6 +19,7 @@ from stonks.connections.providers import fake
 from stonks.connections.ratelimit import reset_limiters
 from stonks.connections.service import ConnectionService
 from stonks.connections.settings import ConnectionsConfig
+from stonks.connections.words import ACCOUNT_GONE
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
 from tests.fixtures.paper import accept_documents
@@ -213,7 +214,8 @@ def test_one_failed_account_answers_200_with_what_worked_and_what_failed(client)
     result = synced.json()
     assert result["status"] == "partial"
     [pf] = result["portfolios"]
-    assert "fake-acc-1" in (pf["error"] or "")
+    assert pf["external_account_id"] == "fake-acc-1"
+    assert pf["error"] == ACCOUNT_GONE
 
 
 def test_link_account_to_an_existing_broker_portfolio(client, settings):

@@ -116,55 +116,55 @@ _ACCOUNT = re.compile(r"\b[A-Z]{1,3}\d{5,}\b")
 _QUOTED = re.compile(r'^The reason given was: ".*"\.$', re.DOTALL)
 
 #: What a broker's words mean, first match wins.
+_WORDS: tuple[tuple[str, RefusalReason], ...] = (
+    (r"wash trade|crosses? (an|your) (open|own)", "crosses_own_order"),
+    (r"not fractionable|fractional|whole (shares|units)", "whole_shares"),
+    (
+        r"insufficient (qty|quantity|shares|position)|enough shares|exceeds .*position",
+        "not_enough_shares",
+    ),
+    (r"(maximum|max|too many) .*(open|working|active) orders", "too_many_orders"),
+    (
+        r"insufficient ([\w-]+ )?(funds|money|cash|balance|margin|equity|credit)"
+        r"|funds .*insufficient|buying power|available funds|enough (money|cash|funds)"
+        r"|exceeds? .*(cash|margin)|initial margin",
+        "not_enough_money",
+    ),
+    (
+        r"minimum (price )?(variation|tick)|price does not conform|number of ticks",
+        "price_step",
+    ),
+    (
+        r"percentage constraint|out of the range|price (cap|limits?|band)|too far",
+        "price_too_far",
+    ),
+    (
+        r"(smaller|less|lower) than the minimum|below .*minimum|minimum (order|size)",
+        "too_small",
+    ),
+    (r"size constraint|exceeds .*maximum|above .*maximum|larger than", "too_large"),
+    (r"unsupported order type|order type .*(not|incompatible)", "order_type"),
+    (
+        r"not (allowed|permitted|enabled|eligible) .*\bshort"
+        r"|\bshort(ing| sell(ing)?| sales?)? (is |are )?(not (allowed|permitted|enabled)|disabled)",
+        "short_off",
+    ),
+    (r"\b(short|shortable|borrow|locate)\b", "no_short"),
+    (
+        r"not (available or )?allowed|trading permission|insufficient permission|not permitted"
+        r"|ineligible",
+        "not_allowed",
+    ),
+    (r"account .*(blocked|restricted|suspended|closed)", "account_blocked"),
+    (r"\bhalt(ed)?\b", "halted"),
+    (r"(market|exchange) (is )?closed|outside .*(trading|market) hours", "closed"),
+    (
+        r"no security definition|not available for trading|not tradable|contract expired",
+        "not_offered",
+    ),
+)
 _MEANING: tuple[tuple[re.Pattern[str], RefusalReason], ...] = tuple(
-    (re.compile(pattern, re.IGNORECASE), reason)
-    for pattern, reason in (
-        (r"wash trade|crosses? (an|your) (open|own)", "crosses_own_order"),
-        (r"not fractionable|fractional|whole (shares|units)", "whole_shares"),
-        (
-            r"insufficient (qty|quantity|shares|position)|enough shares|exceeds .*position",
-            "not_enough_shares",
-        ),
-        (r"(maximum|max|too many) .*(open|working|active) orders", "too_many_orders"),
-        (
-            r"insufficient ([\w-]+ )?(funds|money|cash|balance|margin|equity|credit)"
-            r"|funds .*insufficient|buying power|available funds|enough (money|cash|funds)"
-            r"|exceeds? .*(cash|margin)|initial margin",
-            "not_enough_money",
-        ),
-        (
-            r"minimum (price )?(variation|tick)|price does not conform|number of ticks",
-            "price_step",
-        ),
-        (
-            r"percentage constraint|out of the range|price (cap|limits?|band)|too far",
-            "price_too_far",
-        ),
-        (
-            r"(smaller|less|lower) than the minimum|below .*minimum|minimum (order|size)",
-            "too_small",
-        ),
-        (r"size constraint|exceeds .*maximum|above .*maximum|larger than", "too_large"),
-        (r"unsupported order type|order type .*(not|incompatible)", "order_type"),
-        (
-            r"not (allowed|permitted|enabled|eligible) .*\bshort"
-            r"|\bshort(ing| sell(ing)?| sales?)? (is |are )?(not (allowed|permitted|enabled)|disabled)",
-            "short_off",
-        ),
-        (r"\b(short|shortable|borrow|locate)\b", "no_short"),
-        (
-            r"not (available or )?allowed|trading permission|insufficient permission|not permitted"
-            r"|ineligible",
-            "not_allowed",
-        ),
-        (r"account .*(blocked|restricted|suspended|closed)", "account_blocked"),
-        (r"\bhalt(ed)?\b", "halted"),
-        (r"(market|exchange) (is )?closed|outside .*(trading|market) hours", "closed"),
-        (
-            r"no security definition|not available for trading|not tradable|contract expired",
-            "not_offered",
-        ),
-    )
+    (re.compile(pattern, re.IGNORECASE), reason) for pattern, reason in _WORDS
 )
 
 
