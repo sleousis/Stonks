@@ -346,7 +346,7 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `signup_email` (Sign-up email) | Fails when an admin set sign-up to Open (`[accounts.signup] mode = "open"`) and this server can't send the verification email, so `stonks health` exits 1 (REQ-OPS-DEP-24). With sign-up unset or Approval an admin approves every new account, so the same problem is only a warning. It is added after the operational halt is decided, so trading never stops for mail. | [signup.md](signup.md) |
 | `signup_waiting` (Accounts waiting) | A warning: an account waited more than 48 hours for approval, or the proxy setup looks wrong. | [signup.md](signup.md) |
 | `broker:<gateway>` (Broker gateway) | The IB Gateway did not answer the latest `broker_health` check. It never opens the operational halt. | `[brokers.ibkr.health]` |
-| `disk_space` (Disk space) | The disk that holds the lake has less than N percent or less than N GB free, on every install, Windows included. It never opens the operational halt. Free space with [runbooks/disk-full.md](runbooks/disk-full.md). | `min_free_disk_pct` (15), `min_free_disk_gb` (20) |
+| `disk_space` (Disk space) | The disk that holds the lake has less than N percent or less than N GB free, on every install, Windows included. It never opens the operational halt. Free space with [runbooks/disk-full.md](runbooks/disk-full.md). | `min_free_disk_pct` (15), `min_free_disk_gb` (20), both also in System, Settings |
 | `scheduler_heartbeat` (Scheduler heartbeat) | A scheduler has run here and its heartbeat is older than N minutes, or it stopped. The heartbeat has its own thread, so a long job keeps it fresh. No check with `[scheduler] enabled = false`. It never opens the operational halt (REQ-OPS-HLT-14). | `scheduler_heartbeat_minutes` (5) |
 | `missed_fires` (Late scheduled runs) | A warning: a scheduled run in the last N hours started more than M minutes after its time. The usual cause is a PC that slept or an app that was down (REQ-OPS-DEP-20). | `late_fire_lookback_hours` (24), `late_fire_minutes` (30) |
 | `outside_watch` (Outside check) | A warning: a scheduler runs here and `HC_PING_SCHEDULER` is not set, so nothing outside the machine notices when it is off (REQ-OPS-HLT-10). It says only that an address is set, the outside service shows whether the calls arrive. | [deploy.md](deploy.md#outside-check) |
@@ -803,7 +803,7 @@ min_systematic_tickers = 3
 
 ### Data plan end date and licence
 
-An admin records two things about each data plan under System, Settings, Data plan (REQ-DATA-LOSS-5, REQ-DATA-GOV-4):
+An admin records two things about each data plan under System, Settings, Data plan and disk (REQ-DATA-LOSS-5, REQ-DATA-GOV-4):
 
 - **The day the plan ends** (`[ensure.plan_ends] eodhd = 2027-03-31`). The `data_plan_reminders` job tells every admin 30, 7 and 1 days before. A day missed while the PC was off still sends the reminder it falls under. Blank means the plan does not end.
 - **The licence class**, `personal` or `commercial` (`[sources.eodhd] licence`, shipped as `personal`, the same record the data sources list shows). The owner's personal EODHD plan serves the family install only (decision S4). The Settings page warns an admin, in the sign-up and data plan groups, while sign-up is not Closed, a source with a data plan is recorded as personal and someone signed in from a public internet address in the last 30 days. Sign-ins over Tailscale or the home network never count. Behind a proxy that hides the real address, the warning cannot see outside visitors.
@@ -1732,7 +1732,7 @@ An existing install that keeps its own config file keeps its own values. To loos
 
 Admins change the common operational settings in Settings, System, without editing TOML or restarting. The API is `GET /api/settings/system`, `PUT /api/settings/system/{key}` and `POST /api/settings/system/{key}/reset`; the shell has `stonks settings list|set|reset`.
 
-- **What:** risk limits (the per-ticker cap, open positions, cash buffer, smallest order, the circuit breaker, the drawdown scaler, sector cap, longest hold, stale data halt), the trading universe, test books, starting cash, the oldest usable price, the alert level and backends, sign-up and quotas (Accounts), Python strategies on (Studio, the one API setting here, see docs/security.md#code-strategies), and per scheduler job its on switch and time.
+- **What:** risk limits (the per-ticker cap, open positions, cash buffer, smallest order, the circuit breaker, the drawdown scaler, sector cap, longest hold, stale data halt), the trading universe, test books, starting cash, the oldest usable price, the alert level and backends, sign-up and quotas (Accounts), the free disk floor (Data plan and disk), Python strategies on (Studio, the one API setting here, see docs/security.md#code-strategies), and per scheduler job its on switch and time.
 - **Never:** secrets, store paths, the other API settings, sign-in and broker settings. They stay in the environment and TOML.
 - **How it is stored:** each change is one row in `settings_overrides` (state DB) laid over the TOML values, plus an `audit_log` row with the old value, the new value and the reason. Reset drops the row, so the TOML value applies again.
 - **Checks:** a value is validated like the config file (422 when it would not load). A stored value a newer release no longer accepts is skipped and shown with a `problem`.
@@ -1838,7 +1838,7 @@ Once a quarter the admins review the risk controls. Nothing blocks while it wait
 
 - Every Sunday while an IB Gateway is set, the weekly IBKR login that needs your phone.
 - Orders waiting for approval, by their deadline.
-- A paid data plan that ends, from the day set in Settings under Data plan (`[ensure.plan_ends] eodhd = 2027-03-01` in the config file).
+- A paid data plan that ends, from the day set in Settings under Data plan and disk (`[ensure.plan_ends] eodhd = 2027-03-01` in the config file).
 - A strategy review, the quarter's controls review and the yearly confirmation of where the keys are kept, when they fall due.
 
 Something already overdue is listed on the first day. Add `--json` for a list a script can read. It only reads, so it runs while the app runs. Then print the [owner-away page](runbooks/owner-away.md) for the person who stands in.

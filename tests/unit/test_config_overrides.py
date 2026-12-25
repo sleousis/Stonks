@@ -4,6 +4,9 @@ the TOML settings and stored in the state DB with an audit row."""
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -166,3 +169,41 @@ def test_a_session_job_says_which_edge_its_minutes_count_from(base):
     assert labels["scheduler.jobs.live_submit.trigger.offset_minutes"] == (
         "live_submit: minutes after the open"
     )
+
+
+PCT = "production.health.min_free_disk_pct"
+GB = "production.health.min_free_disk_gb"
+
+
+@pytest.mark.parametrize(("key", "value"), [(PCT, 1), (PCT, 5), (PCT, 50), (GB, 5), (GB, 400)])
+def test_the_free_disk_floor_is_a_setting(base, key, value):
+    """REQ-OPS-HLT-9, REQ-DATA-BF-15: an admin lowers the floor at runtime."""
+    entry = find_setting(base, key)
+    assert entry is not None and (entry.group, entry.applies) == ("data", "next_run")
+    assert read_value(apply_override(base, key, value), key) == value
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "why"),
+    [
+        (PCT, 0, "from 1 to 50"),
+        (PCT, 51, "from 1 to 50"),
+        (PCT, float("nan"), "less than"),
+        (GB, 4.9, "5 GB or more"),
+        (GB, float("inf"), "5 GB or more"),
+        (PCT, None, "number"),
+        (GB, None, "number"),
+    ],
+)
+def test_a_free_disk_floor_out_of_bounds_is_refused(base, key, value, why):
+    with pytest.raises(ValueError, match=why):
+        apply_override(base, key, value)
+
+
+def test_the_free_disk_floor_has_greek_text(base):
+    root = Path(__file__).resolve().parents[2]
+    greek = json.loads((root / "web/src/app/core/i18n/el.json").read_text(encoding="utf-8"))
+    for key in (PCT, GB):
+        entry = find_setting(base, key)
+        assert entry is not None
+        assert greek.get(entry.label) and greek.get(entry.help), key

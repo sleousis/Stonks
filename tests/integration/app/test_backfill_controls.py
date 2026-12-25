@@ -11,10 +11,14 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from stonks.accounts import Scope
 from stonks.api import create_app
 from stonks.app.backfill_job import BackfillStartRequest
 from stonks.app.errors import ConflictError
+from stonks.app.system_settings import SystemSettingChange, SystemSettingsService
+from stonks.config_overrides import OverrideStore
 from stonks.ingest.backfill.pulse import read_pulse
+from stonks.ingest.backfill.service import low_disk_watch
 from stonks.ingest.backfill.state import BackfillState, UnitSpec
 from stonks.ops.disk import GB, DiskSpace
 from stonks.store.state import SqliteState
@@ -103,6 +107,78 @@ def test_it_pauses_itself_when_the_disk_fills_and_waits_for_an_admin(paid, disk)
         assert svc.backfill.status().state == "finished"
     finally:
         svc.shutdown()
+
+
+def _set_floor(svc, percent: float) -> None:
+    SystemSettingsService(svc.context).change(
+        Scope.service("test"),
+        "production.health.min_free_disk_pct",
+        SystemSettingChange(value=percent, reason="room is fine"),
+    )
+
+
+def test_a_floor_an_admin_lowers_while_it_runs_counts_at_once(paid, disk):
+    """8% free is under the shipped 15%, and over the 5% set while it runs.
+    The health report and the backfill read the same value."""
+    vendor = BlockingVendor({"BBB.US"})
+    svc = _services(paid, vendor)
+
+    def healthy() -> bool:
+        report = svc.operations.health_report()
+        return next(c.ok for c in report.checks if c.name == "disk_space")
+
+    disk.free = 320 * GB
+    try:
+        assert not healthy()
+        disk.free = 2000 * GB
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert vendor.waiting.wait(WAIT)
+        _set_floor(svc, 5)
+        disk.free = 320 * GB
+        assert healthy()
+        vendor.release.set()
+        assert svc.backfill.wait(WAIT)
+        assert svc.backfill.status().state == "finished"
+    finally:
+        vendor.release.set()
+        svc.shutdown()
+
+
+def test_a_floor_an_admin_raises_while_it_runs_pauses_it(paid, disk):
+    disk.free = 800 * GB  # 20%
+    vendor = BlockingVendor({"BBB.US"})
+    svc = _services(paid, vendor)
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert vendor.waiting.wait(WAIT)
+        _set_floor(svc, 30)
+        vendor.release.set()
+        assert svc.backfill.wait(WAIT)
+        view = svc.backfill.status()
+        assert (view.state, view.last_stop) == ("paused", "disk")
+        assert view.detail is not None and "at least 30%" in view.detail
+    finally:
+        vendor.release.set()
+        svc.shutdown()
+
+
+def test_the_standalone_run_reads_a_changed_floor(paid, disk, monkeypatch):
+    disk.free = 320 * GB  # 8%
+    with SqliteState(paid.state.path) as state:
+        state.migrate()
+    low_disk = low_disk_watch(paid)
+    assert low_disk() is not None
+    with SqliteState(paid.state.path) as state:
+        store = OverrideStore(state)
+        store.set("production.health.min_free_disk_pct", 5, actor="user:1", reason="room is fine")
+    assert low_disk() is None
+
+    def locked(_path: object) -> dict:
+        raise OSError("database is locked")
+
+    # a state file that cannot be read keeps the last value read
+    monkeypatch.setattr("stonks.config_overrides.store.load_override_values", locked)
+    assert low_disk() is None
 
 
 # ---- who and why ------------------------------------------------------------------------

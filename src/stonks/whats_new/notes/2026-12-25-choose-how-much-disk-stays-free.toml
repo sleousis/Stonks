@@ -1,0 +1,10 @@
+kind = "better"
+link = "/ops/settings"
+
+[title]
+en = "Choose how much of the disk stays free"
+el = "Επιλέξτε πόσος χώρος του δίσκου μένει ελεύθερος"
+
+[body]
+en = "Stonks stops filling in old data when the disk gets too full. An admin can now choose how much space to keep free, in the System settings. The change counts right away."
+el = "Το Stonks σταματά να συμπληρώνει παλιά δεδομένα όταν ο δίσκος γεμίζει πολύ. Ένας διαχειριστής μπορεί πλέον να επιλέξει πόσος χώρος μένει ελεύθερος, στις ρυθμίσεις του Συστήματος. Η αλλαγή ισχύει αμέσως."

@@ -131,6 +131,7 @@ def run(
     """Fetch everything the plan offers, phase by phase, resuming where the
     last run stopped. Sleeps through each UTC midnight reset unless
     --until-budget is given (then a scheduler reruns it)."""
+    from stonks.config import load_settings
     from stonks.ingest.backfill.pulse import PulseWriter
     from stonks.ingest.backfill.service import (
         BackfillSetupError,
@@ -138,7 +139,7 @@ def run(
         check_plan,
         free_source_factory,
         limit_duckdb,
-        low_disk_problem,
+        low_disk_watch,
         make_pipeline_factory,
     )
     from stonks.ingest.sources.registry import SourceConfigError, build_eodhd
@@ -177,7 +178,7 @@ def run(
                 until_budget=until_budget,
                 daily_budget=budget,
                 sources=free_source_factory(settings.sources),
-                low_disk=lambda: low_disk_problem(settings),
+                low_disk=low_disk_watch(load_settings()),
                 pulse=pulse,
             )
             pulse.start()
