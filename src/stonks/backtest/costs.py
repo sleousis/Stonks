@@ -305,7 +305,9 @@ class CostModelSettings(BaseModel):
                     "fee_flat": c.fee_flat * m,
                     "fee_bps": c.fee_bps * m,
                     "fee_min": c.fee_min * m,
-                    "fee_min_share": min(c.fee_min_share * m, 1.0) if m > 0 else c.fee_min_share,
+                    "fee_min_share": (
+                        min(c.fee_min_share * m, 1.0) if c.fee_min * m > 0 else c.fee_min_share
+                    ),
                     "half_spread_bps": c.half_spread_bps * m,
                 }
             )
