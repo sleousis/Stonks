@@ -25,6 +25,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { DateTimePipe, DayPipe } from '../../shared/format.pipes';
 import { saveFile } from '../../shared/ui/export-button';
+import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState } from '../../shared/ui/states';
 import { type PillTone, StatusPill } from '../../shared/ui/status-pill';
 import { BLOCKER_WORDS } from './publish-words';
@@ -90,7 +91,7 @@ export function readable(content: string): string {
 @Component({
   selector: 'app-sealed-records-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, ErrorState, TranslatePipe, DayPipe, DateTimePipe],
+  imports: [StatusPill, ErrorState, PermissionNote, TranslatePipe, DayPipe, DateTimePipe],
   templateUrl: './sealed-records-card.html',
   styleUrl: './sealed-records-card.scss',
 })

@@ -115,6 +115,7 @@
           <span>{{ 'Let an outside service note the time' | t }}</span>
           <span class="track" aria-hidden="true"><span class="thumb"></span></span>
         </button>
+        <app-permission-note permission="portfolio.trade" />
         @if (problem(r, 'stamps'); as e) {
           <p class="error" role="alert">{{ e }}</p>
         }
@@ -259,6 +260,8 @@
                   'I looked at these files. Anyone can read them and keep a copy.' | t
                 }}</span>
               </label>
+            } @else {
+              <app-permission-note permission="records.publish" instead />
             }
           </div>
         }
@@ -282,11 +285,12 @@
             <button
               type="button"
               class="btn btn-danger"
-              [disabled]="busy() === r.id"
+              [disabled]="busy() === r.id || !session.can('portfolio.trade')"
               (click)="withdraw(r)"
             >
               {{ 'Withdraw it' | t }}
             </button>
+            <app-permission-note permission="portfolio.trade" />
           }
         </div>
       </section>

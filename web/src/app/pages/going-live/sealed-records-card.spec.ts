@@ -108,13 +108,18 @@ describe('SealedRecordsCard', () => {
   let http: HttpTestingController;
   let el: HTMLElement;
   const confirm = vi.fn();
+  let can: { mockReturnValue(value: boolean): unknown };
+  const note = (permission: string) =>
+    TestBed.inject(SessionService).can(permission as 'records.publish') ? null : 'Traders only.';
 
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [...provideApi(), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
-    vi.spyOn(TestBed.inject(SessionService), 'can').mockReturnValue(true);
+    can = vi.spyOn(TestBed.inject(SessionService), 'can').mockReturnValue(true);
+    vi.spyOn(TestBed.inject(SessionService), 'whyNot').mockImplementation(note);
+    vi.spyOn(TestBed.inject(SessionService), 'howToGet').mockImplementation(note);
     confirm.mockReset().mockResolvedValue(true);
     vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockImplementation(confirm);
   });
@@ -243,6 +248,17 @@ describe('SealedRecordsCard', () => {
     await settle();
     expect(el.querySelector('.files app-error-state')).toBeNull();
     expect(button('Publish these files')).toBeTruthy();
+  });
+
+  it('tells someone who may not publish which role it needs (REQ-UX-ROLE-10)', async () => {
+    can.mockReturnValue(false);
+    const shown = { public: true, label: 'x', address: 'https://r.example.org/', changed_at: 'x' };
+    await render([{ ...RECORD, publication: shown }]);
+    await look();
+    expect(el.querySelector('.files input[type="checkbox"]')).toBeNull();
+    expect(el.querySelector('.files .permission-note')!.textContent).toContain('Traders only.');
+    expect(button('Withdraw it')!.disabled).toBe(true);
+    expect(el.querySelector<HTMLButtonElement>('[role="switch"]')!.disabled).toBe(true);
   });
 
   it('withdraws after a question, and does nothing when the person says no', async () => {
