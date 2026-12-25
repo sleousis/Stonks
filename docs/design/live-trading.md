@@ -590,7 +590,7 @@ sequenceDiagram
 **Start of day** (`live_sod_check`, open minus 60 minutes):
 
 1. Gateway up, logged in, managed account matches the portfolio, mode matches the stage.
-2. Yesterday's day orders and opening-auction orders are terminal. Anything still working from yesterday is cancelled and reported.
+2. Day orders and opening-auction orders of an ended session are terminal. Anything still working from one is cancelled, and the owner is alerted. The exchange's calendar says which session an order was for (`session_over` in `production/trading_moments.py`): an order placed after the last close is for the coming open and stays, unless a halt blocks new buys and the order opens a position. An order sent again counts from its last send (`orders.sent_at`, migration 145).
 3. Positions and cash reconcile against the last end-of-day check plus overnight activities (dividends, corporate actions).
 4. Buying power, settled cash and day trades remaining are read and stored for the submit.
 5. Contract cache entries for today's tickets are fresh.
@@ -600,7 +600,7 @@ sequenceDiagram
 
 **End of day** (`live_eod_check`, close plus 15 minutes, before the tick decides):
 
-1. Every order sent today is terminal (filled, partly filled then expired, unfilled, cancelled). Anything else is a stuck order and alerts.
+1. Every order whose session is over is terminal (filled, partly filled then expired, unfilled, cancelled). Anything else is a stuck order and alerts. The same `session_over` rule as at the start of the day, so an order for the next open is not stuck.
 2. Every execution is booked with its commission.
 3. A snapshot with `source = broker` is written, so P&L, insights and risk read the broker's numbers.
 4. The day's gate metrics are written to `live_gate_days`.
@@ -846,8 +846,10 @@ Reconciliation lives in `execution/drift.py` (pure diffs) and `production/live/c
 - **Order of work.** A check reconciles first (`startup_reconcile`: fills from executions, states by client id), then diffs. A material difference triggers one more reconcile and a second look, so a fill that lands between two reads is booked, not called drift.
 - **Positions.** Stonks owns its net filled quantity per ticker (`owned_positions`, manual orders excluded). The broker must hold at least that on the same side. The rest is external. With `allow_manual_trades = false` positions must match exactly. On a gateway shared by several portfolios, what the other portfolios' ledgers hold, and their working orders, are taken out first (the check's account list, or the portfolios the gateway serves), so one portfolio never shows another's holdings as drift.
 - **Orders.** A new optional broker capability, `OpenOrderSource.open_orders()`, lists every working order with its client id, or none when placed by hand. `IbkrBroker` implements it. A broker without it (the simulated one) is checked on positions and unresolved orders only.
-- **Kinds.** Material: `position_qty`, `unknown_position`, `unknown_order`, `missing_order`, `order_state` (the ledger closed an order the broker still works, or the state machine refused the broker's report), `unknown_execution`. Alert only: `unresolved_order` (still `unknown`, blocks a submit), `stuck_order`, `commission_missing`, `stale_order` (cancelled at the start of the day).
+- **Kinds.** Material: `position_qty`, `unknown_position`, `unknown_order`, `missing_order`, `order_state` (the ledger closed an order the broker still works, or the state machine refused the broker's report), `unknown_execution`. Alert only: `unresolved_order` (still `unknown`, blocks a submit), `stuck_order`, `commission_missing`, `stale_order` (an order taken back from the broker, because its session ended or because it opens a position under a halt: cancelled, or why not).
 - `rules_mismatch` is compared at `sod` and `eod` for a portfolio with an account profile (`[production.live.reconcile] compare_rules`). Every item also carries the difference, its value at the last price and a likely cause (`execution/drift_causes.py`). The submit gate and `stonks reconcile run` read splits from the lake first, so a split day is no drift.
+- **Orders waiting at the broker under a halt.** The check that opens the `broker_drift` halt cancels the waiting orders that open a position, and the start-of-day check does so under any halt in force (the rule of the kill switch, `working_order_ids(openings_only=True)`, and of a paper book's working orders). Exits and protective stops stay.
+- **A cancel is a request.** A check looks for up to 3 seconds whether the broker shows the order as cancelled. After that the item and the alert say that the cancel is not confirmed and that the order may still fill.
 - **Not yet.** Cash and the Flex statement came in 19.15 (section 16). The broker snapshot and `live_gate_days` at the end of the day wait for 19.9, and so does demoting a stage after drift that stays for 2 checks.
 - **Outage versus fault.** `auto_pause.broker_failure_kind` names a `BrokerUnavailableError`, a dropped socket or a timeout an outage, anything else a fault. The tick no longer pauses auto on an outage: the book skips the day (`broker_outage` in its summary). A check pauses after outages on `[production.live] outage_pause_after_sessions` sessions in a row (2), and at once on a fault or drift. Drift pauses with a `broker_drift: report <id>` reason.
 - **Jobs.** `live_sod_check` (open minus 60 minutes) and `live_eod_check` (close plus 15) run the `live_reconcile` action through each gateway with the new `reconcile` client id (14). Splits come from the lake when it can be opened read only.
