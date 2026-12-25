@@ -43,6 +43,9 @@ CATALOGS = {
     # few seconds (CHAT-GENUI-19). Bounded by that chat, whose detail route
     # also answers its messages whole.
     "/api/assistant/conversations/{conversation_id}/suggested-orders",
+    # A lookup the alerts, drafts, jobs and watchlists pages read whole to
+    # mark what a chat created (CHAT-TOOL-10). The service caps it at 1000.
+    "/api/assistant/created-objects",
     # The person's saved memories, capped per person (CHAT-MEM-12).
     "/api/assistant/memories",
     # One row per quota kind and per notice: set by the code, not by use.

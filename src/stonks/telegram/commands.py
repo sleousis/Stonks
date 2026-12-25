@@ -334,7 +334,9 @@ class CommandHandler:
         except PermissionDenied:
             return "Your role cannot use Stop trading."
         _log.warning("telegram.kill_switch", user_id=user_id, halt_id=view.id)
-        return (
-            f"Trading stopped (halt #{view.id}). No new orders on your portfolios. "
-            "Resume in the web app with a fresh second factor."
-        )
+        lines = [
+            f"Trading stopped (halt #{view.id}). No new orders on your portfolios.",
+            view.not_cancelled(),
+            "Resume in the web app with a fresh second factor.",
+        ]
+        return " ".join(line for line in lines if line)

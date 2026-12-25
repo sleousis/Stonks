@@ -29,7 +29,9 @@ import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
               <button type="button" class="ghost" (click)="show.emit(c.toolCallId)">
                 {{ 'Show step' | t }}
               </button>
-              @if (c.undo) {
+              @if (c.undone) {
+                <span class="undone">{{ undoneWord }}</span>
+              } @else if (c.undo) {
                 <button type="button" class="ghost" (click)="undo.emit(c.toolCallId)">
                   {{ 'Undo' | t }}
                 </button>
@@ -69,6 +71,10 @@ import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
     a {
       color: var(--accent);
     }
+    .undone {
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
     .ghost {
       min-height: 32px;
       padding: 0 var(--space-2);
@@ -97,6 +103,7 @@ export class ChangesList {
   readonly show = output<string>();
   readonly undo = output<string>();
   protected readonly heading = COPY['C-TOOL-15'];
+  protected readonly undoneWord = COPY['C-TOOL-26'];
   protected internal(link: string): boolean {
     return isAppPath(link);
   }

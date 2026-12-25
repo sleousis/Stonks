@@ -247,6 +247,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/assistant/conversations/{conversation_id}/restore': 'data.read',
   'POST /api/assistant/conversations/{conversation_id}/share': 'data.read',
   'POST /api/assistant/conversations/{conversation_id}/summarize': 'data.read',
+  'POST /api/assistant/conversations/{conversation_id}/tool-calls/{tool_call_id}/undo': 'data.read',
   'POST /api/assistant/memories': 'data.read',
   'POST /api/assistant/messages/{message_id}/branch-to-new': 'data.read',
   'POST /api/assistant/messages/{message_id}/journal': 'portfolio.manage',
