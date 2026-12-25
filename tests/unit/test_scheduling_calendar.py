@@ -76,6 +76,19 @@ def test_next_open_and_close():
     assert not nyse.is_open_at(_utc(2026, 9, 25, 21))
 
 
+def test_last_closed_is_the_latest_session_that_ended():
+    nyse = get_calendar("XNYS")
+    assert nyse.last_closed(_utc(2026, 9, 28, 19, 59)).date == date(2026, 9, 25)
+    assert nyse.last_closed(_utc(2026, 9, 28, 20)).date == date(2026, 9, 28)
+    assert nyse.last_closed(_utc(2026, 11, 27, 13, 30)).date == date(2026, 11, 25)
+    # Sydney opens on the evening before, UTC: Tuesday's session ends at 05:00
+    sydney = get_calendar("XASX")
+    assert sydney.last_closed(_utc(2026, 11, 16, 23, 30)).date == date(2026, 11, 16)
+    assert sydney.last_closed(_utc(2026, 11, 17, 5)).date == date(2026, 11, 17)
+    with pytest.raises(CalendarRangeError):
+        nyse.last_closed(_utc(2090, 1, 3))
+
+
 def test_out_of_range_raises():
     with pytest.raises(CalendarRangeError):
         get_calendar("XNYS").session(date(2090, 1, 3))

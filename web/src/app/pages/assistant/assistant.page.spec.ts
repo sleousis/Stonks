@@ -9,6 +9,7 @@ import { AssistantService } from '../../api/assistant.service';
 import { AssistantSkillsService } from '../../api/assistant-skills.service';
 import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { ToastService } from '../../core/notify/toast.service';
 import { ConnectivityService } from '../../core/pwa/connectivity.service';
 import { tick } from '../../../testing/http';
 import { AssistantPage, WARM_EVERY_MS } from './assistant.page';
@@ -559,5 +560,45 @@ describe('AssistantPage', () => {
     } finally {
       activeLanguage.set('en');
     }
+  });
+
+  it('CHAT-PRIV-9: a temporary chat offers no memory switch, and /remember saves nothing there', async () => {
+    conversations['get'].mockImplementation(async (id: string) => ({
+      ...chat(id, new Date().toISOString()),
+      temporary: true,
+    }));
+    await mount('/assistant/cnv_tmp');
+    page.sheet.set('more');
+    await settle();
+    expect(el.querySelector('.sheet-row')).not.toBeNull();
+    expect(el.querySelector('.sheet-switch')).toBeNull();
+    const remember = vi.fn();
+    Object.assign(TestBed.inject(AssistantPrefsService), { remember });
+    const info = vi.spyOn(TestBed.inject(ToastService), 'info');
+    page.onCommand({ id: 'remember', arg: 'I like dividends' });
+    await settle();
+    expect(remember).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledWith(COPY['C-TEMP-MEMORY']);
+  });
+
+  it('CHAT-MEM-12: the memory switch moves for a chat that is not in the loaded list', async () => {
+    let saved = {};
+    conversations['get'].mockImplementation(async (id: string) => ({
+      ...chat(id, new Date().toISOString()),
+      ...saved,
+    }));
+    conversations['update'].mockImplementation(async (id: string, p: object) => {
+      saved = { ...saved, ...p };
+      return { ...chat(id, new Date().toISOString()), ...saved };
+    });
+    await mount('/assistant/cnv_old');
+    page.sheet.set('more');
+    await settle();
+    const toggle = () => el.querySelector<HTMLButtonElement>('.sheet-switch [role=switch]')!;
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    toggle().click();
+    await settle();
+    expect(conversations['update']).toHaveBeenCalledWith('cnv_old', { memoryOff: true });
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
   });
 });

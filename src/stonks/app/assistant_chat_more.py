@@ -34,6 +34,7 @@ from stonks.app.assistant_views import (
 )
 from stonks.assistant import skills as skills_mod
 from stonks.assistant import turn_context as turn_context_mod
+from stonks.assistant import turn_facts
 from stonks.assistant.attachments import Attachment, AttachmentError, AttachmentStore
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.follow_ups import build_follow_ups
@@ -527,7 +528,8 @@ class ChatExtrasMixin:
         memory: bool = True,
     ) -> tuple[str, str, Skill | None]:
         """The system prompt's per-chat and per-turn parts. The per-chat
-        part: the pinned portfolio (CHAT-MEM-10), saved memories as
+        part: the data plan and the person's portfolios (CHAT-MEM-13,
+        CHAT-MEM-14), the pinned portfolio (CHAT-MEM-10), saved memories as
         untrusted data (CHAT-MEM-12), then the person's instructions and the
         chat's skill, each marked as the person's words (CHAT-MEM-11). The
         per-turn part, apart: date, zone and market sessions (CHAT-MEM-9).
@@ -545,7 +547,9 @@ class ChatExtrasMixin:
             now=now, time_zone=zone, exchanges=(), portfolio=portfolio, memories=memories
         )
         _, _, rest = stable.partition("\n")
-        lines: list[str] = [rest] if rest else []
+        lines = [block for block in self._turn_facts(owner_id) if block]
+        if rest:
+            lines.append(rest)
         if prefs.instructions.strip():
             body = prefs.instructions.replace("</instructions", "&lt;/instructions")
             lines.append(f'<instructions trust="user">\n{body}\n</instructions>')
@@ -694,6 +698,59 @@ class ChatExtrasMixin:
             return None
 
         return load
+
+    def _turn_facts(self, owner_id: str) -> list[str]:
+        """The data plan limits (CHAT-MEM-14) and the person's portfolios
+        with PAPER or LIVE, live stage and base currency, never holdings
+        (CHAT-MEM-13). Each is left out when it cannot be read: a turn never
+        fails for its context."""
+        out: list[str] = []
+        try:
+            from stonks.ingest.ensure import vendor_limits
+
+            ensure = self._ctx.settings.ensure
+            plans = [
+                turn_facts.PlanFact.of(
+                    source, plan, vendor_limits(source, plan, ensure.history_days)
+                )
+                for source, plan in sorted(ensure.plans.items())
+            ]
+            out.append(turn_facts.data_plan_block(plans))
+        except Exception as exc:
+            _log.warning("assistant_chat.plan_facts_failed", error=str(exc))
+        try:
+            out.append(turn_facts.portfolios_block(self._portfolio_facts(owner_id)))
+        except Exception as exc:
+            _log.warning("assistant_chat.portfolio_facts_failed", error=str(exc))
+        return out
+
+    def _portfolio_facts(self, owner_id: str) -> list[turn_facts.PortfolioFact]:
+        """The person's own open portfolios, oldest first, without the paper
+        twins of broker books. PAPER or LIVE comes from the one stamp every
+        view uses, which reads LIVE when unsure."""
+        from stonks.production.live.stages import DEFAULT_STAGE, STAGES, stages_enabled
+        from stonks.production.live.stamp import BookStamps
+
+        with self._ctx.state() as state:
+            staged = stages_enabled(state)
+            stage_col = "live_stage" if staged else "NULL AS live_stage"
+            rows = state.sql(
+                f"SELECT id, name, base_currency, {stage_col} FROM portfolios"
+                " WHERE owner_id = ? AND status != 'archived' AND paper_of IS NULL"
+                " ORDER BY created_at, id",
+                [owner_id],
+            )
+            stamps = BookStamps(state, self._ctx.settings)
+            return [
+                turn_facts.PortfolioFact(
+                    id=str(r["id"]),
+                    name=str(r["name"]),
+                    live=stamps.live(str(r["id"])),
+                    stage=str(r["live_stage"]) if r["live_stage"] in STAGES else DEFAULT_STAGE,
+                    base_currency=str(r["base_currency"] or "USD"),
+                )
+                for r in rows
+            ]
 
     # ---- titles ------------------------------------------------------------------------------
 
