@@ -10672,6 +10672,10 @@ export type HaltView = {
      */
     cancels?: Array<HaltCancelView>;
     /**
+     * Cancels Failed Elsewhere
+     */
+    cancels_failed_elsewhere?: number;
+    /**
      * Cancels Pending
      */
     cancels_pending?: Array<string>;

@@ -5,6 +5,7 @@ objects are real ``ib_async`` dataclasses. No socket is opened."""
 from __future__ import annotations
 
 import asyncio
+import threading
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -226,6 +227,39 @@ def test_connect_gives_up_at_the_deadline():
             c.connect()
     finally:
         c.close()
+
+
+def test_a_caller_that_cannot_wait_tries_once(pair):
+    c, ib = pair
+    ib.refuse = 10_000
+    with pytest.raises(IbConnectionError):
+        c.connect_within(0.0)
+    assert ib.connect_calls == 1
+
+
+def test_brokers_on_two_threads_open_one_socket(pair):
+    """They share the client of their id, and IBKR refuses a second socket."""
+    c, ib = pair
+    together = threading.Barrier(2)
+
+    async def slowly(*_a, **_k):
+        ib.connect_calls += 1
+        await asyncio.sleep(0.05)
+        ib.connected = True
+
+    ib.connectAsync = slowly
+
+    def connect() -> None:
+        together.wait(5)
+        c.connect_within(0.0)
+
+    threads = [threading.Thread(target=connect) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(5)
+    assert ib.connect_calls == 1
+    assert c.status().connects == 1
 
 
 def test_calls_need_a_connection(pair):
