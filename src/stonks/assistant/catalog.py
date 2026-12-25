@@ -1177,14 +1177,14 @@ def find_tools(
     skill_tools: Iterable[str] | None = None,
 ) -> dict[str, Any]:
     """The tools any word of the query matches, best first, each with its
-    category (CHAT-TOOL-34). A tool's own name returns that tool alone, and
-    underscores count as spaces (``start_research`` found nothing before
-    2026-12-12). With ``categories`` each match says whether its category is
+    category, or none for a tool every chat starts with (CHAT-TOOL-34). A
+    tool's own name returns that tool alone, and underscores count as spaces
+    (``start_research`` found nothing before 2026-12-12). With ``categories`` each match says whether its category is
     on and, with ``offered_now``, whether this chat offers the tool right
     now. When the best match is one only a person uses, the hint says so."""
     on = set(categories) if categories is not None else None
     now = set(offered_now) if offered_now is not None else None
-    homes: dict[str, str] = {}
+    homes: dict[str, str | None] = dict.fromkeys(DEFAULT_TOOLS)
     for category, (_about, held) in sorted(_all_categories().items()):
         for tool in held - NEVER:
             homes.setdefault(tool, category)
@@ -1199,9 +1199,10 @@ def find_tools(
         ranked = tool_search.rank(query, texts)
     hits: list[dict[str, Any]] = []
     for tool in [t for t in ranked if t in homes][:MAX_FOUND]:
-        hit: dict[str, Any] = {"tool": tool, "label": label(tool), "category": homes[tool]}
+        home = homes[tool]
+        hit: dict[str, Any] = {"tool": tool, "label": label(tool), "category": home}
         if on is not None:
-            hit["category_on"] = homes[tool] in on
+            hit["category_on"] = home is None or home in on
         if now is not None:
             hit["offered"] = tool in now
         hits.append(hit)
@@ -1213,6 +1214,8 @@ def find_tools(
         hint = _SKILL_KEEPS
     else:
         hint = "Turn a category on with enable_tool_category."
+        if any(h["category"] is None for h in hits):
+            hint += " A tool with no category is there from the start."
     return {"matches": hits, "hint": hint}
 
 

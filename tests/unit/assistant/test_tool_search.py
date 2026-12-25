@@ -50,6 +50,23 @@ def test_a_tools_own_name_returns_that_tool_alone():
     assert _found("get_news") == ["get_news"]
 
 
+@pytest.mark.parametrize(
+    ("query", "tool"),
+    [
+        ("get_portfolio", "get_portfolio"),
+        ("my positions", "get_portfolio"),
+        ("profit and loss", "get_pnl"),
+        ("my orders", "list_orders"),
+    ],
+)
+def test_a_tool_every_chat_starts_with_is_found_too(query, tool):
+    """Left out, "my positions" led to the options tools instead."""
+    found = catalog.find_tools(query, [], offered_now=(tool,))
+    hit = next(m for m in found["matches"][:3] if m["tool"] == tool)
+    assert hit["category"] is None and hit["category_on"] is True and hit["offered"] is True
+    assert "from the start" in found["hint"]
+
+
 def test_the_list_stays_short_enough_for_a_small_model():
     assert 0 < len(_found("read the list of trade strategy market prices")) <= catalog.MAX_FOUND
 
