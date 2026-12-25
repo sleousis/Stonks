@@ -6,12 +6,12 @@ import { reasonText } from './plan-text';
 const STORED = [
   "there is no price for it in the plan's currency",
   'one share costs more than the money for it',
-  'the portfolio is paused',
   'the portfolio is archived',
   'Stonks was off for 8 trading days after the date, more than 5, so nothing was bought',
   'the date could not be worked for 6 trading days, more than 5, so nothing was bought',
   'the money went in for strat_1 to invest at its next run',
   'carried to the next date. AAA.XETRA: one share costs more than the money for it; BBB.XETRA: the order was refused',
+  'the portfolio is paused',
 ];
 
 describe('reasonText', () => {

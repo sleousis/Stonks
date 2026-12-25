@@ -512,6 +512,9 @@ interface Marking {
     .hint.num {
       white-space: normal;
     }
+    .lines td:last-child .muted {
+      white-space: nowrap;
+    }
     .lines + .hint {
       margin-top: var(--space-2);
     }
