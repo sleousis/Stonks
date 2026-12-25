@@ -339,20 +339,52 @@ data_tool() {
 		sh /scripts/data-folder.sh /data /snapshots "$@"
 }
 
-# Clear up a restore that a crash cut short, before anything reads the data
-# folder or starts on it. Returns 1 when the folder is not whole.
+# Is the data folder there, without a restore that a crash cut short? Only
+# looks and changes nothing.
 data_whole() {
 	# Docker would make a missing folder, and the app would start on it empty.
 	[ -d "$(data_path)" ] || {
 		log "there is no data folder at $(data_path). Is its disk mounted?"
 		return 1
 	}
-	# The usual case needs no container. A folder this user cannot look into
-	# does not count as whole.
-	[ -x "$(data_path)" ] && [ ! -e "$(data_path)/.restore" ] && return 0
-	data_tool settle >&2 && return 0
-	log "an earlier restore stopped half way, its files are in $(data_path)/.restore and could not be put in place. See docs/runbooks/deploy-failed.md"
-	return 1
+	# The helper container looks where this user cannot.
+	if [ -x "$(data_path)" ]; then
+		[ ! -e "$(data_path)/.restore" ]
+	else
+		data_tool whole
+	fi
+}
+
+# True when nothing that writes to /data runs. No answer from docker counts as
+# running.
+writers_stopped() {
+	local running
+	running="$(compose ps --status running --services)" || return 1
+	! grep -qxE 'api|scheduler|lab-worker' <<<"$running"
+}
+
+# For deploy.sh, rollback.sh and restore.sh, where a person chose the version
+# that goes on: finish or undo a restore that a crash cut short, before anything
+# reads the data folder or starts on it. An undone one is said out loud, the data
+# somebody wanted back is still only in the snapshot. Returns 1 when the folder
+# is not whole.
+data_ready() {
+	local left runbook="docs/runbooks/deploy-failed.md, section 5"
+	data_whole && return 0
+	[ -d "$(data_path)" ] || return 1
+	if ! writers_stopped; then
+		log "an earlier restore was cut short and the app runs, or docker did not say. Stop it first: docker compose stop. See $runbook"
+		return 1
+	fi
+	left="$(data_tool settle)" || {
+		log "an earlier restore was cut short and could not be cleared up, nothing was moved. Its files are in $(data_path)/.restore. See $runbook"
+		return 1
+	}
+	case "$left" in
+	finished) notify warning "an earlier restore was cut short and is complete now: the data is the snapshot's. See $runbook" ;;
+	undone) notify error "an earlier restore was cut short, so the snapshot was NOT put back: the data is what it was before. See $runbook" ;;
+	*) notify error "an earlier restore was cut short at its very start or end. The data is whole, but check whether the snapshot was put back. See $runbook" ;;
+	esac
 }
 
 # Before anything is stopped: is there room for a snapshot of the data and for
@@ -384,7 +416,7 @@ snapshot_restore() {
 		log "snapshot $dir/$file not found"
 		return 1
 	}
-	data_whole || return 2
+	data_ready || return 2
 	if ! data_tool restore "$file" "$stamp"; then
 		left="$(data_tool settle "$stamp")" || {
 			log "the restore of $dir/$file failed and could not be undone. The data is in $(data_path), in its .restore folder and in pre-restore-$stamp"

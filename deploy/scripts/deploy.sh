@@ -57,7 +57,7 @@ docker run --rm -v "$(dirname "$(data_path)"):/srv" "$ALPINE_IMAGE" \
 	sh -c "mkdir -p /srv/$(basename "$(data_path)") && chown 10001:10001 /srv/$(basename "$(data_path)")"
 
 log "deploying $image:$tag (previous: ${previous:-none})"
-if ! data_whole || ! snapshot_room; then
+if ! data_ready || ! snapshot_room; then
 	notify error "deploy of $tag refused: the data cannot be saved and put back safely, the log says why. Nothing was stopped"
 	exit 1
 fi
@@ -87,6 +87,9 @@ rollback() {
 	local reason="$1" restored=0 note=""
 	trap - ERR
 	notify error "deploy of $tag failed ($reason); rolling back to ${previous:-nothing}"
+	# Before the data goes back, so what is started by hand after a crash in
+	# here is not the version that failed.
+	[ -z "$previous" ] || env_set STONKS_IMAGE_TAG "$previous"
 	stop_writers || true
 	# Without a complete snapshot nothing has touched the data yet.
 	if [ "$snapshot_complete" = 1 ]; then
@@ -97,7 +100,6 @@ rollback() {
 		note=", on the data as $tag left it"
 		notify error "the snapshot could not be put back, so the data stays as $tag left it, maybe with its newer schema"
 	elif [ "$restored" != 0 ]; then
-		[ -z "$previous" ] || env_set STONKS_IMAGE_TAG "$previous"
 		notify error "nothing was started: the data folder is not whole, see docs/runbooks/deploy-failed.md"
 		exit 1
 	fi
@@ -105,7 +107,6 @@ rollback() {
 		log "first deploy failed; nothing to roll back to"
 		exit 1
 	fi
-	env_set STONKS_IMAGE_TAG "$previous"
 	# set -e is still on: a failing `up` must not end the script before the
 	# health check below reports the outcome.
 	compose up -d --remove-orphans || log "compose up for $previous failed"

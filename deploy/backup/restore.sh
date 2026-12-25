@@ -20,7 +20,7 @@ snap="${1:-latest}"
 restic() { restic_run "$@"; }
 warn_legacy_backup_env log
 
-data_whole && snapshot_room || exit 1
+data_ready && snapshot_room || exit 1
 
 read -r -p "Replace ALL live data with restic snapshot '$snap'? Type RESTORE: " answer
 [ "$answer" = "RESTORE" ] || {

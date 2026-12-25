@@ -53,6 +53,16 @@ fi
 PATH=/usr/bin:/bin exec rm "$@"
 """
 
+#: The server stops while the restore reads the archive through, before it
+#: unpacks anything.
+FAKE_GUNZIP = r"""#!/usr/bin/env bash
+if [ -n "${FAKE_CRASH_CHECK:-}" ]; then
+	kill -9 "$PPID"
+	exit 137
+fi
+PATH=/usr/bin:/bin exec gunzip "$@"
+"""
+
 #: Says how much room is free, in KB.
 FAKE_DF = r"""#!/usr/bin/env bash
 [ -n "${FAKE_FREE_KB:-}" ] || PATH=/usr/bin:/bin exec df "$@"
@@ -61,7 +71,9 @@ printf 'Filesystem 1024-blocks Used Available Capacity Mounted\nx 1 1 %s 1%% /x\
 
 LIVE = {
     "lake.duckdb": b"lake " * 60_000,
+    "lake.duckdb.wal": b"last bars",
     "state.sqlite": b"orders " * 30_000,
+    "state.sqlite-wal": b"last orders",
     "artifacts/mom/model.bin": b"model",
     "backups/nightly.zip": b"kept",
     ".marker": b"hidden",
@@ -92,7 +104,8 @@ def server(tmp_path) -> Path:
     """The deploy folder of a server at v1.0.0 with real files in /data."""
     deploy_dir = _server(tmp_path, deployed="v1.0.0", previous="v0.9.0")
     shutil.copytree(LIB.parents[1] / "backup", deploy_dir / "backup")
-    for name, body in {"tar": FAKE_TAR, "mv": FAKE_MV, "rm": FAKE_RM, "df": FAKE_DF}.items():
+    fakes = {"tar": FAKE_TAR, "mv": FAKE_MV, "rm": FAKE_RM, "df": FAKE_DF, "gunzip": FAKE_GUNZIP}
+    for name, body in fakes.items():
         (tmp_path / "bin" / name).write_text(body, encoding="utf-8", newline="\n")
         (tmp_path / "bin" / name).chmod(0o755)
     _write(tmp_path / "srv" / "data", LIVE)
@@ -166,7 +179,11 @@ def _snapshot_of(server: Path, name: str, files: dict[str, bytes]) -> Path:
     return path
 
 
-OLDER = {"lake.duckdb": b"older lake", "state.sqlite": b"older state"}
+OLDER = {
+    "lake.duckdb": b"older lake",
+    "state.sqlite": b"older state",
+    "state.sqlite-wal": b"older orders",
+}
 OLD_SNAPSHOT = "pre-v1.0.0-20260101T000000Z.tar.gz"
 #: The app's own backups are never part of a snapshot, so they stay in place.
 BACKUPS = {"backups/nightly.zip": b"kept"}
@@ -204,6 +221,18 @@ def test_rollback_without_its_safety_copy_changes_nothing(server):
     assert _read(_data(server)) == LIVE and _set_aside(_data(server)) == []
     assert _snapshots(server) == [OLD_SNAPSHOT]
     assert any(" start api" in c for c in _calls(server.parent))
+
+
+@needs_bash
+def test_rollback_starts_nothing_when_nothing_ran(server):
+    """After a deploy that was cut short, the containers may be of the version
+    that failed, not of the one in .deployed-tag."""
+    _snapshot_of(server, OLD_SNAPSHOT, OLDER)
+    (server.parent / "docker.log.stopped").touch()
+    out = _deploy(server, "--with-data", script="rollback.sh", FAKE_TAR="czf")
+    assert out.returncode == 1 and "nothing was started" in out.stderr
+    assert _read(_data(server)) == LIVE
+    assert not any(" start " in c or " up " in f"{c} " for c in _calls(server.parent))
 
 
 @needs_bash
@@ -286,9 +315,12 @@ def test_a_snapshot_leaves_out_what_an_earlier_restore_set_aside(server):
     assert files == set(REPLACED)
 
 
-#: Renames of one restore: the unpacked folder, 4 old entries, the folder
-#: they are in, 2 new entries.
-RENAMES = 8
+#: Renames of one restore: the unpacked folder, every old entry, the folder
+#: they are in, every new entry. The old side files leave before the stores.
+OLD_ENTRIES = len({name.split("/")[0] for name in REPLACED})
+OLD_ASIDE = 1 + OLD_ENTRIES + 1
+RENAMES = OLD_ASIDE + len(OLDER)
+OLD_SIDES_ASIDE = 1 + 2 + 1
 
 
 @needs_bash
@@ -308,7 +340,7 @@ def test_a_helper_that_dies_during_the_swap_never_mixes_old_and_new(server, at):
         assert "restored " not in out.stderr.replace("not restored", "")
     assert not (data / ".restore").exists()
     # The old data goes back until all of it is safe aside.
-    assert (out.returncode == 0) == (at > 6)
+    assert (out.returncode == 0) == (at > OLD_ASIDE)
 
 
 @needs_bash
@@ -319,77 +351,141 @@ def test_a_restore_has_the_renames_the_crash_test_counts(server):
     assert (server.parent / "docker.log.renames").stat().st_size == RENAMES
 
 
+def _crash(server: Path, at: int = 0, **fake: str) -> Path:
+    """The whole server stops during a restore, before rename number `at`.
+    Nothing runs afterwards."""
+    _snapshot_of(server, OLD_SNAPSHOT, OLDER)
+    fake = fake or {"FAKE_CRASH_AT": str(at)}
+    crash = _tool(server, f"data_tool restore {OLD_SNAPSHOT} T1", **fake)
+    data = _data(server)
+    assert crash.returncode != 0 and (data / ".restore").exists()
+    (server.parent / "docker.log.stopped").touch()
+    return data
+
+
+@needs_bash
+@pytest.mark.parametrize("at", range(1, RENAMES + 1))
+def test_a_crash_never_leaves_a_log_beside_the_wrong_store(server, at):
+    """SQLite and DuckDB replay a write-ahead log over whatever store lies
+    beside it. So at no moment is one there without its own store."""
+    data = _crash(server, at)
+    for log, store in {
+        "lake.duckdb.wal": "lake.duckdb",
+        "state.sqlite-wal": "state.sqlite",
+    }.items():
+        if (data / log).exists():
+            side = next(s for s in (LIVE, OLDER) if s.get(log) == (data / log).read_bytes())
+            assert (data / store).read_bytes() == side[store]
+
+
 @needs_bash
 @pytest.mark.parametrize(
     ("script", "args"), [("deploy.sh", ["v1.1.0"]), ("rollback.sh", ["v0.9.0"])]
 )
-@pytest.mark.parametrize("at", [3, 6, 7, 8])
+@pytest.mark.parametrize("at", [3, OLD_ASIDE, OLD_ASIDE + 1, RENAMES])
 def test_the_next_run_clears_up_a_restore_the_server_did_not_survive(server, script, args, at):
-    """The whole server stops during the swap. The next deploy or rollback
-    makes the data whole before it starts anything on it."""
-    _snapshot_of(server, OLD_SNAPSHOT, OLDER)
-    crash = _tool(server, f"data_tool restore {OLD_SNAPSHOT} T1", FAKE_CRASH_AT=str(at))
-    data = _data(server)
-    assert crash.returncode != 0 and (data / ".restore").exists()
+    """The next deploy or rollback makes the data whole before it starts
+    anything on it, and tells how the earlier restore ended."""
+    data = _crash(server, at)
     out = _deploy(server, *args, script=script)
     assert out.returncode == 0, out.stderr
     assert not (data / ".restore").exists()
-    assert _read(data) == ({**OLDER, **BACKUPS} if at > 6 else LIVE)
+    finished = at > OLD_ASIDE
+    assert _read(data) == ({**OLDER, **BACKUPS} if finished else LIVE)
+    assert (
+        "warning: an earlier restore was cut short and is complete now" in out.stderr
+    ) == finished
+    assert ("the snapshot was NOT put back" in out.stderr) == (not finished)
 
 
 @needs_bash
 def test_undoing_a_restore_survives_a_crash_too(server):
     """The old data is back and the unpacked copy is half deleted. What is
     left of that copy must never look like data to put in place."""
-    _snapshot_of(server, OLD_SNAPSHOT, OLDER)
-    _tool(server, f"data_tool restore {OLD_SNAPSHOT} T1", FAKE_CRASH_AT="3")
-    assert _tool(server, "data_whole", FAKE_CRASH_RM="1").returncode == 1
-    assert (_data(server) / ".restore").exists()
-    out = _tool(server, "data_whole")
+    data = _crash(server, 3)
+    assert _tool(server, "data_ready", FAKE_CRASH_RM="1").returncode == 1
+    assert (data / ".restore").exists()
+    out = _tool(server, "data_ready")
     assert out.returncode == 0, out.stderr
-    assert _read(_data(server)) == LIVE
+    assert _read(data) == LIVE
+    assert "error: " in out.stderr and "the snapshot was NOT put back" in out.stderr
 
 
 def _nightly_backup(server: Path, **fake: str) -> subprocess.CompletedProcess:
-    """The cold copy: the api is down, so the script copies /data itself and
-    starts the writers afterwards."""
     (server / "backup.env").write_text("RESTIC_REPOSITORY=s3:x\nRESTIC_PASSWORD=pw\n")
     root = server.parent
     return subprocess.run(
         [BASH, str(server / "backup" / "backup.sh")],
-        env={
-            "PATH": f"{root / 'bin'}:/usr/bin:/bin",
-            "FAKE_LOG": str(root / "docker.log"),
-            "FAKE_API_DOWN": "1",
-            **fake,
-        },
+        env={"PATH": f"{root / 'bin'}:/usr/bin:/bin", "FAKE_LOG": str(root / "docker.log"), **fake},
         capture_output=True,
         text=True,
         check=False,
     )
 
 
+def _tree(folder: Path) -> dict[str, bytes | None]:
+    """Everything in the folder, with what a restore left behind."""
+    return {
+        str(p.relative_to(folder)): p.read_bytes() if p.is_file() else None
+        for p in folder.rglob("*")
+    }
+
+
 @needs_bash
-def test_the_nightly_backup_makes_the_data_whole_before_it_starts_the_app(server):
-    _snapshot_of(server, OLD_SNAPSHOT, OLDER)
-    _tool(server, f"data_tool restore {OLD_SNAPSHOT} T1", FAKE_CRASH_AT="6")
+@pytest.mark.parametrize("ran", [True, False])
+def test_the_cold_backup_starts_the_app_only_if_it_stopped_it(server, ran):
+    """After a deploy that was cut short nothing runs, and the containers may
+    be of the version that failed. The data is still copied."""
+    if not ran:
+        (server.parent / "docker.log.stopped").touch()
+    out = _nightly_backup(server, FAKE_API_DOWN="1")
+    assert out.returncode == 0, out.stderr
+    calls = _calls(server.parent)
+    assert any("restic backup" in c and c.endswith(" /data") for c in calls)
+    assert any(" stop api" in c for c in calls) == ran
+    assert any(" start api" in c for c in calls) == ran
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    "crash",
+    [{"FAKE_CRASH_CHECK": "1"}, *({"FAKE_CRASH_AT": str(at)} for at in (1, 3, OLD_ASIDE, RENAMES))],
+    ids=lambda crash: "-".join(crash.values()),
+)
+def test_the_nightly_backup_never_goes_on_after_a_cut_short_restore(server, crash):
+    """The failed version's containers are the ones that exist. Starting them
+    would drop the rollback without a word, so a person has to go on. It says
+    so every night, not only the first."""
+    data = _crash(server, **crash)
+    before = _tree(data)
+    for _night in range(2):
+        out = _nightly_backup(server)
+        assert out.returncode == 1
+        assert "error: the data folder is missing or a restore of it is unfinished" in out.stderr
+        assert "deploy-failed.md" in out.stderr
+    assert _tree(data) == before
+    calls = _calls(server.parent)
+    assert not any(" start " in c or " up " in f"{c} " or "restic backup" in c for c in calls)
+
+
+@needs_bash
+def test_the_nightly_backup_tells_when_the_app_runs_on_half_restored_data(server):
+    """Somebody started the app by hand. Its own backup is still taken."""
+    _crash(server, OLD_ASIDE)
+    (server.parent / "docker.log.stopped").unlink()
     out = _nightly_backup(server)
     assert out.returncode == 0, out.stderr
-    assert _read(_data(server)) == LIVE
-    calls = _calls(server.parent)
-    settle = next(i for i, c in enumerate(calls) if c.endswith(" settle"))
-    assert settle < next(i for i, c in enumerate(calls) if " start api" in c)
+    assert "error: the data folder is missing or a restore of it is unfinished" in out.stderr
+    assert any("restic backup" in c and "/data/backups" in c for c in _calls(server.parent))
 
 
-@needs_bash
-def test_the_nightly_backup_never_starts_the_app_on_half_the_data(server):
-    _snapshot_of(server, OLD_SNAPSHOT, OLDER)
-    _tool(server, f"data_tool restore {OLD_SNAPSHOT} T1", FAKE_CRASH_AT="6")
-    _write(_data(server), {"state.sqlite": b"made by hand"})
-    out = _nightly_backup(server)
-    assert out.returncode == 1 and "deploy-failed.md" in out.stderr
-    calls = _calls(server.parent)
-    assert not any(" start api" in c or "restic backup" in c for c in calls)
+#: What an app that was started by hand on a folder without stores makes.
+BY_HAND = {
+    "lake.duckdb": b"empty lake",
+    "state.sqlite": b"empty state",
+    "state.sqlite-wal": b"first sign-in",
+    "state.sqlite-shm": b"index",
+}
 
 
 @needs_bash
@@ -399,16 +495,105 @@ def test_the_nightly_backup_never_starts_the_app_on_half_the_data(server):
 def test_files_made_after_a_crash_are_never_overwritten(server, script, args):
     """Somebody started the app by hand between the crash and the next run,
     so there are two state stores. A person has to choose."""
-    _snapshot_of(server, OLD_SNAPSHOT, OLDER)
-    _tool(server, f"data_tool restore {OLD_SNAPSHOT} T1", FAKE_CRASH_AT="6")
-    data = _data(server)
-    _write(data, {"state.sqlite": b"made by hand"})
+    data = _crash(server, OLD_ASIDE)
+    _write(data, BY_HAND)
+    before = _tree(data)
     out = _deploy(server, *args, script=script)
     assert out.returncode == 1
     assert "deploy-failed.md" in out.stderr
-    assert (data / "state.sqlite").read_bytes() == b"made by hand"
-    assert (data / ".restore" / "old" / "state.sqlite").read_bytes() == LIVE["state.sqlite"]
+    assert _tree(data) == before
     assert not any(" stop " in f"{c} " or " up " in f"{c} " for c in _calls(server.parent))
+
+
+@needs_bash
+@pytest.mark.parametrize("at", [OLD_ASIDE, OLD_ASIDE + 1])
+def test_a_store_never_goes_back_beside_the_log_of_another_one(server, at):
+    """The recovery in docs/runbooks/deploy-failed.md, section 5. Moving only
+    the store that is in the way is not enough: the log it left behind would
+    be replayed over the real one."""
+    data = _crash(server, at)
+    _write(data, BY_HAND)
+    after_crash = server.parent / "after-crash"
+    after_crash.mkdir()
+
+    out = _tool(server, "data_ready")
+    assert out.returncode == 1
+    named = {line.rpartition(": ")[2] for line in out.stderr.splitlines() if "in the way" in line}
+    assert named == set(BY_HAND)
+
+    for name in ("state.sqlite", "lake.duckdb"):
+        shutil.move(data / name, after_crash)
+    before = _tree(data)
+    out = _tool(server, "data_ready")
+    assert out.returncode == 1 and "in the way in the data folder: state.sqlite-wal" in out.stderr
+    assert _tree(data) == before, "nothing moves until everything can"
+
+    for name in named - {"state.sqlite", "lake.duckdb"}:
+        shutil.move(data / name, after_crash)
+    out = _tool(server, "data_ready")
+    assert out.returncode == 0, out.stderr
+    assert _read(data) == (LIVE if at == OLD_ASIDE else {**OLDER, **BACKUPS})
+
+
+@needs_bash
+def test_a_store_that_went_on_without_its_log_does_not_get_it_back(server):
+    """The crash came between a log and its store, and the app was started by
+    hand on the store alone. The old log no longer fits it."""
+    data = _crash(server, OLD_SIDES_ASIDE)
+    assert not (data / "state.sqlite-wal").exists()
+    _write(data, {"state.sqlite": b"went on"})
+    before = _tree(data)
+    out = _tool(server, "data_ready")
+    assert out.returncode == 1
+    assert (
+        "state.sqlite in the data folder was used without .restore/old/state.sqlite-wal"
+        in out.stderr
+    )
+    assert "lake.duckdb in the data folder was used" not in out.stderr
+    assert _tree(data) == before
+
+
+@needs_bash
+def test_the_log_of_a_store_that_was_not_kept_does_not_go_to_the_new_one(server):
+    """The person keeps the store made after the crash and moves only the old
+    store away, not its log."""
+    data = _crash(server, OLD_ASIDE)
+    _write(data, {"state.sqlite": b"made after the crash"})
+    (data / ".restore" / "old" / "state.sqlite").unlink()
+    out = _tool(server, "data_ready")
+    assert out.returncode == 1 and "no longer belong together" in out.stderr
+    assert (data / "state.sqlite").read_bytes() == b"made after the crash"
+    assert not (data / "state.sqlite-wal").exists()
+
+
+@needs_bash
+@pytest.mark.parametrize("fake", [{}, {"FAKE_PS_FAIL": "1"}], ids=["app runs", "docker silent"])
+def test_nothing_moves_under_a_running_app(server, fake):
+    data = _crash(server, 3)
+    (server.parent / "docker.log.stopped").unlink()
+    before = _tree(data)
+    out = _deploy(server, "v1.1.0", **fake)
+    assert out.returncode == 1 and "docker compose stop" in out.stderr
+    assert _tree(data) == before
+    assert not any(" stop " in f"{c} " for c in _calls(server.parent))
+
+
+@needs_bash
+def test_a_rollback_names_the_version_before_the_data_goes_back(server):
+    """A crash in the middle must not leave .env at the version that failed,
+    since the next `docker compose up` starts what it names."""
+    seen = 'grep IMAGE_TAG "$FAKE_LOG_DIR/deploy/.env" >"$FAKE_LOG_DIR/tag-at-restore"'
+    tar = server.parent / "bin" / "tar"
+    tar.write_text(tar.read_text().replace("PATH=/usr", f'[ "$1" != xzf ] || {seen}\nPATH=/usr', 1))
+    out = _deploy(
+        server,
+        "v1.1.0",
+        FAKE_DB_INIT=BAD_MIGRATION,
+        FAKE_DATA=str(_data(server)),
+        FAKE_LOG_DIR=str(server.parent),
+    )
+    assert "rolled back to v1.0.0" in out.stderr
+    assert (server.parent / "tag-at-restore").read_text().strip() == "STONKS_IMAGE_TAG=v1.0.0"
 
 
 @needs_bash

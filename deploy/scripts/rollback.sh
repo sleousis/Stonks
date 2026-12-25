@@ -62,7 +62,7 @@ if ! verify_provenance "$(env_get STONKS_IMAGE):$target"; then
 fi
 log "rolling back ${current:-unknown} -> $target"
 # Everything that can say no comes before the app is stopped.
-data_whole || exit 1
+data_ready || exit 1
 if [ "$with_data" = 1 ]; then
 	snap="$(find "$(snapshot_dir)" -maxdepth 1 -name "pre-${current}-*.tar.gz" -printf '%f\n' 2>/dev/null | sort | tail -n 1)"
 	[ -n "$snap" ] || {
@@ -72,10 +72,17 @@ if [ "$with_data" = 1 ]; then
 	snapshot_room || exit 1
 fi
 drain_app "rollback to $target" "$override_reason" || exit 4
+ran=1
+! writers_stopped || ran=0
 stop_writers
 
-# The data is what it was, so the version that ran goes on.
+# The data is what it was, so the version that ran goes on. When none ran, the
+# containers may be of a version whose deploy failed.
 give_up() {
+	if [ "$ran" = 0 ]; then
+		notify error "rollback to $target stopped: $1. The data is as it was. The app did not run before, so nothing was started"
+		exit 1
+	fi
 	notify error "rollback to $target stopped: $1. ${current:-the current version} is started again on the data as it was"
 	start_writers || log "it did not start, run: docker compose up -d"
 	exit 1

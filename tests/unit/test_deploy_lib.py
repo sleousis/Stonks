@@ -88,7 +88,8 @@ FAKE_DOCKER = r"""#!/usr/bin/env bash
 # Records every call. With FAKE_BROKEN set, "compose up" fails and the api
 # never turns healthy (a broken release and a broken rollback). The helper
 # container's command runs for real, with every mount target replaced by the
-# folder behind it, so a snapshot and a restore work on real files.
+# folder behind it, so a snapshot and a restore work on real files. The api
+# and the scheduler run until something stops them ($FAKE_LOG.stopped).
 printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$*" in
 "run --rm "*)
@@ -111,17 +112,21 @@ case "$*" in
 	"${args[@]}"
 	exit
 	;;
-*"import stonks.ops.server_backup"*) [ -z "${FAKE_API_DOWN:-}" ] || exit 1 ;;
+*"import stonks.ops.server_backup"*) [ -z "${FAKE_API_DOWN:-}" ] && [ ! -e "$FAKE_LOG.stopped" ] || exit 1 ;;
 *"stonks db init"*) [ -z "${FAKE_DB_INIT:-}" ] || sh -c "$FAKE_DB_INIT" || exit 1 ;;
 *"exec -T api python -m stonks.ops backup"*) [ -z "${FAKE_BACKUP_FAIL:-}" ] || exit 1 ;;
 *"stonks ops drain"*) [ -z "${FAKE_DRAIN_FAIL:-}" ] || { echo "2 approved order ticket(s)" >&2; exit 2; } ;;
 *"'drain'"*) [ -z "${FAKE_NO_DRAIN:-}" ] || exit 1 ;;
 *" pull"*) printf 'pull-tag %s\n' "${STONKS_IMAGE_TAG:-}" >> "$FAKE_LOG"; [ -z "${FAKE_PULL_FAIL:-}" ] || exit 1 ;;
-*" up "*) [ -z "${FAKE_BROKEN:-}" ] || exit 1 ;;
+*" stop "*) touch "$FAKE_LOG.stopped" ;;
+*" start "*) rm -f "$FAKE_LOG.stopped" ;;
+*" up "*) [ -z "${FAKE_BROKEN:-}" ] || exit 1; rm -f "$FAKE_LOG.stopped" ;;
 *" ps --status running --services"*)
 	[ -z "${FAKE_PS_FAIL:-}" ] || exit 1
+	echo caddy
+	[ ! -e "$FAKE_LOG.stopped" ] || exit 0
 	[ -n "${FAKE_API_DOWN:-}" ] || echo api
-	printf 'caddy\nscheduler\n'
+	echo scheduler
 	;;
 *" ps -q api"*) echo cid ;;
 "image inspect"*) echo "ghcr.io/example/stonks@sha256:feed" ;;

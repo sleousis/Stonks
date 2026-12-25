@@ -12,6 +12,10 @@
 #   2. Only an image without the online backup (before stonks.ops.server_backup),
 #      or a run with --services-stopped (restore-test, rollback), copies the
 #      whole data volume with the writers (api, scheduler, lab-worker) stopped.
+#      It starts them again only when it stopped them: after a deploy that was
+#      cut short, the containers may be of the version that failed. While a
+#      restore of the data folder is unfinished it copies nothing, half the
+#      data is no backup, and says so every night.
 #
 # Usage: deploy/backup/backup.sh [--services-stopped] [--tag TAG]
 # Needs RESTIC_REPOSITORY, RESTIC_PASSWORD and the bucket keys in
@@ -73,6 +77,12 @@ finish() {
 }
 trap finish EXIT
 
+whole=1
+data_whole || {
+	whole=0
+	notify error "the data folder is missing or a restore of it is unfinished. Nothing is copied from it or started on it. See docs/runbooks/deploy-failed.md, section 5"
+}
+
 restic() { restic_run "$@"; }
 
 # Create the repository on first use.
@@ -101,10 +111,8 @@ fi
 if [ "$app_backup" = 1 ]; then
 	restic backup "${tags[@]}" --host stonks /data/backups
 else
-	# After a restore that a crash cut short, half the data must not be
-	# copied, nor the app started on it.
-	data_whole || exit 1
-	if [ "$services_stopped" = 0 ]; then
+	[ "$whole" = 1 ] || exit 1
+	if [ "$services_stopped" = 0 ] && ! writers_stopped; then
 		stop_writers
 		restarted=1
 	fi
