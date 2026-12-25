@@ -970,8 +970,8 @@ def meta_specs() -> tuple[ToolSpec, ...]:
         ),
         ToolSpec(
             "find_tools",
-            "Search every tool you could turn on by a few words, best match first; says which"
-            " category holds it.",
+            "Search every tool you could turn on by a few English words, best match first; says"
+            " which category holds it.",
             {
                 "type": "object",
                 "properties": {"query": {"type": "string", "maxLength": 100}},
@@ -1181,9 +1181,10 @@ def find_tools(
     """The tools any word of the query matches, best first, each with its
     category, or none for a tool every chat starts with (CHAT-TOOL-34). A
     tool's own name returns that tool alone, and underscores count as spaces
-    (``start_research`` found nothing before 2026-12-12). With ``categories`` each match says whether its category is
-    on and, with ``offered_now``, whether this chat offers the tool right
-    now. When the best match is one only a person uses, the hint says so."""
+    (``start_research`` found nothing before 2026-12-12). With ``categories``
+    each match says whether its category is on and, with ``offered_now``,
+    whether this chat offers the tool right now. When the best match is one
+    only a person uses, the hint says so."""
     on = set(categories) if categories is not None else None
     now = set(offered_now) if offered_now is not None else None
     homes: dict[str, str | None] = dict.fromkeys(DEFAULT_TOOLS)
@@ -1211,7 +1212,8 @@ def find_tools(
     if ranked and ranked[0] in NEVER:
         hint = why_not_offered(ranked[0], on or (), order_tools=False)
     elif not hits:
-        hint = "No tool matched. Try another word, or read list_tool_categories."
+        # names and labels are English, whatever language the person writes in
+        hint = "No tool matched. Try another English word, or read list_tool_categories."
     elif skill_tools is not None and not {h["tool"] for h in hits} & set(skill_tools):
         hint = _SKILL_KEEPS
     else:

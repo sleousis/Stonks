@@ -68,7 +68,9 @@ def _fit(word: str, words: frozenset[str]) -> float:
 
 
 def rank(query: str, tools: Iterable[ToolText]) -> list[str]:
-    """The names of the tools any word of ``query`` matches, best first."""
+    """The names of the tools any word of ``query`` matches, best first. Each
+    further word a tool matches lifts it, and a tie goes to the name with the
+    fewest other words: "my orders" is ``list_orders``, not ``cancel_order``."""
     asked = dict.fromkeys(_stem(w) for w in _WORD.findall(query.lower()) if w not in _SMALL)
     fields = {
         t.name: (
@@ -79,6 +81,7 @@ def rank(query: str, tools: Iterable[ToolText]) -> list[str]:
         for t in tools
     }
     scores: dict[str, float] = {}
+    matched: dict[str, int] = {}
     for word in asked:
         hits = {
             name: best
@@ -88,4 +91,10 @@ def rank(query: str, tools: Iterable[ToolText]) -> list[str]:
         rarity = math.log(1 + len(fields) / len(hits)) if hits else 0.0
         for name, best in hits.items():
             scores[name] = scores.get(name, 0.0) + best * rarity
-    return sorted(scores, key=lambda name: (-scores[name], name))
+            matched[name] = matched.get(name, 0) + 1
+
+    def order(name: str) -> tuple[float, int, str]:
+        others = fields[name][0][1] - _SMALL - asked.keys()
+        return -scores[name] * matched[name], len(others), name
+
+    return sorted(scores, key=order)

@@ -42,8 +42,10 @@ def test_a_word_that_matches_nothing_does_not_hide_the_others():
 
 
 def test_no_match_says_what_to_try_next():
-    hint = catalog.find_tools("zzzz")["hint"]
-    assert "list_tool_categories" in hint
+    """Names and labels are English, so words in another language find nothing."""
+    for query in ("zzzz", "προμήθειες"):
+        hint = catalog.find_tools(query)["hint"]
+        assert "list_tool_categories" in hint and "English" in hint
 
 
 def test_a_tools_own_name_returns_that_tool_alone():
@@ -102,9 +104,24 @@ def test_a_name_beats_a_label_beats_a_description():
     assert rank("fees", TOOLS) == ["get_fee_table", "get_costs"]
 
 
-def test_more_matching_words_rank_higher_and_a_rare_word_counts_more():
-    assert rank("fees of an order", TOOLS)[0] == "get_costs"
-    assert rank("list fee", TOOLS)[0] == "get_fee_table"
+def test_a_tool_that_matches_more_of_the_words_ranks_higher():
+    assert rank("fees of an order", TOOLS) == ["get_costs", "get_fee_table"]
+
+
+def test_a_rare_word_counts_more_than_a_common_one():
+    tools = [ToolText(n, "") for n in ("get_trade_a", "get_trade_b", "get_trade_c", "get_borrow")]
+    assert rank("trade borrow", tools)[0] == "get_borrow"
+
+
+def test_a_tie_goes_to_the_name_with_the_fewest_other_words():
+    """ "my orders" is a wish to read them, not to cancel one."""
+    tools = [
+        ToolText("cancel_order", "Cancel an order"),
+        ToolText("get_order_tca", "Read the costs of an order"),
+        ToolText("list_orders", "Read your orders"),
+    ]
+    assert rank("my orders", tools)[0] == "list_orders"
+    assert rank("cancel my order", tools)[0] == "cancel_order"
 
 
 def test_small_words_never_match_on_their_own():
