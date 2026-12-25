@@ -32,6 +32,7 @@ from stonks.terminal.events import (
     Started,
     Step,
     TurnReader,
+    queue_of,
 )
 from stonks.terminal.layout import Line
 from stonks.terminal.screen import Pane, Progress
@@ -278,10 +279,26 @@ class Asking:
             with contextlib.suppress(ApiError):
                 await self._api.withdraw(self.answer.chat_id, self._queued)
 
+    async def _find(self) -> None:
+        """Ctrl+C came before the app said what became of the question. It
+        may wait in the queue, or run: then its turn started after we came."""
+        chat = await self._api.open(self.answer.chat_id, limit=1)
+        waiting = queue_of(chat["queue"]).items
+        self._queued = next((i.id for i in waiting if i.client_id == self._message), None)
+        running = chat.get("runningTurn") or {}
+        new = self._question.chat is None
+        if running and (new or int(running.get("startSeq") or 0) > self._reader.seq):
+            self._turn = str(running["id"])
+        elif new and not chat["messages"]:
+            await self._api.discard(self.answer.chat_id)
+            self.answer.chat_id = self.answer.url = ""
+
     async def _stop(self) -> None:
-        turn = self._reader.turn_id if self._mine else self._turn
         with contextlib.suppress(ApiError, TimeoutError):
             async with asyncio.timeout(_STOP_SECONDS):
+                if self.answer.chat_id and self._turn is None and self._queued is None:
+                    await self._find()
+                turn = self._reader.turn_id if self._mine else self._turn
                 if turn is not None:
                     self._progress.set("Stopping")
                     await self._api.stop(turn)

@@ -109,6 +109,8 @@ class FakeApp:
         self.calls: list[tuple[str, str, Any]] = []
         #: ``"METHOD path"`` to answer with a problem (or raise) instead.
         self.refuse: dict[str, tuple[int, Event] | Exception] = {}
+        #: A message gets no reply: it was ``taken``, or it is ``lost``.
+        self.no_reply = ""
         #: Break the stream once after this many events.
         self.cut_after: int | None = None
         self.models = [
@@ -224,6 +226,10 @@ class FakeApp:
                 found = [self.chats.get(g, g) for g in match.groups()]
                 if any(isinstance(f, str) and f.startswith("cnv_") for f in found):
                     break
+                if self.no_reply and path.endswith("/messages"):
+                    if self.no_reply == "taken":
+                        route(self, *found, body=body, params=params)
+                    await asyncio.Event().wait()
                 return route(self, *found, body=body, params=params)
         return httpx2.Response(404, json={"title": "Not found", "detail": "No such chat."})
 
@@ -279,7 +285,8 @@ class FakeApp:
         }
 
     def _open(self, chat: Chat, **_: Any) -> httpx2.Response:
-        running = {"id": chat.running, "startSeq": chat.start_seq} if chat.running else None
+        started = chat.start_seq if chat.start_seq <= len(chat.log) else None
+        running = {"id": chat.running, "startSeq": started} if chat.running else None
         detail = {
             **self._view(chat),
             "messages": chat.messages,

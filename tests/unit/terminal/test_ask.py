@@ -233,6 +233,55 @@ def test_ctrl_c_stops_the_answer_and_keeps_what_came() -> None:
     assert pipes.out.getvalue() == "Half\n"
 
 
+def test_ctrl_c_before_the_app_replied_stops_the_answer_too() -> None:
+    async def go() -> tuple[ExitCode, FakeApp]:
+        app = FakeApp(Turn([*said("Half")[:1], finished()], asyncio.Event()))
+        app.no_reply = "taken"
+        task = asyncio.ensure_future(Pipes(app).go())
+        await until(lambda: app.sent("POST", "/messages"))
+        task.cancel()
+        return await task, app
+
+    code, app = run(go)
+    assert code == ExitCode.INTERRUPTED
+    assert len(app.sent("POST", "/stop")) == 1
+    assert all(c.running is None for c in app.chats.values())
+
+
+def test_ctrl_c_before_the_app_got_the_question_leaves_no_empty_chat() -> None:
+    async def go() -> tuple[ExitCode, Pipes]:
+        pipes = Pipes(FakeApp())
+        pipes.app.no_reply = "lost"
+        task = asyncio.ensure_future(pipes.go())
+        await until(lambda: pipes.app.sent("POST", "/messages"))
+        task.cancel()
+        return await task, pipes
+
+    code, pipes = run(go)
+    assert code == ExitCode.INTERRUPTED
+    assert pipes.app.chats == {}
+    assert "Stopped." in pipes.err.getvalue()
+
+
+def test_ctrl_c_never_stops_an_answer_that_is_not_its_own() -> None:
+    async def go() -> tuple[ExitCode, FakeApp]:
+        app = FakeApp(Turn(gate=asyncio.Event()))
+        chat = app.chat("Risk")
+        app.start(chat, "before", "other")
+        await until(lambda: len(chat.log) > 2)
+        app.no_reply = "taken"
+        task = asyncio.ensure_future(Pipes(app, chat=chat.id).go())
+        await until(lambda: chat.queue)
+        task.cancel()
+        return await task, app
+
+    code, app = run(go)
+    assert code == ExitCode.INTERRUPTED
+    assert not app.sent("POST", "/stop")
+    [chat] = app.chats.values()
+    assert chat.running is not None and chat.queue == []
+
+
 def test_a_refused_question_leaves_no_empty_chat() -> None:
     app = FakeApp()
     app.refuse["POST /api/assistant/conversations/cnv_1/messages"] = (422, {"detail": "Too odd."})

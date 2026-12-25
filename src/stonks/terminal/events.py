@@ -609,6 +609,8 @@ def card_of(v: Mapping[str, Any], turn_id: str = "") -> Card:
     payload = v.get("payload")
     payload = payload if isinstance(payload, Mapping) else {}
     question = v.get("reason") == "question"
+    # a card is answered here by its choices, so only a question may have any
+    choices = _maps(payload.get("choices")) if question else []
     return Card(
         id=str(v["id"]),
         turn_id=str(v.get("turnId") or turn_id),
@@ -620,7 +622,7 @@ def card_of(v: Mapping[str, Any], turn_id: str = "") -> Card:
         ),
         choices=tuple(
             Choice(str(c["id"]), _line(c, "label"), _line(c, "detail"))
-            for c in _maps(payload.get("choices"))
+            for c in choices
             if "id" in c
         ),
         form=payload.get("kind") == "form",

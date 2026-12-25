@@ -27,6 +27,7 @@ from stonks.terminal.events import (
     Step,
     Titled,
     TurnReader,
+    card_of,
 )
 
 GOLDEN = Path(__file__).parents[2] / "fixtures" / "assistant" / "agui"
@@ -108,6 +109,13 @@ def test_a_confirmation_is_a_card_that_waits_for_the_console() -> None:
     assert isinstance(card, Card)
     assert (card.kind, card.title) == ("confirm", "Price alert")
     assert ("Instrument", "AAPL.US") in card.lines
+
+
+def test_a_confirmation_never_has_choices_to_type() -> None:
+    choices = [{"id": "yes", "label": "Yes"}]
+    raw = {"id": "i", "reason": "confirm", "payload": {"label": "Buy", "choices": choices}}
+    assert card_of(raw, "t").choices == ()
+    assert card_of({**raw, "reason": "from_the_future"}, "t").choices == ()
 
 
 def test_a_question_carries_its_choices() -> None:
