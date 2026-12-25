@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from stonks.core.clock import FixedClock
+from stonks.execution.brokers.base import StopSupport
 from stonks.production.live.gates import (
     GateDay,
     GateFacts,
@@ -28,6 +29,8 @@ DAY = date(2026, 9, 28)
 CLOCK = FixedClock(datetime(2026, 9, 28, 22, 0, tzinfo=UTC))
 #: Stages move long before the sessions the tests record.
 PROMOTED = FixedClock(datetime(2026, 8, 3, 12, 0, tzinfo=UTC))
+#: A broker that can hold a protective stop.
+HOLDS = StopSupport("Interactive Brokers", holds=True)
 NO_DRIFT = type("NoDrift", (), {"unexplained": lambda self, s, p, d: 0})()
 NO_MODEL = type("NoModel", (), {"session_return": lambda self, s, p, d: None})()
 
@@ -343,7 +346,8 @@ def test_the_live_small_report_says_when_paper_could_not_prove_the_auction(state
 def test_gate_two_counts_clean_sessions_in_broker_paper(state):
     _promote(state, "broker_paper")
     settings = StageGateSettings(min_broker_paper_sessions=5, broker_paper_clean_sessions=5)
-    facts = GateFacts(broker_linked=True, allocation_set=True, profile_set=True, stops_on=True)
+    facts = GateFacts(broker_linked=True, allocation_set=True, profile_set=True, stops_on=True,
+                      stop_support=HOLDS)  # fmt: skip
     _clean_days(state, 4, "broker_paper")
     early = gate_report(state, PF, facts=facts, settings=settings, clock=CLOCK)
     assert early.target == "live_small" and not early.passed
@@ -382,14 +386,53 @@ def test_real_money_needs_stops_or_the_owners_written_word(state, stage):
 
     missing = check()
     assert missing.passed is False and "accept in writing" in missing.detail
-    on = check(stops_on=True)
+    on = check(stops_on=True, stop_support=HOLDS)
     assert on.passed is True and on.value == "on"
+    assert check(stop_support=HOLDS).value == "off"
     accept_stop_risk(state, Scope.service("t"), PF)
     accepted = check()
     assert accepted.passed is True and accepted.value == "risk_accepted"
     assert "accepted in writing" in accepted.detail
+    at_ibkr = check(stop_support=HOLDS)
+    assert at_ibkr.passed is True and at_ibkr.detail.startswith("protective stops are off")
     turn_stops_on(state, Scope.service("t"), PF)  # takes the acceptance back
     assert check().passed is False
+
+
+@pytest.mark.parametrize("stage", ["broker_paper", "live_small"])
+@pytest.mark.parametrize("stops_on", [True, False])
+def test_a_broker_that_holds_no_stop_needs_the_written_word(state, stage, stops_on):
+    """REQ-EXEC-DOWN-10: stops on or off, eToro refuses every stop order, so
+    the setting is no protection there. The check names it and says why."""
+    from stonks.accounts.scope import Scope
+    from stonks.execution.brokers.etoro.broker import EtoroBroker
+    from stonks.production.live.stop_choice import accept_stop_risk
+
+    _promote(state, *(["broker_paper"] if stage == "broker_paper" else ["broker_paper", stage]))
+    facts = GateFacts(stops_on=stops_on, stop_support=EtoroBroker.stop_support)
+
+    def check():
+        report = gate_report(state, PF, facts=facts)
+        return next(c for c in report.checks if c.name == "protective_stops")
+
+    refused = check()
+    assert refused.passed is False and refused.value == "broker_cannot"
+    assert refused.detail.startswith("Stonks cannot place a protective stop at eToro: ")
+    assert "Accept in writing" in refused.detail
+    accept_stop_risk(state, Scope.service("t"), PF)
+    accepted = check()
+    assert accepted.passed is True and accepted.value == "risk_accepted"
+    assert accepted.detail.startswith("Stonks cannot place a protective stop at eToro: ")
+    assert "accepted in writing" in accepted.detail
+
+
+def test_stops_on_with_no_broker_to_hold_them_do_not_pass(state):
+    """REQ-EXEC-DOWN-10: real money never takes silence for a yes."""
+    _promote(state, "broker_paper")
+    report = gate_report(state, PF, facts=GateFacts(stops_on=True))
+    check = next(c for c in report.checks if c.name == "protective_stops")
+    assert check.passed is False and check.value == "no_broker"
+    assert "no broker is linked" in check.detail
 
 
 def test_gate_three_needs_fills_and_the_tca_interval(state):
@@ -398,7 +441,7 @@ def test_gate_three_needs_fills_and_the_tca_interval(state):
                                  min_live_fills=6)  # fmt: skip
     _clean_days(state, 3, "live_small")
     _passing_drill(state)
-    facts = GateFacts(stops_on=True)
+    facts = GateFacts(stops_on=True, stop_support=HOLDS)
     report = gate_report(state, PF, facts=facts, settings=settings, clock=CLOCK)
     by = {c.name: c for c in report.checks}
     assert by["filled_orders"].passed and by["filled_orders"].value == 6

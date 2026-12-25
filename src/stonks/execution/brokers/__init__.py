@@ -25,6 +25,7 @@ from stonks.execution.brokers.base import (
     MarketClock,
     OrderRejectedError,
     OrderStateSource,
+    StopSupport,
     UnsupportedTickerError,
 )
 
@@ -49,8 +50,10 @@ __all__ = [
     "OrderStateSource",
     "SimulatedBroker",
     "SimulatedCosts",
+    "StopSupport",
     "UnsupportedTickerError",
     "broker_mode",
+    "kind_stop_support",
     "make_broker",
 ]
 
@@ -85,6 +88,20 @@ def broker_mode(settings: Settings) -> BrokerMode:
         gw.mode == "live" and DEFAULT_PORTFOLIO_ID in gw.portfolios for gw in ibkr.gateways.values()
     )
     return "live" if live and ibkr.allow_live else "paper"
+
+
+def kind_stop_support(kind: BrokerKind) -> StopSupport | None:
+    """Whether a protective stop can wait at the broker of ``kind``, read
+    from its adapter without opening it. ``None`` for the simulated broker."""
+    if kind == "ibkr":
+        from stonks.execution.brokers.ibkr.broker import IbkrBroker
+
+        return IbkrBroker.stop_support
+    if kind == "alpaca":
+        from stonks.execution.brokers.alpaca import AlpacaBroker
+
+        return AlpacaBroker.stop_support
+    return None
 
 
 def make_broker(

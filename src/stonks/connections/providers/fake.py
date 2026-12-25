@@ -33,7 +33,7 @@ from stonks.connections.base import (
 )
 from stonks.connections.registry import register_provider
 from stonks.core.types import Fill, Order, Portfolio
-from stonks.execution.brokers.base import BrokerOrderState, OrderRejectedError
+from stonks.execution.brokers.base import BrokerOrderState, OrderRejectedError, StopSupport
 from stonks.execution.brokers.symbols import to_canonical_ticker
 
 
@@ -238,6 +238,9 @@ class FakeTrader:
     rests until ``FakeBook.trigger_stop`` fills it or ``cancel_order``
     cancels it (``OrderCanceller``)."""
 
+    #: ``ProtectiveStopHolder``: its stops rest in the book.
+    stop_support = StopSupport("Fake trading broker", holds=True)
+
     def __init__(self, connection: FakeTradingConnection, account_id: str) -> None:
         self._conn = connection
         self._book = connection.book
@@ -343,6 +346,7 @@ class FakeTradingConnection(_FakeBase):
     credential_fields = ("token",)
     display_name: ClassVar[str] = "Fake trading broker"
     capabilities: ClassVar[frozenset[Capability]] = _FakeBase.capabilities | {Capability.TRADE}
+    stop_support = FakeTrader.stop_support
 
     @property
     def book(self) -> FakeBook:

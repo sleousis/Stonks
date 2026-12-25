@@ -37,6 +37,7 @@ import numpy as np
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
 from stonks.core.progress import counted
+from stonks.execution.brokers.base import StopSupport
 from stonks.logging import get_logger
 from stonks.production.live.amount_costs import amount_checks
 from stonks.production.live.paper_limits import (
@@ -408,6 +409,9 @@ class GateFacts:
     profile_set: bool = False
     #: Protective stops are on for the whole book (REQ-EXEC-DOWN-2).
     stops_on: bool = False
+    #: Whether the portfolio's broker can hold one (REQ-EXEC-DOWN-10).
+    #: ``None``: no broker is linked, so nothing holds a stop.
+    stop_support: StopSupport | None = None
     #: Checks the service layer ran itself and every promotion needs, such
     #: as the replay of recent sessions (roadmap 23.15).
     extra_checks: tuple[GateCheck, ...] = ()
@@ -873,32 +877,44 @@ def _rehearsal(
 
 
 def _protective_stops(g: GateInput) -> GateCheck:
-    """Real money needs protective stops on, or the owner's written word
-    that its positions have none while Stonks is off (owner decision EXEC12,
-    REQ-EXEC-DOWN-2). The detail says which."""
+    """Real money needs protective stops that are on and that the broker can
+    hold (REQ-EXEC-DOWN-10), or the owner's written word that its positions
+    have none while Stonks is off (owner decision EXEC12, REQ-EXEC-DOWN-2).
+    The detail says which, and names a broker that cannot hold one."""
     from stonks.production.live.stop_choice import stop_risk_acceptance
 
-    if g.facts.stops_on:
-        return GateCheck(
-            "protective_stops", True, "protective stops are on", value="on", required="on"
-        )
+    def verdict(passed: bool, detail: str, value: str) -> GateCheck:
+        return GateCheck("protective_stops", passed, detail, value=value, required="on")
+
+    support = g.facts.stop_support
+    cannot = support.sentence if support is not None else None
+    if g.facts.stops_on and support is not None and support.holds:
+        return verdict(True, "protective stops are on", "on")
     accepted = stop_risk_acceptance(g.state, g.portfolio_id)
     if accepted is not None:
-        return GateCheck(
-            "protective_stops",
+        return verdict(
             True,
-            "protective stops are off: the owner accepted in writing on"
-            f" {accepted.accepted_at[:10]} that positions have no stop while Stonks is off",
-            value="risk_accepted",
-            required="on",
+            (f"{cannot}. The" if cannot else "protective stops are off: the")
+            + f" owner accepted in writing on {accepted.accepted_at[:10]} that positions have"
+            " no stop while Stonks is off",
+            "risk_accepted",
         )
-    return GateCheck(
-        "protective_stops",
+    if cannot is not None:
+        return verdict(
+            False,
+            f"{cannot}. Accept in writing that positions have no stop while Stonks is off, or"
+            " use a broker where Stonks can place one",
+            "broker_cannot",
+        )
+    if g.facts.stops_on:
+        return verdict(
+            False, "protective stops are on, but no broker is linked to hold them", "no_broker"
+        )
+    return verdict(
         False,
         "turn protective stops on, or accept in writing that positions have no stop while"
         " Stonks is off",
-        value="off",
-        required="on",
+        "off",
     )
 
 

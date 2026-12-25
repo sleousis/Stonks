@@ -481,6 +481,7 @@ It never transmits. It needs `trade` permission but no step-up, because it canno
 ### Broker-side protective stops (optional)
 
 - Off by default, per portfolio (built as `[production.risk.rules.protective_stops]`, see section 14).
+- Only where the broker can hold one. The adapter answers through the `ProtectiveStopHolder` capability (`stop_support`), and the gates, the Going live page and the ticket read it. IBKR can. eToro and Alpaca cannot.
 - After an entry fills, the adapter places a GTC `STP` sell (or a buy stop for a short) at the fill price minus `atr_multiple` times ATR. The stop's client id is the entry's plus `:stop`, and the stop is in an OCA group per ticker.
 - The tick re-sizes the stop when the position changes and cancels it when the position closes. Reconciliation treats a stop fill as a normal closing fill attributed to the strategy that held the lots.
 - Stops only reduce risk. They protect a position while Stonks or the gateway is down. A stop fills at the market after a gap, so it limits time exposure, not the size of an overnight loss.

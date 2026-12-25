@@ -53,6 +53,7 @@ from stonks.execution.brokers.base import (
     LiveTradingRefusedError,
     MarketClock,
     OrderRejectedError,
+    StopSupport,
     UnsupportedTickerError,
     delta_fill,
 )
@@ -104,6 +105,13 @@ class AlpacaBroker:
     use; the constructor takes an already-built client so tests can inject a
     fake.
     """
+
+    #: ``ProtectiveStopHolder``: this adapter refuses every stop order.
+    stop_support = StopSupport(
+        "Alpaca",
+        holds=False,
+        why_not="it can only send market and limit orders there, not stop orders",
+    )
 
     def __init__(
         self,
