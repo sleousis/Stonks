@@ -281,6 +281,15 @@ def build_metrics(snap: MetricsSnapshot) -> list[MetricFamily]:
         ],
     )
     add(
+        "stonks_scheduled_job_recovered_runs_total",
+        "Scheduled runs that failed, then passed on a retry (never alerted).",
+        "counter",
+        [
+            Sample(int(v.get("recovered", 0)), {"job": name})
+            for name, v in sorted(snap.scheduled.items())
+        ],
+    )
+    add(
         "stonks_scheduled_job_next_run_timestamp_seconds",
         "Unix time of each scheduled job's next fire.",
         "gauge",

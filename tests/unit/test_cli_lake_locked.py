@@ -40,7 +40,7 @@ def test_the_cli_prints_one_sentence_and_exits_busy(monkeypatch, capsys):
     with pytest.raises(SystemExit) as code:
         cli.main()
     assert code.value.code == 3
-    out = capsys.readouterr().out
+    out = capsys.readouterr().err
     assert "running app" in out and "Traceback" not in out
 
 
@@ -49,7 +49,7 @@ def test_a_raw_duckdb_lock_error_is_caught_too(monkeypatch, capsys):
     with pytest.raises(SystemExit) as code:
         cli.main()
     assert code.value.code == 3
-    assert "--server" in capsys.readouterr().out
+    assert "--server" in capsys.readouterr().err
 
 
 def _workspace(tmp_path, monkeypatch) -> None:

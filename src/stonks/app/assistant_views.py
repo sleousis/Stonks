@@ -945,6 +945,52 @@ class AssistantMetricsView(Camel):
     people: list[PersonUsageView] = Field(default_factory=list[PersonUsageView])
 
 
+class ChatShareCreate(CamelIn):
+    """Make a read-only link to one chat (CHAT-LIST-9)."""
+
+    show_tool_data: bool = Field(
+        default=False,
+        description="Include tool arguments and results, masked. Tool names show either way.",
+    )
+
+
+class ChatShareView(Camel):
+    """The chat's share link, without its token: the token is shown once."""
+
+    created_at: UtcDatetime
+    show_tool_data: bool
+    messages: int = Field(description="Messages the link shows.")
+
+
+class ChatShareCreated(ChatShareView):
+    token: str
+    path: str = Field(description="The console path that opens the link.")
+
+
+class SharedToolCallView(Camel):
+    name: str
+    arguments: dict[str, Any] | None = Field(
+        default=None, description="Masked arguments, or null when tool data is hidden."
+    )
+
+
+class SharedMessageView(Camel):
+    role: Literal["user", "assistant", "tool"]
+    content: str
+    created_at: UtcDatetime
+    tool_calls: list[SharedToolCallView] = Field(default_factory=list[SharedToolCallView])
+    tool_name: str | None = None
+
+
+class SharedChatView(Camel):
+    """A shared chat as it was when the link was made, read only."""
+
+    title: str
+    shared_at: UtcDatetime
+    show_tool_data: bool
+    messages: list[SharedMessageView]
+
+
 class CaseView(Camel):
     id: str
     message_id: int | None

@@ -6,6 +6,8 @@ without an import cycle. ``stonks.ingest.ensure`` re-exports it.
 
 from __future__ import annotations
 
+from datetime import date
+
 from pydantic import BaseModel, Field
 
 
@@ -86,6 +88,10 @@ class EnsureSettings(BaseModel):
     #: Data plan per source id (see :func:`stonks.ingest.ensure.vendor_limits`).
     #: EODHD defaults to the free tier, the safe assumption.
     plans: dict[str, str] = Field(default_factory=lambda: {"eodhd": "free"})
+    #: The day each paid data plan runs out, by source id. Set it in local
+    #: config: the absence list shows it when it falls in the dates
+    #: (REQ-OPS-ABS-7). Empty: no end is known.
+    plan_ends: dict[str, date] = Field(default_factory=dict)
     #: Days of daily history each data plan serves, by source id and plan
     #: (``0``: no limit). EODHD's free tier serves one year (REQ-DATA-PERF-4).
     history_days: dict[str, dict[str, int]] = Field(

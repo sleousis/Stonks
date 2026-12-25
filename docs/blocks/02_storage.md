@@ -61,7 +61,7 @@ The copy is checked per ticker and interval (row count and checksum) before the 
 
 The table `bar_series_writes` (migration 031) says who wrote each series: one row per ticker, interval and source, with the first and last bar that source wrote, its latest ingest run and when. The newest row is the last writer, and the Data page shows it in a series' detail. After a fallback it reads `yahoo`, bars built from shorter ones read `aggregate:1h`, live bars read `stream`, and a write that named no source reads `unknown`. A series written before migration 031 has no row until its next write (`store/bar_writes.py`).
 
-The table `stream_bars` (migration 036) marks each minute that came from a live stream, with how much of the market its volume covers: `full`, `venue` or `none`. A minute with no row is final. When a final bar from the vendor replaces a streamed one, its mark goes away (`store/stream_bars.py`).
+The table `stream_bars` (migration 038) marks each minute that came from a live stream, with how much of the market its volume covers: `full`, `venue` or `none`. A minute with no row is final. When a final bar from the vendor replaces a streamed one, its mark goes away (`store/stream_bars.py`).
 
 A Parquet lake keeps a small index of its series, `bar_series` and `bar_partitions` (first bar, last bar, row count), updated on every write. Whole-store summaries read it instead of listing every file. A store that held bars before migration 027 is indexed once:
 
@@ -98,7 +98,8 @@ uv run python -m stonks.store.bars_migrate --rebuild-index   # stop stonks serve
 | 031 | `bar_series_writes`, `lake_restores`, `instrument_ids`, `instrument_id_changes` |
 | 032 | `universe_refresh_failures` |
 | 033 | `filed_fact_versions` (statement figures as filed, REQ-LEAD-HIST-8) |
-| 034 | `corporate_action_failures` (tickers whose last splits and dividends fetch failed) |
+| 035 | `corporate_action_failures` (tickers whose last splits and dividends fetch failed) |
+| 036 | `fx_rates_versions` (P12) |
 
 ### Statement versions
 
@@ -131,6 +132,14 @@ Vendors revise macro prints and fund lists in place too. Migration `025` gives `
 - `fund_holdings(funds, as_of=...)` reads, per holding, the latest version stored by the end of that day and skips removed ones.
 - Migration `025` copied the existing rows in as first versions: macro rows stamped with their observation date, holdings with their own `known_at`.
 - Each macro series has a default publication lag (`store/macro_lags.py`): monthly 15 days, quarterly 30, annual 90, a daily close such as the VIX none. A read with no lag uses it. A longer lag is fine; a shorter one raises unless the caller passes `allow_shorter_lag=True` (REQ-DATA-PIT-6).
+
+### FX rate versions
+
+Migration `036` gives `fx_rates` a `fx_rates_versions` twin with `known_at`. `upsert_fx_rates(df, known_at=...)` adds a version when a rate changes.
+
+- `get_fx_rates(...)` reads the settled rate of each day: the last version seen within 7 days of the day, or else the first one seen. A later revision never moves a past figure.
+- `get_fx_rates(..., known_at=...)` reads the rates exactly as stored then. Tax files use it.
+- The existing rows became first versions, stamped with their own day.
 
 ### Bar revisions
 

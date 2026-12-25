@@ -139,6 +139,57 @@
 .server {
   margin: 0;
   font-size: var(--text-sm);
+
+  // Admins only: where the market data lives. A long path wraps, never
+  // scrolls the page sideways on a phone.
+  .data-folder code {
+    overflow-wrap: anywhere;
+  }
+}
+
+// An old report, or one the server could not renew (REQ-OPS-HLT-18): the
+// warning triangle, the sentence, and the way out, in one row.
+.stale {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-5);
+
+  > * + * {
+    margin-top: 0;
+  }
+
+  h2 {
+    color: var(--ink);
+    font-size: var(--text-title);
+    font-weight: var(--weight-bold);
+  }
+
+  p {
+    margin-top: var(--space-1);
+    color: var(--ink-2);
+    max-width: 68ch;
+  }
+
+  .glyph::after {
+    border-radius: 0;
+    background: var(--warn);
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+
+  .btn {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  @include bp.from-tablet {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+
+    .btn {
+      grid-column: auto;
+    }
+  }
 }
 
 // A section component that has nothing to show leaves an empty host: keep

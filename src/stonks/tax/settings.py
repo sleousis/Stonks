@@ -14,7 +14,7 @@ Special Defence Contribution rate on dividends of a domiciled person.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.tax.regimes import rate_for_year
@@ -67,6 +67,10 @@ class TaxRatesConfig(BaseModel):
 DEFAULT_SDC_RATES: dict[int, float] = {2014: 0.17, 2026: 0.05}
 
 
+#: Cyprus tax on crypto gains: a flat 8% from 2026 (2026 tax reform).
+DEFAULT_CRYPTO_RATES: dict[int, float] = {2026: 0.08}
+
+
 class TaxConfig(BaseModel):
     """``[tax]``: settings of the tax block."""
 
@@ -77,14 +81,18 @@ class TaxConfig(BaseModel):
     #: Cyprus-domiciled person.
     sdc_rates: dict[int, float] = Field(default_factory=lambda: dict(DEFAULT_SDC_RATES))
 
-    @field_validator("sdc_rates")
+    #: Start year -> flat rate on crypto gains where the jurisdiction taxes
+    #: them apart (Cyprus). Years before the first start have no such tax.
+    crypto_rates: dict[int, float] = Field(default_factory=lambda: dict(DEFAULT_CRYPTO_RATES))
+
+    @field_validator("sdc_rates", "crypto_rates")
     @classmethod
-    def _bounded(cls, v: dict[int, float]) -> dict[int, float]:
+    def _bounded(cls, v: dict[int, float], info: ValidationInfo) -> dict[int, float]:
         if not v:
-            raise ValueError("sdc_rates needs at least one year")
+            raise ValueError(f"{info.field_name} needs at least one year")
         for year, rate in v.items():
             if not 0.0 <= rate <= 1.0:
-                raise ValueError(f"sdc rate of {year} must be between 0 and 1")
+                raise ValueError(f"the rate of {year} must be between 0 and 1")
         return v
 
     def sdc_rate(self, year: int) -> float:

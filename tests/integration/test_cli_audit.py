@@ -173,6 +173,14 @@ def test_audit_filed_facts_compares_with_the_sec_data_set(tmp_path, monkeypatch)
     )
     assert passing.exit_code == 0, passing.output
 
+    # the fixed sample (one active company here) reads its five line items only,
+    # so the EPS miss is left out
+    sampled = CliRunner().invoke(
+        app, ["audit", "filed-facts", "--data-set", str(data_set), "--sample"]
+    )
+    assert "sample: 1 active and 0 delisted (50 delisted short)" in sampled.output
+    assert "EarningsPerShareDiluted" not in sampled.output
+
 
 def test_audit_sample_check_compares_a_sample_with_a_second_source(tmp_path, monkeypatch):
     """`stonks audit sample-check` (REQ-LEAD-HIST-13): statement values
@@ -211,6 +219,7 @@ def test_audit_sample_check_compares_a_sample_with_a_second_source(tmp_path, mon
     out = CliRunner().invoke(app, ["audit", "sample-check", "--seed", "3", "--json", str(out_json)])
     assert out.exit_code == 1, out.output
     assert "statements vs SEC: 0 of 1" in out.output
+    assert "under the rate" in out.output  # the word, not only the color
     result = json.loads(out_json.read_text())
     assert result["statements"]["misses"][0]["line_item"] == "revenue"
     assert result["prices"]["sampled"] == 0  # no bars stored

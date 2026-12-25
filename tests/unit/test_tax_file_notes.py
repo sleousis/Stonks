@@ -58,9 +58,9 @@ def disposal(**kw) -> Disposal:
     return Disposal(**base)  # type: ignore[arg-type]
 
 
-def test_every_column_set_ends_with_the_gap_column():
+def test_every_column_set_has_the_gap_and_the_stale_rate_column():
     for columns in (GAINS_COLUMNS, DIVIDEND_COLUMNS, OPEN_LOT_COLUMNS):
-        assert columns[-1] == "gap"
+        assert "gap" in columns and columns[-1] == "stale_rate"
 
 
 def test_a_row_without_an_fx_rate_is_marked_and_counted_never_guessed():

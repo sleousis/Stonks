@@ -1,0 +1,10 @@
+kind = "new"
+link = "/assistant"
+
+[title]
+en = "Share a chat with a read-only link"
+el = "Μοιραστείτε μια συνομιλία με σύνδεσμο μόνο για ανάγνωση"
+
+[body]
+en = "In a chat, open This chat and pick Share a read-only link. Anyone signed in to your Stonks can then read the chat as it is now, with account numbers hidden. You can stop sharing at any time."
+el = "Σε μια συνομιλία, ανοίξτε το Αυτή η συνομιλία και επιλέξτε Κοινοποίηση συνδέσμου μόνο για ανάγνωση. Όποιος έχει συνδεθεί στο Stonks σας μπορεί τότε να διαβάσει τη συνομιλία όπως είναι τώρα, με τους αριθμούς λογαριασμών κρυμμένους. Μπορείτε να σταματήσετε την κοινή χρήση όποτε θέλετε."

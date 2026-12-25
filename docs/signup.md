@@ -53,13 +53,21 @@ Confirmation and password reset links go by email. Set:
 - `STONKS_NOTIFY_PUBLIC_BASE_URL`, the console's public address. Links are built from it, never from a request's host.
 - `STONKS_SECRET_KEYS`: queued emails are sealed because they hold a link.
 
-Without email, sign-up still works, but every new account waits for an admin, whose approval stands in for the confirmed email, and "Forgot password" says to ask an admin. The health report warns about this (`signup_email`). Sign-up with no captcha is the default (owner decision S7) and is not a warning.
+Without email, sign-up still works, but every new account waits for an admin, whose approval stands in for the confirmed email, and "Forgot password" says to ask an admin. The health report warns about this (`signup_email`). When an admin set sign-up to Open on purpose, the same problem fails `stonks health` instead, since people expect the confirmation email (REQ-OPS-DEP-24). Sign-up with no captcha is the default (owner decision S7) and is not a warning.
 
 A reset link also confirms the email, but never skips approval mode. Changing a password or disabling an account revokes its open links.
 
 Links work once. A confirm link lasts `verify_link_hours` (24), a reset link `reset_link_minutes` (30). A new link replaces the old one. Resend sends at most `resend_per_hour` (5) confirm links an hour. Past that the answer is the same and no link goes out.
 
 A reset never skips the second factor. When the account has an authenticator, the reset page also asks for a code or a recovery code, and the link stays usable until both pass. Sign-in after a reset still asks for the code.
+
+### Invite a person
+
+An admin adds a person in People with a name, an email and a role. Stonks mails them a link that works once, for `invite_link_hours` (72). They choose their own password with it, then sign in and set up their authenticator app.
+
+Without email, the link shows once to the admin, who shares it privately. A person who lost it gets a new one from People, and the old one stops working. The invite ends when a password is set another way or the account is disabled.
+
+An admin can still set a first password instead. The person replaces it at their first sign-in, before anything else opens.
 
 ### Lost the authenticator and the recovery codes
 

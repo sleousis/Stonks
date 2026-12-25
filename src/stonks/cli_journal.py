@@ -6,20 +6,19 @@ sees their own portfolios and playbooks."""
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 import typer
 from rich.table import Table
 
 from stonks import cli_common
-from stonks.cli_tca import _PORTFOLIO, _USER, _call, _day, _portfolio, _who, console
+from stonks.cli_common import JSON_FLAG, console, print_json
+from stonks.cli_tca import _PORTFOLIO, _USER, _call, _day, _portfolio, _who
 
 app = typer.Typer(help="The round-trip journal: trades, review, P&L calendar", no_args_is_help=True)
 
 _SINCE = typer.Option(None, "--since", help="closed on or after this day (YYYY-MM-DD)")
 _UNTIL = typer.Option(None, "--until", help="closed on or before this day (YYYY-MM-DD)")
-_JSON = typer.Option(False, "--json", help="print JSON")
 _TAGS = typer.Option([], "--tag", help="a tag (repeat for more)")
 _MISTAKES = typer.Option([], "--mistake", help="a mistake (repeat for more)")
 
@@ -38,10 +37,6 @@ def _pct(value: float | None) -> str:
     return "-" if value is None else f"{value * 100:.1f}%"
 
 
-def _dump(model: Any) -> None:
-    typer.echo(json.dumps(model.model_dump(mode="json"), indent=2))
-
-
 @app.command("trades")
 def trades(
     status: str = typer.Option("all", "--status", help="all | open | closed"),
@@ -53,7 +48,7 @@ def trades(
     limit: int = typer.Option(50, "--limit", min=1, max=500),
     portfolio: str | None = _PORTFOLIO,
     user: str | None = _USER,
-    as_json: bool = _JSON,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Round trips built from fills: P&L, holding time, excursions, R."""
     from stonks.app.journal import TradeFilter
@@ -72,7 +67,7 @@ def trades(
     )
     page = _call(lambda: service.trades(pf, filters, limit=limit))
     if as_json:
-        _dump(page)
+        print_json(page)
         return
     if not page.items:
         console.print("no trades yet")
@@ -118,11 +113,12 @@ def show(
     trade_id: int = typer.Argument(..., help="the trade id (the opening fill's id)"),
     portfolio: str | None = _PORTFOLIO,
     user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
-    """One trade with every leg and its review, as JSON."""
+    """One trade with every leg and its review, always as JSON."""
     context, service = _service()
     pf = _portfolio(context, _who(context, user), portfolio)
-    _dump(_call(lambda: service.trade(pf, trade_id)))
+    print_json(_call(lambda: service.trade(pf, trade_id)))
 
 
 @app.command("review")
@@ -158,7 +154,7 @@ def calendar(
     until: str | None = _UNTIL,
     portfolio: str | None = _PORTFOLIO,
     user: str | None = _USER,
-    as_json: bool = _JSON,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Realised P&L by exit day, week or month, in the base currency."""
     if period not in ("day", "week", "month"):
@@ -169,7 +165,7 @@ def calendar(
         lambda: service.calendar(pf, since=_day(since, "--since"), until=_day(until, "--until"))
     )
     if as_json:
-        _dump(cal)
+        print_json(cal)
         return
     buckets = {"day": cal.days, "week": cal.weeks, "month": cal.months}[period]
     if not buckets:
@@ -197,7 +193,7 @@ def breakdown(
     until: str | None = _UNTIL,
     portfolio: str | None = _PORTFOLIO,
     user: str | None = _USER,
-    as_json: bool = _JSON,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Win rate, P&L, profit factor, average R and exit efficiency by group."""
     from stonks.app.journal import BREAKDOWN_BYS
@@ -215,7 +211,7 @@ def breakdown(
         )
     )
     if as_json:
-        _dump(view)
+        print_json(view)
         return
     if not view.groups:
         console.print("no trades yet")
@@ -248,14 +244,14 @@ def breakdown(
 
 @app.command("mistakes")
 def mistakes(
-    portfolio: str | None = _PORTFOLIO, user: str | None = _USER, as_json: bool = _JSON
+    portfolio: str | None = _PORTFOLIO, user: str | None = _USER, as_json: bool = JSON_FLAG
 ) -> None:
     """Mistakes that cost money in 3 or more trades of the last 30 days."""
     context, service = _service()
     pf = _portfolio(context, _who(context, user), portfolio)
     view = _call(lambda: service.mistake_flags(pf))
     if as_json:
-        _dump(view)
+        print_json(view)
         return
     if not view.flags:
         console.print("no mistake cost money in 3 or more trades of the last 30 days")
@@ -269,10 +265,14 @@ def mistakes(
 def playbooks(
     archived: bool = typer.Option(False, "--archived", help="also list archived playbooks"),
     user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Your playbooks."""
     context, service = _service()
     found = _call(lambda: service.playbooks(_who(context, user), include_archived=archived))
+    if as_json:
+        print_json(found)
+        return
     if not found:
         console.print("no playbooks yet")
         return
@@ -322,10 +322,15 @@ def playbook_edit(
 
 
 @app.command("labels")
-def labels(portfolio: str | None = _PORTFOLIO, user: str | None = _USER) -> None:
+def labels(
+    portfolio: str | None = _PORTFOLIO, user: str | None = _USER, as_json: bool = JSON_FLAG
+) -> None:
     """The tags and mistakes already used in the portfolio."""
     context, service = _service()
     pf = _portfolio(context, _who(context, user), portfolio)
     view = _call(lambda: service.labels(pf))
+    if as_json:
+        print_json(view)
+        return
     console.print(f"tags: {', '.join(view.tags) or '-'}")
     console.print(f"mistakes: {', '.join(view.mistakes) or '-'}")

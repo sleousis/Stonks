@@ -20,10 +20,10 @@ import { ToastService } from '../../core/notify/toast.service';
 import { PermissionNote } from './permission-note';
 import { ErrorState, LoadingState } from './states';
 
-type LimitKey =
+export type LimitKey =
   'max_open_positions' | 'max_weight_per_ticker' | 'cash_buffer_fraction' | 'min_order_notional';
 
-interface LimitField {
+export interface LimitField {
   key: LimitKey;
   label: string;
   hint: string;
@@ -74,7 +74,8 @@ export function draftOf(mine: Record<string, unknown>): LimitDraft {
 /** The body to send, or the first problem to fix. Blank fields are left out. */
 export function limitsOf(
   draft: LimitDraft,
-): { limits: Record<string, number>; error: null } | { limits: null; error: string; key: string } {
+):
+  { limits: Record<string, number>; error: null } | { limits: null; error: string; key: LimitKey } {
   const limits: Record<string, number> = {};
   for (const f of LIMIT_FIELDS) {
     const raw = draft[f.key].trim();

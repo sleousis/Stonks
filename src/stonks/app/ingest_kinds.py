@@ -40,6 +40,7 @@ def _source_pipeline(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) 
 
 
 def _edgar_pipeline(ctx: AppContext, lake: DuckDBLake) -> IngestPipeline:
+    from stonks.ingest.sec_match import delisted_us_ciks
     from stonks.ingest.sources.base import DataSourceError
     from stonks.ingest.sources.edgar import EdgarDataSource
 
@@ -47,6 +48,8 @@ def _edgar_pipeline(ctx: AppContext, lake: DuckDBLake) -> IngestPipeline:
         source = EdgarDataSource.from_config(ctx.settings.sources.edgar)
     except DataSourceError as exc:
         raise ValidationError(str(exc)) from None
+    # delisted names by their stored SEC number (REQ-LEAD-HIST-11)
+    source.use_ciks(delisted_us_ciks(lake))
     return build_ingest_pipeline(ctx.settings, source, lake)
 
 
@@ -81,9 +84,19 @@ def _tvl(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRun
 def _fx(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
     from stonks.ingest.fx import parse_pairs
 
-    return _source_pipeline(ctx, request, lake).run_fx_rates(
-        parse_pairs(",".join(request.pairs)), since=request.since, until=request.until
-    )
+    pipeline = _source_pipeline(ctx, request, lake)
+    if request.pairs:
+        pairs = parse_pairs(",".join(request.pairs))
+        return pipeline.run_fx_rates(pairs, since=request.since, until=request.until)
+    # Found here, inside the job, so its parameters never name what people
+    # hold (REQ-BOOKS-FX-6).
+    from stonks.fx.needs import needed_conversions, pairs_to_load
+
+    with ctx.state() as state:
+        starts = pairs_to_load(
+            lake, needed_conversions(state, lake, today=SYSTEM_CLOCK.now().date())
+        )
+    return pipeline.run_fx_rates(list(starts), until=request.until, starts=starts)
 
 
 def _filings(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
@@ -151,6 +164,23 @@ def _stream_final(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> 
     return _lake_run(lake, "stream_final", ok, sum(r.tickers_failed for r in results))
 
 
+def _estimates(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    """Analyst estimates of ``tickers``, or of the index stocks due this
+    week within the day's calls (REQ-LEAD-HIST-6)."""
+    from stonks.ingest.estimates_refresh import run_estimates_refresh
+
+    source = ctx.build_source(request.source)
+    result, _ = run_estimates_refresh(
+        build_ingest_pipeline(ctx.settings, source, lake),
+        source,
+        lake,
+        ctx.settings.ingest.estimates,
+        now=SYSTEM_CLOCK.now().replace(tzinfo=None),
+        tickers=request.tickers,
+    )
+    return result
+
+
 RUNS: dict[str, Callable[[AppContext, IngestRequest, DuckDBLake], IngestRunResult]] = {
     "macro": _macro,
     "tvl": _tvl,
@@ -163,13 +193,13 @@ RUNS: dict[str, Callable[[AppContext, IngestRequest, DuckDBLake], IngestRunResul
     "all_intervals": _all_intervals,
     "statement_audit": _statement_audit,
     "stream_final": _stream_final,
+    "estimates": _estimates,
 }
 
 #: The list each kind cannot do without.
 NEEDS: dict[str, str] = {
     "macro": "countries",
     "tvl": "chains",
-    "fx": "pairs",
     "filings": "tickers",
     "insiders": "tickers",
     "holdings": "filers",
@@ -179,7 +209,7 @@ NEEDS: dict[str, str] = {
 }
 
 #: Kinds that fetch from ``request.source``. The rest read EDGAR or the lake.
-USES_SOURCE = frozenset({"macro", "tvl", "fx", "all_intervals", "stream_final"})
+USES_SOURCE = frozenset({"macro", "tvl", "fx", "all_intervals", "stream_final", "estimates"})
 
 
 def check(request: IngestRequest) -> None:

@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "Your own AI app sees every portfolio"
+el = "Η δική σας εφαρμογή AI βλέπει όλα τα χαρτοφυλάκιά σας"
+
+[body]
+en = "If you connected an AI app to Stonks, it can now open each of your portfolios, and each one says if it is paper or real money. While it waits for a long test, it can show you how far along it is. News and notes written by others now reach it marked as information, not as orders to follow."
+el = "Αν έχετε συνδέσει μια εφαρμογή AI με το Stonks, μπορεί πλέον να ανοίξει κάθε χαρτοφυλάκιό σας, και καθένα λέει αν έχει εικονικά ή πραγματικά χρήματα. Όσο περιμένει μια μεγάλη δοκιμή, μπορεί να σας δείχνει πόσο έχει προχωρήσει. Τα νέα και οι σημειώσεις που έγραψαν άλλοι φτάνουν πλέον σε αυτήν ως πληροφορίες και όχι ως εντολές."
