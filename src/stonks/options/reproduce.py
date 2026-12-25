@@ -26,9 +26,10 @@ import hashlib
 import json
 import platform
 from collections.abc import Mapping, Sequence
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK, iso_now
 from stonks.lab.manifest import (
     config_hash,
     git_info,
@@ -83,7 +84,7 @@ def options_manifest(
             "end": end.isoformat(),
             "cash": float(cash),
         },
-        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "created_at": iso_now(SYSTEM_CLOCK),
     }
 
 

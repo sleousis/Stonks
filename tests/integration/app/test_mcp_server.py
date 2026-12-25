@@ -84,6 +84,7 @@ READ_TOOLS = {
     "get_universe",
     "get_universe_members",
     "get_universe_history",
+    "get_universe_coverage",
     "list_universe_exchanges",
     "get_api_health",
     "backfill_status",
@@ -150,6 +151,7 @@ READ_TOOLS = {
     "get_insights",
     "get_strategy_agreement",
     "get_look_through",
+    "get_strategy_returns",
     "get_period_report",
     "list_books_history",
     "get_behaviour_report",
@@ -164,6 +166,7 @@ READ_TOOLS = {
     "risk_snapshots",
     "list_intraday_snapshots",
     "get_tca_summary",
+    "get_execution_quality",
     "list_trade_journal",
     "get_order_tca",
     "list_round_trips",
@@ -206,6 +209,7 @@ READ_TOOLS = {
     "get_factor",
     "check_factor_expression",
     "get_factor_values",
+    "get_factor_value_sources",
     "list_option_underlyings",
     "get_option_chain",
     "list_option_strategies",
@@ -221,6 +225,9 @@ READ_TOOLS = {
     "list_screen_presets",
     "run_screen",
     "list_screens",
+    "list_ranking_systems",
+    "get_ranking_system",
+    "get_ranking_scores",
     "get_screen",
     "list_screen_alerts",
     "list_screen_alert_events",
@@ -234,6 +241,7 @@ READ_TOOLS = {
     "get_live_stage",
     "get_live_gate_report",
     "get_live_path",
+    "get_live_record",
     "get_live_allocation",
     "get_live_rules",
     "get_live_margin",
@@ -268,6 +276,7 @@ JOB_TOOLS = {
     "draft_order",
     "start_research",
     "create_screen",
+    "create_ranking_system",
     "retrain_models",
 }
 # Overwrite a draft's fields; no confirm (a draft is never traded).
@@ -279,6 +288,7 @@ EDIT_TOOLS = {
     "update_watchlist",
     "update_price_alert",
     "update_screen",
+    "update_ranking_system",
     "set_screen_alert",
 }
 GUARDED_TOOLS = {
@@ -308,6 +318,7 @@ GUARDED_TOOLS = {
     "set_event_alerts",
     "save_screen_as_universe",
     "delete_screen",
+    "delete_ranking_system",
     "delete_screen_alert",
     "swap_model_version",
     "reject_model_version",
@@ -905,11 +916,16 @@ async def test_wait_for_job_fetches_typed_result(kind, status, result_path, expe
 @pytest.mark.anyio
 async def test_portfolio_summary_resource(mcp):
     resources = (await mcp.list_resources()).resources
-    assert [str(r.uri) for r in resources] == ["stonks://portfolio/summary"]
+    assert {str(r.uri) for r in resources} == {"stonks://portfolio/summary", "stonks://portfolios"}
     read = await mcp.read_resource("stonks://portfolio/summary")
     summary = json.loads(read.contents[0].text)
     assert summary["positions"][0]["ticker"] == "UP.US"
     assert summary["total_value"] > 0
+    assert summary["trading"] == "PAPER"
+    books = json.loads((await mcp.read_resource("stonks://portfolios")).contents[0].text)["items"]
+    assert books[0]["trading"] == "PAPER"
+    by_id = json.loads((await mcp.read_resource(books[0]["uri"])).contents[0].text)
+    assert by_id["positions"] == summary["positions"]
 
 
 @pytest.mark.anyio

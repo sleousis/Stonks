@@ -135,12 +135,14 @@ def record_rank_test(
     n_tickers: int | None = None,
     every_bars: int | None = None,
     job_id: str | None = None,
+    manifest: Mapping[str, Any] | None = None,
 ) -> str:
     """One trial in the factor bench's family for a rank test
     (:meth:`RankTestResult.to_dict`). The score is the whole window's
     top-minus-bottom yearly return after costs (already turned by the
     factor's direction). A test with no result is a failed trial and still
-    counts. Returns the run id."""
+    counts. ``manifest`` is what a rerun needs (REQ-LEAD-RANK-10,
+    :mod:`stonks.lab.rank_test_verify`). Returns the run id."""
     spread = dict(result.get("spread") or {})
     spec = LabRunSpec(
         strategy_class=RANK_TEST_CLASS,
@@ -157,6 +159,7 @@ def record_rank_test(
         },
         family=BENCH_FAMILY,
         job_id=job_id,
+        manifest=dict(manifest or {}),
     )
     trial = TrialRecord(
         trial_index=0,

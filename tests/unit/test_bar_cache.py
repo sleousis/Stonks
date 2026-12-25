@@ -11,7 +11,7 @@ import pytest
 
 from stonks.core.interval import Interval
 from stonks.store.lake import DuckDBLake
-from stonks.strategies._common import BarCache, LakeBarCaches, get_last_n_bars
+from stonks.strategies._common import BarCache, LakeBarCaches, get_last_n_bars, session_bar_cache
 from stonks.strategies.examples.donchian_breakout import DonchianBreakout
 from stonks.strategies.examples.trendline_breakout import TrendlineBreakoutStrategy
 
@@ -255,7 +255,7 @@ def test_decision_views_are_freed_once_the_backtest_drops_them(lake):
     assert len(caches._views) == 0
     assert not [o for o in gc.get_objects() if isinstance(o, PointInTimeLake)]
     # the series stay cached per session: one read for the whole run
-    assert len(caches._sessions[session]._series) == 1
+    assert len(session_bar_cache(session)._series) == 1
 
 
 def test_a_clamped_cache_still_caps_reads_after_its_view_is_gone(lake):
@@ -267,3 +267,46 @@ def test_a_clamped_cache_still_caps_reads_after_its_view_is_gone(lake):
     gc.collect()
     stamp, _ = cache.last_close("X.US", Interval.HOUR_1, datetime(2026, 2, 27, 20))
     assert stamp <= as_of
+
+
+# ---- one base cache per point-in-time session (performance plan row 1) ------
+
+
+def test_strategies_of_one_session_read_each_series_once(lake):
+    """The tick scores every strategy on one session's view. Each strategy
+    keeps its own LakeBarCaches, but the full-history reads behind them are
+    the session's, so 20 strategies read a ticker once, not 20 times."""
+    from stonks.store.pit import PitSession
+
+    counting = CountingLake(lake)
+    session = PitSession(counting)
+    view = session.at(AS_OFS[-1], decision_interval=Interval.HOUR_1)
+    first, second = LakeBarCaches(), LakeBarCaches()
+    a = first.for_lake(view).last_n_closes("X.US", Interval.HOUR_1, AS_OFS[-1], 5)
+    b = second.for_lake(view).last_n_closes("X.US", Interval.HOUR_1, AS_OFS[-1], 9)
+    assert counting.calls == 1
+    np.testing.assert_array_equal(a, b[-5:])
+
+
+def test_memos_keyed_by_a_strategys_cache_stay_its_own(lake):
+    """Memos keyed by the clamped cache (or its unclamped root) live on each
+    strategy instance. The clamped caches must stay one per strategy, so a
+    memo of one strategy's parameters is never found under another's key."""
+    from stonks.store.pit import PitSession
+
+    session = PitSession(lake)
+    view = session.at(AS_OFS[-1], decision_interval=Interval.HOUR_1)
+    first, second = LakeBarCaches(), LakeBarCaches()
+    one, two = first.for_lake(view), second.for_lake(view)
+    assert one is not two
+    assert one._series is two._series  # the bars themselves are shared
+    assert one.unclamped is two.unclamped
+
+
+def test_a_new_session_never_shares_the_old_sessions_bars(lake):
+    from stonks.store.pit import PitSession
+
+    caches = LakeBarCaches()
+    v1 = PitSession(lake).at(AS_OFS[-1], decision_interval=Interval.HOUR_1)
+    v2 = PitSession(lake).at(AS_OFS[-1], decision_interval=Interval.HOUR_1)
+    assert caches.for_lake(v1)._series is not caches.for_lake(v2)._series

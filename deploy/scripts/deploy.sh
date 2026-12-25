@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Deploy one image tag to this server (Phase 14.4).
 #
-#   pull -> drain -> stop -> snapshot (+ off-server backup) -> migrate -> start -> health
-#                                            \-- any failure: restore snapshot, start previous tag
+#   pull -> verify provenance -> drain -> stop -> snapshot (+ off-server backup) -> migrate -> start -> health
+#                                                \-- any failure: restore snapshot, start previous tag
 #
 # Usage (on the VM, from anywhere):
 #   deploy/scripts/deploy.sh v1.2.3
@@ -57,6 +57,10 @@ docker run --rm -v "$(dirname "$(data_path)"):/srv" "$ALPINE_IMAGE" \
 	sh -c "mkdir -p /srv/$(basename "$(data_path)") && chown 10001:10001 /srv/$(basename "$(data_path)")"
 
 log "deploying $image:$tag (previous: ${previous:-none})"
+if ! data_ready || ! snapshot_room; then
+	notify error "deploy of $tag refused: the data cannot be saved and put back safely, the log says why. Nothing was stopped"
+	exit 1
+fi
 
 # 1. Pull first: a missing image fails before anything changes. The shell's
 #    value wins over the tag in .env, which still names the running version.
@@ -65,29 +69,49 @@ if ! STONKS_IMAGE_TAG="$tag" compose pull; then
 	exit 1
 fi
 
-# 2. Trading comes first: the running app drains, or the deploy is refused.
+# 2. The build provenance, after the last pull: the tag could move between two
+#    pulls, and only what was pulled last runs. Nothing is stopped before it
+#    checks out.
+if ! verify_provenance "$image:$tag"; then
+	notify error "deploy of $tag refused: its image could not be pulled or its build provenance did not verify; nothing was stopped (REQ-OPS-CI-12)"
+	exit 1
+fi
+
+# 3. Trading comes first: the running app drains, or the deploy is refused.
 drain_app "deploy of $tag" "$override_reason" || exit 4
 
 env_set STONKS_IMAGE_TAG "$tag"
 
+snapshot_complete=0
 rollback() {
-	local reason="$1"
+	local reason="$1" restored=0 note=""
 	trap - ERR
 	notify error "deploy of $tag failed ($reason); rolling back to ${previous:-nothing}"
+	# Before the data goes back, so what is started by hand after a crash in
+	# here is not the version that failed.
+	[ -z "$previous" ] || env_set STONKS_IMAGE_TAG "$previous"
 	stop_writers || true
-	if [ -f "$(snapshot_dir)/$snapshot" ]; then
-		snapshot_restore "$snapshot" || notify error "snapshot restore failed; data may be at $tag's schema"
+	# Without a complete snapshot nothing has touched the data yet.
+	if [ "$snapshot_complete" = 1 ]; then
+		note=". What $tag wrote is kept in the pre-restore folder of the data"
+		snapshot_restore "$snapshot" || restored=$?
+	fi
+	if [ "$restored" = 1 ]; then
+		note=", on the data as $tag left it"
+		notify error "the snapshot could not be put back, so the data stays as $tag left it, maybe with its newer schema"
+	elif [ "$restored" != 0 ]; then
+		notify error "nothing was started: the data folder is not whole, see docs/runbooks/deploy-failed.md"
+		exit 1
 	fi
 	if [ -z "$previous" ]; then
 		log "first deploy failed; nothing to roll back to"
 		exit 1
 	fi
-	env_set STONKS_IMAGE_TAG "$previous"
 	# set -e is still on: a failing `up` must not end the script before the
 	# health check below reports the outcome.
 	compose up -d --remove-orphans || log "compose up for $previous failed"
 	if wait_healthy 180; then
-		notify warning "rolled back to $previous after failed deploy of $tag"
+		notify warning "rolled back to $previous after failed deploy of $tag$note"
 	else
 		notify error "rollback to $previous is NOT healthy; see docs/runbooks/deploy-failed.md"
 	fi
@@ -95,20 +119,21 @@ rollback() {
 }
 trap 'rollback "command failed at line $LINENO"' ERR
 
-# 3. Stop writers so the snapshot and migrations see a quiet lake.
+# 4. Stop writers so the snapshot and migrations see a quiet lake.
 stop_writers
 
-# 4. Local snapshot for instant rollback, plus the off-server backup if set up.
+# 5. Local snapshot for instant rollback, plus the off-server backup if set up.
 snapshot_create "${snapshot%.tar.gz}"
+snapshot_complete=1
 if [ -n "$(backup_env_get RESTIC_REPOSITORY)" ]; then
 	"$DEPLOY_DIR/backup/backup.sh" --services-stopped --tag "pre-deploy-$tag" ||
 		notify warning "pre-deploy off-server backup failed; local snapshot $snapshot kept"
 fi
 
-# 5. Migrations (both stores). Idempotent.
+# 6. Migrations (both stores). Idempotent.
 compose run --rm --no-deps api stonks db init
 
-# 6. Start the new version and check it.
+# 7. Start the new version and check it.
 compose up -d --remove-orphans
 if ! wait_healthy 180; then
 	rollback "health check timed out"

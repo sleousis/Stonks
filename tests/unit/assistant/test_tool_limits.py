@@ -24,7 +24,9 @@ COMPUTE = {
     "get_option_payoff",
     "check_factor_expression",
     "get_factor_values",
+    "get_factor_value_sources",
     "run_screen",
+    "get_ranking_scores",
 }
 
 

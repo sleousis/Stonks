@@ -1,0 +1,11 @@
+kind = "better"
+link = "/ops/schedule"
+audience = "admins"
+
+[title]
+en = "See how many deleted chats a restore removed"
+el = "Δείτε πόσες διαγραμμένες συνομιλίες αφαίρεσε η επαναφορά"
+
+[body]
+en = "When you bring back a saved copy of the data, the result now says how many assistant chats people deleted after that copy was made. Those chats are deleted again, so they do not come back."
+el = "Όταν επαναφέρετε ένα αποθηκευμένο αντίγραφο των δεδομένων, το αποτέλεσμα λέει πλέον πόσες συνομιλίες με τον βοηθό διέγραψαν οι χρήστες μετά τη δημιουργία του. Αυτές διαγράφονται ξανά, ώστε να μην επιστρέψουν."

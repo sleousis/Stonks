@@ -34,11 +34,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
 from typing import Any, ClassVar
 
 import numpy as np
 
+from stonks.core.clock import SYSTEM_CLOCK, iso_now
 from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import AssetClass, Features, Order, Portfolio
@@ -234,7 +234,7 @@ class ForecastSignal(BaseStrategy):
             "model_id": self._identity.get("model_id"),
             "weights_revision": self._identity.get("revision"),
             "context_end": None if end is None else str(end),
-            "made_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "made_at": iso_now(SYSTEM_CLOCK),
             "horizon": forecast.horizon,
             "forecast_return": r if math.isfinite(r) else None,
             "prob_up": forecast.prob_up(),

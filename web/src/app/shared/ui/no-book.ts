@@ -22,7 +22,8 @@ export const OPEN_PORTFOLIO_QUERY = { step: 'portfolio' } as const;
 
 /**
  * Whether a money page may read the picked portfolio (UX-13):
- * - `pending` while the portfolio list is loading (read nothing yet),
+ * - `pending` while the portfolio list loads for the first time (read nothing
+ *   yet). A repeat after a failure keeps the page, and what is typed on it,
  * - `none` once it has loaded empty (show `<app-no-book>`, read nothing),
  * - `ready` otherwise. A list that failed, a server without the list route,
  *   or a list nobody asked for (`idle`, as in page tests) all read as before.
@@ -30,7 +31,7 @@ export const OPEN_PORTFOLIO_QUERY = { step: 'portfolio' } as const;
  * Put it in a resource's params: `bookState(ctx) === 'ready' ? {...} : undefined`.
  */
 export function bookState(ctx: PortfolioContextService): 'pending' | 'none' | 'ready' {
-  if (ctx.state() === 'loading') return 'pending';
+  if (ctx.state() === 'loading' && !ctx.askedBefore()) return 'pending';
   return ctx.noBook() ? 'none' : 'ready';
 }
 

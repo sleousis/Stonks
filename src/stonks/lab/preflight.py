@@ -31,6 +31,16 @@ Everything else is a warning, and an error with ``strict=True``:
 * ``no_delisted``: a window of five years or more with no delisted name;
 * ``zero_costs``: the dataset charges no costs (BL-13);
 * ``missing_benchmark``: the benchmark ticker has no bars in the window.
+* ``not_point_in_time``: a strategy that reads statements or estimates
+  would read, in some years, values loaded later or with an assumed date
+  (REQ-LEAD-HIST-2, :mod:`stonks.lab.evidence`). The details give each
+  year's share per evidence grade;
+* ``delisted_coverage``: in some years the since-delisted members with a
+  statement value trail the active ones by more than 10 points
+  (REQ-LEAD-HIST-3, P14);
+* ``non_us_not_point_in_time``: it ranks non-US names on statements, which
+  are point in time only from the day Stonks began storing them live, so a
+  pass is not clean on earlier years (REQ-LEAD-HIST-4).
 
 Three checks on what the basket trades are always errors (REQ-LAB-DATA-15
 and REQ-LAB-DATA-16). They read the instrument profiles, and a ticker with
@@ -110,6 +120,11 @@ class PreflightReport:
     issues: list[PreflightIssue] = field(default_factory=list)
     #: True when the preflight could not look at data (no lake).
     skipped: bool = False
+    #: How point in time the statements and estimates the strategy reads
+    #: are, per year (:meth:`stonks.lab.evidence.EvidenceReport.to_dict`),
+    #: shown with every result even when each year is clean
+    #: (REQ-LEAD-HIST-2). ``None`` when it reads neither.
+    evidence: dict[str, Any] | None = None
 
     @property
     def errors(self) -> list[PreflightIssue]:
@@ -132,6 +147,7 @@ class PreflightReport:
             "ok": self.ok,
             "skipped": self.skipped,
             "issues": [asdict(i) for i in self.issues],
+            "evidence": self.evidence,
         }
 
 
@@ -191,8 +207,9 @@ def run_preflight(
         _reused(dataset, lake, universe, start, end, universe_id, add)
     _costs_and_benchmark(lake, dataset, universe, add)
     _references(lake, dataset, strategy, universe, add)
+    evidence = _evidence(lake, strategy, params, universe, start, end, add)
 
-    report = PreflightReport(issues)
+    report = PreflightReport(issues, evidence=evidence)
     for issue in report.issues:
         _log.info("lab.preflight.issue", code=issue.code, severity=issue.severity)
     return report
@@ -628,6 +645,28 @@ def _reused(
         + ". Add a symbol change if the member was renamed",
         tickers=tickers,
     )
+
+
+def _evidence(
+    lake: Any,
+    strategy: Any,
+    params: Mapping[str, Any] | None,
+    universe: list[str],
+    start: date,
+    end: date,
+    add: Any,
+) -> dict[str, Any] | None:
+    """REQ-LEAD-HIST-2 to -4 for a strategy that reads statements or
+    estimates (its declared ``data_tables``): the warnings, and the whole
+    per-year report for the result."""
+    from stonks.lab.evidence import issues_of, strategy_report
+
+    report = strategy_report(lake, strategy, params, universe, start, end)
+    if report is None:
+        return None
+    for code, message, details in issues_of(report):
+        add(code, message, **details)
+    return report.to_dict()
 
 
 def _costs_and_benchmark(lake: Any, dataset: Any, universe: list[str], add: Any) -> None:

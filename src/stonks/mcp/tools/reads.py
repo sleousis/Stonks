@@ -359,6 +359,9 @@ def register(t: ToolContext) -> None:
         severity: Annotated[
             Literal["error", "warning"] | None, Field(description="only this severity")
         ] = None,
+        include_reviewed: Annotated[
+            bool, Field(description="also the ones an admin marked as reviewed")
+        ] = False,
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
@@ -368,7 +371,13 @@ def register(t: ToolContext) -> None:
         preflight warn."""
         return await t.get(
             "/api/statements/flags",
-            {"ticker": ticker, "severity": severity, "limit": limit, "offset": offset},
+            {
+                "ticker": ticker,
+                "severity": severity,
+                "include_reviewed": include_reviewed,
+                "limit": limit,
+                "offset": offset,
+            },
         )
 
     @server.tool(annotations=READ)
@@ -522,12 +531,12 @@ def register(t: ToolContext) -> None:
         return await t.get("/api/health/report", {"tickers": tickers})
 
     @server.tool(annotations=READ)
-    async def get_price_check() -> dict[str, Any] | None:
+    async def get_price_check() -> dict[str, Any]:
         """The newest second-source price check: each held and signalled
         ticker's vendor close and adjusted return against a second source,
-        and the tickers whose opening orders the trading run holds (`held`). Null
-        before the first check."""
-        return await t.get("/api/health/price-check")
+        and the tickers whose opening orders the trading run holds (`held`),
+        all under `result`, which is null before the first check."""
+        return {"result": await t.get("/api/health/price-check")}
 
     @server.tool(annotations=READ)
     async def get_stream_status() -> dict[str, Any]:

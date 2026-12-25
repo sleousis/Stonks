@@ -36,6 +36,8 @@ MAPPING = {
     "headers": ["When", "What", "Amount"],
     "mapping": {"date": "When", "type": "What", "amount": "Amount"},
 }
+#: A one-factor ranking system tree.
+RANKING = {"root": {"children": [{"factor": "$close"}]}}
 
 
 @dataclass(frozen=True)
@@ -90,10 +92,12 @@ CASES: dict[str, Case] = {
     "deleteUniverse": Case("DELETE", "/api/universes/{universe}", status=403),
     "getUniverseMembers": _get("/api/universes/{universe}/members", 404),
     "getUniverseHistory": _get("/api/universes/{universe}/history", 404),
+    "getUniverseCoverage": _get("/api/universes/{universe}/coverage", 404),
     "refreshUniverse": Case("POST", "/api/universes/{universe}/refresh", status=404),
     "ensureUniverseData": Case("POST", "/api/universes/{universe}/ensure", WINDOW, status=404),
     # screener
     "listScreenMetrics": _get("/api/screener/metrics", 200),
+    "listScreenPresets": _get("/api/screener/presets", 200),
     "runScreen": Case("POST", "/api/screener/run", {"screen_id": "{screen}"}, status=404),
     "sizeScreen": Case("POST", "/api/screener/size", {"screen_id": "{screen}"}, status=404),
     "submitScreenJob": Case("POST", "/api/screener/jobs", {"screen_id": "{screen}"}, status=404),
@@ -132,6 +136,12 @@ CASES: dict[str, Case] = {
         {"factor": "KMID", "universe_id": "{universe}", "as_of": "2026-03-31"},
         status=404,
     ),
+    "getFactorValueSources": Case(
+        "POST",
+        "/api/factors/sources",
+        {"factor": "KMID", "ticker": "UP.US", "as_of": "2026-03-31"},
+        status=200,
+    ),
     "startFactorValues": Case(
         "POST",
         "/api/factors/values/jobs",
@@ -146,6 +156,22 @@ CASES: dict[str, Case] = {
         status=404,
     ),
     "getFactorTearsheetResult": _get("/api/factors/tearsheets/{tearsheet}/result", 404),
+    # ranking systems (REQ-LEAD-RANK-1)
+    "listRankingSystems": _get("/api/factors/rankings", 200),
+    "createRankingSystem": Case(
+        "POST", "/api/factors/rankings", {"name": "Mine too", "spec": RANKING}, status=201
+    ),
+    "getRankingSystem": _get("/api/factors/rankings/{ranking}", 404),
+    "updateRankingSystem": Case(
+        "PATCH", "/api/factors/rankings/{ranking}", {"name": "x"}, status=404
+    ),
+    "deleteRankingSystem": Case("DELETE", "/api/factors/rankings/{ranking}", status=404),
+    "getRankingScores": Case(
+        "POST",
+        "/api/factors/rankings/{ranking}/scores",
+        {"universe": ["UP.US"], "as_of": "2026-03-31"},
+        status=404,
+    ),
     # calendars
     "getCalendar": _get("/api/calendars", 404, scope="holdings", portfolio_id="{portfolio}"),
     "getNews": _get("/api/calendars/news", 404, scope="holdings", portfolio_id="{portfolio}"),
@@ -255,6 +281,9 @@ def alice_ids(client, people, settings) -> dict[str, str]:
         "/api/screener/screens", {"name": f"{SECRET} screen", "spec": {"universe_id": uid}}
     )["id"]
     ids["screen_job"] = done("/api/screener/jobs", {"screen_id": ids["screen"]})
+    ids["ranking"] = post("/api/factors/rankings", {"name": f"{SECRET} ranking", "spec": RANKING})[
+        "id"
+    ]
     on = client.put(
         f"/api/screener/screens/{ids['screen']}/alert", json={"cadence": "daily"}, headers=headers
     )

@@ -273,6 +273,7 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     connection: signal<'open'>('open'),
     created: signal<string | null>(null),
     title: signal<string | null>(null),
+    source: signal<{ conversationId: string; messageId: number | null } | null>(null),
     lastStopFrom: signal<'composer' | 'elsewhere' | null>(null),
     lastStopKey: signal<string | null>(null),
     stopping: signal(false),
@@ -334,6 +335,7 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
       return true;
     }),
     newChatMode: vi.fn(),
+    newChatTemporary: vi.fn(),
     sendNow: vi.fn(async () => undefined),
     btw: vi.fn(
       async () =>

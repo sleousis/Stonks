@@ -15,7 +15,10 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
 
-import { AssistantConversationsService } from '../../api/assistant-conversations.service';
+import {
+  AssistantConversationsService,
+  type ChatPatch,
+} from '../../api/assistant-conversations.service';
 import { AssistantPrefsService } from '../../api/assistant-prefs.service';
 import { AssistantChatService } from '../../api/assistant-chat.service';
 import { AssistantService } from '../../api/assistant.service';
@@ -62,6 +65,7 @@ import { NotSetUp } from './shell/not-set-up';
 import { PanelSheet } from './shell/panel-sheet';
 import { SessionGuard, SessionSheet } from './shell/session-guard';
 import { SettingsSheet } from './shell/settings-sheet';
+import { ShareSheet } from './shell/share-sheet';
 import { SheetStack } from './shell/sheet-stack';
 import { ShortcutSheet } from './shell/shortcut-sheet';
 import { lastAnswerText } from './shell/last-answer';
@@ -81,7 +85,7 @@ export const WARM_EVERY_MS = 60_000;
 export const EDGE_PX = 24;
 export const SWIPE_PX = 60;
 
-type PageSheet = ChipSheet | 'settings' | 'shortcuts' | null;
+type PageSheet = ChipSheet | 'settings' | 'shortcuts' | 'share' | null;
 
 /**
  * The assistant page (spec 9.8 to 9.10): the chat list and the chat, the
@@ -105,6 +109,7 @@ type PageSheet = ChipSheet | 'settings' | 'shortcuts' | null;
     EnvelopeSheet,
     ToolsSheet,
     SettingsSheet,
+    ShareSheet,
     ShortcutSheet,
     TraceSheet,
     PanelSheet,
@@ -224,6 +229,14 @@ export class AssistantPage {
     if (!id) return null;
     return this.list.find(id) ?? (this.opened()?.id === id ? this.opened() : null);
   });
+  /**
+   * The share of the model's context this chat uses (CHAT-MEM-5): live from
+   * the turn on screen, else what the last answer stored, so it survives a
+   * reload.
+   */
+  readonly contextPct = computed<number | null>(
+    () => this.chatView()?.liveContextPct() ?? this.chat()?.contextPct ?? null,
+  );
   /** What the header shows for a new chat: the skill picked so far. */
   readonly headerChat = computed<ChatSummary | null>(() => {
     const c = this.chat();
@@ -231,8 +244,14 @@ export class AssistantPage {
     const s = this.pendingSkill()!;
     return { ...BLANK, skillId: s.id, skillName: s.name };
   });
+  /** The next new chat is temporary (CHAT-PRIV-9); New chat turns it off. */
+  readonly temporaryNew = signal(false);
+  /** This chat, or the one about to be made, is temporary: the header says so. */
+  readonly temporary = computed(() => (this.id() ? !!this.chat()?.temporary : this.temporaryNew()));
   readonly title = computed(
-    () => this.chat()?.title || (this.id() ? t('Untitled chat') : t('New chat')),
+    () =>
+      (this.chat()?.temporary ? t('Temporary chat') : this.chat()?.title) ||
+      (this.id() ? t('Untitled chat') : this.temporaryNew() ? t('Temporary chat') : t('New chat')),
   );
   readonly timeZone = computed(() => this.status.prefs().timeZone);
   readonly singleKeys = computed(() => this.status.prefs().singleKeyShortcuts);
@@ -262,10 +281,16 @@ export class AssistantPage {
     return this.connectivity.online() ? copy.envHalt(scope) : copy.offlineHalt(scope);
   });
   readonly remoteHost = computed(() => this.status.status()?.remoteModel ?? null);
+  /** The loaded context is under the floor (CHAT-MEM-1): the warning and its fix. */
+  readonly contextFloor = computed(() => this.status.status()?.contextFloor ?? null);
   readonly visionModel = computed(() => this.status.status()?.visionModelsInstalled[0] ?? null);
 
   protected readonly offlineText = COPY['C-OFF-1'];
   protected readonly goneText = COPY['C-LIST-8'];
+  protected readonly floorText = COPY['C-MEM-4'];
+  protected readonly floorUserText = COPY['C-MEM-4-USER'];
+  protected readonly memoryToggleText = COPY['C-MEM-9'];
+  protected readonly tempLine = COPY['C-TEMP-LINE'];
   protected readonly remoteText = copy.remoteModel;
 
   constructor() {
@@ -421,6 +446,7 @@ export class AssistantPage {
 
   newChat(): void {
     this.pendingSkill.set(null);
+    this.temporaryNew.set(false);
     this.phoneView.set('chat');
     void this.router.navigate(['/assistant']).then(() => this.focusComposer());
   }
@@ -443,8 +469,11 @@ export class AssistantPage {
     await this.router.navigate(['/assistant', id], { replaceUrl: true });
     try {
       const c = await this.conversations.get(id);
-      this.list.upsert(c);
-      if (skill) await this.list.patch(id, { skillId: skill.id });
+      // a temporary chat never joins the list (CHAT-PRIV-9)
+      if (c.temporary) this.opened.set(c);
+      else this.list.upsert(c);
+      this.temporaryNew.set(false);
+      if (skill) await this.patchChat(id, { skillId: skill.id });
     } catch {
       void this.list.load();
     }
@@ -491,13 +520,23 @@ export class AssistantPage {
       this.toasts.info(t('Send a first message, then change the tools for this chat.'));
       return;
     }
-    await this.list.patch(id, change);
+    await this.patchChat(id, change);
+  }
+
+  /**
+   * Save a change to a chat. A chat that is not a list row (a temporary one,
+   * or one past the loaded page) is read again, so the header shows it.
+   */
+  private async patchChat(id: string, change: ChatPatch): Promise<boolean> {
+    const ok = await this.list.patch(id, change);
+    if (ok && !this.list.find(id)) await this.fetchOpen(id);
+    return ok;
   }
 
   protected async setPortfolio(portfolioId: string | null): Promise<void> {
     const id = this.id();
     this.closeSheet();
-    if (id) await this.list.patch(id, { portfolioId });
+    if (id) await this.patchChat(id, { portfolioId });
   }
 
   protected async pickSkill(s: { id: string; name: string }): Promise<void> {
@@ -507,7 +546,7 @@ export class AssistantPage {
       this.pendingSkill.set(s);
       return;
     }
-    if (!(await this.list.patch(id, { skillId: s.id })))
+    if (!(await this.patchChat(id, { skillId: s.id })))
       this.toasts.error(t('Could not use that skill. Try again.'));
   }
 
@@ -518,12 +557,41 @@ export class AssistantPage {
       this.pendingSkill.set(null);
       return;
     }
-    await this.list.patch(id, { skillId: null });
+    await this.patchChat(id, { skillId: null });
   }
 
   protected editSkill(skillId: string | null): void {
     this.skillMenu.close();
     this.editor.set({ open: true, skillId });
+  }
+
+  /**
+   * /remember: save a note because you asked (CHAT-MEM-12). With no words it
+   * opens the settings, where your memory is listed. A temporary chat saves
+   * nothing (CHAT-PRIV-9).
+   */
+  protected async remember(text: string): Promise<void> {
+    const note = text.trim();
+    if (!note) {
+      this.sheet.set('settings');
+      return;
+    }
+    if (this.temporary()) {
+      this.toasts.info(COPY['C-TEMP-MEMORY']);
+      return;
+    }
+    try {
+      await this.prefsApi.remember(note, this.id());
+      this.toasts.success(COPY['C-MEM-5']);
+    } catch (err) {
+      this.toasts.error(errorMessage(err), t('Could not save to memory'));
+    }
+  }
+
+  /** Use or leave out your saved memory in this chat (CHAT-MEM-12). */
+  protected async toggleMemory(): Promise<void> {
+    const c = this.chat();
+    if (c) await this.patchChat(c.id, { memoryOff: !c.memoryOff });
   }
 
   protected async summarize(): Promise<void> {
@@ -646,6 +714,9 @@ export class AssistantPage {
         return true;
       case 'compact':
         void this.summarize();
+        return true;
+      case 'remember':
+        void this.remember(r.arg);
         return true;
       case 'context':
         this.sheet.set('more');

@@ -5,7 +5,7 @@ kept apart so each file reads in one sitting."""
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,6 +16,9 @@ from stonks.accounts.timezones import user_zone_name
 from stonks.app.assistant_views import (
     AttachmentView,
     ChatError,
+    MemoryCreate,
+    MemoryUpdate,
+    MemoryView,
     MentionPage,
     MentionView,
     PrefsUpdate,
@@ -30,6 +33,8 @@ from stonks.app.assistant_views import (
     ToolRefView,
 )
 from stonks.assistant import skills as skills_mod
+from stonks.assistant import turn_context as turn_context_mod
+from stonks.assistant import turn_facts
 from stonks.assistant.attachments import Attachment, AttachmentError, AttachmentStore
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.follow_ups import build_follow_ups
@@ -40,6 +45,20 @@ from stonks.auth.principal import Principal
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.app.assistant_chat")
+
+#: A person keeps at most this many memories.
+MAX_MEMORIES = 50
+
+
+def _memory_view(row: Any) -> MemoryView:
+    return MemoryView(
+        id=row.id,
+        text=row.text,
+        source_conversation_id=row.source_conversation_id,
+        created_at=datetime.fromisoformat(row.created_at),
+        updated_at=datetime.fromisoformat(row.updated_at),
+    )
+
 
 TITLE_PROMPT = (
     "Give this chat a title of at most six plain words, no quotes, no punctuation at the end. "
@@ -504,19 +523,33 @@ class ChatExtrasMixin:
         self,
         owner_id: str,
         skill_id: str | None,
+        *,
+        portfolio_id: str | None = None,
+        memory: bool = True,
     ) -> tuple[str, str, Skill | None]:
-        """The system prompt's per-chat and per-turn parts: the person's
-        instructions and the chat's skill (each marked as the person's
-        words), then apart the date, time, time zone and market state. The per-turn part
-        goes after everything stable, so two turns share the prompt prefix
-        (CHAT-PERF-13, CHAT-MEM-9)."""
+        """The system prompt's per-chat and per-turn parts. The per-chat
+        part: the data plan and the person's portfolios (CHAT-MEM-13,
+        CHAT-MEM-14), the pinned portfolio (CHAT-MEM-10), saved memories as
+        untrusted data (CHAT-MEM-12), then the person's instructions and the
+        chat's skill, each marked as the person's words (CHAT-MEM-11). The
+        per-turn part, apart: date, zone and market sessions (CHAT-MEM-9).
+        It goes after everything stable, so two turns share the prompt
+        prefix (CHAT-PERF-13)."""
         prefs = self._prefs_view(owner_id)
+        cfg = self._ctx.settings.assistant
         zone = prefs.time_zone
-        try:
-            now = datetime.now(ZoneInfo(zone))
-        except (ZoneInfoNotFoundError, ValueError):
-            now = datetime.now(UTC)
-        lines: list[str] = []
+        portfolio = self._pinned_portfolio(owner_id, portfolio_id) if portfolio_id else None
+        memories = [m.text for m in self.store.memories(owner_id)] if memory else []
+        now = datetime.now(UTC)
+        tail_lines = [turn_context_mod.build(now=now, time_zone=zone, exchanges=())]
+        tail_lines.extend(self.market_lines(owner_id, now, zone, cfg.context_exchanges))
+        stable = turn_context_mod.build(
+            now=now, time_zone=zone, exchanges=(), portfolio=portfolio, memories=memories
+        )
+        _, _, rest = stable.partition("\n")
+        lines = [block for block in self._turn_facts(owner_id) if block]
+        if rest:
+            lines.append(rest)
         if prefs.instructions.strip():
             body = prefs.instructions.replace("</instructions", "&lt;/instructions")
             lines.append(f'<instructions trust="user">\n{body}\n</instructions>')
@@ -529,21 +562,25 @@ class ChatExtrasMixin:
             lines.append(index)
         if skill is not None:
             lines.append(skills_mod.prompt_block(skill))
-        # the date, time and market state change every turn, so they go last
-        tail = [f"Today is {now:%A %Y-%m-%d}, {now:%H:%M} in {zone}."]
-        tail.extend(self.market_lines(owner_id, now, zone))
-        return "\n".join(lines), "\n".join(tail), skill
+        return "\n".join(lines), "\n".join(tail_lines), skill
 
     #: At most this many markets in the turn context.
-    MAX_MARKETS = 3
+    MAX_MARKETS = 5
 
-    def market_lines(self, owner_id: str, now: datetime, zone: str) -> list[str]:
+    def market_lines(
+        self, owner_id: str, now: datetime, zone: str, exchanges: Sequence[str] = ()
+    ) -> list[str]:
         """The market's state today by its calendar, one line per market
         (CHAT-MEM-9, CHAT-MKT-6, CHAT-MKT-8): the live books' submit
-        calendar, then the markets of the person's open suggestions. A
-        calendar that fails is left out, never the turn."""
+        calendar, the markets of the person's open suggestions, then the
+        exchanges named in ``[assistant] context_exchanges``. A calendar that
+        fails is left out, never the turn."""
         from stonks.production import trading_moments as moments
-        from stonks.scheduling.calendar import UnknownCalendarError, get_calendar
+        from stonks.scheduling.calendar import (
+            UnknownCalendarError,
+            calendar_for_exchange,
+            get_calendar,
+        )
 
         calendars: dict[str, Any] = {}
         try:
@@ -561,6 +598,12 @@ class ChatExtrasMixin:
             cal = moments.ticker_calendar(str(r["ticker"]))
             if cal is not None:
                 calendars.setdefault(cal.name, cal)
+        for code in exchanges:
+            try:
+                cal = calendar_for_exchange(code)
+            except UnknownCalendarError:
+                continue
+            calendars.setdefault(cal.name, cal)
         lines: list[str] = []
         for cal in list(calendars.values())[: self.MAX_MARKETS]:
             try:
@@ -574,6 +617,75 @@ class ChatExtrasMixin:
             )
         return lines
 
+    def instructions_version(self, owner_id: str) -> int | None:
+        """The version of the instructions a turn runs with; None when empty."""
+        prefs = self._prefs_view(owner_id)
+        return prefs.instructions_version if prefs.instructions.strip() else None
+
+    def _pinned_portfolio(
+        self, owner_id: str, portfolio_id: str
+    ) -> tuple[str, str, str | None] | None:
+        """Name, base currency and tax region of the chat's portfolio, when it
+        is the person's own; None otherwise or when the read fails."""
+        try:
+            with self._ctx.state() as state:
+                rows = state.sql(
+                    "SELECT p.name, p.base_currency, t.jurisdiction FROM portfolios p"
+                    " LEFT JOIN portfolio_tax_settings t ON t.portfolio_id = p.id"
+                    " WHERE p.id = ? AND p.owner_id = ?",
+                    [portfolio_id, owner_id],
+                )
+        except Exception as exc:  # the context never stops a turn
+            _log.warning("assistant.pinned_portfolio_failed", error=type(exc).__name__)
+            return None
+        if not rows:
+            return None
+        r = rows[0]
+        return str(r["name"]), str(r["base_currency"] or "USD"), r["jurisdiction"] or "us"
+
+    # ---- memories (CHAT-MEM-12) ------------------------------------------------------------
+
+    def memories(self, principal: Principal) -> list[MemoryView]:
+        require(principal, Permission.READ)
+        return [_memory_view(m) for m in self.store.memories(principal.user_id)]
+
+    def save_memory(self, principal: Principal, body: MemoryCreate) -> MemoryView:
+        """Keep a note only because the person asked: the /remember command
+        or the settings sheet. The model has no tool that writes here."""
+        require(principal, Permission.READ)
+        if len(self.store.memories(principal.user_id)) >= MAX_MEMORIES:
+            raise ChatError(
+                f"You can keep up to {MAX_MEMORIES} memories. Delete one first.",
+                code="quota",
+                status=409,
+            )
+        cid = body.conversation_id
+        if cid is not None and self._owned(principal, cid).temporary:
+            # a temporary chat is never used for memory (CHAT-PRIV-9)
+            raise ChatError(
+                "A temporary chat is not kept, so nothing from it is saved to memory.",
+                code="temporary",
+                status=409,
+            )
+        row = self.store.add_memory(principal.user_id, body.text, conversation_id=cid)
+        if cid is not None:
+            self.events.append(
+                cid, ChatEvent("notice", {"kind": "memory_saved", "data": {"id": row.id}})
+            )
+        return _memory_view(row)
+
+    def update_memory(self, principal: Principal, memory_id: str, body: MemoryUpdate) -> MemoryView:
+        require(principal, Permission.READ)
+        row = self.store.update_memory(principal.user_id, memory_id, body.text)
+        if row is None:
+            raise ChatError("No such memory.", code="not_found", status=404)
+        return _memory_view(row)
+
+    def delete_memory(self, principal: Principal, memory_id: str) -> None:
+        require(principal, Permission.READ)
+        if not self.store.delete_memory(principal.user_id, memory_id):
+            raise ChatError("No such memory.", code="not_found", status=404)
+
     def skill_loader(self, owner_id: str) -> Callable[[str], str | None]:
         """``load_skill`` for one person's turn: a body by name, built-in or
         their own, as their words (CHAT-SKILL-6, CHAT-SKILL-7)."""
@@ -586,6 +698,59 @@ class ChatExtrasMixin:
             return None
 
         return load
+
+    def _turn_facts(self, owner_id: str) -> list[str]:
+        """The data plan limits (CHAT-MEM-14) and the person's portfolios
+        with PAPER or LIVE, live stage and base currency, never holdings
+        (CHAT-MEM-13). Each is left out when it cannot be read: a turn never
+        fails for its context."""
+        out: list[str] = []
+        try:
+            from stonks.ingest.ensure import vendor_limits
+
+            ensure = self._ctx.settings.ensure
+            plans = [
+                turn_facts.PlanFact.of(
+                    source, plan, vendor_limits(source, plan, ensure.history_days)
+                )
+                for source, plan in sorted(ensure.plans.items())
+            ]
+            out.append(turn_facts.data_plan_block(plans))
+        except Exception as exc:
+            _log.warning("assistant_chat.plan_facts_failed", error=str(exc))
+        try:
+            out.append(turn_facts.portfolios_block(self._portfolio_facts(owner_id)))
+        except Exception as exc:
+            _log.warning("assistant_chat.portfolio_facts_failed", error=str(exc))
+        return out
+
+    def _portfolio_facts(self, owner_id: str) -> list[turn_facts.PortfolioFact]:
+        """The person's own open portfolios, oldest first, without the paper
+        twins of broker books. PAPER or LIVE comes from the one stamp every
+        view uses, which reads LIVE when unsure."""
+        from stonks.production.live.stages import DEFAULT_STAGE, STAGES, stages_enabled
+        from stonks.production.live.stamp import BookStamps
+
+        with self._ctx.state() as state:
+            staged = stages_enabled(state)
+            stage_col = "live_stage" if staged else "NULL AS live_stage"
+            rows = state.sql(
+                f"SELECT id, name, base_currency, {stage_col} FROM portfolios"
+                " WHERE owner_id = ? AND status != 'archived' AND paper_of IS NULL"
+                " ORDER BY created_at, id",
+                [owner_id],
+            )
+            stamps = BookStamps(state, self._ctx.settings)
+            return [
+                turn_facts.PortfolioFact(
+                    id=str(r["id"]),
+                    name=str(r["name"]),
+                    live=stamps.live(str(r["id"])),
+                    stage=str(r["live_stage"]) if r["live_stage"] in STAGES else DEFAULT_STAGE,
+                    base_currency=str(r["base_currency"] or "USD"),
+                )
+                for r in rows
+            ]
 
     # ---- titles ------------------------------------------------------------------------------
 

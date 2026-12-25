@@ -88,6 +88,23 @@ def test_a_down_gateway_fails_health_but_never_opens_the_operational_halt(state,
     assert "operational" not in kinds
 
 
+#: Both get the steps, and the owner's name the portfolio, so they lead to a
+#: page of their own. Health is for admins.
+OUTAGE = {
+    "owner": "/help/runbooks?portfolio=pf_default#broker-outage",
+    "admins": "/help/runbooks#broker-outage",
+}
+LOGIN = {
+    "owner": "/help/runbooks?portfolio=pf_default#gateway-login",
+    "admins": "/help/runbooks#gateway-login",
+}
+OWNER_AND_ADMINS = {"owner": "/profile/live/pf_default", "admins": "/health"}
+
+
+def links(events) -> dict[str, str | None]:
+    return {e.audience.kind: e.deep_link for e in events}
+
+
 def test_repeated_failures_alert_once_a_day_then_recover(state):
     sent: list = []
     probe = FakeProbe(DOWN, DOWN, DOWN, UP)
@@ -101,6 +118,7 @@ def test_repeated_failures_alert_once_a_day_then_recover(state):
     assert second.alerted
     assert {e.urgency for e in sent} == {"high"}
     assert len(sent) == 2  # the owner and the admins
+    assert links(sent) == OUTAGE
     third = check_gateways(
         state, [TARGET], probe, SETTINGS, clock=FakeClock(MON), publish=sent.append
     )[0]
@@ -112,6 +130,7 @@ def test_repeated_failures_alert_once_a_day_then_recover(state):
     )[0]
     assert back.recovered and back.status.alerted_at is None
     assert "back" in sent[-1].title
+    assert links(sent[2:]) == OWNER_AND_ADMINS
 
 
 def test_an_outage_over_two_sessions_pauses_auto(state, monkeypatch):
@@ -174,6 +193,7 @@ def test_the_reminder_goes_once_per_audience_and_week(state):
     keys = {e.dedupe_key for e in sent}
     assert keys == {"ibkr_reauth:2026-W40:pf:pf_default", "ibkr_reauth:2026-W40:admins"}
     assert all(e.urgency == "normal" for e in sent)
+    assert links(sent) == LOGIN
 
 
 def test_targets_from_config_and_secrets_refused():
@@ -238,6 +258,7 @@ def test_the_owner_hears_before_the_order_ratio_reaches_the_limit(state):
     [near] = sent
     assert near.audience.portfolio_id == "pf_default"
     assert (near.category, near.urgency) == ("risk", "normal")
+    assert near.deep_link == "/orders"
     assert "20.0" in near.body and "20 excessive" in near.body
     _messages(state, "submitted", 1)
     check()

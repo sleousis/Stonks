@@ -17,6 +17,8 @@ CATALOGS = {
     "/api/catalog/intervals",
     "/api/catalog/asset-classes",
     "/api/connections/providers",
+    # The IB Gateways in the admin's settings: a handful, set by the deploy.
+    "/api/connections/gateways",
     "/api/lab/survival-tests",
     "/api/lab/survival-presets",
     "/api/lab/cost-models",
@@ -41,6 +43,8 @@ CATALOGS = {
     # few seconds (CHAT-GENUI-19). Bounded by that chat, whose detail route
     # also answers its messages whole.
     "/api/assistant/conversations/{conversation_id}/suggested-orders",
+    # The person's saved memories, capped per person (CHAT-MEM-12).
+    "/api/assistant/memories",
     # One row per quota kind and per notice: set by the code, not by use.
     "/api/account/quotas",
     "/api/auth/consents",
@@ -66,6 +70,8 @@ CATALOGS = {
     "/api/assistant/admin/eval-candidates",
     # At most 50 saved column mappings per person (the service caps them).
     "/api/statement-imports/mappings",
+    # One row per day of the asked window, at most 366 (the route caps it).
+    "/api/data/quality/days",
 }
 
 #: Record lists that were plain lists before AS-17 (a route with no id in

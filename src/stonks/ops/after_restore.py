@@ -1,7 +1,7 @@
 """Make restored state safe to start on (REQ-ACCT-OPS-8, REQ-QUAL-PRIV-4,
 REQ-OPS-BAK-18).
 
-A backup is older than the data it replaces. Four things in it must not
+A backup is older than the data it replaces. These things in it must not
 come back to life:
 
 - **Sessions.** A session revoked after the backup was taken is open again
@@ -16,7 +16,8 @@ come back to life:
   (:meth:`stonks.accounts.deletion.AccountDeletion.carry_over`).
 - **Live books.** The broker moved on since the backup. Every book at a
   broker is halted until a reconcile passes
-  (:mod:`stonks.production.restore_halts`).
+  (:mod:`stonks.production.restore_halts`). Halts the backup had stay open,
+  and the global operational halt stays on until a health check passes.
 
 - **Revoked API tokens.** A token revoked after the backup is revoked
   again, and each person gets a notice saying which of their tokens still
@@ -25,6 +26,8 @@ come back to life:
   tombstone is in ``assistant_purges`` of the replaced state) is purged
   again, unless the admin confirms keeping them. The report counts them
   either way (CHAT-PRIV-11).
+- **Chat share links.** A link stopped after the backup would open again,
+  so every link is closed and its owner makes a new one (CHAT-LIST-9).
 
 :func:`secure_restored_state` does all of it on the restored state DB.
 :func:`stonks.ops.restore.restore_backup` calls it after migrations.
@@ -46,7 +49,12 @@ from stonks.ops.restored_tokens import (
     tell_people,
     working_tokens,
 )
-from stonks.production.restore_halts import RESTORE_ACTOR, RestoreHalt, halt_live_books
+from stonks.production.restore_halts import (
+    RESTORE_ACTOR,
+    RestoreHalt,
+    halt_live_books,
+    hold_until_healthy,
+)
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.ops.after_restore")
@@ -61,6 +69,8 @@ class AfterRestore:
     #: Users erased again because the replaced state had deleted them.
     deletions_replayed: list[str] = field(default_factory=list)
     halted: list[RestoreHalt] = field(default_factory=list)
+    #: The global halt on new buys that ends when a health check passes.
+    health_halt_id: int | None = None
     #: API tokens that work, tokens revoked again, and people told about it.
     tokens_working: int = 0
     tokens_revoked: int = 0
@@ -69,6 +79,8 @@ class AfterRestore:
     #: and whether the admin chose to keep them.
     purged_chats_back: int = 0
     purged_chats_kept: bool = False
+    #: Read-only chat links the backup held, all closed (CHAT-LIST-9).
+    share_links_closed: int = 0
 
 
 def secure_restored_state(
@@ -104,7 +116,9 @@ def secure_restored_state(
         out.purged_chats_back, out.purged_chats_kept = replay_chat_purges(
             state, purged_chats(deletions_from), keep=keep_purged_chats
         )
+    out.share_links_closed = close_share_links(state)
     out.halted = halt_live_books(state, backup_id=backup_id, settings=settings)
+    out.health_halt_id = hold_until_healthy(state, backup_id=backup_id)
     _settle_tokens(state, out, deletions_from, backup_id=backup_id, backup_at=backup_at, now=stamp)
     _log.warning(
         "restore.secured",
@@ -117,6 +131,7 @@ def secure_restored_state(
         people_told=out.people_told,
         purged_chats_back=out.purged_chats_back,
         purged_chats_kept=out.purged_chats_kept,
+        share_links_closed=out.share_links_closed,
     )
     return out
 
@@ -151,6 +166,13 @@ def end_sessions(state: SqliteState, *, now: datetime) -> int:
         [now.isoformat(timespec="seconds")],
     )
     return int(cur.rowcount or 0)
+
+
+def close_share_links(state: SqliteState) -> int:
+    """Close every read-only chat link and return how many there were."""
+    if not _has_table(state, "assistant_chat_shares"):
+        return 0
+    return int(state.execute("DELETE FROM assistant_chat_shares").rowcount or 0)
 
 
 def deleted_users(path: Path) -> list[str]:

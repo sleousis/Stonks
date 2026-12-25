@@ -13,22 +13,21 @@ from collections.abc import Callable
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import check_tickers, parse_day, split_csv
+from stonks.cli_common import (
+    JSON_FLAG,
+    check_tickers,
+    console,
+    err_console,
+    parse_day,
+    print_json,
+    split_csv,
+)
 from stonks.cli_forward import through_app
 from stonks.core.progress import counted
-
-
-class _LazyConsole:
-    def print(self, *args: Any, **kwargs: Any) -> None:
-        Console().print(*args, **kwargs)
-
-
-console = _LazyConsole()
 
 
 def _service() -> Any:
@@ -51,16 +50,16 @@ def _run[T](fn: Callable[[], T]) -> T:
     try:
         return fn()
     except SwapRefusedError as exc:
-        console.print(f"[red]swap refused: {exc}[/red]")
+        err_console.print(f"[red]swap refused: {exc}[/red]")
         for line in exc.failures:
-            console.print(f"  - {line}")
-        console.print(
+            err_console.print(f"  - {line}")
+        err_console.print(
             "See `stonks registry swap-check <id> <version>`, or pass --override with a "
             "--reason of at least 20 characters."
         )
         raise typer.Exit(code=1) from None
     except AppError as exc:
-        console.print(f"[red]{exc}[/red]")
+        err_console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=1) from None
 
 
@@ -76,9 +75,12 @@ def register(app: typer.Typer) -> None:
     """Add the version commands to the ``registry`` group."""
 
     @app.command("versions")
-    def versions(strategy_id: str) -> None:
+    def versions(strategy_id: str, as_json: bool = JSON_FLAG) -> None:
         """A strategy's model versions: in use, candidates, archived, rejected, failed."""
         rows = _run(lambda: _service().list(strategy_id))
+        if as_json:
+            print_json(rows)
+            return
         table = Table(title=f"model versions: {strategy_id}")
         for col in ("version", "status", "train window", "created", "by", "note"):
             table.add_column(col)
@@ -89,9 +91,12 @@ def register(app: typer.Typer) -> None:
         console.print(table)
 
     @app.command("version-history")
-    def version_history(strategy_id: str) -> None:
+    def version_history(strategy_id: str, as_json: bool = JSON_FLAG) -> None:
         """The strategy's append-only version log, oldest first."""
         rows = _run(lambda: _service().history(strategy_id))
+        if as_json:
+            print_json(rows)
+            return
         table = Table(title=f"version history: {strategy_id}")
         for col in ("when", "version", "kind", "change", "actor", "check", "reason"):
             table.add_column(col)
@@ -111,9 +116,12 @@ def register(app: typer.Typer) -> None:
         console.print(table)
 
     @app.command("candidates")
-    def candidates() -> None:
+    def candidates(as_json: bool = JSON_FLAG) -> None:
         """Every candidate version running as a test book."""
         rows = _run(lambda: _service().candidates())
+        if as_json:
+            print_json(rows)
+            return
         if not rows:
             console.print("no candidate versions")
             return
@@ -171,9 +179,14 @@ def register(app: typer.Typer) -> None:
             raise typer.Exit(code=1)
 
     @app.command("swap-check")
-    def swap_check(strategy_id: str, version: int) -> None:
+    def swap_check(strategy_id: str, version: int, as_json: bool = JSON_FLAG) -> None:
         """The swap check of a candidate against the version in use."""
         report = _run(lambda: _service().check(strategy_id, version))
+        if as_json:
+            print_json(report)
+            if not report.passed:
+                raise typer.Exit(code=1)
+            return
         verdict = "[green]PASS[/green]" if report.passed else "[red]FAIL[/red]"
         console.print(
             f"{strategy_id} v{version} vs live v{report.live_version}: {verdict}  "
@@ -187,9 +200,12 @@ def register(app: typer.Typer) -> None:
             raise typer.Exit(code=1)
 
     @app.command("calibration")
-    def calibration(strategy_id: str, version: int) -> None:
+    def calibration(strategy_id: str, version: int, as_json: bool = JSON_FLAG) -> None:
         """Calibration of a classifier version since its swap: Brier score and reliability."""
         view = _run(lambda: _service().calibration(strategy_id, version))
+        if as_json:
+            print_json(view)
+            return
         if not view.n_resolved:
             console.print(
                 f"{strategy_id} v{version}: {counted(view.n_forecasts, 'forecast')}, none resolved yet"

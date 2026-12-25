@@ -25,6 +25,13 @@ export function safeNext(next: string | null | undefined): string {
   return next;
 }
 
+/** The only page of a deputy (REQ-OPS-ABS-1). */
+export const DEPUTY_PATH = '/deputy';
+
+function isDeputyPage(url: string): boolean {
+  return url.split(/[?#]/, 1)[0] === DEPUTY_PATH;
+}
+
 /**
  * Every app page: signed in (session or API token), or reads are open (dev
  * profile, the console then works read-only as before). Otherwise the
@@ -41,7 +48,10 @@ export const authGuard: CanActivateFn = async (_route, state) => {
       // The account's language and its text first: pages read it when built.
       zone.followAccount();
       await language.followAccount();
-      return true;
+      // A deputy has one page. The server refuses them everything else.
+      return session.me()?.role === 'deputy' && !isDeputyPage(state.url)
+        ? router.parseUrl(DEPUTY_PATH)
+        : true;
     case 'open':
     case 'unreachable':
       return true;
@@ -90,15 +100,23 @@ export function leaveLostAdminPage(router: Router, session: SessionService): voi
 }
 
 /**
- * The sign-in page: someone already signed in goes where they were heading.
- * Not from the consent step: `consentGuard` sends signed-in people there, so
- * sending them back would loop. The page itself moves on when nothing is due.
+ * Steps of the sign-in page for someone who is signed in already. Never send
+ * them back from these: `consentGuard` and the password guard send signed-in
+ * people there, so sending them back would loop.
+ */
+const SIGNED_IN_STEPS: readonly string[] = ['consent', 'new-password'];
+
+/**
+ * The sign-in page: someone already signed in goes where they were heading,
+ * unless a step there still waits for them (a notice, their own password).
+ * The page itself moves on when nothing is due.
  */
 export const guestGuard: CanActivateFn = async (route) => {
   const session = inject(SessionService);
   const router = inject(Router);
   const status = await session.load();
-  if (status !== 'signed-in' || route.queryParamMap.get('step') === 'consent') return true;
+  if (status !== 'signed-in') return true;
+  if (SIGNED_IN_STEPS.includes(route.queryParamMap.get('step') ?? '')) return true;
   return router.parseUrl(safeNext(route.queryParamMap.get('next')));
 };
 

@@ -43,13 +43,17 @@ PNG = base64.b64decode(
 
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
-    """A stack of its own with order drafts on (the envelope's order tools)."""
+    """A stack of its own with order drafts on (the envelope's order tools). Its
+    stocks are in USD and it stores no FX rate, so the caps are in USD."""
     import tests.e2e.stack as stack_mod
 
     original = stack_mod._config_text
 
     def with_drafts(*args: object, **kwargs: object) -> str:
-        return original(*args, **kwargs) + "\n[assistant.envelope]\norder_tools = true\n"  # type: ignore[arg-type]
+        return (
+            original(*args, **kwargs)  # type: ignore[arg-type]
+            + '\n[assistant.envelope]\norder_tools = true\ncap_currency = "USD"\n'
+        )
 
     stack_mod._config_text = with_drafts  # type: ignore[assignment]
     try:
@@ -158,6 +162,9 @@ def test_ask_and_stream(browse, stack, viewport):
     expect(send_button(page)).to_have_attribute("data-mode", "stop")
     expect(page.locator("app-status-line")).not_to_be_empty()
     expect(page.locator("app-message-answer [aria-busy='true']")).to_have_count(1)
+    # From the first words on: until then only the timer moves, and a slow
+    # disk on the runner can hold the turn's first writes for seconds.
+    expect(answers(page).last).to_contain_text("Paragraph 1", timeout=20_000)
     first = len(answers(page).last.inner_text())
     page.wait_for_timeout(1200)
     assert len(answers(page).last.inner_text()) > first, "the answer did not grow while streaming"

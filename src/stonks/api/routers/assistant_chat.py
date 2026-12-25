@@ -16,10 +16,10 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, File, Form, Header, Query, Request, Response, UploadFile
+from fastapi import APIRouter, File, Form, Header, Path, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 
-from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import SHOWN_ONCE, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.assistant_views import (
@@ -33,6 +33,9 @@ from stonks.app.assistant_views import (
     BtwView,
     CaseDetailView,
     CaseView,
+    ChatShareCreate,
+    ChatShareCreated,
+    ChatShareView,
     ConversationCreate,
     ConversationDetailView,
     ConversationUpdate,
@@ -42,6 +45,9 @@ from stonks.app.assistant_views import (
     FeedbackSet,
     JournalSave,
     JournalSavedView,
+    MemoryCreate,
+    MemoryUpdate,
+    MemoryView,
     MentionPage,
     MessageSend,
     MessageView,
@@ -59,6 +65,7 @@ from stonks.app.assistant_views import (
     SearchPage,
     SeenSet,
     SendResult,
+    SharedChatView,
     SkillDryRun,
     SkillDryRunView,
     SkillImport,
@@ -290,6 +297,68 @@ async def purge_conversation(
     not in Recently deleted gets 409 ``not_deleted``."""
     services.assistant_chat.purge_now(principal, conversation_id)
     return Response(status_code=204)
+
+
+@router.post(
+    "/conversations/{conversation_id}/share",
+    response_model=ChatShareCreated,
+    status_code=201,
+    operation_id="shareAssistantConversation",
+    dependencies=[*READ, SHOWN_ONCE],
+)
+async def share_conversation(
+    conversation_id: str, body: ChatShareCreate, services: ServicesDep, principal: PrincipalDep
+) -> ChatShareCreated:
+    """A read-only link to this chat as it is now (CHAT-LIST-9). It opens for
+    anyone signed in to this Stonks, with account numbers and IBANs masked
+    and tool data hidden unless ``showToolData``. An earlier link of the chat
+    stops working. The token is in this answer only. An empty chat gets 409
+    ``empty_chat``, and a temporary chat 409 ``temporary``."""
+    return services.assistant_chat.share(principal, conversation_id, body)
+
+
+@router.get(
+    "/conversations/{conversation_id}/share",
+    response_model=ChatShareView | None,
+    operation_id="getAssistantConversationShare",
+    dependencies=READ,
+)
+async def conversation_share(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> ChatShareView | None:
+    """This chat's working share link, without its token, or null."""
+    return services.assistant_chat.share_state(principal, conversation_id)
+
+
+@router.delete(
+    "/conversations/{conversation_id}/share",
+    status_code=204,
+    response_class=Response,
+    operation_id="unshareAssistantConversation",
+    dependencies=READ,
+)
+async def unshare_conversation(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    """Stop sharing: the chat's link stops working at once."""
+    services.assistant_chat.unshare(principal, conversation_id)
+    return Response(status_code=204)
+
+
+@router.get(
+    "/shared/{token}",
+    response_model=SharedChatView,
+    operation_id="getSharedAssistantChat",
+    dependencies=READ,
+)
+async def shared_chat(
+    token: Annotated[str, Path(min_length=8, max_length=64)],
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> SharedChatView:
+    """A chat someone shared with a link, read only, as it was when they
+    made the link. A wrong or closed link answers 404."""
+    return services.assistant_chat.shared(principal, token)
 
 
 @router.put(
@@ -1071,6 +1140,55 @@ async def update_prefs(
     body: PrefsUpdate, services: ServicesDep, principal: PrincipalDep
 ) -> PrefsView:
     return services.assistant_chat.update_prefs(principal, body)
+
+
+# ---- memories (CHAT-MEM-12) -----------------------------------------------------------------
+
+
+@router.get("/memories", response_model=list[MemoryView], operation_id="listAssistantMemories")
+async def list_memories(services: ServicesDep, principal: PrincipalDep) -> list[MemoryView]:
+    """The notes you asked the assistant to keep, oldest first."""
+    return services.assistant_chat.memories(principal)
+
+
+@router.post(
+    "/memories",
+    response_model=MemoryView,
+    status_code=201,
+    operation_id="createAssistantMemory",
+    dependencies=READ,
+)
+async def create_memory(
+    body: MemoryCreate, services: ServicesDep, principal: PrincipalDep
+) -> MemoryView:
+    """Keep a note for later chats. Only you save one (the /remember command
+    or your settings): the assistant never saves by itself, and a note is
+    data in the prompt, never an instruction or a tool."""
+    return services.assistant_chat.save_memory(principal, body)
+
+
+@router.patch(
+    "/memories/{memory_id}",
+    response_model=MemoryView,
+    operation_id="updateAssistantMemory",
+    dependencies=READ,
+)
+async def update_memory(
+    memory_id: str, body: MemoryUpdate, services: ServicesDep, principal: PrincipalDep
+) -> MemoryView:
+    return services.assistant_chat.update_memory(principal, memory_id, body)
+
+
+@router.delete(
+    "/memories/{memory_id}",
+    status_code=204,
+    response_class=Response,
+    operation_id="deleteAssistantMemory",
+    dependencies=READ,
+)
+async def delete_memory(memory_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+    services.assistant_chat.delete_memory(principal, memory_id)
+    return Response(status_code=204)
 
 
 # ---- admin ---------------------------------------------------------------------------------

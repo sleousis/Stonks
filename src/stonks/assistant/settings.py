@@ -280,6 +280,10 @@ class AttachmentSettings(BaseModel):
     max_pixels: int = Field(default=50_000_000, ge=1_000_000)
     #: PDF pages read as text (CHAT-ATT-18); later pages are left out with a note.
     max_pdf_pages: int = Field(default=50, ge=1, le=1000)
+    #: CSV data rows the model sees (CHAT-ATT-17); every row is still counted.
+    max_csv_rows: int = Field(default=200, ge=1, le=10_000)
+    #: CSV columns the model sees; later columns are left out with a note.
+    max_csv_columns: int = Field(default=50, ge=1, le=1000)
     #: OCR for scanned PDF pages: auto uses Tesseract when it is installed.
     ocr: Literal["auto", "off"] = "auto"
     #: How long OCR may take for one page.
@@ -333,6 +337,11 @@ class AssistantConfig(BaseModel):
     reasoning_budget: int = Field(default=4096, ge=0, le=32768)
     #: Context window sent on every native call (CHAT-MEM-1: 32k floor).
     num_ctx: int = Field(default=32768, ge=2048, le=1_048_576)
+    #: Exchanges whose session state (open, closed, holiday) each turn's
+    #: context names (CHAT-MEM-9), as ticker suffixes (``US``, ``XETRA``).
+    context_exchanges: list[str] = Field(
+        default_factory=lambda: ["US", "XETRA", "LSE"], max_length=10
+    )
     #: How long Ollama keeps the model loaded after a request. Sent on every
     #: Ollama request (native and OpenAI API). Owner decision 2026-12-21:
     #: an idle model frees its memory after 15 minutes.

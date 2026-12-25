@@ -9,20 +9,24 @@ from contextlib import nullcontext
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
-from stonks.cli_common import check_tickers, parse_day, require_day, split_csv
+from stonks.cli_common import (
+    JSON_FLAG,
+    check_tickers,
+    console,
+    err_console,
+    parse_day,
+    print_json,
+    require_day,
+    split_csv,
+)
 from stonks.cli_forward import through_app
 
 app = typer.Typer(
     help="Options research: chains, strategies, backtests (Phase 17)", no_args_is_help=True
 )
-
-
-def _console() -> Console:
-    return Console()
 
 
 @app.command("ingest")
@@ -83,17 +87,17 @@ def ingest(
                 if budget is not None:
                     store_spent(budget, state)
     if result.refused:
-        _console().print(
+        console.print(
             f"[yellow]options ingest #{result.run_id} did not start: "
             f"{next(iter(result.failed.values()), '')}[/yellow]"
         )
         raise typer.Exit(1)
-    _console().print(
+    console.print(
         f"options ingest #{result.run_id}: {result.status}, {result.rows} quotes, "
         f"ok {len(result.ok)}, failed {len(result.failed)}"
     )
     for underlying, error in result.failed.items():
-        _console().print(f"  [red]{underlying}[/red] {error}")
+        err_console.print(f"  [red]{underlying}[/red] {error}")
 
 
 @app.command("chain")
@@ -101,6 +105,7 @@ def chain(
     underlying: str = typer.Argument(..., help="e.g. AAPL.US"),
     as_of: str = typer.Option(..., "--as-of", help="YYYY-MM-DD"),
     expiry: str | None = typer.Option(None, "--expiry", help="only this expiry"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """One day's chain with our implied vol and Greeks."""
     from stonks.cli import _open_lake, _settings
@@ -120,12 +125,16 @@ def chain(
     with _open_lake(settings.lake.path) as lake:
         snap = OptionStore(lake).chain(underlying, day)
         market = PricingMarket(TreasuryRateCurve.from_lake(lake))
+    quotes = [q for q in snap if want is None or q.contract.expiry == want]
+    if as_json:
+        analyzed = [(q, analyze(q, snap.spot, market=market)) for q in quotes]
+        rows = [{"quote": q, "greeks": a.greeks, "iv": shown_iv(a)[0]} for q, a in analyzed]
+        print_json({"underlying": underlying, "day": day, "spot": snap.spot, "contracts": rows})
+        return
     table = Table(title=f"{underlying} {as_of} (spot {snap.spot})")
     for col in ("contract", "bid", "ask", "iv", "delta", "gamma", "vega/pt", "theta/day"):
         table.add_column(col)
-    for q in snap:
-        if want is not None and q.contract.expiry != want:
-            continue
+    for q in quotes:
         a = analyze(q, snap.spot, market=market)
         g = a.greeks
 
@@ -144,13 +153,13 @@ def chain(
             f(g.vega_per_point if g else None, ".3f"),
             f(g.theta_per_day if g else None, ".3f"),
         )
-    _console().print(table)
+    console.print(table)
     old = trading_days_since(day, market_today())
     if snap.quotes and old > STALE_AFTER_TRADING_DAYS:
-        _console().print(f"[yellow]Stale: quotes from {day}, {old} trading days ago.[/yellow]")
+        console.print(f"[yellow]Stale: quotes from {day}, {old} trading days ago.[/yellow]")
     note = pricing_note(market, day) if snap.quotes else None
     if note is not None:
-        _console().print(f"[yellow]{note}[/yellow]")
+        console.print(f"[yellow]{note}[/yellow]")
 
 
 @app.command("iv-history")
@@ -158,6 +167,7 @@ def iv_history(
     underlying: str = typer.Argument(..., help="e.g. AAPL.US"),
     as_of: str | None = typer.Option(None, "--as-of", help="YYYY-MM-DD; latest when unset"),
     lookback: int = typer.Option(365, "--lookback", min=20, help="calendar days"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """At-the-money implied vol by expiry bucket, with IV rank and IV
     percentile over the lookback (REQ-ADV-OPTDATA-10)."""
@@ -175,6 +185,9 @@ def iv_history(
     found = [s for s in stats if s is not None]
     if not found:
         raise typer.BadParameter(f"no implied vol history for {underlying} on or before {day}")
+    if as_json:
+        print_json({"underlying": underlying, "lookback_days": lookback, "buckets": found})
+        return
     table = Table(title=f"{underlying}: at-the-money implied vol, {lookback} day lookback")
     for col in (
         "days to expiry",
@@ -198,19 +211,27 @@ def iv_history(
             f"{s.high:.1%}",
             str(s.days),
         )
-    _console().print(table)
+    console.print(table)
     if any(s.rank is None for s in found):
-        _console().print("IV rank and IV percentile need 20 days of history.")
+        console.print("IV rank and IV percentile need 20 days of history.")
 
 
 @app.command("strategies")
-def strategies() -> None:
+def strategies(as_json: bool = JSON_FLAG) -> None:
     """The options strategy catalog with each hypothesis."""
     from stonks.options.strategies import option_strategy_catalog
 
+    if as_json:
+        print_json(
+            [
+                {"id": sid, "structures": cls.structures, "hypothesis": cls.hypothesis}
+                for sid, cls in option_strategy_catalog().items()
+            ]
+        )
+        return
     for sid, cls in option_strategy_catalog().items():
-        _console().print(f"[bold]{sid}[/bold] ({', '.join(cls.structures)})")
-        _console().print(f"  {cls.hypothesis}")
+        console.print(f"[bold]{sid}[/bold] ({', '.join(cls.structures)})")
+        console.print(f"  {cls.hypothesis}")
 
 
 @app.command("backtest")
@@ -247,25 +268,25 @@ def backtest(
         )
     )
     view = call(lambda: _options_service().run_backtest(request, started_by=starter("cli")))
-    _console().print(
+    console.print(
         f"{strategy}: {view.days} days, return {_pct(view.final_return)}, "
         f"Sharpe {_num(view.sharpe)} ({view.trials or 1} trials of this strategy so far), "
         f"max drawdown {_pct(view.max_drawdown)}, {view.fills} fills, {view.rejected} rejected"
     )
     if view.evidence_note is not None:
-        _console().print(f"[yellow]{view.evidence_note}[/yellow]")
+        console.print(f"[yellow]{view.evidence_note}[/yellow]")
     if view.benchmark is not None:
         b = view.benchmark
-        _console().print(
+        console.print(
             f"  buy and hold of {', '.join(b.underlyings)}: return {_pct(b.final_return)}, "
             f"Sharpe {_num(b.sharpe)}, max drawdown {_pct(b.max_drawdown)}"
         )
     for report in view.validation:
         mark = "[green]pass[/green]" if report.passed else "[red]fail[/red]"
         metrics = ", ".join(f"{k} {v:.3g}" for k, v in report.metrics.items())
-        _console().print(f"  {report.test_id}: {mark} ({metrics})")
+        console.print(f"  {report.test_id}: {mark} ({metrics})")
     if view.lab_run_id:
-        _console().print(f"  ledger run {view.lab_run_id} (stonks lab verify {view.lab_run_id})")
+        console.print(f"  ledger run {view.lab_run_id} (stonks lab verify {view.lab_run_id})")
 
 
 def _num(x: float | None) -> str:
@@ -289,11 +310,15 @@ def covered_calls(
     portfolio: str = typer.Option("pf_default", "--portfolio", help="portfolio id"),
     delta: float = typer.Option(0.30, "--delta", min=0.01, max=0.99),
     dte: int = typer.Option(30, "--dte", min=7, max=60, help="target days to expiry"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Covered call yield on a portfolio's holdings (research only)."""
     from stonks.cli_common import call
 
     view = call(lambda: _options_service().covered_calls(portfolio, delta=delta, dte=dte))
+    if as_json:
+        print_json(view)
+        return
     table = Table(title=f"covered calls on {portfolio}: delta {delta:.2f}, about {dte} days")
     for col in ("underlying", "shares", "call", "days", "bid", "yield", "per year", "income"):
         table.add_column(col)
@@ -312,7 +337,7 @@ def covered_calls(
             _pct(r.annualized_yield),
             f"{r.income:,.2f}" + ("" if r.contracts else " (under 100 shares)"),
         )
-    _console().print(table)
+    console.print(table)
 
 
 @app.command("stress")
@@ -322,6 +347,7 @@ def stress(
     as_of: str | None = typer.Option(None, "--as-of", help="YYYY-MM-DD; latest when unset"),
     dte: int = typer.Option(35, "--dte"),
     delta: float | None = typer.Option(None, "--delta"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """One structure repriced under spot moves and vol shifts."""
     from stonks.app.options import OptionPayoffRequest
@@ -337,8 +363,11 @@ def stress(
         )
     )
     view = call(lambda: _options_service().payoff(request))
+    if as_json:
+        print_json(view)
+        return
     if view.stress is None:
-        _console().print("[yellow]no spot to stress[/yellow]")
+        console.print("[yellow]no spot to stress[/yellow]")
         return
     table = Table(title=f"{structure} on {underlying} {view.as_of}: profit now")
     table.add_column("spot move")
@@ -346,13 +375,14 @@ def stress(
         table.add_column(f"vol {shift * 100:+.0f} pts", justify="right")
     for row in view.stress.rows:
         table.add_row(f"{row.spot_move:+.0%}", *(f"{p:,.2f}" for p in row.profits))
-    _console().print(table)
+    console.print(table)
 
 
 @app.command("surface")
 def surface(
     underlying: str = typer.Argument(..., help="e.g. AAPL.US"),
     as_of: str | None = typer.Option(None, "--as-of", help="YYYY-MM-DD; latest when unset"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """The day's volatility surface and its static no-arbitrage checks."""
     from stonks.cli import _open_lake, _settings
@@ -370,6 +400,18 @@ def surface(
     if fitted is None:
         raise typer.BadParameter(f"the {day} chain of {underlying} has no implied vols")
     report = fitted.arbitrage_check()
+    if as_json:
+        print_json(
+            {
+                "underlying": underlying,
+                "day": day,
+                "atm": [{"days": t * 365, "vol": vol} for t, vol in fitted.atm_term_structure()],
+                "arbitrage_free": report.ok,
+                "calendar": report.calendar,
+                "butterfly": report.butterfly,
+            }
+        )
+        return
     table = Table(title=f"{underlying} {day}: at-the-money vol by expiry")
     table.add_column("days", justify="right")
     table.add_column("vol", justify="right")
@@ -378,16 +420,16 @@ def surface(
     for t, vol in fitted.atm_term_structure():
         mark = "[red]fails[/red]" if t in failing else "[green]pass[/green]"
         table.add_row(f"{t * 365:.0f}", f"{vol:.1%}", mark)
-    _console().print(table)
+    console.print(table)
     for c in report.calendar:
-        _console().print(
+        console.print(
             f"  calendar: total variance falls from {c.time * 365:.0f} to "
             f"{c.next_time * 365:.0f} days at log-moneyness {c.log_moneyness:+.2f}"
         )
     for b in report.butterfly:
-        _console().print(
+        console.print(
             f"  butterfly: negative density at {b.time * 365:.0f} days, "
             f"log-moneyness {b.log_moneyness:+.2f}"
         )
     if report.ok:
-        _console().print("[green]no static arbitrage found[/green]")
+        console.print("[green]no static arbitrage found[/green]")

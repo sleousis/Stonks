@@ -8,11 +8,12 @@ counted on the exchange calendar (weekdays when the calendar cannot say).
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
 import numpy as np
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.scheduling.calendar import US_CALENDAR, get_calendar
 
 #: Trading days a chain may be old and still be shown as current.
@@ -22,7 +23,7 @@ _NEW_YORK = ZoneInfo("America/New_York")
 
 def market_today() -> date:
     """Today on the US option market's own clock."""
-    return datetime.now(_NEW_YORK).date()
+    return SYSTEM_CLOCK.now().astimezone(_NEW_YORK).date()
 
 
 def trading_days_since(day: date, today: date) -> int:

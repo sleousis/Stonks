@@ -11,11 +11,13 @@ Only sources with a daily counter are budgeted (``METERED_SOURCES``).
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import today as clock_today
 from stonks.ingest.backfill.budget import BudgetExhausted, CallBudget
 from stonks.logging import get_logger
 
@@ -51,7 +53,7 @@ def estimate_calls(
     today: date | None = None,
 ) -> int:
     """The calls a run over ``underlyings`` is expected to spend."""
-    days = quote_days(since, until, today or datetime.now(UTC).date())
+    days = quote_days(since, until, today or clock_today(SYSTEM_CLOCK))
     return underlyings * days * REQUESTS_PER_UNDERLYING_DAY * max(cost_per_request, 0)
 
 

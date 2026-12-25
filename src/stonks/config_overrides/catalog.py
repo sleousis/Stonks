@@ -12,11 +12,22 @@ quotas, read on every request, and the assistant, read on every message),
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from stonks.sandbox.boundary import code_strategies_blocked
+
 Group = Literal[
-    "risk", "trading", "notifications", "schedule", "accounts", "assistant", "intraday", "studio"
+    "risk",
+    "trading",
+    "notifications",
+    "schedule",
+    "accounts",
+    "assistant",
+    "intraday",
+    "studio",
+    "data",
 ]
 Applies = Literal["next_run", "restart"]
 
@@ -28,6 +39,8 @@ class EditableSetting:
     label: str
     help: str
     applies: Applies = "next_run"
+    #: Why this machine cannot take a value, in plain words, or ``None``.
+    refuses: Callable[[Any], str | None] | None = None
 
 
 _RISK = "production.risk"
@@ -241,6 +254,9 @@ _ACCOUNTS: tuple[EditableSetting, ...] = (
     ),
     EditableSetting(
         f"{_SIGNUP}.reset_link_minutes", "accounts", "Reset link lifetime", "In minutes."
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.invite_link_hours", "accounts", "Invite link lifetime", "In hours."
     ),
     EditableSetting(
         f"{_SIGNUP}.recovery_link_hours",
@@ -501,7 +517,29 @@ _STUDIO: tuple[EditableSetting, ...] = (
         "Python strategies on",
         "Lets traders and the assistant write strategies in Python. The code runs in a "
         "locked-down sandbox without the server's keys, the network or the data. "
+        "Works only when Stonks runs on Linux, as in its Docker image. "
         "A code strategy already loaded stays loaded until the next restart.",
+        refuses=lambda value: code_strategies_blocked() if value else None,
+    ),
+)
+
+
+#: The data plan (REQ-DATA-LOSS-5, REQ-DATA-GOV-4): its end date, for the
+#: admins' reminders, and its licence class. Read on every run.
+_DATA: tuple[EditableSetting, ...] = (
+    EditableSetting(
+        "ensure.plan_ends.eodhd",
+        "data",
+        "EODHD plan ends on",
+        "The day your EODHD plan ends, as YYYY-MM-DD. Admins get a reminder 30, 7 and 1 days "
+        "before. Leave it blank when the plan does not end.",
+    ),
+    EditableSetting(
+        "sources.eodhd.licence",
+        "data",
+        "EODHD licence",
+        "A personal plan serves your family only. A commercial plan may serve other people. "
+        "Settings warn you when sign-up is open on a personal plan.",
     ),
 )
 
@@ -514,6 +552,7 @@ def editable_settings(settings: Any) -> list[EditableSetting]:
         *_ASSISTANT_SETTINGS,
         *_INTRADAY,
         *_STUDIO,
+        *_DATA,
         *_job_settings(settings),
     ]
 

@@ -53,12 +53,15 @@ from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.startup import StartupGate, StartupGateMiddleware
 from stonks.api.static import mount_spa
 from stonks.app.context import AppContext, SourceFactory
+from stonks.app.drain import exit_hook_set
 from stonks.app.error_codes import catalog as error_catalog
 from stonks.app.idempotency import IdempotencyStore
 from stonks.app.services import Services
+from stonks.app.session_end import install_session_end
 from stonks.app.signal_drain import app_drain_port, set_drain_port
 from stonks.config import Settings
 from stonks.logging import REQUEST_ID_HEADER, get_logger
+from stonks.ops.clock_check import start_clock_check
 from stonks.ops.wake import WakeKeeper, start_wake_keeper
 
 _log = get_logger("stonks.api")
@@ -137,6 +140,10 @@ def create_app(
         # Held, parked and queued jobs start after the app serves (CD-57).
         svc.drain.resume_after_start()
         access_watch.start()
+        # Is the server clock right (REQ-OPS-DEP-22): asked on a helper
+        # thread, so a start never waits on the network.
+        health_cfg = svc.context.settings.production.health
+        start_clock_check(health_cfg.clock_server, health_cfg.max_clock_skew_seconds)
 
     async def run_chat(stop: anyio.Event) -> None:
         """The agentic chat's turns run here, not in the requests (D2). It
@@ -158,6 +165,9 @@ def create_app(
         gate.begin(start_up)
         # A stop signal (docker stop) drains through this port (REQ-OPS-DEP-32).
         set_drain_port(app_drain_port(svc))
+        if exit_hook_set():
+            # Windows shutdown, restart or sign-out: a fast drain (CD-61).
+            install_session_end(svc.drain, svc.context.settings)
         _log.info("api.started", host=cfg.host, port=cfg.port)
         if cfg.token is not None:
             # REQ-ACCT-TOK-10: the shared token is accepted only with this

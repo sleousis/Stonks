@@ -178,6 +178,8 @@ class DecisionStep:
         self._last_bar: dict[str, datetime] = {}
         #: Tickers whose latest bar was delayed.
         self._delayed: set[str] = set()
+        #: The latest bar per ticker: its start and source (REQ-DATA-GOV-5).
+        self._bar_data: dict[str, tuple[datetime, str]] = {}
         self._attribution: dict[str, dict[str, dict[str, float]]] = {b.id: {} for b in books}
         self._fill_owner: dict[str, dict[str, tuple[int, str]]] = {b.id: {} for b in books}
         self._fill_seq = 0
@@ -219,6 +221,7 @@ class DecisionStep:
         for bar in event.bars:
             self._marks[bar.ticker] = bar.close
             self._last_bar[bar.ticker] = self.price_time(bar, at)
+            self._bar_data[bar.ticker] = (bar.timestamp, bar.source)
             if bar.delayed:
                 self._delayed.add(bar.ticker)
             else:
@@ -424,12 +427,22 @@ class DecisionStep:
         return replace(order, decision_context=context)
 
     def with_interval(self, order: Order) -> Order:
-        """``order`` with the decision bar in its decision context
-        (``interval``), which intraday TCA selects orders by (21.3.5)."""
+        """``order`` with the decision bar in its decision context:
+        ``interval``, which intraday TCA selects orders by (21.3.5), and
+        ``data``, the bar it was priced from and its source (REQ-DATA-GOV-5,
+        the same block the daily tick stamps)."""
         context = dict(order.decision_context or {})
-        if context.get("interval") == self.interval.code:
+        bar = self._bar_data.get(order.ticker)
+        if context.get("interval") == self.interval.code and ("data" in context or bar is None):
             return order
         context["interval"] = self.interval.code
+        if bar is not None and "data" not in context:
+            start, source = bar
+            context["data"] = {
+                "bar_time": start.isoformat(),
+                "bar_interval": self.interval.code,
+                "source": source or None,
+            }
         return replace(order, decision_context=context)
 
     def risk_context(

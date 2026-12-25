@@ -102,10 +102,10 @@ class _Api:
 )
 def test_the_server_reads_its_toolsets_from_me(answer, expected):
     api = _Api(answer)
-    assert entry.resolve_toolsets(api) == expected  # type: ignore[arg-type]
+    assert entry.resolve_owner(api).toolsets == expected  # type: ignore[arg-type]
     assert api.closed
 
 
 def test_an_unknown_answer_fails_closed():
     api = _Api(error=RuntimeError("down"))
-    assert entry.resolve_toolsets(api) == frozenset()  # type: ignore[arg-type]
+    assert entry.resolve_owner(api).toolsets == frozenset()  # type: ignore[arg-type]
