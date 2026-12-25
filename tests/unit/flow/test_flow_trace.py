@@ -374,12 +374,13 @@ def test_a_stop_counts_from_the_price_paid_at_the_next_open() -> None:
     del block(doc, "hold")["in"]["sell"]
     frame = synthetic_bars(760, seed=1, start="2022-01-03")
     high_opens = frame.assign(open=frame["close"] * 1.1, high=frame["close"] * 1.11)
-    names = [NameBars.of("N00.US", high_opens)]
-    said = [
-        _values(doc, day=_day(i), names=names, cache=SeriesCache())["trace"]["decision"]
-        for i in (758, 759)
-    ]
-    assert sorted(said) == ["bought", "sold"], "bought one day, stopped the next"
+
+    def trades(bars: pd.DataFrame) -> float:
+        answer = _values(doc, names=[NameBars.of("N00.US", bars)], cache=SeriesCache())
+        return _block(answer, "hold")["holdings"]["trades_per_year"]
+
+    assert trades(frame) < 50
+    assert trades(high_opens) > 200, "bought one day and stopped the next, over and over"
 
 
 # ---- a trade of a test: the test's own facts ----------------------------------------------
