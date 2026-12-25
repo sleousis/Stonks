@@ -46,6 +46,12 @@ def test_the_data_plan_end_inside_the_dates_is_listed(state, settings):
     assert away_plan(state, s, date(2027, 3, 1), date(2027, 3, 14)) == []
 
 
+def test_a_plan_with_no_end_recorded_is_left_out(state, settings):
+    ensure = settings.ensure.model_copy(update={"plan_ends": {"eodhd": None}})
+    s = settings.model_copy(update={"ensure": ensure})
+    assert away_plan(state, s, date(2027, 2, 1), date(2027, 2, 7)) == []
+
+
 def test_waiting_tickets_are_listed_with_their_deadline(state, settings):
     state.execute(
         "INSERT INTO order_tickets (id, portfolio_id, as_of, client_id, ticker, side,"

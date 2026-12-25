@@ -348,3 +348,25 @@ def test_a_halt_for_a_stuck_run_is_not_a_data_hold(client, people, books, settin
 def test_an_empty_install_holds_nothing(client, people):
     view = client.get("/api/data/holds", headers=people["vic"]["headers"]).json()
     assert view == {"halt": None, "held_orders": [], "held_tickers": []}
+
+
+def test_only_an_admin_sees_what_a_sources_licence_allows(client, people, settings):
+    """REQ-DATA-SRC-11: recorded per source in settings, shown to admins."""
+    settings.sources.yahoo.licence = "commercial"
+    rows = client.get("/api/sources", headers=people["ada"]["headers"]).json()
+    assert {r["id"]: r["licence"] for r in rows} == {
+        "eodhd": "personal",
+        "yahoo": "commercial",
+        "defillama": "personal",
+    }
+    rows = client.get("/api/sources", headers=people["alice"]["headers"]).json()
+    assert {r["licence"] for r in rows} == {None}
+
+
+def test_every_source_in_settings_records_its_licence():
+    from stonks.config import SourcesConfig
+
+    sources = SourcesConfig()
+    for name in type(sources).model_fields:
+        if name != "guard":  # size limits, not a source
+            assert getattr(sources, name).licence in ("personal", "commercial"), name

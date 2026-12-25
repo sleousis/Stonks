@@ -95,6 +95,13 @@ label.check.field {
   color: var(--down);
 }
 
+// The empty page's two first steps.
+.first-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 // The create form, edited in place: a sheet.
 .create {
   display: grid;
