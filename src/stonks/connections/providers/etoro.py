@@ -27,6 +27,8 @@ Nothing here runs unless an admin lists ``etoro`` in
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
 from typing import Any, ClassVar, Self
 
@@ -58,6 +60,7 @@ from stonks.execution.brokers.etoro.account import (
 from stonks.execution.brokers.etoro.broker import EtoroBroker
 from stonks.execution.brokers.etoro.client import EtoroClient
 from stonks.execution.brokers.etoro.instruments import EtoroInstrument, catalog_for
+from stonks.execution.brokers.etoro.prices import quote_of, usd_rates
 
 #: Every eToro connection together, and one connection (reads). The
 #: per-connection figure follows ``[connections.etoro].reads_per_minute``.
@@ -167,15 +170,19 @@ class EtoroConnection(BrokerConnection):
             if abs(quantity) < 1e-12:
                 continue
             value = sum(p.amount + (p.pnl or 0.0) for p in rows)
-            price = next((p.close_rate for p in rows if p.close_rate), None)
+            ticker = inst.ticker if inst else None
+            quoted = next((p for p in rows if p.close_rate), None)
+            money = _money(
+                ticker, quoted.close_rate if quoted else None, quoted.close_usd if quoted else ()
+            )
             out.append(
                 ExternalPosition(
                     raw_symbol=inst.symbol if inst else str(iid),
-                    ticker=inst.ticker if inst else None,
+                    ticker=ticker,
                     quantity=quantity,
-                    price=price,
-                    market_value=value,
-                    currency="USD",
+                    price=money.price,
+                    market_value=money.of(value),
+                    currency=money.currency,
                     description=_describe(inst, rows),
                 )
             )
@@ -273,6 +280,35 @@ def _reads(context: ProviderContext, per_minute: int) -> RateLimiter:
     return limiter_for("etoro_reads", RateLimit(_APP_PER_MINUTE, per_minute))
 
 
+@dataclass(frozen=True)
+class _Money:
+    """The one currency a row is written in: its price, and what the sums
+    eToro sends in USD are divided by."""
+
+    currency: str
+    price: float | None
+    #: USD for one unit of ``currency``.
+    usd: float = 1.0
+
+    def of(self, usd: float) -> float:
+        return usd / self.usd
+
+
+def _money(ticker: str | None, rate: float | None, usd: Sequence[float]) -> _Money:
+    """A row's money in the instrument's own currency, like a trade of the
+    ledger. ``usd`` is what one unit of ``rate`` is worth (``usd_rates``).
+    When the currency is not known the price is turned into USD, and with
+    no worth either it is left out: a price never gets a wrong currency."""
+    quote = quote_of(ticker, usd)
+    if quote.currency == "USD":
+        return _Money("USD", rate)
+    if rate is None or not usd:
+        return _Money("USD", None)
+    if quote.currency is None:
+        return _Money("USD", rate * usd[0])
+    return _Money(quote.currency, rate * quote.scale, usd[0] / quote.scale)
+
+
 def _describe(inst: EtoroInstrument | None, rows: list[EtoroPosition]) -> str | None:
     notes: list[str] = []
     if any(p.settlement != SETTLEMENT_REAL for p in rows):
@@ -294,17 +330,23 @@ def _open_activity(
         return None
     units = p.initial_units or p.units
     sign = 1.0 if p.is_buy else -1.0
+    ticker = inst.ticker if inst else None
+    money = _money(ticker, p.open_rate or None, p.open_usd)
+    if p.initial_amount:
+        amount = -money.of(p.initial_amount)
+    else:
+        amount = None if money.price is None else -units * money.price
     return Activity(
         provider_activity_id=f"open:{p.position_id}",
         account_id=account_id,
         kind="trade",
         trade_date=p.opened_at.date(),
         raw_symbol=inst.symbol if inst else str(p.instrument_id),
-        ticker=inst.ticker if inst else None,
+        ticker=ticker,
         quantity=sign * units,
-        price=p.open_rate,
-        amount=-(p.initial_amount or units * p.open_rate),
-        currency="USD",
+        price=money.price,
+        amount=amount,
+        currency=money.currency,
         description=_label(p.leverage, p.settlement),
     )
 
@@ -321,19 +363,25 @@ def _close_activity(
     invested = finite_number(row.get("investment")) or 0.0
     profit = finite_number(row.get("netProfit")) or 0.0
     fees = finite_number(row.get("fees"))
+    leverage = _int(row.get("leverage"), default=1)
+    ticker = inst.ticker if inst else None
+    rate = finite_number(row.get("closeRate"))
+    # what the whole position was worth when it closed (a short earns a fall)
+    exposure = invested * leverage - sign * profit if invested else None
+    money = _money(ticker, rate, usd_rates(exposure, units, rate))
     return Activity(
         provider_activity_id=f"close:{pid}:{when.isoformat()}",
         account_id=account_id,
         kind="trade",
         trade_date=when.date(),
         raw_symbol=inst.symbol if inst else str(row.get("instrumentId")),
-        ticker=inst.ticker if inst else None,
+        ticker=ticker,
         quantity=sign * units,
-        price=finite_number(row.get("closeRate")),
-        amount=invested + profit,
-        fee=abs(fees) if fees else None,
-        currency="USD",
-        description=_label(_int(row.get("leverage"), default=1), SETTLEMENT_REAL),
+        price=money.price,
+        amount=money.of(invested + profit),
+        fee=money.of(abs(fees)) if fees else None,
+        currency=money.currency,
+        description=_label(leverage, SETTLEMENT_REAL),
     )
 
 
@@ -346,18 +394,23 @@ def _closed_open_activity(
         return None
     units = sum(finite_number(r.get("units")) or 0.0 for r in rows)
     sign = 1.0 if bool(rows[0].get("isBuy", True)) else -1.0
+    invested = sum(finite_number(r.get("investment")) or 0.0 for r in rows)
+    leverage = _int(rows[0].get("leverage"), default=1)
+    ticker = inst.ticker if inst else None
+    rate = finite_number(rows[0].get("openRate"))
+    money = _money(ticker, rate, usd_rates(invested * leverage, units, rate))
     return Activity(
         provider_activity_id=f"open:{pid}",
         account_id=account_id,
         kind="trade",
         trade_date=when.date(),
         raw_symbol=inst.symbol if inst else str(rows[0].get("instrumentId")),
-        ticker=inst.ticker if inst else None,
+        ticker=ticker,
         quantity=sign * units,
-        price=finite_number(rows[0].get("openRate")),
-        amount=-sum(finite_number(r.get("investment")) or 0.0 for r in rows),
-        currency="USD",
-        description=_label(_int(rows[0].get("leverage"), default=1), SETTLEMENT_REAL),
+        price=money.price,
+        amount=-money.of(invested),
+        currency=money.currency,
+        description=_label(leverage, SETTLEMENT_REAL),
     )
 
 

@@ -91,12 +91,20 @@ _MAX_BACKOFF = timedelta(hours=6)
 _MAX_DOUBLINGS = (_MAX_BACKOFF // timedelta(minutes=1)).bit_length()
 _ACTIVITY_OVERLAP = timedelta(days=7)
 _MAX_ERROR = 300
+_ACTIVITY_MONEY = ("price", "amount", "fee")
+#: A later read in another currency that leaves out a figure already stored.
+#: It changes no money of the row: one row is in one currency.
+_PARTIAL_MONEY = "excluded.currency <> broker_activities.currency AND (" + " OR ".join(
+    f"(excluded.{c} IS NULL AND broker_activities.{c} IS NOT NULL)" for c in _ACTIVITY_MONEY
+) + ")"  # fmt: skip
 #: What a later read of the same activity may add or correct. A field the
 #: provider leaves out this time keeps the value already stored.
 _KEPT_ACTIVITY_COLUMNS = ", ".join(
-    f"{c} = COALESCE(excluded.{c}, broker_activities.{c})"
-    for c in ("raw_symbol", "ticker", "quantity", "price", "amount", "fee", "currency",
-              "trade_date", "settle_date", "description")
+    [f"{c} = COALESCE(excluded.{c}, broker_activities.{c})"
+     for c in ("raw_symbol", "ticker", "quantity", "trade_date", "settle_date", "description")]
+    + [f"{c} = CASE WHEN {_PARTIAL_MONEY} THEN broker_activities.{c}"
+       f" ELSE COALESCE(excluded.{c}, broker_activities.{c}) END"
+       for c in (*_ACTIVITY_MONEY, "currency")]
 )  # fmt: skip
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 

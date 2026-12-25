@@ -22,7 +22,7 @@ from stonks.execution.brokers.etoro.broker import EtoroBroker, request_id
 from stonks.execution.brokers.etoro.client import EtoroClient
 from stonks.execution.brokers.etoro.instruments import InstrumentCatalog
 from stonks.execution.brokers.etoro.settings import EtoroConfig
-from tests.fakes.etoro_server import API_KEY, USER_KEY, FakeEtoro
+from tests.fakes.etoro_server import API_KEY, USER_KEY, FakeEtoro, FakeInstrument
 
 
 def broker(fake: FakeEtoro, **config) -> EtoroBroker:
@@ -343,11 +343,13 @@ def ledger_broker(fake: FakeEtoro, ledger: Ledger | None, clock: Clock) -> Etoro
                        state=ledger, clock=clock)  # fmt: skip
 
 
-def execute_close_behind_our_back(fake: FakeEtoro, position_id: int) -> None:
+def execute_close_behind_our_back(
+    fake: FakeEtoro, position_id: int, instrument_id: int = 1001
+) -> None:
     """eToro ran the close although its answer was lost."""
     import uuid
 
-    fake._close(position_id, {"InstrumentId": 1001}, str(uuid.uuid4()))
+    fake._close(position_id, {"InstrumentId": instrument_id}, str(uuid.uuid4()))
     fake.close_orders.clear()  # Stonks never learnt the close order's id
 
 
@@ -453,3 +455,66 @@ def test_a_planned_leg_that_never_reached_etoro_is_rejected_after_a_grace_period
     assert state is not None and state.state == "rejected"
     assert state.filled_quantity == 0
     assert fake.positions[0]["units"] == 4
+
+
+# ---- prices in the major unit ------------------------------------------------------------
+
+
+def test_a_london_stock_in_pence_is_filled_in_pounds():
+    fake = FakeEtoro()  # BARC.L: 200 bid, 201 ask, in pence
+    b = broker(fake)
+    b.place_order(buy(ticker="BARC.LSE", qty=100))
+    bought = b.get_order_state("c-buy")
+    assert bought is not None and bought.state == "filled"
+    assert bought.avg_fill_price == pytest.approx(2.01)
+    b.place_order(sell(ticker="BARC.LSE", qty=100))
+    sold = b.get_order_state("c-sell")
+    assert sold is not None and sold.state == "filled"
+    assert sold.avg_fill_price == pytest.approx(2.00)
+
+
+def test_a_fresh_process_reads_a_london_fill_in_pounds():
+    fake = FakeEtoro()
+    broker(fake).place_order(buy(ticker="BARC.LSE", qty=100))
+    state = broker(fake).get_order_state("c-buy")  # knows the instrument from eToro only
+    assert state is not None and state.ticker == "BARC.LSE"
+    assert state.avg_fill_price == pytest.approx(2.01)
+
+
+def test_a_lost_london_close_is_booked_in_pounds_and_stays_so():
+    fake = FakeEtoro()
+    pid = fake.add_position(1003, 4, 180.0)
+    fake.queue(f"{CLOSE_PATH}{pid}", 504)
+    ledger, clock = Ledger(fake), Clock()
+    ledger.row["ticker"] = "BARC.LSE"
+    with pytest.raises(OrderOutcomeUnknownError):
+        ledger_broker(fake, ledger, clock).place_order(sell(ticker="BARC.LSE", qty=4))
+    execute_close_behind_our_back(fake, pid, instrument_id=1003)
+    for _ in range(2):  # settled from the account, then read back from the order's row
+        state = ledger_broker(fake, ledger, clock).get_order_state("c-sell")
+        assert state is not None and state.state == "filled"
+        assert state.avg_fill_price == pytest.approx(2.00)
+        ledger.row["broker_order_id"] = state.broker_order_id
+    assert ledger.row["broker_order_id"] == f"close:={pid}:4:2"
+
+
+@pytest.mark.parametrize("conversion", [1.0, 1.27], ids=["dollars", "pounds"])
+def test_a_london_fund_in_a_major_unit_is_not_scaled(conversion):
+    fake = FakeEtoro()
+    fake.instruments[1010] = FakeInstrument(
+        1010, "VUSA.L", type="ETF", exchange_id=7, bid=80.0, ask=80.5, conversion=conversion
+    )
+    b = broker(fake)
+    b.place_order(buy(ticker="VUSA.LSE", qty=10))
+    b.place_order(sell(ticker="VUSA.LSE", qty=10))
+    bought, sold = b.get_order_state("c-buy"), b.get_order_state("c-sell")
+    assert bought is not None and bought.avg_fill_price == pytest.approx(80.5)
+    assert sold is not None and sold.avg_fill_price == pytest.approx(80.0)
+
+
+def test_a_euro_stock_is_filled_in_euros():
+    fake = FakeEtoro()
+    b = broker(fake)
+    b.place_order(buy(ticker="SAP.XETRA", qty=2))
+    state = b.get_order_state("c-buy")
+    assert state is not None and state.avg_fill_price == pytest.approx(151.0)

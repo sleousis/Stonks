@@ -263,6 +263,34 @@ def test_transient_failure_backs_off(service, alice, clock):
     assert service.get(alice, rec.id).next_sync_at == "2026-03-03T16:10:00+00:00"
 
 
+@pytest.mark.parametrize(
+    ("later", "stored"),
+    [
+        (("USD", None, -2550.0, None), ("GBP", 2.01, -2010.0, 1.0)),
+        (("EUR", 2.40, -2400.0, None), ("GBP", 2.01, -2010.0, 1.0)),
+        (("EUR", 2.40, -2400.0, 1.2), ("EUR", 2.40, -2400.0, 1.2)),
+        (("GBP", None, -2011.0, None), ("GBP", 2.01, -2011.0, 1.0)),
+        ((None, 2.02, None, None), ("GBP", 2.02, -2010.0, 1.0)),
+    ],
+    ids=["no-price", "no-fee", "complete", "same-currency", "no-currency"],
+)
+def test_a_later_read_never_mixes_two_currencies_in_one_trade(service, alice, state, later, stored):
+    rec = _connect(service, alice)
+
+    def read(currency, price, amount, fee):
+        book_for(TOKEN).activities["fake-acc-1"] = [
+            Activity("t1", "fake-acc-1", "trade", date(2026, 3, 2), raw_symbol="BARC.L",
+                     ticker="BARC.LSE", quantity=1000, price=price, amount=amount, fee=fee,
+                     currency=currency)
+        ]  # fmt: skip
+        assert service.sync(alice, rec.id).status == "ok"
+        [row] = state.sql("SELECT * FROM broker_activities WHERE provider_activity_id = 't1'")
+        return row["currency"], row["price"], row["amount"], row["fee"]
+
+    assert read("GBP", 2.01, -2010.0, 1.0) == ("GBP", 2.01, -2010.0, 1.0)
+    assert read(*later) == stored
+
+
 SIX_HOURS = timedelta(hours=6)
 
 

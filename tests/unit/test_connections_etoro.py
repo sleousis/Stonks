@@ -23,7 +23,7 @@ from stonks.connections.settings import ConnectionsConfig
 from stonks.core.types import Order
 from stonks.execution.brokers.base import OrderRejectedError
 from stonks.execution.brokers.etoro.instruments import reset_catalogs
-from tests.fakes.etoro_server import API_KEY, USER_KEY, FakeEtoro
+from tests.fakes.etoro_server import API_KEY, USER_KEY, FakeEtoro, FakeInstrument
 
 
 @pytest.fixture(autouse=True)
@@ -132,6 +132,98 @@ def test_activities_are_opens_and_closes_for_tax_lots():
     close = acts[close_id]
     assert (close.quantity, close.price, close.amount, close.fee) == (-2.0, 330.0, 660.0, 1.5)
     assert all(a.kind == "trade" and a.currency == "USD" for a in acts.values())
+
+
+def _closed(instrument_id: int, units: float, opened: float, closed: float, usd: float, **more):
+    """A closed trade, ``usd`` for one unit of its rates all along."""
+    spent = units * opened * usd / more.get("leverage", 1)
+    return {"positionId": 555, "instrumentId": instrument_id, "isBuy": True, "leverage": 1,
+            "openRate": opened, "openTimestamp": "2026-01-10T15:00:00Z", "closeRate": closed,
+            "closeTimestamp": "2026-02-20T15:00:00Z", "units": units, "investment": spent,
+            "netProfit": units * (closed - opened) * usd, "fees": 0.0} | more  # fmt: skip
+
+
+def test_holdings_are_in_the_currency_of_the_instrument():
+    fake = FakeEtoro()
+    fake.add_position(1001, 2, 150.0)
+    fake.add_position(1003, 1000, 201.0)  # BARC.L, in pence
+    fake.positions[-1]["unrealizedPnL"]["pnL"] = 1000 * (200.0 - 201.0) * 0.0127
+    fake.add_position(1007, 3, 150.0)  # SAP.DE
+    conn = connect(fake)
+    (acc,) = conn.accounts()
+    by = {p.ticker: (p.currency, p.price, p.market_value) for p in conn.positions(acc.id)}
+    assert by["AAPL.US"] == ("USD", 199.5, 300.0)
+    assert by["BARC.LSE"] == ("GBP", pytest.approx(2.00), pytest.approx(2000.0))
+    assert by["SAP.XETRA"] == ("EUR", 150.0, pytest.approx(450.0))
+    # the account itself stays in dollars
+    held = 300.0 + 1000 * 200.0 * 0.0127 + 450.0 * 1.16
+    assert conn.balances(acc.id).total_value == pytest.approx(10_000.0 + held)
+
+
+def test_trades_are_in_the_currency_of_the_instrument():
+    fake = FakeEtoro()
+    london = fake.add_position(1003, 1000, 201.0)
+    xetra = fake.add_position(1007, 3, 150.0)
+    fake.history.append(_closed(1003, 100, 190.0, 210.0, 0.0127, fees=1.27))
+    conn = connect(fake)
+    (acc,) = conn.accounts()
+    acts = {
+        a.provider_activity_id.split(":2026")[0]: a
+        for a in conn.activities(acc.id, date(2026, 1, 1))
+    }
+    money = {k: (a.currency, a.price, a.amount, a.fee) for k, a in acts.items()}
+    near = pytest.approx
+    assert money[f"open:{london}"] == ("GBP", near(2.01), near(-2010.0), None)
+    assert money[f"open:{xetra}"] == ("EUR", 150.0, near(-450.0), None)
+    assert money["open:555"] == ("GBP", near(1.90), near(-190.0), None)
+    assert money["close:555"] == ("GBP", near(2.10), near(210.0), near(1.0))
+
+
+def test_a_leveraged_short_keeps_its_own_money():
+    fake = FakeEtoro()
+    profit = 10 * 30.0 * 1.16
+    short = _closed(1007, 10, 150.0, 120.0, 1.16, isBuy=False, leverage=2, netProfit=profit)
+    fake.history.append(short)
+    conn = connect(fake)
+    (acc,) = conn.accounts()
+    opened, closed = conn.activities(acc.id, date(2026, 1, 1))
+    assert (opened.currency, opened.quantity, opened.price) == ("EUR", -10.0, 150.0)
+    assert opened.amount == pytest.approx(-750.0)  # the margin, half of 1500
+    assert (closed.currency, closed.quantity, closed.price) == ("EUR", 10.0, 120.0)
+    assert closed.amount == pytest.approx(750.0 + 300.0)
+
+
+@pytest.mark.parametrize("conversion", [1.0, 1.27], ids=["dollars", "pounds"])
+def test_a_price_in_no_known_currency_is_turned_into_dollars(conversion):
+    fake = FakeEtoro()
+    fake.instruments[1010] = FakeInstrument(
+        1010, "VUSA.L", type="ETF", exchange_id=7, bid=80.0, ask=80.5, conversion=conversion
+    )
+    fake.add_position(1010, 10, 80.0)
+    conn = connect(fake)
+    (acc,) = conn.accounts()
+    (held,) = conn.positions(acc.id)
+    (bought,) = conn.activities(acc.id, date(2026, 1, 1))
+    assert held.ticker == bought.ticker == "VUSA.LSE"
+    assert (held.currency, bought.currency) == ("USD", "USD")
+    assert held.price == bought.price == pytest.approx(80.0 * conversion)
+    assert held.market_value == -bought.amount == pytest.approx(800.0 * conversion)
+
+
+def test_a_price_nothing_can_place_is_left_out():
+    fake = FakeEtoro()
+    fake.add_position(1007, 3, 150.0)
+    [row] = fake.positions
+    for key in ("initialAmountInDollars", "openConversionRate"):
+        del row[key]
+    row["unrealizedPnL"] = {"pnL": 0.0, "closeRate": 150.0}
+    conn = connect(fake)
+    (acc,) = conn.accounts()
+    (held,) = conn.positions(acc.id)
+    (bought,) = conn.activities(acc.id, date(2026, 1, 1))
+    assert (held.currency, held.price) == ("USD", None)
+    assert held.market_value == pytest.approx(3 * 150.0 * 1.16)
+    assert (bought.currency, bought.price, bought.amount) == ("USD", None, None)
 
 
 def test_a_price_that_is_no_number_reads_as_missing():

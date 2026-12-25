@@ -12,6 +12,9 @@ It speaks the JSON shapes of eToro's documented endpoints
   ``reject`` refuses it
 - ``script`` queues canned answers (a 429 with ``Retry-After``, a 500)
   for the next calls to a path.
+
+Rates are in the instrument's own currency and money (``amount``, ``credit``,
+``investment``, ``netProfit``) is in USD, as eToro documents them.
 """
 
 from __future__ import annotations
@@ -45,15 +48,24 @@ class FakeInstrument:
     max_units: float = 100_000.0
     allow_open: bool = True
     allow_partial_close: bool = True
+    #: Rates in the instrument's own currency, London in pence.
     bid: float = 100.0
     ask: float = 100.0
+    currency: str = "USD"
+    #: USD for one unit of a rate.
+    conversion: float = 1.0
 
 
 def default_instruments() -> dict[int, FakeInstrument]:
     items = [
         FakeInstrument(1001, "AAPL", exchange_id=4, bid=199.5, ask=200.0),
         FakeInstrument(1002, "MSFT", exchange_id=4, bid=399.0, ask=400.0),
-        FakeInstrument(1003, "BARC.L", exchange_id=7, bid=2.0, ask=2.01),
+        FakeInstrument(
+            1003, "BARC.L", exchange_id=7, bid=200.0, ask=201.0, currency="GBP", conversion=0.0127
+        ),
+        FakeInstrument(
+            1007, "SAP.DE", exchange_id=6, bid=150.0, ask=151.0, currency="EUR", conversion=1.16
+        ),
         FakeInstrument(100000, "BTC", type="Crypto", exchange_id=8, bid=60000.0, ask=60010.0),
         FakeInstrument(1, "EURUSD", type="Forex", exchange_id=1, settlements=("cfd",)),
         FakeInstrument(1004, "CFDX", exchange_id=4, settlements=("cfd",)),
@@ -67,6 +79,7 @@ EXCHANGES = {
     1: "FX",
     4: "Nasdaq",
     5: "NYSE",
+    6: "Frankfurt",
     7: "London",
     8: "Digital Currency",
 }
@@ -112,6 +125,9 @@ class FakeEtoro:
         order_id: int = 0,
     ) -> int:
         pid = self._id()
+        inst = self.instruments.get(instrument_id)
+        conversion = inst.conversion if inst else 1.0
+        close_rate = inst.bid if inst else rate
         self.positions.append(
             {
                 "positionID": pid,
@@ -121,17 +137,18 @@ class FakeEtoro:
                 "instrumentID": instrument_id,
                 "mirrorID": 0,
                 "isBuy": is_buy,
-                "amount": units * rate / leverage,
+                "amount": units * rate * conversion / leverage,
                 "leverage": leverage,
                 "orderID": order_id,
                 "units": units,
                 "initialUnits": units,
-                "initialAmountInDollars": units * rate / leverage,
+                "initialAmountInDollars": units * rate * conversion / leverage,
                 "totalFees": 0.0,
                 "settlementTypeID": settlement,
-                "openConversionRate": 1.0,
-                "unrealizedPnL": {"pnL": 0.0, "closeRate": self.instruments[instrument_id].bid
-                                  if instrument_id in self.instruments else rate},
+                "openConversionRate": conversion,
+                "unrealizedPnL": {"pnL": 0.0, "closeRate": close_rate,
+                                  "closeConversionRate": conversion,
+                                  "exposureInAccountCurrency": units * close_rate * conversion},
             }
         )  # fmt: skip
         return pid
@@ -291,7 +308,7 @@ class FakeEtoro:
             return _error(400, "BadRequest", "leverage needs a stop loss")
         units = body.get("units")
         if units is None:
-            units = float(body["amount"]) / inst.ask
+            units = float(body["amount"]) / (inst.ask * inst.conversion)
         order_id = self._id()
         order = {
             "orderId": order_id, "referenceId": request_id, "instrumentId": inst.id,
@@ -315,11 +332,14 @@ class FakeEtoro:
     def _execute_open(self, order: dict[str, Any], units: float) -> None:
         inst = self.instruments[order["instrumentId"]]
         pid = self.add_position(inst.id, units, inst.ask, opened=NOW, order_id=order["orderId"])
-        self.credit -= units * inst.ask
+        paid = units * inst.ask * inst.conversion
+        self.credit -= paid
         order["executions"].append(
             {"positionId": pid, "state": "open", "remainingUnits": units,
+             "initialExposureAccountCurrency": paid,
              "openingData": {"openTime": NOW, "orderId": order["orderId"], "executionTime": NOW,
-                             "units": units, "avgPrice": inst.ask, "fees": 0.0}}
+                             "units": units, "avgPrice": inst.ask,
+                             "avgConversionRate": inst.conversion, "fees": 0.0}}
         )  # fmt: skip
         order["status"] = 3
 
@@ -339,7 +359,8 @@ class FakeEtoro:
              "status": {"id": order["status"], "name": names.get(order["status"], "?"),
                         "errorCode": order["errorCode"], "errorMessage": order["errorMessage"]},
              "asset": {"symbol": order["symbol"], "instrumentId": order["instrumentId"],
-                       "currency": "USD", "settlementType": order["settlementType"],
+                       "currency": self.instruments[order["instrumentId"]].currency,
+                       "settlementType": order["settlementType"],
                        "leverage": 1, "side": "long"},
              "requestedUnits": order["requestedUnits"],
              "positionExecutions": order["executions"], "requestTime": NOW, "lastUpdate": NOW,
@@ -389,19 +410,20 @@ class FakeEtoro:
         position["units"] -= units
         if position["units"] <= 1e-9:
             self.positions.remove(position)
-        self.credit += units * inst.bid
+        got = units * inst.bid * inst.conversion
+        spent = units * position["openRate"] * inst.conversion
+        self.credit += got
         order["statusID"] = 3
         order["positions"].append(
             {"positionID": position["positionID"], "occurred": NOW, "rate": inst.bid,
-             "units": units, "conversionRate": 1.0, "amount": units * inst.bid}
+             "units": units, "conversionRate": inst.conversion, "amount": got}
         )  # fmt: skip
         self.history.append(
             {"positionId": position["positionID"], "instrumentId": inst.id, "isBuy": True,
              "leverage": 1, "openRate": position["openRate"],
              "openTimestamp": position["openDateTime"], "closeRate": inst.bid,
              "closeTimestamp": NOW, "units": units,
-             "investment": units * position["openRate"],
-             "netProfit": units * (inst.bid - position["openRate"]), "fees": 0.0,
+             "investment": spent, "netProfit": got - spent, "fees": 0.0,
              "orderId": position["orderID"]}
         )  # fmt: skip
 
@@ -421,7 +443,8 @@ class FakeEtoro:
     def _portfolio(self) -> dict[str, Any]:
         pending_open = [
             {"orderId": o["orderId"], "statusId": o["status"], "instrumentId": o["instrumentId"],
-             "amount": o["requestedUnits"] * self.instruments[o["instrumentId"]].ask,
+             "amount": o["requestedUnits"] * self.instruments[o["instrumentId"]].ask
+             * self.instruments[o["instrumentId"]].conversion,
              "amountInUnits": o["requestedUnits"], "isBuy": True, "leverage": 1, "mirrorId": 0,
              "totalExternalCosts": 0.0, "openDateTime": NOW}
             for o in self.orders.values() if o["status"] in (1, 2, 11, 12)

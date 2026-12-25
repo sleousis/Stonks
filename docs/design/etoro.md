@@ -86,6 +86,8 @@ SnapTrade lists eToro for the US and Europe, read only, through eToro's own sign
 | Units | Quantity. Stonks sends orders in units, so no conversion is needed. |
 | Amount | Used only when an instrument accepts amounts and not units. Stonks converts its quantity with eToro's ask price for that instrument, for USD instruments only, and refuses the order otherwise. |
 | `instrumentId` | A ticker such as `AAPL.US`, through the instrument's symbol, type and exchange. Mappings are kept in memory for the process, as eToro advises, since ids never change. An admin can pin a mapping under `[connections.etoro].instrument_overrides`. |
+| Rates (`avgPrice`, `openRate`, `closeRate`) | Prices. eToro sends a rate in the instrument's own currency, and London stocks in pence. Stonks keeps prices in the major unit, so 201 pence is booked as 2.01 pounds. See [Prices and currencies](#prices-and-currencies). |
+| Amounts, investment, profit and fees | Money in USD. The sync turns them into the currency of the instrument, so a trade's price, amount and fee are in one currency. |
 | Stocks and ETFs | `AAPL.US`, `BARC.LSE`, `SAP.XETRA` and so on, for the exchanges Stonks already maps. Others are "not covered" and kept with their eToro symbol. |
 | Crypto | `BTC-USD.CC`. |
 | Currencies, indices, commodities | Not covered. These trade only as CFDs at eToro. |
@@ -94,6 +96,18 @@ SnapTrade lists eToro for the US and Europe, read only, through eToro's own sign
 | Copied traders (mirrors) | Their positions are synced as holdings. The trader never touches them. |
 | `x-request-id` | The order's client id, turned into a fixed UUID, so a repeat is a no-op and the order can be found again by its client id. |
 | Order statuses | The order state machine: Received is `submitted`, Placed, WaitingForMarket and PendingTriggeredRate are `accepted`, Filled is `filled`, Rejected is `rejected`, PendingCancel is `pending_cancel`, Canceled is `cancelled`, Expired is `expired`. PartiallyFilled, CanceledPartiallyFilled and RejectedPartiallyFilled are `cancelled` with the filled part booked, since the rest will not fill. |
+
+### Prices and currencies
+
+The trader and the sync read every rate through one rule, `execution/brokers/etoro/prices.py`:
+
+- The market of our ticker gives the currency: US and crypto in USD, Xetra in EUR, Toronto in CAD, Australia in AUD, London in pence.
+- London is mixed. Most lines are in pence, and some funds are in pounds, dollars or euros. The money eToro reports for the position shows what one unit of the rate is worth in USD. A penny is worth about one US cent. When every figure says the unit is worth far more, the rate is not in pence and is not divided by 100.
+- Such a London line has no currency Stonks can be sure of. The sync writes its price in USD, at the rate eToro itself used, and labels it USD.
+- An instrument Stonks does not cover (a currency pair, an index) is written in USD the same way.
+- A price is left out when eToro sends nothing to place it. It never gets a wrong currency.
+
+This follows eToro's API reference. It has not been checked against a live London position yet.
 
 ## What Stonks supports
 
