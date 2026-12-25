@@ -433,7 +433,9 @@ def members(
 
 
 @app.command("coverage")
-def coverage(universe_id: str = typer.Argument(..., help="universe id")) -> None:
+def coverage(
+    universe_id: str = typer.Argument(..., help="universe id"), as_json: bool = JSON_FLAG
+) -> None:
     """Members per year (on 30 June) against today's count, with a warning
     when the history thins out going back (REQ-UNIV-SET-20)."""
     from stonks.app.universes import coverage_days, coverage_of
@@ -445,6 +447,9 @@ def coverage(universe_id: str = typer.Argument(..., help="universe id")) -> None
             _fail(f"no universe {universe_id!r}")
         days = coverage_days(store.first_dated_change(universe_id), today(SYSTEM_CLOCK))
         report = coverage_of(universe_id, store.members_on_days(universe_id, days))
+    if as_json:
+        print_json(report.model_dump(mode="json"))
+        return
     table = Table(title=f"{universe_id}: members per year against {report.expected or 0} today")
     for col in ("year", "on", "members", "share"):
         table.add_column(col)

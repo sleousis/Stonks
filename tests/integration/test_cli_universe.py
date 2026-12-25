@@ -89,6 +89,8 @@ def test_create_list_show_members_refresh_delete(runner, env):
     coverage = _run(runner, "universe", "coverage", "mine")
     assert coverage.exit_code == 0, coverage.output
     assert "members per year against 2 today" in coverage.output
+    as_json = _run(runner, "universe", "coverage", "mine", "--json")
+    assert json.loads(as_json.stdout)["expected"] == 2
 
     assert _run(runner, "universe", "delete", "mine").exit_code == 2  # needs --yes
     assert _run(runner, "universe", "delete", "mine", "--yes").exit_code == 0
