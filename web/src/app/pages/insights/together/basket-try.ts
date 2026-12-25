@@ -12,12 +12,14 @@ import {
 
 import { InsightsService } from '../../../api/insights.service';
 import type { BasketLine, BasketView, TogetherRequest } from '../../../api/models';
-import { formatMoney, formatPercent } from '../../../core/format/format';
+import { formatDate, formatMoney, formatPercent } from '../../../core/format/format';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { HelpTip } from '../../../shared/ui/help-tip';
 import { ErrorState, LoadingState } from '../../../shared/ui/states';
 import { AmountLines } from './amount-lines';
+import { sameText } from './pair-list';
+import { listed } from './risk-ledger';
 import { type TypedName, alikeText, alikeWord, betsText, noFigureText } from './together-model';
 
 /** What the page asks for: the portfolio and the days. The basket is added here. */
@@ -157,8 +159,8 @@ export function changesOf(b: BasketView, currency: string): Change[] {
               <li>
                 <span class="ticker">{{ row.ticker }}</span>
                 <span>{{ row.share }}</span>
-                @if (row.near) {
-                  <span class="muted">{{ row.near }}</span>
+                @for (note of row.notes; track note) {
+                  <span class="muted">{{ note }}</span>
                 }
               </li>
             }
@@ -172,10 +174,8 @@ export function changesOf(b: BasketView, currency: string): Change[] {
             </p>
           }
           <p class="hint">
-            {{
-              'Both sides use the same past days. They say what those days did, not what comes next.'
-                | t
-            }}
+            {{ days() }}
+            {{ 'They say what those days did, not what comes next.' | t }}
           </p>
         }
       }
@@ -292,6 +292,17 @@ export class BasketTry {
           .map((o) => ({ ticker: o.ticker, why: noFigureText(o) }))
       : [];
   });
+  /** The days behind both sides. A young basket name can make them fewer than the page's. */
+  protected readonly days = computed(() => {
+    const v = this.data.hasValue() ? this.data.value() : null;
+    return v?.first_day && v.last_day
+      ? t('Both sides use the same days: {n}, from {start} to {end}.', {
+          n: v.shared_days,
+          start: formatDate(v.first_day),
+          end: formatDate(v.last_day),
+        })
+      : '';
+  });
   /** The basket's own names: their part of the money and the risk, and what they repeat. */
   protected readonly bought = computed(() => {
     const pct = (v: number | null | undefined) => formatPercent(v, { digits: 1 });
@@ -303,13 +314,22 @@ export class BasketTry {
           money: pct(r.money_after),
           risk: pct(r.risk_after),
         }),
-        near: r.closest
-          ? t('{word} to {ticker} ({alike})', {
-              word: t(alikeWord(r.closest_alike ?? 0)),
-              ticker: r.closest,
-              alike: alikeText(r.closest_alike),
-            })
-          : null,
+        notes: [
+          r.closest
+            ? t('{word} to {ticker} ({alike})', {
+                word: t(alikeWord(r.closest_alike ?? 0)),
+                ticker: r.closest,
+                alike: alikeText(r.closest_alike),
+              })
+            : null,
+          sameText(r),
+          r.in_funds && r.in_funds >= 0.0005
+            ? t('{share} of your money is already in it through {funds}', {
+                share: pct(r.in_funds),
+                funds: listed(r.through ?? []),
+              })
+            : null,
+        ].filter((note) => note !== null),
       }));
   });
 

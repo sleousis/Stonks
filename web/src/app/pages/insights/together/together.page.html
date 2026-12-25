@@ -1,11 +1,11 @@
 <app-page-header [title]="'What moves together' | t" [description]="standfirst()" [phoneLines]="3">
   @if (kind() === 'portfolio') {
     <app-book-stamp stamp />
-    @if (view()) {
-      <a actions class="btn" [routerLink]="[]" fragment="basket" queryParamsHandling="preserve">{{
-        'Try a basket' | t
-      }}</a>
-    }
+  }
+  @if (kind() === 'portfolio' && view()) {
+    <a actions class="btn" [routerLink]="[]" fragment="basket" queryParamsHandling="preserve">{{
+      'Try a basket' | t
+    }}</a>
   }
 </app-page-header>
 
@@ -85,7 +85,9 @@
     <app-amount-lines
       idPrefix="tog-names"
       [label]="'Names to compare' | t"
-      [hint]="'Amounts are optional. Without them the same money counts in each.' | t"
+      [hint]="
+        'Amounts are optional, all in one currency. Without them the same money counts in each.' | t
+      "
       [max]="200"
       [names]="typed()"
       (namesChange)="typed.set($event)"
@@ -145,8 +147,8 @@
         <app-stat-tile
           help="volatility"
           [label]="'Swing in a year' | t"
-          [value]="v.whole.yearly_swing == null ? null : pct(v.whole.yearly_swing)"
-          [detail]="v.cash == null ? null : ('cash included' | t)"
+          [value]="v.whole.yearly_swing === null ? null : pct(v.whole.yearly_swing)"
+          [detail]="v.cash === null ? null : ('cash included' | t)"
         />
         <app-stat-tile
           [label]="'Days compared' | t"
@@ -207,7 +209,7 @@
             }
             <p class="not-advice">
               {{
-                "This is what today's holdings did together on past days. It is not a forecast and not advice."
+                'This is what these names did together on past days. It is not a forecast and not advice.'
                   | t
               }}
             </p>

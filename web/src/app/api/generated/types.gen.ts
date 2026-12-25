@@ -1999,6 +1999,12 @@ export type BasketRow = {
      */
     held: boolean;
     /**
+     * In Funds
+     *
+     * For a basket name: the part of everything, before the basket, that is already in it through funds you hold. Null when no stored list has it.
+     */
+    in_funds?: number | null;
+    /**
      * Money After
      */
     money_after: number | null;
@@ -2014,6 +2020,18 @@ export type BasketRow = {
      * Risk Before
      */
     risk_before: number | null;
+    /**
+     * Same Companies
+     *
+     * How much of the basket name and its closest holding is the same companies, by the funds' stored lists. Null when no list is stored.
+     */
+    same_companies?: number | null;
+    /**
+     * Through
+     *
+     * The funds behind in_funds.
+     */
+    through?: Array<string>;
     /**
      * Ticker
      */

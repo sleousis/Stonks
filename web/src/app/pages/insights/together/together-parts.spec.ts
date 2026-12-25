@@ -224,6 +224,9 @@ describe('BasketTry', () => {
     expect(bought).toHaveLength(1);
     expect(bought[0]).toContain('DUK.US 5.0% of the money, 3.0% of the risk');
     expect(bought[0]).toContain('Alike to XEL.US (0.74)');
+    expect(bought[0]).toContain('0.4% of your money is already in it through SPY.US');
+    // the days can be fewer than the page's own, so they stand with the figures
+    expect(text(el)).toMatch(/Both sides use the same days: 250, from .+ to .+\./);
     expect(text(el)).toContain('Nothing is ordered.');
   });
 

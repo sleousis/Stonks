@@ -244,6 +244,24 @@ def test_a_basket_shows_before_and_after(ask, settings, market, people):
     assert more["new_money"] == pytest.approx(2_000) and more["cash_after"] == 0
 
 
+def test_a_basket_says_what_your_funds_already_hold_of_it(ask, settings, market, people):
+    """Buying a company a fund already holds adds to money that is in it."""
+    pid = _book(settings, people["alice"]["id"], "Fund", 3_000.0, {"FUND.US": 50, "POWER.US": 5})
+    asked = {"portfolio_id": pid, "basket": [{"ticker": "CHIPA.US", "amount": 500}]}
+    body = ask(**asked)
+    fund = next(r for r in body["holdings"] if r["ticker"] == "FUND.US")
+    row = next(r for r in body["basket"]["rows"] if r["ticker"] == "CHIPA.US")
+    assert row["in_funds"] == pytest.approx(0.6 * fund["money_share"])
+    assert row["through"] == ["FUND.US"]
+    assert row["closest"] == "FUND.US" and row["same_companies"] == pytest.approx(0.6)
+    # a name you hold and do not buy has nothing to say about it
+    assert next(r for r in body["basket"]["rows"] if r["ticker"] == "POWER.US")["through"] == []
+    # before the list was known nothing is claimed (P12)
+    early = ask(**asked, as_of="2026-03-05")["basket"]["rows"]
+    row = next(r for r in early if r["ticker"] == "CHIPA.US")
+    assert row["in_funds"] is None and row["through"] == [] and row["same_companies"] is None
+
+
 def test_a_basket_name_nobody_can_measure_gives_no_after(ask, alice_book):
     basket = ask(
         portfolio_id=alice_book,

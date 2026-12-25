@@ -30,7 +30,7 @@ forecast and not advice, and nothing is ordered from it.
 | Acts like one | Names that are 0.6 alike or more on average stand under one line with their sum. |
 | How alike they move | A figure from -1 to 1 for each two names, with the range these days allow (95%). On a phone the closest and the least alike pairs take the place of the grid. |
 | Inside your funds | The same risk with each fund split into the companies it owns ([look-through](look-through.md)). What the companies with prices here do not explain stays as the rest of the fund. |
-| Try a basket | Names and amounts, and the portfolio with and without them over the same days. |
+| Try a basket | Names and amounts, and the portfolio with and without them over the same days. Each name says which holding it moves most like, and how much of your money is already in it through funds you hold. |
 
 ## How the figures are made
 

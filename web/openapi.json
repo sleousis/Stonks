@@ -3567,6 +3567,18 @@
             "title": "Held",
             "type": "boolean"
           },
+          "in_funds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a basket name: the part of everything, before the basket, that is already in it through funds you hold. Null when no stored list has it.",
+            "title": "In Funds"
+          },
           "money_after": {
             "anyOf": [
               {
@@ -3603,6 +3615,26 @@
               }
             ],
             "title": "Risk Before"
+          },
+          "same_companies": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How much of the basket name and its closest holding is the same companies, by the funds' stored lists. Null when no list is stored.",
+            "title": "Same Companies"
+          },
+          "through": {
+            "description": "The funds behind in_funds.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Through",
+            "type": "array"
           },
           "ticker": {
             "title": "Ticker",

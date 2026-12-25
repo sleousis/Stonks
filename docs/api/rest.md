@@ -1994,10 +1994,13 @@ A short notice for every signed-in user, until ``until``.
 | `closest` | string \| null | no | For a basket name: the holding you have that moves most like it. |
 | `closest_alike` | number \| null | no |  |
 | `held` | boolean | yes | The portfolio already holds it. |
+| `in_funds` | number \| null | no | For a basket name: the part of everything, before the basket, that is already in it through funds you hold. Null when no stored list has it. |
 | `money_after` | number \| null | yes |  |
 | `money_before` | number \| null | yes |  |
 | `risk_after` | number | yes |  |
 | `risk_before` | number \| null | yes |  |
+| `same_companies` | number \| null | no | How much of the basket name and its closest holding is the same companies, by the funds' stored lists. Null when no list is stored. |
+| `through` | list[string] | no | The funds behind in_funds. |
 | `ticker` | string | yes |  |
 
 ### BasketView

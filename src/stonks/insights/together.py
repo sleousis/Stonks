@@ -155,10 +155,10 @@ def likeness_range(alike: float, days: int) -> tuple[float, float]:
 
 def likeness_table(returns: pd.DataFrame) -> pd.DataFrame:
     """Correlation of every pair of columns. A column that never moves has no
-    likeness to anything and is left out."""
+    likeness to anything and is left out. Empty with fewer than two others."""
     moving = [c for c in returns.columns if float(returns[c].std(ddof=1)) > 1e-12]
     if len(moving) < 2:
-        return pd.DataFrame(index=moving, columns=moving, dtype=float)
+        return pd.DataFrame(dtype=float)
     table = np.clip(np.corrcoef(returns[moving].to_numpy(dtype=float), rowvar=False), -1.0, 1.0)
     return pd.DataFrame(table, index=moving, columns=moving)
 

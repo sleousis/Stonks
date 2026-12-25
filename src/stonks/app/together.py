@@ -53,6 +53,7 @@ from stonks.insights.together import (
     likeness_table,
     move_groups,
     pairs_of,
+    same_companies,
     split_risk,
 )
 from stonks.portfolio.returns import (
@@ -219,6 +220,17 @@ class BasketRow(BaseModel):
         default=None, description="For a basket name: the holding you have that moves most like it."
     )
     closest_alike: float | None = None
+    same_companies: float | None = Field(
+        default=None,
+        description="How much of the basket name and its closest holding is the same companies, "
+        "by the funds' stored lists. Null when no list is stored.",
+    )
+    in_funds: float | None = Field(
+        default=None,
+        description="For a basket name: the part of everything, before the basket, that is "
+        "already in it through funds you hold. Null when no stored list has it.",
+    )
+    through: list[str] = Field(default_factory=list, description="The funds behind in_funds.")
 
 
 class BasketView(BaseModel):
@@ -542,7 +554,7 @@ class TogetherService:
             funds_without_list=sorted(t for t in held if t in meta.plain_funds and t not in funds),
             converted=prices.converted,
             different_hours=_different_hours(held, meta.asset_classes, shared.last_day),
-            basket=_basket(money, bought, prices, split, out) if bought else None,
+            basket=_basket(money, bought, prices, split, out, funds) if bought else None,
         )
 
 
@@ -599,9 +611,11 @@ def _basket(
     prices: _Prices,
     before: RiskSplit,
     out: Iterable[NoFigureView],
+    funds: Mapping[str, FundSnapshot],
 ) -> BasketView:
     """The portfolio with the basket next to the one without it. Cash pays
-    first, and what it cannot pay counts as new money."""
+    first, and what it cannot pay counts as new money. Each basket name also
+    says how much of it the funds you hold already own."""
     returns = prices.shared.returns
     cost = sum(bought.values())
     new_money = max(cost - max(money.cash, 0.0), 0.0)
@@ -629,11 +643,14 @@ def _basket(
         unmeasured=blind_gross,
     )
     table = likeness_table(returns)
+    lists = {f: s.shares() for f, s in funds.items() if money.values.get(f)}
     rows = []
     for t in sorted(after.shares, key=lambda t: (t not in bought, -after.shares[t], t)):
         near = (
             _nearest(table, t, [h for h in table.columns if held.get(h)]) if t in bought else None
         )
+        through = sorted(f for f, owns in lists.items() if owns.get(t)) if t in bought else []
+        inside = sum(money.values[f] * lists[f][t] for f in through)
         rows.append(
             BasketRow(
                 ticker=t,
@@ -645,6 +662,9 @@ def _basket(
                 risk_after=after.shares[t],
                 closest=near[0] if near else None,
                 closest_alike=near[1] if near else None,
+                same_companies=same_companies(t, near[0], funds) if near else None,
+                in_funds=_part(inside, total) if through else None,
+                through=through,
             )
         )
     return view.model_copy(update={"after": after.whole, "rows": rows})

@@ -21,7 +21,7 @@ export function rangeText(pair: PairLikeness): string {
 }
 
 /** "7% is the same companies", null when no fund in the pair has a list. */
-export function sameText(pair: PairLikeness): string | null {
+export function sameText(pair: Pick<PairLikeness, 'same_companies'>): string | null {
   return pair.same_companies == null || pair.same_companies < 0.005
     ? null
     : t('{share} is the same companies', {

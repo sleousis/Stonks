@@ -7,6 +7,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import stats
 
 from stonks.funds import Constituent, FundSnapshot
 from stonks.insights.together import (
@@ -55,8 +56,14 @@ def _fund(name: str, **weights: float) -> FundSnapshot:
 
 
 def test_the_range_is_wide_for_few_days_and_narrow_for_many() -> None:
-    low, high = likeness_range(0.5, 40)
-    assert (low, high) == (pytest.approx(0.2263, abs=1e-3), pytest.approx(0.7001, abs=1e-3))
+    # the same range as scipy gives for data with a likeness of exactly 0.5
+    first, other = np.random.default_rng(0).normal(size=(2, 40))
+    first = (first - first.mean()) / first.std()
+    other = other - other.mean() - first * (first @ other) / (first @ first)
+    paired = stats.pearsonr(first, 0.5 * first + 0.75**0.5 * other / other.std())
+    assert paired.statistic == pytest.approx(0.5)
+    expected = paired.confidence_interval(0.95)
+    assert likeness_range(0.5, 40) == pytest.approx((expected.low, expected.high))
     tight = likeness_range(0.5, 750)
     assert tight[1] - tight[0] < 0.12
     assert likeness_range(1.0, 40) == (1.0, 1.0)
