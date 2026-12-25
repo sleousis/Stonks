@@ -272,6 +272,38 @@ def test_verify_reruns_inside_the_pin(cache, monkeypatch):
     assert seen["options"]["revision"] == SHA
 
 
+def test_verify_reruns_the_robustness_tests_inside_the_pin(cache, monkeypatch):
+    """REQ-LAB-REPRO-8 with REQ-ADV-FCAST-16: the suite forecasts with the
+    recorded weights too. Worker processes do not see the pin, so it stays in
+    this one. Without those weights it does not run."""
+    from stonks.lab.parallel import default_max_workers, resolve_max_workers
+
+    fake_cache(cache, "amazon/chronos-bolt-small")
+    seen = []
+
+    def rerun(target, **kwargs):
+        options = model_options("chronos_bolt", ForecastRuntimeSettings())
+        seen.append((options.get("revision"), resolve_max_workers(None)))
+        return []
+
+    monkeypatch.setattr("stonks.lab.verify.rerun_suite", rerun)
+
+    def report(manifest):
+        target = VerifyTarget(
+            target="r", kind="run", class_path="m:C", params={}, manifest=manifest
+        )
+        return verify(target, lake=None, settings=None, tolerance=0.05, suite=True)
+
+    assert report(_manifest(SHA)).error is None
+    assert seen == [(SHA, 1)]
+    gone = report(_manifest(OTHER))
+    assert len(seen) == 1
+    assert gone.error is not None and "not on this server" in gone.error
+    # a run with no model weights keeps its worker processes
+    report({})
+    assert seen[1][1] == default_max_workers()
+
+
 def test_a_fake_forecast_still_predicts(cache):
     fake_cache(cache, "org/fake-model")
     f = Fake(local_files_only=True).predict(pd.DataFrame({"close": [1.0] * 20}), 2)

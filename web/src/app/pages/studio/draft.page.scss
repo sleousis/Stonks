@@ -51,8 +51,19 @@
 }
 
 // Phones: Rename and Save share one row of the header actions grid, even
-// when Save turns primary.
+// when Save turns primary. Duplicate stays on the drafts list there, so the
+// steps and the test bar still open on the first screen.
 @include bp.phone {
+  .duplicate-btn {
+    display: none;
+  }
+
+  // The shared grid still counts the hidden Duplicate and would give Rename
+  // a row of its own.
+  #draft-rename-button {
+    grid-column: auto;
+  }
+
   .btn.save-btn.btn-primary {
     grid-column: auto;
   }
@@ -278,6 +289,13 @@
   font-size: var(--text-sm);
 }
 
+.warning {
+  margin: 0;
+  color: var(--warn);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 .error {
   color: var(--down);
   font-size: var(--text-sm);
@@ -392,6 +410,11 @@
   @include bp.phone {
     .undo-word {
       display: none;
+    }
+
+    // Side by side: the shared header grid makes every button full width.
+    .btn.btn-compact {
+      width: auto;
     }
   }
 }

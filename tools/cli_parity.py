@@ -62,6 +62,7 @@ ROUTES: dict[str, tuple[str, ...]] = {
     "registry retire": ("POST /api/strategies/{strategy_id}/retire",),
     "registry retrain": ("POST /api/model-versions/retrain",),
     "registry swap": ("POST /api/strategies/{strategy_id}/versions/{version}/swap",),
+    "registry rollback": ("POST /api/strategies/{strategy_id}/versions/{version}/rollback",),
     "registry reject": ("POST /api/strategies/{strategy_id}/versions/{version}/reject",),
     "backup backup": ("POST /api/backups",),
     "backup verify": ("POST /api/backups/{backup_id}/verify",),

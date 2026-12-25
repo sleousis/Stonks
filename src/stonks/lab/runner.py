@@ -120,8 +120,12 @@ LAB_RUN_TUNING_FAILED_MESSAGE = (
 #: Runs of a class on one validation window before the reuse warning, when
 #: the runner has no settings (``[lab] window_reuse_limit``).
 DEFAULT_WINDOW_REUSE_LIMIT = 10
+#: Free parameters a run may tune before it warns of overfitting, when the
+#: runner has no settings (``[lab] free_params_limit``, REQ-LAB-TUNE-9).
+DEFAULT_FREE_PARAMS_LIMIT = 5
 
 __all__ = [
+    "DEFAULT_FREE_PARAMS_LIMIT",
     "DEFAULT_WINDOW_REUSE_LIMIT",
     "LAB_RUN_CRASH_MESSAGE",
     "LAB_RUN_STOPPED_MESSAGE",
@@ -394,10 +398,12 @@ class LabRunner:
         run_id = resumed or new_run_id()
         # a run that goes on after a restart passed this check when it began
         reuse = None if resumed else self._window_reuse(class_path, manifest)
-        if reuse is not None:
-            # the warning rides with the preflight's, also when it was off
+        free = self._free_params(strategy_cls, fixed_params)
+        extra = [i for i in (reuse, free) if i is not None]
+        if extra:
+            # the warnings ride with the preflight's, also when it was off
             preflight = preflight or PreflightReport([])
-            preflight.issues.append(reuse)
+            preflight.issues.extend(extra)
             manifest["preflight"] = preflight.to_dict()
             if not preflight.ok:
                 raise PreflightError(preflight)
@@ -501,6 +507,38 @@ class LabRunner:
             f"{window[0]} to {window[1]}, so the window no longer tests it fairly: "
             "judge it on a later window before trusting the result",
             {"runs": n, "limit": limit, "val_window": window},
+        )
+
+    def _free_params(
+        self, strategy_cls: type[Strategy], fixed_params: Mapping[str, Any] | None
+    ) -> PreflightIssue | None:
+        """``many_free_params`` when the run tunes more parameters than
+        ``[lab] free_params_limit`` (REQ-LAB-TUNE-9, P4): each extra one
+        gives the search more room to fit noise. Pinned params do not count.
+        Always a warning, also with the strict preflight: it is about the
+        strategy, not the data, and the suite still judges the result."""
+        limit = (
+            self._settings.lab.free_params_limit
+            if isinstance(self._settings, Settings)
+            else DEFAULT_FREE_PARAMS_LIMIT
+        )
+        if limit <= 0:
+            return None
+        try:
+            space = fix_params(strategy_cls.parameter_spec(), dict(fixed_params or {}))
+        except ValueError:  # a bad pin fails the run in its own words
+            return None
+        n = len(tunable_only(space))
+        if n <= limit:
+            return None
+        _log.warning("lab.free_params", strategy=strategy_cls.__name__, free=n, limit=limit)
+        return PreflightIssue(
+            "many_free_params",
+            "warning",
+            f"this run tunes {n} settings, more than the limit of {limit}: each extra setting "
+            "makes it easier to overfit the past, so pin the ones you can and trust the "
+            "result less",
+            {"free_params": n, "limit": limit},
         )
 
     def _budget_for(

@@ -35,6 +35,13 @@ export const LAB_SECTIONS: readonly LabSection[] = [
     what: msg('Does a signal say anything about the days after it?'),
   },
   {
+    path: '/lab/verify',
+    label: msg('Check again'),
+    exact: false,
+    more: true,
+    what: msg("Rerun a saved result on today's data and see whether it gives the same score."),
+  },
+  {
     path: '/lab/factors',
     label: msg('Factors'),
     exact: false,
