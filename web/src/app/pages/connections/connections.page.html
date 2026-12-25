@@ -30,10 +30,12 @@
         [title]="'No broker connected yet' | t"
         compact
         [message]="
-          'Connect one below to let Stonks read your real positions, cash and activity next to your strategies.'
+          'You do not need one: every portfolio can trade on paper without a broker. Connect one to see your real positions, cash and activity next to your strategies.'
             | t
         "
-      />
+      >
+        <a class="btn" routerLink="." fragment="providers-title">{{ 'Connect a broker' | t }}</a>
+      </app-empty-state>
     } @else {
       <ul class="connection-list">
         @for (row of connections.value(); track row.connection.id) {
@@ -54,22 +56,19 @@
                   }
                 </span>
                 <span class="connection-meta">
-                  <span
-                    >{{ csv ? ('Last import' | t) : ('Last sync' | t) }}
-                    {{
-                      row.connection.last_sync_at
-                        ? (row.connection.last_sync_at | ago)
-                        : ('Not yet' | t)
-                    }}</span
-                  >
+                  <span data-testid="sync-state">
+                    @if (csv) {
+                      {{ 'Last import' | t }}
+                    } @else {
+                      {{ stateLabel[row.connection.sync_state] | t }}
+                    }
+                    {{ row.connection.last_sync_at ? (row.connection.last_sync_at | ago) : '' }}
+                  </span>
                   <span
                     ><span class="num">{{ row.accounts ?? '–' }}</span>
                     {{ row.accounts === 1 ? ('account' | t) : ('accounts' | t) }}</span
                   >
                 </span>
-                @if (late(row.connection); as why) {
-                  <app-as-of [day]="row.connection.last_sync_at" time [stale]="true" [why]="why" />
-                }
               </span>
               <app-status-pill
                 [status]="row.connection.status"
@@ -79,6 +78,13 @@
                 <path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" stroke-width="1.6" />
               </svg>
             </a>
+            @if (!csv) {
+              <app-broker-sync-note
+                [sync]="syncOf(row.connection)"
+                [link]="false"
+                (synced)="connections.reload()"
+              />
+            }
           </li>
         }
       </ul>
@@ -174,6 +180,9 @@
           </li>
         }
       </ul>
+      @if (canManage() && gatewayBroker()) {
+        <app-own-gateway-panel (changed)="providers.reload()" />
+      }
     }
   </section>
 

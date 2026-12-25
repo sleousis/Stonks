@@ -1,5 +1,5 @@
 """The cost gap alert of live books as a ``tick``-stage hook
-(REQ-EXEC-OPS-5): after the ``tca_benchmarks`` hook filled the newest
+(REQ-EXEC-OPS-5, REQ-EXEC-TCA-5, REQ-BOOKS-TCA-10): after the ``tca_benchmarks`` hook filled the newest
 prices, every portfolio on real money is checked with
 :func:`stonks.production.live.alerts.check_tca_gap`. Skipped in a dry run."""
 
@@ -24,9 +24,10 @@ class LiveTcaGap(PostTickHook):
         from stonks.production.live.settings import LiveSettings
 
         live = getattr(ctx.settings, "live", None) or LiveSettings()
+        broker = getattr(ctx.settings, "broker_kind", None) or "simulated"
         found = [
             pid
             for pid in sorted(ctx.portfolios)
-            if check_tca_gap(ctx.state, pid, ctx.as_of, live.tca_alert) is not None
+            if check_tca_gap(ctx.state, pid, ctx.as_of, live.tca_alert, default_broker=broker)
         ]
         return {"tca_gap_alerts": found} if found else None

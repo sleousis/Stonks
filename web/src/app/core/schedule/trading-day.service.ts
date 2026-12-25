@@ -2,6 +2,7 @@ import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core'
 
 import type { MarketSessionsView, MissedRunView, ScheduledJobView } from '../../api/models';
 import { ScheduleService } from '../../api/schedule.service';
+import { ServerClockService } from '../http/server-clock';
 import { nextTradingRun } from './job-labels';
 
 /** How long after a trading run's start `runsPassed` ticks (the run needs a moment). */
@@ -24,6 +25,8 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 @Injectable({ providedIn: 'root' })
 export class TradingDayService {
   private readonly schedule = inject(ScheduleService);
+  /** The run's time is the server's: wake on its clock (REQ-UX-RESIL-10). */
+  private readonly clock = inject(ServerClockService);
 
   private readonly jobsSignal = signal<readonly ScheduledJobView[]>([]);
   private readonly marketSignal = signal<MarketSessionsView | null>(null);
@@ -80,7 +83,7 @@ export class TradingDayService {
   /** Wake up just after the next trading run starts, count it and read again. */
   private arm(): void {
     this.disarm();
-    const now = Date.now();
+    const now = this.clock.now();
     const run = nextTradingRun(this.jobsSignal(), now);
     const at = run?.next_run_at ? Date.parse(run.next_run_at) : NaN;
     // A run already under way was counted when its time came (or the app opened after it).

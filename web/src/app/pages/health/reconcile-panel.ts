@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { LiveService } from '../../api/live.service';
 import type { DriftItemView, ReconcileReportView } from '../../api/models';
-import { formatAgo, formatDateTime } from '../../core/format/format';
+import { formatAgo, formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -34,6 +35,16 @@ const ITEM_WORDS: Record<string, string> = {
   statement_commission: msg('Commission differs from the statement'),
   cash: msg('Cash change not explained'),
   settled_cash: msg('Settled cash change not explained'),
+  rules_mismatch: msg('The broker counts your account rules differently'),
+};
+
+/** What most likely caused a difference (REQ-EXEC-REC-13). A suggestion, never a verdict. */
+const CAUSE_WORDS: Record<string, string> = {
+  pending_fill: msg('A fill Stonks has not booked yet'),
+  external_trade: msg('A trade made outside Stonks'),
+  corporate_action: msg('A stock split or another company event'),
+  cash_movement: msg('A deposit, withdrawal, fee or interest'),
+  late_report: msg('The broker sends this later'),
 };
 
 export interface ReconcileState {
@@ -68,6 +79,34 @@ export function itemWords(item: DriftItemView): string {
   return words ? t(words) : item.kind.replace(/_/g, ' ');
 }
 
+export function causeWords(item: DriftItemView): string {
+  const words = item.cause ? CAUSE_WORDS[item.cause] : undefined;
+  return words ? t(words) : t('Not clear yet');
+}
+
+/** One side of a difference: a figure, an order's state, or nothing at all. */
+export function sideText(value: DriftItemView['ours']): string {
+  if (value == null) return t('None');
+  return typeof value === 'number'
+    ? formatNumber(value, { digits: Number.isInteger(value) ? 0 : 2 })
+    : t(value.replace(/_/g, ' '));
+}
+
+/** The broker's number less Stonks', signed, and what it is worth. */
+export function differenceText(item: DriftItemView): string | null {
+  if (item.difference == null) return null;
+  const amount = sideText(item.difference);
+  const signed = item.difference > 0 ? `+${amount}` : amount;
+  if (item.value == null || CASH_KINDS.has(item.kind)) return signed;
+  const worth = item.currency
+    ? formatMoney(item.value, { currency: item.currency })
+    : formatNumber(item.value, { digits: 2 });
+  return t('{difference}, worth {value}', { difference: signed, value: worth });
+}
+
+/** Money already: the difference is its own value. */
+const CASH_KINDS = new Set(['cash', 'settled_cash', 'rules_mismatch', 'statement_commission']);
+
 /**
  * Health: the latest checks of your live portfolios against their broker.
  * The broker is the source of truth. A difference in Stonks' own positions
@@ -77,7 +116,7 @@ export function itemWords(item: DriftItemView): string {
 @Component({
   selector: 'app-reconcile-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, ErrorState, TranslatePipe],
+  imports: [RouterLink, StatusPill, ErrorState, TranslatePipe],
   template: `
     @if (reports.error(); as err) {
       <section class="panel" aria-labelledby="reconcile-title">
@@ -120,10 +159,35 @@ export function itemWords(item: DriftItemView): string {
                     <li [class.material]="i.material">
                       <strong>{{ item(i) }}</strong>
                       <span class="key">{{ i.key }}</span>
+                      <dl class="sides">
+                        <div>
+                          <dt>{{ 'Stonks expects' | t }}</dt>
+                          <dd class="num">{{ side(i.ours) }}</dd>
+                        </div>
+                        <div>
+                          <dt>{{ 'The broker has' | t }}</dt>
+                          <dd class="num">{{ side(i.broker) }}</dd>
+                        </div>
+                        @if (difference(i); as d) {
+                          <div>
+                            <dt>{{ 'Difference' | t }}</dt>
+                            <dd class="num">{{ d }}</dd>
+                          </div>
+                        }
+                        <div>
+                          <dt>{{ 'Likely cause' | t }}</dt>
+                          <dd>{{ cause(i) }}</dd>
+                        </div>
+                      </dl>
                       <span class="muted">{{ i.detail }}</span>
                     </li>
                   }
                 </ul>
+              }
+              @if (r.items.length) {
+                <a class="text-link" routerLink="/help/runbooks" fragment="drift">{{
+                  'How to settle a difference' | t
+                }}</a>
               }
               @if (r.halt_id) {
                 <p class="hint">
@@ -198,6 +262,20 @@ export function itemWords(item: DriftItemView): string {
     .items li.material strong {
       color: var(--down);
     }
+    .sides {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+      gap: var(--space-1) var(--space-4);
+      margin: var(--space-1) 0;
+    }
+    .sides dt {
+      font-size: var(--text-xs);
+      color: var(--muted);
+    }
+    .sides dd {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
     .key {
       margin: 0 var(--space-2);
       font-family: var(--font-mono);
@@ -221,6 +299,9 @@ export class ReconcilePanel {
   protected readonly state = reconcileState;
   protected readonly kind = kindWords;
   protected readonly item = itemWords;
+  protected readonly side = sideText;
+  protected readonly difference = differenceText;
+  protected readonly cause = causeWords;
   protected readonly when = (at: string) => `${formatAgo(at)}, ${formatDateTime(at)}`;
   protected readonly externalCount = (r: ReconcileReportView) =>
     Object.keys(r.external.positions).length + r.external.orders.length;
