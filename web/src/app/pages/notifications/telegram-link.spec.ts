@@ -13,6 +13,7 @@ function link(over: Partial<TelegramLinkView> = {}): TelegramLinkView {
   return {
     bot_configured: true,
     bot_enabled: true,
+    bot_refused: false,
     bot_username: 'stonks_bot',
     linked: false,
     linked_at: null,
@@ -64,6 +65,26 @@ describe('TelegramLink', () => {
     expect(button(el, 'Get a link code')).toBeUndefined();
     // Only admins get the next step (F40).
     expect(el.textContent).not.toContain('operations guide');
+  });
+
+  it('says bot chats are not end-to-end encrypted, before and after linking (TG-10)', async () => {
+    let el = await render(link());
+    expect(el.querySelector('[data-telegram="privacy"]')?.textContent).toContain(
+      'not end-to-end encrypted',
+    );
+    fixture.destroy();
+    el = await render(
+      link({ linked: true, username: 'alice_tg', linked_at: '2026-12-01T10:00:00Z' }),
+    );
+    expect(el.querySelector('[data-telegram="privacy"]')?.textContent).toContain('holdings');
+  });
+
+  it('says Telegram is unavailable when it refused the bot token (TG-14)', async () => {
+    const el = await render(link({ bot_refused: true, linked: true }));
+    expect(el.querySelector('[data-telegram="refused"]')?.textContent).toContain('unavailable');
+    expect(button(el, 'Get a link code')).toBeUndefined();
+    // A linked person can still unlink here.
+    expect(button(el, 'Unlink Telegram')).toBeDefined();
   });
 
   it('gives an admin the next step when the server has no bot (F40)', async () => {

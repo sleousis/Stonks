@@ -323,6 +323,7 @@ VIEWER_READ_POSTS = (
     "/api/onboarding",
     "/api/options/payoff",
     "/api/planner/plan",
+    "/api/push/subscriptions/status",
     "/api/screener/jobs",
     "/api/screener/run",
     "/api/screener/size",

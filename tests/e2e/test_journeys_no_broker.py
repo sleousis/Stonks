@@ -62,6 +62,9 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         env={
             "STONKS_CONNECTIONS_ENABLED_PROVIDERS": None,
             "STONKS_TELEGRAM_BOT_TOKEN": "1:e2e-no-broker",
+            # A developer's .env can name a public address, and then the link
+            # is a button instead of a line in the message.
+            "STONKS_NOTIFY_PUBLIC_BASE_URL": "",
             LOG_ENV: str(root / "telegram.jsonl"),
         },
         scheduler=SCHEDULER,

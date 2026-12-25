@@ -416,6 +416,8 @@ min_free_disk_gb = 20
 # Unhealthy when a notification waits longer than this to go out
 # (REQ-NOTIF-OPS-2). Never halts trading.
 delivery_waiting_minutes = 5
+# No delivery sent for this long while one was due: admins are told (REQ-NOTIF-OPS-3).
+delivery_stalled_minutes = 30
 # A warning when the machine has no UPS the system can see. On for a home PC
 # (STONKS_EXPECT_POWER_BACKUP=true). Running on the battery always warns.
 expect_power_backup = false
@@ -1422,6 +1424,9 @@ ignore_years = true
 # 23.8), through the notification router and Telegram. Each person also
 # turns them on. Read tools only, never a write.
 enabled = false
+# The longest one person's briefing may take. Past it, or when it fails,
+# that person gets one short note in the feed instead.
+person_seconds = 120.0
 # Write with the model that is loaded when it is one of the assistant's
 # models, so a briefing starts no model switch (CHAT-MODEL-28).
 use_loaded_model = true

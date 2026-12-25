@@ -15,7 +15,9 @@ export interface PushSubscriptionData {
  * (docs/design/accounts-and-modes.md, "Web Push"):
  *
  *   GET    /api/push/vapid-key            -> { public_key }   (VAPID, P-256, base64url)
- *   POST   /api/push/subscriptions        <- { endpoint, keys: { p256dh, auth }, user_agent }
+ *   POST   /api/push/subscriptions        <- { endpoint, keys: { p256dh, auth }, user_agent,
+ *                                              replaces_endpoint? }
+ *   POST   /api/push/subscriptions/status <- { endpoint } -> { state, reason, resubscribe }
  *   DELETE /api/push/subscriptions        <- { endpoint }
  *
  * The routes need the API token (they act for the signed-in user).
@@ -23,8 +25,22 @@ export interface PushSubscriptionData {
 export interface PushSubscriptionApi {
   /** The server's VAPID public key, or null when the server can't send push. */
   vapidPublicKey(): Promise<string | null>;
-  save(subscription: PushSubscriptionData, userAgent: string): Promise<void>;
+  /** Register this browser. `replaces` is its earlier endpoint, made with an older key. */
+  save(subscription: PushSubscriptionData, userAgent: string, replaces?: string): Promise<void>;
   remove(endpoint: string): Promise<void>;
+  /** Where this browser's subscription stands on the server. */
+  status(endpoint: string): Promise<PushStanding>;
+}
+
+/**
+ * - `live`: push reaches this browser. `revoked`: turned off, with why.
+ * - `unknown`: the server has no subscription of yours for it.
+ * `resubscribe`: the server turned it off (gone, failures): offer one tap.
+ */
+export interface PushStanding {
+  state: 'live' | 'revoked' | 'unknown';
+  reason?: string | null;
+  resubscribe: boolean;
 }
 
 /** The HTTP implementation over the generated client. */
@@ -37,12 +53,21 @@ export class HttpPushSubscriptionApi implements PushSubscriptionApi {
     return public_key ?? null;
   }
 
-  async save(subscription: PushSubscriptionData, userAgent: string): Promise<void> {
+  async save(
+    subscription: PushSubscriptionData,
+    userAgent: string,
+    replaces?: string,
+  ): Promise<void> {
     await this.notifications.subscribePush({
       endpoint: subscription.endpoint,
       keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth },
       user_agent: userAgent,
+      ...(replaces ? { replaces_endpoint: replaces } : {}),
     });
+  }
+
+  async status(endpoint: string): Promise<PushStanding> {
+    return this.notifications.pushStatus(endpoint);
   }
 
   async remove(endpoint: string): Promise<void> {

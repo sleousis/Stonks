@@ -14,6 +14,8 @@ from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.notifications import (
     AlertEmailUpdate,
+    ChannelHealthView,
+    DeliveryView,
     DigestUpdate,
     DigestView,
     FailedDeliveryView,
@@ -21,14 +23,17 @@ from stonks.app.notifications import (
     FeedView,
     MarkReadRequest,
     MarkReadView,
+    PauseUpdate,
     PreferencesUpdate,
     PreferencesView,
     PrivacyUpdate,
     PushDeviceView,
+    PushStatusView,
     PushSubscriptionRequest,
     PushUnsubscribeRequest,
     QuietHoursUpdate,
     ResendView,
+    StrategyMuteUpdate,
     TestNotificationView,
     VapidKeyView,
     WebhookSecretView,
@@ -36,6 +41,7 @@ from stonks.app.notifications import (
 )
 from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
+from stonks.notify.events import Category
 from stonks.notify.service import FEED_LIMIT_MAX
 from stonks.notify.unsubscribe import PATH as UNSUBSCRIBE_PATH
 from stonks.notify.unsubscribe import TOKEN_MAX
@@ -88,6 +94,22 @@ def create_push_subscription(
     """Register this browser (``PushSubscription.toJSON()``). The endpoint
     must be a known push service; re-registering refreshes it in place."""
     return services.notifications.subscribe(scope, body)
+
+
+@push_router.post(
+    "/subscriptions/status",
+    response_model=PushStatusView,
+    operation_id="getPushSubscriptionStatus",
+    dependencies=needs(Permission.READ),
+)
+def push_subscription_status(
+    body: PushUnsubscribeRequest, services: ServicesDep, scope: ScopeDep
+) -> PushStatusView:
+    """Where this browser's subscription stands. The console asks on each
+    visit and offers a one-tap re-subscribe when the server turned the
+    device off (REQ-NOTIF-PUSH-11). The endpoint goes in the body, never
+    the address, because it is a capability URL."""
+    return services.notifications.push_status(scope, body.endpoint)
 
 
 @push_router.delete(
@@ -155,6 +177,61 @@ def set_quiet_hours(
     urgency (halts, rejected orders, drift and failures on a real-money
     portfolio) always goes. Every role may set its own."""
     return services.notifications.set_quiet_hours(scope, body)
+
+
+@router.put(
+    "/pause",
+    response_model=PreferencesView,
+    operation_id="setNotificationPause",
+    dependencies=needs(Permission.NOTIFICATIONS_SELF),
+)
+def set_pause(body: PauseUpdate, services: ServicesDep, scope: ScopeDep) -> PreferencesView:
+    """Pause every alert that is not high urgency for an hour, eight hours,
+    until the next market open after today, or until you resume. The Inbox
+    still gets each one, and halts, rejected orders and failures on real
+    money still come. ``pause: null`` resumes. Every role may set its own."""
+    return services.notifications.set_pause(scope, body)
+
+
+@router.post(
+    "/setup/dismiss",
+    response_model=PreferencesView,
+    operation_id="dismissNotificationSetup",
+    dependencies=needs(Permission.NOTIFICATIONS_SELF),
+)
+def dismiss_setup(services: ServicesDep, scope: ScopeDep) -> PreferencesView:
+    """Skip the first-time card that asks where alerts should reach you. It
+    does not come back."""
+    return services.notifications.dismiss_setup(scope)
+
+
+@router.put(
+    "/strategies/{strategy_id}/mute",
+    response_model=PreferencesView,
+    operation_id="setStrategyMute",
+    dependencies=needs(Permission.NOTIFICATIONS_SELF),
+)
+def set_strategy_mute(
+    strategy_id: Annotated[str, Path(min_length=1, max_length=200)],
+    body: StrategyMuteUpdate,
+    services: ServicesDep,
+    scope: ScopeDep,
+) -> PreferencesView:
+    """Mute one strategy's alerts on push, Telegram, email and your webhook
+    until you unmute it. The Inbox still gets them, and high urgency alerts
+    still come. 404 for an unknown strategy. Every role may set its own."""
+    return services.notifications.set_strategy_mute(scope, strategy_id, body)
+
+
+@router.get(
+    "/channels/health",
+    response_model=list[ChannelHealthView],
+    operation_id="getNotificationChannelHealth",
+)
+def channel_health(services: ServicesDep, scope: ScopeDep) -> list[ChannelHealthView]:
+    """For each channel that has sent you something: the last delivery that
+    went, the last that failed and why, in plain words."""
+    return services.notifications.channel_health(scope)
 
 
 @router.put(
@@ -261,6 +338,18 @@ def list_failed(services: ServicesDep, scope: ScopeDep, page: PageDep) -> Page[F
     return page_of(services.notifications.failed(scope), page)
 
 
+@router.get(
+    "/deliveries",
+    response_model=Page[DeliveryView],
+    operation_id="listNotificationDeliveries",
+)
+def list_deliveries(services: ServicesDep, scope: ScopeDep, page: PageDep) -> Page[DeliveryView]:
+    """Every message sent or queued to you on push, email, Telegram or your
+    webhook in the last 30 days, newest first: its status, tries, when it
+    went out or ended, and why it did not go."""
+    return page_of(services.notifications.deliveries(scope), page)
+
+
 @router.post(
     "/failed/{delivery_id}/resend",
     status_code=201,
@@ -316,10 +405,18 @@ def list_notifications(
     unread_only: bool = False,
     limit: Annotated[int, Query(ge=1, le=FEED_LIMIT_MAX)] = 50,
     before_id: Annotated[int | None, Query(ge=1, description="page: ids below this")] = None,
+    category: Annotated[
+        list[Category] | None, Query(max_length=20, description="only these categories")
+    ] = None,
 ) -> FeedView:
-    """Your in-app feed, newest first, with the unread count."""
+    """Your in-app feed, newest first, with the unread count. The unread
+    count is always over the whole feed, whatever the filter."""
     return services.notifications.feed(
-        scope, unread_only=unread_only, limit=limit, before_id=before_id
+        scope,
+        unread_only=unread_only,
+        limit=limit,
+        before_id=before_id,
+        categories=list(category) if category else None,
     )
 
 

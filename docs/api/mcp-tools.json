@@ -1320,6 +1320,23 @@
             "default": null,
             "description": "the last day checked, YYYY-MM-DD"
           },
+          "if_no_prices": {
+            "anyOf": [
+              {
+                "enum": [
+                  "refuse",
+                  "fetch",
+                  "save"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "a ticker with no daily prices yet: refuse (default), fetch them in a job, or save anyway"
+          },
           "level": {
             "anyOf": [
               {

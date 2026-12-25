@@ -285,6 +285,9 @@ describe('checkThreshold', () => {
     expect(checkThreshold('freshness', { ...t, max_missed_sessions: 2 })).toBe(
       'At most 2 trading days missing',
     );
+    expect(checkThreshold('notification_stalled', { delivery_stalled_minutes: 30 })).toBe(
+      'Stalled after 30 min with nothing sent',
+    );
   });
 
   it('shows nothing when the API sent no threshold', () => {
@@ -422,6 +425,12 @@ describe('notification delivery checks', () => {
     expect(says('notification_dead', 'given up in the last 24 h: email 2, webpush 1')).toBe(
       'Given up: email 2, webpush 1.',
     );
+    // REQ-NOTIF-OPS-3
+    expect(checkTitle('notification_stalled')).toBe('Notifications stalled');
+    expect(says('notification_stalled', 'deliveries go out')).toBe('Alerts go out.');
+    expect(
+      says('notification_stalled', 'nothing delivered for 30 min while 4 notifications waited'),
+    ).toBe('Nothing went out for 30 minutes while 4 notifications waited.');
     expect(says('notification_dead', 'given up in the last 24 h: none')).toBe('None.');
   });
 

@@ -162,6 +162,79 @@ def _subscribe_no_auth(client):
     )
 
 
+# ---- this browser's standing: re-subscribe and key rotation (REQ-NOTIF-PUSH-11, -13) ----
+
+
+def _status(client, endpoint=ENDPOINT):
+    return client.post("/api/push/subscriptions/status", json={"endpoint": endpoint}, headers=AUTH)
+
+
+def test_a_device_the_server_revoked_is_offered_a_resubscribe(client, settings):
+    device = _subscribe(client).json()
+    live = _status(client)
+    assert live.status_code == 200, live.text
+    assert live.json() == {"state": "live", "reason": None, "resubscribe": False}
+    for reason in ("gone", "failures"):
+        with SqliteState(settings.state.path) as state:
+            state.execute(
+                "UPDATE push_subscriptions SET revoked_at = '2026-12-01T00:00:00+00:00',"
+                " revoked_reason = ? WHERE id = ?",
+                [reason, device["id"]],
+            )
+        body = _status(client).json()
+        assert body == {"state": "revoked", "reason": reason, "resubscribe": True}
+    # One tap re-registers the same browser and it is live again.
+    assert _subscribe(client).status_code == 201
+    assert _status(client).json()["state"] == "live"
+
+
+def test_a_device_the_person_turned_off_is_not_offered_anything(client):
+    _subscribe(client)
+    client.request("DELETE", "/api/push/subscriptions", json={"endpoint": ENDPOINT}, headers=AUTH)
+    assert _status(client).json() == {"state": "revoked", "reason": "user", "resubscribe": False}
+    unknown = _status(client, "https://fcm.googleapis.com/fcm/send/never-seen")
+    assert unknown.json() == {"state": "unknown", "reason": None, "resubscribe": False}
+
+
+def test_another_users_endpoint_reads_as_unknown(client, settings):
+    device = _subscribe(client).json()
+    with SqliteState(settings.state.path) as state:
+        other = UserRepository(state).create(display_name="Bob", role=Role.TRADER, actor="t")
+        state.execute(
+            "UPDATE push_subscriptions SET user_id = ? WHERE id = ?", [other.id, device["id"]]
+        )
+    assert _status(client).json()["state"] == "unknown"
+
+
+def test_a_subscription_records_the_key_it_was_made_with(client, settings):
+    _subscribe(client)
+    with SqliteState(settings.state.path) as state:
+        [row] = state.sql("SELECT vapid_key FROM push_subscriptions")
+    assert row["vapid_key"] == KEYS.public_key
+
+
+def test_a_new_subscription_retires_the_one_it_replaces(client, settings):
+    """After a key change the browser gets a new endpoint; the old row goes."""
+    _subscribe(client)
+    new = "https://fcm.googleapis.com/fcm/send/after-rotation"
+    resp = client.post(
+        "/api/push/subscriptions",
+        json={
+            "endpoint": new,
+            "keys": {"p256dh": P256DH, "auth": AUTH_KEY},
+            "replaces_endpoint": ENDPOINT,
+        },
+        headers=AUTH,
+    )
+    assert resp.status_code == 201, resp.text
+    assert len(client.get("/api/push/subscriptions", headers=AUTH).json()["items"]) == 1
+    assert _status(client).json() == {
+        "state": "revoked",
+        "reason": "replaced",
+        "resubscribe": False,
+    }
+
+
 # ---- preferences, quiet hours, webhook -------------------------------------------------
 
 
@@ -492,6 +565,19 @@ def test_failed_deliveries_are_listed_and_sent_again_once_a_minute(client, setti
     assert again.status_code == 429 and 1 <= int(again.headers["Retry-After"]) <= 60
     assert [i["id"] for i in client.get("/api/notifications/failed").json()["items"]] == [second]
     assert client.post("/api/notifications/failed/999999/resend").status_code == 404
+
+
+def test_your_deliveries_are_listed_with_status_and_reason(client, settings):
+    """REQ-NOTIF-DELIV-14: only the caller's rows, no channel error text."""
+    assert client.get("/api/notifications/deliveries").status_code == 401
+    client.headers.update(AUTH)
+    dead = _dead(settings)
+    items = client.get("/api/notifications/deliveries").json()["items"]
+    assert [(i["id"], i["status"], i["channel"]) for i in items] == [(dead, "dead", "webpush")]
+    [item] = items
+    assert item["reason"] == "The channel did not take it after every try."
+    assert item["ended_at"] is not None and item["sent_at"] is None
+    assert "HTTP 400" not in str(item) and "last_error" not in item
 
 
 def test_one_click_unsubscribe_needs_no_sign_in(settings, services, monkeypatch):

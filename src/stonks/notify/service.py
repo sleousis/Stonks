@@ -22,7 +22,7 @@ import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
 from stonks.accounts import AccountsError, AuditLog, NotFound, Scope
@@ -31,6 +31,9 @@ from stonks.calendars.importance import IMPORTANCE_LABELS, IMPORTANCE_LEVELS
 from stonks.notify.amounts import hide_for_category
 from stonks.notify.base import redact_url
 from stonks.notify.channels import channel_defaults, channel_names, offered_channel_names
+from stonks.notify.events import CATEGORIES
+from stonks.notify.mutes import MuteStore
+from stonks.notify.pause import FOREVER, pause_end
 from stonks.notify.prefs import (
     EVENT_ALERT_TOPICS,
     EconomicAlertPrefs,
@@ -38,6 +41,7 @@ from stonks.notify.prefs import (
     EventAlertPrefStore,
     Preference,
     PreferenceStore,
+    UserNotifySettings,
 )
 from stonks.notify.settings import OutboxSettings
 from stonks.security.netguard import UnsafeAddress, check_public_host
@@ -98,6 +102,27 @@ class NotificationPreferences:
     alert_email_pending: str | None = None
     #: Money amounts are masked in what the channels send (REQ-BOOKS-INT-5).
     hide_amounts: bool = False
+    #: Alerts that are not high urgency reach the Inbox only until then
+    #: (REQ-NOTIF-PREF-10). None when not paused; FOREVER until resumed.
+    paused_until: str | None = None
+    #: Show the one-time setup card (REQ-NOTIF-PREF-13): no channel reaches
+    #: the person yet and they did not skip it.
+    show_setup: bool = False
+    #: ``(strategy_id, until)`` of every strategy the person muted
+    #: (REQ-NOTIF-PREF-2), soonest end first.
+    muted_strategies: tuple[tuple[str, str], ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True)
+class ChannelHealth:
+    """The last good and the last failed delivery on one channel
+    (REQ-NOTIF-OPS-4). The reason is plain words: the raw error stays on
+    the server for admins."""
+
+    channel: str
+    last_sent_at: str | None
+    last_failed_at: str | None
+    last_failed_reason: str | None
 
 
 def new_webhook_secret() -> str:
@@ -151,6 +176,9 @@ class FeedItem:
     #: PAPER or LIVE stamp, REQ-NOTIF-FEED-7). Both None when about no book.
     portfolio_id: str | None = None
     live: bool | None = None
+    #: High urgency: the console announces a new one to screen readers
+    #: (REQ-NOTIF-FEED-8).
+    urgent: bool = False
 
 
 def _now() -> datetime:
@@ -228,6 +256,8 @@ def register_push_subscription(
     auth: str,
     user_agent: str | None = None,
     settings: OutboxSettings | None = None,
+    vapid_key: str | None = None,
+    replaces_endpoint: str | None = None,
 ) -> PushDevice:
     """Store (or refresh) this browser's push subscription for the caller.
 
@@ -235,6 +265,11 @@ def register_push_subscription(
     is updated in place and moves to the caller if someone else registered
     it before (the same browser, signed in as another user). Beyond
     ``max_devices_per_user`` the least recently registered device is retired.
+
+    ``vapid_key`` is the server key the browser subscribed with
+    (REQ-NOTIF-PUSH-13). ``replaces_endpoint`` is the caller's earlier
+    subscription of this browser, made with an older key: it is retired as
+    ``replaced``.
     """
     user_id = _person(state, scope)
     _check_endpoint(endpoint)
@@ -253,8 +288,9 @@ def register_push_subscription(
             state.execute(
                 "UPDATE push_subscriptions SET user_id = ?, p256dh = ?, auth = ?, user_agent = ?,"
                 " created_at = ?, failure_count = 0, first_failure_at = NULL,"
-                " last_failure_at = NULL, revoked_at = NULL, revoked_reason = NULL WHERE id = ?",
-                [user_id, p256dh, auth, agent, now, sub_id],
+                " last_failure_at = NULL, revoked_at = NULL, revoked_reason = NULL,"
+                " vapid_key = ? WHERE id = ?",
+                [user_id, p256dh, auth, agent, now, vapid_key, sub_id],
             )
             if previous != user_id:
                 audit.record(
@@ -268,8 +304,14 @@ def register_push_subscription(
             sub_id = f"psh_{uuid.uuid4().hex[:16]}"
             state.execute(
                 "INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, user_agent,"
-                " created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                [sub_id, user_id, endpoint, p256dh, auth, agent, now],
+                " created_at, vapid_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [sub_id, user_id, endpoint, p256dh, auth, agent, now, vapid_key],
+            )
+        if replaces_endpoint and replaces_endpoint != endpoint:
+            state.execute(
+                "UPDATE push_subscriptions SET revoked_at = ?, revoked_reason = 'replaced'"
+                " WHERE endpoint = ? AND user_id = ? AND revoked_at IS NULL",
+                [now, replaces_endpoint, user_id],
             )
         active = state.sql(
             "SELECT id FROM push_subscriptions WHERE user_id = ? AND revoked_at IS NULL"
@@ -317,6 +359,42 @@ def register_browser_subscription(
         user_agent=user_agent,
         settings=settings,
     )
+
+
+#: Why the server (not the person) turned a device off: push said the
+#: subscription is gone, or deliveries kept failing (REQ-NOTIF-PUSH-11).
+SERVER_REVOKED = ("gone", "failures")
+
+
+@dataclass(frozen=True)
+class PushStanding:
+    """Where this browser's subscription stands, for the console's visit
+    check: ``live``, ``revoked`` (with why) or ``unknown`` (not on file for
+    the caller). ``resubscribe``: the server turned it off, so the console
+    offers a one-tap re-subscribe."""
+
+    state: Literal["live", "revoked", "unknown"]
+    reason: str | None = None
+
+    @property
+    def resubscribe(self) -> bool:
+        return self.state == "revoked" and self.reason in SERVER_REVOKED
+
+
+def push_subscription_standing(state: SqliteState, scope: Scope, endpoint: str) -> PushStanding:
+    """``POST /api/push/subscriptions/status``. Another person's endpoint
+    reads as unknown."""
+    user_id = _person(state, scope)
+    rows = state.sql(
+        "SELECT revoked_at, revoked_reason FROM push_subscriptions"
+        " WHERE endpoint = ? AND user_id = ?",
+        [endpoint, user_id],
+    )
+    if not rows:
+        return PushStanding("unknown")
+    if rows[0]["revoked_at"] is None:
+        return PushStanding("live")
+    return PushStanding("revoked", rows[0]["revoked_reason"])
 
 
 def remove_push_subscription_by_endpoint(state: SqliteState, scope: Scope, endpoint: str) -> None:
@@ -384,6 +462,8 @@ def get_preferences(state: SqliteState, scope: Scope) -> NotificationPreferences
     store = PreferenceStore(state)
     s = store.settings(user_id)
     offered = offered_channel_names()
+    now = _now()
+    paused = s.paused_at(now)
     return NotificationPreferences(
         preferences=tuple(store.list(user_id)),
         quiet_start=s.quiet_start,
@@ -405,7 +485,142 @@ def get_preferences(state: SqliteState, scope: Scope) -> NotificationPreferences
         alert_email=s.alert_email,
         alert_email_pending=s.alert_email_pending,
         hide_amounts=s.hide_amounts,
+        paused_until=_iso(paused) if paused is not None else None,
+        show_setup=_needs_setup(state, s),
+        muted_strategies=tuple(
+            (r["strategy_id"], r["until"])
+            for r in state.sql(
+                "SELECT strategy_id, until FROM notification_mutes"
+                " WHERE user_id = ? AND until > ? ORDER BY until, strategy_id",
+                [user_id, _iso(now)],
+            )
+        ),
     )
+
+
+def _needs_setup(state: SqliteState, s: UserNotifySettings) -> bool:
+    """Whether the first-time setup card shows (REQ-NOTIF-PREF-13): the
+    person did not skip it and no outside channel reaches them yet (no push
+    device, no Telegram chat, no webhook, no alert address and no email
+    switch they turned on)."""
+    if s.setup_dismissed_at or s.webhook_url or s.alert_email or s.alert_email_pending:
+        return False
+    uid = s.user_id
+    checks = (
+        "SELECT 1 FROM push_subscriptions WHERE user_id = ? AND revoked_at IS NULL LIMIT 1",
+        "SELECT 1 FROM telegram_links WHERE user_id = ? LIMIT 1",
+        "SELECT 1 FROM notification_prefs WHERE user_id = ? AND channel = 'email'"
+        " AND enabled = 1 LIMIT 1",
+    )
+    return not any(state.sql(sql, [uid]) for sql in checks)
+
+
+def set_pause(state: SqliteState, scope: Scope, choice: str | None) -> NotificationPreferences:
+    """Pause alerts that are not high urgency (``1h``, ``8h``, ``next_open``
+    or ``until_resumed``), or resume with ``None`` (REQ-NOTIF-PREF-10)."""
+    user_id = _person(state, scope)
+    now = _now()
+    try:
+        until = pause_end(choice, now) if choice is not None else None
+    except ValueError as exc:
+        raise AccountsError(str(exc)) from exc
+    with state.transaction():
+        PreferenceStore(state).set_pause(user_id, until, now=now)
+        AuditLog(state).record(
+            scope.actor,
+            "notify.pause" if until else "notify.resume",
+            "user",
+            user_id,
+            details={"choice": choice, "until": _iso(until) if until else None},
+        )
+    return get_preferences(state, scope)
+
+
+def dismiss_setup(state: SqliteState, scope: Scope) -> NotificationPreferences:
+    """Skip the first-time setup card for good (REQ-NOTIF-PREF-13)."""
+    user_id = _person(state, scope)
+    PreferenceStore(state).dismiss_setup(user_id, now=_now())
+    return get_preferences(state, scope)
+
+
+def set_strategy_mute(
+    state: SqliteState, scope: Scope, strategy_id: str, *, muted: bool
+) -> NotificationPreferences:
+    """Mute one strategy's alerts on every outside channel until the person
+    unmutes it, or unmute it (REQ-NOTIF-PREF-2). The Inbox still gets them,
+    and high urgency still goes out."""
+    user_id = _person(state, scope)
+    if not state.sql("SELECT 1 FROM strategies WHERE id = ?", [strategy_id]):
+        raise NotFound(f"no strategy {strategy_id!r}")
+    now = _now()
+    mutes = MuteStore(state)
+    with state.transaction():
+        if muted:
+            mutes.mute(user_id, strategy_id, until=FOREVER, now=now)
+        else:
+            mutes.unmute(user_id, strategy_id)
+        AuditLog(state).record(
+            scope.actor,
+            "notify.strategy.mute" if muted else "notify.strategy.unmute",
+            "strategy",
+            strategy_id,
+            details={"user_id": user_id},
+        )
+    return get_preferences(state, scope)
+
+
+#: Words in a channel's error, and what they mean in plain words.
+_PLAIN_REASONS: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("not configured",), "This server is not set up to send this way."),
+    (("target removed",), "The device or chat was removed."),
+    (("too old",), "It waited too long and was no longer worth sending."),
+    (
+        ("http 404", "http 410", "gone", "blocked", "chat not found"),
+        "The device or chat no longer accepts messages.",
+    ),
+    (("http 401", "http 403", "auth", "unauthor", "forbidden"), "The service refused the message."),
+    (("http 429", "rate limit", "too many"), "The service asked Stonks to slow down."),
+    (
+        ("timeout", "timed out", "connect", "unreachable", "dns", "network"),
+        "Stonks could not reach the service.",
+    ),
+    (("http 5",), "The service had a problem on its side."),
+)
+
+
+def plain_reason(error: str | None) -> str:
+    """A channel's raw error in plain words, never the raw text."""
+    text = (error or "").lower()
+    for words, plain in _PLAIN_REASONS:
+        if any(w in text for w in words):
+            return plain
+    return "The service did not accept the message."
+
+
+def channel_health(state: SqliteState, scope: Scope) -> list[ChannelHealth]:
+    """Per channel the caller has used: the last delivery that went and the
+    last that failed, with a plain reason (REQ-NOTIF-OPS-4)."""
+    user_id = _person(state, scope)
+    rows = state.sql(
+        "SELECT channel,"
+        " MAX(CASE WHEN status = 'sent' THEN COALESCE(sent_at, updated_at) END) AS last_sent_at,"
+        " MAX(CASE WHEN status IN ('failed', 'dead') THEN updated_at END) AS last_failed_at"
+        " FROM notification_deliveries WHERE user_id = ? AND channel <> 'log'"
+        " GROUP BY channel ORDER BY channel",
+        [user_id],
+    )
+    out: list[ChannelHealth] = []
+    for r in rows:
+        reason = None
+        if r["last_failed_at"]:
+            [err] = state.sql(
+                "SELECT last_error FROM notification_deliveries WHERE user_id = ? AND channel = ?"
+                " AND status IN ('failed', 'dead') ORDER BY updated_at DESC, id DESC LIMIT 1",
+                [user_id, r["channel"]],
+            )
+            reason = plain_reason(err["last_error"])
+        out.append(ChannelHealth(r["channel"], r["last_sent_at"], r["last_failed_at"], reason))
+    return out
 
 
 def update_preferences(
@@ -599,8 +814,10 @@ def list_notifications(
     unread_only: bool = False,
     limit: int = 50,
     before_id: int | None = None,
+    categories: Iterable[str] | None = None,
 ) -> list[FeedItem]:
-    """The caller's in-app feed, newest first; page with ``before_id``."""
+    """The caller's in-app feed, newest first; page with ``before_id``.
+    ``categories`` keeps only rows of those categories (REQ-NOTIF-FEED-6)."""
     user_id = _person(state, scope)
     if not 1 <= limit <= FEED_LIMIT_MAX:
         raise AccountsError(f"limit must be 1-{FEED_LIMIT_MAX}")
@@ -611,6 +828,13 @@ def list_notifications(
     if before_id is not None:
         sql += " AND id < ?"
         params.append(before_id)
+    wanted = sorted(set(categories or ()))
+    if wanted:
+        unknown = [c for c in wanted if c not in CATEGORIES]
+        if unknown:
+            raise AccountsError(f"unknown category {unknown[0]!r}; choose from {list(CATEGORIES)}")
+        sql += f" AND category IN ({', '.join('?' for _ in wanted)})"
+        params.extend(wanted)
     rows = state.sql(sql + " ORDER BY id DESC LIMIT ?", [*params, limit])
     return [_feed_item(r) for r in rows]
 
@@ -637,6 +861,9 @@ def _feed_item(r) -> FeedItem:
     link = about.get("deep_link")
     portfolio_id = about.get("portfolio_id")
     live = about.get("live")
+    urgency = about.get("urgency")
+    # Rows written before the urgency was kept: an error reads as urgent.
+    urgent = urgency == "high" if isinstance(urgency, str) else r["level"] == "error"
     return FeedItem(
         id=int(r["id"]),
         category=r["category"],
@@ -648,6 +875,7 @@ def _feed_item(r) -> FeedItem:
         read_at=r["read_at"],
         portfolio_id=portfolio_id if isinstance(portfolio_id, str) else None,
         live=live if isinstance(live, bool) else None,
+        urgent=urgent,
     )
 
 

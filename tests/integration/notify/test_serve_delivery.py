@@ -34,6 +34,8 @@ def _serve_delivery_on(monkeypatch):
     # The suite keeps the serve worker off so API tests see their queued
     # rows; these tests are about it, so they turn it back on.
     monkeypatch.setattr(delivery, "SERVE_DELIVERY_ENABLED", True)
+    # Who sends, not how many at once: no burst summary (REQ-NOTIF-ROUTE-12).
+    monkeypatch.setenv("STONKS_NOTIFY_BURST_LIMIT", "1000")
 
 
 @pytest.fixture

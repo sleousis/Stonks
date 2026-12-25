@@ -2051,6 +2051,24 @@ cli = { limited = "personal settings stay in the console" }
 mcp = { limited = "an agent must never redirect or silence alerts" }
 
 [[capability]]
+id = "notifications.pause"
+domain = "notifications"
+title = "Pause alerts that are not urgent, mute one strategy, skip the first-time setup card"
+routes = ["PUT /api/notifications/pause", "PUT /api/notifications/strategies/{strategy_id}/mute", "POST /api/notifications/setup/dismiss"]
+console = ["setNotificationPause", "setStrategyMute", "dismissNotificationSetup"]
+cli = { limited = "personal settings stay in the console" }
+mcp = { limited = "an agent must never delay or silence alerts" }
+
+[[capability]]
+id = "notifications.health"
+domain = "notifications"
+title = "The last delivery and the last failure per channel"
+routes = ["GET /api/notifications/channels/health"]
+console = "getNotificationChannelHealth"
+cli = { limited = "a personal list lives in the console" }
+mcp = { limited = "checking a channel works is a person's check" }
+
+[[capability]]
 id = "notifications.digest"
 domain = "notifications"
 title = "Daily summary per category and the 7 day counts"
@@ -2069,6 +2087,15 @@ cli = { limited = "a personal list lives in the console" }
 mcp = { limited = "checking a channel works again is a person's check" }
 
 [[capability]]
+id = "notifications.deliveries"
+domain = "notifications"
+title = "Your deliveries of the last 30 days, with status and reason"
+routes = ["GET /api/notifications/deliveries"]
+console = "listNotificationDeliveries"
+cli = { limited = "a personal list lives in the console" }
+mcp = { limited = "a person's own delivery list, read in the console" }
+
+[[capability]]
 id = "notifications.unsubscribe"
 domain = "notifications"
 title = "One-click email unsubscribe (RFC 8058)"
@@ -2081,8 +2108,8 @@ mcp = { limited = "an agent must never silence alerts" }
 id = "push.devices"
 domain = "notifications"
 title = "Push devices and the VAPID key"
-routes = ["GET /api/push/vapid-key", "GET /api/push/subscriptions", "POST /api/push/subscriptions", "DELETE /api/push/subscriptions", "DELETE /api/push/subscriptions/{device_id}"]
-console = ["getVapidKey", "listPushSubscriptions", "createPushSubscription", "deletePushSubscription", "deletePushDevice"]
+routes = ["GET /api/push/vapid-key", "GET /api/push/subscriptions", "POST /api/push/subscriptions", "DELETE /api/push/subscriptions", "DELETE /api/push/subscriptions/{device_id}", "POST /api/push/subscriptions/status"]
+console = ["getVapidKey", "listPushSubscriptions", "createPushSubscription", "deletePushSubscription", "deletePushDevice", "getPushSubscriptionStatus"]
 cli = { limited = "n/a: push devices are browsers" }
 mcp = { limited = "n/a: push devices are browsers" }
 
@@ -2981,6 +3008,15 @@ routes = ["GET /api/price-alerts/events"]
 console = "listPriceAlertEvents"
 cli = "stonks price-alerts events"
 mcp = "list_price_alert_events"
+
+[[capability]]
+id = "price_alerts.quote"
+domain = "notifications"
+title = "The last close of a ticker, its day and currency, next to an alert's level"
+routes = ["GET /api/price-alerts/quote"]
+console = "getPriceAlertQuote"
+cli = { limited = "a hint for the console editor; the CLI refuses a ticker with no closes on create" }
+mcp = { limited = "a hint for the console editor; create_price_alert refuses a ticker with no closes" }
 
 [[capability]]
 id = "price_alerts.run"

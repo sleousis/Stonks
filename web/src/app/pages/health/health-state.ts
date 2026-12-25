@@ -222,6 +222,10 @@ export function checkThreshold(name: string, cfg: HealthConfig | null | undefine
       const v = n(cfg.delivery_waiting_minutes, 'min');
       return v && t('Late after {limit}', { limit: v });
     }
+    case 'notification_stalled': {
+      const v = n(cfg.delivery_stalled_minutes, 'min');
+      return v && t('Stalled after {limit} with nothing sent', { limit: v });
+    }
     case 'freshness': {
       // Sessions of each ticker's own exchange (REQ-DATA-FRESH-4).
       const missed = cfg.max_missed_sessions;
@@ -390,6 +394,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
     title: msg('Notification sender'),
     meaning: msg('Something is running that sends alerts to push, email, Telegram and webhooks.'),
   },
+  notification_stalled: {
+    title: msg('Notifications stalled'),
+    meaning: msg(
+      'Whether alerts still go out. When none went out for a while and some wait, every admin is told.',
+    ),
+  },
   clock: {
     title: msg('Server clock'),
     meaning: msg(
@@ -399,6 +409,24 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
   notification_dead: {
     title: msg('Notifications given up'),
     meaning: msg('Alerts that could not be delivered in the last 24 hours, by channel.'),
+  },
+  notification_channel_push: {
+    title: msg('Push notifications'),
+    meaning: msg('Whether this server can send alerts to browsers and installed apps.'),
+  },
+  notification_channel_email: {
+    title: msg('Alert email'),
+    meaning: msg('Whether this server can send alerts by email.'),
+  },
+  notification_channel_telegram: {
+    title: msg('Telegram'),
+    meaning: msg('Whether this server can send alerts to Telegram, and Telegram accepts its bot.'),
+  },
+  notification_push_old_key: {
+    title: msg('Devices on an old push key'),
+    meaning: msg(
+      'Devices that signed up for push before the server key changed. Each moves to the new key the next time it opens Stonks.',
+    ),
   },
 };
 
@@ -651,6 +679,32 @@ export function plainDetail(check: HealthCheckView): string {
       if (d === 'no delivery worker has run here yet') return t('It has not run here yet.');
       if ((m = /^a delivery worker last ran at (.*)$/.exec(d))) {
         return t('It last ran at {when}.', { when: m[1] });
+      }
+      break;
+    case 'notification_channel_push':
+    case 'notification_channel_email':
+    case 'notification_channel_telegram':
+      if (d === 'keys set' || d === 'mail server set' || d === 'bot token set') return t('Ready.');
+      break;
+    case 'notification_push_old_key':
+      if (d === 'none') return t('None.');
+      if ((m = /^(\d+) devices? on an old push key/.exec(d))) {
+        return plural(
+          Number(m[1]),
+          '{n} device moves to the new key on its next visit.',
+          '{n} devices move to the new key on their next visit.',
+        );
+      }
+      break;
+    case 'notification_stalled':
+      if (d === 'deliveries go out') return t('Alerts go out.');
+      if ((m = /^nothing delivered for (\d+) min while (\d+) notifications? waited$/.exec(d))) {
+        return plural(
+          Number(m[2]),
+          'Nothing went out for {min} minutes while {n} notification waited.',
+          'Nothing went out for {min} minutes while {n} notifications waited.',
+          { min: m[1] },
+        );
       }
       break;
     case 'notification_dead':

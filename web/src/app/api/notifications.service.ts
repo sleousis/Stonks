@@ -8,11 +8,15 @@ import {
   createPushSubscription,
   deletePushDevice,
   deletePushSubscription,
+  dismissNotificationSetup,
+  getNotificationChannelHealth,
   getNotification,
   getNotificationDigest,
   getNotificationPreferences,
+  getPushSubscriptionStatus,
   getVapidKey,
   listFailedNotifications,
+  listNotificationDeliveries,
   listNotifications,
   listPushSubscriptions,
   markNotificationsRead,
@@ -22,13 +26,16 @@ import {
   setAlertEmail,
   setNotificationPrivacy,
   setNotificationDigest,
+  setNotificationPause,
   setNotificationWebhook,
   setQuietHours,
+  setStrategyMute,
   updateNotificationPreferences,
 } from './generated/sdk.gen';
 import type {
   DigestUpdate,
   ListNotificationsData,
+  PauseUpdate,
   PreferencesUpdate,
   PrivacyUpdate,
   PushSubscriptionRequest,
@@ -57,6 +64,11 @@ export class NotificationsService {
     return unwrap(createPushSubscription({ body, headers: SILENT_HEADERS }));
   }
 
+  /** Where this browser's subscription stands (REQ-NOTIF-PUSH-11). */
+  pushStatus(endpoint: string) {
+    return unwrap(getPushSubscriptionStatus({ body: { endpoint }, headers: SILENT_HEADERS }));
+  }
+
   unsubscribePush(endpoint: string) {
     return unwrap(deletePushSubscription({ body: { endpoint }, headers: SILENT_HEADERS }));
   }
@@ -70,8 +82,9 @@ export class NotificationsService {
     await unwrap(deletePushDevice({ path: { device_id: id }, headers: SILENT_HEADERS }));
   }
 
-  preferences() {
-    return unwrap(getNotificationPreferences());
+  /** `silent` skips error toasts (the bell menu and the Inbox's setup card). */
+  preferences(silent = false) {
+    return unwrap(getNotificationPreferences({ headers: silent ? SILENT_HEADERS : undefined }));
   }
 
   updatePreferences(body: PreferencesUpdate) {
@@ -156,8 +169,36 @@ export class NotificationsService {
     return allItems((query) => unwrap(listFailedNotifications({ query })));
   }
 
+  /** Every message to your channels of the last 30 days, with what became of it. */
+  deliveries() {
+    return allItems((query) => unwrap(listNotificationDeliveries({ query })));
+  }
+
   /** Send one of them again. Silent: the caller words the answer (429 within a minute). */
   resend(id: number) {
     return unwrap(resendNotification({ path: { delivery_id: id }, headers: SILENT_HEADERS }));
+  }
+
+  /**
+   * Pause every alert that is not high urgency (REQ-NOTIF-PREF-10). Null
+   * resumes. The Inbox still gets each one.
+   */
+  setPause(pause: PauseUpdate['pause']) {
+    return unwrap(setNotificationPause({ body: { pause } }));
+  }
+
+  /** Skip the first-time setup card for good (REQ-NOTIF-PREF-13). */
+  dismissSetup() {
+    return unwrap(dismissNotificationSetup());
+  }
+
+  /** Mute or unmute one strategy's alerts outside the Inbox (REQ-NOTIF-PREF-2). */
+  setStrategyMute(strategyId: string, muted: boolean) {
+    return unwrap(setStrategyMute({ path: { strategy_id: strategyId }, body: { muted } }));
+  }
+
+  /** Per channel, the last delivery that went and the last that failed (REQ-NOTIF-OPS-4). */
+  channelHealth() {
+    return unwrap(getNotificationChannelHealth());
   }
 }

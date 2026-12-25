@@ -94,6 +94,7 @@ export function formatSize(bytes: number | null | undefined): string {
 /** Why a job has nothing to do on this install, in words. */
 export const OFF_REASONS: Readonly<Record<string, string>> = {
   engine_off: msg('Intraday trading is off.'),
+  streaming_off: msg('The price stream is off.'),
   options_off: msg('Live options are off.'),
   no_gateway: msg('No Interactive Brokers gateway is set up.'),
   no_live_portfolio: msg('No portfolio trades at a broker.'),

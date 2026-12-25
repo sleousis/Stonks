@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import os
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
@@ -103,6 +103,7 @@ class RunNowView(BaseModel):
 #: Run now.
 JobOffReason = Literal[
     "engine_off",
+    "streaming_off",
     "options_off",
     "no_gateway",
     "no_live_portfolio",
@@ -472,7 +473,7 @@ class ScheduleService:
         facts = self._install_facts({s.action for s in specs})
         best: tuple[str, datetime] | None = None
         for spec in specs:
-            if self._off_reason(spec.action, facts) is not None:
+            if self._off_reason(spec.action, facts, spec.params) is not None:
                 continue
             fire = spec.trigger.next_fire(now)
             if fire is None:
@@ -580,7 +581,7 @@ class ScheduleService:
                     trigger_text=spec.trigger.plain(),
                     next_run_at=fire.scheduled_for if fire else None,
                     next_as_of=fire.as_of if fire else None,
-                    off_reason=self._off_reason(spec.action, facts),
+                    off_reason=self._off_reason(spec.action, facts, spec.params),
                     live_portfolios=live if spec.action in LIVE_ORDER_ACTIONS else [],
                 )
             )
@@ -734,8 +735,16 @@ class ScheduleService:
                 return True
         return False
 
-    def _off_reason(self, action: str, facts: dict[str, bool]) -> JobOffReason | None:
+    def _off_reason(
+        self, action: str, facts: dict[str, bool], params: Mapping[str, Any] | None = None
+    ) -> JobOffReason | None:
         settings = self._ctx.settings
+        if (
+            action == "price_alerts"
+            and (params or {}).get("intraday")
+            and not settings.streaming.enabled
+        ):
+            return "streaming_off"
         if action in ("engine_start", "engine_stop") and not settings.engine.enabled:
             return "engine_off"
         if action == "options_live" and not settings.production.options.live:

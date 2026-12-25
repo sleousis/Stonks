@@ -18,6 +18,7 @@ from stonks.accounts import PortfolioRepository, Scope
 from stonks.accounts.users import UserRepository
 from stonks.store.state import SqliteState
 from tests.e2e.stack import ACTIVE_IDS, Person, Stack
+from tests.e2e.test_journeys_account import answer_step_up_if_asked
 
 pytestmark = pytest.mark.e2e
 
@@ -55,6 +56,8 @@ def test_a_trader_moves_a_portfolio_up_and_down_the_stages(browse, stack, viewpo
     page = v.page
     v.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
     v.guard.expect_refusal(422, r"/live/preview$", "no live book to preview yet")
+    # The sign-in code goes stale after 15 s on this stack, so a move may ask for one.
+    v.guard.expect_refusal(403, r"/live/stage/(promote|demote)$", "a stale code")
 
     v.go(f"/profile/live/{pid}")
     card = page.locator("app-live-stage-card")
@@ -70,7 +73,8 @@ def test_a_trader_moves_a_portfolio_up_and_down_the_stages(browse, stack, viewpo
     expect(dialog).to_contain_text("Stage change")
     dialog.locator("#confirm-typed").fill("Broker read-only")
     dialog.get_by_role("button", name="Move to Broker read-only").click()
-    expect(card.locator(".step[aria-current='step']")).to_contain_text("Broker read-only")
+    here = card.locator(".step[aria-current='step']")
+    answer_step_up_if_asked(v, person, here.filter(has_text="Broker read-only"))
     # REQ-EXEC-STAGE-14: the read-only stage has its own gate to broker paper
     expect(card).to_contain_text("To move up to Broker paper")
     expect(card.get_by_text("Stage changes (1)")).to_be_visible()
@@ -84,5 +88,5 @@ def test_a_trader_moves_a_portfolio_up_and_down_the_stages(browse, stack, viewpo
     card.get_by_label("Why move down").fill("not ready for the broker yet")
     card.get_by_role("button", name="Move down", exact=True).click()
     page.get_by_role("dialog").get_by_role("button", name="Move down to Simulated").click()
-    expect(card.locator(".step[aria-current='step']")).to_contain_text("Simulated")
+    answer_step_up_if_asked(v, person, here.filter(has_text="Simulated"))
     expect(card.get_by_text("Stage changes (2)")).to_be_visible()

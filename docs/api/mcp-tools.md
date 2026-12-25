@@ -3099,6 +3099,7 @@ Adds: `preview`, `truncated`.
 | `trigger_mode` | "once" \| "every" \| null | no | `null` | once (default) turns the alert off after it fires; every fires again |
 | `cooldown_hours` | integer \| null | no | `null` | every: hours between firings (default 24) |
 | `expires_on` | string \| null | no | `null` | the last day checked, YYYY-MM-DD |
+| `if_no_prices` | "refuse" \| "fetch" \| "save" \| null | no | `null` | a ticker with no daily prices yet: refuse (default), fetch them in a job, or save anyway |
 
 ### `create_ranking_system`
 

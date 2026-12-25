@@ -2756,6 +2756,10 @@ export type BriefingRunView = {
      */
     as_of: string;
     /**
+     * Closed
+     */
+    closed?: number;
+    /**
      * Failed
      */
     failed?: number;
@@ -3771,6 +3775,31 @@ export type ChannelDefaultView = {
      * Fallback
      */
     fallback: boolean;
+};
+
+/**
+ * ChannelHealthView
+ *
+ * The last delivery that went and the last that failed on one channel,
+ * with a plain reason (REQ-NOTIF-OPS-4).
+ */
+export type ChannelHealthView = {
+    /**
+     * Channel
+     */
+    channel: string;
+    /**
+     * Last Failed At
+     */
+    last_failed_at: string | null;
+    /**
+     * Last Failed Reason
+     */
+    last_failed_reason: string | null;
+    /**
+     * Last Sent At
+     */
+    last_sent_at: string | null;
 };
 
 /**
@@ -5990,6 +6019,54 @@ export type DelistedMatchRow = {
      * Year
      */
     year: number;
+};
+
+/**
+ * DeliveryView
+ *
+ * One message to one channel, and what became of it (REQ-NOTIF-DELIV-14).
+ */
+export type DeliveryView = {
+    /**
+     * Attempts
+     */
+    attempts: number;
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Channel
+     */
+    channel: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Ended At
+     */
+    ended_at: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Sent At
+     */
+    sent_at: string | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Title
+     */
+    title: string;
 };
 
 /**
@@ -9498,6 +9575,12 @@ export type FeedItemView = {
      * Title
      */
     title: string;
+    /**
+     * Urgent
+     *
+     * High urgency: the console announces a new one to screen readers.
+     */
+    urgent?: boolean;
 };
 
 /**
@@ -11271,6 +11354,10 @@ export type HealthConfig = {
      * Clock Server
      */
     clock_server?: string;
+    /**
+     * Delivery Stalled Minutes
+     */
+    delivery_stalled_minutes?: number;
     /**
      * Delivery Waiting Minutes
      */
@@ -17748,6 +17835,20 @@ export type MonthlyReturn = {
 };
 
 /**
+ * MutedStrategyView
+ */
+export type MutedStrategyView = {
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+    /**
+     * Until
+     */
+    until: string;
+};
+
+/**
  * NetExposureSettings
  */
 export type NetExposureSettings = {
@@ -19527,6 +19628,28 @@ export type OutagesView = {
 };
 
 /**
+ * OutsideChannelView
+ *
+ * Whether this server can send on one outside channel, and what an
+ * admin must set when it cannot (REQ-NOTIF-PREF-14). Names settings,
+ * never their values.
+ */
+export type OutsideChannelView = {
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * Channel
+     */
+    channel: string;
+    /**
+     * Needs
+     */
+    needs: string;
+};
+
+/**
  * OvertradingView
  */
 export type OvertradingView = {
@@ -19829,6 +19952,28 @@ export type PageCoverageRow = {
      * Items
      */
     items: Array<CoverageRow>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[DeliveryView]
+ */
+export type PageDeliveryView = {
+    /**
+     * Items
+     */
+    items: Array<DeliveryView>;
     /**
      * Limit
      */
@@ -21587,6 +21732,20 @@ export type PauseInfo = {
      * Reason
      */
     reason: string;
+};
+
+/**
+ * PauseUpdate
+ *
+ * Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an
+ * hour, eight hours, until the next market open after today, or until
+ * you resume. ``null`` resumes now.
+ */
+export type PauseUpdate = {
+    /**
+     * Pause
+     */
+    pause?: '1h' | '8h' | 'next_open' | 'until_resumed' | null;
 };
 
 /**
@@ -23940,6 +24099,18 @@ export type PreferencesView = {
      */
     hide_amounts?: boolean;
     /**
+     * Muted Strategies
+     */
+    muted_strategies?: Array<MutedStrategyView>;
+    /**
+     * Outside Channels
+     */
+    outside_channels?: Array<OutsideChannelView>;
+    /**
+     * Paused Until
+     */
+    paused_until?: string | null;
+    /**
      * Preferences
      */
     preferences: Array<PreferenceItem>;
@@ -23951,6 +24122,10 @@ export type PreferencesView = {
      * Quiet Start
      */
     quiet_start: string | null;
+    /**
+     * Show Setup
+     */
+    show_setup?: boolean;
     /**
      * Timezone
      */
@@ -24266,6 +24441,12 @@ export type PriceAlertCreate = {
      */
     expires_on?: string | null;
     /**
+     * If No Prices
+     *
+     * When the ticker has no daily closes in Stonks yet: refuse (the default), fetch them in a job and save, or save anyway.
+     */
+    if_no_prices?: 'refuse' | 'fetch' | 'save';
+    /**
      * Level
      *
      * The price to watch (crossings).
@@ -24281,6 +24462,12 @@ export type PriceAlertCreate = {
      * Percent move, either way (moves_pct).
      */
     pct?: number | null;
+    /**
+     * Rearm Pct
+     *
+     * Percent the price must move back past the level before a crossing fires again; null for the default 0.5.
+     */
+    rearm_pct?: number | null;
     /**
      * Ticker
      */
@@ -24342,6 +24529,38 @@ export type PriceAlertEventView = {
 };
 
 /**
+ * PriceAlertQuote
+ *
+ * The last daily close of a ticker, shown next to an alert's level.
+ */
+export type PriceAlertQuote = {
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Has Prices
+     */
+    has_prices: boolean;
+    /**
+     * Known
+     */
+    known?: boolean;
+    /**
+     * Last Close
+     */
+    last_close?: number | null;
+    /**
+     * Last Close On
+     */
+    last_close_on?: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * PriceAlertRunRequest
  */
 export type PriceAlertRunRequest = {
@@ -24349,6 +24568,10 @@ export type PriceAlertRunRequest = {
      * As Of
      */
     as_of?: string | null;
+    /**
+     * Intraday
+     */
+    intraday?: boolean;
 };
 
 /**
@@ -24376,6 +24599,18 @@ export type PriceAlertRunView = {
      */
     fired: number;
     /**
+     * Flagged No Price
+     */
+    flagged_no_price?: number;
+    /**
+     * Intraday
+     */
+    intraday?: boolean;
+    /**
+     * No Price Tickers
+     */
+    no_price_tickers?: Array<string>;
+    /**
      * Published
      */
     published: number;
@@ -24383,6 +24618,10 @@ export type PriceAlertRunView = {
      * Rules
      */
     rules: number;
+    /**
+     * Skipped
+     */
+    skipped?: string | null;
     /**
      * Skipped No Price
      */
@@ -24430,6 +24669,12 @@ export type PriceAlertUpdate = {
      */
     pct?: number | null;
     /**
+     * Rearm Pct
+     *
+     * Percent the price must move back past the level before a crossing fires again; null for the default 0.5.
+     */
+    rearm_pct?: number | null;
+    /**
      * Trigger Mode
      */
     trigger_mode?: 'once' | 'every' | null;
@@ -24474,6 +24719,10 @@ export type PriceAlertView = {
      */
     expires_on?: string | null;
     /**
+     * Fetch Job Id
+     */
+    fetch_job_id?: string | null;
+    /**
      * Id
      */
     id: string;
@@ -24494,13 +24743,29 @@ export type PriceAlertView = {
      */
     level: number | null;
     /**
+     * Missing Prices
+     */
+    missing_prices?: boolean;
+    /**
      * Name
      */
     name: string | null;
     /**
+     * No Price Runs
+     */
+    no_price_runs?: number;
+    /**
+     * No Price Tickers
+     */
+    no_price_tickers?: Array<string>;
+    /**
      * Pct
      */
     pct: number | null;
+    /**
+     * Rearm Pct
+     */
+    rearm_pct?: number;
     /**
      * Target Kind
      */
@@ -25337,6 +25602,32 @@ export type PushKeys = {
 };
 
 /**
+ * PushStatusView
+ *
+ * Where this browser's subscription stands (REQ-NOTIF-PUSH-11).
+ */
+export type PushStatusView = {
+    /**
+     * Reason
+     *
+     * Why it was turned off: user, gone, failures or replaced.
+     */
+    reason?: string | null;
+    /**
+     * Resubscribe
+     *
+     * The server turned it off (gone or failures), so offer a one-tap re-subscribe.
+     */
+    resubscribe: boolean;
+    /**
+     * State
+     *
+     * live: push reaches this browser. revoked: turned off. unknown: not on file for you.
+     */
+    state: 'live' | 'revoked' | 'unknown';
+};
+
+/**
  * PushSubscriptionRequest
  *
  * The browser's ``PushSubscription.toJSON()`` plus its user agent.
@@ -25351,6 +25642,12 @@ export type PushSubscriptionRequest = {
      */
     expirationTime?: number | null;
     keys: PushKeys;
+    /**
+     * Replaces Endpoint
+     *
+     * This browser's earlier subscription, made with an older server key. It is retired (REQ-NOTIF-PUSH-13).
+     */
+    replaces_endpoint?: string | null;
     /**
      * User Agent
      */
@@ -28421,7 +28718,7 @@ export type ScheduledJobView = {
     /**
      * Off Reason
      */
-    off_reason?: 'engine_off' | 'options_off' | 'no_gateway' | 'no_live_portfolio' | 'no_connections' | 'no_learning_strategies' | 'offsite_off' | null;
+    off_reason?: 'engine_off' | 'streaming_off' | 'options_off' | 'no_gateway' | 'no_live_portfolio' | 'no_connections' | 'no_learning_strategies' | 'offsite_off' | null;
     /**
      * Trigger
      */
@@ -28625,6 +28922,10 @@ export type ScreenAlertView = {
      */
     enabled: boolean;
     /**
+     * Failures
+     */
+    failures?: number;
+    /**
      * Last As Of
      */
     last_as_of: string | null;
@@ -28633,9 +28934,17 @@ export type ScreenAlertView = {
      */
     last_error: string | null;
     /**
+     * Last Run At
+     */
+    last_run_at?: string | null;
+    /**
      * Matched
      */
     matched: number;
+    /**
+     * Paused
+     */
+    paused?: string | null;
     /**
      * Screen Id
      */
@@ -31561,6 +31870,19 @@ export type StrategyMetadataView = {
 };
 
 /**
+ * StrategyMuteUpdate
+ *
+ * Mute or unmute one strategy's alerts on push, Telegram, email and
+ * the webhook (REQ-NOTIF-PREF-2). The Inbox still gets them.
+ */
+export type StrategyMuteUpdate = {
+    /**
+     * Muted
+     */
+    muted: boolean;
+};
+
+/**
  * StrategyProvenance
  *
  * Where a strategy came from: the lab run that registered it. Every
@@ -34168,6 +34490,12 @@ export type TelegramLinkView = {
      * The server answers commands ([telegram].enabled).
      */
     bot_enabled: boolean;
+    /**
+     * Bot Refused
+     *
+     * Telegram refused the server's bot token, so nothing is sent until an admin sets a working one (REQ-NOTIF-TG-14).
+     */
+    bot_refused?: boolean;
     /**
      * Bot Username
      */
@@ -57194,6 +57522,12 @@ export type ListNotificationsData = {
          * page: ids below this
          */
         before_id?: number | null;
+        /**
+         * Category
+         *
+         * only these categories
+         */
+        category?: Array<'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert' | 'briefing' | 'fill' | 'deploy'> | null;
     };
     url: '/api/notifications';
 };
@@ -57314,6 +57648,49 @@ export type SetAlertEmailResponses = {
 
 export type SetAlertEmailResponse = SetAlertEmailResponses[keyof SetAlertEmailResponses];
 
+export type GetNotificationChannelHealthData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/channels/health';
+};
+
+export type GetNotificationChannelHealthErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetNotificationChannelHealthError = GetNotificationChannelHealthErrors[keyof GetNotificationChannelHealthErrors];
+
+export type GetNotificationChannelHealthResponses = {
+    /**
+     * Response Getnotificationchannelhealth
+     *
+     * Successful Response
+     */
+    200: Array<ChannelHealthView>;
+};
+
+export type GetNotificationChannelHealthResponse = GetNotificationChannelHealthResponses[keyof GetNotificationChannelHealthResponses];
+
 export type ClearNotificationsData = {
     body?: never;
     path?: never;
@@ -57354,6 +57731,58 @@ export type ClearNotificationsResponses = {
 };
 
 export type ClearNotificationsResponse = ClearNotificationsResponses[keyof ClearNotificationsResponses];
+
+export type ListNotificationDeliveriesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/notifications/deliveries';
+};
+
+export type ListNotificationDeliveriesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListNotificationDeliveriesError = ListNotificationDeliveriesErrors[keyof ListNotificationDeliveriesErrors];
+
+export type ListNotificationDeliveriesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageDeliveryView;
+};
+
+export type ListNotificationDeliveriesResponse = ListNotificationDeliveriesResponses[keyof ListNotificationDeliveriesResponses];
 
 export type GetNotificationDigestData = {
     body?: never;
@@ -57538,6 +57967,47 @@ export type ResendNotificationResponses = {
 };
 
 export type ResendNotificationResponse = ResendNotificationResponses[keyof ResendNotificationResponses];
+
+export type SetNotificationPauseData = {
+    body: PauseUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/pause';
+};
+
+export type SetNotificationPauseErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetNotificationPauseError = SetNotificationPauseErrors[keyof SetNotificationPauseErrors];
+
+export type SetNotificationPauseResponses = {
+    /**
+     * Successful Response
+     */
+    200: PreferencesView;
+};
+
+export type SetNotificationPauseResponse = SetNotificationPauseResponses[keyof SetNotificationPauseResponses];
 
 export type GetNotificationPreferencesData = {
     body?: never;
@@ -57743,6 +58213,93 @@ export type MarkNotificationsReadResponses = {
 };
 
 export type MarkNotificationsReadResponse = MarkNotificationsReadResponses[keyof MarkNotificationsReadResponses];
+
+export type DismissNotificationSetupData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/setup/dismiss';
+};
+
+export type DismissNotificationSetupErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DismissNotificationSetupError = DismissNotificationSetupErrors[keyof DismissNotificationSetupErrors];
+
+export type DismissNotificationSetupResponses = {
+    /**
+     * Successful Response
+     */
+    200: PreferencesView;
+};
+
+export type DismissNotificationSetupResponse = DismissNotificationSetupResponses[keyof DismissNotificationSetupResponses];
+
+export type SetStrategyMuteData = {
+    body: StrategyMuteUpdate;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: never;
+    url: '/api/notifications/strategies/{strategy_id}/mute';
+};
+
+export type SetStrategyMuteErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetStrategyMuteError = SetStrategyMuteErrors[keyof SetStrategyMuteErrors];
+
+export type SetStrategyMuteResponses = {
+    /**
+     * Successful Response
+     */
+    200: PreferencesView;
+};
+
+export type SetStrategyMuteResponse = SetStrategyMuteResponses[keyof SetStrategyMuteResponses];
 
 export type SendTestNotificationData = {
     body?: never;
@@ -62703,6 +63260,52 @@ export type ListPriceAlertEventsResponses = {
 
 export type ListPriceAlertEventsResponse = ListPriceAlertEventsResponses[keyof ListPriceAlertEventsResponses];
 
+export type GetPriceAlertQuoteData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Ticker
+         */
+        ticker: string;
+    };
+    url: '/api/price-alerts/quote';
+};
+
+export type GetPriceAlertQuoteErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPriceAlertQuoteError = GetPriceAlertQuoteErrors[keyof GetPriceAlertQuoteErrors];
+
+export type GetPriceAlertQuoteResponses = {
+    /**
+     * Successful Response
+     */
+    200: PriceAlertQuote;
+};
+
+export type GetPriceAlertQuoteResponse = GetPriceAlertQuoteResponses[keyof GetPriceAlertQuoteResponses];
+
 export type DeletePriceAlertData = {
     body?: never;
     path: {
@@ -62974,6 +63577,47 @@ export type CreatePushSubscriptionResponses = {
 };
 
 export type CreatePushSubscriptionResponse = CreatePushSubscriptionResponses[keyof CreatePushSubscriptionResponses];
+
+export type GetPushSubscriptionStatusData = {
+    body: PushUnsubscribeRequest;
+    path?: never;
+    query?: never;
+    url: '/api/push/subscriptions/status';
+};
+
+export type GetPushSubscriptionStatusErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPushSubscriptionStatusError = GetPushSubscriptionStatusErrors[keyof GetPushSubscriptionStatusErrors];
+
+export type GetPushSubscriptionStatusResponses = {
+    /**
+     * Successful Response
+     */
+    200: PushStatusView;
+};
+
+export type GetPushSubscriptionStatusResponse = GetPushSubscriptionStatusResponses[keyof GetPushSubscriptionStatusResponses];
 
 export type DeletePushDeviceData = {
     body?: never;

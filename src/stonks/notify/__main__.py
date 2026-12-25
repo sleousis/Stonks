@@ -61,6 +61,11 @@ def _keygen() -> int:
     return 0
 
 
+#: How long one ``deliver`` keeps sending what a channel's own pace put back.
+#: Under a minute, so two cron runs do not pile up.
+_PACED_SECONDS = 45.0
+
+
 def _test(args: argparse.Namespace) -> int:
     settings = NotifySettings.from_env()
     channels = build_channels(settings)
@@ -99,7 +104,8 @@ def _deliver(args: argparse.Namespace) -> int:
     with SqliteState(_state_path(args.state)) as state:
         state.migrate()
         worker = DeliveryWorker(state, build_channels(settings), settings.outbox)
-        _print_stats(worker.run_once())
+        # Cron starts this once a minute, so wait out Telegram's pace here.
+        _print_stats(worker.run_paced(_PACED_SECONDS))
     return 0
 
 

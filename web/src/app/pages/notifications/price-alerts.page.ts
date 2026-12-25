@@ -64,7 +64,7 @@ import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-ori
     <app-page-header
       [title]="'Price alerts' | t"
       [description]="
-        'Get told when a price crosses a level or moves fast. Alerts read daily closing prices, not the prices during the day.'
+        'Get told when a price crosses a level or moves fast. Alerts read daily closing prices, and prices during the day only while the price stream is on.'
           | t
       "
     />
@@ -124,6 +124,9 @@ import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-ori
                   {{ condition(a) }}
                 </span>
                 <span class="rule muted">{{ frequency(a) }}</span>
+                @if (a.missing_prices) {
+                  <span class="rule warn">{{ missingText(a) }}</span>
+                }
               </span>
             </ng-template>
             <ng-template appCell="last_fired" [appCellOf]="alerts.value()" let-a>
@@ -222,6 +225,9 @@ import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-ori
       font-size: var(--text-sm);
       color: var(--ink-2);
       overflow-wrap: anywhere;
+    }
+    .rule.warn {
+      color: var(--warn);
     }
     /* Words in a figure column stay in the body face. */
     .words {
@@ -382,6 +388,17 @@ export class PriceAlertsPage {
   protected condition(a: PriceAlertView): string {
     return conditionText(a);
   }
+  /** REQ-NOTIF-PRICE-13: an alert whose ticker had no close for 5 checks cannot fire. */
+  protected missingText(a: PriceAlertView): string {
+    return t(
+      'No prices for {tickers} in the last {runs} checks. This alert cannot fire until they come in.',
+      {
+        tickers: (a.no_price_tickers ?? []).join(', '),
+        runs: a.no_price_runs ?? 0,
+      },
+    );
+  }
+
   protected frequency(a: PriceAlertView): string {
     return frequencyText(a);
   }
