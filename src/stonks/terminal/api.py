@@ -181,11 +181,16 @@ class ChatApi(ApiClient):
     # ---- messages and turns -----------------------------------------------------------
 
     async def send(self, chat: str, text: str, message_id: str) -> dict[str, Any]:
-        """Send a message. While a turn runs the app queues it. Sending the
-        same ``message_id`` again never sends it twice."""
-        return await self.post(
-            f"{CHATS}/{segment(chat)}/messages", {"clientMessageId": message_id, "text": text}
-        )
+        """Send a message. While a turn runs the app queues it. A reply that
+        is lost says nothing about the message, so it goes once more: with the
+        same ``message_id`` the app never takes it twice."""
+        path = f"{CHATS}/{segment(chat)}/messages"
+        body = {"clientMessageId": message_id, "text": text}
+        try:
+            return await self.post(path, body)
+        except ApiUnavailableError:
+            await asyncio.sleep(self._pause)
+            return await self.post(path, body)
 
     async def stop(self, turn: str) -> None:
         await self.post(f"{BASE}/turns/{segment(turn)}/stop")

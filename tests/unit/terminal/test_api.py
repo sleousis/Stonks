@@ -4,6 +4,7 @@ where it broke (REQ-API-CLI-19)."""
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
@@ -150,6 +151,30 @@ def test_a_refused_stream_is_not_tried_again() -> None:
 
     with pytest.raises(ApiError, match="No such chat"):
         run(read)
+    assert len(app.calls) == 1
+
+
+@pytest.mark.parametrize("problem", [httpx2.ReadTimeout("late"), httpx2.ReadError("cut")])
+def test_a_message_whose_reply_is_lost_goes_again_with_its_own_id(problem: Exception) -> None:
+    bodies: list[Any] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        bodies.append(json.loads(request.content))
+        if len(bodies) == 1:
+            raise problem
+        return httpx2.Response(202, json={"turn": {"id": "trn_1"}})
+
+    api = ChatApi(BASE, token=TOKEN, transport=httpx2.MockTransport(answer), pause=0.0)
+    assert run(lambda: api.send("cnv_1", "Go", "msg_1")) == {"turn": {"id": "trn_1"}}
+    assert bodies == [{"clientMessageId": "msg_1", "text": "Go"}] * 2
+
+
+def test_a_refused_message_is_not_sent_again() -> None:
+    app = FakeApp()
+    path = "/api/assistant/conversations/cnv_1/messages"
+    app.refuse[f"POST {path}"] = (409, {"detail": "At most 20 messages can wait in one chat."})
+    with pytest.raises(ApiError, match="At most 20"):
+        run(lambda: app.api().send("cnv_1", "Go", "msg_1"))
     assert len(app.calls) == 1
 
 

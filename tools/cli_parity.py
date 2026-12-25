@@ -156,7 +156,6 @@ ROUTES: dict[str, tuple[str, ...]] = {
         "POST /api/assistant/conversations/{conversation_id}/messages",
         "POST /api/assistant/conversations/{conversation_id}/queue/return",
         "POST /api/assistant/conversations/{conversation_id}/queue/release",
-        "DELETE /api/assistant/conversations/{conversation_id}/queue/{item_id}",
         "POST /api/assistant/turns/{turn_id}/stop",
         "POST /api/assistant/turns/{turn_id}/resume",
     ),
