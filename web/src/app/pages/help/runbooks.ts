@@ -60,7 +60,7 @@ export const RUNBOOKS: readonly Runbook[] = [
     id: 'drift',
     title: msg('Stonks and the broker do not match'),
     already: msg(
-      'New buys stop and automatic trading pauses until the difference is settled. Nothing you hold is touched.',
+      'New buys stop, buys that still wait at the broker are cancelled, and automatic trading pauses until the difference is settled. Nothing you hold is touched.',
     ),
     steps: [
       msg(
@@ -86,6 +86,7 @@ export const RUNBOOKS: readonly Runbook[] = [
     steps: [
       msg('Wait for the next check. It asks the broker and settles most orders.'),
       msg('Still working after the close? Cancel it here, not at the broker.'),
+      msg('Stonks cancelled it because its day was over? Place it again if you still want it.'),
       msg('Never place the same trade by hand while it is unknown. It may already be there.'),
       msg("If you are unsure, stop trading for that portfolio and look at the broker's app."),
     ],
