@@ -22,6 +22,9 @@ const EN = {
   'C-TEMP-LINE': msg(
     'Temporary chat. It is not saved, not in your chats or search, and is erased 5 minutes after the last answer.',
   ),
+  'C-TEMP-MEMORY': msg(
+    'A temporary chat saves nothing to memory. Add the note in Assistant settings.',
+  ),
 
   'C-ENV-1': msg('Research only'),
   'C-ENV-2': msg('Can suggest orders'),
@@ -56,6 +59,9 @@ const EN = {
   'C-ATT-17': msg('Uploads when you are back online.'),
   'C-ATT-18': msg('Reading stopped. Choose the video again.'),
   'C-ATT-19': msg('Password-protected PDFs cannot be read. Save a copy without the password.'),
+  'C-ATT-20': msg(
+    'This file is not saved as UTF-8 text. Save it again as UTF-8 (in Excel, CSV UTF-8) and attach it.',
+  ),
 
   'C-LIST-1': [msg('Today'), msg('Yesterday'), msg('Previous 7 days'), msg('Older')] as const,
   'C-LIST-2-RUNNING': msg('Answering'),

@@ -1183,6 +1183,7 @@ it leaves a `request.refused` row in the audit log.
 | `assistant` | 400 | The assistant could not do this. | Read the detail and try again. |
 | `auto_blocked` | 409 | Auto mode cannot be turned on yet. | Fix each item in blockers, then try again. Audited. |
 | `awaiting_approval` | 403 | Your account waits for an admin to approve it. | Wait for the approval email. |
+| `bad_encoding` | 422 | The file is not UTF-8 text. | Save it again as UTF-8 and attach it. |
 | `bad_request` | 400 | The request is malformed. | Check the request and send it again. |
 | `busy` | 409 | The chat is busy with another turn. | Wait for it to finish, or stop it. |
 | `cannot_remember` | 422 | The assistant cannot remember this. | Rephrase it, or leave it out. |

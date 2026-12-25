@@ -11,6 +11,7 @@ from stonks.execution.brokers.ibkr.orders import (
     HASH_PREFIX,
     broker_ref,
     collar_price,
+    default_time_in_force,
     snap_price,
     to_ib_order,
     whole_shares,
@@ -230,6 +231,38 @@ def test_an_exit_shares_the_stop_group_and_an_order_without_one_has_none():
     assert (exit_req.oca_group, exit_req.oca_type) == ("g", 2)
     plain = to_ib_order(order(decision_price=100.0), SPEC, account="DU1", settings=SETTINGS)
     assert (plain.oca_group, plain.oca_type) == (None, None)
+
+
+# ---- an order that names no time in force ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("order_type", "day_only", "configured", "expected"),
+    [
+        ("market", False, "opg", "opg"),
+        ("limit", False, "opg", "opg"),
+        ("market", False, "day", "day"),
+        ("stop", False, "opg", "day"),
+        ("stop_limit", False, "opg", "day"),
+        ("market", True, "opg", "day"),
+    ],
+)
+def test_the_default_time_in_force_is_the_one_that_is_sent(
+    order_type, day_only, configured, expected
+):
+    settings = IbkrOrderSettings(default_time_in_force=configured)
+    assert default_time_in_force(order_type, day_only=day_only, settings=settings) == expected
+    prices = {"limit_price": 100.0} if "limit" in order_type else {}
+    if order_type.startswith("stop"):
+        prices["stop_price"] = 101.0
+    req = to_ib_order(
+        order(order_type=order_type, decision_price=100.0, **prices),
+        SPEC,
+        account="DU1",
+        settings=settings,
+        intraday=day_only,
+    )
+    assert req.tif == expected.upper()
 
 
 # ---- intraday books: day orders (roadmap 21.2.3) -------------------------------------------

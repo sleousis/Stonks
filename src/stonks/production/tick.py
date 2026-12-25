@@ -3800,9 +3800,17 @@ def _record_order(
         # status is also a state). A re-record (a rerun resubmitting a
         # rejected order) starts the order's life again from that state.
         extra["state"] = status
+    reset = ",\n            state = excluded.state" if has_state else ""
+    if "sent_at" in ledger_columns(state, "orders"):
+        # Sent again after it ended: it is for the session after this send,
+        # not the one of its first (``session_over``).
+        extra["sent_at"] = now
+        reset += (
+            ",\n            sent_at = CASE WHEN orders.status IN ('rejected', 'cancelled')"
+            " THEN excluded.sent_at ELSE orders.sent_at END"
+        )
     extra_col = "".join(f", {c}" for c in extra)
     extra_val = ", ?" * len(extra)
-    reset_state = ",\n            state = excluded.state" if has_state else ""
     state.execute(
         f"""
         INSERT INTO orders
@@ -3813,7 +3821,7 @@ def _record_order(
         ON CONFLICT (client_id) DO UPDATE SET
             status = excluded.status,
             status_reason = excluded.status_reason,
-            updated_at = excluded.updated_at{reset_state}
+            updated_at = excluded.updated_at{reset}
           WHERE orders.status IS NOT excluded.status
              OR orders.status_reason IS NOT excluded.status_reason
         """,
