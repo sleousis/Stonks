@@ -11,7 +11,7 @@ from stonks.store.state import SqliteState
 CLASS = "stonks.strategies.examples.momentum:Momentum"
 
 
-def _record(settings, hypothesis: str, scores: list[float], verdict="fail") -> str:
+def _record(settings, hypothesis: str, scores: list[float], verdict="fail", started_by=None) -> str:
     with SqliteState(settings.state.path) as state:
         ledger = TrialLedger(state, settings.registry.artifacts_dir)
         spec = LabRunSpec(
@@ -28,6 +28,7 @@ def _record(settings, hypothesis: str, scores: list[float], verdict="fail") -> s
                 "interval": "1d",
                 "universe_id": "mine",
             },
+            started_by=started_by,
         )
         trials = [
             TrialRecord(trial_index=i, params={"lookback_days": 5 + i}, score=s)
@@ -117,3 +118,30 @@ def test_a_failed_runs_raw_error_is_for_admins_only(client, settings, people):
 
 def test_viewers_cannot_read_the_ledger(client, people):
     assert client.get("/api/lab/ledger", headers=people["vic"]["headers"]).status_code == 403
+
+
+def test_only_admins_see_who_started_each_run(client, settings, people):
+    """REQ-LAB-ROLE-8: an admin reads who or what started each ledger run,
+    with the person's name for a run a person started, so misuse of shared
+    compute can be traced. Traders never see it (REQ-LAB-ROLE-6)."""
+    bob = people["bob"]["id"]
+    by_bob = _record(settings, "bob's idea", [0.4], started_by=f"user:{bob}")
+    by_cli = _record(settings, "a shell run", [0.2], started_by="cli")
+    unknown = _record(settings, "an old run", [0.1])
+    for who, expect in (
+        ("alice", {by_bob: (None, None), by_cli: (None, None), unknown: (None, None)}),
+        (
+            "ada",
+            {
+                by_bob: (f"user:{bob}", "bob (bob@example.com)"),
+                by_cli: ("cli", None),
+                unknown: (None, None),
+            },
+        ),
+    ):
+        headers = people[who]["headers"]
+        listed = client.get("/api/lab/ledger", headers=headers).json()["items"]
+        got = {r["id"]: (r["started_by"], r["started_by_name"]) for r in listed}
+        assert got == expect, who
+        one = client.get(f"/api/lab/ledger/{by_bob}", headers=headers).json()
+        assert (one["started_by"], one["started_by_name"]) == expect[by_bob], who

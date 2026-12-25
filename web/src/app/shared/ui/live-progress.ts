@@ -57,6 +57,7 @@ import { StatusPill } from './status-pill';
 export function jobText(
   h: { status: () => JobStatus | null; message: () => string | null },
   lane?: string | null,
+  place?: { position: number | null; reason: string | null } | null,
 ): string {
   switch (h.status()) {
     case 'running':
@@ -70,8 +71,15 @@ export function jobText(
     case 'interrupted':
       return t('Interrupted when Stonks restarted.');
     default:
-      return queuedText(lane);
+      return queuedText(lane, place?.position, place?.reason);
   }
+}
+
+/** A queued job's place in line and why it waits, from its last event (REQ-LAB-PAR-7). */
+function queuePlace(event: unknown): { position: number | null; reason: string | null } | null {
+  const e = event as { queue_position?: number | null; wait_reason?: string | null } | null;
+  if (!e || (e.queue_position == null && !e.wait_reason)) return null;
+  return { position: e.queue_position ?? null, reason: e.wait_reason ?? null };
 }
 
 /** One line of the active path on screen. */
@@ -682,6 +690,7 @@ export class LiveProgress {
         stalledStep: h.stalledStep?.() ?? null,
         contactLost: h.contactLost?.() ?? false,
         lane: (h.event() as { lane?: string | null } | null)?.lane ?? null,
+        place: queuePlace(h.event()),
       };
     }
     const tree = this.progress();
@@ -707,6 +716,7 @@ export class LiveProgress {
       stalledStep: null as string | null,
       contactLost: false,
       lane: null,
+      place: null,
     };
   });
 
@@ -728,7 +738,7 @@ export class LiveProgress {
     const v = this.view();
     if (v.status === 'running' && !v.ended) return t(this.label());
     const h = { status: () => v.status, message: () => v.message };
-    return `${t(this.label())}: ${jobText(h, v.lane)}`;
+    return `${t(this.label())}: ${jobText(h, v.lane, v.place)}`;
   });
 
   protected readonly etaLine = computed(() => {

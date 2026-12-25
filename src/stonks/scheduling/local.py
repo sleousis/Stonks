@@ -523,7 +523,13 @@ def report_action(ctx: RunContext) -> JobOutcome:
     state = SqliteState(settings.state.path)
     try:
         registry = StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
-        data = build_report(state, registry, settings.golive, now=ctx.now)
+        data = build_report(
+            state,
+            registry,
+            settings.golive,
+            now=ctx.now,
+            production_universe=settings.production.universe,
+        )
     finally:
         state.close()
     out.parent.mkdir(parents=True, exist_ok=True)
