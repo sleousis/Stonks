@@ -14,7 +14,8 @@ import { type Figure, FigureGrid } from './result-figures';
  * apply never looks as if it did.
  */
 export function costRulesText(c: BacktestCostsView, currency: string | null | undefined): string {
-  const schedules = (c.schedules ?? []).map(presetWord).join(', ');
+  const names = c.schedules ?? [];
+  const schedules = names.map(presetWord).join(', ');
   const out: string[] = [];
   if (c.preset === 'zero') {
     out.push(t('This test ran without trading costs, so it looks better than it would be.'));
@@ -24,10 +25,10 @@ export function costRulesText(c: BacktestCostsView, currency: string | null | un
         ? t('Charged with the default costs, which use {schedules}.', { schedules })
         : t('Charged with {schedules}.', { schedules }),
     );
-    // The schedules hold IBKR's prices for US shares.
-    if (currency && currency !== 'USD')
+    // The IBKR schedules hold its prices for US shares.
+    if (names.some(isIbkr) && currency && currency !== 'USD')
       out.push(t('These are the prices for US shares. Other markets cost something else.'));
-  } else if (c.preset?.startsWith('ibkr_')) {
+  } else if (c.preset && isIbkr(c.preset)) {
     out.push(
       t('{schedule} cover shares only, so these trades paid the typical costs.', {
         schedule: presetWord(c.preset),
@@ -37,6 +38,10 @@ export function costRulesText(c: BacktestCostsView, currency: string | null | un
     out.push(sourceText(c));
   }
   return out.join(' ');
+}
+
+function isIbkr(name: string): boolean {
+  return name.startsWith('ibkr_');
 }
 
 function sourceText(c: BacktestCostsView): string {

@@ -49,6 +49,9 @@ describe('what a backtest cost', () => {
     expect(text).toContain('These are the prices for US shares.');
     expect(rules({ ...ibkr, schedules: [...ibkr.schedules] }, null)).not.toContain('US shares');
     expect(rules({}, 'GBX')).not.toContain('US shares');
+    expect(rules({ schedules: ['coin_exchange'] }, 'EUR')).toBe(
+      'Charged with the default costs, which use Coin exchange.',
+    );
   });
 
   it('shows money and its share of the starting cash', () => {
