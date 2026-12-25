@@ -8,7 +8,11 @@ from datetime import date, datetime
 
 import pytest
 
-from stonks.lab.backtesting import run_backtest
+from stonks.backtest.engine import BacktestConfig, Backtester
+from stonks.backtest.simulated_broker import SimulatedBroker
+from stonks.core.types import Portfolio
+from stonks.execution.margin import RegTMargin
+from stonks.lab.backtesting import run_backtest, run_backtest_with_fills
 from stonks.lab.dataset import LabDataset
 from stonks.lab.objectives import SharpeObjective
 from stonks.lab.runner import LabRunner
@@ -21,7 +25,13 @@ from stonks.registry.store import StrategyRegistry
 from stonks.sandbox import SandboxCallError, SandboxTimeout
 from stonks.strategies.examples.momentum import Momentum
 from stonks.strategies.soft_fail import TickerScorer
-from tests.fixtures.flaky import RaisesOnAll, RaisesOnDown
+from tests.fixtures.flaky import (
+    RaisesOnAll,
+    RaisesOnDown,
+    RaisesOnUpFromFebruary,
+    RulesRaiseOnDownFromFebruary,
+    ShortsDownThenBuysUp,
+)
 from tests.fixtures.governance import seed_status
 
 UNIVERSE = ["DOWN.US", "UP.US"]
@@ -50,6 +60,58 @@ def test_a_backtest_skips_the_ticker(lake_trending, construction):
     expected = run_backtest(Momentum(PARAMS), clean, clean.full_window)
     assert report.final_return > 0
     assert report.final_return == pytest.approx(expected.final_return)
+
+
+@pytest.mark.parametrize("method", [None, "single_winner", "equal_weight_top_n"])
+@pytest.mark.parametrize("universe", [["UP.US"], ["UP.US", "FLAT.US"]])
+def test_a_backtest_keeps_a_held_ticker_it_could_not_score(lake_trending, method, universe):
+    """As the daily run does. A failed score is not a reason to sell."""
+    from stonks.portfolio.settings import ConstructionSettings
+
+    ds = _dataset(lake_trending, universe)
+    if method is not None:
+        ds.construction = ConstructionSettings(method=method)
+    _, fills = run_backtest_with_fills(RaisesOnUpFromFebruary(PARAMS), ds, ds.full_window)
+    assert {f.ticker for f in fills} == {"UP.US"}
+    assert {f.side for f in fills} == {"buy"}
+
+
+@pytest.mark.parametrize("method", [None, "single_winner"])
+@pytest.mark.parametrize(("stop", "sold"), [(0.3, {"DOWN.US"}), (None, set())])
+def test_a_stop_price_still_sells_what_could_not_be_scored(lake_trending, method, stop, sold):
+    """The strategy's own stop needs the price and what was paid, not a score.
+    DOWN.US is bought near 100 and is 30% lower in the middle of February. Any
+    other sale of it waits until it is scored again."""
+    from stonks.portfolio.settings import ConstructionSettings
+
+    ds = _dataset(lake_trending, ["DOWN.US", "FLAT.US"])
+    if method is not None:
+        ds.construction = ConstructionSettings(method=method)
+    _, fills = run_backtest_with_fills(RulesRaiseOnDownFromFebruary(stop), ds, ds.full_window)
+    february = [f for f in fills if f.side == "sell" and f"{f.filled_at:%Y-%m}" >= "2026-02"]
+    assert {f.ticker for f in february} == sold
+
+
+@pytest.mark.parametrize("method", [None, "single_winner", "equal_weight_top_n"])
+def test_a_backtest_counts_a_held_short_before_it_buys(lake_trending, method):
+    """The short could not be scored, so it stays and it fills the book. The
+    long that was to replace it gets what is left, not a second whole book."""
+    ds = _dataset(lake_trending)
+    broker = SimulatedBroker(Portfolio(cash=10_000.0), margin=RegTMargin(), allow_short=True)
+    config = BacktestConfig(
+        start=ds.start,
+        end=ds.end,
+        universe=UNIVERSE,
+        allow_short=True,
+        construction=method,
+    )
+    Backtester([ShortsDownThenBuysUp(PARAMS)], broker, lake_trending, config).run()
+
+    held = broker.fetch_portfolio()
+    prices = {"DOWN.US": 60.0, "UP.US": 200.0}
+    assert held.positions["DOWN.US"] < 0
+    exposure = sum(abs(q) * prices[t] for t, q in held.positions.items())
+    assert exposure <= 1.1 * held.total_value(prices)
 
 
 def test_a_backtest_of_a_broken_strategy_still_fails(lake_trending):
