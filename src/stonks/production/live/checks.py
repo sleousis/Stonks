@@ -417,7 +417,7 @@ def _rules_items(
             state, pid, day, rules, account=live, currency_of=lambda _t: live.currency
         )
         if inputs is not None:
-            unsettled += inputs.unsettled_sales()
+            unsettled += sum(entry.amount for entry in inputs.unsettled())
             day_trades += len(inputs.day_trades)
     settled: tuple[float, float] | None = None
     if profile.account_type == "cash":

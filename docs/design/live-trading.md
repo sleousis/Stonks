@@ -516,12 +516,12 @@ flowchart LR
 | settlement | Not a gate. The settlement ledger tracks each fill's settlement date from the security's market, not the account's jurisdiction: US securities settle T+1. EU and UK markets settle T+2 today and plan to move to T+1 in October 2027, so the cycle is a setting per market (`settlement_days`). |
 | `restricted` | Drops opening orders in tickers on a restricted list: a per-portfolio list the owner keeps, and names IBKR refused earlier. |
 | `short_permission` | Drops every short sale on a cash account, and on a margin account whose profile does not allow shorts. |
-| `account_known` | With no account state from the broker, nothing opens. |
-| `settled_cash` | Cash accounts: buys use settled cash only, net of the other buys of the run. Sale proceeds never count until they settle, so the account never buys with money it has not received yet (no free-riding, no margin). |
+| `account_known` | With no account state from the broker, nothing opens. The same when the account's cash, or a sale that has not settled, has no current FX rate into the portfolio's currency. |
+| `settled_cash` | Cash accounts: buys use settled cash only, in the portfolio's currency, net of the other buys of the run. Sale proceeds never count until they settle, so the account never buys with money it has not received yet (no free-riding, no margin). |
 | `buying_power` | Margin accounts: buys fit `AvailableFunds`, net of the other buys of the run. |
 | `margin_allowed` | Margin accounts: nothing new opens while margin accounts are off, or while IBKR does not report a margin account (19.13). |
 | `margin_what_if` | Margin accounts, last: IBKR's what-if margin of each new order, with the run's other orders, stays within `1 - margin_buffer` of equity (19.13). |
-| `fx_funding` | A buy in a currency the account does not hold enough of. `refuse`: clipped to what it holds. `convert` (REQ-EXEC-SAFE-16): the currency held goes first and the rest is converted from the base currency just before the buy. The order carries a note with the amount, the rate and the estimated cost, and is clipped to what the base cash can convert. The IBKR adapter places the conversion on IDEALPRO and sends the buy only once it filled (`execution/brokers/ibkr/fx_broker.py`, `deploy/ibkr/README.md`). A cash account never borrows a currency. |
+| `fx_funding` | A buy in a currency the account does not hold enough of, sized at the price in that currency (pounds for a pence quote). `refuse`: clipped to what it holds. `convert` (REQ-EXEC-SAFE-16): the currency held goes first and the rest is converted from the base currency just before the buy. The order carries a note with the amount, the rate and the estimated cost, and is clipped to what the base cash can convert. The IBKR adapter places the conversion on IDEALPRO and sends the buy only once it filled (`execution/brokers/ibkr/fx_broker.py`, `deploy/ibkr/README.md`). A cash account never borrows a currency. |
 
 ### US rules
 

@@ -1669,6 +1669,8 @@ uv run stonks halts drill [--price 100] [--timeout 10] [--json-out drill.json] [
 | US | `pdt` (margin under 25,000 USD), `wash_sale` (warn or block), `reg_sho` (locate and the price test) |
 | EU and UK | `priips_kid` (retail clients cannot buy funds without a local document, most US ETFs), `short_disclosure` (stay under 0.1% of issued shares) |
 
+Cash, prices and unsettled sales are compared in the portfolio's currency, and cash held in another currency with prices in that currency. London shares are paid in pounds, never pence. When a price, an unsettled sale or the account's own currency has no exchange rate, or one more than a trading day old, the buy is dropped and the reason names the pair. Closes still go.
+
 A rule that would drop a close marks it as needing approval instead. The tag is `account_rules.<rule>` in the tick's adjustments.
 
 ## Risk policy

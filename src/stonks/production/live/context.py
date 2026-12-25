@@ -8,7 +8,7 @@ backtests stay identical.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -210,7 +210,7 @@ def book_converter(
     if not currency or lake is None:
         return None
     from stonks.fx import load_fx_rates
-    from stonks.fx.freshness import pair_problem
+    from stonks.fx.freshness import convert_fresh
     from stonks.fx.units import instrument_currencies
 
     named = problems if problems is not None else []
@@ -232,12 +232,10 @@ def book_converter(
         source = currencies.get(ticker)
         if source is None or source == target:
             return amount
-        problem = pair_problem(fx, source, target, day)
-        if problem is not None:
-            if problem not in named:
-                named.append(problem)
-            return None
-        return fx.convert(amount, source, target, day)
+        value, problem = convert_fresh(fx, amount, source, target, day)
+        if problem is not None and problem not in named:
+            named.append(problem)
+        return value
 
     return convert
 
@@ -251,15 +249,14 @@ def _into_book(
     if not target or not source or source.upper() == target:
         return amount, None
     from stonks.fx import load_fx_rates
-    from stonks.fx.freshness import pair_problem
+    from stonks.fx.freshness import convert_fresh
 
     try:
         fx = load_fx_rates(lake, {source, target}, end=day) if lake is not None else FxRates([])
     except Exception as exc:  # unreadable: the amount cannot be compared
         _log.warning("live.allocation_fx_unreadable", currency=target, error=str(exc))
         fx = FxRates([])
-    problem = pair_problem(fx, source, target, day)
-    value = fx.convert(amount, source, target, day) if problem is None else None
+    value, problem = convert_fresh(fx, amount, source, target, day)
     return (amount, problem) if value is None else (value, None)
 
 
@@ -296,19 +293,27 @@ def instrument_facts(lake: Any, tickers: Sequence[str]) -> dict[str, InstrumentF
     return out
 
 
-def _fee_fx(state: SqliteState, portfolio_id: str, as_of: date, lake: Any) -> FxRates | None:
-    """The FX rates the settlement ledger needs for commissions reported in
-    another currency, or ``None`` when no lake or no such fill."""
+def _account_fx(
+    state: SqliteState,
+    portfolio_id: str,
+    as_of: date,
+    lake: Any,
+    currencies: Iterable[str | None],
+) -> FxRates | None:
+    """The FX rates the account rules need: the account's cash, the sales not
+    settled yet and commissions, each in its own currency. ``currencies``
+    names the account's and the instruments'. ``None`` with no lake, or when
+    all of it is in one currency."""
     from stonks.accounts.rules.settlement import fee_currencies
-    from stonks.fx import load_fx_rates
+    from stonks.fx import load_fx_rates, normalize_currency
 
-    codes = fee_currencies(state, portfolio_id, as_of)
-    if lake is None or not codes:
+    codes = {*fee_currencies(state, portfolio_id, as_of), *(c for c in currencies if c)}
+    if lake is None or len({normalize_currency(c)[0] for c in codes}) < 2:
         return None
     try:
-        return load_fx_rates(lake, end=as_of)  # every pair: the row currency varies
-    except Exception as exc:  # no rates: fees stay out, proceeds count in full
-        _log.warning("live.fee_fx_unreadable", portfolio_id=portfolio_id, error=str(exc))
+        return load_fx_rates(lake, codes, end=as_of)
+    except Exception as exc:  # no rates: an amount in another currency has no value
+        _log.warning("live.account_fx_unreadable", portfolio_id=portfolio_id, error=str(exc))
         return None
 
 
@@ -336,6 +341,7 @@ def build_live_context(
     ``None`` converts nothing."""
     from stonks.accounts.rules.inputs import load_account_inputs
     from stonks.accounts.rules.profiles import get_profile
+    from stonks.accounts.rules.settlement import recent_tickers
     from stonks.production.live.allocation import get_allocation
 
     account: LiveAccountState | None = None
@@ -351,7 +357,6 @@ def build_live_context(
         except Exception as exc:
             _log.warning("live.quotes_unreadable", portfolio_id=portfolio_id, error=str(exc))
     allocation = get_allocation(state, portfolio_id)
-    fx = _fee_fx(state, portfolio_id, as_of, lake)
     margin_preview = None
     profile = get_profile(state, portfolio_id)
     if profile is not None and profile.account_type == "margin":
@@ -360,15 +365,26 @@ def build_live_context(
         margin_preview, locate = margin_capabilities(broker, lake, as_of)
         if shortable is None and profile.allow_short:
             shortable = locate
+    # a ticker sold in the last days is often held no more, but its proceeds
+    # are part of the account's cash
+    facts = instrument_facts(lake, sorted({*tickers, *recent_tickers(state, portfolio_id, as_of)}))
+    account_currency = getattr(account, "currency", None)
+    base = profile.base_currency if profile is not None else currency
     inputs = load_account_inputs(
         state,
         portfolio_id,
         as_of,
         account_settings or AccountRulesSettings(),
         account=account,
-        instruments=instrument_facts(lake, tickers),
+        instruments=facts,
         shortable=shortable,
-        fx=fx,
+        fx=_account_fx(
+            state,
+            portfolio_id,
+            as_of,
+            lake,
+            [base, account_currency, *(f.currency for f in facts.values())],
+        ),
         margin_preview=margin_preview,
     )
     sent_problems: list[str] = []
@@ -379,7 +395,7 @@ def build_live_context(
         amount, problem = _into_book(lake, allocation.amount, allocation.currency, currency, as_of)
     if account is not None:
         account_rate, account_problem = _into_book(
-            lake, 1.0, getattr(account, "currency", None) or "", currency, as_of
+            lake, 1.0, account_currency or "", currency, as_of
         )
         problem = problem or account_problem
     return LiveContext(
