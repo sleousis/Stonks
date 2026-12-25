@@ -90,12 +90,14 @@ def test_a_backtest_charges_the_fees_a_person_picks_and_names_them(browse, stack
     fees = page.locator("#bt-cost")
     expect(fees).to_be_visible(timeout=30_000)
     page.locator("#bt-strategy-list").get_by_role("radio", name=re.compile("Buy and hold")).check()
+    form = page.locator("app-backtest-form")
+    form.get_by_role("textbox", name="Ticker", exact=True).fill("AAA.US")
     fees.select_option("ibkr_tiered")
     expect(page.locator("#bt-cost-hint")).to_contain_text("IBKR Pro Tiered commissions")
     with page.expect_request(
         lambda r: r.method == "POST" and r.url.endswith("/api/lab/backtests")
     ) as sent:
-        page.locator("app-backtest-form").get_by_role("button", name="Run backtest").click()
+        form.get_by_role("button", name="Run backtest").click()
     assert sent.value.post_data_json["cost_model"] == "ibkr_tiered"
 
     costs = page.locator("app-backtest-costs")
