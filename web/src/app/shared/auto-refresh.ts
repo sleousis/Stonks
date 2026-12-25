@@ -68,9 +68,11 @@ export class RefreshStatus {
 
 /**
  * Reloads the given resources every minute while the tab is visible, pauses
- * while it is hidden, and reloads at once when the trader comes back to a
- * stale tab or when Stonks answers again after a loss. `reload()` keeps the current values on screen, so nothing
- * flashes. Call it in an injection context (a field initialiser).
+ * while it is hidden or has no network, and reloads at once when the trader
+ * comes back to a stale tab or when Stonks answers again after a loss.
+ * `reload()` keeps the current values on screen, so nothing flashes, but a
+ * failed one drops them, and a form drawn from them would go with its text.
+ * Call it in an injection context (a field initialiser).
  *
  *   protected readonly auto = autoRefresh(() => [this.portfolio, this.ticks]);
  *   <app-updated-ago [at]="auto.updatedAt()" />
@@ -85,13 +87,14 @@ export function autoRefresh(
   const view = doc.defaultView;
   let lastRun = Date.now();
 
-  const visible = () => doc.visibilityState !== 'hidden';
+  const connectivity = inject(ConnectivityService);
+  const readable = () => doc.visibilityState !== 'hidden' && untracked(connectivity.online);
   const reloadAll = () => {
     lastRun = Date.now();
     for (const r of untracked(resources)) r.reload();
   };
   const check = () => {
-    if (visible() && Date.now() - lastRun >= everyMs) reloadAll();
+    if (readable() && Date.now() - lastRun >= everyMs) reloadAll();
   };
 
   const timer = view?.setInterval(check, Math.min(CHECK_MS, everyMs));
@@ -103,7 +106,7 @@ export function autoRefresh(
   });
 
   // Stonks answers again after a loss: what is on screen is old (REQ-QUAL-RES-12).
-  const triggers = [inject(ConnectivityService).restored, ...(options.triggers ?? [])];
+  const triggers = [connectivity.restored, ...(options.triggers ?? [])];
   let first = true;
   effect(() => {
     for (const t of triggers) t();
