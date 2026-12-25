@@ -890,10 +890,6 @@ def _carry_reason(state: SqliteState, plan_id: str, due: date) -> str:
 # ---- messages --------------------------------------------------------------------------
 
 
-def _deep_link(plan_id: str, due: date) -> str:
-    return f"/plans/{plan_id}?date={due.isoformat()}"
-
-
 def _tell_due(
     state: SqliteState, actions: PlanActions, plan: PlanRow, terms: PlanTerms, due: date
 ) -> None:
@@ -918,7 +914,7 @@ def _tell_due(
             body=body,
             audience=Audience.users(plan.owner_id),
             dedupe_key=f"plan:{plan.id}:{due.isoformat()}",
-            deep_link=_deep_link(plan.id, due),
+            deep_link=f"/plans/{plan.id}?date={due.isoformat()}",
             level="info",
             urgency="normal",
         )
@@ -929,7 +925,7 @@ def _tell_due(
             body=_worked_text(state, plan.id, terms, due),
             audience=Audience.owner_of(plan.portfolio_id),
             dedupe_key=f"plan:{plan.id}:{due.isoformat()}",
-            deep_link=_deep_link(plan.id, due),
+            deep_link=f"/plans/{plan.id}?date={due.isoformat()}",
             level="info",
             urgency="low",
         )
@@ -981,7 +977,7 @@ def _tell_missed(
         ),
         audience=Audience.users(plan.owner_id),
         dedupe_key=f"plan:{plan.id}:missed:{missed[-1].isoformat()}",
-        deep_link=_deep_link(plan.id, missed[-1]),
+        deep_link=f"/plans/{plan.id}?date={missed[-1].isoformat()}",
         level="warning",
         urgency="normal",
     )
