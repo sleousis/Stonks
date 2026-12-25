@@ -7,10 +7,12 @@
 
 DROP TRIGGER IF EXISTS invest_plan_versions_no_update;
 UPDATE invest_plans SET terms_json = json_remove(json_set(terms_json, '$.acts',
-    CASE json_extract(terms_json, '$.runs_as') WHEN 'simulated' THEN 'auto' ELSE 'remind' END),
+    CASE json_extract(terms_json, '$.runs_as') WHEN 'simulated' THEN 'auto' ELSE 'remind' END,
+    '$.book', 'paper'),
     '$.runs_as') WHERE json_extract(terms_json, '$.runs_as') IS NOT NULL;
 UPDATE invest_plan_versions SET terms_json = json_remove(json_set(terms_json, '$.acts',
-    CASE json_extract(terms_json, '$.runs_as') WHEN 'simulated' THEN 'auto' ELSE 'remind' END),
+    CASE json_extract(terms_json, '$.runs_as') WHEN 'simulated' THEN 'auto' ELSE 'remind' END,
+    '$.book', 'paper'),
     '$.runs_as') WHERE json_extract(terms_json, '$.runs_as') IS NOT NULL;
 CREATE TRIGGER IF NOT EXISTS invest_plan_versions_no_update
 BEFORE UPDATE ON invest_plan_versions
@@ -28,7 +30,10 @@ ALTER TABLE invest_plan_dates ADD COLUMN answer TEXT
 ALTER TABLE invest_plan_dates ADD COLUMN answered_at TEXT;
 -- An unanswered list is repeated once, never again.
 ALTER TABLE invest_plan_dates ADD COLUMN repeated_at TEXT;
-UPDATE invest_plan_dates SET book = 'paper' WHERE deposit_flow_id IS NOT NULL;
+UPDATE invest_plan_dates SET book = 'paper' WHERE EXISTS (
+    SELECT 1 FROM invest_plan_versions v WHERE v.plan_id = invest_plan_dates.plan_id
+    AND v.version = invest_plan_dates.version
+    AND json_extract(v.terms_json, '$.acts') != 'remind');
 
 -- The money kept for a ticker the date could not buy (stopped or without a
 -- price). It is never spread over the other tickers.
@@ -44,7 +49,13 @@ ALTER TABLE invest_plan_lines ADD COLUMN basis_date TEXT;
 ALTER TABLE invest_plan_lines ADD COLUMN split_factor REAL NOT NULL DEFAULT 1;
 ALTER TABLE invest_plan_lines ADD COLUMN listed_shares REAL;
 ALTER TABLE invest_plan_lines ADD COLUMN listed_price REAL;
-UPDATE invest_plan_lines SET basis_date = COALESCE(price_date, trade_date);
+-- What was bought counts from the day it was bought, a list from its price.
+UPDATE invest_plan_lines SET basis_date = COALESCE(
+    CASE WHEN status IN ('done', 'changed') THEN substr(entered_at, 1, 10)
+         WHEN status = 'ordered' THEN (SELECT d.work_date FROM invest_plan_dates d
+              WHERE d.plan_id = invest_plan_lines.plan_id
+              AND d.due_date = invest_plan_lines.due_date) END,
+    price_date, trade_date);
 
 -- A ticker the plan stopped buying, why, and when it could be bought again.
 CREATE TABLE IF NOT EXISTS invest_plan_stops (

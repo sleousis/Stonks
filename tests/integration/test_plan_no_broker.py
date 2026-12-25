@@ -195,19 +195,39 @@ def test_a_tap_while_a_trading_run_works_asks_to_try_again(client, owner, settin
 
 
 def test_a_plan_never_follows_its_portfolio_to_a_broker(client, owner, settings, app):
-    """The default portfolio moved to a broker after the plan was made: no
+    """The portfolio moved to a broker after the plan was made. A plan on
+    paper stays on paper: it buys on the paper account beside the portfolio,
+    and the broker's book sees no deposit and no order."""
+    services = app.state.services
+    services.plans._clock = lambda: FIXED
+    services.manual_orders._clock = lambda: FIXED + timedelta(days=1)
+    _load_prices(client, owner)
+    plan = _plan(client, owner, acts="auto")
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE portfolios SET kind = 'broker' WHERE id = ?", [DEFAULT_PORTFOLIO_ID])
+    services.plans.run(as_of=AS_OF)
+    [day] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()
+    assert (day["state"], day["book"]) == ("bought", "paper"), day
+    here = "WHERE portfolio_id = ?"
+    for table, rows in (("portfolio_cash_flows", 1), ("orders", 2)):
+        assert _count(settings, table) == rows
+        assert _count(settings, table, here, [DEFAULT_PORTFOLIO_ID]) == 0
+
+
+def test_a_plan_puts_nothing_in_once_its_portfolio_trades_real_money(
+    client, owner, settings, app, monkeypatch
+):
+    """The installation now trades the default portfolio at a broker: no
     deposit and no order, whatever the plan says."""
     services = app.state.services
     services.plans._clock = lambda: FIXED
     _load_prices(client, owner)
-    _plan(client, owner, acts="auto")
-    with SqliteState(settings.state.path) as state:
-        state.execute("UPDATE portfolios SET kind = 'broker' WHERE id = ?", [DEFAULT_PORTFOLIO_ID])
+    plan = _plan(client, owner, acts="auto")
+    monkeypatch.setattr("stonks.app.plan_actions.trades_at_broker", lambda *_a: True)
     out = services.plans.run(as_of=AS_OF)
     assert out.failed == 1
     assert _count(settings, "portfolio_cash_flows") == 0 and _count(settings, "orders") == 0
     # and a tap on it says so in words, never as a server error
-    [plan] = client.get("/api/plans", headers=owner).json()["items"]
     tap = client.post(f"/api/plans/{plan['id']}/dates/{AS_OF}/catch-up", headers=owner)
     assert tap.status_code == 409 and "no longer simulated" in tap.text, tap.text
 

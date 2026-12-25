@@ -10673,5 +10673,7 @@
   "it merged into another company": "συγχωνεύτηκε με άλλη εταιρεία",
   "it was taken off its exchange": "διαγράφηκε από το χρηματιστήριό του",
   "{what} on {date}": "{what} στις {date}",
-  "it has had no price since {date}": "δεν έχει τιμή από τις {date}"
+  "it has had no price since {date}": "δεν έχει τιμή από τις {date}",
+  "Nothing could be bought. The money goes to the next date.": "Δεν ήταν δυνατή καμία αγορά. Τα χρήματα πηγαίνουν στην επόμενη ημερομηνία.",
+  "Your yes is kept. The list is bought at the next run.": "Το ναι σας κρατήθηκε. Η λίστα αγοράζεται στην επόμενη εκτέλεση."
 }

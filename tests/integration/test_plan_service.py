@@ -341,6 +341,22 @@ def real(ready):
     return world, world.plans.change(world.me(fresh=True), plan.id, terms)
 
 
+def test_less_real_money_is_possible_while_the_link_to_the_broker_is_down(real, monkeypatch):
+    """The checks guard the step to the broker. A person who is there may
+    always put in less, and more still asks for the second factor."""
+    world, plan = real
+    down = ["the portfolio is not linked to a broker connection"]
+    monkeypatch.setattr("stonks.accounts.subscriptions.connection_blockers", lambda s, p: down)
+    less = plan.terms.model_copy(update={"amount": 100.0})
+    assert world.plans.change(world.me(), plan.id, less).terms.amount == 100.0
+    with pytest.raises(StepUpRequired):
+        world.plans.change(world.me(), plan.id, plan.terms)
+    # a step away and back meets them again
+    world.plans.change(world.me(), plan.id, less.model_copy(update={"book": "paper"}))
+    with pytest.raises(ConflictError, match="not linked"):
+        world.plans.change(world.me(fresh=True), plan.id, less)
+
+
 @pytest.mark.parametrize("via", ["token", "assistant", "telegram"])
 def test_a_machine_can_only_draft_a_change_to_a_real_money_plan(real, via):
     world, plan = real

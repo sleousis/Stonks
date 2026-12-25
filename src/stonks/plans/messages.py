@@ -158,8 +158,8 @@ def _due_worked(terms: PlanTerms, day: str, at_broker: bool, buys: Buys) -> str:
             " the money is carried to the next date. Open the plan to see why."
         )
     return (
-        f"The deposit of {day} is on the portfolio, and nothing was bought. Open the plan to"
-        " see why."
+        f"The deposit of {day} is on the portfolio, and nothing was bought. The money is carried"
+        " to the next date. Open the plan to see why."
     )
 
 

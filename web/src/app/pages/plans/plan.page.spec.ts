@@ -8,6 +8,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { activeLanguage } from '../../core/i18n/language';
 import { loadGreek } from '../../core/i18n/translate';
+import { ToastService } from '../../core/notify/toast.service';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { PREVIEW_DEBOUNCE_MS } from './plan-preview';
@@ -298,6 +299,21 @@ describe('PlanPage', () => {
     (await nextRequest(http, '/api/plans/pln_1')).flush(plan());
     (await nextRequest(http, '/api/plans/pln_1/dates')).flush([]);
     await settle();
+  });
+
+  it('never says a list is bought while the yes still waits for a run', async () => {
+    const said = vi.spyOn(TestBed.inject(ToastService), 'success');
+    const waiting = day({ state: 'reminded', book: 'paper', answer: 'waiting' });
+    const el = await render(plan({ book: 'paper', money: 'paper' }), [waiting]);
+    button(el, 'Yes, buy it').click();
+    const req = await nextRequest(http, '/api/plans/pln_1/dates/2026-04-30/answer', 'POST');
+    req.flush(day({ state: 'working', book: 'paper', answer: 'approved' }));
+    (await nextRequest(http, '/api/plans/pln_1')).flush(plan());
+    (await nextRequest(http, '/api/plans/pln_1/dates')).flush([]);
+    await settle();
+    expect(said).toHaveBeenCalledExactlyOnceWith(
+      'Your yes is kept. The list is bought at the next run.',
+    );
   });
 
   it('asks whether typed shares are from before a split (REQ-LEAD-PLAN-12)', async () => {

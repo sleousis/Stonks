@@ -372,13 +372,13 @@ def test_the_message_says_when_nothing_was_bought(state) -> None:
 
 
 def test_a_simulated_list_takes_no_marks(state) -> None:
-    """A mark is what the person bought at their broker. A line a simulated
-    portfolio could not buy must not turn into holdings it does not have."""
+    """A mark is what the person bought at their broker. A line Stonks could
+    not buy on paper must not turn into holdings the portfolio does not have."""
     plan = _plan(state, acts="auto")
     book = FakeBook({"AAA.US": 40.0})
     run_plans(state, book, date(2026, 3, 2))
     assert _lines(state, plan.id, "2026-03-02")["BBB.US"]["status"] == "skipped"
-    with pytest.raises(ValueError, match="simulated"):
+    with pytest.raises(ValueError, match="Stonks worked this line"):
         mark_line(state, plan.id, date(2026, 3, 2), "BBB.US", "changed", shares=5.0, price=25.0)
 
 

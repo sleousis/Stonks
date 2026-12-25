@@ -364,7 +364,7 @@ def _by_hand(
     kept = sum(runner.reserved(state, plan.id, book).values())
     mine = {t: q for t, q in held.items() if t in weights or t not in stops}
     with ctx.lake() as lake:
-        classes = dict(lake.get_asset_classes(sorted({*mine, *weights})))
+        classes: dict[str, Any] = dict(lake.get_asset_classes(sorted({*mine, *weights})))
     return plan_rebalance(
         as_of=today,
         cash=max(0.0, runner.carried(state, plan.id, book) - kept),
@@ -439,7 +439,10 @@ def replay(
     if first >= last:
         raise ValidationError("the replay needs a start before its end")
     bench = benchmark.strip().upper() if benchmark else None
-    tickers = sorted({*terms.target.weights, *([bench] if bench else [])})
+    names = set(terms.target.weights)
+    if bench:
+        names.add(bench)
+    tickers = sorted(names)
     closes = _closes(ctx, tickers, terms.currency, first, last)
     missing = [t for t in tickers if t not in closes.columns or closes[t].dropna().empty]
     if missing:
@@ -555,12 +558,13 @@ def _closes(ctx: AppContext, tickers: list[str], currency: str, start: date, end
         return pd.DataFrame()
     wide = df.pivot_table(index="date", columns="ticker", values="close", aggfunc="last")
     wide.index = pd.to_datetime(wide.index)
+    days = [stamp.date() for stamp in pd.DatetimeIndex(wide.index)]
     for ticker in wide.columns:
         wide[ticker] = wide[ticker] * scales.get(ticker, 1.0)
         unit = units.get(ticker)
         if unit is not None and unit != currency and rates is not None:
             wide[ticker] = [
-                value * rate if (rate := rates.rate(unit, currency, day.date())) else math.nan
-                for day, value in wide[ticker].items()
+                value * rate if (rate := rates.rate(unit, currency, day)) else math.nan
+                for day, value in zip(days, wide[ticker], strict=True)
             ]
     return wide.sort_index()

@@ -155,10 +155,21 @@ export class PlanDates {
       if (!sure) return;
     }
     await this.run(async () => {
-      await this.api.answer(this.plan().id, d.due_date, yes);
-      this.toasts.success(yes ? t('Bought on paper.') : t('Not bought. The plan goes on.'));
+      const now = await this.api.answer(this.plan().id, d.due_date, yes);
+      this.toasts.success(this.answered(now, yes));
       this.changed.emit();
     });
+  }
+
+  /** What an answer did: a yes can wait for a run, or buy nothing at all. */
+  private answered(now: PlanDateView, yes: boolean): string {
+    if (!yes) return t('Not bought. The plan goes on.');
+    if (now.state === 'working') {
+      return t('Your yes is kept. The list is bought at the next run.');
+    }
+    return now.state === 'bought'
+      ? t('Bought on paper.')
+      : t('Nothing could be bought. The money goes to the next date.');
   }
 
   async catchUp(d: PlanDateView): Promise<void> {

@@ -42,6 +42,8 @@ An API token, MCP and the assistant can only draft a change to a plan with real 
 | A ticker is delisted, merged or suspended, or you may not buy it any more | The plan stops buying it, keeps its share of the money and tells you the same day. It never picks something else. You change the mix on the plan's page, under Change how it works. |
 | A split between the list and the purchase | The list is counted again in new shares. If what you type looks like old shares, Stonks asks before it stores it. |
 | Trading is stopped | The plan buys nothing, and its page says so. |
+| A trading run is working when a date comes | The date waits and is bought at the next run. After 5 trading days without a start it is missed, and you can buy it with one tap. |
+| You change the day, the amount or the way it buys | The change counts for every date not worked yet. Each date keeps what it bought and where, so shares you bought by hand are never mixed with paper ones. |
 
 ## Drift
 

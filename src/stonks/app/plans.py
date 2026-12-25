@@ -580,7 +580,10 @@ class PlanService:
             self._check_mix(state, account, plan)
         elif isinstance(terms.target, StrategyTarget):
             self._check_strategy(state, account, terms, terms.target.strategy_id)
-        if terms.book == "broker":
+        # Only the step to the broker meets these. A plan that is there already
+        # may always be lowered or changed, also while its link is down: each
+        # date asks again before an order goes out.
+        if terms.book == "broker" and (plan is None or plan.terms.book != "broker"):
             missing = self.broker_missing(state, account, plan)
             if missing:
                 raise ConflictError(

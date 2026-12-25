@@ -554,7 +554,7 @@ class ExecutionService:
         its shares. ``ask`` holds the tickets for the person's approval,
         else they go out in the next submit window. A client id that has a
         ticket already keeps it, so a second call orders nothing twice."""
-        from stonks.production.tickets import submit_window, write_tickets
+        from stonks.production.tickets import order_windows, write_tickets
 
         with self._ctx.state() as state:
             out = _written_tickets(state, buys)
@@ -622,8 +622,8 @@ class ExecutionService:
                 tick_id=None,
                 as_of=as_of,
                 # each ticker before its own exchange opens (REQ-LEAD-START-5)
-                window=lambda o: submit_window(
-                    as_of, self._ctx.settings.production.live.submit, o.ticker
+                window=order_windows(
+                    as_of, now, self._ctx.settings.production.live.submit, classes
                 ),
                 hold=lambda _o: "approve_mode" if ask else None,
                 now=now,
