@@ -831,7 +831,7 @@ describe('ManualTicketPage', () => {
     );
     expect([...types].map((r) => r.textContent?.trim())).toEqual(['Market', 'Limit']);
     const hint = el.querySelector('#mo-stop-hint')?.textContent;
-    expect(hint).toContain('eToro cannot hold a protective stop');
+    expect(hint).toContain('Stonks cannot place a protective stop at eToro');
     expect(hint).toContain('Nothing sells at it.');
     expect(hint).not.toContain('Your broker gets a stop order');
 

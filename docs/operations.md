@@ -1535,16 +1535,16 @@ fallback_pct = 0.10   # distance as a share of the entry when there is no ATR
 - A stop fills at the market after a gap. It limits how long a loss runs while nobody watches, not the size of an overnight gap.
 - The kill switch in stop-all mode cancels the stops too. They come back once trading resumes.
 
-**Which brokers can hold a stop** (REQ-EXEC-DOWN-10). Each broker adapter says it itself (`stop_support`), and every page and check reads that one answer:
+**Where Stonks can place a stop** (REQ-EXEC-DOWN-10). Each broker adapter says it itself (`stop_support`), and every page and check reads that one answer:
 
-| Broker | Holds a stop | Why not |
-|--------|--------------|---------|
+| Broker | Stonks places stops | Why not |
+|--------|---------------------|---------|
 | Interactive Brokers | yes | |
-| eToro | no | Stonks can only send it market orders. |
+| eToro | no | Stonks can only send market orders there. |
 | Alpaca | no | The adapter takes market and limit orders only. |
 | Accounts Stonks only reads | no | Stonks sends no orders to them. |
 
-At a broker that cannot hold one, no stop is sent, turning stops on is refused with the reason, Going live offers only the written acceptance, and positions are listed with the broker as the reason. The owner can accept the risk there even when the limits turn stops on for everyone.
+At a broker that cannot hold one, no stop is sent, turning stops on is refused with the reason, Going live offers only the written acceptance, and positions are listed with the broker as the reason. The owner can accept the risk there even when the limits turn stops on for everyone. eToro itself can keep a stop loss on an open position. Stonks does not read one you set in eToro's own app, so the position stays on the list, and a sale there shows up as drift.
 
 **Before real money** (owner decision EXEC12). The gate to `live_small`, and again to `live_scale`, passes `protective_stops` only when stops are on for the whole portfolio and its broker can hold them, or when its owner accepted in writing that its positions have none while Stonks is off. The owner chooses on Going live, with a fresh second factor. Accepting means typing `I ACCEPT NO STOPS`. Both choices are audit rows, and turning stops on takes an acceptance back. A portfolio that already trades real money keeps its stage.
 

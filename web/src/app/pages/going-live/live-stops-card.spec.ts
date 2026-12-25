@@ -117,7 +117,7 @@ describe('LiveStopsCard', () => {
   it('names a broker that cannot hold a stop and offers only the written word', async () => {
     const el = await render(ETORO);
     const note = el.querySelector('[data-testid="stops-not-held"]')?.textContent;
-    expect(note).toContain('eToro cannot hold a protective stop');
+    expect(note).toContain('Stonks cannot place a protective stop at eToro');
     expect(note).toContain('accept in writing that you have none');
     expect(button(el, 'Turn stops on')).toBeUndefined();
     vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);

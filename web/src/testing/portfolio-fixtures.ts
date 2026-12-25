@@ -2,7 +2,7 @@ import type { PortfolioRef } from '../app/api/portfolios.service';
 
 /** What the API says of a broker that holds no stop (REQ-EXEC-DOWN-10). */
 export const ETORO_STOP_NOTE =
-  'eToro cannot hold a protective stop: Stonks can only send it market orders, and a stop has to wait at the broker until the price reaches it';
+  'Stonks cannot place a protective stop at eToro: it can only send market orders there, and a stop has to wait at the broker until the price reaches it';
 
 /** A portfolio as `GET /api/portfolios` lists it; only `id` and `name` are required here. */
 export function book(

@@ -18,7 +18,7 @@ from stonks.execution.brokers.base import StopSupport
 from stonks.store.state import SqliteState
 
 #: Why no stop waits at an account Stonks only reads.
-READ_ONLY_ACCOUNT = "Stonks sends no orders to it"
+READ_ONLY_ACCOUNT = "it sends no orders there"
 
 
 def portfolio_stop_support(
@@ -55,5 +55,5 @@ def provider_stop_support(provider: str) -> StopSupport:
     try:
         cls = provider_class(provider)
     except ProviderDisabled:
-        return StopSupport("This account", holds=False, why_not=READ_ONLY_ACCOUNT)
+        return StopSupport("this account", holds=False, why_not=READ_ONLY_ACCOUNT)
     return cls.stop_support or StopSupport(cls.display_name, holds=False, why_not=READ_ONLY_ACCOUNT)

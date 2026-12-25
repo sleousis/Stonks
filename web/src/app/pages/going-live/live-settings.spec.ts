@@ -454,7 +454,7 @@ describe('LiveSettings', () => {
     // REQ-EXEC-DOWN-10: turned on, but this broker cannot hold a stop.
     const stops = items.find((t) => t.includes('Protective stops'));
     expect(stops).toContain('Off');
-    expect(stops).toContain('eToro cannot hold a protective stop');
+    expect(stops).toContain('Stonks cannot place a protective stop at eToro');
     expect(el.textContent).toContain('no profile is saved, so nothing opens');
   });
 

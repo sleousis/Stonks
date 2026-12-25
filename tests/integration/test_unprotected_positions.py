@@ -193,7 +193,7 @@ def test_at_a_broker_that_holds_no_stop_the_owner_is_told_until_they_accept(held
 
     out, [event] = alert(held, support=NO_STOPS)
     assert [p.reason for p in out.late] == ["broker_cannot"]
-    assert "eToro cannot hold a protective stop" in event.body
+    assert "Stonks cannot place a protective stop at eToro" in event.body
     accept_stop_risk(held, Scope.service("t"), PF)
     out, events = alert(held, support=NO_STOPS)
     assert events == [] and out.late == () and out.portfolios == 1

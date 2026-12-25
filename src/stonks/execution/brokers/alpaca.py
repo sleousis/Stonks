@@ -110,7 +110,7 @@ class AlpacaBroker:
     stop_support = StopSupport(
         "Alpaca",
         holds=False,
-        why_not="Stonks can only send it market and limit orders, not stop orders",
+        why_not="it can only send market and limit orders there, not stop orders",
     )
 
     def __init__(

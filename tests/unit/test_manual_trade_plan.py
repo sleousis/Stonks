@@ -147,7 +147,7 @@ def test_a_broker_that_holds_no_stop_keeps_the_plan_and_says_so(
     broker = NoStopsBroker()
     book = _book(portfolio_id, owner, broker=broker)
     order = _order(portfolio_id, owner, stop_price=94.0, client_key="e1")
-    note = "eToro cannot hold a protective stop: it takes market orders only"
+    note = "Stonks cannot place a protective stop at eToro: it takes market orders only"
     preview = place_manual_order(state, lake, order, book, tick, now=NOW, preview=True)
     assert preview.stop_note == note
     out = place_manual_order(state, lake, order, book, tick, now=NOW)
@@ -166,7 +166,9 @@ def test_a_stop_order_is_refused_before_it_is_sent_there(
     broker = NoStopsBroker()
     limit = {"limit_price": 90.0} if kind == "stop_limit" else {}
     order = _order(portfolio_id, owner, order_type=kind, trigger_price=95.0, side="sell", **limit)
-    with pytest.raises(ManualOrderRefused, match="eToro cannot hold a stop order") as refused:
+    with pytest.raises(
+        ManualOrderRefused, match="Stonks cannot place a stop order at eToro"
+    ) as refused:
         place_manual_order(state, lake, order, _book(portfolio_id, owner, broker=broker), tick,
                            now=NOW)  # fmt: skip
     assert refused.value.field == "order_type"
@@ -186,7 +188,7 @@ def test_a_rule_that_asks_for_a_stop_is_not_met_where_none_can_wait(
         order = _order(portfolio_id, owner, stop_price=94.0, client_key=key)
         return place_manual_order(state, lake, order, book, tick, now=NOW)
 
-    with pytest.raises(ManualOrderRefused, match="eToro cannot hold a protective stop"):
+    with pytest.raises(ManualOrderRefused, match="Stonks cannot place a protective stop at eToro"):
         place(NoStopsBroker(), "e1")
     assert place(FillingBroker(), "e2").status == "filled"
 

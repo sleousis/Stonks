@@ -340,7 +340,7 @@ def place_manual_order(
     refused = refuses_stops(book.broker)
     if order.order_type in _STOPS and refused is not None:
         raise ManualOrderRefused(
-            f"{refused.broker} cannot hold a stop order: {refused.why_not}. Choose another"
+            f"Stonks cannot place a stop order at {refused.broker}: {refused.why_not}. Choose another"
             " order type",
             field="order_type",
         )

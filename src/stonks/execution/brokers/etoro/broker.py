@@ -31,7 +31,7 @@ What it does, and refuses, follows ``docs/design/etoro.md``:
 Capabilities: ``OrderStateSource``, ``OrderCanceller``, ``AccountReader``,
 ``OpenOrderSource`` and ``LotSource`` (:meth:`EtoroBroker.lot_specs`: how
 each instrument trades, so a book is sized in the fractions eToro accepts,
-REQ-LEAD-BUY-7). ``stop_support`` says no: a protective stop cannot wait
+REQ-LEAD-BUY-7). ``stop_support`` says no: Stonks places no protective stop
 at eToro, so the going-live check asks for the owner's written word
 (REQ-EXEC-DOWN-10). ``real_money`` is true for a real account, so the
 stage guard holds opening orders below the Real money stages.
@@ -189,7 +189,7 @@ class EtoroBroker:
     stop_support = StopSupport(
         "eToro",
         holds=False,
-        why_not="Stonks can only send it market orders, and a stop has to wait at the broker"
+        why_not="it can only send market orders there, and a stop has to wait at the broker"
         " until the price reaches it",
     )
 

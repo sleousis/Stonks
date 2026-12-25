@@ -44,7 +44,7 @@ def test_etoro_says_it_cannot_hold_a_stop_and_refuses_one():
     assert support is EtoroBroker.stop_support
     assert support is not None and support.broker == "eToro" and support.holds is False
     assert "market orders" in support.why_not
-    assert support.sentence.startswith("eToro cannot hold a protective stop: ")
+    assert support.sentence.startswith("Stonks cannot place a protective stop at eToro: ")
     with pytest.raises(OrderRejectedError):
         broker.place_order(STOP)
     assert refuses_stops(broker) is support

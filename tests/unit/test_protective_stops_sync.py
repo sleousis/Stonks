@@ -200,7 +200,7 @@ def test_a_broker_that_holds_no_stop_is_never_sent_one(state):
         assert (sync.placed, sync.failed) == ((), ())
         assert sync.unprotected == (
             ("B.US", "no bars"),
-            ("A.US", "eToro cannot hold a protective stop: it takes market orders only"),
+            ("A.US", "Stonks cannot place a protective stop at eToro: it takes market orders only"),
         )
     assert broker.placed == []
     assert state.sql("SELECT client_id FROM orders WHERE protective = 1") == []

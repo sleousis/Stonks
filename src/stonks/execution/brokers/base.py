@@ -229,8 +229,8 @@ class StopSupport:
     #: The broker's name as people read it.
     broker: str
     holds: bool
-    #: Why it cannot, in plain words that finish the sentence "<broker>
-    #: cannot hold a protective stop: ...". Empty when it can.
+    #: Why it cannot, in plain words that finish the sentence "Stonks
+    #: cannot place a protective stop at <broker>: ...". Empty when it can.
     why_not: str = ""
 
     def __post_init__(self) -> None:
@@ -240,9 +240,9 @@ class StopSupport:
     @property
     def sentence(self) -> str | None:
         """Why no stop waits at this broker (``None``: one can)."""
-        return (
-            None if self.holds else f"{self.broker} cannot hold a protective stop: {self.why_not}"
-        )
+        if self.holds:
+            return None
+        return f"Stonks cannot place a protective stop at {self.broker}: {self.why_not}"
 
 
 @runtime_checkable

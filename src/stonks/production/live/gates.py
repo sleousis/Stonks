@@ -832,7 +832,7 @@ def _protective_stops(g: GateInput) -> GateCheck:
         return verdict(
             False,
             f"{cannot}. Accept in writing that positions have no stop while Stonks is off, or"
-            " use a broker that can hold one",
+            " use a broker where Stonks can place one",
             "broker_cannot",
         )
     if g.facts.stops_on:

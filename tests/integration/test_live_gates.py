@@ -405,12 +405,12 @@ def test_a_broker_that_holds_no_stop_needs_the_written_word(state, stage, stops_
 
     refused = check()
     assert refused.passed is False and refused.value == "broker_cannot"
-    assert refused.detail.startswith("eToro cannot hold a protective stop: ")
+    assert refused.detail.startswith("Stonks cannot place a protective stop at eToro: ")
     assert "Accept in writing" in refused.detail
     accept_stop_risk(state, Scope.service("t"), PF)
     accepted = check()
     assert accepted.passed is True and accepted.value == "risk_accepted"
-    assert accepted.detail.startswith("eToro cannot hold a protective stop: ")
+    assert accepted.detail.startswith("Stonks cannot place a protective stop at eToro: ")
     assert "accepted in writing" in accepted.detail
 
 

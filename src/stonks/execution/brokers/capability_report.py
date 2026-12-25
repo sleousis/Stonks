@@ -69,7 +69,7 @@ _NEEDS: dict[CapabilityName, CapabilityNeed] = {
         "Protective stops",
         "A stop order waits at the broker and sells when the price falls too far, even while"
         " Stonks is off.",
-        "No position has a stop at this broker. Real money needs you to accept that in writing.",
+        "Stonks places no stops at this broker. Real money needs you to accept that in writing.",
     ),
     "borrow": CapabilityNeed(
         "borrow",

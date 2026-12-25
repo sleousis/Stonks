@@ -19,7 +19,7 @@ from tests.integration.app.multiuser.test_live_api import (
 )
 from tests.integration.app.stepup import allow_step_up
 
-ETORO = "eToro cannot hold a protective stop"
+ETORO = "Stonks cannot place a protective stop at eToro"
 
 
 @pytest.fixture
@@ -175,7 +175,7 @@ def test_a_position_at_etoro_names_the_broker_as_the_reason(client, settings, al
         ("etoro", "eToro", False),
         ("ibkr", "Interactive Brokers", True),
         ("snaptrade", "SnapTrade", False),  # Stonks only reads it
-        ("csv", "This account", False),  # an imported statement, no provider
+        ("csv", "this account", False),  # an imported statement, no provider
     ],
 )
 def test_each_provider_answers_for_its_portfolio(settings, people, provider, broker, holds):
