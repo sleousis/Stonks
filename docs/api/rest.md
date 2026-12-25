@@ -4927,7 +4927,7 @@ The path to the decision about the stock shown on the day, in order, and the dec
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `decision` | "bought" \| "held" \| "sold" \| "waiting" \| "not_bought" \| "no_price" \| "not_member" | yes |  |
-| `first_no` | string \| null | no | Not bought: the first block that said no or did not know. The names block when the stock is not one the strategy could choose. |
+| `first_no` | string \| null | no | Not bought: the first block that said no or did not know. The names block when the stock is not one the strategy could choose, and the sell rule or the number it ranks by when that kept it out although the buy rule said yes. |
 | `path` | list[string] | yes | Block ids from the names to the result, in order. |
 | `sentence` | [Text](#text) | yes |  |
 | `steps` | list[[TraceStep](#tracestep)] | yes |  |

@@ -9932,7 +9932,7 @@ export type FlowTrace = {
     /**
      * First No
      *
-     * Not bought: the first block that said no or did not know. The names block when the stock is not one the strategy could choose.
+     * Not bought: the first block that said no or did not know. The names block when the stock is not one the strategy could choose, and the sell rule or the number it ranks by when that kept it out although the buy rule said yes.
      */
     first_no?: string | null;
     /**
