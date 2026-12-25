@@ -10118,6 +10118,50 @@ export type ForecastModelView = {
 };
 
 /**
+ * ForecasterInfo
+ *
+ * A forecasting model the lab can run (REQ-ADV-FCAST-12).
+ */
+export type ForecasterInfo = {
+    /**
+     * Cutoff
+     */
+    cutoff: string | null;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Inputs
+     */
+    inputs: 'closes' | 'ohlcv';
+    /**
+     * Install Hint
+     */
+    install_hint: string | null;
+    /**
+     * Installed
+     */
+    installed: boolean;
+    /**
+     * Licence
+     */
+    licence: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Pretrained
+     */
+    pretrained: boolean;
+    /**
+     * Weights Cached
+     */
+    weights_cached: boolean | null;
+};
+
+/**
  * FundCoverage
  */
 export type FundCoverage = {
@@ -11717,9 +11761,9 @@ export type IndexView = {
 /**
  * IngestQualityView
  *
- * A bar run's quality summary (``ingest_runs.quality_json``,
+ * A run's quality summary (``ingest_runs.quality_json``,
  * REQ-DATA-ING-9): what was checked, set aside and warned about, and which
- * tickers a fallback supplier served.
+ * tickers a fallback supplier served. An option run fills the quote counts.
  */
 export type IngestQualityView = {
     /**
@@ -11730,6 +11774,14 @@ export type IngestQualityView = {
      * Bars Quarantined
      */
     bars_quarantined?: number;
+    /**
+     * Quotes Checked
+     */
+    quotes_checked?: number;
+    /**
+     * Quotes Flagged
+     */
+    quotes_flagged?: number;
     /**
      * Reasons
      */
@@ -11806,6 +11858,10 @@ export type IngestRunView = {
      */
     kind: string;
     quality?: IngestQualityView | null;
+    /**
+     * Rows Written
+     */
+    rows_written?: number | null;
     /**
      * Source
      */
@@ -12540,6 +12596,57 @@ export type InviteView = {
      */
     link: string | null;
     user: UserView;
+};
+
+/**
+ * IvRankView
+ *
+ * IV rank and IV percentile of the at-the-money vol of one expiry
+ * bucket, from the stored daily history (REQ-ADV-OPTVIEW-7,
+ * REQ-ADV-OPTDATA-10). Point in time: only history days on or before the
+ * chain's day are read.
+ */
+export type IvRankView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Bucket Days
+     */
+    bucket_days: number;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * High
+     */
+    high: number;
+    /**
+     * Iv
+     */
+    iv: number;
+    /**
+     * Lookback Days
+     */
+    lookback_days: number;
+    /**
+     * Low
+     */
+    low: number;
+    /**
+     * Min Days
+     */
+    min_days: number;
+    /**
+     * Percentile
+     */
+    percentile?: number | null;
+    /**
+     * Rank
+     */
+    rank?: number | null;
 };
 
 /**
@@ -17605,6 +17712,10 @@ export type OptionChainView = {
      */
     models: Array<string>;
     /**
+     * Pricing Note
+     */
+    pricing_note?: string | null;
+    /**
      * Rows
      */
     rows: Array<OptionChainRow>;
@@ -17613,9 +17724,17 @@ export type OptionChainView = {
      */
     spot?: number | null;
     /**
+     * Stale
+     */
+    stale?: boolean;
+    /**
      * Synthetic
      */
     synthetic: boolean;
+    /**
+     * Trading Days Old
+     */
+    trading_days_old?: number;
     /**
      * Underlying
      */
@@ -17705,6 +17824,10 @@ export type OptionPayoffRequest = {
      */
     long_delta?: number | null;
     /**
+     * Priced On
+     */
+    priced_on?: string | null;
+    /**
      * Short Delta
      */
     short_delta?: number | null;
@@ -17743,6 +17866,10 @@ export type OptionPayoffView = {
      */
     currency?: string | null;
     /**
+     * Dated
+     */
+    dated?: Array<PayoffPointView> | null;
+    /**
      * Legs
      */
     legs: Array<PayoffLegView>;
@@ -17759,9 +17886,21 @@ export type OptionPayoffView = {
      */
     points: Array<PayoffPointView>;
     /**
+     * Priced On
+     */
+    priced_on?: string | null;
+    /**
+     * Pricing Note
+     */
+    pricing_note?: string | null;
+    /**
      * Spot
      */
     spot: number;
+    /**
+     * Stale
+     */
+    stale?: boolean;
     stress?: StressGridView | null;
     /**
      * Structure
@@ -17771,6 +17910,14 @@ export type OptionPayoffView = {
      * Synthetic
      */
     synthetic: boolean;
+    /**
+     * Today
+     */
+    today?: Array<PayoffPointView> | null;
+    /**
+     * Trading Days Old
+     */
+    trading_days_old?: number;
     /**
      * Underlying
      */
@@ -17914,6 +18061,52 @@ export type OptionUnderlyingView = {
 };
 
 /**
+ * OptionVolatilityView
+ *
+ * At-the-money term structure, one expiry's skew and the expected move
+ * to each expiry (REQ-ADV-OPTVIEW-6). Research only.
+ */
+export type OptionVolatilityView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    iv_rank?: IvRankView | null;
+    /**
+     * Pricing Note
+     */
+    pricing_note?: string | null;
+    /**
+     * Skew
+     */
+    skew: Array<SkewPointView>;
+    /**
+     * Skew Expiry
+     */
+    skew_expiry?: string | null;
+    /**
+     * Spot
+     */
+    spot?: number | null;
+    /**
+     * Synthetic
+     */
+    synthetic: boolean;
+    /**
+     * Term
+     */
+    term: Array<TermPointView>;
+    /**
+     * Underlying
+     */
+    underlying: string;
+};
+
+/**
  * OptionsApprovalUpdate
  */
 export type OptionsApprovalUpdate = {
@@ -17971,6 +18164,7 @@ export type OptionsBacktestRequest = {
  * OptionsBacktestView
  */
 export type OptionsBacktestView = {
+    benchmark?: OptionsBenchmarkView | null;
     /**
      * Cagr
      */
@@ -17992,6 +18186,14 @@ export type OptionsBacktestView = {
      */
     equity: Array<EquityPointView>;
     /**
+     * Evidence
+     */
+    evidence?: boolean;
+    /**
+     * Evidence Note
+     */
+    evidence_note?: string | null;
+    /**
      * Fills
      */
     fills: number;
@@ -18000,9 +18202,21 @@ export type OptionsBacktestView = {
      */
     final_return?: number | null;
     /**
+     * Lab Run Id
+     */
+    lab_run_id?: string | null;
+    /**
      * Max Drawdown
      */
     max_drawdown?: number | null;
+    /**
+     * Min Real Quote Days
+     */
+    min_real_quote_days?: number;
+    /**
+     * Real Quote Days
+     */
+    real_quote_days?: number;
     /**
      * Rejected
      */
@@ -18034,6 +18248,10 @@ export type OptionsBacktestView = {
      */
     synthetic: boolean;
     /**
+     * Trials
+     */
+    trials?: number | null;
+    /**
      * Underlyings
      */
     underlyings: Array<string>;
@@ -18045,6 +18263,43 @@ export type OptionsBacktestView = {
      * Verdict
      */
     verdict: 'passed' | 'failed' | 'not_run';
+};
+
+/**
+ * OptionsBenchmarkView
+ *
+ * Buy and hold of the underlyings over the same days, from the same
+ * starting cash split evenly (REQ-ADV-OPTBT-11).
+ */
+export type OptionsBenchmarkView = {
+    /**
+     * Cagr
+     */
+    cagr?: number | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Equity
+     */
+    equity: Array<EquityPointView>;
+    /**
+     * Final Return
+     */
+    final_return?: number | null;
+    /**
+     * Max Drawdown
+     */
+    max_drawdown?: number | null;
+    /**
+     * Sharpe
+     */
+    sharpe?: number | null;
+    /**
+     * Underlyings
+     */
+    underlyings: Array<string>;
 };
 
 /**
@@ -22597,6 +22852,12 @@ export type PortfolioGreeksView = {
      * Portfolio Id
      */
     portfolio_id: string;
+    /**
+     * Pricing Note
+     *
+     * One line when the options are priced at the flat fallback rate because no recent Treasury yields are stored (REQ-ADV-OPTPRICE-11).
+     */
+    pricing_note?: string | null;
     /**
      * Theta
      *
@@ -28062,6 +28323,27 @@ export type ScreenLink = {
 };
 
 /**
+ * ScreenPresetView
+ *
+ * A named starting screen (REQ-UNIV-SCR-21): open it, change it, save it.
+ */
+export type ScreenPresetView = {
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    spec: ScreenSpec;
+};
+
+/**
  * ScreenResult
  */
 export type ScreenResult = {
@@ -29320,6 +29602,28 @@ export type SignupsPendingView = {
      * Count
      */
     count: number;
+};
+
+/**
+ * SkewPointView
+ */
+export type SkewPointView = {
+    /**
+     * Iv
+     */
+    iv: number;
+    /**
+     * Log Moneyness
+     */
+    log_moneyness: number;
+    /**
+     * Right
+     */
+    right: 'call' | 'put';
+    /**
+     * Strike
+     */
+    strike: number;
 };
 
 /**
@@ -33537,6 +33841,40 @@ export type TelegramLinkView = {
 };
 
 /**
+ * TermPointView
+ */
+export type TermPointView = {
+    /**
+     * Atm Iv
+     */
+    atm_iv?: number | null;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Expected Move
+     */
+    expected_move?: number | null;
+    /**
+     * Expected Move Pct
+     */
+    expected_move_pct?: number | null;
+    /**
+     * Expiry
+     */
+    expiry: string;
+    /**
+     * Straddle
+     */
+    straddle?: number | null;
+    /**
+     * Strike
+     */
+    strike?: number | null;
+};
+
+/**
  * TestCheck
  *
  * What the count says of one result.
@@ -35989,6 +36327,10 @@ export type UserView = {
      */
     origin?: 'admin' | 'self';
     role: Role;
+    /**
+     * Signup Country
+     */
+    signup_country?: string | null;
     /**
      * Signup Place
      */
@@ -54381,6 +54723,49 @@ export type GetLabEnsureResultResponses = {
 
 export type GetLabEnsureResultResponse = GetLabEnsureResultResponses[keyof GetLabEnsureResultResponses];
 
+export type ListLabForecastersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/lab/forecasters';
+};
+
+export type ListLabForecastersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListLabForecastersError = ListLabForecastersErrors[keyof ListLabForecastersErrors];
+
+export type ListLabForecastersResponses = {
+    /**
+     * Response Listlabforecasters
+     *
+     * Successful Response
+     */
+    200: Array<ForecasterInfo>;
+};
+
+export type ListLabForecastersResponse = ListLabForecastersResponses[keyof ListLabForecastersResponses];
+
 export type ListLedgerRunsData = {
     body?: never;
     path?: never;
@@ -58350,6 +58735,65 @@ export type ListOptionUnderlyingsResponses = {
 };
 
 export type ListOptionUnderlyingsResponse = ListOptionUnderlyingsResponses[keyof ListOptionUnderlyingsResponses];
+
+export type GetOptionVolatilityData = {
+    body?: never;
+    path: {
+        /**
+         * Underlying
+         */
+        underlying: string;
+    };
+    query?: {
+        /**
+         * As Of
+         */
+        as_of?: string | null;
+        /**
+         * Expiry
+         */
+        expiry?: string | null;
+        /**
+         * Lookback Days
+         */
+        lookback_days?: number;
+    };
+    url: '/api/options/volatility/{underlying}';
+};
+
+export type GetOptionVolatilityErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetOptionVolatilityError = GetOptionVolatilityErrors[keyof GetOptionVolatilityErrors];
+
+export type GetOptionVolatilityResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionVolatilityView;
+};
+
+export type GetOptionVolatilityResponse = GetOptionVolatilityResponses[keyof GetOptionVolatilityResponses];
 
 export type ListOrdersData = {
     body?: never;
@@ -63433,6 +63877,49 @@ export type ListScreenMetricsResponses = {
 };
 
 export type ListScreenMetricsResponse = ListScreenMetricsResponses[keyof ListScreenMetricsResponses];
+
+export type ListScreenPresetsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/screener/presets';
+};
+
+export type ListScreenPresetsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListScreenPresetsError = ListScreenPresetsErrors[keyof ListScreenPresetsErrors];
+
+export type ListScreenPresetsResponses = {
+    /**
+     * Response Listscreenpresets
+     *
+     * Successful Response
+     */
+    200: Array<ScreenPresetView>;
+};
+
+export type ListScreenPresetsResponse = ListScreenPresetsResponses[keyof ListScreenPresetsResponses];
 
 export type RunScreenData = {
     body: ScreenRunRequest;

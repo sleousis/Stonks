@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pyotp
 import pytest
+from argon2.exceptions import VerifyMismatchError
 
 from stonks.accounts import Role, Scope
 from stonks.auth.credentials import hash_secret, mint_api_token, parse_api_token
@@ -46,6 +47,111 @@ def test_needs_rehash_when_parameters_change():
     stronger = PasswordHasher(time_cost=2, memory_cost=8, parallelism=1)
     assert stronger.needs_rehash(stored)
     assert not FAST.needs_rehash(stored)
+
+
+def test_the_server_hashes_with_the_auth_settings_costs():
+    """REQ-ACCT-OPS-3: ``[auth] password_*`` set the argon2id cost, and a
+    hash made with the library's lighter defaults is rehashed at sign-in."""
+    from stonks.auth.settings import AuthSettings
+    from stonks.config import load_settings
+
+    shipped = load_settings().auth
+    assert (
+        shipped.password_time_cost,
+        shipped.password_memory_kib,
+        shipped.password_parallelism,
+    ) == (8, 65536, 1)
+    cheap = AuthSettings(password_time_cost=2, password_memory_kib=8192, password_parallelism=1)
+    hasher = PasswordHasher.from_settings(cheap)
+    stored = hasher.hash("correct horse battery")
+    assert "$m=8192,t=2,p=1$" in stored
+    assert hasher.verify(stored, "correct horse battery")
+    assert PasswordHasher.from_settings(
+        cheap.model_copy(update={"password_time_cost": 3})
+    ).needs_rehash(stored)
+
+
+def _passes(monkeypatch, run) -> int:
+    """The argon2 passes ``run`` spends: the time cost of every hash and
+    of every check (which costs what the stored hash was made with)."""
+    from argon2 import PasswordHasher as Argon2
+    from argon2 import extract_parameters
+
+    spent: list[int] = []
+    real_hash, real_verify = Argon2.hash, Argon2.verify
+
+    def hashed(self, password, **kw):
+        spent.append(self.time_cost)
+        return real_hash(self, password, **kw)
+
+    def verified(self, stored, password):
+        spent.append(extract_parameters(stored).time_cost)
+        return real_verify(self, stored, password)
+
+    with monkeypatch.context() as m:
+        m.setattr(Argon2, "hash", hashed)
+        m.setattr(Argon2, "verify", verified)
+        run()
+    return sum(spent)
+
+
+def test_building_a_hasher_costs_nothing(monkeypatch):
+    assert _passes(monkeypatch, lambda: PasswordHasher(time_cost=2, memory_cost=8)) == 0
+
+
+def test_a_wrong_password_costs_the_same_before_and_after_the_cost_was_raised(monkeypatch):
+    """A hash checks at the cost it was made with, so without the rest an
+    account that has not signed in since the raise would answer faster than
+    a missing one and tell that it exists."""
+    old = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1).hash("correct horse battery")
+    now = PasswordHasher(time_cost=5, memory_cost=8, parallelism=1)
+    new = now.hash("correct horse battery")
+    wrong = "wrong horse battery"
+    missing = _passes(monkeypatch, lambda: now.check(None, wrong))
+    assert missing == 5
+    assert _passes(monkeypatch, lambda: now.check(old, wrong)) == missing
+    assert _passes(monkeypatch, lambda: now.check(new, wrong)) == missing
+    # a password that Unicode normalization changes is checked in both forms
+    raw = "wr\uff4fng horse battery"
+    assert _passes(monkeypatch, lambda: now.check(None, raw)) == 10
+    assert _passes(monkeypatch, lambda: now.check(old, raw)) == 10
+    assert now.check(old, "correct horse battery") == "ok"
+
+
+def test_a_wrong_password_takes_the_same_time_when_the_lanes_or_memory_changed(monkeypatch):
+    """Passes over other memory or lanes do not compare, so the time the old
+    hash took is what counts. The clock here moves only while argon2 works."""
+    from argon2 import PasswordHasher as Argon2
+    from argon2 import extract_parameters
+
+    clock = [0.0]
+
+    def work(time_cost: int, memory: int, lanes: int) -> None:
+        clock[0] += time_cost * memory / (1.0 if lanes == 1 else 2.4)
+
+    old = PasswordHasher(time_cost=3, memory_cost=8192, parallelism=4).hash("correct horse battery")
+    now = PasswordHasher(time_cost=8, memory_cost=8192, parallelism=1)
+
+    def hashed(self, password, **kw):
+        work(self.time_cost, self.memory_cost, self.parallelism)
+        return "hash"
+
+    def verified(self, stored, password):
+        made = extract_parameters(stored)
+        work(made.time_cost, made.memory_cost, made.parallelism)
+        raise VerifyMismatchError
+
+    def seconds(stored: str | None) -> float:
+        clock[0] = 0.0
+        assert now.check(stored, "wrong horse battery") is None
+        return clock[0]
+
+    monkeypatch.setattr("stonks.auth.passwords.perf_counter", lambda: clock[0])
+    monkeypatch.setattr(Argon2, "hash", hashed)
+    monkeypatch.setattr(Argon2, "verify", verified)
+    missing = seconds(None)
+    assert missing == 8 * 8192
+    assert seconds(old) == pytest.approx(missing, rel=0.001)
 
 
 # ---- TOTP ------------------------------------------------------------------

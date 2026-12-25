@@ -250,6 +250,7 @@ from stonks.production.tca import (
     annotate_orders,
     decision_values,
     record_arrival_quote,
+    strategy_decision_notes,
     tca_recorded,
 )
 from stonks.production.tick_deadline import TickDeadline, TickTimeoutError
@@ -2047,6 +2048,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         target_weights=pipeline.target_book.weights,
         volumes=book_prices.volumes,
         asset_classes=asset_classes,
+        notes=strategy_decision_notes(signal_set.instances),
         attribution=pipeline.attribution,
     )
     # REQ-DATA-GOV-5: each order links the data it used (bar session,

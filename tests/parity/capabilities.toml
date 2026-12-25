@@ -687,6 +687,15 @@ cli = "stonks lab tuners"
 mcp = "list_lab_tuners"
 
 [[capability]]
+id = "lab.forecasters"
+domain = "lab"
+title = "Forecasting model catalog: licence, cutoff, inputs and what is installed here"
+routes = ["GET /api/lab/forecasters"]
+console = "listLabForecasters"
+cli = "stonks lab forecasters"
+mcp = "list_forecasters"
+
+[[capability]]
 id = "lab.survival_presets"
 domain = "lab"
 title = "Survival presets"
@@ -2876,6 +2885,15 @@ cli = "stonks options surface"
 mcp = { limited = "a research check for quants, run from the CLI" }
 
 [[capability]]
+id = "options.volatility"
+domain = "options"
+title = "At-the-money term structure, expected move to each expiry, one expiry's skew, and IV rank and percentile"
+routes = ["GET /api/options/volatility/{underlying}"]
+console = "getOptionVolatility"
+cli = "stonks options iv-history"
+mcp = "get_option_volatility"
+
+[[capability]]
 id = "options.covered_calls"
 domain = "options"
 title = "Covered call yield on a portfolio's holdings"
@@ -3684,6 +3702,15 @@ routes = ["GET /api/screener/metrics"]
 console = "listScreenMetrics"
 cli = "stonks screener metrics"
 mcp = "list_screen_metrics"
+
+[[capability]]
+id = "screener.presets"
+domain = "universes"
+title = "Named preset screens to start from"
+routes = ["GET /api/screener/presets"]
+console = "listScreenPresets"
+cli = "stonks screener presets"
+mcp = "list_screen_presets"
 
 [[capability]]
 id = "screener.run"

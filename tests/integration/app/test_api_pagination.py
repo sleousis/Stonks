@@ -28,6 +28,7 @@ CATALOGS = {
     "/api/studio/templates",
     "/api/calendars/alert-kinds",
     "/api/screener/metrics",
+    "/api/screener/presets",
     "/api/options/strategies",
     "/api/options/structures",
     "/api/statement-imports/presets",
@@ -53,6 +54,7 @@ CATALOGS = {
     # One row per push provider and per forecaster module: set by the code.
     "/api/calendars/push",
     "/api/charts/forecast-models",
+    "/api/lab/forecasters",
     # The calendars the person can write to at Google: a short list Google
     # returns whole, never paged.
     "/api/calendars/push/calendars",

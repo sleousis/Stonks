@@ -11,6 +11,7 @@ import {
   listScreenAlertEvents,
   listScreenAlerts,
   listScreenMetrics,
+  listScreenPresets,
   listScreens,
   runScreen,
   saveScreenAsUniverse,
@@ -32,6 +33,11 @@ import type {
 export class ScreenerService {
   metrics() {
     return unwrap(listScreenMetrics());
+  }
+
+  /** Named starting screens (value, momentum, quality, new highs, dividends). */
+  presets() {
+    return unwrap(listScreenPresets());
   }
 
   run(body: ScreenRunRequest) {
