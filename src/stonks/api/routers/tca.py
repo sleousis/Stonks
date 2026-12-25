@@ -16,9 +16,11 @@ from stonks.api.deps import PageDep, PortfolioIdDep, PrincipalDep, ServicesDep, 
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
-from stonks.app.pagination import Page
+from stonks.app.pagination import Page, page_of
 from stonks.app.tca import (
+    ExecutionQualityView,
     JournalEntryView,
+    JournalNoteVersionView,
     JournalNoteView,
     NoteRequest,
     TcaService,
@@ -48,7 +50,10 @@ def tca_summary(
     tca: TcaDep,
     portfolio_id: PortfolioIdDep,
     by: Annotated[
-        GroupBy, Query(description="group by strategy, ticker, portfolio, algo, day, week or month")
+        GroupBy,
+        Query(
+            description="group by strategy, ticker, portfolio, algo, order_type, day, week or month"
+        ),
     ] = "all",
     since: Since = None,
     until: Annotated[date | None, Query(description="orders decided on or before this day")] = None,
@@ -66,6 +71,29 @@ def tca_summary(
         ),
         key=(portfolio_id, by, since, until, strategy_id, ticker),
         what="the trading costs",
+    )
+
+
+@router.get("/quality", response_model=ExecutionQualityView, operation_id="getExecutionQuality")
+def execution_quality(
+    services: ServicesDep,
+    response: Response,
+    tca: TcaDep,
+    portfolio_id: PortfolioIdDep,
+    month: Annotated[
+        str, Query(pattern=r"^(19|20|21)\d{2}-(0[1-9]|1[0-2])$", description="A month (2026-03).")
+    ],
+) -> ExecutionQualityView:
+    """How one month's orders were filled, by order type (limit on open,
+    collared limit, limit, stop, algo, market): fill rate, price improvement
+    and cost against the cost model. Real money and paper are never mixed."""
+    return bounded(
+        services,
+        response,
+        "tca-quality",
+        lambda: tca.quality(portfolio_id, month),
+        key=(portfolio_id, month),
+        what="the execution quality report",
     )
 
 
@@ -121,3 +149,16 @@ def update_journal_note(
 ) -> JournalNoteView:
     """Replace the text of a note you wrote."""
     return tca.update_note(principal, note_id, body)
+
+
+@router.get(
+    "/notes/{note_id}/history",
+    response_model=Page[JournalNoteVersionView],
+    operation_id="listJournalNoteHistory",
+)
+def list_journal_note_history(
+    note_id: int, tca: TcaDep, page: PageDep, principal: PrincipalDep
+) -> Page[JournalNoteVersionView]:
+    """Every saved text of a note on one of your orders, newest first, with
+    who saved it and when. An edit never overwrites an earlier version."""
+    return page_of(tca.note_history(principal, note_id), page)

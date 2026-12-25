@@ -7,7 +7,13 @@ import threading
 
 import pytest
 
-from stonks.execution.brokers.ibkr.session import Backoff, LoopThread, TokenBucket, retry_until
+from stonks.execution.brokers.ibkr.session import (
+    Backoff,
+    LoopThread,
+    TokenBucket,
+    priority_lane,
+    retry_until,
+)
 
 
 def test_loop_thread_runs_coroutines_and_functions_on_its_thread():
@@ -132,3 +138,52 @@ def test_token_bucket_paces():
     assert clock.t == pytest.approx(1.0)
     with pytest.raises(ValueError):
         TokenBucket(0)
+
+
+def test_a_cancel_never_waits_for_the_bucket_and_the_reads_after_it_do():
+    """REQ-EXEC-BRK-14: the priority lane takes its token as a debt."""
+    clock = Clock()
+    bucket = TokenBucket(2, 2, monotonic=clock.monotonic, sleep=clock.sleep)
+    bucket.acquire(2)
+    with priority_lane():
+        bucket.acquire()
+        with priority_lane():
+            bucket.acquire()
+        bucket.acquire()
+    assert clock.sleeps == []
+    bucket.acquire()
+    assert clock.t == pytest.approx(2.0)  # the debt of three, then one token
+
+
+def test_a_request_of_many_messages_costs_as_many_tokens():
+    clock = Clock()
+    bucket = TokenBucket(10, 5, monotonic=clock.monotonic, sleep=clock.sleep)
+    bucket.acquire(20)  # bigger than the bucket: goes out on a full one
+    assert clock.t == 0
+    bucket.acquire()
+    assert clock.t == pytest.approx(1.6)
+
+
+def test_a_waiting_read_does_not_hold_up_a_cancel():
+    """A read asleep for its token must not hold the bucket's lock."""
+    asleep, wake = threading.Event(), threading.Event()
+
+    def sleep(_seconds: float) -> None:
+        asleep.set()
+        wake.wait(5)
+        clock.t += 10
+
+    clock = Clock()
+    bucket = TokenBucket(1, 1, monotonic=clock.monotonic, sleep=sleep)
+    bucket.acquire()
+    reader = threading.Thread(target=bucket.acquire)
+    reader.start()
+    try:
+        assert asleep.wait(5)
+        done = threading.Event()
+        cancel = threading.Thread(target=lambda: (bucket.charge(), done.set()), daemon=True)
+        cancel.start()
+        assert done.wait(2)
+    finally:
+        wake.set()
+        reader.join(5)

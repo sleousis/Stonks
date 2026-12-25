@@ -495,15 +495,15 @@ class HealthConfig(BaseModel):
     # REQ-OPS-ABS-4: the report asks again where the keys are kept when the
     # last confirmation is older than this. Always a warning.
     key_location_confirm_days: int = Field(default=365, ge=1)
+    # REQ-OPS-ABS-5: a person away this many days while their own portfolio
+    # trades real money gets a high alert. Only that person, and it never
+    # stops or limits trading (Owner OPS13, S10).
+    trader_away_days: int = Field(default=14, ge=1)
     # REQ-OPS-DEP-22: the time server the clock check asks (NTP, UDP 123)
     # at start and in each health run. Empty turns the check off.
     clock_server: str = "pool.ntp.org"
     # The report fails when the server clock is further off than this.
     max_clock_skew_seconds: float = Field(default=2.0, gt=0)
-    # REQ-OPS-ABS-5: a person away this many days while their own portfolio
-    # trades real money gets a high alert. Only that person, and it never
-    # stops or limits trading (Owner OPS13, S10).
-    trader_away_days: int = Field(default=14, ge=1)
 
 
 class ProductionConfig(BaseModel):
@@ -547,6 +547,9 @@ class ProductionConfig(BaseModel):
     # [backtest.execution] and [backtest.costs], as a backtest does.
     # "close" fills at once at the latest close (the old convention).
     paper_fills: Literal["next_open", "close"] = "next_open"
+    # Paper books run the same notional caps, share cap and price band as
+    # books at a broker, so a paper soak tests them (REQ-PORT-PRE-9).
+    paper_controls: bool = True
     # Trade one book per portfolio from its paper/auto subscriptions (and
     # record notify signals). pf_default follows every active strategy: a
     # promotion subscribes it (accounts.default_book), so it trades like

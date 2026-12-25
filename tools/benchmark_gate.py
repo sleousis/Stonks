@@ -169,6 +169,12 @@ def _risk() -> float:
     return bench_risk(100, repeats=5)["seconds"]
 
 
+def _construction() -> float:
+    from tools.benchmark import bench_construction
+
+    return bench_construction(500, 10)["seconds"]
+
+
 def _tickets() -> float:
     from tools.benchmark import bench_tickets
 
@@ -248,6 +254,7 @@ CASES: tuple[Case, ...] = (
     Case("ingest_history", 1.5, blocks=True, budget=None, measure=_ingest_history),
     Case("screener", 1.5, blocks=True, budget=2.0, measure=_screener),  # REQ-UNIV-SCR-12
     Case("risk", 1.5, blocks=False, budget=1.0, measure=_risk),
+    Case("construction", 1.5, blocks=False, budget=2.0, measure=_construction),
     Case("tickets", 1.5, blocks=False, budget=2.0, measure=_tickets),
     Case("registry", 1.5, blocks=False, budget=1.0, measure=_registry),
     Case("preview_paper", 1.5, blocks=False, budget=2.0, measure=_preview_paper),

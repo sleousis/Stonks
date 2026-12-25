@@ -42,10 +42,11 @@ def test_the_limits_match_the_requirements():
     # performance plan row 9: the Parquet store and a whole-history write
     for name in ("ingest_parquet", "ingest_history"):
         assert by_name[name].limit == 1.5 and by_name[name].blocks
-    for name in ("risk", "tickets", "registry", "preview_paper", "preview_live"):
+    for name in ("risk", "construction", "tickets", "registry", "preview_paper", "preview_live"):
         # EXEC11: warn, never block
         assert not by_name[name].blocks
     assert by_name["risk"].budget == 1.0  # REQ-PORT-RULE-23
+    assert by_name["construction"].budget == 2.0  # REQ-PORT-CON-20
     assert by_name["tickets"].budget == 2.0  # REQ-EXEC-TKT-17
     assert by_name["registry"].budget == 1.0  # REQ-STRAT-LIM-10
     assert by_name["preview_paper"].budget == 2.0  # REQ-EXEC-MAN-19

@@ -84,6 +84,10 @@ model_books = "all"
 # through [backtest.execution] and [backtest.costs], as a backtest does. The
 # next tick books it. "close": fill at once at the latest close (old).
 paper_fills = "next_open"
+# Paper books run the same order controls as books at a broker: the caps of
+# [production.risk.rules.live_notional_caps] and live_share_caps, and the
+# price_band limit (REQ-PORT-PRE-9). false: paper orders have no such caps.
+paper_controls = true
 # A tick that runs longer than this sends one admin alert. It never stops the
 # tick. Each tick records its seconds per phase and per book in its summary.
 tick_budget_minutes = 10.0
@@ -342,7 +346,8 @@ cost_schedule = "ibkr_tiered"      # the commission schedule of that estimate
 [production.live.tca_alert]
 # Tell the owner and the admins when live orders cost more than the cost
 # model expects: the whole 95% interval of the mean gap of the newest
-# fills lies above the band (REQ-EXEC-OPS-5).
+# fills lies above the band (REQ-EXEC-OPS-5). The whole portfolio, each
+# strategy and each order type is measured on its own newest fills.
 enabled = true
 fills = 20                         # newest filled real-money orders measured
 band_bps = 5.0                     # bps of traded value that are still fine
@@ -414,15 +419,15 @@ deputy_sign_in_days = 90
 # A warning when nobody confirmed for this long where the keys are kept
 # (REQ-OPS-ABS-4).
 key_location_confirm_days = 365
+# A high alert to a person who has not signed in for this many days while
+# their own portfolio trades real money (REQ-OPS-ABS-5). Only that person
+# hears of it, and nobody's absence stops or limits trading.
+trader_away_days = 14
 # REQ-OPS-DEP-22: the time server the clock check asks (NTP) at start and in
 # each health run, and the most the server clock may be off. Empty turns the
 # check off.
 clock_server = "pool.ntp.org"
 max_clock_skew_seconds = 2.0
-# A high alert to a person who has not signed in for this many days while
-# their own portfolio trades real money (REQ-OPS-ABS-5). Only that person
-# hears of it, and nobody's absence stops or limits trading.
-trader_away_days = 14
 
 [backtest.costs]
 # Transaction costs for lab runs, backtests and simulated tick fills
