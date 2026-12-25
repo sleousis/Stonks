@@ -64,7 +64,8 @@ Response fields that gained a value since 1.0.0. Clients show a value they do no
 - Cash flow `source`: `plan`.
 - Tax and account `jurisdiction`: `cy`.
 - Scheduled job `off_reason`: `offsite_off`.
-- System setting `group`: `accounts`, `assistant`, `intraday`, `studio`.
+- System setting `group`: `accounts`, `assistant`, `data`, `intraday`, `studio`.
+- Account `role`: `deputy`.
 
 ### Operations
 
