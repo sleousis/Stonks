@@ -474,6 +474,11 @@ class HealthConfig(BaseModel):
     # REQ-OPS-ABS-4: the report asks again where the keys are kept when the
     # last confirmation is older than this. Always a warning.
     key_location_confirm_days: int = Field(default=365, ge=1)
+    # REQ-OPS-DEP-22: the time server the clock check asks (NTP, UDP 123)
+    # at start and in each health run. Empty turns the check off.
+    clock_server: str = "pool.ntp.org"
+    # The report fails when the server clock is further off than this.
+    max_clock_skew_seconds: float = Field(default=2.0, gt=0)
     # REQ-OPS-ABS-5: a person away this many days while their own portfolio
     # trades real money gets a high alert. Only that person, and it never
     # stops or limits trading (Owner OPS13, S10).
@@ -628,6 +633,22 @@ class WebhookConfig(BaseModel):
     timeout_seconds: float = Field(default=5.0, gt=0)
 
 
+class OpsAlertLimitConfig(BaseModel):
+    """Rate limits for ops alerts on the webhook and the admins' outbox
+    (``[notify.ops_limit]``, REQ-OPS-HLT-15). The alerts feed keeps every
+    alert."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    # The same problem goes out at most once in this many minutes per channel.
+    repeat_minutes: int = Field(default=60, ge=1)
+    # More than ``burst_count`` alerts in ``burst_minutes`` on one channel
+    # are folded into one summary alert.
+    burst_count: int = Field(default=10, ge=1)
+    burst_minutes: int = Field(default=10, ge=1)
+
+
 class NotifyConfig(BaseModel):
     """Alert routing (``[notify]``)."""
 
@@ -649,6 +670,7 @@ class NotifyConfig(BaseModel):
     # checked before every pass), "on" always, "off" never. The outbox
     # claim never sends a delivery twice.
     deliver_in_serve: Literal["auto", "on", "off"] = "auto"
+    ops_limit: OpsAlertLimitConfig = OpsAlertLimitConfig()
 
 
 def _api_token_from_env() -> SecretStr | None:
