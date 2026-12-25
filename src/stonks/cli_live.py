@@ -102,7 +102,7 @@ def reconcile_cmd(
     try:
         out = reconcile_portfolio(settings, portfolio_id=portfolio)
     except Exception as exc:
-        console.print(f"[red]{portfolio} was not reconciled[/red]: {escape(str(exc))}")
+        err_console.print(f"[red]{portfolio} was not reconciled[/red]: {escape(str(exc))}")
         raise typer.Exit(code=1) from None
     if out is None:
         console.print(f"{portfolio} trades at no external broker: nothing to reconcile")
