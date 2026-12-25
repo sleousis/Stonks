@@ -729,7 +729,7 @@ def _publish(state: SqliteState, alert: RiskAlert, as_of: date, publish: Publish
         body=alert.detail,
         audience=Audience.owner_of(alert.portfolio_id),
         dedupe_key=f"{alert.kind}:{alert.portfolio_id}:{alert.strategy_id or ''}:{as_of}",
-        deep_link="/health",
+        deep_link="/insights/risk",
         strategy_id=alert.strategy_id,
         portfolio_id=alert.portfolio_id,
     )
