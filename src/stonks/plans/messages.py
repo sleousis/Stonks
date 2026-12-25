@@ -40,27 +40,24 @@ __all__ = [
 ]
 
 
-def _link(plan_id: str, due: date) -> str:
-    return f"/plans/{plan_id}?date={due.isoformat()}"
-
-
 def _event(
     plan: PlanRow,
     title: str,
     body: str,
     key: str,
     *,
-    link: str,
+    on: date | None = None,
     level: Literal["info", "warning"] = "info",
     urgency: Literal["low", "normal"] = "normal",
 ) -> Event:
+    """A message that opens the plan, at the date ``on`` when it has one."""
     return Event(
         category="order",
         title=f"{title}: {plan.label}",
         body=body,
         audience=Audience.users(plan.owner_id),
         dedupe_key=f"plan:{plan.id}:{key}",
-        deep_link=link,
+        deep_link=f"/plans/{plan.id}?date={on.isoformat()}" if on else f"/plans/{plan.id}",
         level=level,
         urgency=urgency,
     )
@@ -99,7 +96,7 @@ def _due(plan: PlanRow, terms: PlanTerms, due: date, *, at_broker: bool, buys: B
         title,
         body,
         due.isoformat(),
-        link=_link(plan.id, due),
+        on=due,
         urgency="low" if terms.acts == "auto" else "normal",
     )
 
@@ -172,7 +169,7 @@ def repeat_event(plan: PlanRow, terms: PlanTerms, due: date) -> Event:
         f"The list for {due.isoformat()} {what}. It stays open in the app, and this is the only"
         " time it is repeated.",
         f"{due.isoformat()}:repeat",
-        link=_link(plan.id, due),
+        on=due,
         urgency="low",
     )
 
@@ -185,7 +182,7 @@ def missed_event(plan: PlanRow, missed: Sequence[date]) -> Event:
         f"Nothing was bought for {days}. Open the plan to see why. A missed date can still be"
         " bought there.",
         f"missed:{missed[-1].isoformat()}",
-        link=_link(plan.id, missed[-1]),
+        on=missed[-1],
         level="warning",
     )
 
@@ -197,7 +194,7 @@ def money_short_event(plan: PlanRow, due: date) -> Event:
         f"The money for {due.isoformat()} is not at your broker yet. The plan looks again each"
         " trading day for 5 trading days and then marks the date missed.",
         f"{due.isoformat()}:money",
-        link=_link(plan.id, due),
+        on=due,
         level="warning",
     )
 
@@ -211,7 +208,7 @@ def broker_silent_event(plan: PlanRow, due: date) -> Event:
         f" bought for {due.isoformat()} yet. The plan looks again each trading day for 5 trading"
         " days and then marks the date missed.",
         f"{due.isoformat()}:broker",
-        link=_link(plan.id, due),
+        on=due,
         level="warning",
     )
 
@@ -227,7 +224,6 @@ def stopped_event(plan: PlanRow, stops: Sequence[TickerStop], today: date) -> Ev
         f"{named}{more}. Its share of the money is kept, and nothing else is bought in its"
         " place. Change the mix in the plan if you want another ticker.",
         f"stopped:{today.isoformat()}:{_names_key(stops)}",
-        link=f"/plans/{plan.id}",
         level="warning",
     )
 
@@ -239,6 +235,5 @@ def cleared_event(plan: PlanRow, stops: Sequence[TickerStop], today: date) -> Ev
         "Plan buys a ticker again",
         f"{names} can be bought again. The money kept for it is used from the next date.",
         f"cleared:{today.isoformat()}:{_names_key(stops)}",
-        link=f"/plans/{plan.id}",
         urgency="low",
     )

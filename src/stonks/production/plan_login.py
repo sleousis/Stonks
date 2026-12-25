@@ -117,10 +117,6 @@ def lapsed_login_step(
     return LoginRetry("send", "the login is back and the price is fresh", late, left)
 
 
-def _deep_link(plan_id: str, due: date) -> str:
-    return f"/plans/{plan_id}?date={due.isoformat()}"
-
-
 def lapsed_login_event(
     *,
     plan_id: str,
@@ -148,7 +144,7 @@ def lapsed_login_event(
             level="warning",
             urgency="normal",
             dedupe_key=f"plan:{plan_id}:missed:{when}",
-            deep_link=_deep_link(plan_id, due),
+            deep_link=f"/plans/{plan_id}?date={due.isoformat()}",
             portfolio_id=portfolio_id,
         )
     if step.tries_left:
@@ -166,6 +162,6 @@ def lapsed_login_event(
         level="warning",
         urgency="high",
         dedupe_key=f"plan:{plan_id}:login:{when}:{today.isoformat()}",
-        deep_link=_deep_link(plan_id, due),
+        deep_link=f"/plans/{plan_id}?date={due.isoformat()}",
         portfolio_id=portfolio_id,
     )

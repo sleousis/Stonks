@@ -1,6 +1,8 @@
 """A regular investing plan in the browser, with no broker, on desktop and on
 a phone.
 
+- A plan is made, changed and ended from its pages (REQ-LEAD-PLAN-1, -7,
+  REQ-LEAD-EASE-2).
 - The form says before saving how long a share that costs more than the
   amount takes to save for (REQ-LEAD-BUY-5).
 - The plan's page shows a change somebody drafted beside today's terms and
@@ -12,7 +14,7 @@ a phone.
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from playwright.sync_api import expect
@@ -189,4 +191,40 @@ def test_a_list_is_marked_by_hand(browse, stack, viewport):
     page.reload()
     expect(page.locator("#dates-title")).not_to_have_text("Dates so far")
     v.check_page("plan-list-greek")
+    v.guard.assert_clean()
+
+
+def test_a_plan_is_made_changed_and_ended(browse, stack, viewport):
+    who = fresh_person(stack, "trader", f"rhythm-{viewport}@example.com", "Rae Rhythm")
+    _portfolio(stack, who.user_id, "Rainy day")
+    first = (datetime.now(UTC) + timedelta(days=9)).date()
+    v: Visit = browse(who)
+    page = v.go("/plans")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Regular investing")
+    expect(page.get_by_text("No plans yet")).to_be_visible()
+    page.get_by_label("Amount each time").fill("250")
+    page.get_by_label("First date").fill(first.isoformat())
+    page.locator("#plan-portfolio").select_option(label="Rainy day")
+    add_tickers(ticker_field(page, "Ticker 1"), ["aaa.us"])
+    page.get_by_text("Automatic", exact=True).click()
+    page.get_by_label("Name").fill("Monthly mix")
+    page.get_by_role("button", name="Save plan").click()
+
+    expect(page).to_have_url(re.compile(r"/plans/pln_"))
+    expect(page.get_by_role("heading", level=1)).to_have_text("Monthly mix")
+    expect(page.get_by_text("What it costs")).to_be_visible()
+    page.get_by_role("button", name="Change how it works").click()
+    change = page.locator("app-plan-change")
+    change.get_by_role("radio", name="Weekly").click()
+    change.get_by_role("button", name="Save the change").click()
+    page.get_by_role("dialog").get_by_role("button", name="Save the change").click()
+    expect(change).to_have_count(0)
+    plan_id = page.url.rsplit("/", 1)[-1]
+    plan = v.api("GET", f"/api/plans/{plan_id}").json()
+    assert plan["terms"]["cadence"] == "weekly" and plan["version"] == 2
+    assert plan["next"]["due_date"] == first.isoformat()
+
+    page.get_by_role("button", name="End", exact=True).click()
+    page.get_by_role("dialog").get_by_role("button", name=re.compile("End")).click()
+    expect(page.get_by_text("This plan has ended.")).to_be_visible()
     v.guard.assert_clean()
