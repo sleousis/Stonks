@@ -11005,8 +11005,6 @@
   "Newest bar {date}.": "Νεότερη τιμή {date}.",
   "Stonks has no prices for {ticker}, a delisted name. Fetch data looks for its past prices.": "Το Stonks δεν έχει τιμές για το {ticker}, που έχει αποσυρθεί από το χρηματιστήριο. Η Λήψη δεδομένων αναζητά τις παλιές τιμές του.",
   "Stonks has no prices for {ticker}. Fetch data asks the data source for about three years of daily prices.": "Το Stonks δεν έχει τιμές για το {ticker}. Η Λήψη δεδομένων ζητά από την πηγή δεδομένων ημερήσιες τιμές περίπου τριών ετών.",
-  "Fetching data": "Λήψη δεδομένων σε εξέλιξη",
-  "Fetch data": "Λήψη δεδομένων",
   "The data source found no prices for this ticker. Check the spelling: tickers name their market, such as AAPL.US or VOD.LSE.": "Η πηγή δεδομένων δεν βρήκε τιμές για αυτό το σύμβολο. Ελέγξτε την ορθογραφία: τα σύμβολα γράφουν και την αγορά τους, όπως AAPL.US ή VOD.LSE.",
   "Your fills here are": "Οι εκτελέσεις σας εδώ είναι",
   "Prices as a table": "Τιμές σε πίνακα",
