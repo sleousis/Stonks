@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Your stocks stay when a check fails"
+el = "Οι μετοχές σας μένουν όταν ένας έλεγχος αποτύχει"
+
+[body]
+en = "Each day your strategies look at what you hold and decide what to keep. If a strategy cannot do that, for example because it stops with an error, Stonks no longer sells what it holds. It keeps your stocks as they are and tells you which ones, so you can decide."
+el = "Κάθε μέρα οι στρατηγικές σας κοιτάζουν τι κρατάτε και αποφασίζουν τι θα μείνει. Αν μια στρατηγική δεν μπορεί να το κάνει, για παράδειγμα επειδή σταμάτησε με σφάλμα, το Stonks δεν πουλά πια όσα κρατά. Αφήνει τις μετοχές σας όπως είναι και σας λέει ποιες, για να αποφασίσετε εσείς."

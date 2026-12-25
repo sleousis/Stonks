@@ -27,7 +27,7 @@ from stonks.core.interval import Interval
 from stonks.core.timeutil import day_end, day_start
 from stonks.factors.base import Factor, FactorKind, Provenance
 from stonks.factors.engine import PanelRequest, membership_spans, read_bars
-from stonks.store.pit import PitSession, PointInTimeLake
+from stonks.store.pit import WHOLE_LAKE, PitSession, PointInTimeLake
 
 __all__ = ["FundamentalFactor", "factors"]
 
@@ -93,7 +93,8 @@ class FundamentalFactor(Factor):
         as_of: datetime,
         interval: Interval = Interval.DAY_1,
     ) -> dict[str, float]:
-        view = lake if isinstance(lake, PointInTimeLake) else PitSession(lake).at(as_of)
+        session = PitSession(lake, listed=WHOLE_LAKE)  # scores each name on its own
+        view = lake if isinstance(lake, PointInTimeLake) else session.at(as_of)
         return self._values(self._scorer(), view, tickers, as_of)
 
     def panel(
@@ -110,7 +111,7 @@ class FundamentalFactor(Factor):
             dates = pd.DatetimeIndex(sorted(pd.to_datetime(bars["timestamp"]).unique()))
         columns = list(request.universe)
         values = np.full((len(dates), len(columns)), np.nan)
-        session = PitSession(lake)
+        session = PitSession(lake, listed=WHOLE_LAKE)
         scorer = self._scorer()
         members = _members(request, dates)
         for i, stamp in enumerate(dates):

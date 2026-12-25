@@ -60,9 +60,9 @@ export STONKS_KRONOS_REPO=/opt/kronos
 
 Runs read weights only from the local Hugging Face cache. Nothing
 downloads during a lab run or a trading run, so a decision never waits on
-the network. A model whose weights are missing gives no signal, and the lab
-stops before any work with `forecast_unavailable` and the command that
-fetches them. Fetch the weights once, ahead of time:
+the network. A model whose weights are missing cannot be scored (see below),
+and the lab stops before any work with `forecast_unavailable` and the
+command that fetches them. Fetch the weights once, ahead of time:
 
 ```bash
 uv run huggingface-cli download amazon/chronos-bolt-small
@@ -77,6 +77,10 @@ under `[forecast]`.
 A lab run with a model that is not installed stops before any work with the
 preflight error `forecast_unavailable` and the install command. This check
 also runs with `--no-preflight`.
+
+In the daily run a model that is not installed, weights that are missing, or a
+forecast past its time budget is never read as "no signal". What the strategy
+holds is held and the portfolio's owner is told.
 
 See what is installed and ready with `uv run stonks lab forecasters`, the
 console's Lab, More tools, Forecasting models, or the MCP tool

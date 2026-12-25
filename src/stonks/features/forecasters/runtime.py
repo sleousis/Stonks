@@ -18,8 +18,8 @@ REQ-ADV-FCAST-10).
   weights and a count of forecast batches on the running job's progress
   (REQ-ADV-FCAST-17).
 - **Time budget.** Each prediction (one batch) has ``batch_seconds``. A
-  batch past its budget fails that ticker softly: no signal for it, the
-  breach counted and logged. While a slow batch still runs, the next
+  batch past its budget fails that ticker alone: it could not be scored,
+  so what is held is held, and the breach is counted and logged. While a slow batch still runs, the next
   ticker fails at once instead of queueing behind it.
 
 :class:`DeviceProbe` is the seam: :class:`MachineProbe` asks torch for a

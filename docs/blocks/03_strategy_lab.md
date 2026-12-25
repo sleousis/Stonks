@@ -49,6 +49,7 @@ class Strategy(Protocol):
 ```
 
 - `BaseStrategy` gives defaults: no features, no-op `fit`, and `save` / `load` of `params.json` and `meta.json`.
+- `estimate_return` returns `None` for "no opinion", and a name you hold may then be sold. When it cannot answer (no data it needs, a model that is not there), it must raise. An error holds the position, on that ticker in a backtest and in the daily run alike (REQ-STRAT-XC-1).
 - `ParameterSpec(tunable=False)` marks params the tuner must leave alone.
 - Feature knobs (lookbacks, smoothing) are normal parameters, so tuning covers them.
 - Strategies also declare `applicable_asset_classes` and metadata (hypothesis, family, label horizon, required history).
@@ -56,6 +57,7 @@ class Strategy(Protocol):
 - `label_horizon_bars` and `required_history_bars` follow the params, so the embargo covers the horizon the tuner picked.
 - `RegimeFilter` clamps `k` to its number of conditions. `ma_crossover` tunes `fast` from 2 to 25 and `slow` from 26 to 200, so every corner of a tunable space constructs.
 - A strategy that reads a ticker it does not trade (a reference market, an index filter, a regime condition) names it in `data_tickers()`. Wrappers add their inner strategy's data tickers, label horizon and required history to their own.
+- A strategy that ranks many names reads them with `lake.bar_tickers(...)`. It gets the names of its run: the universe, its data tickers and the benchmark, in the lab and in production alike (REQ-PORT-TICK-25). It never gets the whole lake.
 
 ## Tuners and objectives
 

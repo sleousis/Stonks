@@ -9,7 +9,8 @@ handler. On each :class:`~stonks.engine.driver.BarClose` it:
    driver's interval), so a strategy sees only bars closed by the event
    time (P12);
 3. scores every strategy on every universe ticker once
-   (``estimate_return``), shared by all books;
+   (``estimate_return``), shared by all books. A ticker a strategy raises
+   on is skipped, and a position in it is held, not sold;
 4. runs :func:`stonks.portfolio.pipeline.build_orders` per book, the one
    pipeline the daily tick and the bar backtester share;
 5. gates the orders with the book's session rules
@@ -57,7 +58,7 @@ from stonks.execution.orders import SideToken
 from stonks.logging import get_logger
 from stonks.portfolio.settings import ConstructionSettings
 from stonks.store.pit import PitSession, PointInTimeLake
-from stonks.strategies.soft_fail import TickerScorer
+from stonks.strategies.soft_fail import ScoreFailure, TickerScorer
 
 if TYPE_CHECKING:
     # The pipeline imports ``stonks.config``, which reaches the lab and the
@@ -116,7 +117,8 @@ class DecisionStep:
     delayed price never opens a position, and orders on it carry
     ``delayed_price`` in their decision context. ``fresh_reads`` opens a new point-in-time session per bar
     close, for a live lake that grows while the step runs; a replay reads
-    each history once."""
+    each history once. ``listed`` are the names a strategy that ranks sees,
+    the universe when left out."""
 
     name = "decision_step"
 
@@ -139,6 +141,7 @@ class DecisionStep:
         fresh_reads: bool = False,
         intraday: Callable[[str, datetime], Any] | None = None,
         members: Callable[[datetime], set[str] | None] | None = None,
+        listed: Sequence[str] | None = None,
     ) -> None:
         if not strategies:
             raise ValueError("the decision step needs at least one strategy")
@@ -173,7 +176,10 @@ class DecisionStep:
         #: scored, as in the bar backtester (RS-05, P14).
         self._members = members
         self._asset_classes = dict(asset_classes) if asset_classes is not None else None
-        self._pit = PitSession(lake)
+        #: The names a strategy that ranks sees, besides the tickers it
+        #: declares: the universe, and the caller's benchmark (REQ-PORT-TICK-25).
+        self._listed = list(self.universe if listed is None else listed)
+        self._pit = PitSession(lake, listed=self._listed)
         self._marks: dict[str, float] = {}
         self._last_bar: dict[str, datetime] = {}
         #: Tickers whose latest bar was delayed.
@@ -234,15 +240,20 @@ class DecisionStep:
         at = self.observe(event)
         as_of = (at - self.interval.to_timedelta()).replace(tzinfo=None)
         if self.fresh_reads:
-            self._pit = PitSession(self.lake)
+            self._pit = PitSession(self.lake, listed=self._listed)
         view = self._pit.at(as_of, decision_interval=self.interval)
-        from stonks.strategies._common import decision_interval
+        from stonks.strategies._common import decision_interval, strategy_view
 
         decisions: list[StepDecision] = []
+        # held here until every book decided: a strategy recalls its view
+        views = {
+            sid: strategy_view(self._pit, s, as_of, decision_interval=self.interval)
+            for sid, s in self.strategies.items()
+        }
         with decision_interval(self.interval):
-            signals = self._signals(as_of, view)
+            signals, unscored = self._signals(as_of, views)
             for book in self.books:
-                decision = self._decide_book(book, signals, at, as_of, view)
+                decision = self._decide_book(book, signals, unscored, at, as_of, view)
                 decisions.append(decision)
                 if self._on_decision is not None:
                     self._on_decision(decision)
@@ -250,31 +261,39 @@ class DecisionStep:
 
     # ---- internals -------------------------------------------------------------------
 
-    def _signals(self, as_of: datetime, view: PointInTimeLake) -> dict[str, dict[str, float]]:
+    def _signals(
+        self, as_of: datetime, views: Mapping[str, PointInTimeLake]
+    ) -> tuple[dict[str, dict[str, float]], dict[str, ScoreFailure]]:
         """Every strategy's scores above the threshold (below minus it too
-        for a strategy that may short), once per bar for all books."""
+        for a strategy that may short), and the tickers it could not score,
+        once per bar for all books."""
         out: dict[str, dict[str, float]] = {}
         members = self._members(as_of) if self._members is not None else None
         tradable = [t for t in self.universe if members is None or t in members]
+        unscored: dict[str, ScoreFailure] = {}
         for sid, strategy in self.strategies.items():
             shorts = bool(getattr(strategy, "supports_short", False))
             scores: dict[str, float] = {}
             scorer = self._scorers[sid]
             scorer.start_pass()
             for ticker in tradable:
-                r = scorer.estimate(ticker, as_of, view)
+                r = scorer.estimate(ticker, as_of, views[sid])
                 if r is None or not math.isfinite(r):
                     continue
                 if r > self.threshold or (shorts and r < -self.threshold):
                     scores[ticker] = float(r)
             scorer.raise_if_all_failed()
+            failure = scorer.pass_failure(tradable)
+            if failure is not None:
+                unscored[sid] = failure
             out[sid] = scores
-        return out
+        return out, unscored
 
     def _decide_book(
         self,
         book: StepBook,
         signals: Mapping[str, Mapping[str, float]],
+        unscored: Mapping[str, ScoreFailure],
         at: datetime,
         as_of: datetime,
         view: PointInTimeLake,
@@ -303,10 +322,11 @@ class DecisionStep:
             risk=book.risk,
             strategy_weights=book.strategy_weights,
             risk_overrides=book.risk_overrides,
-            prior_attribution=self._attribution[book.id],
+            prior_attribution=self._owners(book.id),
             costs=book.costs or FillCosts(),
             risk_context=self.risk_context(book, portfolio, market.prices, at),
             allow_short=book.allow_short,
+            unscored=unscored,
         )
         prefix = f"{book.portfolio_id}:" if book.portfolio_id else ""
         stamp = as_of.isoformat()
@@ -483,6 +503,12 @@ class DecisionStep:
             bars.index = pd.DatetimeIndex(pd.to_datetime(bars["timestamp"]).dt.normalize())
             out[ticker] = bars[_HISTORY_COLUMNS].rename_axis("date")
         return out
+
+    def _owners(self, book_id: str) -> dict[str, dict[str, float]]:
+        """Each ticker's strategy shares: the last decision on it, else, for
+        a book the engine resumed, the strategy behind its last fill."""
+        fills = {t: {sid: 1.0} for t, (_, sid) in self._fill_owner[book_id].items()}
+        return {**fills, **self._attribution[book_id]}
 
     def _exit_owner(self, book_id: str, positions: Mapping[str, float]) -> str | None:
         owners = self._fill_owner[book_id]

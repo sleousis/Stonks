@@ -111,6 +111,20 @@ def test_position_attribution_records_fresh_shares_and_carries_the_rest(state):
     assert load_attribution(state, "pf_default", later) == {"A": {"s2": 1.0}, "B": {"s1": 1.0}}
 
 
+def test_position_attribution_carries_the_owners_the_run_decided_with(state):
+    """The run knows a buy that filled after the last row was written, so the
+    row it carries on names the buyer, not the owner before."""
+    _seed(state)
+    ctx = _book_ctx(
+        state,
+        {"A": 10.0, "B": 5.0, "C": 1.0},
+        PipelineResult(orders=[], target_book=TargetBook(), attribution={"B": {"s1": 1.0}}),
+    )
+    owners = {"A": {"s2": 1.0}, "B": {"s2": 1.0}}
+    PositionAttribution().run(PortfolioHookContext(**{**ctx.__dict__, "owners": owners}))
+    assert load_attribution(state, "pf_default", DAY) == {"A": {"s2": 1.0}, "B": {"s1": 1.0}}
+
+
 def test_live_runaway_does_nothing_without_a_pipeline(state):
     from stonks.production.hooks.live_runaway import LiveRunaway
 

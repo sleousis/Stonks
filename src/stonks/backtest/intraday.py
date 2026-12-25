@@ -126,6 +126,9 @@ class IntradayBacktestConfig:
     reused_members: tuple[ReusedSpan, ...] | None = None
     #: The book may hold short positions. The broker must allow shorts too.
     allow_short: bool = False
+    #: The names a strategy that ranks sees, besides the tickers it declares
+    #: (``BacktestConfig.listed_tickers``). ``None``: the universe.
+    listed_tickers: tuple[str, ...] | None = None
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.dividend_withholding_rate <= 1.0:
@@ -245,6 +248,7 @@ class IntradayBacktester:
             threshold=config.threshold,
             halts=config.halts,
             members=lambda as_of: members_on(self._membership, as_of),
+            listed=config.listed_tickers,
         )
         self._step = step
         asset_classes: dict[str, AssetClass] = step.asset_classes  # type: ignore[assignment]

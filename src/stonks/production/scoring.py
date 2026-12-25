@@ -8,11 +8,13 @@ the one process pool, :func:`stonks.lab.parallel.run_tasks`:
 
 - one task per strategy and chunk of up to :data:`CHUNK` tickers;
 - workers read a read-only :class:`~stonks.lab.parallel.LakeSnapshot` built
-  for the tick (the universe plus each strategy's ``reference_tickers``, up
-  to ``as_of``), so the lake keeps its one writer and nothing changes under
-  the run;
+  for the tick (every name a strategy's view lists, up to ``as_of``), so the
+  lake keeps its one writer and nothing changes under the run;
+- a worker's view lists the names the strategy's view in the tick's process
+  lists, whatever else the snapshot holds (REQ-PORT-TICK-25);
 - results are merged back in universe order, so the scores equal the
-  serial path's.
+  serial path's, and so does what could not be scored: a worker scores
+  through the same :func:`~stonks.strategies.soft_fail.score_tickers`.
 
 Strategies that don't opt in are scored in the tick's process, by the very
 instance that later decides (``StrategyPool``).
@@ -29,11 +31,16 @@ from stonks.core.protocols import Strategy
 from stonks.logging import get_logger
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PitSession
+from stonks.strategies.soft_fail import ScoreFailure, TickerScorer, score_tickers
 
 _log = get_logger("stonks.production.scoring")
 
 #: Tickers per worker task.
 CHUNK = 250
+
+#: A worker's task: strategy id, the strategy, the tickers to score, the
+#: names its view lists, the threshold and the day.
+_Task = tuple[str, Any, list[str], tuple[str, ...], float, date]
 
 
 def parallel_safe(strategy: Strategy) -> bool:
@@ -49,35 +56,44 @@ def score_in_workers(
     threshold: float,
     workers: int,
     check: Callable[[], None] | None = None,
-) -> dict[str, dict[str, float]]:
-    """``strategy_id -> ticker -> expected return`` (above ``threshold``)
-    for each strategy over its ``tickers``, scored by ``workers`` processes.
-    Raises what building the snapshot or the pool raises; a failing
-    ``estimate_return`` only drops that ticker, as in the serial path.
-    ``check`` raises to stop the run (the tick's time limit)."""
+    listed: Mapping[str, Sequence[str] | None] | None = None,
+) -> dict[str, tuple[dict[str, float], ScoreFailure | None]]:
+    """Per strategy, ``ticker -> expected return`` (above ``threshold``)
+    over its ``tickers`` and what could not be scored, from ``workers``
+    processes. Raises what building the snapshot or the pool raises.
+    ``check`` raises to stop the run (the tick's time limit). ``listed``
+    are the names each strategy's view lists: a strategy without any lists
+    the ``tickers`` it is scored on."""
     from stonks.lab.parallel import LakeSnapshot, PortableStrategy, run_tasks
 
-    universe = list(dict.fromkeys(t for ts in tickers.values() for t in ts))
-    extra = [t for s in strategies.values() for t in getattr(s, "reference_tickers", ()) or ()]
-    tasks: list[tuple[str, Any, list[str], float, date]] = []
+    seen = {sid: tuple((listed or {}).get(sid) or tickers.get(sid, ())) for sid in strategies}
+    held = dict.fromkeys(t for sid in strategies for t in (*tickers.get(sid, ()), *seen[sid]))
+    tasks: list[_Task] = []
     for sid, strategy in strategies.items():
         portable = PortableStrategy(strategy)
         names = list(tickers.get(sid, ()))
         for start in range(0, len(names), CHUNK):
-            tasks.append((sid, portable, names[start : start + CHUNK], threshold, as_of))
-    out: dict[str, dict[str, float]] = {sid: {} for sid in strategies}
+            chunk = names[start : start + CHUNK]
+            tasks.append((sid, portable, chunk, seen[sid], threshold, as_of))
+    found: dict[str, dict[str, float]] = {sid: {} for sid in strategies}
+    failed: dict[str, list[ScoreFailure]] = {sid: [] for sid in strategies}
     if not tasks:
-        return out
-    with LakeSnapshot.build(lake, [*universe, *extra], end=as_of) as snapshot:
+        return {sid: ({}, None) for sid in strategies}
+    with LakeSnapshot.build(lake, list(held), end=as_of) as snapshot:
         results = run_tasks(
             _score_chunk, tasks, setup=_open_snapshot, payload=str(snapshot.path),
             max_workers=workers, checkpoint=check,
         )  # fmt: skip
-    for sid, scores in results:
-        out[sid].update(scores)
-    for sid in out:  # universe order, like the serial path
-        order = {t: i for i, t in enumerate(tickers.get(sid, ()))}
-        out[sid] = dict(sorted(out[sid].items(), key=lambda kv: order[kv[0]]))
+    for sid, scores, failure in results:
+        found[sid].update(scores)
+        if failure is not None:
+            failed[sid].append(failure)
+    out: dict[str, tuple[dict[str, float], ScoreFailure | None]] = {}
+    for sid, scores in found.items():  # universe order, like the serial path
+        asked = tickers.get(sid, ())
+        order = {t: i for i, t in enumerate(asked)}
+        ordered = dict(sorted(scores.items(), key=lambda kv: order[kv[0]]))
+        out[sid] = ordered, ScoreFailure.join(failed[sid], asked)
     _log.info("scoring.parallel", strategies=len(strategies), tasks=len(tasks), workers=workers)
     return out
 
@@ -87,24 +103,14 @@ def _open_snapshot(path: str) -> DuckDBLake:
 
 
 def _score_chunk(
-    lake: DuckDBLake, task: tuple[str, Any, list[str], float, date]
-) -> tuple[str, dict[str, float]]:
+    lake: DuckDBLake, task: _Task
+) -> tuple[str, dict[str, float], ScoreFailure | None]:
     from stonks.strategies._common import decision_interval
 
-    sid, portable, names, threshold, as_of = task
-    strategy = portable.strategy
-    out: dict[str, float] = {}
+    sid, portable, names, listed, threshold, as_of = task
     # the same point-in-time view the serial path scores through (BL-49)
-    view = PitSession(lake).at(as_of, decision_interval=Interval.DAY_1)
+    view = PitSession(lake, listed=listed).at(as_of, decision_interval=Interval.DAY_1)
+    scorer = TickerScorer(portable.strategy, strategy_id=sid)
     with decision_interval(Interval.DAY_1):
-        for ticker in names:
-            try:
-                r = strategy.estimate_return(ticker, as_of, view)
-            except Exception as exc:
-                _log.warning("ranker.estimate_return.failed", strategy_id=sid, ticker=ticker,
-                             error=str(exc))  # fmt: skip
-                continue
-            if r is None or r <= threshold:
-                continue
-            out[ticker] = r
-    return sid, out
+        estimates, failure = score_tickers(scorer, names, as_of, view)
+    return sid, {t: r for t, r in estimates.items() if r > threshold}, failure

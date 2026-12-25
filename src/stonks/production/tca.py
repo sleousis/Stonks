@@ -312,11 +312,15 @@ def annotate_orders(
     volumes: Mapping[str, float] | None = None,
     asset_classes: Mapping[str, str] | None = None,
     notes: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None,
+    attribution: Mapping[str, Mapping[str, float]] | None = None,
 ) -> list[Order]:
     """``orders`` with their decision price, time, context and expected cost.
     Orders that already carry a decision keep it. ``notes`` (``strategy_id
     -> ticker -> extra context``, see :func:`strategy_decision_notes`) adds
-    what a strategy kept about its signal, such as the forecast behind it."""
+    what a strategy kept about its signal, such as the forecast behind it.
+    ``attribution`` is each ticker's strategy shares: an order of several
+    strategies records them, so the position has all its owners from the
+    moment it fills."""
     out: list[Order] = []
     for order in orders:
         if order.decision_price is not None:
@@ -325,6 +329,9 @@ def annotate_orders(
         price = prices.get(order.ticker)
         decision_price = float(price) if price is not None and price > 0 else None
         context = _context(order, signals, constructor, exit_only, target_weights)
+        shares = (attribution or {}).get(order.ticker, {})
+        if len(shares) > 1:
+            context["shares"] = dict(shares)
         extra = ((notes or {}).get(order.strategy_id or "") or {}).get(order.ticker)
         if extra:
             context.update({k: v for k, v in extra.items() if k not in context})
