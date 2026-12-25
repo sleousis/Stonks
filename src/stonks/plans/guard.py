@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from stonks.store.state import SqliteState
 
-__all__ = ["MIX_OWNS_IT", "follows_trading", "mix_plan_on"]
+__all__ = ["MIX_OWNS_IT", "follows_trading", "mix_plan_on", "plan_portfolios"]
 
 #: The refusal when a strategy would trade in a portfolio a mix plan runs.
 MIX_OWNS_IT = (
@@ -31,6 +31,17 @@ def mix_plan_on(
         [portfolio_id, other_than or ""],
     )
     return str(rows[0]["id"]) if rows else None
+
+
+def plan_portfolios(state: SqliteState) -> frozenset[str]:
+    """The portfolios a plan bought into on the simulator, ended plans
+    included: what it bought stays there and is still valued, split and paid
+    dividends by the trading run."""
+    rows = state.sql(
+        "SELECT DISTINCT portfolio_id FROM invest_plans"
+        " WHERE json_extract(terms_json, '$.runs_as') = 'simulated'"
+    )
+    return frozenset(str(r["portfolio_id"]) for r in rows)
 
 
 def follows_trading(state: SqliteState, portfolio_id: str) -> list[str]:

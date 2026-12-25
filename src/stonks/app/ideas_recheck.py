@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted, step
 from stonks.ideas.catalog import Idea, builtin_ideas
 from stonks.ideas.recheck import (
@@ -77,7 +78,7 @@ class RecheckResultView(BaseModel):
 
 
 def _today() -> date:
-    return datetime.now(UTC).date()
+    return SYSTEM_CLOCK.now().date()
 
 
 class IdeasRecheckService:
@@ -192,7 +193,7 @@ class IdeasRecheckService:
         state: Any,
     ) -> IdeaCheck:
         start, end = recheck_window(stored, today=today, lockbox_start=lockbox)
-        at = datetime.combine(today, datetime.now(UTC).time(), UTC)
+        at = datetime.combine(today, SYSTEM_CLOCK.now().time(), UTC)
         try:
             current = self._run_idea_fn(idea, start, end, lake, state)
         except Exception as exc:  # one idea's failure never stops the rest

@@ -4,9 +4,11 @@ Every write is one transaction with its ``audit_log`` row:
 
 - :func:`create_plan` writes the plan and its version 1, which applies from
   the first due date on or after today.
-- :func:`change_plan` writes a new version that applies from the next due
-  date. The old versions stay as they were (the table refuses an update),
-  so a date already worked keeps the terms it was worked with.
+- :func:`change_plan` writes a new version that applies to every date from
+  today on that has no row yet, so the next due date is one of the new
+  terms and a date of the old schedule is never worked beside it. The old
+  versions stay as they were (the table refuses an update), so a date
+  already worked keeps the terms it was worked with.
 - :func:`set_status` pauses, resumes or ends a plan. Resuming closes the
   dates that passed while it was paused as skipped, so they are never
   bought late or reported as missed.
@@ -16,10 +18,12 @@ Every write is one transaction with its ``audit_log`` row:
 from __future__ import annotations
 
 import secrets
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Literal
 
 from stonks.accounts.audit import AuditLog
+from stonks.core.clock import SYSTEM_CLOCK, iso_now
+from stonks.plans.guard import mix_plan_on
 from stonks.plans.runner import (
     PAUSED,
     PlanRow,
@@ -29,7 +33,7 @@ from stonks.plans.runner import (
     versions,
 )
 from stonks.plans.schedule import next_due
-from stonks.plans.terms import PlanTerms
+from stonks.plans.terms import MixTarget, PlanTerms
 from stonks.store.state import SqliteState
 
 __all__ = ["change_plan", "create_plan", "set_status", "skip_next"]
@@ -38,7 +42,22 @@ Action = Literal["pause", "resume", "end"]
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat()
+    return iso_now(SYSTEM_CLOCK)
+
+
+def _refuse_second_mix(
+    state: SqliteState, portfolio_id: str, terms: PlanTerms, plan_id: str | None = None
+) -> None:
+    """One fixed mix plan per portfolio (REQ-LEAD-PLAN-9). Checked inside the
+    write's transaction, so two taps at once never make two."""
+    if not isinstance(terms.target, MixTarget):
+        return
+    other = mix_plan_on(state, portfolio_id, other_than=plan_id)
+    if other is not None:
+        raise ValueError(
+            f"another fixed mix plan runs this portfolio ({other}); change that plan,"
+            " or use a portfolio of its own"
+        )
 
 
 def create_plan(
@@ -55,6 +74,7 @@ def create_plan(
     now = _now()
     body = terms.to_json()
     with state.transaction():
+        _refuse_second_mix(state, portfolio_id, terms)
         state.execute(
             "INSERT INTO invest_plans (id, owner_id, portfolio_id, status, version, terms_json,"
             " created_at, updated_at) VALUES (?, ?, ?, 'active', 1, ?, ?, ?)",
@@ -79,8 +99,11 @@ def create_plan(
 def change_plan(
     state: SqliteState, plan_id: str, terms: PlanTerms, *, actor: str, today: date
 ) -> PlanRow:
-    """A new version from the next due date (of the new terms) that has no
-    row yet. A plan keeps its currency: the money its dates carry is in it.
+    """A new version for every date from today on that has no row yet. It
+    applies from the day after the last worked date, not from its own first
+    due date: a plan moved from the 1st to the 15th is not worked on the 1st
+    once more, and a first date still ahead can be brought forward.
+    A plan keeps its currency: the money its dates carry is in it.
     It keeps how it runs too: what a reminder plan carries and holds is at
     the person's own broker, never on a simulated portfolio."""
     plan = load_plan(state, plan_id)
@@ -95,18 +118,18 @@ def change_plan(
             "a plan keeps how it runs, on a simulated portfolio or as reminders: end this one"
             " and make a new plan"
         )
-    old = versions(state, plan_id)
     worked = state.sql(
         "SELECT MAX(due_date) AS d FROM invest_plan_dates WHERE plan_id = ?", [plan_id]
     )[0]["d"]
-    after = max(today, old[-1].effective_from)
+    starts = today
     if worked is not None:
-        after = max(after, date.fromisoformat(worked) + timedelta(days=1))
-    starts = next_due(terms.first_date, terms.cadence, after)
+        starts = max(starts, date.fromisoformat(worked) + timedelta(days=1))
+    first = next_due(terms.first_date, terms.cadence, starts)
     version = plan.version + 1
     now = _now()
     body = terms.to_json()
     with state.transaction():
+        _refuse_second_mix(state, plan.portfolio_id, terms, plan_id)
         state.execute(
             "INSERT INTO invest_plan_versions (plan_id, version, owner_id, terms_json,"
             " effective_from, changed_by, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -125,6 +148,7 @@ def change_plan(
             details={
                 "version": version,
                 "effective_from": starts.isoformat(),
+                "next_date": first.isoformat(),
                 "before": plan.terms.model_dump(mode="json"),
                 "after": terms.model_dump(mode="json"),
             },

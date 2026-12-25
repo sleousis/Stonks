@@ -52,12 +52,16 @@ class FakeBook:
     events: list[Event] = field(default_factory=list)
     refuse: set[str] = field(default_factory=set)
     wait: set[str] = field(default_factory=set)
+    split: dict[str, list[tuple[date, float]]] = field(default_factory=dict)
 
     # PlanActions
     def prices(
         self, tickers: Sequence[str], day: date, currency: str
     ) -> Mapping[str, tuple[float, date]]:
         return {t: (self.quotes[t], day) for t in tickers if t in self.quotes}
+
+    def splits(self, tickers: Sequence[str]) -> Mapping[str, Sequence[tuple[date, float]]]:
+        return {t: self.split.get(t, []) for t in tickers}
 
     def deposit(self, plan: PlanRow, due: date, amount: float, day: date) -> int:
         self.deposit_calls += 1
@@ -108,11 +112,11 @@ def _terms(**over) -> PlanTerms:
     return PlanTerms.model_validate(base | over)
 
 
-def _plan(state, today=date(2026, 3, 1), **over) -> PlanRow:
+def _plan(state, today=date(2026, 3, 1), portfolio="pf_x", **over) -> PlanRow:
     return create_plan(
         state,
         owner_id=state.owner,
-        portfolio_id="pf_x",
+        portfolio_id=portfolio,
         terms=_terms(**over),
         actor=f"user:{state.owner}",
         today=today,
@@ -237,6 +241,27 @@ def test_marks_move_holdings_carry_and_the_next_list(state) -> None:
     assert changed["status"] == "changed" and changed["entered_shares"] == 1
 
 
+def test_a_split_scales_what_the_plan_holds(state) -> None:
+    """2 shares at 50 become 20 at 5. The plan still holds half of its mix in
+    each ticker, so the next date splits its money evenly again."""
+    plan = _plan(state, runs_as="simulated")
+    book = FakeBook({"AAA.US": 50.0, "BBB.US": 50.0})
+    run_plans(state, book, date(2026, 3, 2))
+    assert holdings(state, plan.id) == {"AAA.US": 2.0, "BBB.US": 2.0}
+    book.split["AAA.US"] = [(date(2025, 6, 2), 3.0), (date(2026, 3, 16), 10.0)]
+    book.quotes["AAA.US"] = 5.0
+    run_plans(state, book, date(2026, 4, 2))
+    lines = _lines(state, plan.id, "2026-04-02")
+    assert lines["AAA.US"]["shares"] == 20 and lines["BBB.US"]["shares"] == 2
+    now = holdings(state, plan.id, book.split, date(2026, 4, 2))
+    assert now == {"AAA.US": 40.0, "BBB.US": 4.0}
+    # a split that has not come yet changes nothing
+    assert holdings(state, plan.id, {"BBB.US": [(date(2026, 5, 4), 2.0)]}, date(2026, 4, 2)) == {
+        "AAA.US": 22.0,
+        "BBB.US": 4.0,
+    }
+
+
 def test_an_unanswered_list_carries_nothing(state) -> None:
     plan = _plan(state)
     book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0})
@@ -282,13 +307,52 @@ def test_a_change_starts_with_the_next_date_and_keeps_the_old_version(state) -> 
     assert changed.version == 2
     [v1, v2] = versions(state, plan.id)
     assert v1.terms.amount == 200 and v2.terms.amount == 300
-    assert v2.effective_from == date(2026, 4, 2)
+    assert v2.effective_from == date(2026, 3, 3)
     assert next_date(state, changed, [v1, v2], date(2026, 3, 3)) == date(2026, 4, 2)
     run_plans(state, book, date(2026, 4, 2))
     dates = _dates(state, plan.id)
     assert dates["2026-03-02"]["version"] == 1 and dates["2026-04-02"]["amount"] == 300
     with pytest.raises(Exception, match="append-only"):
         state.execute("UPDATE invest_plan_versions SET terms_json = '{}'")
+
+
+def test_moving_the_day_drops_the_old_day(state) -> None:
+    """A plan on the 2nd moved to the 15th buys on the 15th only. The old
+    2nd is not worked as well, and the page never hides a date."""
+    plan = _plan(state)
+    actor = f"user:{state.owner}"
+    book = FakeBook({"AAA.US": 10.0, "BBB.US": 10.0})
+    run_plans(state, book, date(2026, 3, 2))
+    changed = change_plan(
+        state, plan.id, _terms(first_date=date(2026, 4, 15)), actor=actor, today=date(2026, 3, 20)
+    )
+    assert next_date(state, changed, versions(state, plan.id), date(2026, 3, 20)) == date(
+        2026, 4, 15
+    )
+    assert run_plans(state, book, date(2026, 4, 2)).worked == 0
+    assert run_plans(state, book, date(2026, 4, 15)).worked == 1
+    assert sorted(_dates(state, plan.id)) == ["2026-03-02", "2026-04-15"]
+
+
+def test_a_first_date_still_ahead_can_be_brought_forward(state) -> None:
+    plan = _plan(state, first_date=date(2026, 6, 1))
+    actor = f"user:{state.owner}"
+    changed = change_plan(
+        state, plan.id, _terms(first_date=date(2026, 3, 16)), actor=actor, today=date(2026, 3, 2)
+    )
+    assert next_date(state, changed, versions(state, plan.id), date(2026, 3, 2)) == date(
+        2026, 3, 16
+    )
+    book = FakeBook({"AAA.US": 10.0, "BBB.US": 10.0})
+    assert run_plans(state, book, date(2026, 3, 16)).worked == 1
+
+
+def test_two_mix_plans_never_share_a_portfolio(state) -> None:
+    """Two taps at once both pass the page's check: the write decides."""
+    _plan(state)
+    with pytest.raises(ValueError, match="another fixed mix plan"):
+        _plan(state)
+    assert len(state.sql("SELECT id FROM invest_plans")) == 1
 
 
 def test_a_plan_keeps_its_currency(state) -> None:
@@ -340,7 +404,7 @@ def test_a_strategy_plan_only_adds_money(state) -> None:
 
 def test_one_failing_plan_does_not_stop_the_others(state) -> None:
     bad = _plan(state)
-    good = _plan(state)
+    good = _plan(state, portfolio="pf_y")
     book = FakeBook({"AAA.US": 10.0, "BBB.US": 10.0})
     state.execute("UPDATE invest_plans SET terms_json = 'not json' WHERE id = ?", [bad.id])
     out = run_plans(state, book, date(2026, 3, 2))

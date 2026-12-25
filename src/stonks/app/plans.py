@@ -46,11 +46,12 @@ from stonks.app.errors import (
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.notify.events import Event
 from stonks.plans import runner
 from stonks.plans.guard import follows_trading, mix_plan_on
-from stonks.plans.runner import Fill, PlanRow, PlanStopped, PlanWaits, RunSummary
+from stonks.plans.runner import Fill, PlanRow, PlanStopped, PlanWaits, RunSummary, Splits
 from stonks.plans.schedule import open_day
 from stonks.plans.sizing import REASONS, size_lines
 from stonks.plans.store import change_plan, create_plan, set_status, skip_next
@@ -262,6 +263,17 @@ class AppPlanActions:
             out[ticker] = (price, book.bar_dates.get(ticker, day))
         return out
 
+    def splits(self, tickers: Sequence[str]) -> Splits:
+        from stonks.core.corporate_actions import Split
+        from stonks.production.corporate_actions import load_corporate_actions
+
+        with self._ctx.lake() as lake:
+            events = load_corporate_actions(lake, tickers)
+        return {
+            t: [(e.ex_date, e.ratio) for e in events.for_ticker(t) if isinstance(e, Split)]
+            for t in tickers
+        }
+
     def deposit(self, plan: PlanRow, due: date, amount: float, day: date) -> int:
         """The date's deposit, made by the plan for its owner through
         :meth:`~stonks.app.cash_flows.CashFlowService.record_for_plan`,
@@ -393,7 +405,7 @@ class PlanService:
         self._ctx = context
         self._services = services
         self._publisher = publisher
-        self._clock = clock or (lambda: datetime.now(UTC))
+        self._clock = clock or SYSTEM_CLOCK.now
 
     def bind(self, services: Any) -> None:
         """The app's services, for deposits and orders (set once built)."""
@@ -703,7 +715,7 @@ class PlanService:
         row = state.sql("SELECT * FROM invest_plans WHERE id = ?", [plan.id])[0]
         names = state.sql("SELECT name FROM portfolios WHERE id = ?", [plan.portfolio_id])
         carried = runner.carried(state, plan.id)
-        held = runner.holdings(state, plan.id)
+        held = self._held(state, plan) if preview else runner.holdings(state, plan.id)
         nxt = self._next(state, plan, carried, held) if preview else None
         if not preview and plan.status != "ended":
             versions, today = runner.versions(state, plan.id), self.today()
@@ -733,6 +745,19 @@ class PlanService:
             created_at=_aware(row["created_at"]),
             updated_at=_aware(row["updated_at"]),
         )
+
+    def _held(self, state: SqliteState, plan: PlanRow) -> dict[str, float]:
+        """What the plan bought, in today's shares after every split. A lake
+        that cannot answer gives them as they were bought."""
+        held = runner.holdings(state, plan.id)
+        if not held:
+            return held
+        try:
+            splits = self._actions(state).splits(sorted(held))
+        except Exception as exc:  # the page still shows what was bought
+            _log.warning("plans.holdings.no_splits", plan_id=plan.id, error=type(exc).__name__)
+            return held
+        return runner.holdings(state, plan.id, splits, self.today())
 
     def _next(
         self, state: SqliteState, plan: PlanRow, carried: float, held: Mapping[str, float]

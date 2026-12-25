@@ -50,9 +50,10 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any, Literal, Protocol
 
+from stonks.core.clock import SYSTEM_CLOCK, iso_now
 from stonks.insights.flows import plan_actor
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
@@ -70,6 +71,7 @@ __all__ = [
     "PlanStopped",
     "PlanWaits",
     "RunSummary",
+    "Splits",
     "Version",
     "carried",
     "catch_up",
@@ -116,6 +118,10 @@ def _not_started(days: int) -> str:
         f"the date could not be worked for {days} trading days, more than"
         f" {CATCH_UP_TRADING_DAYS}, so nothing was bought"
     )
+
+
+#: Splits per ticker: the first day in new shares, and new shares per old one.
+Splits = Mapping[str, Sequence[tuple[date, float]]]
 
 
 class PlanWaits(RuntimeError):
@@ -174,6 +180,11 @@ class PlanActions(Protocol):
         date, per ticker. A ticker with no close or no rate is left out."""
         ...
 
+    def splits(self, tickers: Sequence[str]) -> Splits:
+        """Every known split per ticker: its first day and how many new
+        shares one old share became."""
+        ...
+
     def deposit(self, plan: PlanRow, due: date, amount: float, day: date) -> int:
         """Record the date's deposit on the simulated portfolio and return its
         id. A second call for the same plan and date returns the first id.
@@ -223,7 +234,7 @@ def _no_crash(step: str) -> None:
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat()
+    return iso_now(SYSTEM_CLOCK)
 
 
 def plan_client_key(plan_id: str, due: date, ticker: str) -> str:
@@ -371,16 +382,34 @@ def _net(state: SqliteState, row: Mapping[str, object]) -> float:
     return amount - out
 
 
-def holdings(state: SqliteState, plan_id: str) -> dict[str, float]:
+def holdings(
+    state: SqliteState, plan_id: str, splits: Splits | None = None, day: date | None = None
+) -> dict[str, float]:
     """What the plan bought so far: filled orders, and what the person marked
-    as bought on their lists."""
+    as bought on their lists. With ``splits`` the shares are in ``day``'s
+    share basis, as its closes are: a split after a date was worked scales
+    what that date bought. Without it a 10 for 1 split would look like a
+    tenth of the holding, and every later date would buy that ticker."""
     rows = state.sql(
-        "SELECT ticker, SUM(COALESCE(filled_shares, 0) + CASE WHEN status IN ('done', 'changed')"
-        " THEN COALESCE(entered_shares, 0) ELSE 0 END) AS shares"
-        " FROM invest_plan_lines WHERE plan_id = ? GROUP BY ticker",
+        "SELECT l.ticker, COALESCE(d.work_date, l.due_date) AS bought_on,"
+        " COALESCE(l.filled_shares, 0) + CASE WHEN l.status IN ('done', 'changed')"
+        " THEN COALESCE(l.entered_shares, 0) ELSE 0 END AS shares"
+        " FROM invest_plan_lines l JOIN invest_plan_dates d"
+        " ON d.plan_id = l.plan_id AND d.due_date = l.due_date"
+        " WHERE l.plan_id = ? ORDER BY l.ticker, l.due_date",
         [plan_id],
     )
-    return {r["ticker"]: float(r["shares"] or 0.0) for r in rows if (r["shares"] or 0) > 0}
+    out: dict[str, float] = {}
+    for r in rows:
+        shares = float(r["shares"] or 0.0)
+        if shares <= 0:
+            continue
+        bought_on = date.fromisoformat(r["bought_on"])
+        for ex_date, ratio in (splits or {}).get(r["ticker"], ()):
+            if bought_on < ex_date and (day is None or ex_date <= day):
+                shares *= ratio
+        out[r["ticker"]] = out.get(r["ticker"], 0.0) + shares
+    return out
 
 
 def _date_row(state: SqliteState, plan_id: str, due: date) -> dict[str, Any] | None:
@@ -720,7 +749,7 @@ def _lines(
         money,
         target.weights,
         {t: q[0] for t, q in quotes.items()},
-        holdings(state, plan.id),
+        holdings(state, plan.id, actions.splits(list(target.weights)), today),
     )
     now = _now()
     with state.transaction():
