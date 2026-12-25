@@ -45,23 +45,11 @@ from stonks.connections.statement_presets.base import (
     StatementPreset,
 )
 from stonks.connections.statement_presets.registry import register_preset
+from stonks.execution.brokers.ibkr.contracts import suffix_for_exchange
 
 _FIRST = ["Statement", "Header", "Field Name", "Field Value"]
 _ISIN = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 _DESCRIBED = re.compile(r"^\s*([A-Z0-9.\- ]+?)\s*\(([A-Z]{2}[A-Z0-9]{9}[0-9])\)")
-#: IBKR listing exchanges -> our ticker suffix.
-_SUFFIX: dict[str, str] = {
-    **dict.fromkeys(("NASDAQ", "NYSE", "ARCA", "AMEX", "BATS", "NYSEARCA", "PINK"), "US"),
-    "AEB": "AS",
-    "SBF": "PA",
-    "IBIS": "XETRA",
-    "IBIS2": "XETRA",
-    "LSE": "LSE",
-    "LSEETF": "LSE",
-    "EBS": "SW",
-    "BVME": "MI",
-    "BM": "MC",
-}
 _EQUITY = {"Stocks", "ETFs", "Equities"}
 
 
@@ -189,8 +177,8 @@ def _instruments(lines: list[list[str]]) -> dict[str, _Instrument]:
         cells = dict(zip(header, (c.strip() for c in row[2:]), strict=False))
         isin = cells.get("Security ID", "").upper()
         if cells.get("Symbol") and _ISIN.match(isin):
-            exch = cells.get("Listing Exch", "").upper()
-            out[cells["Symbol"]] = _Instrument(isin, _SUFFIX.get(exch))
+            exch = cells.get("Listing Exch")
+            out[cells["Symbol"]] = _Instrument(isin, suffix_for_exchange(exch))
     return out
 
 

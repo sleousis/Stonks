@@ -242,6 +242,7 @@ flowchart LR
 
 - A new state table `broker_contracts (broker, ticker, con_id, symbol, sec_type, exchange, primary_exchange, currency, min_tick, trading_class, isin, verified_at)` caches the answer. Unique on `(broker, ticker)` and on `(broker, con_id)`.
 - The ISIN from the instrument's identifiers is tried first. Then symbol, `SMART` routing, the primary exchange mapped from `instruments.exchange`, and the currency. Share classes map `BRK-B.US` to IBKR's `BRK B`.
+- IBKR lists the funds of some markets apart from the shares: London at `LSE` and `LSEETF`, Xetra at `IBIS` and `IBIS2`, Milan at `BVME` and `BVME.ETF`. `MARKETS` in `contracts.py` names every primary exchange of a market and any of them matches. The sync and the Activity Statement import read the same table.
 - Ambiguity is never guessed. Several matches, or a match whose currency or primary exchange disagrees with the instrument, refuse the ticker.
 - Entries are re-verified weekly and when a split, ticker change or delisting reaches the lake.
 - The reverse map for positions is by `conId`. An IBKR position with no mapped ticker is kept with its raw symbol, as the connection seam already does ("not covered"), and counts as drift for an auto book.
