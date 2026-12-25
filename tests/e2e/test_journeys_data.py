@@ -117,6 +117,11 @@ def test_a_trader_reads_the_data_checks_and_cannot_review(browse, stack, viewpor
     expect(page.get_by_role("heading", name="Price checks by day")).to_be_visible()
     expect(page.locator("app-quality-days-panel")).to_contain_text("A one-off price jump: 1")
     flags = page.locator("section", has=page.get_by_role("heading", name="Statement flags"))
+    # An admin may have reviewed it in the other viewport: wait for either.
+    show = flags.get_by_role("button", name="Show reviewed flags")
+    expect(flags.get_by_text("CCC.US").or_(show).first).to_be_visible()
+    if show.count():
+        show.click()
     expect(flags).to_contain_text("CCC.US")
     expect(page.locator("app-data-tabs").get_by_role("link", name="Backfill")).to_have_count(0)
     expect(page.get_by_role("button", name="Mark reviewed")).to_have_count(0)

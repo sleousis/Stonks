@@ -5,14 +5,14 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Response
+from fastapi import APIRouter, Body, Query, Response
 
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
-from stonks.app.lab_verify import VERIFY_JOB, VerifyRequest, VerifyResultView
+from stonks.app.lab_verify import VERIFY_JOB, VerifyChecksView, VerifyRequest, VerifyResultView
 from stonks.auth import Permission
 
 router = APIRouter(route_class=SafeJSONRoute, tags=["lab"], responses=PROBLEM_RESPONSES)
@@ -49,3 +49,24 @@ def get_verify_result(
     per target, the stored and rerun score, whether it moved, and the
     tickers whose data changed."""
     return services.jobs.typed_result(job_id, VERIFY_JOB, VerifyResultView, principal)
+
+
+@router.get(
+    "/api/lab/verify/checks",
+    response_model=VerifyChecksView,
+    operation_id="listLabVerifyChecks",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def list_verify_checks(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    target: Annotated[
+        str | None, Query(max_length=200, description="only checks of this run or strategy")
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> VerifyChecksView:
+    """Stored verify checks, newest first: per result, the stored and rerun
+    score, whether it moved, the tickers whose data changed and whether the
+    code changed. Shared like the trial ledger; the tickers a check names
+    show only to the person who ran it and to admins."""
+    return services.lab_verify.checks(principal, target=target, limit=limit)

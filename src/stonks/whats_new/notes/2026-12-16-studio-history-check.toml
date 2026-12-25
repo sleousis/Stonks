@@ -1,0 +1,10 @@
+kind = "better"
+link = "/studio"
+
+[title]
+en = "A warning when there is too little price history"
+el = "Προειδοποίηση όταν το ιστορικό τιμών δεν φτάνει"
+
+[body]
+en = "The Lab list now says how much price history each strategy needs. Rules you make in Build a strategy show it when you check them, and say when there are too few days of prices. A strategy can sit inside at most three filters, never one inside itself."
+el = "Η λίστα του Εργαστηρίου λέει πλέον πόσο ιστορικό τιμών χρειάζεται κάθε στρατηγική. Οι κανόνες στο «Φτιάξτε στρατηγική» το δείχνουν στον έλεγχο και λένε πότε οι μέρες τιμών δεν φτάνουν. Μια στρατηγική μπαίνει το πολύ σε τρία φίλτρα, ποτέ μέσα στον εαυτό της."

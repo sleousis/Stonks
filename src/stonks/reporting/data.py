@@ -83,9 +83,12 @@ def build_report(
     now: datetime | None = None,
     tear_sheets: Sequence[TearSheet] = (),
     portfolio_id: str = DEFAULT_PORTFOLIO_ID,
+    production_universe: Sequence[str] | str | None = None,
 ) -> ReportData:
     """The report of one portfolio's ledger (``portfolio_id``, default the
-    default portfolio); the strategy panels are global."""
+    default portfolio); the strategy panels are global.
+    ``production_universe`` is ``[production].universe``, which the go-live
+    checks compare with the lab run (REQ-LAB-SURV-17)."""
     handles = registry.list_all()
     unknown: list[str] = []
     if strategy_ids:
@@ -95,7 +98,9 @@ def build_report(
 
     panels = []
     for h in handles:
-        paper = load_paper_period(state, registry, h.id, since=since)
+        paper = load_paper_period(
+            state, registry, h.id, since=since, production_universe=production_universe
+        )
         panels.append(
             StrategyPanel(
                 handle=h, reports=paper.reports, paper=paper, gate=gate_checks(paper, policy)

@@ -394,6 +394,11 @@ button.chip {
     flex: 1 1 12rem;
     margin: 0;
   }
+  // A long run's rough length sits on its own line above the button (REQ-LAB-UI-8).
+  .long-run {
+    flex: 1 1 100%;
+    margin: 0;
+  }
 
   @include bp.phone {
     position: sticky;
