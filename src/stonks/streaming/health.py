@@ -51,7 +51,8 @@ _KINDS = ("trade", "quote", "bar", "heartbeat")
 class Gap:
     """A stretch with no stream bars in the lake: no data at all, or for
     ``delayed`` only delayed bars, which stay out. ``backfilled`` is ``None`` until a
-    backfill ran (or when none was needed), then whether every ticker came back."""
+    backfill ran (or when none was needed), then whether every ticker came back
+    with bars. ``False`` too when no backfill is set up."""
 
     start: datetime
     end: datetime | None
@@ -137,8 +138,8 @@ class StreamHealth:
 
     @property
     def gaps_open(self) -> int:
-        """Gaps (of the last ones kept) a backfill could not fill so far."""
-        return sum(1 for gap in self.gaps if gap.backfilled is False)
+        """Gaps (of the last ones kept) that no backfill has filled so far."""
+        return sum(1 for gap in list(self.gaps) if gap.backfilled is False)
 
     def add_gap(self, gap: Gap) -> None:
         """Keep ``gap``. A full list drops the oldest one that is not open, so
@@ -172,7 +173,8 @@ class StreamHealth:
             "write_errors": self.write_errors,
             "subscriber_errors": self.subscriber_errors,
             "backfills": {"ok": self.backfills_ok, "failed": self.backfills_failed},
-            "gaps": [g.as_dict() for g in self.gaps],
+            # copied first: the status is read while the stream adds gaps
+            "gaps": [g.as_dict() for g in list(self.gaps)],
             "gaps_total": dict(self.gaps_total),
             "gaps_open": self.gaps_open,
             "last_error": self.last_error,
@@ -370,7 +372,7 @@ def stream_metric_families(health: StreamHealth) -> list[MetricFamily]:
         ),
         one(
             "stonks_stream_gaps_open",
-            "Gaps a REST backfill could not fill so far.",
+            "Gaps no REST backfill has filled so far.",
             "gauge",
             health.gaps_open,
         ),

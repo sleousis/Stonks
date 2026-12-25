@@ -59,12 +59,16 @@ class StreamAuthError(StreamError):
 
 
 class BackfillError(StreamError):
-    """A gap's refill came back without some tickers. ``failed`` names them,
-    empty when none came back."""
+    """A gap's refill came back without some tickers: ``failed`` names those
+    with an error, ``empty`` those the vendor answered no bars for. With
+    neither, none came back."""
 
-    def __init__(self, message: str, *, failed: Sequence[str] = ()) -> None:
+    def __init__(
+        self, message: str, *, failed: Sequence[str] = (), empty: Sequence[str] = ()
+    ) -> None:
         super().__init__(message)
         self.failed = tuple(failed)
+        self.empty = tuple(empty)
 
 
 class StreamConfigError(StreamError, ValueError):

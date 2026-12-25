@@ -31,6 +31,8 @@ flowing into the bar store:
    after a growing wait (``refill_retry``), all open gaps in one call and
    only for the tickers still missing, until ``refill_retry_hours`` after
    the gap ended. Until then, and after, the status counts the gap as open.
+   A ticker the vendor has no bars for leaves its gap open too, and is not
+   asked again: the vendor did answer.
 5. :class:`~stonks.streaming.health.StreamHealth` records all of it, and
    says when the source sends only delayed quotes (logged once as
    ``stream.delayed_only``). Delayed quotes build bars only with
@@ -149,11 +151,20 @@ class PipelineBackfiller:
         result: IngestRunResult = self.pipeline.run_intraday_bars(
             list(tickers), self.interval, since=start.date(), until=end.date()
         )
+        asked = result.tickers_ok + result.tickers_failed
+        details = (result.quality or {}).get("warning_details", [])
+        empty = tuple(d["ticker"] for d in details if d["code"] == "no_data")
         if result.tickers_failed > 0:
             raise BackfillError(
                 f"the REST backfill failed for {result.tickers_failed} of "
-                f"{result.tickers_ok + result.tickers_failed} tickers ({result.status})",
+                f"{asked} tickers ({result.status})",
                 failed=result.failed,
+                empty=empty,
+            )
+        if empty:
+            raise BackfillError(
+                f"the REST backfill found no bars for {len(empty)} of {asked} tickers",
+                empty=empty,
             )
         return result.tickers_ok
 
@@ -559,9 +570,13 @@ class StreamRunner:
             if not force and reached < gap.end + self._backfill_delay:
                 continue
             del self._gaps[key]
-            if self.backfiller is not None and gap.end - gap.start >= self._min_gap:
-                self._backfill([gap])
-                self._take_in(finish=force)
+            if gap.end - gap.start < self._min_gap:
+                continue
+            if self.backfiller is None:
+                gap.backfilled = False  # nothing here can fill it
+                continue
+            self._backfill([gap])
+            self._take_in(finish=force)
 
     def _keep_out(self, bar: StreamBar) -> None:
         """Note the minutes of a delayed bar, which never reaches the lake,
@@ -607,6 +622,8 @@ class StreamRunner:
         gaps = [g for g in waiting if g.end is not None and now - g.end <= self._refill_for]
         if len(gaps) < len(waiting):
             _log.warning("stream.gaps_given_up", gaps=len(waiting) - len(gaps))
+            if not gaps:
+                self._refill_wait.reset()
         if gaps:
             self._backfill(gaps)
 
@@ -632,20 +649,20 @@ class StreamRunner:
 
         def done(error: BaseException | None) -> None:
             self._flushed()
-            missing = _still_missing(error, tickers)
+            missing, again = _still_missing(error, tickers)
             for gap in gaps:
                 covered = tickers if gap.tickers is None else gap.tickers
                 left = tuple(t for t in covered if t in missing)
                 gap.backfilled = not left
-                if left:
+                if left and len(left) < len(covered):
+                    gap.tickers = left
+                if not again.isdisjoint(left):
                     self._failed.append(gap)
-                    if len(left) < len(covered):
-                        gap.tickers = left
+            if not self._failed:
+                self._refill_wait.reset()
             reasons = sorted({g.reason for g in gaps})
             if error is None:
                 self.health.backfills_ok += 1
-                if not self._failed:
-                    self._refill_wait.reset()
                 _log.info(
                     "stream.backfilled",
                     reasons=reasons,
@@ -656,7 +673,7 @@ class StreamRunner:
             if asked:
                 self.health.backfills_failed += 1
                 self.health.note_error("backfill", f"backfill failed: {error}")
-            if self._refill_at is None:
+            if self._failed and self._refill_at is None:
                 delay = timedelta(seconds=self._refill_wait.next_delay())
                 self._refill_at = self.clock.now() + delay
             _log.warning(
@@ -664,7 +681,7 @@ class StreamRunner:
                 error=str(error),
                 reasons=reasons,
                 tickers=len(missing),
-                again_at=self._refill_at.isoformat(),
+                again_at=self._refill_at.isoformat() if self._refill_at else None,
             )
 
         self._start(refill, done)
@@ -696,15 +713,17 @@ class StreamRunner:
         _log.info("stream.stopped", **self.health.snapshot()["backfills"])
 
 
-def _still_missing(error: BaseException | None, asked: Sequence[str]) -> set[str]:
-    """The tickers of a refill that still miss their bars. An error that
-    names none of them leaves them all missing."""
+def _still_missing(error: BaseException | None, asked: Sequence[str]) -> tuple[set[str], set[str]]:
+    """The tickers of a refill that still miss their bars, and those of them
+    to ask for again. An error that names no ticker leaves them all to ask."""
     if error is None:
-        return set()
-    failed = set(asked)
+        return set(), set()
     if isinstance(error, BackfillError):
-        failed &= set(error.failed)
-    return failed or set(asked)
+        again = set(asked) & set(error.failed)
+        missing = again | (set(asked) & set(error.empty))
+        if missing:
+            return missing, again
+    return set(asked), set(asked)
 
 
 def asset_class_lookup(lake: DuckDBLake) -> Callable[[str], str | None]:

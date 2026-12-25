@@ -111,7 +111,7 @@ class StreamHealthView(BaseModel):
     bars_quarantined: int = 0
     #: The recorder: ``off``, ``on`` or ``stopped`` (a full disk).
     recording: str = "off"
-    #: Gaps a backfill could not fill so far.
+    #: Gaps no backfill has filled so far.
     gaps_open: int = 0
     #: Feeds of the source (``us``, ``crypto``) that send nothing while their
     #: market is open. Empty once the engine stops.

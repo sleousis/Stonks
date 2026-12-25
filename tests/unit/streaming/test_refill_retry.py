@@ -9,6 +9,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from stonks.core.stream import QuoteTick, TradeTick
+from stonks.ingest.pipeline import IngestRunResult
+from stonks.ingest.quality import RunQuality, SeriesWarning
 from stonks.scheduling.metrics import render_prometheus
 from stonks.streaming.base import BackfillError
 from stonks.streaming.health import StreamHealth, stream_metric_families
@@ -89,6 +91,15 @@ def test_the_wait_between_two_tries_grows_and_stays_bounded():
     )
 
 
+def test_a_new_gap_waits_the_first_wait_after_an_old_one_was_given_up():
+    clock = WallClock(M0)
+    rest = Rest(clock, then=RuntimeError("vendor down"))
+    events = [*dropped(back=600, stop=9000), Dropped(at(9300)), *ticks(9300, 10_800)]
+    run(events, rest, clock, until=10_800, refill_retry_hours=1)
+    new = [s for s in rest.at if s >= 9300]
+    assert round((new[1] - new[0]) / 60) == 2
+
+
 def test_a_gap_nobody_could_fill_is_given_up_after_the_session():
     clock = WallClock(M0)
     rest = Rest(clock, then=RuntimeError("vendor down"))
@@ -105,6 +116,25 @@ def test_only_the_tickers_that_failed_are_asked_again():
     health = run(dropped(back=600, stop=1200), rest, clock, until=1200)
     assert [c[0] for c in rest.calls] == [TICKERS, ["B.US"]]
     assert health.gaps[0].backfilled is True and health.gaps_open == 0
+
+
+def test_a_gap_the_vendor_has_no_bars_for_stays_open_and_is_not_asked_again():
+    """The vendor answered: asking every few minutes would not change it."""
+    clock = WallClock(M0)
+    rest = Rest(clock, BackfillError("no bars", empty=["B.US"]))
+    health = run(dropped(back=600, stop=7800), rest, clock, until=7800)
+    assert len(rest.calls) == 1
+    (gap,) = health.gaps
+    assert (gap.backfilled, gap.tickers) == (False, ("B.US",))
+    assert (health.gaps_open, health.backfills_failed) == (1, 1)
+
+
+def test_a_failed_ticker_is_asked_again_beside_an_empty_one():
+    clock = WallClock(M0)
+    rest = Rest(clock, BackfillError("half", failed=["A.US"], empty=["B.US"]))
+    health = run(dropped(back=600, stop=1200), rest, clock, until=1200)
+    assert [c[0] for c in rest.calls] == [TICKERS, TICKERS]
+    assert health.gaps_open == 0
 
 
 def test_several_failed_gaps_are_filled_with_one_call():
@@ -181,17 +211,14 @@ def test_a_refill_waits_for_the_stream_bars_it_must_follow():
 
 
 class _Pipe:
-    def __init__(self, ok: int, failed: tuple[str, ...]) -> None:
-        self.ok, self.failed = ok, failed
+    def __init__(self, ok: int, failed: tuple[str, ...], empty: tuple[str, ...] = ()) -> None:
+        quality = RunQuality(warnings=[SeriesWarning(t, "no_data", 0) for t in empty])
+        self.result = IngestRunResult(
+            1, "intraday:1m", "partial", ok, len(failed), quality.to_dict(), failed
+        )
 
     def run_intraday_bars(self, tickers, interval, since=None, until=None):
-        pipe = self
-
-        class R:
-            status = "partial"
-            tickers_ok, tickers_failed, failed = pipe.ok, len(pipe.failed), pipe.failed
-
-        return R()
+        return self.result
 
 
 @pytest.mark.parametrize("ok", [0, 1])
@@ -200,6 +227,13 @@ def test_the_rest_ingest_names_the_tickers_that_failed(ok):
     with pytest.raises(BackfillError, match="REST backfill") as err:
         filler.backfill(TICKERS, at(0), at(60))
     assert err.value.failed == ("B.US",)
+
+
+def test_an_empty_answer_is_not_a_filled_gap():
+    filler = PipelineBackfiller(_Pipe(2, (), ("B.US",)))  # type: ignore[arg-type]
+    with pytest.raises(BackfillError, match="no bars for 1 of 2") as err:
+        filler.backfill(TICKERS, at(0), at(60))
+    assert (err.value.failed, err.value.empty) == ((), ("B.US",))
 
 
 def test_the_write_lane_passes_the_failed_tickers_on():

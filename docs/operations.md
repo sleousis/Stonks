@@ -457,7 +457,7 @@ The intraday engine runs in its own process. Its monitor writes one `engine_stat
 | `stonks_stream_bars_written_total`, `stonks_stream_late_ticks_total` | Bars built from the stream, late prices dropped |
 | `stonks_stream_connects_total`, `_disconnects_total`, `_gaps_total`, `_backfills_total` | Connection churn and gap repair |
 | `stonks_stream_silent_feeds` | Feeds of the source that send nothing while their market is open |
-| `stonks_stream_gaps_open` | Gaps the REST backfill could not fill so far. It tries again for 8 hours |
+| `stonks_stream_gaps_open` | Gaps the REST backfill did not fill. It asks again for 8 hours after an error, not after an empty answer |
 | `stonks_engine_up` | The engine runs and reported within `stale_after_seconds` (120) |
 | `stonks_engine_last_dispatch_age_seconds` | Seconds since the last bar close was dispatched |
 | `stonks_engine_bar_closes_total`, `_bars_total`, `_late_bars_total` | Driver counters |
