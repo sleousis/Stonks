@@ -3071,6 +3071,14 @@ class DuckDBLake:
         self._assign_instrument_ids([str(i) for i in frame["id"]], profiles=True)
         return int(after[0] if after else 0) - int(before[0] if before else 0)
 
+    def named_instruments(self, tickers: Sequence[str]) -> set[str]:
+        """The ones of ``tickers`` whose company details are stored (a
+        minimal profile has no name)."""
+        rows = self.con.execute(
+            "SELECT id FROM instruments WHERE id = ANY(?) AND name IS NOT NULL", [list(tickers)]
+        ).fetchall()
+        return {str(r[0]) for r in rows}
+
     def _record_sector_versions(self, tickers: list[str], known_at: datetime) -> None:
         """Append the current sector of each of ``tickers`` whose label
         differs from its latest version (or has none yet)."""

@@ -146,10 +146,10 @@ from stonks.production.auto_pause import (
 )
 from stonks.production.corporate_actions import (
     CorporateActionPlan,
+    PlanRun,
     adjust_orders_for_splits,
     adjust_working_orders,
     apply_corporate_actions,
-    apply_plan,
     event_as_dict,
     ledger_enabled,
     load_corporate_actions,
@@ -241,6 +241,7 @@ from stonks.production.rules import RiskAdjustment, RiskContext
 from stonks.production.shadow import (
     evaluate_books,
     evaluate_shadow_strategies,
+    shadow_book,
     shadow_held_tickers,
 )
 from stonks.production.signals import record_signals, signals_recorded
@@ -1452,13 +1453,12 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     actions = load_corporate_actions(lake, [*held_tickers(portfolio.positions), *working.values()])
     applied = []
     plan: CorporateActionPlan | None = None
+    events: PlanRun | None = None
     if scope is not None and ledger_enabled(state):
         # the per-portfolio ledger: by ex-date, once, late rows included (TO-05)
         plan = plan_corporate_actions(state, lake, actions, portfolio_id=scope, as_of=as_of)
         if not external:
-            applied = apply_plan(
-                portfolio, plan, withholding_rate=settings.dividend_withholding_rate
-            )
+            events = PlanRun(portfolio, plan, withholding_rate=settings.dividend_withholding_rate)
         for event in plan.deferred:
             log.warning("tick.corporate_action_deferred", **event_as_dict(event))
         if plan.deferred and not dry_run:
@@ -1501,17 +1501,11 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             as_of=as_of,
             withholding_rate=settings.dividend_withholding_rate,
         )
-    for record in applied:
-        log.info("tick.corporate_action", **record_as_dict(record))
-    corporate_summary: dict[str, Any] = (
-        {"corporate_actions": [record_as_dict(r) for r in applied]} if applied else {}
-    )
-    if plan is not None and plan.deferred:
-        corporate_summary["deferred_corporate_actions"] = [event_as_dict(e) for e in plan.deferred]
 
     # P21: a paper book's orders decided at an earlier close fill now, at
     # the next session's open, as in a backtest. The next decision replaces
-    # whatever did not fill (production.paper_fills).
+    # whatever did not fill (production.paper_fills). After a gap the events
+    # and the fills are taken in date order.
     deferred = not external and settings.paper_fills == "next_open"
     paper = PaperSweep()
     if deferred:
@@ -1524,9 +1518,19 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             make_broker=lambda held_now: _paper_broker(held_now, settings, book),
             actions=actions,
             hold=_halt_hold(state, as_of, book),
+            before_day=events.through if events is not None else None,
         )
         working = {cid: t for cid, t in working.items() if cid not in paper.settled}
     paper_summary = paper.as_dict()
+    if events is not None:
+        applied = events.finish()
+    for record in applied:
+        log.info("tick.corporate_action", **record_as_dict(record))
+    corporate_summary: dict[str, Any] = (
+        {"corporate_actions": [record_as_dict(r) for r in applied]} if applied else {}
+    )
+    if plan is not None and plan.deferred:
+        corporate_summary["deferred_corporate_actions"] = [event_as_dict(e) for e in plan.deferred]
 
     # 19.10: protective stops. A simulated book's working stops fill from
     # the bars since they were placed, before anything decides (the stop
@@ -1546,17 +1550,40 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         for order, fill in stop_fills:
             log.info("tick.stop_filled", client_id=order.client_id, price=fill.price)
 
+    persisted: int | None = None
+
     def persist_corporate_actions() -> int:
-        """Record the handled events and split-adjust the working orders;
-        call inside the transaction that writes this tick's snapshot.
+        """Record the handled events and split-adjust the working orders,
+        once per run. A simulated book calls it inside the transaction that
+        writes this tick's snapshot, before its stops are synced: a stop
+        left at the old price would sell the new shares at once.
         Returns how many rows changed (a noop tick then still snapshots)."""
-        now = _iso_now()
-        if plan is None:
-            return adjust_working_orders(
-                state, list(working), actions, since=since, as_of=as_of, now=now
-            )
-        record_plan(state, plan, applied, portfolio_id=portfolio_id, tick_id=tick_id, now=now)
-        return len(plan.due) + adjust_orders_for_splits(state, list(working), plan.splits, now=now)
+        nonlocal persisted
+        if persisted is None:
+            now = _iso_now()
+            if plan is None:
+                persisted = adjust_working_orders(
+                    state, list(working), actions, since=since, as_of=as_of, now=now
+                )
+            else:
+                record_plan(
+                    state,
+                    plan,
+                    applied,
+                    portfolio_id=portfolio_id,
+                    tick_id=tick_id,
+                    as_of=as_of,
+                    now=now,
+                )
+                persisted = len(plan.due) + adjust_orders_for_splits(
+                    state, list(working), plan.splits, now=now
+                )
+        return persisted
+
+    if external and plan is not None and not dry_run:
+        # the account shows the events already, so no snapshot has to agree
+        with state.transaction():
+            persist_corporate_actions()
 
     held = held_tickers(portfolio.positions)
     book_prices = load_prices(
@@ -1725,11 +1752,12 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 for order, fill in stop_fills:
                     _record_order(state, order, status="filled", portfolio_id=scope)
                     _record_fill(state, fill, portfolio_id=scope)
+                changed = persist_corporate_actions()
                 if not external:
                     stop_summary = sync_stops(
                         portfolio.positions, _ledger_fills(stop_fills), verdict
                     )
-                if persist_corporate_actions() or applied or stop_fills or paper.outcomes:
+                if changed or applied or stop_fills or paper.outcomes:
                     _snapshot_portfolio(
                         state, tick_id, account, snapshot_marks(prices), as_of, portfolio_id=scope
                     )
@@ -3502,7 +3530,10 @@ def _shadow_phase(run: _TickRun) -> dict[str, Any]:
         shadow_held = sorted(
             {*shadow_held_tickers(state), *version_held_tickers(state, version_books)}
         )
-        shadow_actions = load_corporate_actions(lake, shadow_held)
+        stores = [shadow_book(h.id) for s in statuses for h in run.registry.list_all(status=s)]
+        stores += [b.store for b in version_books]
+        waiting = {w.order.ticker for b in stores for w in b.working(state)}
+        shadow_actions = load_corporate_actions(lake, [*shadow_held, *waiting])
         book = load_prices(
             lake,
             settings.universe,

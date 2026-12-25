@@ -541,3 +541,40 @@ def test_run_metadata_handles_partial_bundle_with_no_per_class_profile(lake):
     assert lake.count_rows("crypto_profiles") == 0  # no per-class row to upsert
     assert lake.count_rows("bond_profiles") == 0
     assert lake.count_rows("commodity_contracts") == 0
+
+
+def test_unread_splits_fail_the_ticker_and_are_remembered_until_a_good_fetch(lake):
+    """The rest is stored, and the price run waits before it rescales the
+    older bars (REQ-DATA-ADJ-6)."""
+    profile = TickerProfile(id="AAPL.US", asset_class="equity", name="Apple")
+    src = _FakeMetadataSource(
+        {"AAPL.US": MetadataBundle(profile=profile, failed_parts=("splits",))}
+    )
+    pipe = IngestPipeline(source=src, lake=lake)
+
+    assert pipe.run_metadata(["AAPL.US"]).tickers_failed == 1
+    assert lake.sql("SELECT name FROM instruments")["name"].tolist() == ["Apple"]
+    assert len(lake.sql("SELECT * FROM corporate_action_failures")) == 1
+
+    src._bundles["AAPL.US"] = MetadataBundle(profile=profile, failed_parts=("profile",))
+    assert pipe.run_metadata(["AAPL.US"]).tickers_failed == 1
+    assert lake.sql("SELECT * FROM corporate_action_failures").empty
+
+
+def test_run_metadata_with_parts_adds_the_details_of_a_new_ticker_only(lake):
+    """The nightly job asks for the events. A ticker the lake has no name for
+    gets its company details with them, once."""
+    asked: list[set[str]] = []
+
+    class Source(_FakeMetadataSource):
+        def fetch_metadata_parts(self, ticker, parts):
+            asked.append(set(parts))
+            return super().fetch_metadata_parts(ticker, parts)
+
+    pipe = IngestPipeline(source=Source({"AAPL.US": _sample_bundle()}), lake=lake)
+    for _ in range(2):
+        assert pipe.run_metadata(["AAPL.US"], ["dividends"]).status == "ok"
+    assert asked == [{"dividends", "profile"}, {"dividends"}]
+    assert lake.count_rows("dividends") == 1
+    assert lake.count_rows("news") == 0
+    assert lake.sql("SELECT name FROM instruments")["name"].notna().all()

@@ -27,8 +27,8 @@ from __future__ import annotations
 import os
 import threading
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -93,6 +93,9 @@ class RunContext:
     notifier: Notifier
     #: The executor running this action (backends reach their client here).
     executor: JobExecutor | None = None
+    #: On a retry: the only tickers the last try could not read
+    #: (:attr:`JobOutcome.retry_tickers`). Empty: all of them.
+    retry_tickers: tuple[str, ...] = ()
 
     @property
     def params(self) -> Mapping[str, Any]:
@@ -105,6 +108,9 @@ class JobOutcome:
     detail: dict[str, Any] = field(default_factory=dict)
     #: The action already alerted (the tick and health notify on their own).
     alerted: bool = False
+    #: What a retry asks for again. Never stored or sent, as it can name
+    #: what somebody holds.
+    retry_tickers: tuple[str, ...] = ()
 
 
 JobAction = Callable[[RunContext], JobOutcome]
@@ -608,6 +614,57 @@ def price_source(ctx: RunContext) -> str:
     from stonks.ingest.sources.registry import scheduled_source_id
 
     return str(ctx.params.get("source") or scheduled_source_id(ctx.settings.sources))
+
+
+def metadata_request(ctx: RunContext, tickers: Sequence[str]) -> dict[str, Any]:
+    """The ``ingest_metadata`` job's ingest request: the splits and dividends
+    the tick needs. The source is the job's ``source`` param, else EODHD on a
+    paid plan with its key set (the free plan serves neither), else Yahoo.
+
+    Yahoo refreshes the company's details too. EODHD charges ten calls a
+    ticker for those and two for the events, and the price ingest right after
+    needs what a running backfill left of the day's calls. So there the
+    pipeline asks for the details of new tickers only.
+
+    A retry asks only for what the try before could not read."""
+    from stonks.ingest.sources.registry import KEYLESS_SOURCE_ID
+
+    source = price_source(ctx)
+    if not ctx.params.get("source") and ctx.settings.ensure.plans.get(source, "free") == "free":
+        source = KEYLESS_SOURCE_ID
+    parts = ["dividends", "splits"]
+    if source == KEYLESS_SOURCE_ID:
+        parts.insert(0, "profile")
+    again = set(ctx.retry_tickers)
+    wanted = [t for t in tickers if t in again] or list(tickers)
+    return {"kind": "metadata", "source": source, "tickers": wanted, "parts": parts}
+
+
+def metadata_outcome(ctx: RunContext, outcome: JobOutcome, unread: Sequence[str]) -> JobOutcome:
+    """``outcome`` of an ``ingest_metadata`` run that could not read the
+    splits and dividends of ``unread``. It failed when one of them is held
+    or on order, even when every other ticker worked: the daily run would
+    count the old shares at the new price. So the job tries those tickers
+    again, and alerts when the last try still misses one. The alert and the
+    stored run count them and never name them: holdings are private."""
+    from stonks.scheduling.followed import tickers_at_stake
+
+    if not unread:
+        return outcome
+    detail = {**outcome.detail, "events_unread": len(unread)}
+    at_stake = tickers_at_stake(ctx.settings.state.path)
+    held = sum(at_stake is None or t in at_stake for t in unread)
+    if not held:
+        return replace(outcome, detail=detail)
+    error = (
+        f"The splits and dividends of {held} held ticker{'' if held == 1 else 's'} could not be"
+        " read. The next daily run may count the wrong number of shares."
+    )
+    return JobOutcome(
+        "failed",
+        {**detail, "held_events_unread": held, "error": error},
+        retry_tickers=tuple(unread),
+    )
 
 
 def briefing_outcome(view: dict[str, Any]) -> JobOutcome:
