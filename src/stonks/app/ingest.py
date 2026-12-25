@@ -25,6 +25,7 @@ from stonks.config import SourceLicence
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
 from stonks.ingest.key_refusals import KEY_REFUSED_MESSAGE, is_refused
+from stonks.ingest.metadata_bundle import MetadataPart
 from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
 from stonks.ingest.redact import format_exception
 from stonks.ingest.sources.registry import (
@@ -114,9 +115,14 @@ class IngestRequest(BaseModel):
     target_interval: str | None = None
     #: First day of the intraday bars (``all_intervals`` only). Default: ``since``.
     intraday_since: date | None = None
+    #: Only these parts of each company's data (``metadata`` only), e.g.
+    #: ``splits``. Empty: every part.
+    parts: list[MetadataPart] = []
 
     @model_validator(mode="after")
     def _check(self) -> Self:
+        if self.parts and self.kind != "metadata":
+            raise ValueError("parts is only supported for kind='metadata'")
         if self.kind == "borrow":
             from stonks.ingest.sources.ibkr_borrow import resolve_markets
 
@@ -222,7 +228,14 @@ class IngestResultView(BaseModel):
     tickers_failed: int
     #: Bar and option runs: the run's quality summary (REQ-DATA-ING-9).
     quality: IngestQualityView | None = None
+    #: Metadata runs only: the failed tickers whose splits or dividends could
+    #: not be read.
+    events_unread: list[str] = []
 
+
+#: The part cursor's key for the tickers whose splits or dividends no part
+#: of the job could read.
+_UNREAD = "events_unread"
 
 #: Why a source cannot be used when it failed to load, in plain words.
 SOURCE_BROKEN = "this source could not be loaded, ask an admin"
@@ -353,6 +366,9 @@ class IngestService:
         else:
             asked, part = self._run_pipeline(request, cursor, stop)
         total = (cursor or PartCursor()).add(asked, part)
+        unread = [*total.state.get(_UNREAD, []), *getattr(part, "events_unread", ())]
+        if unread:
+            total.state = {**total.state, _UNREAD: unread}
         total.park_if_left()
         if request.kind == "prices" and total.tickers_ok and self._after_prices is not None:
             self._after_prices()
@@ -363,6 +379,7 @@ class IngestService:
             tickers_ok=total.tickers_ok,
             tickers_failed=total.tickers_failed,
             quality=IngestQualityView.parse(getattr(part, "quality", None)),
+            events_unread=unread,
         )
 
     def _run_pipeline(
@@ -513,7 +530,7 @@ class IngestService:
             return pipeline.run_fundamentals(tickers)
         if req.kind == "funds":
             return pipeline.run_fund_holdings(tickers)
-        return pipeline.run_metadata(tickers)
+        return pipeline.run_metadata(tickers, req.parts)
 
     @staticmethod
     def _uses_source(req: IngestRequest) -> bool:

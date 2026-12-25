@@ -21986,6 +21986,14 @@
       },
       "IngestResultView": {
         "properties": {
+          "events_unread": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Events Unread",
+            "type": "array"
+          },
           "kind": {
             "title": "Kind",
             "type": "string"
@@ -22256,6 +22264,23 @@
               "type": "string"
             },
             "title": "Pairs",
+            "type": "array"
+          },
+          "parts": {
+            "default": [],
+            "items": {
+              "enum": [
+                "profile",
+                "dividends",
+                "splits",
+                "market_cap",
+                "news",
+                "sentiment",
+                "insiders"
+              ],
+              "type": "string"
+            },
+            "title": "Parts",
             "type": "array"
           },
           "reason": {

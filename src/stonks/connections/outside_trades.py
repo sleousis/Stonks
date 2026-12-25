@@ -40,6 +40,7 @@ from typing import Any, Literal
 from stonks.connections.activity_match import CSV_PROVIDER, matched_import_ids
 from stonks.core.options import is_option_id
 from stonks.fx.units import major_unit
+from stonks.store.fills import AS_TRADED
 
 #: Added to a ``broker_activities`` id where it shares an id space with fills.
 ACTIVITY_ID_BASE = 1_000_000_000_000
@@ -99,7 +100,7 @@ def outside_trades(state: Any, portfolio_id: str) -> list[OutsideTrade]:
     own = Counter(
         _key(r["ticker"], r["side"], float(r["quantity"]), str(r["day"]))
         for r in state.sql(
-            "SELECT f.ticker, f.quantity, substr(f.filled_at, 1, 10) AS day, o.side"
+            f"SELECT f.ticker, {AS_TRADED}, substr(f.filled_at, 1, 10) AS day, o.side"
             " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
             " WHERE COALESCE(f.portfolio_id, o.portfolio_id) = ?",
             [portfolio_id],
@@ -403,7 +404,7 @@ def _moves(
         return out.setdefault(name(symbol), _Moves())
 
     for f in state.sql(
-        "SELECT f.ticker, f.quantity, f.price, substr(f.filled_at, 1, 10) AS day, o.side"
+        f"SELECT f.ticker, {AS_TRADED}, substr(f.filled_at, 1, 10) AS day, o.side"
         " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
         " WHERE COALESCE(f.portfolio_id, o.portfolio_id) = ? ORDER BY f.filled_at, f.id",
         [portfolio_id],
