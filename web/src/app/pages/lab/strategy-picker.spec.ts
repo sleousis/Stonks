@@ -19,6 +19,23 @@ describe('StrategyPicker', () => {
 
   const buttons = () => [...el.querySelectorAll('button')].map((b) => b.textContent!.trim());
 
+  it('names the history a strategy needs before it can act (REQ-STRAT-CAT-16)', () => {
+    TestBed.configureTestingModule({ imports: [StrategyPicker] });
+    fixture = TestBed.createComponent(StrategyPicker);
+    fixture.componentRef.setInput('classes', [
+      { ...MOMENTUM, required_history_bars: 126 },
+      { ...BUY_AND_HOLD, required_history_bars: 0 },
+    ]);
+    fixture.componentRef.setInput('value', '');
+    fixture.componentRef.setInput('inline', true);
+    fixture.detectChanges();
+    el = fixture.nativeElement;
+    const tags = [...el.querySelectorAll('.tags')].map((t) => t.textContent!.replace(/\s+/g, ' '));
+    expect(tags.find((t) => t.includes('needs 126 periods of history'))).toBeDefined();
+    // a strategy that needs no warm-up says nothing about it
+    expect(tags.filter((t) => t.includes('history')).length).toBe(1);
+  });
+
   it('folds to the picked card with Change by default', () => {
     render(false);
     expect(el.querySelector('input.search')).toBeNull();

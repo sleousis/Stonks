@@ -183,3 +183,49 @@ def test_books_stay_stored_while_disabled_and_come_back_on_enable(svc, db):
     with SqliteState(db) as state:
         ids = [p.id for p in PortfolioRepository(state).list(Scope.for_user(user))]
     assert book.id in ids
+
+
+def _job(db, job_id: str, kind: str, status: str, owner: str) -> None:
+    with SqliteState(db) as state:
+        state.execute(
+            "INSERT INTO jobs (id, kind, params_json, status, progress, created_at, owner_id)"
+            " VALUES (?, ?, '{}', ?, 0, '2026-12-01T00:00:00+00:00', ?)",
+            [job_id, kind, status, owner],
+        )
+
+
+def test_disable_cancels_queued_lab_jobs_and_lets_running_ones_finish(svc, db):
+    """REQ-LAB-ROLE-11: the disable cancels the person's queued lab jobs. A
+    running one finishes, and its result is then readable by admins only,
+    since the person can no longer sign in."""
+    uid = add_user(db, "carol@example.com")
+    other = add_user(db, "dave@example.com")
+    _job(db, "j-run", "lab_run", "queued", uid)
+    _job(db, "j-sweep", "lab_sweep", "queued", uid)
+    _job(db, "j-test", "backtest", "queued", uid)
+    _job(db, "j-going", "lab_run", "running", uid)
+    _job(db, "j-ingest", "ingest", "queued", uid)
+    _job(db, "j-other", "lab_run", "queued", other)
+
+    svc.update_user(ADMIN, uid, status="disabled")
+
+    jobs = {r["id"]: r for r in _sql(db, "SELECT id, status, error, finished_at FROM jobs")}
+    assert {k: v["status"] for k, v in jobs.items()} == {
+        "j-run": "cancelled",
+        "j-sweep": "cancelled",
+        "j-test": "cancelled",
+        "j-going": "running",
+        "j-ingest": "queued",
+        "j-other": "queued",
+    }
+    assert jobs["j-run"]["finished_at"]
+    assert "disabled" in jobs["j-run"]["error"]
+    [audit] = _sql(db, "SELECT * FROM audit_log WHERE action = 'lab.jobs.cancel_disabled'")
+    assert audit["target_id"] == uid
+    assert '"cancelled": 3' in audit["details_json"]
+
+
+def test_disable_with_no_lab_jobs_writes_no_lab_audit_row(svc, db):
+    uid = add_user(db, "erin@example.com")
+    svc.update_user(ADMIN, uid, status="disabled")
+    assert _sql(db, "SELECT * FROM audit_log WHERE action = 'lab.jobs.cancel_disabled'") == []

@@ -87,7 +87,9 @@ export function curveSummary(curve: readonly PnlRowView[], early = false): strin
   const first = curve[0];
   const last = curve.at(-1);
   if (!first || !last) return t('No trial history yet.');
-  const worst = Math.min(...curve.map((r) => r.drawdown));
+  // The worst drop and the day it was reached, for people who cannot see
+  // the chart (REQ-STRAT-UI-13).
+  const low = curve.reduce((w, r) => (r.drawdown < w.drawdown ? r : w), first);
   const days = { from: formatDate(first.day), to: formatDate(last.day) };
   return (
     (early
@@ -97,6 +99,11 @@ export function curveSummary(curve: readonly PnlRowView[], early = false): strin
           change: formatPercent(last.cumulative_return ?? 0, { signed: true }),
         })) +
     ' ' +
-    t('Worst drawdown {dd}.', { dd: formatPercent(worst) })
+    (low.drawdown < 0
+      ? t('Worst drawdown {dd}, on {day}.', {
+          dd: formatPercent(low.drawdown),
+          day: formatDate(low.day),
+        })
+      : t('Worst drawdown {dd}.', { dd: formatPercent(0) }))
   );
 }

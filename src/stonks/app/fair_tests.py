@@ -222,6 +222,8 @@ class FairTests:
         own = self._of_draft(sender.draft_id)
         owner = own.owner_id if own is not None else self._store.owner(sender.owner_id)
         same = self._same(owner, rule.meaning, from_draft=own is not None)
+        if own is None and same is None:
+            same = self._of_own_strategy(owner, strategy_id)
         if own is None:
             own = same or self._start(owner, strategy_id)
         elif same is not None and same.id != own.id:
@@ -236,6 +238,19 @@ class FairTests:
         self._index(owner)
         looked = from_draft and meaning in shipped_meanings()
         return self._store.match(owner, meaning, looked_only=looked)
+
+    def _of_own_strategy(self, owner: str | None, strategy_id: str | None) -> Lineage | None:
+        """The lineage of the draft ``owner`` registered as ``strategy_id``.
+        A lab run may have tuned the rules it registered (REQ-STRAT-STUDIO-20),
+        so their meaning alone does not always lead back to the draft."""
+        if strategy_id is None:
+            return None
+        rows = self._state.sql(
+            "SELECT id FROM strategy_drafts WHERE registered_strategy_id = ?"
+            " AND owner_id IS ? AND kind = 'rule' ORDER BY created_at, id LIMIT 1",
+            [strategy_id, owner],
+        )
+        return self._of_draft(str(rows[0]["id"])) if rows else None
 
     def _index(self, owner: str | None) -> None:
         """Note what the drafts from before lineages mean."""
@@ -301,10 +316,14 @@ class FairTests:
 
     # ---- drafts ----------------------------------------------------------------
 
-    def start_draft(self, draft_id: str, *, copy_of: str | None = None) -> None:
+    def start_draft(
+        self, draft_id: str, *, copy_of: str | None = None, strategy_id: str | None = None
+    ) -> None:
         """Give a new rule draft its lineage: the one of the draft it is a
         copy of, else of the same strategy its maker had before, else a new
-        one whose practice end is fixed now."""
+        one whose practice end is fixed now. ``strategy_id`` is the registered
+        strategy its rules came from: a maker's own goes on counting, and one
+        of somebody else keeps back the months its author's tests keep back."""
         with self._state.transaction():
             rows = self._state.sql(
                 "SELECT owner_id, spec_json FROM strategy_drafts WHERE id = ?", [draft_id]
@@ -317,7 +336,9 @@ class FairTests:
             same = self._of_draft(copy_of)
             if same is None and meaning is not None:
                 same = self._same(owner, meaning)
-            lineage = self._with_practice_end(same or self._start(owner, None))
+            if same is None:
+                same = self._of_own_strategy(owner, strategy_id)
+            lineage = self._with_practice_end(same or self._start(owner, strategy_id))
             if meaning is not None:
                 self._store.add_meaning(lineage.id, meaning)
             self._state.execute(

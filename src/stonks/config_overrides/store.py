@@ -1,5 +1,10 @@
 """``settings_overrides`` in the state DB, with an ``audit_log`` row for
-every change (written in the same transaction)."""
+every change (written in the same transaction).
+
+A setting that changes what strategies may run is also a governance
+intervention: turning Python strategies on or off writes a ``config`` row in
+``status_changes`` with who and why, in the same transaction
+(REQ-STRAT-CODE-8)."""
 
 from __future__ import annotations
 
@@ -14,6 +19,10 @@ from stonks.store.state import SqliteState
 
 #: ``OverrideStore.set`` without ``before``: audit the stored override.
 _STORED: Any = object()
+
+#: Settings whose change is also logged as a ``config`` intervention, with
+#: the words the log uses for them.
+INTERVENTION_SETTINGS: dict[str, str] = {"api.allow_code_strategies": "Python strategies"}
 
 
 @dataclass(frozen=True)
@@ -68,6 +77,7 @@ class OverrideStore:
                 key,
                 details={"from": previous, "to": value, "reason": reason},
             )
+            self._intervention(key, _switch_words(value), actor=actor, reason=reason)
 
     def reset(self, key: str, *, actor: str, reason: str) -> bool:
         """Drop the override of ``key`` (back to the TOML value). ``False``
@@ -84,7 +94,24 @@ class OverrideStore:
                 key,
                 details={"from": previous[key], "reason": reason},
             )
+            self._intervention(key, "back to the default", actor=actor, reason=reason)
         return True
+
+    def _intervention(self, key: str, change: str, *, actor: str, reason: str) -> None:
+        name = INTERVENTION_SETTINGS.get(key)
+        if name is None:
+            return
+        from stonks.registry.store import log_intervention
+
+        log_intervention(self._state, "config", actor=actor, reason=f"{name} {change}: {reason}")
+
+
+def _switch_words(value: Any) -> str:
+    if value is True:
+        return "turned on"
+    if value is False:
+        return "turned off"
+    return f"set to {json.dumps(value)}"
 
 
 def load_override_values(state_path: Path | str) -> dict[str, Any]:
