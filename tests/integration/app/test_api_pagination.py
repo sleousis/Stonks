@@ -17,6 +17,8 @@ CATALOGS = {
     "/api/catalog/intervals",
     "/api/catalog/asset-classes",
     "/api/connections/providers",
+    # The IB Gateways in the admin's settings: a handful, set by the deploy.
+    "/api/connections/gateways",
     "/api/lab/survival-tests",
     "/api/lab/survival-presets",
     "/api/lab/cost-models",

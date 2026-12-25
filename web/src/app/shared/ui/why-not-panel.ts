@@ -59,13 +59,25 @@ export interface DecisionDay {
   rows: TradeDecisionView[];
 }
 
+/** Option orders are checked in their own run the same day: both are the latest. */
+function inLatestRun(d: TradeDecisionView, latest: TradeDecisionView): boolean {
+  const options = 'options:';
+  return (
+    d.tick_id === latest.tick_id ||
+    (d.as_of === latest.as_of &&
+      (d.tick_id.startsWith(options) || latest.tick_id.startsWith(options)))
+  );
+}
+
 /**
  * The rows to show, grouped by day (newest first). By default only the
  * latest run, without the plain holds that make up most rows.
  */
 export function groupDecisions(items: TradeDecisionView[], showAll: boolean): DecisionDay[] {
-  const latest = items[0]?.tick_id;
-  const shown = showAll ? items : items.filter((d) => d.tick_id === latest && d.outcome !== 'held');
+  const latest = items[0];
+  const shown = showAll
+    ? items
+    : items.filter((d) => inLatestRun(d, latest) && d.outcome !== 'held');
   const days: DecisionDay[] = [];
   for (const d of shown) {
     const last = days.at(-1);

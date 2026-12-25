@@ -13,6 +13,8 @@ describe('live rule words', () => {
     expect(Object.keys(SAFEGUARD_WORDS)).toEqual([
       'capital_ramp',
       'live_notional_caps',
+      'live_share_caps',
+      'fx_rate',
       'price_band',
       'account_rules',
       'max_orders_per_run',

@@ -110,6 +110,15 @@ def with_overrides(settings: Any) -> Any:
     from stonks.engine.stored_books import with_stored_books
 
     values = load_override_values(settings.state.path)
+    out = apply_overrides(settings, values)[0] if values else settings
     # the intraday portfolios people set up in the console, like the
     # overrides, are part of the settings every entry point reads
-    return with_stored_books(apply_overrides(settings, values)[0] if values else settings)
+    return with_stored_books(with_stored_gateways(out))
+
+
+def with_stored_gateways(settings: Any) -> Any:
+    """``settings`` with the IBKR gateways people took for their own login
+    (REQ-EXEC-CONN-10). Like an override they live in the state DB."""
+    from stonks.connections.gateway_claims import settings_with_claims
+
+    return settings_with_claims(settings)

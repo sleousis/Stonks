@@ -52,7 +52,7 @@ def reference_price(ctx: RiskContext, ticker: str) -> Reference | None:
         if known is None:
             return None
         rate = known
-    quote = ctx.live.quotes.get(ticker) if ctx.live is not None else None
+    quote = ctx.controls.quotes.get(ticker) if ctx.controls is not None else None
     if quote is not None:
         ref = _positive(quote.reference)
         if ref is not None:

@@ -183,6 +183,10 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     # no data key, so its app would only tell the admin that prices are end
     # of day.
     monkeypatch.setattr("stonks.app.stream_host.SERVE_STREAM_ENABLED", False)
+    # A command run in process scrubs its configured secrets from every log
+    # line from then on. Each test starts with none, so a short test token
+    # ("test") never masks the next test's own log lines.
+    monkeypatch.setattr("stonks.logging._SECRETS", ())
     # The lockbox (REQ-LAB-DATA-12) keeps the last 12 months before today
     # from lab runs; most test windows are recent. It is off unless a test
     # is marked ``lockbox``.

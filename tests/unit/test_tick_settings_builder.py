@@ -45,6 +45,7 @@ def test_build_tick_settings_maps_every_production_field():
         broker_kind="simulated",
         scoring_workers=1,  # serial by default: the pool cost more than it saved
         paper_fills="next_open",
+        paper_controls=True,
         execution=settings.backtest.execution,
         # production's default keeps a test book for approved strategies (F28)
         model_books="all",

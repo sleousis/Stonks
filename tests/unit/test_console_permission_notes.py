@@ -16,8 +16,8 @@ _TEMPLATE = re.compile(r"templateUrl: '\./([^']+)'")
 #: the component around or inside them.
 NO_NOTE_NEEDED = {
     "pages/charts/chart.page.ts": "two wordings of the empty state, one says an admin loads prices",
+    "pages/data/data-tabs.ts": "tabs of the data pages, the backfill tab is an admin page",
     "pages/data/data.page.ts": "links and panels of the admin's own pages, not an action",
-    "pages/data/data-tabs.ts": "tabs of admin pages",
     "pages/health/health-tabs.ts": "tabs of admin pages",
     "pages/home/first-use.ts": "a different next step for each role, not a hidden action",
     "pages/home/portfolio-card.ts": "a read-only token without the paper scope, worded in place",
