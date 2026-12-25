@@ -459,10 +459,11 @@ class ChatTurn:
         for step in range(1, max_steps + 1):
             self.state.steps = step
             if step > 1:
-                self._steer()
                 if self._time.work_over:
+                    # a message sent with "send now" stays queued: it gets its own turn
                     await self._last_answer(last_answer.DEADLINE)
                     return self.state
+                self._steer()
             infos = {} if self._summary_only else self._offered(all_infos)
             self._offered_names = frozenset(infos)
             specs = [i.spec() for i in infos.values()]

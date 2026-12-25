@@ -8,6 +8,7 @@ answer. Asking again for a job that still runs is polling, not a loop.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
 JOB_WAITERS: dict[str, str] = {"wait_for_job": "job_id"}
 #: Tools that tell how a job is doing: calling them again while it runs is polling.
 JOB_READERS: frozenset[str] = frozenset({*JOB_WAITERS, "get_job"})
+#: A job's kind, such as ``lab_run``.
+_KIND = re.compile(r"[a-z][a-z0-9_]{0,39}")
 #: The statuses of a job that has not ended.
 RUNNING_STATUSES = frozenset({"queued", "running"})
 #: One step of a wait. Between steps the turn can give way or stop waiting.
@@ -27,13 +30,15 @@ DEFAULT_SECONDS = 120.0
 
 
 def job_of(content: Any) -> Mapping[str, Any] | None:
-    """The job a tool result is about: a wait's ``job``, or a job itself."""
+    """The job a tool result is about: a wait's ``job``, or a job itself.
+    Its kind goes into a note to the model, so only a plain name counts."""
     if not isinstance(content, Mapping):
         return None
     job: Any = content.get("job", content)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-    if not isinstance(job, Mapping) or not {"id", "kind", "status"} <= set(job):  # pyright: ignore[reportUnknownArgumentType]
+    if not isinstance(job, Mapping) or "progress" not in job:
         return None
-    return job  # pyright: ignore[reportUnknownVariableType]
+    named = all(isinstance(job.get(key), str) for key in ("id", "kind", "status"))  # pyright: ignore[reportUnknownMemberType]
+    return job if named and _KIND.fullmatch(job["kind"]) else None  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
 
 
 def still_running(content: Any) -> bool:

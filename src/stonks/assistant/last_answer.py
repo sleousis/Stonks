@@ -25,6 +25,8 @@ OUT_OF_TIME_REASON = "out_of_time"
 OUT_OF_TIME = "Not run: the time for this answer ran out."
 #: What Keep going asks for: the turn before it ended on a summary.
 KEEP_GOING = "Keep going: do what was still open, then give the full answer."
+#: A job the turn saw unfinished. It may have ended since, so this says when.
+STILL_RUNNING = "(still running when last checked)"
 
 #: The loop's own tools and the looks at a job say nothing about what was read.
 _NOT_READ = frozenset({*catalog.META_TOOLS, *job_wait.JOB_READERS})
@@ -47,7 +49,7 @@ def missing(
 ) -> list[str]:
     """What the turn did not get, in plain words: calls that failed and were
     not tried again with success, calls it had no time for (``not_started``)
-    and jobs that still run."""
+    and jobs that had not ended when the turn last saw them."""
     worked = {(t["tool"], t["argumentsSha256"]) for t in trace if t["status"] == "done"}
     failed = [
         t["tool"]
@@ -61,7 +63,7 @@ def missing(
         if job is not None:
             running = job["status"] in job_wait.RUNNING_STATUSES
             kind = str(job["kind"]).replace("_", " ")
-            jobs[str(job["id"])] = f"the {kind} still runs" if running else None
+            jobs[str(job["id"])] = f"the {kind} {STILL_RUNNING}" if running else None
     return [*_labels([*failed, *not_started]), *dict.fromkeys(j for j in jobs.values() if j)]
 
 
@@ -84,8 +86,8 @@ def by_code(ending: str, read: Sequence[str], open_items: Sequence[str]) -> str:
     ]
     if open_items:
         lines.append(f"- Not finished: {', '.join(open_items)}.")
-    if any(i.endswith("still runs") for i in open_items):
-        lines.append("- A running job goes on by itself. Its result will be on the Jobs page.")
+    if any(i.endswith(STILL_RUNNING) for i in open_items):
+        lines.append("- A job goes on by itself. Its result will be on the Jobs page.")
     if read:
         lines += ["", "Open the steps above to see what they found."]
     return "\n".join(lines)

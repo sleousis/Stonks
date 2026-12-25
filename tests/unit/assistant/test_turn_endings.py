@@ -26,7 +26,7 @@ from stonks.assistant.model import (
 )
 from stonks.assistant.tools import Progress, ToolInfo, ToolOutcome
 
-from .chat_support import FakeBridge, Harness, harness, run
+from .chat_support import OWNER, FakeBridge, Harness, harness, run
 
 WAIT = {
     "type": "object",
@@ -262,7 +262,7 @@ def test_a_wait_stops_early_enough_for_the_last_answer(tmp_path):
     assert h.store.turn(tid).status == "done"
     assert _answer(h, cid).content == "All I found."
     # the model is told what is still open
-    assert "the backtest still runs" in model.requests[-1][0][-1].content
+    assert "the backtest (still running" in model.requests[-1][0][-1].content
 
 
 @pytest.mark.parametrize("why", ["a restart", "a message sent with send now"])
@@ -340,6 +340,33 @@ def test_calls_the_turn_has_no_time_for_are_not_run_and_named(tmp_path):
     assert "ran out" in _tool_rows(h, cid)[1]["error"]
     assert "Read a portfolio" in model.requests[-1][0][-1].content
     assert _last(h, cid)["result"]["ending"] == "deadline"
+
+
+def test_a_message_sent_when_the_time_is_over_waits_for_its_own_turn(tmp_path):
+    """The last answer has no tools, so a new question must not end up in it."""
+    clock = Clock()
+    model = ClockModel(clock, _reads)
+    bridge = JobBridge(runs=1, clock=clock, read_seconds=250)
+    h = harness(tmp_path, model, bridge=bridge, clock=clock)
+    cid = h.conversation()
+
+    async def go() -> None:
+        async with h.runtime.serve():
+            tid, _ = h.start(cid)
+            original = bridge.call
+
+            async def called(name: str, arguments: dict[str, Any], progress: Any = None) -> Any:
+                h.store.enqueue(cid, OWNER, "c-late-0001", "and also this", [], [], None)
+                assert h.runtime.steer(tid) == "step"
+                return await original(name, arguments, progress)
+
+            bridge.call = called  # type: ignore[method-assign]
+            await h.runtime.wait(tid, 20)
+
+    run(go)
+    assert _last(h, cid)["result"]["ending"] == "deadline"
+    assert [q.text for q in h.store.queued(cid)] == ["and also this"]
+    assert all("and also this" not in m.content for m in model.requests[-1][0])
 
 
 def test_a_model_that_only_thinks_still_answers(tmp_path):
@@ -445,7 +472,7 @@ def test_without_a_last_answer_from_the_model_the_code_writes_it(tmp_path, failu
     run(go)
     assert _last(h, cid)["result"]["ending"] == "deadline"
     text = _answer(h, cid).content
-    assert "Read prices" in text and "the backtest still runs" in text
+    assert "Read prices" in text and "the backtest (still running" in text
     assert "Jobs page" in text
 
 
