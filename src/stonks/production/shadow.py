@@ -52,7 +52,21 @@ from stonks.core.types import Fill, Order, Portfolio
 from stonks.execution.orders import make_client_id
 from stonks.logging import get_logger
 from stonks.portfolio.unscored import hold_decided, unscored_holdings
-from stonks.production.corporate_actions import apply_corporate_actions
+from stonks.production.corporate_actions import (
+    CorporateActionPlan,
+    PlannedAction,
+    PlanRun,
+    Snapshot,
+    event_as_dict,
+    events_due,
+    handled_events,
+    ledger_enabled,
+    ledger_start,
+    model_ledger_id,
+    plan_events,
+    record_plan,
+    start_ledger,
+)
 from stonks.production.entries import as_entry_fill, book_entries
 from stonks.production.prices import drop_stale_opens, held_tickers
 from stonks.production.risk import RiskContext, apply_risk, model_book_risk_context
@@ -111,8 +125,8 @@ def evaluate_shadow_strategies(
     """``buyable`` restricts buys to tickers with a fresh close (default:
     any ticker in ``prices``). ``volumes`` (of each priced bar) feed the
     cost model's impact term, as in the real tick. ``corporate_actions``
-    due since a virtual portfolio's snapshot are applied to it before it
-    decides, exactly as for the real portfolio (and persisted with its
+    not yet handled for a virtual portfolio are applied to it before it
+    decides, exactly as for the real portfolio (and recorded with its
     new snapshot, so once). ``strategies(sid)`` returns the instance that
     decides (default: loaded from the registry); ``statuses`` are the
     registry statuses that keep a model book. ``risk_context`` (history and
@@ -225,13 +239,31 @@ def _evaluate_one(
         return ShadowOutcome(strategy_id=strategy_id, status="failed", error=failure.error)
 
     portfolio, since = book.load(state, settings.initial_cash)
-    apply_corporate_actions(
-        portfolio,
-        corporate_actions,
-        since=since,
-        as_of=as_of,
-        withholding_rate=settings.dividend_withholding_rate,
-    )
+    working = book.working(state)
+    # the events of its own tickers, by the rules of a real book's ledger
+    ledger = model_ledger_id(book.book_id)
+    begun: date | None = None
+    plan = CorporateActionPlan()
+    if lake is not None and ledger_enabled(state):
+        begun = ledger_start(state, ledger) or since or as_of
+        own = {*held_tickers(portfolio.positions), *(w.order.ticker for w in working)}
+        plan = plan_events(
+            lake,
+            CorporateActions({t: corporate_actions.for_ticker(t) for t in own}),
+            as_of=as_of,
+            start=begun,
+            handled=handled_events(state, ledger),
+            history=lambda: book.history(state),
+        )
+        for event in plan.deferred:
+            _log.warning(
+                "shadow.corporate_action_deferred", strategy_id=strategy_id, **event_as_dict(event)
+            )
+    else:
+        plan.due = [
+            PlannedAction(e, None) for e in events_due(corporate_actions, since=since, as_of=as_of)
+        ]
+    events = PlanRun(portfolio, plan, withholding_rate=settings.dividend_withholding_rate)
     # P21: yesterday's working decisions fill at today's open first, as a
     # backtest fills its queue before the next decision.
     next_open = lake is not None and settings.paper_fills == "next_open"
@@ -242,13 +274,15 @@ def _evaluate_one(
         settled = sweep_orders(
             lake,
             portfolio,
-            book.working(state),
+            working,
             as_of=as_of,
             make_broker=lambda held: settings.simulated_costs.build_broker(
                 held, fill_model=settings.execution.fill_model()
             ),
             actions=corporate_actions,
+            before_day=events.through,
         )
+    events.finish()
     # Load even without picks: the Ranker silently skips a strategy that
     # fails to load, and that must surface as ``failed``, not ``evaluated``.
     strategy = strategies(strategy_id)
@@ -317,6 +351,20 @@ def _evaluate_one(
 
     total_value = portfolio.total_value(prices)
     now = _iso_now()
+
+    def record_events() -> None:
+        if begun is not None:
+            start_ledger(state, ledger, begun)
+            record_plan(
+                state,
+                plan,
+                events.records,
+                portfolio_id=ledger,
+                tick_id=tick_id,
+                as_of=as_of,
+                now=now,
+            )
+
     book.write(
         state,
         tick_id,
@@ -328,6 +376,7 @@ def _evaluate_one(
         now,
         working=next_open,
         settled=settled,
+        alongside=record_events,
     )
 
     fills = sum(1 for o in settled if o.fill is not None)
@@ -396,6 +445,16 @@ class BookStore:
         row = rows[0]
         portfolio = Portfolio(cash=float(row["cash"]), positions=json.loads(row["positions_json"]))
         return portfolio, date.fromisoformat(row["as_of"]) if row["as_of"] else None
+
+    def history(self, state: SqliteState) -> list[Snapshot]:
+        """The book's positions of each snapshot day, oldest first."""
+        rows = state.sql(
+            f"SELECT as_of, positions_json FROM {self.snapshots} WHERE {self._where}"
+            " AND as_of IS NOT NULL ORDER BY as_of, id",
+            self._args,
+        )
+        by_day = {date.fromisoformat(r["as_of"]): json.loads(r["positions_json"]) for r in rows}
+        return sorted(by_day.items())
 
     def filled(
         self, state: SqliteState, tickers: Sequence[str], as_of: date
@@ -510,15 +569,20 @@ class BookStore:
         *,
         working: bool = False,
         settled: Sequence[OpenFill] = (),
+        alongside: Callable[[], None] | None = None,
     ) -> None:
         """The day's decisions and snapshot, in one transaction. With
         ``working`` the decisions wait for the next open. ``settled`` are
-        earlier working decisions this run filled or let lapse."""
+        earlier working decisions this run filled or let lapse.
+        ``alongside`` writes what must land with the snapshot or not at
+        all."""
         cols = [col for col, _ in self.key]
         key_cols = ", ".join(cols)
         key_marks = ", ".join("?" for _ in cols)
         filled_on = self._has_filled_on(state)
         with state.transaction():
+            if alongside is not None:
+                alongside()
             for outcome in settled:
                 self._settle(state, outcome)
             for order, fill in results:

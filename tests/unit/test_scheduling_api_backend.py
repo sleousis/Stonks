@@ -299,6 +299,7 @@ def test_ingest_metadata_posts_a_metadata_run():
         "kind": "metadata",
         "source": "yahoo",
         "tickers": ["AAPL.US"],
+        "parts": ["profile", "dividends", "splits"],
         "reason": "scheduled job ingest_metadata",
     }
 

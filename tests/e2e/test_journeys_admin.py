@@ -38,7 +38,7 @@ def _no_access(v: Visit, path: str) -> None:
 
 
 def _row(v: Visit, email: str):
-    # Never the "Nothing matches ..." line of the filter, which names the email too.
+    # an empty table says 'Nothing matches "<email>"', which is no person
     return v.page.locator("main tr:not(.empty-row)", has_text=email)
 
 
