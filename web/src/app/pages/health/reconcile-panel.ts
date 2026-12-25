@@ -27,7 +27,7 @@ const ITEM_WORDS: Record<string, string> = {
   unresolved_order: msg('Order outcome unknown'),
   stuck_order: msg('Order still working after the close'),
   commission_missing: msg('Commission not reported yet'),
-  stale_order: msg('Order from an earlier day'),
+  stale_order: msg('Order waiting at the broker'),
   statement_missing_execution: msg('Fill in the statement, not booked'),
   statement_extra_execution: msg('Booked fill missing from the statement'),
   statement_quantity: msg('Fill size differs from the statement'),

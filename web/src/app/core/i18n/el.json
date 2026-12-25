@@ -4398,7 +4398,7 @@
   "Order and columns": "Σειρά και στήλες",
   "Order details:": "Στοιχεία εντολής:",
   "Order for {ticker} was rejected: {reason}.": "Η εντολή για {ticker} απορρίφθηκε: {reason}.",
-  "Order from an earlier day": "Εντολή από προηγούμενη ημέρα",
+  "Order waiting at the broker": "Εντολή σε αναμονή στον χρηματιστή",
   "Order id": "Αναγνωριστικό εντολής",
   "Order outcome unknown": "Άγνωστη έκβαση εντολής",
   "Order preview": "Προεπισκόπηση εντολών",

@@ -64,7 +64,7 @@ describe('reconcile words', () => {
     expect(itemWords(DRIFT.items[0])).toBe('Position differs');
     expect(itemWords({ ...DRIFT.items[0], kind: 'odd_thing' })).toBe('odd thing');
     // cancelled or not: the detail says which, so the label claims neither
-    expect(itemWords({ ...DRIFT.items[0], kind: 'stale_order' })).toBe('Order from an earlier day');
+    expect(itemWords({ ...DRIFT.items[0], kind: 'stale_order' })).toBe('Order waiting at the broker');
   });
 });
 

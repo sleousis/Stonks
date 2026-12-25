@@ -1230,9 +1230,10 @@ def _alert_outage(
         level="error",
         urgency="high",
         title="Broker unreachable at reconciliation",
-        body=f"The {kind} check could not reach the broker ({detail}). No new orders go out for "
-        "this portfolio today, and the next day decides afresh. Orders that already wait at the "
-        "broker may still fill. See the broker outage runbook.",
+        # the raw error comes last: a long body is cut at its end
+        body=f"The {kind} check could not reach the broker. No new orders go out for this "
+        "portfolio today. Orders that already wait at the broker may still fill. See the broker "
+        f"outage runbook. ({detail})",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"reconcile_outage:{portfolio_id}:{day.isoformat()}",
         deep_link=f"/profile/live/{portfolio_id}",
@@ -1311,6 +1312,19 @@ _NOT_CONFIRMED = (
 )
 
 
+def _name_and_say(names: Sequence[str], words: str) -> str:
+    """``names: words``. A long body is cut at its end, where the advice is,
+    so long names make the list shorter instead."""
+    from stonks.notify.events import BODY_MAX, MAX_NAMED, name_some
+
+    body = ""
+    for limit in range(MAX_NAMED, 0, -1):
+        body = f"{name_some(names, limit)}: {words}"
+        if len(body) <= BODY_MAX:
+            break
+    return body
+
+
 def _alert_taken_back(
     state: SqliteState,
     portfolio_id: str,
@@ -1321,7 +1335,7 @@ def _alert_taken_back(
     """Tell the owner of every order the check cancelled, asked the broker
     to cancel or could not cancel. Orders with the same story share one
     alert."""
-    from stonks.notify.events import Audience, Event, batch_key, name_some
+    from stonks.notify.events import Audience, Event, batch_key
 
     groups: dict[tuple[_Why, _Outcome], list[_TakenBack]] = {}
     for t in taken:
@@ -1335,7 +1349,7 @@ def _alert_taken_back(
             level="warning",
             urgency="high",
             title=one if len(found) == 1 else several,
-            body=f"{name_some(t.name for t in found)}: {words}",
+            body=_name_and_say([t.name for t in found], words),
             audience=Audience.owner_of(portfolio_id),
             dedupe_key=(
                 f"{why}_orders:{portfolio_id}:{day.isoformat()}:{outcome}:{batch_key(ids)}"

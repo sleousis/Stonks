@@ -24,9 +24,17 @@ from stonks.execution.brokers.base import (
 from stonks.execution.brokers.ibkr.broker import IbkrBroker
 from stonks.execution.brokers.ibkr.settings import IbkrOrderSettings
 from stonks.execution.order_state import current_state, write_state
+from stonks.notify.events import BODY_MAX
 from stonks.production import tick
 from stonks.production.halts import active_halts, trip_halt
-from stonks.production.live.checks import CANCEL_CONFIRM_SECONDS, list_reports, run_check
+from stonks.production.live.checks import (
+    _NOT_CONFIRMED,
+    _TAKEN_BACK_WORDS,
+    CANCEL_CONFIRM_SECONDS,
+    _name_and_say,
+    list_reports,
+    run_check,
+)
 from stonks.scheduling.config import default_jobs
 from stonks.scheduling.jobs import build_trigger
 from tests.fakes.ib_gateway import AAPL, FakeIbGateway
@@ -411,7 +419,7 @@ def test_the_alert_of_many_orders_keeps_its_advice(state):
         working(state, f"old-{i}", f"LONG{i}.XETRA", MON_MIDDAY - timedelta(hours=1), tif="day")
     start_of_day(state, ConfirmingBroker(state), TUE_SOD, sent)
     [event] = sent
-    assert "and 2 more" in event.body and event.body.endswith("if you still want it.")
+    assert " more: " in event.body and event.body.endswith("if you still want it.")
 
 
 def test_a_cancel_is_reported_when_the_broker_goes_away_after_it(state):
@@ -725,6 +733,15 @@ def test_the_configured_default_says_which_session_an_order_is_for(state):
     at_gateway(state, broker, CID, "AAPL.US", MON_MIDDAY)
     start_of_day(state, broker, TUE_SOD)
     assert current_state(state, CID) == "cancelled"
+
+
+@pytest.mark.parametrize(("why", "outcome"), [*_TAKEN_BACK_WORDS, ("old", "requested")])
+def test_no_alert_loses_its_advice_to_long_names(why, outcome):
+    *_, words = _TAKEN_BACK_WORDS.get((why, outcome), _NOT_CONFIRMED)
+    names = [f"sell GOOGL.US:2026-12-18:C:1{i}7.5" for i in range(9)]
+    body = _name_and_say(names, words)
+    assert len(body) <= BODY_MAX and body.endswith(words)
+    assert body.startswith(names[0]) and "more: " in body
 
 
 # ---- a market no calendar knows --------------------------------------------------------------
