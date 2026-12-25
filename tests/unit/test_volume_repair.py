@@ -407,8 +407,7 @@ def test_weekly_bars_built_from_the_daily_ones_follow(lake):
     _seed_old(lake)
     lake.aggregate_bars("A.US", Interval.DAY_1, Interval.WEEK_1)
     correct_volume(lake, "A.US", _as_traded())
-    weekly = lake.get_bars("A.US", Interval.WEEK_1, DAYS[0], DAYS[-1])
-    assert int(weekly["volume"].sum()) == sum(TRADED.values())
+    assert _weekly_volume(lake) == sum(TRADED.values())
 
 
 def test_a_stop_before_the_weekly_bars_is_made_good_by_the_next_run(lake, monkeypatch):
@@ -437,7 +436,9 @@ def test_a_stop_before_the_weekly_bars_is_made_good_by_the_next_run(lake, monkey
 
 
 def _weekly_volume(lake: DuckDBLake) -> int:
-    return int(lake.get_bars("A.US", Interval.WEEK_1, DAYS[0], DAYS[-1])["volume"].sum())
+    # the first week is dated its Monday, before the first bar
+    weeks = lake.get_bars("A.US", Interval.WEEK_1, date(2024, 1, 1), DAYS[-1])
+    return int(weeks["volume"].sum())
 
 
 def test_a_restore_puts_the_old_volumes_back(lake):

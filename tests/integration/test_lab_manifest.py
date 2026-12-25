@@ -210,7 +210,8 @@ def test_the_manifest_reads_the_per_series_write_record_when_the_lake_has_one(la
     )
     lake_trending.con.execute("DELETE FROM bar_series_writes")
     lake_trending.con.execute(
-        "INSERT INTO bar_series_writes VALUES ('FLAT.US', '1d', 'yahoo', 1, now(), now(), now())"
+        "INSERT INTO bar_series_writes"
+        " VALUES ('FLAT.US', '1d', 'yahoo', 1, now(), now(), now(), 'as_traded')"
     )
     sources = build_manifest(None, _ds(lake_trending), {})["data_sources"]
     assert sources["bars"] == {"FLAT.US": ["yahoo"]}

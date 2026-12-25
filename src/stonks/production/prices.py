@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from typing import cast
 
 import pandas as pd
 
@@ -147,7 +148,7 @@ def load_history(
     # split the close is a quarter and the volume four times, so close x
     # volume stays the dollar volume that traded (the liquidity rule's
     # input). The pence-to-pounds scale is a price unit, never a share count.
-    df["volume"] = volume_against_price(df["volume"], adjust)
+    df["volume"] = volume_against_price(cast(pd.Series, df["volume"]), cast(pd.Series, adjust))
     df["date"] = pd.to_datetime(df["date"])
     return {
         str(ticker): columns(group.set_index("date"), _HISTORY_COLUMNS).rename_axis("date")

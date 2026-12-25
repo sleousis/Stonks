@@ -1273,7 +1273,7 @@ class Backtester:
         # prices), so close x volume stays the dollar volume that traded and
         # a split after the slice drops out of the liquidity rule too
         if "volume" in out:
-            out["volume"] = volume_against_price(out["volume"], factor)
+            out["volume"] = volume_against_price(cast(pd.Series, out["volume"]), factor)
         return out
 
 

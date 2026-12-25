@@ -30,7 +30,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import duckdb
 import pandas as pd
@@ -341,7 +341,7 @@ def index_closes(lake: Any, ticker: str, start: date, end: date) -> pd.DataFrame
     distribution day compares a day's volume with the day before, and a split
     between them is no buying or selling."""
     frame = read_closes(lake, [ticker], start, end)
-    return volume_in_todays_shares(lake, ticker, frame, frame["date"])
+    return volume_in_todays_shares(lake, ticker, frame, cast(pd.Series, frame["date"]))
 
 
 def _bar_index_ready(lake: Any) -> bool:

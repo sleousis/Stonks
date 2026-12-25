@@ -377,9 +377,10 @@ class _EodhdPayloadSource(_Source):
         self._payload = payload
 
     def fetch_prices(self, ticker, since=None, until=None):
+        from stonks.ingest.share_volume import volume_as_traded
         from stonks.ingest.sources.eodhd import parse_prices_response
 
-        return list(parse_prices_response(ticker, self._payload))
+        return volume_as_traded(list(parse_prices_response(ticker, self._payload)), [])
 
 
 def test_a_null_or_missing_price_quarantines_only_that_row(lake):

@@ -97,7 +97,7 @@ def later_split_ratio(
     return after[np.searchsorted(ex_dates, stamps, side="right")]
 
 
-def volume_against_price(volume: pd.Series, price_factor: pd.Series) -> pd.Series:
+def volume_against_price(volume: pd.Series, price_factor: pd.Series | float) -> pd.Series:
     """As-traded ``volume`` next to prices multiplied by ``price_factor``: it
     moves the other way, so price times volume stays the money that traded."""
     return volume / price_factor

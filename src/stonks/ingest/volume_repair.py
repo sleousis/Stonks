@@ -143,7 +143,8 @@ def series_with_split(
     ones among them whose volume basis is not on record."""
     splits = _split_series(lake, tickers, today or datetime.now(UTC).date())
     last_split = {
-        str(r.ticker): pd.Timestamp(cast(date, r.last_split)) for r in splits.itertuples()
+        str(ticker): pd.Timestamp(day)
+        for ticker, day in zip(splits["ticker"], splits["last_split"], strict=True)
     }
     names = list(last_split)
     held: list[str] = []
@@ -231,16 +232,18 @@ def correct_volume(lake: DuckDBLake, ticker: str, rows: Iterable[RawPriceBar]) -
         return Correction(0, 0)
     last_split = pd.Timestamp(cast(date, splits["last_split"].iloc[0]))
     stamps = pd.to_datetime(stored["timestamp"])
-    old = pd.to_numeric(stored["volume"], errors="coerce").astype(float)
+    # to_numeric keeps a Series a Series; its typing covers every input kind
+    old = cast(pd.Series, pd.to_numeric(stored["volume"], errors="coerce")).astype(float)
     new = pd.Series([sent.get(s.date()) for s in stamps], index=stored.index, dtype=float)
     # a bar without volume, then and now, has nothing to correct
     early = (stamps < last_split) & (old > 0)
     unmatched = int((early & ~(new > 0)).sum())
-    wrong = early & (new > 0) & ((old - new).abs() > new * SAME_VOLUME)
+    off = cast(pd.Series, old - new).abs()
+    wrong = early & (new > 0) & (off > new * SAME_VOLUME)
     path: Path | None = None
     if wrong.any():
         bars = cast(pd.DataFrame, stored.loc[wrong])
-        volumes = new[wrong].astype("int64")
+        volumes = cast(pd.Series, new[wrong]).astype("int64")
         path = _write_backup(backup_dir(lake), bars, volumes)
         lake.upsert_bars(bars.assign(volume=volumes), interval=Interval.DAY_1, log_revisions=False)
     # also when no daily bar differs: the run before may have stopped here
@@ -335,7 +338,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from stonks.config import load_settings
 
     parser = argparse.ArgumentParser(
-        prog="python -m stonks.ingest.volume_repair", description=__doc__.split("\n\n")[0]
+        prog="python -m stonks.ingest.volume_repair", description=(__doc__ or "").split("\n\n")[0]
     )
     parser.add_argument("action", choices=("check", "restore"))
     parser.add_argument("--config", type=Path, default=None, help="settings TOML file")
