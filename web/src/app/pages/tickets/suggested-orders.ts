@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   output,
@@ -117,6 +118,13 @@ export function assistantSourceLine(d: OrderDraftView): string {
   });
 }
 
+/** The corporate actions that void a suggestion (CHAT-MKT-4), in words. */
+const VOIDED_BY: Record<string, string> = {
+  split: msg('a stock split'),
+  ex_dividend: msg('an ex-dividend date'),
+  ticker_change: msg('a ticker change'),
+};
+
 /**
  * The refusals special to a suggestion: the price moved since it was
  * suggested (C-ORD-13) or a corporate action voided it (C-ORD-14). Null for
@@ -135,11 +143,39 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
     };
   }
   if (err.code === 'draft_voided') {
-    const why =
-      typeof err.problem['voided_reason'] === 'string'
-        ? err.problem['voided_reason']
-        : t('a corporate action');
+    const raw = err.problem['voided_reason'];
+    const why = typeof raw === 'string' ? t(VOIDED_BY[raw] ?? raw) : t('a corporate action');
     return { text: t('Voided: {why} since this was suggested.', { why }), recheck: false };
+  }
+  if (err.code === 'session_closed') {
+    return {
+      text: t('A market close passed since this was suggested. Check the price again.'),
+      recheck: true,
+    };
+  }
+  if (err.code === 'instrument_halted') {
+    return {
+      text: t('Trading in this instrument is halted. Approve it when trading resumes.'),
+      recheck: false,
+    };
+  }
+  if (err.code === 'tick_running') {
+    return {
+      text: t("Waiting for today's trading run to finish. Approve it when the run ends."),
+      recheck: false,
+    };
+  }
+  if (err.code === 'window_closed') {
+    const at = err.problem['opens_at'];
+    return {
+      text:
+        typeof at === 'string'
+          ? t('The submit window opens {when}. The suggestion waits until then.', {
+              when: formatDateTime(at),
+            })
+          : t('The submit window is closed. The suggestion waits until it opens.'),
+      recheck: false,
+    };
   }
   return null;
 }
@@ -168,7 +204,7 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
     <ul class="tickets">
       @for (d of drafts(); track d.id) {
         <li>
-          <article class="ticket" [class.live]="isLive(d)" [attr.aria-labelledby]="'draft-' + d.id">
+          <article class="ticket" [class.live]="d.live" [attr.aria-labelledby]="'draft-' + d.id">
             <p class="ticket-head">
               <app-side-tag [side]="d.side" />
               <span class="ticket-kind" [id]="'draft-' + d.id">
@@ -176,7 +212,7 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
                 <span class="num">{{ num(d.quantity) }}</span>
                 <strong class="ticker">{{ d.ticker }}</strong>
               </span>
-              <app-mode-stamp [live]="isLive(d)" />
+              <app-mode-stamp [live]="d.live" />
             </p>
             <p class="source">{{ sourceOf(d) }}</p>
             @if (d.source === 'assistant') {
@@ -376,6 +412,11 @@ export class SuggestedOrders {
   /** An order was approved or rejected: read the list again. */
   readonly changed = output<void>();
 
+  constructor() {
+    // The rail says PAPER or LIVE from the portfolio list, so a stale one is read again.
+    effect(() => this.ctx.checkStamps(this.drafts()));
+  }
+
   protected readonly busy = signal<string | null>(null);
   /** The last failure per suggested order, shown on its card. */
   protected readonly problems = signal<Record<string, string>>({});
@@ -406,11 +447,6 @@ export class SuggestedOrders {
     this.setProblem(d.id, null);
     this.recheck.update((all) => ({ ...all, [d.id]: false }));
     this.changed.emit();
-  }
-
-  /** Real money: the order's portfolio trades at a real broker. Brass is for this only. */
-  protected isLive(d: OrderDraftView): boolean {
-    return this.ctx.options().find((p) => p.id === d.portfolio_id)?.trading === 'live';
   }
 
   private portfolioName(d: OrderDraftView): string {
@@ -444,10 +480,9 @@ export class SuggestedOrders {
   }
 
   protected async approve(d: OrderDraftView): Promise<void> {
-    // A portfolio missing from the list (not loaded, failed) may trade real
-    // money: ask as for real money rather than confirm it as paper.
-    const known = this.ctx.options().some((p) => p.id === d.portfolio_id);
-    const live = known ? this.isLive(d) : true;
+    // The server's own stamp, which says real money when it cannot tell. The
+    // portfolio list may be from before a stage change, or not loaded.
+    const live = d.live;
     const ok = await this.stepUp.ensure(t('Approve the order for {ticker}.', { ticker: d.ticker }));
     if (!ok) return;
     const confirmed = await this.confirm.confirm({
@@ -522,7 +557,7 @@ export class SuggestedOrders {
       title: t('Reject the suggested order for {ticker}?', { ticker: d.ticker }),
       message: t('Nothing is placed. The assistant sees that you said no.'),
       confirmLabel: t('Reject'),
-      tone: this.isLive(d) ? 'danger' : 'default',
+      tone: d.live ? 'danger' : 'default',
       minReason: 0,
       reasonHint: t('Optional. Kept with the suggested order.'),
     });

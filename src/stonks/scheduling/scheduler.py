@@ -19,8 +19,8 @@ One process runs every enabled :class:`JobSpec` on its trigger:
   latest fire. Missed-run storms can't happen.
 - **Lanes.** Jobs run one at a time in fire order on their lane (the lake
   has a single writer; the tick must follow the ingest). Trading jobs
-  (``[scheduler].trading_actions``: ``ingest_prices``, ``tick``,
-  ``live_submit``) run on the ``trading`` lane, its own thread, so a long
+  (``[scheduler].trading_actions``: splits and prices in, the checks on
+  them, ``tick``, ``live_submit``) run on the ``trading`` lane, its own thread, so a long
   backup, backfill top-up or lab job on the ``general`` lane never delays
   them (REQ-OPS-SCHED-20). The ``local`` backend writes the lake from this
   process with nothing else to serialize the writes, so there the lanes
@@ -249,10 +249,15 @@ class Scheduler:
         self._stop.set()
 
     @property
+    def running_jobs(self) -> list[str]:
+        """The job each busy lane runs now, sorted by name."""
+        return sorted(n for n in list(self._running.values()) if n)
+
+    @property
     def running(self) -> str | None:
         """The jobs running now, comma separated, or None."""
-        names = [n for n in self._running.values() if n]
-        return ", ".join(sorted(names)) if names else None
+        names = self.running_jobs
+        return ", ".join(names) if names else None
 
     @property
     def pending(self) -> int:

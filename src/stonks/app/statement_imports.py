@@ -61,8 +61,9 @@ from typing import Any, Literal, Self, overload
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from stonks.accounts import NotFound, PortfolioRepository
+from stonks.accounts import NotFound, Portfolio, PortfolioRepository
 from stonks.accounts.audit import AuditLog
+from stonks.accounts.portfolios import PortfolioArchived, refuse_archived
 from stonks.accounts.scope import Scope, owned_portfolio
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
@@ -691,6 +692,7 @@ class StatementImportService:
             view = self._get(state, scope.user_id, import_id)
             if view.undone_at is not None:
                 raise ConflictError("that import is already undone")
+            _writable(state, scope, view.portfolio_id)
             effects = _undo_effects(state, view)
             if effects and not confirm:
                 raise ConflictError(
@@ -920,10 +922,7 @@ class StatementImportService:
 
     @staticmethod
     def _target(state: SqliteState, scope: Scope, portfolio_id: str) -> tuple[str, str]:
-        try:
-            portfolio = owned_portfolio(state, scope, portfolio_id)
-        except NotFound:
-            raise NotFoundError(f"portfolio {portfolio_id!r} not found") from None
+        portfolio = _writable(state, scope, portfolio_id)
         rows = state.sql(
             "SELECT p.external_account_id, c.provider FROM portfolios p"
             " LEFT JOIN broker_connections c ON c.id = p.broker_connection_id WHERE p.id = ?",
@@ -974,6 +973,19 @@ class StatementImportService:
         if not rows:
             raise NotFoundError(f"no import with id {import_id!r}")
         return _import_view(rows[0])
+
+
+def _writable(state: SqliteState, scope: Scope, portfolio_id: str) -> Portfolio:
+    """The person's portfolio an import or its undo changes. An archived one
+    is read-only (REQ-ACCT-PF-5)."""
+    try:
+        portfolio = owned_portfolio(state, scope, portfolio_id)
+        refuse_archived(portfolio)
+    except NotFound:
+        raise NotFoundError(f"portfolio {portfolio_id!r} not found") from None
+    except PortfolioArchived as exc:
+        raise ConflictError(str(exc)) from None
+    return portfolio
 
 
 def _person(principal: Principal) -> Scope:

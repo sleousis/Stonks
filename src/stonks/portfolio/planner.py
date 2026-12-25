@@ -9,13 +9,19 @@ trades into order tickets.
 Rules, per ticker held or targeted, with ``E`` the book's value at the
 given prices:
 
-- the target holding is ``floor(weight * E / price)`` whole shares (never
-  a fraction), so a small weight on a dear share can round to zero;
+- the target holding is ``weight * E / price`` sized to the book's lots
+  (``lot_rule``, per asset class as the tick sizes, whole shares by
+  default): a whole-lot asset rounds down to whole lots, a fractional one
+  (crypto under ``whole_shares``) keeps its fraction. A small weight on a
+  dear share can round to no lot: nothing is bought, and a holding keeps
+  one lot (or all of it, when it is less), never sold in full for a
+  positive weight;
 - a held ticker missing from the targets is sold in full;
 - weights are long only and may not add to more than 1 (the rest is cash);
 - sells come first, then buys, each in ticker order. Buys are cut back,
-  largest first, by whole shares until they fit the cash plus the sells'
-  proceeds less every trade's estimated cost;
+  largest first, by whole lots (or by the shortfall, for a fractional
+  asset) until they fit the cash plus the sells' proceeds less every
+  trade's estimated cost;
 - a trade below ``min_trade_value`` is skipped (a full exit never is);
 - each trade's estimated cost is the cost model's, in bps of its value
   and in currency. ``turnover`` is the traded value over ``E``;
@@ -35,10 +41,13 @@ from typing import Literal
 
 from stonks.backtest.costs import CostModel, Trade
 from stonks.core.types import AssetClass, OrderSide
+from stonks.portfolio.lots import LotRule, LotSettings
 from stonks.tax.lots import HoldingPeriod, OpenLot
 
 _EPS = 1e-9
 _BPS = 10_000.0
+#: How many times the cash fit cuts buys at most (a bound, never a stall).
+_MAX_CUTS = 10_000
 
 SkipReason = Literal["no_price", "below_min_trade", "below_one_share", "no_cash"]
 
@@ -147,9 +156,12 @@ def plan_rebalance(
     min_trade_value: float = 0.0,
     lots: Mapping[str, Sequence[OpenLot]] | None = None,
     tax_rates: Mapping[HoldingPeriod, float] | None = None,
+    lot_rule: LotRule | None = None,
 ) -> RebalancePlan:
     """The trades that move ``positions`` and ``cash`` to ``targets`` (see
-    the module doc). Raises :class:`PlanError`."""
+    the module doc). ``lot_rule`` is the book's (default: whole shares for
+    stocks, bonds and commodities, fractional crypto). Raises
+    :class:`PlanError`."""
     _check_targets(targets)
     if min_trade_value < 0:
         raise PlanError("min_trade_value must be >= 0")
@@ -166,6 +178,12 @@ def plan_rebalance(
         raise PlanError("the book has no value to plan with")
 
     classes = asset_classes or {}
+    rule = lot_rule if lot_rule is not None else LotSettings().rule("whole_shares")
+
+    def sized(ticker: str, qty: float, price: float) -> float:
+        """``qty`` rounded down to what the book trades; 0 below one lot."""
+        return rule.quantity(ticker, classes.get(ticker), qty, price)
+
     draft: dict[str, dict[str, object]] = {}
     for ticker in sorted(set(valued) | {t for t, w in targets.items() if w > 0}):
         held = float(valued.get(ticker, 0.0))
@@ -175,10 +193,15 @@ def plan_rebalance(
             draft[ticker] = {"price": None, "held": held, "weight": weight, "target": held,
                              "skip": "no_price"}  # fmt: skip
             continue
-        target = float(math.floor(weight * equity / price + _EPS))
+        target = sized(ticker, weight * equity / price, price) if weight > 0 else 0.0
         skip: SkipReason | None = None
-        if weight > 0 and target < 1 and held < 1:
+        if weight > 0 and target <= _EPS:
+            # a positive weight below one lot: nothing is bought, and a
+            # holding keeps one lot (or all of it, when it is less), never
+            # turned into a full exit
             skip = "below_one_share"
+            step = rule.spec(ticker, classes.get(ticker)).step
+            target = min(held, step) if step is not None else held
         draft[ticker] = {"price": price, "held": held, "weight": weight, "target": target,
                          "skip": skip}  # fmt: skip
 
@@ -205,8 +228,8 @@ def plan_rebalance(
         side: OrderSide = "buy" if delta > 0 else "sell"
         qty = abs(delta) if side == "buy" else min(abs(delta), float(d["held"]))  # type: ignore[arg-type]
         full_exit = side == "sell" and float(d["target"]) <= _EPS  # type: ignore[arg-type]
-        if side == "sell" and not full_exit:
-            qty = float(math.floor(qty + _EPS))
+        if not full_exit:
+            qty = sized(ticker, qty, float(d["price"]))  # type: ignore[arg-type]
         if qty <= 0:
             continue
         value = qty * float(d["price"])  # type: ignore[arg-type]
@@ -224,20 +247,36 @@ def plan_rebalance(
         return spend
 
     cut = False
-    while budget() < -_EPS:
+    for _ in range(_MAX_CUTS):
+        short = -budget()
+        if short <= _EPS:
+            break
         buys = [(qty * float(draft[t]["price"]), t) for t, (s, qty) in orders.items() if s == "buy"]  # type: ignore[arg-type]
         if not buys:
             break
         _, ticker = max(buys)
         side, qty = orders[ticker]
+        price = float(draft[ticker]["price"])  # type: ignore[arg-type]
         cut = True
-        if qty <= 1 + _EPS:
+        spec = rule.spec(ticker, classes.get(ticker))
+        if spec.step is None:
+            # a fractional asset: take off the shortfall, a hair more
+            smaller = qty - short * (1 + 1e-9) / price
+        else:
+            smaller = qty - max(1, math.ceil(short / (price * spec.step) - _EPS)) * spec.step
+        smaller = sized(ticker, smaller, price) if smaller > _EPS else 0.0
+        if smaller <= _EPS:
             del orders[ticker]
             draft[ticker]["skip"] = "no_cash"
         else:
-            orders[ticker] = (side, qty - 1.0)
+            orders[ticker] = (side, smaller)
+    else:
+        # still short after every cut: drop the buys, never plan past the cash
+        for ticker in [t for t, (s, _q) in orders.items() if s == "buy"]:
+            del orders[ticker]
+            draft[ticker]["skip"] = "no_cash"
     if cut:
-        notes.append("buys were cut by whole shares to fit the cash")
+        notes.append("buys were cut to fit the cash")
 
     lines: list[PlanLine] = []
     cash_after = cash
@@ -264,8 +303,9 @@ def plan_rebalance(
                 sells_value += value
                 cash_after += value - cost
                 held_after[ticker] = held - qty
-                if lots is not None:
-                    tax = tax_preview(lots.get(ticker, ()), qty, float(price), as_of, tax_rates)  # type: ignore[arg-type]
+                # a ticker left out of ``lots`` (its cost is unknown) shows no tax
+                if lots is not None and ticker in lots:
+                    tax = tax_preview(lots[ticker], qty, float(price), as_of, tax_rates)  # type: ignore[arg-type]
         else:
             held_after[ticker] = held
         lines.append(

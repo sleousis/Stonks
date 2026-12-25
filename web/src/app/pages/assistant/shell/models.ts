@@ -38,6 +38,13 @@ export interface AssistantStatus {
   loading?: boolean;
   /** When that load started (ISO time). */
   loadingSince?: string | null;
+  /**
+   * The model's loaded context is under the 32k floor (CHAT-MEM-1): the fix
+   * for admins, null for everyone else. Absent when the context is fine.
+   */
+  contextFloor?: { fix: string | null } | null;
+  /** The model's usual load time in seconds, null until known (CHAT-STREAM-6). */
+  loadEstimateSeconds?: number | null;
 }
 
 export interface AttachmentLimits {
@@ -63,9 +70,13 @@ export interface ChatSummary {
   archived: boolean;
   skillId: string | null;
   skillName: string | null;
+  /** The pinned skill was deleted: turns run with no skill (CHAT-SKILL-12). */
+  skillDeleted?: boolean;
   portfolioId: string | null;
   portfolioName: string | null;
   portfolioLive: boolean;
+  /** The pinned portfolio was deleted or archived since (CHAT-LIST-11). */
+  portfolioGone?: boolean;
   /** A turn is running in this chat now (CHAT-LIST-8). */
   running: boolean;
   /** Suggested orders still waiting in Approvals (CHAT-LIST-8, CHAT-GENUI-22). */
@@ -78,7 +89,11 @@ export interface ChatSummary {
   askBeforeChange: boolean;
   toolCategories: readonly string[] | null;
   contextPct: number | null;
+  /** This chat leaves your saved memories out (CHAT-MEM-12). */
+  memoryOff?: boolean;
   deletedAt: string | null;
+  /** A temporary chat (CHAT-PRIV-9): never in the list, erased soon after its last answer. */
+  temporary?: boolean;
 }
 
 export interface ChatPage {
@@ -93,6 +108,8 @@ export interface SearchHit {
   snippet: string;
   matchStart: number;
   matchEnd: number;
+  /** The words to mark in the opened message: the matched text, else the search (CHAT-LIST-6). */
+  query?: string;
 }
 
 export interface Starter {
@@ -143,6 +160,23 @@ export interface Skill extends SkillSummary {
   lostTools: readonly string[];
 }
 
+/** A tool a skill names that a turn would not offer, and why (CHAT-SKILL-14). */
+export interface SkillToolOut {
+  tool: string;
+  label: string;
+  reason:
+    'never' | 'order_tools_off' | 'category_off' | 'research_only' | 'not_available' | 'unknown';
+  category: string | null;
+}
+
+/** The tools a skill would offer in a turn now, before it is saved (CHAT-SKILL-14). */
+export interface SkillDryRun {
+  offered: readonly { tool: string; label: string }[];
+  notOffered: readonly SkillToolOut[];
+  anyTool: boolean;
+  researchOnly: boolean;
+}
+
 export interface SkillWrite {
   name: string;
   description: string;
@@ -177,4 +211,17 @@ export interface AssistantMetrics {
     thumbsDownRate: number | null;
     unverifiedShare: number | null;
   }[];
+  /** Use by person over 30 days, counts only (CHAT-PRIV-10). */
+  people?: readonly PersonUsage[];
+}
+
+export interface PersonUsage {
+  userId: string;
+  name: string;
+  toolCalls: number;
+  writes: number;
+  refused: number;
+  injectionFlags: number;
+  freezes: number;
+  sharedCases: number;
 }

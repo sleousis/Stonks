@@ -377,6 +377,28 @@ def test_status_when_the_server_is_down(app, client, people, ollama):
     assert status["configured"] is True and status["reachable"] is False
 
 
+def test_status_says_the_usual_load_time(app, client, people, ollama, monkeypatch):
+    """CHAT-STREAM-6: the status check carries the model's usual load time,
+    so the chat can say "usually about N s" before any turn event."""
+
+    class Slot:
+        def estimate(self, model: str) -> float | None:
+            return 12.0
+
+        def start(self) -> None:
+            return None
+
+        def stop(self) -> None:
+            return None
+
+    svc = app.state.services.assistant_chat
+    alice = people["alice"]["headers"]
+    monkeypatch.setattr(svc._legacy, "slot", None, raising=False)
+    assert client.get("/api/assistant/status", headers=alice).json()["loadEstimateSeconds"] is None
+    monkeypatch.setattr(svc._legacy, "slot", Slot(), raising=False)
+    assert client.get("/api/assistant/status", headers=alice).json()["loadEstimateSeconds"] == 12.0
+
+
 def test_warm_loads_the_model_once_a_minute(app, client, people, ollama):
     alice = people["alice"]["headers"]
     assert client.post("/api/assistant/warm", headers=alice).status_code == 204
@@ -647,3 +669,38 @@ def test_mentions_find_factors_and_chats(app, client, people, model):
         "/api/assistant/mentions", params={"q": "ROC", "kinds": ["factor"]}, headers=alice
     ).json()
     assert page["items"] and all(i["kind"] == "factor" for i in page["items"])
+
+
+def _disclaimers(wire: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        w["value"]
+        for w in wire
+        if w["type"] == "CUSTOM"
+        and w["name"] == "stonks.notice"
+        and w["value"].get("kind") == "disclaimer"
+    ]
+
+
+def test_chat_conv_25_a_buy_or_sell_view_repeats_the_disclaimer(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [Script(text="I would buy Apple at this level.")]
+    cid = _chat(client, alice["headers"])
+    tid = _send(client, alice["headers"], cid, "Apple?", "c-00000001").json()["turn"]["id"]
+    _wait(app, tid)
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    answer = detail["messages"][-1]
+    notices = _disclaimers(_wire(app, cid))
+    assert notices == [{"kind": "disclaimer", "messageId": answer["id"], "data": {}}]
+    # kept on the answer, so a reload shows it again
+    assert answer["meta"]["notices"] == notices
+
+
+def test_chat_conv_25_a_plain_answer_does_not_repeat_it(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [Script(text="Your portfolio is worth 12,500 USD.")]
+    cid = _chat(client, alice["headers"])
+    tid = _send(client, alice["headers"], cid, "worth?", "c-00000001").json()["turn"]["id"]
+    _wait(app, tid)
+    assert _disclaimers(_wire(app, cid)) == []
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    assert "notices" not in (detail["messages"][-1].get("meta") or {})

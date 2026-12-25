@@ -60,12 +60,16 @@ def test_default_jobs_build():
         "live_submit",
         "live_submit_recheck",
         "live_submit_last_check",
+        "live_submit_europe",
+        "live_submit_europe_last_check",
+        "record_timestamps",
         "live_stops",
         "stop_watch",
         "options_live",
         "options_expiry_watch",
         "live_gate_days",
         "ingest_borrow",
+        "ingest_fx",
         "engine_start",
         "engine_stop",
         "live_margin",
@@ -84,11 +88,15 @@ def test_default_jobs_build():
         "strategy_reviews",
         "pnl_agreement",
         "ingest_funds",
+        "estimates_refresh",
         "slo_report",
         "api_housekeeping",
         "offsite_backup",
         "restore_drill",
+        "sample_check",
     }
+    # REQ-LEAD-HIST-13: checked each Sunday, run when a month has passed
+    assert by_name["sample_check"].trigger == DailyTrigger(time(7, 30), weekdays=frozenset({6}))
     tick = by_name["tick"]
     # 21.2.5: the engine runs from before the open to after the close
     start, stop = by_name["engine_start"], by_name["engine_stop"]
@@ -314,9 +322,11 @@ def test_idempotent_data_jobs_retry_three_times_by_default():
     assert retrying == {
         "ingest_prices",
         "ingest_funds",
+        "estimates_refresh",
         "ingest_metadata",
         "calendars_refresh",
         "universes_refresh",
+        "ingest_fx",
     }
     assert {by_name[n].retries for n in retrying} == {3}
     # Trading jobs never retry on their own: a late order is worse than none.

@@ -1,0 +1,209 @@
+<p class="visually-hidden" aria-live="polite">{{ editor.announcement() }}</p>
+
+@if (!editor.flow()) {
+  @if (editor.loadError(); as err) {
+    <app-error-state
+      [title]="'Could not open the steps of this strategy' | t"
+      [error]="err"
+      (retry)="retry()"
+    />
+  } @else {
+    <app-loading-state [label]="'Loading the steps' | t" [rows]="6" />
+  }
+} @else {
+  @if (editor.refusal(); as r) {
+    <div class="callout refusal" data-tone="warn" role="alert">
+      <p class="callout-title">
+        {{
+          editor.retryable()
+            ? ('That change was not saved. Retry to send it again.' | t)
+            : ('That change was not saved. Change it and try again.' | t)
+        }}
+      </p>
+      @if (r.problems.length) {
+        <ul>
+          @for (p of r.problems; track $index) {
+            <li>{{ say(p.message) }} {{ say(p.fix.text) }}</li>
+          }
+        </ul>
+      } @else {
+        <p>{{ r.message }}</p>
+      }
+      @if (editor.retryable()) {
+        <button
+          type="button"
+          class="btn btn-compact"
+          [disabled]="editor.saving()"
+          (click)="editor.retry()"
+        >
+          {{ 'Retry' | t }}
+        </button>
+      }
+    </div>
+  }
+  @if (leftOut().length) {
+    <div class="callout" role="note">
+      <p class="callout-title">{{ 'Some parts of the old rules have no block yet' | t }}</p>
+      <p>
+        {{
+          'They stay in the draft until your first change here: {parts}.'
+            | t: { parts: leftOut().join(', ') }
+        }}
+      </p>
+    </div>
+  }
+
+  <div class="build-head">
+    <app-segmented
+      class="views"
+      [label]="'Show the strategy as' | t"
+      [options]="viewOptions"
+      [value]="view()"
+      (valueChange)="choose($any($event))"
+    />
+    <app-flow-head [readonly]="readonly()" />
+  </div>
+
+  @if (view() === 'map' && !(wide() && panel())) {
+    <div class="map-summary">
+      <ng-container *ngTemplateOutlet="toFix" />
+    </div>
+  }
+
+  <div class="build" [class.wide]="wide() && panel()" [attr.data-view]="view()">
+    @if (view() === 'map') {
+      @defer (on immediate) {
+        <app-flow-map
+          #map
+          [direction]="wide() ? 'across' : 'down'"
+          [selected]="open()"
+          [adding]="adding()"
+          [readonly]="readonly()"
+          (opened)="openBlock($event)"
+          (add)="addIn($event)"
+        />
+      } @placeholder {
+        <app-loading-state [label]="'Loading the map' | t" [rows]="6" />
+      } @error {
+        <div class="map-failed">
+          <p class="callout" role="status">
+            {{ 'The map could not load, so here are the same blocks as steps.' | t }}
+          </p>
+          <app-flow-steps
+            [selected]="open()"
+            [readonly]="readonly()"
+            (opened)="openBlock($event)"
+          />
+        </div>
+      }
+    } @else {
+      <app-flow-steps [selected]="open()" [readonly]="readonly()" (opened)="openBlock($event)" />
+    }
+
+    @if (wide() && panel()) {
+      <aside class="panel" [attr.aria-label]="'Settings of the step' | t">
+        @if (open(); as id) {
+          <fieldset class="lock" [disabled]="readonly()">
+            <app-block-form [blockId]="id" (removed)="removed()" />
+          </fieldset>
+        } @else if (adding(); as lane) {
+          <ng-container *ngTemplateOutlet="addList; context: { $implicit: lane }" />
+        } @else {
+          <ng-container *ngTemplateOutlet="toFix" />
+        }
+      </aside>
+    } @else if (!wide()) {
+      <app-sheet
+        [open]="!!open() || !!adding()"
+        [labelledBy]="open() ? 'block-form-title' : 'map-add-' + adding() + '-title'"
+        (dismiss)="dismissSheet()"
+      >
+        <div class="sheet-form">
+          @if (open(); as id) {
+            <fieldset class="lock" [disabled]="readonly()">
+              <app-block-form
+                [blockId]="id"
+                [closable]="true"
+                (closed)="closeBlock()"
+                (removed)="removed()"
+              />
+            </fieldset>
+          } @else if (adding(); as lane) {
+            <ng-container *ngTemplateOutlet="addList; context: { $implicit: lane }" />
+          }
+        </div>
+      </app-sheet>
+    }
+  </div>
+}
+
+<ng-template #toFix>
+  <div class="panel-empty">
+    <p class="panel-lead">
+      {{
+        view() === 'map'
+          ? ('Pick a block to change it, or add one with a lane’s Add button.' | t)
+          : ('Pick a step to change it.' | t)
+      }}
+    </p>
+    @if (editor.blocking().length) {
+      <p class="panel-sub">
+        {{
+          editor.blocking().length === 1
+            ? ('1 thing to fix before a test:' | t)
+            : ('{n} things to fix before a test:' | t: { n: editor.blocking().length })
+        }}
+      </p>
+      <ul class="to-fix">
+        @for (p of editor.blocking(); track $index) {
+          <li>
+            @if (p.blocks[0]; as b) {
+              <button type="button" class="fix-link" (click)="openBlock(b)">
+                {{ say(p.message) }}
+              </button>
+            } @else {
+              {{ say(p.message) }}
+            }
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="panel-sub ready">{{ 'Every step is set. It is ready to test.' | t }}</p>
+    }
+  </div>
+</ng-template>
+
+<ng-template #addList let-lane>
+  @if (lane === 'decide') {
+    <section class="add-choices" aria-labelledby="map-add-decide-title">
+      <div class="add-head">
+        <h3 class="add-title" id="map-add-decide-title">{{ addTitle() }}</h3>
+        <button type="button" class="btn btn-ghost btn-compact" (click)="closeAdd()">
+          {{ 'Cancel' | t }}
+        </button>
+      </div>
+      <ul class="choices">
+        @for (c of addingChoices(); track c.label) {
+          <li>
+            <button type="button" class="choice" (click)="runChoice(c)">
+              <span class="choice-name">{{ c.label }}</span>
+              @if (c.kind) {
+                <span class="choice-sentence">{{ say(c.kind.sentence) }}</span>
+              }
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+  } @else {
+    <app-add-block
+      [id]="'map-add-' + lane"
+      [lane]="lane"
+      [catalogue]="editor.catalogue()"
+      [title]="addTitle()"
+      [plain]="true"
+      (picked)="pick($event)"
+      (cancelled)="closeAdd()"
+    />
+  }
+</ng-template>

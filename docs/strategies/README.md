@@ -4,6 +4,8 @@ Every strategy the lab can name, grouped by family. The list comes from `stonks.
 
 Four strategies can short: `ewmac_trend`, `tsmom` and the two long/short strategies below. Set `"short_mode": "short"` in their params. A short then opens only in a book that allows shorts (a portfolio with `allow_short`, or a lab dataset with `shorting`). Anywhere else the short legs are dropped. See [short selling](../design/shorting.md).
 
+Ready-made ideas with their stored results: [built-in ideas](ideas.md).
+
 ## Run one
 
 ```bash
@@ -36,6 +38,7 @@ A backtest reads the history before its window through the point-in-time view, s
 | Id | What it does |
 |----|--------------|
 | `buy_and_hold` | Buys one ticker at a set allocation and holds it. |
+| `fixed_mix` | Holds typed shares, such as `SPY.US 60%, AGG.US 40%`, keeps the rest in cash and trades back to them on a rhythm or past a drift limit. [Details](book-strategies.md#fixed-mix-and-market-switch). |
 | `momentum` | Holds the ticker with the best six-month return, skipping the last month. Sells what drops out of the ranking. |
 | `donchian_breakout` | Long above the prior N-bar high, flat below the prior N-bar low. Commodity, crypto and bond by default (equity is opt-in). |
 | `trendline_breakout` | Long when the close breaks a fitted, sloped resistance line, flat below support. Commodity, crypto and bond by default (equity is opt-in). |
@@ -102,6 +105,7 @@ Set `universe` to the run's tickers in the lab, so the tests on modified bars ra
 | `tsmom` | Time-series momentum: each instrument against its own past return. Equity, crypto, commodity. |
 | `ath_trend` | Buys weekly closes at all-time highs, exits on a wide ATR trailing stop. Equity and crypto. |
 | `dual_momentum` | Antonacci's Global Equities Momentum. Holds US stocks (SPY) or world stocks (EFA), whichever rose more over 12 months, while it beats cash (BIL). Holds bonds (AGG) otherwise. Month-end switch, lookback tunable. It trades only its four ETFs, so backtest it on them (`SPY.US,EFA.US,BIL.US,AGG.US`), not on a stock index. |
+| `market_switch` | One yes or no about the market picks one of two sets of names. [Details](book-strategies.md#fixed-mix-and-market-switch). |
 | `forecast_blend` | EWMAC and TSMOM rules combined with weights fitted after costs, and rules too costly for an instrument dropped ([details](forecast-weights.md)). Equity, crypto, commodity. |
 
 ## Forecasting models ([details](../forecasting.md))
@@ -201,7 +205,7 @@ uv run stonks options backtest covered_call --underlyings AAPL.US --start 2025-0
 
 ## Not in the catalog
 
-- **`RuleStrategy`** (`strategies/rule_based.py`): a strategy defined by a JSON spec (indicators including efficiency ratio and KAMA, entry and exit rules, sizing, percentage stops and vol or ATR trailing stops). The indicators also cover five company figures (earnings yield, free cash flow yield, return on equity, gross margin, leverage) for equities, read from the reports known at the decision (P12). A company without a figure gives no signal. Built, backtested and put on trial from **Build a strategy** (the Studio) in the console.
+- **`RuleStrategy`** (`strategies/rule_based.py`): a strategy defined by a JSON spec (indicators including efficiency ratio and KAMA, entry and exit rules, sizing, percentage stops and vol or ATR trailing stops). The indicators also cover five company figures (earnings yield, free cash flow yield, return on equity, gross margin, leverage) for equities, read from the reports known at the decision (P12). A company without a figure gives no signal. Its score keeps the order of the ranking value but stays under 1% (`RULE_SCORE_CAP`), because a rule forecasts no return. A raw price or volume can never take a shared `single_winner` book by its size alone (P32). Built, backtested and put on trial from **Build a strategy** (the Studio) in the console.
 
 ## Add your own
 

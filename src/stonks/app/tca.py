@@ -215,8 +215,8 @@ class TcaSummaryView(BaseModel):
     fx_missing: list[str] = []
     fx_stale_day: date | None = Field(
         default=None,
-        description="The oldest exchange rate day behind the base amounts that is more than 7 "
-        "days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).",
+        description="The oldest exchange rate day behind the base amounts that is more than 5 "
+        "business days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).",
     )
 
 
@@ -290,6 +290,7 @@ class TcaService:
         ``base``, the currencies with no rate, and the oldest rate day past its
         limit. An instrument with no currency is taken as ``base``."""
         from stonks.fx import FxRates, load_fx_rates, stale_rate_day
+        from stonks.fx.units import money_units
         from stonks.production.tca import group_key
 
         tickers = sorted({r.ticker for r in rows})
@@ -297,12 +298,8 @@ class TcaService:
         fx = FxRates([])
         if tickers:
             with self._context.lake() as lake:
-                df = lake.sql(
-                    "SELECT id, currency FROM instruments WHERE id = ANY(?)"
-                    " AND currency IS NOT NULL",
-                    [tickers],
-                )
-                currencies = {str(i): str(c) for i, c in zip(df["id"], df["currency"], strict=True)}
+                # orders and fills are in the major unit (pounds, not pence)
+                currencies = dict(money_units(lake, tickers).currencies)
                 if any(c != base for c in currencies.values()):
                     fx = load_fx_rates(lake, {*currencies.values(), base})
         sums: dict[str, list[float | None]] = {}

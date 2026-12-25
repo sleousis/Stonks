@@ -1,10 +1,12 @@
 # Better than the competitors
 
-Status: plan, not built. Written 2026-12-14. The requirements are [LEAD](../requirements/lead.md), 225 rows in ten stages, one of them in two parts. The choices are LEAD9 to LEAD22 in [decisions.md](../requirements/decisions.md), made by Claude and open to the owner's change. Ten questions wait for the owner in [open-questions.md](../requirements/open-questions.md) (LEAD1 to LEAD8, LEAD23 and LEAD24).
+Status: plan, not built. Written 2026-12-14. The requirements are [LEAD](../requirements/lead.md), 225 rows in ten stages, one of them in two parts. The choices are LEAD9 to LEAD22 in [decisions.md](../requirements/decisions.md), made by Claude and open to the owner's change. Ten questions to the owner (LEAD1 to LEAD8, LEAD23 and LEAD24) were answered by Claude at the owner's request on 2026-12-22. The [answers](../requirements/decisions.md#ten-open-questions-answered-by-claude) are open to the owner's change too. What still needs a person is in [open-questions.md](../requirements/open-questions.md).
 
 Competitor facts were read on their official pages on 2026-12-14. "Excerpt" means only a search excerpt was seen. The links are in the [source list](../requirements/lead.md#sources). Nothing here is legal, tax or investment advice.
 
-Which open source rival code to adopt, port or rebuild, with licences: [open-source-adopt-or-build.md](open-source-adopt-or-build.md).
+Which open source rival code to adopt, port or rebuild, with licences: [open-source-adopt-or-build.md](open-source-adopt-or-build.md). What to take from Vibe-Trading, an open source AI research agent: [vibe-trading-study.md](vibe-trading-study.md).
+
+Where Stonks spends its time and how to make it faster and leaner, including the verdict on changing language: [performance-plan.md](performance-plan.md).
 
 ## 1. The short version
 
@@ -72,7 +74,7 @@ Before any real order exists, each adapter also runs 1,000 generated fault runs.
 | Portfolio123 | USD 300 to 2,400 a year | Included, one region | USD 25 to 200 |
 | Stonks | No fee | EODHD All-in-one at 99.99, about 1,200 a year. Daily prices from a free source also work, with less data | About 100, or near zero with daily prices only |
 
-Broker fees come on top everywhere. One Stonks data plan serves one install, not one person, if the vendor agrees (LEAD7).
+Broker fees come on top everywhere. One Stonks data plan serves one install, not one person. Live prices are the exception: only the holder of the data key sees them until the vendor agrees in writing (LEAD7).
 
 **Where we will not compete:** the number of routes, years of futures and tick data, cloud size, always-on hosting. Several of its routes are for US clients or institutions.
 
@@ -92,7 +94,7 @@ Broker fees come on top everywhere. One Stonks data plan serves one install, not
 
 **What we will do**
 
-- A library where an entry climbs by evidence: idea only, tested, passed the robustness tests, held up in its lockbox, held up on paper. Failed ideas stay visible (REQ-LEAD-LIB-1 to -4, REQ-LEAD-IDEA-2). It waits for LEAD5.
+- A library where an entry climbs by evidence: idea only, tested, passed the robustness tests, held up in its lockbox, held up on paper. Failed ideas stay visible (REQ-LEAD-LIB-1 to -4, REQ-LEAD-IDEA-2). It stays inside this install and never ranks people (LEAD5).
 - The two blocks its own tutorial needs and FLOW lacks: Switch and Fixed mix (REQ-LEAD-DRAW-1, -2 and -4).
 - A pass mark before building by describing is on by default, in both languages (REQ-LEAD-AI-1).
 - A monthly plan that places the buys, carries what is left and works with no broker (REQ-LEAD-PLAN-1 to -10).
@@ -155,7 +157,7 @@ Its own benchmark file (baseline of 2026-08-10, on a 64-core Threadripper 9980X)
 **What we will do**
 
 - One adapter family on the free CCXT library, the same library Freqtrade uses, with each exchange as one small profile (REQ-LEAD-COIN-5 and -6).
-- Only exchanges in the EU register of authorised crypto firms. Kraken first, then Bitvavo if it agrees in writing (REQ-LEAD-COIN-7, -19 and -20). It waits for LEAD6.
+- Only exchanges in the EU register of authorised crypto firms. Kraken first, then Bitvavo if it agrees in writing (REQ-LEAD-COIN-7, -19 and -20). Coins at Interactive Brokers come after them (LEAD6).
 - Refuse a key that can withdraw money. Kraken's API reports what a key may do, so there it is automatic and has no way round it (REQ-LEAD-COIN-8 and -9).
 - A stop at the exchange within 60 seconds, or a written acceptance (REQ-LEAD-COIN-14 and -16).
 - Honest costs. Our crypto tests charge a 0.10% fee today, while the first taker tier is 0.80% at Kraken, 0.25% on Bitvavo's euro markets and 0.18% at Interactive Brokers with a minimum of USD 1.75, capped at 1% of the trade. With no exchange chosen we use the highest, 0.80% (REQ-LEAD-COIN-1).
@@ -204,19 +206,19 @@ So the fair edge is small and clear: Stonks shows a grade on each value. How muc
 
 Effort uses one rate for every stage: one lane finishes 3 to 4 rows a week, with tests, docs, both languages and the phone. The rate is a guess, nothing was measured, and weeks are rounded up. All 225 rows together are about 56 to 75 weeks for one lane. Waiting for trading days comes on top where the table says so. Stages whose files do not overlap can run side by side.
 
-| Stage | What a person gets | Effort | Needs first | New running cost | Waits for the owner |
+| Stage | What a person gets | Effort | Needs first | New running cost | Waits for |
 |---|---|---|---|---|---|
 | 0 Right numbers, clocks started | Dates on the path to real money, European starters, true crypto costs, fractions at eToro, graded history, estimates stored from now on | 16 rows, 4 to 6 weeks | Nothing | None. Up to 30,000 of the vendor's calls a week, spread out | Nothing |
-| 1 Ready for the first real order | A declared record with daily seals, a frozen expectation, real result, model and test on one chart | 16 rows, 4 to 6 weeks | Stage 0 for the gate | None | LEAD1, LEAD3, the broker account |
+| 1 Ready for the first real order | A declared record with daily seals, a frozen expectation, real result, model and test on one chart | 16 rows, 4 to 6 weeks | Stage 0 for the gate | None | The amount and the broker account, both the trader's own choice. No row waits for them |
 | 2a A monthly plan, first slice | 200 euro a month on paper or as reminders, with its cost shown, set up on a phone | 19 rows, 5 to 7 weeks | Nothing | None | Nothing |
-| 2b A monthly plan, the rest | A replay over past years, drift and delisting handled, tax lots proved, the API, the CLI and MCP | 14 rows, 4 to 5 weeks | Stage 2a | None | LEAD4 before real money |
-| 3 Easy building and a library | Switch and Fixed mix, ideas with their results, the library, AI with a pass mark | 24 rows, 6 to 8 weeks | FLOW stages 0 to 4, part by part | None. One night of computing for the first results | LEAD5 |
-| 4 More brokers | Every route through one suite, plans on real accounts, maybe Saxo | 22 rows, 6 to 8 weeks, Saxo may need more | Stages 1 and 2b for real plans | None known. Saxo's fees are not confirmed | LEAD6 for Saxo |
-| 5 Live prices and intraday | Prices with age and source, European feeds, an intraday paper portfolio from the phone | 14 rows, 4 to 5 weeks, then 20 trading days | Stage 0 stream fixes | None on the current data plan | LEAD7 and the vendor's written answer |
-| 6 Live crypto and options | Kraken, then Bitvavo if allowed, coins at Interactive Brokers, options strategies with a known worst loss | 31 rows, 8 to 11 weeks, then 30 days on one exchange and one options expiry | Stage 4 suite | Trading fees. Options quotes USD 1.50 a month, waived at USD 20 of commissions | LEAD6, LEAD23, LEAD24, an exchange account |
-| 7 Deep stock data and ranking | As-filed US figures, ranking trees, rank tests, a trained model as one factor | 29 rows, 8 to 10 weeks | Stage 0 grades | None | LEAD8 |
-| 8 Speed, fine data and futures | The public benchmark, faster tests, ticks for fills, futures on paper | 21 rows, 6 to 7 weeks | Stage 5 for ticks | Optional, see below | LEAD6 for live futures |
-| 9 The proof, in public | The gap by cause, months checked against the broker, a public page, outside testers | 19 rows, 5 to 7 weeks of work and 252 sessions of waiting | The first real order | None on a free static host. A legal opinion, price not known | LEAD2 and a legal check |
+| 2b A monthly plan, the rest | A replay over past years, drift and delisting handled, tax lots proved, the API, the CLI and MCP | 14 rows, 4 to 5 weeks | Stage 2a | None | Nothing |
+| 3 Easy building and a library | Switch and Fixed mix, ideas with their results, the library, AI with a pass mark | 24 rows, 6 to 8 weeks | FLOW stages 0 to 4, part by part | None. One night of computing for the first results | Nothing |
+| 4 More brokers | Every route through one suite, plans on real accounts, maybe Saxo | 22 rows, 6 to 8 weeks, Saxo may need more | Stages 1 and 2b for real plans | None known. Saxo's fees are not confirmed | Saxo's fees, custody cost and terms, for Saxo only |
+| 5 Live prices and intraday | Prices with age and source, European feeds, an intraday paper portfolio from the phone | 14 rows, 4 to 5 weeks, then 20 trading days | Stage 0 stream fixes | None on the current data plan | The vendor's written agreement, only for showing its live prices to others than the key holder |
+| 6 Live crypto and options | Kraken, then Bitvavo if allowed, coins at Interactive Brokers, options strategies with a known worst loss | 31 rows, 8 to 11 weeks, then 30 days on one exchange and one options expiry | Stage 4 suite | Trading fees. Options quotes USD 1.50 a month, waived at USD 20 of commissions | An account at Kraken, and Bitvavo's written answer for Bitvavo |
+| 7 Deep stock data and ranking | As-filed US figures, ranking trees, rank tests, a trained model as one factor | 29 rows, 8 to 10 weeks | Stage 0 grades | None | Nothing |
+| 8 Speed, fine data and futures | The public benchmark, faster tests, ticks for fills, futures on paper | 21 rows, 6 to 7 weeks | Stage 5 for ticks | Optional, see below | Nothing. Live futures stay out of scope (LEAD6) |
+| 9 The proof, in public | The gap by cause, months checked against the broker, a public page, outside testers | 19 rows, 5 to 7 weeks of work and 252 sessions of waiting | The first real order | None on a free static host. A legal opinion, price not known | A legal check before anything is published, the vendor's written agreement for an index line, a licence before outside testers |
 
 **What can run at once**
 
@@ -239,7 +241,7 @@ How long the paper period lasts depends on how good the strategy looks in its te
 - **Build time.** Stages 0 and 1 are 32 rows, and 14 existing rows below must be done too. At 3 to 4 rows a week that is 12 to 16 weeks for one lane, so from early March to early April 2027. The paper days can run while this is built, which is the left pair of dates. The right pair waits for the slow end of the build.
 - **A strategy that is already promoted** skips the paper wait, but not the build. Its first real order is then about March or April 2027 at the earliest. We did not look at how many paper days the installed app has.
 - **All dates are best cases** from the New York calendar, with normal returns, an approved and funded account and no bad session. One bad session restarts the clean count.
-- **The shortcut.** A trader can promote a strategy before its check passes, with a written reason of at least 20 characters. That would save most of the paper wait. It is the owner's choice (LEAD1), and we do not recommend it: the record would start with a strategy that has not shown it works on paper.
+- **The shortcut.** A trader can promote a strategy before its check passes, with a written reason of at least 20 characters. That would save most of the paper wait. The first real-money portfolio does not use it (LEAD1), because the record would start with a strategy that has not shown it works on paper. It stays available to every trader as today.
 
 **Existing rows that must also be done before the first real order.** They are not repeated in LEAD: REQ-EXEC-STAGE-7 (rehearsals), REQ-EXEC-DOWN-2, -3, -4, -5 and -8 (stops and the PC-off drill), REQ-EXEC-SAFE-14 and -15, REQ-OPS-ABS-1 to -4, REQ-ACCT-REG-7 and REQ-QUAL-THR-5.
 
@@ -247,10 +249,11 @@ How long the paper period lasts depends on how good the strategy looks in its te
 
 - Open, fund and get approval for the broker account, and answer the retail or professional question truthfully.
 - Set up the second username and phone approval, and approve the login each week.
-- Choose the amount and the first strategy, and promote each stage.
+- Choose the amount and the first strategy, and promote each stage. The first portfolio trades single US stocks (LEAD1). Stonks advises a separate account and a yearly cost under 1% of the amount.
 - Ask the data vendor in writing who may see live prices, and whether an index line may be public.
 - Open an exchange account if crypto is wanted, and ask Bitvavo about its terms.
-- Get legal and tax advice before anything is published.
+- Get legal and tax advice before anything is published, and record that the check was done.
+- Decide on a licence before anyone outside the family tries Stonks. The LICENSE stays all rights reserved until then (LEAD3).
 
 ### Running cost in one place
 
@@ -314,5 +317,5 @@ These limits are real for a retail user, and the rows follow them. This is a lay
 2. **A first year that loses money.** It may happen. The record must show it, or the whole idea of an honest record is worth nothing.
 3. **One year proves little.** At a yearly Sharpe ratio of 1 it takes about 2.7 years to be 95% sure that a result is above zero. So 252 sessions are a year of record, not a year of proof, and the page says Not proof yet (REQ-LEAD-GAP-4).
 4. **Upkeep per route.** Each exchange changes its API. Add one only when the last one has run clean.
-5. **The vendor's answer.** If live prices may not be shown to the family, each person needs their own broker's prices.
+5. **The vendor's answer.** Until the vendor agrees in writing, only the holder of the data key sees its live prices, and everyone else needs their own broker's prices.
 6. **Memory.** The PC has 31 GB. Ranking runs and data loads wait in the queue and never push out a trading run.

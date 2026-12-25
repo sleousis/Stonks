@@ -138,6 +138,18 @@ class RefreshContext:
     as_of: date
     source: SourceFactory | None = None
     index_source: IndexSourceFactory | None = None
+    #: The stored members of an open-ended rule universe and the last
+    #: rebalance date they were evaluated on, when the definition has not
+    #: changed since. A rule keeps them and evaluates only later dates.
+    previous: StoredMembership | None = None
+
+
+@dataclass(frozen=True)
+class StoredMembership:
+    """Spans a refresh stored, evaluated up to ``through``."""
+
+    spans: tuple[MembershipSpan, ...]
+    through: date
 
 
 @dataclass
@@ -150,6 +162,9 @@ class Materialized:
     warnings: list[str] = field(default_factory=list)
     profiles: list[TickerProfile] = field(default_factory=list)
     index_history: IndexHistory | None = None
+    #: The last rebalance date an open-ended rule evaluated; stored so the
+    #: next refresh only appends (:attr:`RefreshContext.previous`).
+    rebalanced_through: date | None = None
 
 
 class UniverseProvider(ABC):

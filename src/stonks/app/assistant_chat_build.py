@@ -58,6 +58,10 @@ def conversation_view(
         waiting_card=waiting_card,
         last_seq=c.last_seq,
         source_conversation_id=c.source_conversation_id,
+        memory_off=c.memory_off,
+        context_pct=c.context_pct,
+        temporary=c.temporary,
+        source_message_id=c.source_message_id,
         created_at=created,
         updated_at=updated,
     )
@@ -73,6 +77,24 @@ def ref_views(refs: list[dict[str, Any]]) -> list[ContextRefView]:
         )
         for r in refs
     ]
+
+
+def live_cards(meta: dict[str, Any], *, running: bool) -> dict[str, Any]:
+    """``meta`` with each suggested-order card's trading-run line set from
+    now (CHAT-MKT-10): a pending card waits only while a run writes, so the
+    line goes once the run ends. The stored meta is left as it is."""
+    cards = meta.get("suggestedOrders")
+    if not isinstance(cards, list):
+        return meta
+    fresh: list[Any] = []
+    for c in cards:  # pyright: ignore[reportUnknownVariableType]
+        if isinstance(c, dict):
+            card: dict[str, Any] = {str(k): v for k, v in c.items()}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+            card["waitingForTradingRun"] = running and card.get("status") == "pending"
+            fresh.append(card)
+        else:
+            fresh.append(c)
+    return {**meta, "suggestedOrders": fresh}
 
 
 def message_view(m: MessageRow) -> MessageView:

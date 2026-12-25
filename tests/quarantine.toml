@@ -1,0 +1,10 @@
+# Flaky tests in quarantine (REQ-QUAL-TEST-11). docs/testing.md "Flaky tests"
+# has the rules. Each entry runs as xfail (not strict) until its fix lands,
+# and a release needs this list empty (python3 -m tools.quarantine check --release).
+#
+# [[test]]
+# id = "tests/unit/test_example.py::test_something"
+# issue = "https://github.com/OWNER/REPO/issues/123"
+# first_flaky = 2026-12-14
+# quarantined = 2026-12-15
+# reason = "Times out on a busy runner"

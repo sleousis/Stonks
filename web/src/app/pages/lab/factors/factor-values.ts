@@ -28,6 +28,7 @@ import { EmptyState, ErrorState } from '../../../shared/ui/states';
 import { JobFollower } from '../job-follower';
 import { defaultWindow } from '../lab-requests';
 import { BasketPicker } from './basket-picker';
+import { FactorSources } from './factor-sources';
 import {
   type Basket,
   basketError,
@@ -43,7 +44,15 @@ import {
 @Component({
   selector: 'app-factor-values',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BasketPicker, DataTable, EmptyState, ErrorState, JobProgress, TranslatePipe],
+  imports: [
+    BasketPicker,
+    DataTable,
+    EmptyState,
+    ErrorState,
+    FactorSources,
+    JobProgress,
+    TranslatePipe,
+  ],
   template: `
     <form class="form" novalidate (submit)="$event.preventDefault(); show()">
       @if (!sharedBasket()) {
@@ -117,6 +126,9 @@ import {
           [pageSize]="25"
           [initialSort]="{ key: 'rank', dir: 'asc' }"
         />
+        @if (statements().length) {
+          <app-factor-sources [factor]="factor()" [asOf]="v.as_of" [tickers]="names()" />
+        }
       }
       @if (v.missing.length) {
         <p class="muted small missing">
@@ -165,6 +177,8 @@ export class FactorValues {
   readonly watchlists = input<readonly WatchlistView[]>([]);
   /** The page's one basket picker; when set, this section shows none of its own. */
   readonly sharedBasket = input<Basket | null>(null);
+  /** The statement tables the factor reads; empty for a factor on prices. */
+  readonly statements = input<readonly string[]>([]);
 
   protected readonly basket = signal<Basket>(defaultBasket());
   private readonly activeBasket = computed(() => this.sharedBasket() ?? this.basket());
@@ -185,6 +199,8 @@ export class FactorValues {
   protected readonly basketMessage = computed(() =>
     basketError(this.activeBasket(), this.watchlists()),
   );
+  /** The names with a value, best first, for the sources picker. */
+  protected readonly names = computed(() => (this.view()?.values ?? []).map((v) => v.ticker));
   protected readonly missingText = computed(() => {
     const missing = this.view()?.missing ?? [];
     const shown = missing.slice(0, 20).join(', ');

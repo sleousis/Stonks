@@ -5,6 +5,7 @@ import { ANNOUNCER } from '../contracts';
 import type { ChatState, ThinkingPart } from './chat-state';
 import { COPY } from './copy';
 import { formatDuration } from './live-clock';
+import { outcomeText } from './outcome-line';
 
 /**
  * What the one status region says for an event, or null (CHAT-A11Y-5). Only
@@ -49,6 +50,11 @@ export function announcementFor(
       }
       if ((e.name as string) === 'stonks.plan') return planChange(before, after);
       if ((e.name as string) === 'stonks.stop_ack') return COPY['C-STAT-14'];
+      // A draft, an alert or a run started: its confirmation line (CHAT-STATE-7).
+      if (e.name === 'stonks.outcome') {
+        const o = e.value;
+        return o.changes.length || o.suggestedOrders > 0 ? outcomeText(o) : null;
+      }
       return null;
     default:
       return null;

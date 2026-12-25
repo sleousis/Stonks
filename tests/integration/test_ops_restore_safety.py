@@ -169,6 +169,90 @@ def test_a_deletion_is_replayed_even_for_a_book_at_a_broker(tmp_path):
     assert result.secured.deletions_replayed == [gone]
 
 
+# ---- purged chats (CHAT-PRIV-11) -----------------------------------------------------
+
+
+def _chat_row(state: SqliteState, cid: str, owner: str) -> None:
+    state.execute(
+        "INSERT INTO assistant_conversations (id, owner_id, title, created_at, updated_at)"
+        " VALUES (?, ?, 'chat', ?, ?)",
+        [cid, owner, _iso(T0), _iso(T0)],
+    )
+    state.execute(
+        "INSERT INTO assistant_messages (conversation_id, role, content, created_at)"
+        " VALUES (?, 'user', 'private words', ?)",
+        [cid, _iso(T0)],
+    )
+
+
+def _purged_after_backup(tmp_path: Path) -> tuple[DataPaths, Path, str]:
+    src = _seed(tmp_path / "data")
+    with SqliteState(src.state) as state:
+        owner = _person(state, "chat@example.com")
+        _chat_row(state, "conv_gone", owner)
+        _chat_row(state, "conv_kept", owner)
+    backup = create_backup(src, tmp_path / "backups")
+    with SqliteState(src.state) as state:
+        state.execute(
+            "INSERT INTO assistant_purges (conversation_id, owner_id, purged_at, counts_json)"
+            " VALUES ('conv_gone', ?, ?, '{\"messages\": 1}')",
+            [owner, _iso(T0 + timedelta(hours=1))],
+        )
+        state.execute("DELETE FROM assistant_conversations WHERE id = 'conv_gone'")
+    return src, backup, owner
+
+
+def _chats(path: Path) -> set[str]:
+    with SqliteState(path) as state:
+        return {r["id"] for r in state.sql("SELECT id FROM assistant_conversations")}
+
+
+def test_a_restore_purges_again_the_chats_purged_after_the_backup(tmp_path):
+    src, backup, _ = _purged_after_backup(tmp_path)
+    dst = _fresh(tmp_path / "staged")
+
+    result = restore_backup(backup, dst, now=T0, deletions_from=src.state)
+
+    assert result.secured.purged_chats_back == 1
+    assert result.secured.purged_chats_kept is False
+    assert _chats(dst.state) == {"conv_kept"}
+    with SqliteState(dst.state) as state:
+        assert not state.sql("SELECT 1 FROM assistant_messages WHERE conversation_id = 'conv_gone'")
+        assert state.sql("SELECT 1 FROM assistant_purges WHERE conversation_id = 'conv_gone'")
+
+
+def test_an_admin_can_confirm_bringing_purged_chats_back(tmp_path):
+    src, backup, _ = _purged_after_backup(tmp_path)
+    dst = _fresh(tmp_path / "staged")
+
+    result = restore_backup(backup, dst, now=T0, deletions_from=src.state, keep_purged_chats=True)
+
+    assert result.secured.purged_chats_back == 1 and result.secured.purged_chats_kept is True
+    assert _chats(dst.state) == {"conv_gone", "conv_kept"}
+
+
+def test_a_restore_closes_every_chat_share_link(tmp_path):
+    """A link stopped after the backup must not open again (CHAT-LIST-9)."""
+    src = _seed(tmp_path / "data")
+    with SqliteState(src.state) as state:
+        owner = _person(state, "chat@example.com")
+        _chat_row(state, "conv_shared", owner)
+        state.execute(
+            "INSERT INTO assistant_chat_shares (id, conversation_id, owner_id, token_hash,"
+            " frozen_json, created_at) VALUES ('share_1', 'conv_shared', ?, 'hash', '{}', ?)",
+            [owner, _iso(T0)],
+        )
+    backup = create_backup(src, tmp_path / "backups")
+    dst = _fresh(tmp_path / "staged")
+
+    result = restore_backup(backup, dst, now=T0, deletions_from=src.state)
+
+    assert result.secured.share_links_closed == 1
+    assert _chats(dst.state) == {"conv_shared"}
+    with SqliteState(dst.state) as state:
+        assert not state.sql("SELECT 1 FROM assistant_chat_shares")
+
+
 # ---- live books (REQ-OPS-BAK-18) ----------------------------------------------------
 
 

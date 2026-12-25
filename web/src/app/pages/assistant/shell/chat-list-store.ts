@@ -19,6 +19,9 @@ export const CHAT_TABS = new InjectionToken<BroadcastChannel | null>('CHAT_TABS'
     typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('stonks.assistant.chats'),
 });
 
+/** Pause in typing before the server is asked for matching titles. */
+export const TITLE_WAIT_MS = 250;
+
 interface TabMessage {
   kind: 'deleted' | 'restored';
   id: string;
@@ -26,7 +29,8 @@ interface TabMessage {
 
 /**
  * The conversation list (spec 9.10): pages of 50, title filter on the
- * client, message search on the server, rename, pin, archive, delete with
+ * client over the loaded rows and those the server finds past them, message
+ * search on the server, rename, pin, archive, delete with
  * Undo and Recently deleted. A failed page keeps the rows already shown
  * (CHAT-LIST-10); a failed change puts the row back as it was.
  */
@@ -46,6 +50,8 @@ export class ChatListStore {
 
   readonly deleted = signal<readonly ChatSummary[]>([]);
   readonly deletedState = signal<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  /** The latest delete sent to the server. It never rejects. */
+  private deleting: Promise<unknown> = Promise.resolve();
 
   readonly archivedRows = signal<readonly ChatSummary[]>([]);
   readonly archivedState = signal<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -55,6 +61,13 @@ export class ChatListStore {
   readonly hits = signal<readonly SearchHit[] | null>(null);
   readonly searching = signal(false);
   readonly searchError = signal<unknown>(null);
+  /** Counts message searches, so only the newest one's answer is shown. */
+  private textSearch = 0;
+
+  /** The server is looking for the typed words in every title. */
+  readonly findingTitles = signal(false);
+  private titleQuery = '';
+  private titleTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** The C-DEL-1 question while it is open. */
   readonly askDelete = signal<{ chat: ChatSummary; answer: (a: DeleteAnswer) => void } | null>(
@@ -77,9 +90,10 @@ export class ChatListStore {
       }
     };
     this.tabs?.addEventListener('message', hear);
-    inject(DestroyRef, { optional: true })?.onDestroy(() =>
-      this.tabs?.removeEventListener('message', hear),
-    );
+    inject(DestroyRef, { optional: true })?.onDestroy(() => {
+      clearTimeout(this.titleTimer);
+      this.tabs?.removeEventListener('message', hear);
+    });
   }
 
   private tell(kind: TabMessage['kind'], id: string): void {
@@ -102,6 +116,8 @@ export class ChatListStore {
       this.next = page.nextCursor;
       this.hasMore.set(page.nextCursor !== null);
       this.state.set('ready');
+      // The first page replaced the rows a running title search had found.
+      if (this.titleQuery) this.findTitles(this.titleQuery);
     } catch (err) {
       this.error.set(err);
       this.state.set('error');
@@ -198,14 +214,17 @@ export class ChatListStore {
     }
     const before = this.rows();
     this.rows.update((rows) => rows.filter((r) => r.id !== c.id));
+    const sent = this.api.delete(c.id, discard);
+    this.deleting = Promise.allSettled([this.deleting, sent]);
     try {
-      await this.api.delete(c.id, discard);
+      await sent;
     } catch (err) {
       this.rows.set(before);
       this.toasts.error(errorMessage(err), t('Could not delete the chat'));
       return false;
     }
     this.tell('deleted', c.id);
+    this.deleted.update((list) => [c, ...list.filter((d) => d.id !== c.id)]);
     const text = c.sharedCase ? `${COPY['C-LIST-6']} ${COPY['C-DEL-2']}` : COPY['C-LIST-6'];
     this.toasts.success(text, undefined, { label: t('Undo'), run: () => this.restore(c.id) });
     return true;
@@ -251,10 +270,18 @@ export class ChatListStore {
     return true;
   }
 
+  /** Reads Recently deleted once every delete is saved, and again when one
+   * was made during the read: an older answer would miss that chat. */
   async loadDeleted(): Promise<void> {
     this.deletedState.set('loading');
     try {
-      const page = await this.api.page(0, { deleted: true });
+      let page: Awaited<ReturnType<AssistantConversationsService['page']>>;
+      let seen: Promise<unknown>;
+      do {
+        seen = this.deleting;
+        await seen;
+        page = await this.api.page(0, { deleted: true });
+      } while (seen !== this.deleting);
       this.deleted.set(page.items);
       this.deletedState.set('ready');
     } catch {
@@ -281,26 +308,58 @@ export class ChatListStore {
     }
   }
 
-  /** Search message text (CHAT-LIST-6), archived chats included (CHAT-LIST-7). */
-  async searchMessages(q: string): Promise<void> {
-    const query = q.trim();
-    if (!query) {
-      this.hits.set(null);
-      return;
-    }
-    this.searching.set(true);
-    this.searchError.set(null);
+  /**
+   * Look for `q` in every title, not only the loaded pages: older chats and
+   * archived ones (CHAT-LIST-7, CHAT-LIST-13). What the server finds joins
+   * the rows, where the title filter shows it. A failed look-up leaves the
+   * loaded rows to search.
+   */
+  findTitles(q: string): void {
+    this.titleQuery = q.trim();
+    clearTimeout(this.titleTimer);
+    this.findingTitles.set(this.titleQuery !== '');
+    if (!this.titleQuery) return;
+    this.titleTimer = setTimeout(() => void this.fetchTitles(this.titleQuery), TITLE_WAIT_MS);
+  }
+
+  private async fetchTitles(q: string): Promise<void> {
     try {
-      this.hits.set(await this.api.search(query));
-    } catch (err) {
-      this.searchError.set(err);
-      this.hits.set(null);
+      const pages = await Promise.all([
+        this.api.page(0, { q }),
+        this.api.page(0, { q, archived: true }),
+      ]);
+      if (q !== this.titleQuery) return;
+      const have = new Set(this.rows().map((c) => c.id));
+      const found = pages.flatMap((p) => p.items).filter((c) => !have.has(c.id));
+      if (found.length) this.rows.update((rows) => [...rows, ...found]);
+    } catch {
+      // The loaded chats still match, and message search is still on offer.
     } finally {
-      this.searching.set(false);
+      if (q === this.titleQuery) this.findingTitles.set(false);
     }
   }
 
+  /** Search message text (CHAT-LIST-6), archived chats included (CHAT-LIST-7). */
+  async searchMessages(q: string): Promise<void> {
+    this.clearSearch();
+    const query = q.trim();
+    if (!query) return;
+    const turn = this.textSearch;
+    this.searching.set(true);
+    try {
+      const hits = await this.api.search(query);
+      if (turn === this.textSearch) this.hits.set(hits);
+    } catch (err) {
+      if (turn === this.textSearch) this.searchError.set(err);
+    } finally {
+      if (turn === this.textSearch) this.searching.set(false);
+    }
+  }
+
+  /** Drop the message search, an answer still on its way included. */
   clearSearch(): void {
+    this.textSearch++;
+    this.searching.set(false);
     this.hits.set(null);
     this.searchError.set(null);
   }

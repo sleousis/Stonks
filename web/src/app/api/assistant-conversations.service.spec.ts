@@ -46,6 +46,19 @@ describe('AssistantConversationsService', () => {
     });
   });
 
+  it('CHAT-SKILL-12: a deleted pinned skill reads as deleted, with no skill to use', async () => {
+    const page = svc.page(0);
+    const req = await nextRequest(controller, '/api/assistant/conversations');
+    req.flush({
+      items: [{ ...VIEW, skill: { id: 'review', name: 'review', deleted: true } }],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    });
+    const got = (await page).items[0];
+    expect(got).toMatchObject({ skillId: null, skillName: null, skillDeleted: true });
+  });
+
   it('CHAT-LIST-2: rename sends only the title', async () => {
     const done = svc.update('c1', { title: 'New name' });
     const req = await nextRequest(controller, '/api/assistant/conversations/c1', 'PATCH');
@@ -99,7 +112,48 @@ describe('AssistantConversationsService', () => {
         snippet: 'a sharpe b',
         matchStart: 2,
         matchEnd: 8,
+        query: 'sharpe',
       },
     ]);
+  });
+
+  it('CHAT-LIST-9: makes a share link and keeps the token from that answer only', async () => {
+    const done = svc.share('c1', true);
+    const req = await nextRequest(controller, '/api/assistant/conversations/c1/share', 'POST');
+    expect(req.request.body).toEqual({ showToolData: true });
+    req.flush({
+      token: 'tok12345',
+      path: '/assistant/shared/tok12345',
+      createdAt: '2026-12-22T09:00:00Z',
+      showToolData: true,
+      messages: 3,
+    });
+    expect(await done).toEqual({
+      path: '/assistant/shared/tok12345',
+      createdAt: '2026-12-22T09:00:00Z',
+      showToolData: true,
+      messages: 3,
+    });
+  });
+
+  it('CHAT-LIST-9: reads whether a chat is shared, and stops sharing', async () => {
+    const state = svc.shareState('c1');
+    (await nextRequest(controller, '/api/assistant/conversations/c1/share')).flush(null);
+    expect(await state).toBeNull();
+    const stop = svc.unshare('c1');
+    (await nextRequest(controller, '/api/assistant/conversations/c1/share', 'DELETE')).flush(null);
+    await stop;
+  });
+
+  it('CHAT-LIST-9: opens a shared chat by its token', async () => {
+    const got = svc.shared('tok12345');
+    const req = await nextRequest(controller, '/api/assistant/shared/tok12345');
+    req.flush({
+      title: 'Drawdown',
+      sharedAt: '2026-12-22T09:00:00Z',
+      showToolData: false,
+      messages: [{ role: 'user', content: 'Why?', createdAt: '2026-12-22T08:00:00Z' }],
+    });
+    expect((await got).messages[0]).toMatchObject({ role: 'user', content: 'Why?' });
   });
 });

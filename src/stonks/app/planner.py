@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
@@ -43,7 +44,10 @@ from stonks.execution.algos.settings import (
     resolve_algo,
     set_setting,
 )
-from stonks.fx.units import price_scales
+from stonks.fx import load_fx_rates
+from stonks.fx.book import BookFx, book_fx
+from stonks.fx.units import instrument_currencies, price_scales
+from stonks.portfolio.lots import LotRule, book_lot_rule
 from stonks.portfolio.planner import PlanError, RebalancePlan, plan_rebalance
 from stonks.production.algo_slices import ParentView, list_parents
 from stonks.production.manual import ManualBook
@@ -350,7 +354,7 @@ class ExecutionService:
 
         account, book = self._book(who, body.portfolio_id)
         with closing_broker(book.broker):
-            view, plan, holdings = self._plan(body, account, book)
+            view, plan, holdings, fx = self._plan(body, account, book)
             trades = plan.trades
             if not trades:
                 raise ValidationError("the plan has no trades to confirm")
@@ -382,9 +386,12 @@ class ExecutionService:
                 for line in trades
             ]
             with self._ctx.state() as state, self._ctx.lake() as lake:
+                # the plan's marks are in the book's currency, so the rules
+                # judge in it, as the tick's do (REQ-PORT-CON-19)
                 marks = {ln.ticker: ln.price for ln in plan.lines if ln.price is not None}
-                risk = self._risk(state, lake, orders, book, holdings, marks, plan.as_of)
-        allowed = list(risk.orders)
+                risk = self._risk(state, lake, orders, book, holdings, marks, plan.as_of, fx)
+        # the broker and the tickets read prices in the instrument's currency
+        allowed = [_native(o, fx) for o in risk.orders]
         adjustments = [a.as_dict() for a in risk.adjustments]
         notes = [
             f"risk: {a['rule']} {a['ticker']} {a['original_quantity']:g} -> "
@@ -398,7 +405,12 @@ class ExecutionService:
             )
         rules = {o.client_id: [a for a in adjustments if a["ticker"] == o.ticker] for o in allowed}
         with self._ctx.state() as state:
-            window = submit_window(plan.as_of, self._ctx.settings.production.live.submit)
+            submit = self._ctx.settings.production.live.submit
+            as_of = plan.as_of
+
+            def window(order: Any) -> Any:
+                return submit_window(as_of, submit, order.ticker)
+
             written = write_tickets(
                 state,
                 allowed,
@@ -475,6 +487,7 @@ class ExecutionService:
         holdings: Portfolio,
         prices: dict[str, float],
         as_of: date,
+        fx: BookFx | None = None,
     ) -> RiskResult:
         """Every risk rule of the book over the planned orders (the account
         rules and the live safeguards too, at a real broker)."""
@@ -504,11 +517,13 @@ class ExecutionService:
             universe=tickers,
             volumes=volumes,
         )
+        if context is not None and fx is not None:
+            context = replace(context, fx=fx)
         return apply_book_risk(orders, book, tick, holdings, prices, classes, volumes, context)
 
     def _plan(
         self, body: PlanRequest, account: AccountPortfolio, book: ManualBook
-    ) -> tuple[RebalancePlanView, RebalancePlan, Portfolio]:
+    ) -> tuple[RebalancePlanView, RebalancePlan, Portfolio, BookFx | None]:
         today = self._clock().astimezone(UTC).date()
         with self._ctx.state() as state:
             targets = self._targets(state, body)
@@ -516,6 +531,10 @@ class ExecutionService:
             algo = resolve_algo(state, account.id, body.strategy_id)
         tickers = sorted(set(targets) | set(holdings.positions))
         prices, classes = self._market(tickers, today)
+        fx = self._book_fx(account, book, prices, today)
+        if fx is not None:
+            prices = fx.convert_prices(prices)
+        lot_rule = self._lot_rule(book, tickers)
         lots = None
         if any(q > 0 for q in holdings.positions.values()):
             from stonks.app.tax import TaxService
@@ -528,6 +547,9 @@ class ExecutionService:
                 lots = {}
                 for lot in opened:
                     lots.setdefault(lot.ticker, []).append(lot)
+                # shares of unknown cost (a holdings export) have no gain to show
+                unknown = {lot.ticker for lot in opened if not lot.cost_known}
+                lots = {t: held for t, held in lots.items() if t not in unknown}
         rates = None
         if body.short_term_rate is not None or body.long_term_rate is not None:
             rates = {"short": body.short_term_rate or 0.0, "long": body.long_term_rate or 0.0}
@@ -546,12 +568,56 @@ class ExecutionService:
                 min_trade_value=body.min_trade_value,
                 lots=lots,
                 tax_rates=rates,  # type: ignore[arg-type]
+                lot_rule=lot_rule,
             )
         except PlanError as exc:
             raise ValidationError(str(exc)) from None
         view = _plan_view(plan, body, algo)
         price_views(self._ctx, view.lines, portfolio_id=account.id)
-        return view, plan, holdings
+        if fx is not None:
+            for line in view.lines:
+                line.currency = fx.currency  # the plan priced it in the book's
+        return view, plan, holdings, fx
+
+    def _lot_rule(self, book: ManualBook, tickers: list[str]) -> LotRule:
+        """The book's lot rule, as its tick and its manual orders size: its
+        broker's profile and per-instrument answers at a real broker, else
+        ``[backtest.lots]`` (REQ-EXEC-ALGO-7)."""
+        from stonks.production.settings_builder import build_tick_settings
+
+        external = book.broker is not None
+        rule = build_tick_settings(self._ctx.settings, []).lot_rule(external=external)
+        if external and tickers:
+            rule = book_lot_rule(rule, book.broker, tickers)
+        return rule
+
+    def _book_fx(
+        self, account: AccountPortfolio, book: ManualBook, prices: dict[str, float], day: date
+    ) -> BookFx | None:
+        """The rates that put ``prices`` in the book's currency, as the tick
+        sizes a book at a real broker (REQ-PORT-CON-19, P12: rates known on
+        ``day``). ``None`` for a simulated book (its ledger settles in each
+        instrument's currency) or when every ticker is in the book's
+        currency. A ticker with no rate refuses the plan: it cannot be sized."""
+        target = (account.base_currency or "").upper()
+        if book.broker is None or not target or not prices:
+            return None
+        try:
+            with self._ctx.lake() as lake:
+                currencies = instrument_currencies(lake, list(prices))
+                foreign = {c for c in currencies.values() if c != target}
+                if not foreign:
+                    return None
+                rates = load_fx_rates(lake, {*foreign, target}, end=day)
+        except Exception as exc:  # an unreadable lake refuses, never sizes at par
+            raise ValidationError(
+                f"the FX rates into {target} could not be read, so the plan cannot be sized"
+            ) from exc
+        fx = book_fx(currencies, prices, target, rates, day)
+        if fx is not None and fx.missing:
+            reasons = "; ".join(f"{t}: {fx.reason(t)}" for t in sorted(fx.missing))
+            raise ValidationError(f"the plan cannot be sized in {target}: {reasons}")
+        return fx
 
     def _targets(self, state: SqliteState, body: PlanRequest) -> dict[str, float]:
         if body.source == "targets":
@@ -602,6 +668,14 @@ class ExecutionService:
             return owned_portfolio(state, _scope(who), portfolio_id)
         except NotFound as exc:
             raise NotFoundError(str(exc)) from None
+
+
+def _native(order: Order, fx: BookFx | None) -> Order:
+    """``order`` priced in its instrument's currency again."""
+    rate = fx.rate(order.ticker) if fx is not None else None
+    if rate is None or rate == 1.0 or order.decision_price is None:
+        return order
+    return replace(order, decision_price=order.decision_price / rate)
 
 
 def _plan_key(portfolio_id: str, plan: RebalancePlan) -> str:

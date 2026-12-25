@@ -8,7 +8,7 @@ An end-to-end multi-asset research and trading system: ingest data into a lake, 
 
 Asset classes (closed set in `core.types.AssetClass`): `equity`, `crypto`, `commodity`, `bond`. Equities are the default and have the richest metadata (statements, dividends, insiders, analysts, ...). Other classes use the same `bars` time series plus small profile tables.
 
-Read first: `docs/architecture.md` (the system), `docs/principles.md` (the research and risk rules every change must respect), `docs/operations.md`, `docs/backfill.md`, `docs/deploy.md`, `docs/roadmap.md`, `docs/design/accounts-and-modes.md`, `docs/design/intraday.md`, `docs/strategies/README.md`, `docs/requirements/README.md` (the numbered requirements; a PR that changes behaviour updates its rows and `uv run python -m tools.requirements_check` must pass).
+Read first: `docs/architecture.md` (the system), `docs/principles.md` (the research and risk rules every change must respect), `docs/operations.md`, `docs/backfill.md`, `docs/deploy.md`, `docs/roadmap.md`, `docs/design/accounts-and-modes.md`, `docs/design/intraday.md`, `docs/strategies/README.md`, `docs/requirements/README.md` (the numbered requirements; a PR that changes behaviour updates its rows and `uv run python -m tools.requirements_check` must pass. It prints the totals per area, which are never stored in git).
 
 ## Commands
 
@@ -82,6 +82,7 @@ uv run stonks golive check <id>
 uv run stonks factors list [--set alpha158|classic|fundamentals] | show ID | check 'FORMULA'
 uv run stonks factors values FACTOR --as-of YYYY-MM-DD --tickers ...|--universe-id ID
 uv run stonks factors tearsheet FACTOR --start ... --end ... --universe-id ID [--html F --json F]
+uv run stonks factors ranktest FACTOR --start ... --end ... --universe-id ID [--buckets 5|10|20 --every-bars 21 --benchmark SPY.US --no-record]   # buckets as books after costs (REQ-LEAD-RANK-7)
 uv run stonks factors dataset alpha158 --start ... --end ... --universe-id ID --out data.parquet
 uv run stonks factors bench [classic,published,setups|all] --start ... --end ... --universe-id ID [--q 0.1 --no-record]
 
@@ -95,6 +96,7 @@ uv run stonks halts clear ID --reason "..."    # circuit-breaker or operational 
 uv run stonks reconcile list [--portfolio ID] | show ID | run --portfolio ID [--kind adhoc|sod|submit|eod]   # broker vs ledger drift
 uv run stonks halts drill [--json-out F --portfolio ID --no-record]   # kill switch dry run: scratch state, simulated broker, run recorded for the stage gates
 uv run stonks live soak-report --portfolio ID [--days 20 --strict]   # paper soak summary
+uv run stonks record declare|list|show|seal|correct|verify|timestamps|stamp   # declared and sealed records of a portfolio, outside timestamps (docs/operations.md)
 uv run stonks live reconcile --portfolio ID    # sync open orders with the broker now (read only)
 uv run stonks pnl [--since YYYY-MM-DD] [--strategy <shadow-id>] [--portfolio ID]
 uv run stonks report [--backtest <job-or-strategy> --start ... --end ...]
@@ -109,8 +111,8 @@ uv run stonks live stage show|report|promote|demote PORTFOLIO [--to STAGE --reas
 uv run stonks live preview PORTFOLIO   # the live book's next orders through the broker's what-if, never sent
 uv run stonks price-alerts list|create|delete|events --user E | run   # price alerts, run = the scheduler job
 uv run stonks telegram link-code|status|unlink --user E | poll [--once]
-uv run stonks tax gains|dividends|pack --year Y [--portfolio ID] | lots [--as-of D] | settings   # tax CSVs, see docs/tax.md
-uv run stonks ingest fx --pairs EURUSD,GBPUSD [--since ...]   # FX rates into the lake
+uv run stonks tax gains|dividends|pack --year Y [--portfolio ID] | lots [--as-of D] | settings [--preview] | files [ID] | rebuild --year Y   # tax CSVs, see docs/tax.md
+uv run stonks ingest fx [--pairs EURUSD,GBPUSD --since ...]   # FX rates into the lake, default: the pairs the portfolios need
 uv run stonks ingest borrow [--markets usa,uk]   # IBKR short stock files into borrow_rates
 uv run stonks ingest funds --tickers SPY.US,QQQ.US   # ETF holdings into fund_holdings (look-through, docs/look-through.md)
 uv run stonks ingest edgar --tickers AAPL.US [--kinds filings,insiders,holdings --filers CIK]   # SEC filings, needs [sources.edgar] user_agent
@@ -128,11 +130,13 @@ uv run stonks backup backup|verify|restore|list|prune
 uv run stonks settings list|set KEY VALUE|reset KEY --reason "..."   # console-editable system settings (overrides on TOML)
 uv run stonks ops restart|drain --reason "..." [--deadline MIN --checkpoint-jobs] | status | cancel   # restart the running app, nothing killed (docs/deploy.md)
 uv run stonks starter install|list   # three simple strategies On trial and a small universe
+uv run stonks ideas list | check [--strict] | run --start ... --end ... [--lake COPY --ids ...]   # built-in ideas and their stored results (docs/strategies/ideas.md)
 
 # People (the shell is admin, and passwords come from a no-echo prompt)
 uv run stonks users bootstrap|reset-password|list   # bootstrap also installs the starter set (--no-starter)
 uv run stonks users create --email E --name N [--role viewer|trader|admin]
 uv run stonks users set-role|disable|enable|reset-2fa --email E   # reset-2fa: sole-admin lockout
+uv run stonks users sign-out --email E | --all   # end browser sessions, --all asks for typed words
 uv run stonks users reset-2fa --all   # lost master key: everyone enrols again, asks for typed words
 uv run stonks --as ADMIN_EMAIL COMMAND ...   # act as a named admin, so audit rows name them
 uv run stonks security rewrap [--dry-run]   # rotate STONKS_SECRET_KEYS (docs/security.md)
@@ -179,7 +183,7 @@ The owner's words: "Use /impeccable for everything, even the strategy studio des
 - **`core/`** is dependency free: types, `Interval`, `ParameterSpec`/`Params`, the protocols (`Strategy`, `Tuner`, `Objective`, `SurvivalTest`, `Broker`), the `Clock` seam (system, fixed, fake) and vendor-neutral stream events. Nothing in `core/` imports a vendor library.
 - **Data flow.** `ingest/` (`DataSource` ABC, `IngestPipeline`: normalize, quality check into `quarantined_bars`, idempotent upsert, one `ingest_runs` row) fills the DuckDB lake (`store/`). Sources are picked by `--source` through `ingest/sources/registry.py`. EDGAR and IBKR borrow files have their own commands. `ingest/backfill/` is the resumable vendor backfill with phases discovered from `backfill/phases/` and a `CallBudget` against the vendor's own daily count (`docs/backfill.md`). `universes/`, `screener/`, `calendars/` and `factors/` read the lake point in time.
 - **Research.** `lab/runner.py` runs preflight, tune, fit, the survival suite and the verdict, then optionally registers. Tuners, objectives and survival tests come from registries (`lab/tuning/registry.py`, `lab/objectives.py`, `lab/survival/registry.py`, presets `quick`, `standard`, `promotion`). Every trial goes into the ledger (`lab/trials.py`), and `lab/manifest.py` records git sha, code hash and a data fingerprint so `stonks lab verify` can rescore a run. `backtest/` is the interval-aware `Backtester` with `SimulatedBroker`, fills, costs and commissions. `stats/` holds PSR, deflated Sharpe, PBO, FDR and data-snooping tests.
-- **Strategies.** `BaseStrategy` plus the examples in `strategies/examples/`. `lab/catalog.py` lists every name the lab accepts (`docs/strategies/README.md`). Wrappers (`MacroRegimeFilter`, `LatentRegimeFilter`, `TrailingStopWrapper`, ...) compose around any strategy. `RuleStrategy` backs the Strategy Studio. Strategies declare `applicable_asset_classes`.
+- **Strategies.** `BaseStrategy` plus the examples in `strategies/examples/`. `lab/catalog.py` lists every name the lab accepts (`docs/strategies/README.md`). Wrappers (`MacroRegimeFilter`, `LatentRegimeFilter`, `TrailingStopWrapper`, ...) compose around any strategy. `RuleStrategy` backs the Strategy Studio. `strategies/flow/` is the same strategy as a document of typed blocks (`docs/design/visual-studio.md`): one module per block with its English and Greek words, `check`, `apply_edits` (the only way a document changes) and a compiler to the rule spec. Strategies declare `applicable_asset_classes`.
 - **One construction pipeline.** `portfolio/pipeline.build_orders` (signals, `PortfolioConstructor`, buffered orders, stale-price guard, risk rules, lot rounding, attribution) is shared by the tick, the backtest and the intraday engine. Change it once, all three move.
 - **Governance.** `registry/` stores strategies in SQLite with artifacts under `data/artifacts/<id>/` (paths stored relative). `set_status` is the only writer of `strategies.status`, every change writes `status_changes`, and promotion needs a passing go-live check or an override with a reason. `lifecycle/` retrains model strategies into candidate versions and swaps them through a governed check.
 - **Production tick.** `production/tick.py` `run_tick` has three phases: signals (`ranker.py`, once per active strategy), portfolios (one book per portfolio from its paper, approve and auto subscriptions via `load_tick_plan`), then model books (`shadow.py`) and tick hooks. Risk rules are registered in `production/rules/` and set under `[production.risk.rules.*]`. Halts (`production/halts.py`, `risk_halts`) cover the kill switch, circuit breaker, operational halt, runaway, broker drift and intraday loss. Live books add tickets, a submit window, reconcile checks (`execution/drift.py`) and stage gates (`production/live/`).

@@ -16,6 +16,12 @@ uv run pytest -n auto -m "not slow"   # a quicker loop: skips the tests marked s
 
 Tests that take several seconds carry `@pytest.mark.slow`. They still run by default and in CI.
 
+## Migrated templates
+
+A new lake or state DB in a test is not migrated from empty. `tests/fixtures/db_templates.py` migrates once per set of migration files into a template folder under the system temp folder (`stonks-test-templates/<kind>-<hash>`), and each test gets a copy. The hash covers the migration files, the store code that runs them and the DuckDB and SQLite versions, so a branch with new migrations builds its own template, and every worker and later run reuses it. Measured on 2026-12-21: a new lake takes 0.07 s instead of 0.28 s, a new state DB 0.04 s instead of 0.66 s, and a sample of 131 lake-heavy tests ran in 39.5 s instead of 52.3 s on 2 workers.
+
+The migration tests themselves (modules named `*migration*`, `state_roundtrip`, `state_transactions`, `db_templates`) migrate for real. Mark any other test `real_migrations` when it must migrate from empty.
+
 ## Breaking one part on purpose
 
 `tests/faults/` runs the app with one part broken. `tests/faults/harness.py` holds the faults, so every stall or crash fix can reuse them. A test asks for the `faults` fixture and breaks a part for the length of a `with` block.
@@ -140,6 +146,17 @@ Traces, the axe report and the server log land in `test-results/`. Under xdist t
 uv run playwright show-trace test-results/<test>/trace-0.zip
 ```
 
+A test also keeps its trace when only the final check failed, the one for console errors and refused requests.
+
+## Keeping the journeys steady
+
+A journey that fails by chance blocks every pull request. Before you run it again, read the trace and find out why.
+
+- A CI runner shares its CPU and disk between three stacks. A time in milliseconds is a measurement there, not a limit. Compare it with something measured on the same runner, record it, and warn when it misses the product's goal. `test_chat_perf.py` shows how.
+- The second factor goes stale after 15 seconds on this stack. After any admin action wait with `answer_step_up_if_asked`, which gives a fresh code when the console asks.
+- A control that does nothing, a page that jumps or a read that comes back 401 is usually the app's fault. Fix it there and add a spec.
+- A test that drains the app uses the `no_trading_due` fixture, because a drain is refused shortly before a trading run by the real clock.
+
 ## Known app issues
 
 None today. The suite fails on any console error, any refused request a journey does not expect and any axe violation.
@@ -211,6 +228,29 @@ uv run pytest -m soak tests/soak -s      # the long run: February to April 2026,
 The long run prints one line, for example `62 sessions, 62 ticks, 61 orders, 61 fills, 3 restarts, 89 backups, 177 health runs, ...`. The smoke run also breaks the ledger on purpose and checks that each invariant reports it.
 
 `.github/workflows/soak.yml` runs the long soak every Monday and by hand, and uploads its log.
+
+## Flaky tests
+
+A test that fails and then passes on the same code is flaky. Within a day of its first flaky run, open an issue and add the test to `tests/quarantine.toml`:
+
+```toml
+[[test]]
+id = "tests/unit/test_example.py::test_something"
+issue = "https://github.com/OWNER/REPO/issues/123"
+first_flaky = 2026-12-14
+quarantined = 2026-12-15
+reason = "Times out on a busy runner"
+```
+
+A quarantined test still runs, as a non-strict `xfail`, so it cannot fail a run but its issue keeps getting data. Remove the entry when the fix lands. CI's lint job runs `python3 -m tools.quarantine check`: every entry needs an existing test file, an issue link or number, a reason, and a quarantine date at most one day after the first flaky run. A release tag runs `python3 -m tools.quarantine check --release`, which fails while any test is still listed.
+
+## Time budget
+
+The default suite must run in under 15 minutes on the CI shards (REQ-QUAL-PERF-10). Each shard of a full run times its pytest step with `tools/suite_time_budget.py`, and the job summary shows each shard's time. The suite does not fit yet: on 2026-12-22 the 4 shards took 13 to 28 minutes, depending on how busy the shared runners were. So CI runs the check with `--warn-only` and shows a warning instead of failing, because a failing check would block every merge. To close the gap, add shards (`CI_SHARDS` in `ci.yml`, within the CI job budget) or make the slowest modules faster, then drop `--warn-only`.
+
+## Mutation testing
+
+`.github/workflows/mutation.yml` runs `tools/mutation.py` every Sunday on the money paths: P&L, sizing (lots), order building, fills, risk rules, halts, the ledger sync and drift. Four targets run side by side in one job, and each gets an equal share of `--max-minutes`, so the run always ends and reports before the 6 hour job limit. A target that runs out of time has tested a random sample, a different one each week, and the summary says how many mutants were not run. The run fails when more than 10 percent of the tested mutants survive, or when a target's tests fail before any mutation. A mutant that survives in P&L, sizing, halts or order building also opens an issue titled "Surviving mutants in the money paths", or comments on the open one (`tools/mutation_issue.py`, REQ-QUAL-TEST-6). A run by hand on a branch writes its summary only and opens no issue. Close the issue once a test kills each mutant it lists, or once it says why a mutant changes nothing.
 
 ## In CI
 

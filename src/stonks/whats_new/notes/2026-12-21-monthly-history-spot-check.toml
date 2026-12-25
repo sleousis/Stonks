@@ -1,0 +1,10 @@
+kind = "new"
+audience = "admins"
+
+[title]
+en = "A monthly spot check of stored prices and company figures"
+el = "Μηνιαίος δειγματοληπτικός έλεγχος τιμών και οικονομικών στοιχείων"
+
+[body]
+en = "Once a month, when you turn it on, Stonks picks a few hundred stored prices, splits, dividends and company figures at random and compares them with a second source. It keeps the result each time and tells you if too many disagree."
+el = "Μία φορά τον μήνα, αν το ενεργοποιήσετε, το Stonks επιλέγει τυχαία μερικές εκατοντάδες αποθηκευμένες τιμές, διασπάσεις, μερίσματα και οικονομικά στοιχεία εταιρειών και τα συγκρίνει με μια δεύτερη πηγή. Κρατά το αποτέλεσμα κάθε φορά και σας ειδοποιεί αν διαφωνούν πάρα πολλά."

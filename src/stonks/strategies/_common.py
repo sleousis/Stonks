@@ -75,6 +75,7 @@ __all__ = [
     "long_only_decide",
     "memo_scope",
     "sell_all_longs",
+    "session_bar_cache",
     "split_effects",
     "visible_cutoff",
 ]
@@ -248,11 +249,7 @@ class _Series:
         out: dict[str, np.ndarray] = {}
         adj = self.adjustment
         for col in columns:
-            raw = self._raw.get(col)
-            if raw is None:
-                raw = self.frame[col].to_numpy(dtype=float)
-                self._raw[col] = raw
-            values = raw[lo:hi].copy()
+            values = self.raw(col)[lo:hi].copy()
             if basis == "adjusted" and hi > lo and not adj.is_identity:
                 if col in PRICE_COLUMNS and adj.price is not None:
                     values = values * (adj.price[lo:hi] / adj.price[hi - 1])
@@ -260,6 +257,14 @@ class _Series:
                     values = values * (adj.volume[lo:hi] / adj.volume[hi - 1])
             out[col] = values
         return out
+
+    def raw(self, col: str) -> np.ndarray:
+        """The raw column as floats, converted once (do not modify)."""
+        raw = self._raw.get(col)
+        if raw is None:
+            raw = self.frame[col].to_numpy(dtype=float)
+            self._raw[col] = raw
+        return raw
 
     def close_slice(self, lo: int, hi: int, basis: PriceBasis) -> np.ndarray:
         """Closes ``lo:hi`` (a copy), adjusted as of row ``hi - 1`` unless raw."""
@@ -337,6 +342,76 @@ class BarCache:
         if price is None or end <= 0:
             return 1.0
         return float(price[end - 1])
+
+    def bar_count(self, ticker: str, interval: Interval, as_of: Any) -> int:
+        """Bars complete at a decision on ``as_of``: an "as of" read of the
+        last ``n`` bars returns rows ``bar_count - n`` to ``bar_count - 1``
+        of the series."""
+        series = self._get(ticker, interval)
+        return self._limit(series, series.visible_end(as_of))
+
+    def bar_limit(self, ticker: str, interval: Interval) -> int:
+        """Bars this cache may read at all: the whole series, or the bars up
+        to the view's cutoff when clamped."""
+        series = self._get(ticker, interval)
+        return self._limit(series, len(series.timestamps))
+
+    def factors_at(
+        self, ticker: str, interval: Interval, rows: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """The price and volume back-adjustment factors of ``rows`` (1.0
+        without one). A read adjusted as of row ``a`` scales each row by its
+        factor over ``a``'s, so equal factors mean bit-identical values."""
+        series = self._get(ticker, interval)
+        rows = np.asarray(rows, dtype=np.intp)
+        adj = series.adjustment
+        ones = np.ones(rows.shape, dtype=float)
+        price = adj.price[rows] if adj.price is not None else ones
+        volume = adj.volume[rows] if adj.volume is not None else ones
+        return price, volume
+
+    def adjusted_windows(
+        self,
+        ticker: str,
+        interval: Interval,
+        ends: np.ndarray,
+        n: int,
+        columns: Sequence[str],
+        anchors: np.ndarray | None = None,
+    ) -> dict[str, np.ndarray]:
+        """Many windows of ``n`` bars at once: for each column an ``(n, k)``
+        float array whose column ``j`` holds rows ``ends[j] - n`` to
+        ``ends[j] - 1``, adjusted as of row ``anchors[j]`` (default
+        ``ends[j] - 1``, what an "as of" read ending there returns).
+
+        Column ``j`` is bit for bit :meth:`last_n_arrays` at a decision whose
+        :meth:`bar_count` is ``ends[j]`` (with the same products). Every end
+        must lie in ``[n, bar_limit]``, so a clamped cache never reads past
+        its cutoff. On the unclamped cache (:attr:`unclamped`) a window may
+        end after a decision's cutoff: that is only for a memo of values
+        stamped by each window's own last bar (see :func:`memo_scope`)."""
+        series = self._get(ticker, interval)
+        ends = np.asarray(ends, dtype=np.intp)
+        limit = self._limit(series, len(series.timestamps))
+        if n < 1 or (ends.size and (int(ends.min()) < n or int(ends.max()) > limit)):
+            raise ValueError(f"windows of {n} bars must end in [{n}, {limit}]")
+        anchors = ends - 1 if anchors is None else np.asarray(anchors, dtype=np.intp)
+        if anchors.shape != ends.shape or (
+            anchors.size and (bool((anchors < ends - 1).any()) or int(anchors.max()) >= limit)
+        ):
+            raise ValueError("each anchor must be a readable row at or after its window")
+        rows = ends[None, :] - n + np.arange(n, dtype=np.intp)[:, None]
+        adj = series.adjustment
+        out: dict[str, np.ndarray] = {}
+        for col in columns:
+            values = series.raw(col)[rows]
+            if not adj.is_identity and ends.size:
+                if col in PRICE_COLUMNS and adj.price is not None:
+                    values = values * (adj.price[rows] / adj.price[anchors][None, :])
+                elif col == "volume" and adj.volume is not None:
+                    values = values * (adj.volume[rows] / adj.volume[anchors][None, :])
+            out[col] = values
+        return out
 
     def _limit(self, series: _Series, end: int) -> int:
         if self._cap is None:
@@ -453,12 +528,16 @@ class LakeBarCaches:
     perturbation tests hand the same strategy different lakes, which must
     never share bars. A lake that can't be weakly referenced gets a fresh
     (uncached, but correct) :class:`BarCache` on every call.
+
+    Behind a point-in-time view the full-history reads belong to the view's
+    session (:func:`session_bar_cache`), so every strategy of one tick or one
+    run reads a series once (performance plan row 1). The clamped cache each
+    strategy gets stays its own, so memos keyed by it stay per strategy.
     """
 
     def __init__(self) -> None:
         self._caches: weakref.WeakKeyDictionary[Any, BarCache] = weakref.WeakKeyDictionary()
         self._views: weakref.WeakKeyDictionary[Any, BarCache] = weakref.WeakKeyDictionary()
-        self._sessions: weakref.WeakKeyDictionary[Any, BarCache] = weakref.WeakKeyDictionary()
 
     def for_lake(self, lake: Any) -> BarCache:
         if isinstance(lake, PointInTimeLake):
@@ -469,15 +548,7 @@ class LakeBarCaches:
             # bar close) must see the bars written since.
             view = self._views.get(lake)
             if view is None:
-                session = lake.pit_session
-                base = self._sessions.get(session)
-                if base is None:
-                    try:
-                        base = BarCache(session.lake, weak=True)
-                    except TypeError:  # a lake that can't be weakly referenced
-                        base = BarCache(session.lake)
-                    self._sessions[session] = base
-                view = base.clamped(lake)
+                view = session_bar_cache(lake.pit_session).clamped(lake)
                 self._views[lake] = view
             return view
         try:
@@ -491,6 +562,27 @@ class LakeBarCaches:
 
     def __len__(self) -> int:
         return len(self._caches)
+
+
+#: The :meth:`PitSession.cached` key of a session's shared base cache.
+_SESSION_BAR_CACHE = ("stonks.strategies._common", "BarCache")
+
+
+def session_bar_cache(session: Any) -> BarCache:
+    """The one unclamped :class:`BarCache` of a point-in-time session,
+    shared by every strategy that reads through one of its views.
+
+    It holds only raw bars and their corporate-action factors, which no
+    strategy parameter changes, so sharing it is exact. It lives as long as
+    the session (one tick, one backtest), and a new session reads afresh."""
+
+    def build() -> BarCache:
+        try:
+            return BarCache(session.lake, weak=True)
+        except TypeError:  # a lake that can't be weakly referenced
+            return BarCache(session.lake)
+
+    return session.cached(_SESSION_BAR_CACHE, build)
 
 
 def memo_scope(lake: Any) -> Any:

@@ -82,6 +82,13 @@ describe('TimeZoneService (REQ-ACCT-ID-9)', () => {
     expect(filled).toEqual([browser]);
   });
 
+  it('saves none for a deputy, whom the server refuses (REQ-OPS-ABS-2)', async () => {
+    signIn(null, { role: 'deputy' });
+    TestBed.inject(TimeZoneService).followAccount();
+    await new Promise((r) => setTimeout(r));
+    expect(filled).toEqual([]);
+  });
+
   it('waits for the notices before it fills in a zone, as the server refuses any change until then', async () => {
     consentDue.set([{ kind: 'terms' } as ConsentItem]);
     signIn(null);
@@ -90,6 +97,17 @@ describe('TimeZoneService (REQ-ACCT-ID-9)', () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(filled).toEqual([]);
     consentDue.set([]); // accepted
+    TestBed.tick();
+    await vi.waitFor(() => expect(filled).toEqual([browser]));
+  });
+
+  it('waits for a first password an admin set to be replaced (REQ-ACCT-AUTH-12)', async () => {
+    signIn(null, { password_change_due: true });
+    TestBed.inject(TimeZoneService).followAccount();
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(filled).toEqual([]);
+    signIn(null, { password_change_due: false }); // changed
     TestBed.tick();
     await vi.waitFor(() => expect(filled).toEqual([browser]));
   });

@@ -7,14 +7,28 @@ import {
   deleteAssistantConversation,
   exportAssistantConversation,
   getAssistantConversation,
+  getAssistantConversationShare,
+  getSharedAssistantChat,
   listAssistantConversations,
   purgeAssistantConversation,
   restoreAssistantConversation,
   searchAssistantMessages,
+  shareAssistantConversation,
   summarizeAssistantConversation,
+  unshareAssistantConversation,
   updateAssistantConversation,
 } from './generated/sdk.gen';
-import type { ConversationUpdate, ConversationView } from './generated/types.gen';
+import type {
+  ChatShareView,
+  ConversationUpdate,
+  ConversationView,
+  SharedChatView,
+} from './generated/types.gen';
+
+/** A chat's share link as its owner sees it. `path` is there only right after making it. */
+export interface ChatShare extends ChatShareView {
+  readonly path?: string;
+}
 
 export const PAGE_SIZE = 50;
 /** Raw bytes for downloads: the client hands this to HttpRequest untouched. */
@@ -30,9 +44,11 @@ export function toSummary(v: ConversationView): ChatSummary {
     archived: v.archived ?? false,
     skillId: v.skill && !v.skill.deleted ? v.skill.id : null,
     skillName: v.skill && !v.skill.deleted ? v.skill.name : null,
+    skillDeleted: !!v.skill?.deleted,
     portfolioId: v.portfolio?.id ?? null,
     portfolioName: v.portfolio?.name ?? null,
     portfolioLive: v.portfolio?.stamp === 'LIVE',
+    portfolioGone: v.portfolio?.gone ?? false,
     running: v.running ?? false,
     pendingOrders: v.pendingOrders ?? 0,
     sharedCase: false,
@@ -40,8 +56,10 @@ export function toSummary(v: ConversationView): ChatSummary {
     model: v.model ?? null,
     askBeforeChange: v.askBeforeChange ?? false,
     toolCategories: v.toolCategories ?? null,
-    contextPct: null,
+    contextPct: v.contextPct ?? null,
+    memoryOff: v.memoryOff ?? false,
     deletedAt: v.deleted ? (v.purgeAfter ?? v.updatedAt) : null,
+    temporary: v.temporary ?? false,
   };
 }
 
@@ -55,6 +73,8 @@ export interface ChatPatch {
   askBeforeChange?: boolean;
   /** null: every category the role allows (the default). */
   toolCategories?: readonly string[] | null;
+  /** Leave your saved memories out of this chat (CHAT-MEM-12). */
+  memoryOff?: boolean;
 }
 
 /**
@@ -109,6 +129,7 @@ export class AssistantConversationsService {
     }
     if (patch.thinking !== undefined) body.thinking = patch.thinking;
     if (patch.askBeforeChange !== undefined) body.askBeforeChange = patch.askBeforeChange;
+    if (patch.memoryOff !== undefined) body.memoryOff = patch.memoryOff;
     if (patch.toolCategories !== undefined)
       body.toolCategories = patch.toolCategories === null ? null : [...patch.toolCategories];
     return toSummary(
@@ -145,6 +166,7 @@ export class AssistantConversationsService {
       snippet: h.snippet,
       matchStart: h.matchStart,
       matchEnd: h.matchEnd,
+      query: h.snippet.slice(h.matchStart, h.matchEnd).trim() || q.trim(),
     }));
   }
 
@@ -160,5 +182,40 @@ export class AssistantConversationsService {
     return data instanceof Blob
       ? data
       : new Blob([typeof data === 'string' ? data : JSON.stringify(data)]);
+  }
+
+  /**
+   * A read-only link to the chat as it is now (CHAT-LIST-9). An earlier
+   * link stops working. The path carries the token and is never shown again.
+   */
+  async share(id: string, showToolData: boolean): Promise<ChatShare> {
+    const made = await unwrap(
+      shareAssistantConversation({ path: { conversation_id: id }, body: { showToolData } }),
+    );
+    return {
+      path: made.path,
+      createdAt: made.createdAt,
+      showToolData: made.showToolData,
+      messages: made.messages,
+    };
+  }
+
+  /** Whether the chat has a working link, without its token. */
+  async shareState(id: string): Promise<ChatShare | null> {
+    return (
+      (await unwrap(
+        getAssistantConversationShare({ path: { conversation_id: id }, headers: SILENT_HEADERS }),
+      )) ?? null
+    );
+  }
+
+  /** Stop sharing: the link stops working at once. */
+  async unshare(id: string): Promise<void> {
+    await unwrap(unshareAssistantConversation({ path: { conversation_id: id } }));
+  }
+
+  /** A chat someone shared, read only. */
+  async shared(token: string): Promise<SharedChatView> {
+    return unwrap(getSharedAssistantChat({ path: { token }, headers: SILENT_HEADERS }));
   }
 }

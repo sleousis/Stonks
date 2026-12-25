@@ -9,6 +9,7 @@ from typing import Any
 import duckdb
 import pytest
 import typer
+from fastapi.routing import APIRoute
 from pydantic import SecretStr
 from typer.testing import CliRunner
 
@@ -130,11 +131,12 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
     ("ingest borrow --markets usa", [("POST", INGEST, {"kind": "borrow", "markets": ["usa"]})]),
     ("ingest funds --tickers SPY.US", [("POST", INGEST, {"kind": "funds"})]),
     (
-        "ingest edgar --tickers AAPL.US --filers 1067983 --kinds filings,insiders,holdings",
+        "ingest edgar --tickers AAPL.US --filers 1067983 --kinds filings,insiders,holdings,facts",
         [
             ("POST", INGEST, {"kind": "filings", "tickers": ["AAPL.US"]}),
             ("POST", INGEST, {"kind": "insiders", "tickers": ["AAPL.US"]}),
             ("POST", INGEST, {"kind": "holdings", "filers": ["1067983"]}),
+            ("POST", INGEST, {"kind": "facts", "tickers": ["AAPL.US"]}),
         ],
     ),
     (
@@ -176,8 +178,17 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         "universe import-index sp500 history.csv",
         [("POST", "/api/universes/index-history", {"index_id": "sp500", "format": "csv"})],
     ),
+    (
+        "universe delete-index-day sp500 2026-01-05 --reason wrong",
+        [("DELETE", "/api/universes/index-history/sp500/2026-01-05?reason=wrong", None)],
+    ),
     ("screener save cheap --spec {}", [("POST", "/api/screener/screens", {"name": "cheap"})]),
     ("screener delete scr_1", [("DELETE", "/api/screener/screens/scr_1", None)]),
+    (
+        'factors ranking save top --spec {"root":{"children":[{"factor":"$close"}]}}',
+        [("POST", "/api/factors/rankings", {"name": "top"})],
+    ),
+    ("factors ranking delete rks_1", [("DELETE", "/api/factors/rankings/rks_1", None)]),
     (
         "screener universe cheap --screen scr_1 --mode snapshot",
         [("POST", "/api/screener/universes", {"screen_id": "scr_1", "refresh": True})],
@@ -248,6 +259,7 @@ def answers(app, tmp_path) -> FakeApp:
         "/api/universes/mine": _UNIVERSE,
         "/api/universes/index-history": {"constituents": 1, "changes": 0},
         "/api/screener/screens": {"id": "scr_1", "name": "cheap"},
+        "/api/factors/rankings": {"id": "rks_1", "name": "top", "factor_count": 1},
         "/api/screener/universes": {"universe": _UNIVERSE, "warnings": [], "refresh_job": _JOB},
         "/api/price-alerts/evaluate": alerts,
         "/api/orders/manual": _ORDER,
@@ -297,21 +309,57 @@ def test_the_reason_typed_at_the_shell_goes_along(answers):
     assert [body["reason"] for _, _, body in answers.calls] == ["gap", NO_REASON, "tidy"]
 
 
-def test_the_bodies_are_what_the_routes_accept(answers):
-    """The ingest and lab bodies validate against the app's own models."""
-    from stonks.app.ingest import IngestStart
-    from stonks.app.lab import LabRunRequest
-    from stonks.app.sweep import SweepRequest
+def _flatten(routes: Any) -> list[APIRoute]:
+    out: list[APIRoute] = []
+    for r in routes:
+        if isinstance(r, APIRoute):
+            out.append(r)
+        elif hasattr(r, "original_router"):
+            out += _flatten(r.original_router.routes)
+    return out
 
-    models = {
-        INGEST: IngestStart,
-        "/api/lab/runs": LabRunRequest,
-        "/api/lab/sweeps": SweepRequest,
-    }
-    for line, _ in FORWARDED:
-        _invoke(line)
-    checked = [models[p].model_validate(body) for _, p, body in answers.calls if p in models]
-    assert len(checked) > 15
+
+@pytest.fixture(scope="module")
+def routes() -> list[APIRoute]:
+    from stonks.api.routers import API_ROUTERS
+
+    return [route for router in API_ROUTERS for route in _flatten(router.routes)]
+
+
+def _refused(routes: list[APIRoute], method: str, path: str, body: Any) -> str | None:
+    """Why the app's own route would not take this request, or None."""
+    path = path.partition("?")[0]
+    for route in routes:
+        if method not in route.methods or not route.path_regex.match(path):
+            continue
+        if route.body_field is None:
+            return None
+        _, errors = route.body_field.validate(body, {}, loc=("body",))
+        return str(errors) if errors else None
+    return "no such route"
+
+
+@pytest.mark.parametrize("line", [line for line, _ in FORWARDED])
+def test_the_app_accepts_what_is_sent(answers, routes, line):
+    """The fake app takes anything. The real routes do not, so each body is
+    checked against the model of the route it goes to (review 131)."""
+    _invoke(line)
+    assert answers.calls
+    for method, path, body in answers.calls:
+        assert _refused(routes, method, path, body) is None, f"{method} {path}: {body}"
+
+
+def test_a_forwarded_backfill_says_why_and_drops_no_option(answers):
+    from stonks.cli_common import NO_REASON
+
+    assert _invoke("ingest --reason gap backfill run --budget 10").exit_code == 0
+    assert _invoke("ingest backfill run").exit_code == 0
+    assert [body["reason"] for _, _, body in answers.calls] == ["gap", NO_REASON]
+    for option in ("--until-budget", "--max-calls 5"):
+        refused = _invoke(f"ingest backfill run {option}")
+        assert refused.exit_code == 3, refused.output
+        assert option.split()[0] in refused.output
+    assert len(answers.calls) == 2
 
 
 def test_pinned_lab_params_go_along(app):
@@ -337,9 +385,14 @@ def test_pinned_lab_params_go_along(app):
 #: Read the lake, or only print. While the app holds it they end with one
 #: sentence and exit code 3: the console and the API show the same thing.
 READS = {
-    "calendars earnings-check", "calendars news", "calendars show", "data quarantine list",
+    "audit filed-facts", "audit filing-review draw", "audit filing-review score", "audit sample-check", "calendars earnings-check", "calendars news", "calendars show",
+    "data quarantine list",
     "db info", "factors bench", "factors check", "factors dataset", "factors list",
-    "factors show", "factors tearsheet", "factors values", "ingest exchanges", "lab ic",
+    "factors rank-gap", "factors ranking list", "factors ranking scores", "factors ranking show",
+    "factors ranktest", "factors ranktest-verify", "factors show", "factors sources",
+    "factors tearsheet",
+    "factors values", "ingest exchanges",
+    "lab ic",
     "lab importance", "lab objectives", "lab tuners", "live preview", "options backtest",
     "options chain", "options covered-calls", "options strategies", "options stress",
     "options surface", "orders list", "orders preview", "plan preview", "pnl",
@@ -353,7 +406,8 @@ READS = {
 STATE_ONLY_GROUPS = {
     "algos", "halts", "imports", "journal", "live", "price-alerts", "reconcile", "registry",
     "screener", "settings", "starter", "tca", "tax", "telegram", "tickets", "users", "cash-flows",
-    "golive", "assistant", "backup", "schedule", "ingest backfill", "security",
+    "golive", "assistant", "backup", "schedule", "ingest backfill", "security", "record",
+    "ideas",
 }  # fmt: skip
 #: The lake work of these is the running app's own, so there is nothing to
 #: send: it migrates at start and fills the benchmarks after every run.

@@ -111,7 +111,7 @@ flowchart LR
 - Sessions come from the exchange calendars (`scheduling/calendar.py`): holidays, early closes and crypto around the clock.
 - The engine trades only in regular hours. Pre-market and after-hours ticks are stored as bars but never decided on. `outside_rth` stays `False`, as the IBKR adapter enforces.
 - No new entries in the first N minutes (the open is noisy) and the last M minutes (settings per book). Closing orders are always allowed.
-- Optional flatten before the close: a book with `flatten_at_close` closes every position M minutes before the close with marketable limits.
+- Optional flatten before the close: a book with `flatten_at_close` closes every position M minutes before the close with marketable limits. A limit that did not fill or was refused is cancelled and sent again on the next bar at a fresh price, and in the last minute the flatten goes out at market.
 - A trading halt (LULD pause, a stale ticker, no quote for too long) blocks new orders in that ticker until prices flow again.
 - Early closes move every rule with the close.
 
@@ -126,7 +126,7 @@ flowchart LR
 
 ## 6. Safety
 
-Built in 21.3.2 and run by the engine process on every bar close (section 13). Every rule is off by default and set under `[production.risk.rules.*]`, where overrides only tighten. Engine books use `[production.risk]`.
+Built in 21.3.2 and run by the engine process on every bar close (section 13). Every rule is off by default and set under `[production.risk.rules.*]`, where overrides only tighten. Engine books use `[production.risk]` tightened by the owner's, the portfolio's and each follow's limits, the same way the daily run builds a portfolio's book.
 
 ```mermaid
 flowchart LR
@@ -145,7 +145,7 @@ flowchart LR
 - **What the rules read.** The engine puts an `IntradayContext` (`production/rules/_intraday.py`) on `RiskContext.intraday`: the event time, the session's equity marks, the latest bar time per ticker, the times of orders already sent, and whether the stream is stale. A daily book has none, and the intraday rules leave its orders alone. Nothing stamped after the event is read (P12).
 - **Per-minute loss limit** (`intraday_loss_limit`). The loss is the fall from the highest mark in the last `window_minutes` to the current value. Past `max_loss` opening orders are dropped and `trip_intraday_loss` opens an `intraday_loss` halt (buys) for the portfolio. Past `hard_loss` the halt stops every new order (an open buys halt is escalated). With `flatten` the rule also closes every position at once, and the halt stays on buys so those closes get out. Clearing needs a reason, like every halt (P40, P41).
 - **Intraday drawdown** (`intraday_drawdown`) from the day's high scales opening orders with a schedule and the same hysteresis as `drawdown_scaling` (P27).
-- **Kill switch and halts** are checked on every event by `production/intraday_halts.py`: `event_verdict` reads the halts in force (global, the owner's, the portfolio's and its parent's), and `gate_event_orders` keeps only closes under a buys halt and nothing under stop-all. `cancel_working` tells the engine to cancel working orders at the broker (`GlobalCanceller`) when a stop-all kill switch is on.
+- **Kill switch and halts** are checked on every event by `production/intraday_halts.py`: `event_verdict` reads the halts in force (global, the owner's, the portfolio's and its parent's), stops every order while the portfolio is paused or archived or its owner is disabled, and `gate_event_orders` keeps only closes under a buys halt and nothing under stop-all. `cancel_working` tells the engine to cancel working orders at the broker (`GlobalCanceller`) when a stop-all kill switch is on.
 - **Stale data** (`intraday_stale_data`). No opening order when the latest bar of its ticker is older than `max_bar_age_seconds`, when it has no bar, or while the stream is stale or reconnecting. Exits still go out on the last known prices. The tight collar on those exits belongs to the router (21.2.3).
 - **Runaway guard** (`intraday_order_rate`). A cap on orders per minute and per day per book. Closes use the room first and always go out. Opening orders over it are dropped, lowest score first, and `trip_intraday_runaway` opens a `runaway` halt, as `max_orders_per_run` does.
 - **Pattern day trader.** The account rules already count day trades (`pdt`). Intraday books on a margin account under the threshold are refused at configuration time.
@@ -284,7 +284,7 @@ flowchart LR
 
 `BarQuote` gains four optional fields (`bid`, `ask`, `gap_bars`, `new_session`) that the daily model ignores.
 
-Not yet: the price band collar for intraday limits (the IBKR collar applies). The engine process checks the halts before it routes (section 13) and sends flatten orders through the router.
+Not yet: the price band collar for intraday limits (the IBKR collar applies). The engine process checks the halts before it routes (section 13) and sends flatten orders through the router. Each flatten attempt has its own client id: the day's id first, then `<id>.r2`, `<id>.r3` and so on. The router cancels a working attempt and sends the next one only once the broker confirms the cancel, less any shares that filled meanwhile (`IntradayRouter.flatten_attempt`).
 
 ## 12. Session rules (21.2.4)
 
@@ -302,7 +302,7 @@ Not yet: the price band collar for intraday limits (the IBKR collar applies). Th
 | `opening` | first `entry_delay_minutes` | no | yes |
 | `regular` | the rest of the session | yes | yes |
 
-- `SessionRules` is a frozen pydantic model: `entry_delay_minutes` (5), `entry_cutoff_minutes` (10), `flatten_at_close` (off) and `flatten_minutes` (5). Zero minutes turns an edge off. Each engine book carries its own (`[[engine.books]] sessions`).
+- `SessionRules` is a frozen pydantic model: `entry_delay_minutes` (5), `entry_cutoff_minutes` (10), `flatten_at_close` (off), `flatten_minutes` (5) and `flatten_market_minutes` (1, the last minutes in which the flatten goes out at market). Zero minutes turns an edge off. Each engine book carries its own (`[[engine.books]] sessions`).
 - Sessions come from `scheduling/calendar.py`. The edges are measured from each session's own open and close in UTC, so early closes and DST need no special case. A 24/7 calendar has no edges.
 - Trading halts are data. `TradingHalt(ticker, start, end, reason)` with reason `luld`, `exchange`, `regulatory`, `news`, `stale` or `other`, and `end = None` while it lasts. `HaltTable` is an immutable value with `active`, `add` and `resume`. A halted ticker gets no orders at all, exits included, because the exchange would not take them.
 - `SessionRulebook(rules, halts=...)` picks the calendar per ticker (by asset class, else by exchange suffix) and caches sessions per day. A ticker with no known calendar is `closed`.

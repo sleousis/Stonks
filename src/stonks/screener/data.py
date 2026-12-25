@@ -54,12 +54,17 @@ TTM_MAX_SPAN_DAYS = 300
 #: When a statement row counts as known on the date (P12).
 _KNOWN = f"COALESCE(filing_date, CAST(period_end + INTERVAL {FILING_LAG_DAYS} DAY AS DATE))"
 _BALANCE_COLS = (
+    "currency",
     "total_stockholder_equity",
     "short_long_term_debt_total",
     "long_term_debt",
     "short_term_debt",
     "common_stock_shares_outstanding",
 )
+
+
+#: Marks a statement row the vendor has (:meth:`ScreenData._with_sec_figures`).
+VENDOR_ROW = "vendor_row"
 
 
 def finite(values: dict[str, Any]) -> dict[str, float]:
@@ -73,6 +78,18 @@ def finite(values: dict[str, Any]) -> dict[str, float]:
         if math.isfinite(number):
             out[ticker] = number
     return out
+
+
+def _currencies(frame: pd.DataFrame) -> dict[str, str]:
+    """``{ticker: currency}`` from a frame indexed by ticker, leaving out
+    rows with no currency."""
+    if frame.empty or "currency" not in frame:
+        return {}
+    return {
+        str(t): str(c).strip()
+        for t, c in frame["currency"].items()
+        if isinstance(c, str) and c.strip()
+    }
 
 
 def _nan_null(col: str) -> str:
@@ -193,7 +210,8 @@ class ScreenData:
         """Price aggregates of every fresh ticker from one query, indexed by
         ticker: ``last_close`` (the last close), ``dollar_volume`` (mean
         close times volume of the last :data:`DOLLAR_VOLUME_SESSIONS`
-        sessions), ``price`` (the last adjusted close, the close where the
+        sessions), ``traded_value_median`` (their median, which one block
+        trade cannot lift), ``price`` (the last adjusted close, the close where the
         vendor gave none), ``price_<n>`` (the adjusted close ``n`` sessions
         before, for each of :data:`PRICE_LAGS`), ``high_252``,
         ``volatility`` (annualised, over :data:`QUARTER` sessions), and the
@@ -236,7 +254,8 @@ class ScreenData:
                       FROM b WHERE close IS NOT NULL GROUP BY ticker
                 ),
                 traded AS (
-                    SELECT ticker, avg(close * volume) AS dollar_volume
+                    SELECT ticker, avg(close * volume) AS dollar_volume,
+                           median(close * volume) AS traded_value_median
                       FROM (SELECT ticker, close, volume,
                                    row_number() OVER (
                                        PARTITION BY ticker ORDER BY timestamp DESC) AS rn
@@ -245,7 +264,8 @@ class ScreenData:
                      GROUP BY ticker
                 )
                 SELECT COALESCE(p.ticker, c.ticker, t.ticker) AS ticker,
-                       c.last_close, t.dollar_volume, p.* EXCLUDE (ticker)
+                       c.last_close, t.dollar_volume, t.traded_value_median,
+                       p.* EXCLUDE (ticker)
                   FROM prices p
                   FULL JOIN closes c ON c.ticker = p.ticker
                   FULL JOIN traded t ON t.ticker = COALESCE(p.ticker, c.ticker)""",
@@ -285,6 +305,10 @@ class ScreenData:
     @property
     def dollar_volume(self) -> dict[str, float]:
         return self.column(self.price_stats, "dollar_volume")
+
+    @property
+    def traded_value_median(self) -> dict[str, float]:
+        return self.column(self.price_stats, "traded_value_median")
 
     @property
     def last_close(self) -> dict[str, float]:
@@ -329,12 +353,40 @@ class ScreenData:
         ).df()
         columns = ["ticker", "period_end", "frequency", *cols]
         if df.empty:
-            return pd.DataFrame(columns=columns)
-        filed = pd.to_datetime(df["available_date"]) <= pd.Timestamp(self.as_of)
-        known = known_versions(df, day_start(self.as_of + timedelta(days=1)), filed)
-        out = cast(pd.DataFrame, known[columns])
+            out = pd.DataFrame(columns=columns)
+        else:
+            filed = pd.to_datetime(df["available_date"]) <= pd.Timestamp(self.as_of)
+            known = known_versions(df, day_start(self.as_of + timedelta(days=1)), filed)
+            out = cast(pd.DataFrame, known[columns])
+        out = self._with_sec_figures(table, out.assign(**{VENDOR_ROW: True}))
         return out.sort_values(by=["ticker", "period_end"], ascending=[True, False]).reset_index(
             drop=True
+        )
+
+    def _with_sec_figures(self, table: str, rows: pd.DataFrame) -> pd.DataFrame:
+        """Statement ``rows`` with each value the SEC's figures as filed hold
+        in its place, as a decision reads them (REQ-LEAD-HIST-12,
+        :mod:`stonks.store.statement_sources`). A filing counts from the day
+        after it, like the vendor's. ``VENDOR_ROW`` is not true for a period
+        only the SEC has."""
+        from stonks.store.statement_sources import overlay_sec_figures, sec_figures_sql, us_listed
+
+        names = [t for t in self.tickers if us_listed(t)]
+        if not names or not self._holds_sec_figures:
+            return rows
+        known = "filing_date < $day AND known_at <= $day + INTERVAL 1 DAY"
+        figures = self.lake.con.execute(
+            sec_figures_sql(table, rows.columns, known=known),
+            {"tickers": names, "day": self.as_of},
+        ).df()
+        merged, _ = overlay_sec_figures(rows, figures, with_sources=False)
+        return merged
+
+    @cached_property
+    def _holds_sec_figures(self) -> bool:
+        return (
+            self.lake.con.execute("SELECT 1 FROM filed_fact_versions LIMIT 1").fetchone()
+            is not None
         )
 
     @cached_property
@@ -363,7 +415,7 @@ class ScreenData:
 
         # The statement rows known on the date (P12: the version Stonks had
         # seen, from the day after filing), then one set-based query over them.
-        known = self._statement("income_statement", ["revenue", "net_income"])
+        known = self._income_known
         if known.empty:
             return pd.DataFrame()
         con = self.lake.con.cursor()
@@ -405,6 +457,57 @@ class ScreenData:
         return df.set_index("ticker") if not df.empty else pd.DataFrame()
 
     @cached_property
+    def _income_known(self) -> pd.DataFrame:
+        """Income statement rows known on the date (P12), newest first."""
+        return self._statement("income_statement", ["revenue", "net_income", "currency"])
+
+    @cached_property
+    def income_currency(self) -> dict[str, str]:
+        """``{ticker: currency}`` of the newest income statement known on
+        the date: the currency its figures are reported in."""
+        if not self.tickers:
+            return {}
+        return _currencies(self._income_known.groupby("ticker").head(1).set_index("ticker"))
+
+    @cached_property
+    def balance_currency(self) -> dict[str, str]:
+        """``{ticker: currency}`` of the balance sheet :attr:`balance` uses."""
+        return _currencies(self.balance) if self.tickers else {}
+
+    @cached_property
+    def _statement_fx(self) -> Any:
+        from stonks.fx.rates import load_fx_rates
+
+        wanted = {
+            *self.currencies.values(),
+            *self.income_currency.values(),
+            *self.balance_currency.values(),
+        }
+        return load_fx_rates(self.lake, wanted, end=self.as_of)
+
+    def in_quote_currency(
+        self, values: dict[str, float], reported: dict[str, str]
+    ) -> dict[str, float]:
+        """Statement ``values`` reported in ``reported`` currencies, in each
+        ticker's quote currency at the rate known on the date (P12), so a
+        valuation ratio divides like by like. Minor units (``GBX``) scale
+        first. A side with no stored currency is taken as it is. A ticker
+        with no rate is left out and named in :attr:`fx_missing` (never
+        guessed)."""
+        out: dict[str, float] = {}
+        for ticker, value in values.items():
+            source, target = reported.get(ticker), self.currencies.get(ticker)
+            if source is None or target is None:
+                out[ticker] = value
+                continue
+            rate = self._statement_fx.rate(source, target, self.as_of)
+            if rate is None:
+                self.fx_missing.add(ticker)
+                continue
+            out[ticker] = value * rate
+        return out
+
+    @cached_property
     def balance(self) -> pd.DataFrame:
         """The latest balance sheet known on the date, per ticker, with
         ``total_debt``."""
@@ -414,6 +517,9 @@ class ScreenData:
         latest = df.groupby("ticker").head(1).set_index("ticker")
         split = latest["long_term_debt"].fillna(0) + latest["short_term_debt"].fillna(0)
         has_split = latest["long_term_debt"].notna() | latest["short_term_debt"].notna()
+        # The SEC data has no short term debt, so a balance only it holds
+        # does not say what the whole debt is.
+        has_split &= latest[VENDOR_ROW].eq(True) | latest["short_term_debt"].notna()
         latest["total_debt"] = latest["short_long_term_debt_total"].where(
             latest["short_long_term_debt_total"].notna(), split.where(has_split)
         )

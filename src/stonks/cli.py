@@ -26,6 +26,7 @@ from stonks import cli_common
 from stonks.cli_common import ExitCode, bar_interval, check_tickers, json_object, typed_phrase
 from stonks.cli_forward import RunningApp, through_app
 from stonks.config import Settings, configured_secrets, load_settings
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 from stonks.core.types import AssetClass
 from stonks.ingest.pipeline import IngestRunResult
@@ -732,8 +733,11 @@ def ingest_tvl(
 @ingest_app.command("fx")
 @through_app(app_writes.ingest_fx, audit="ingest.start")
 def ingest_fx(
-    pairs: str = typer.Option(
-        ..., "--pairs", help="comma-separated currency pairs, e.g. EURUSD,GBPUSD (base then quote)"
+    pairs: str | None = typer.Option(
+        None,
+        "--pairs",
+        help="comma-separated currency pairs, e.g. EURUSD,GBPUSD (base then quote); "
+        "default: every pair the portfolios need",
     ),
     since: str | None = typer.Option(
         None, "--since", help="earliest day (YYYY-MM-DD)", callback=_validate_iso_date
@@ -745,15 +749,16 @@ def ingest_fx(
         callback=_validate_source,
     ),
 ) -> None:
-    """Pull daily FX rates into ``fx_rates``. Each pair is
-    one unit of the ``ingest_runs`` row, so a bad pair never blocks the rest."""
+    """Pull daily FX rates into ``fx_rates``: the pairs you name, or with
+    none the ones the portfolios need (what the daily ``ingest_fx`` job does).
+    Each pair is one unit of the ``ingest_runs`` row, so a bad pair never blocks the rest."""
     from stonks.ingest.fx import parse_pairs
 
     try:
-        pair_list = parse_pairs(pairs)
+        pair_list = parse_pairs(pairs) if pairs is not None else []
     except ValueError as exc:
         raise typer.BadParameter(str(exc), param_hint="--pairs") from None
-    if not pair_list:
+    if pairs is not None and not pair_list:
         raise typer.BadParameter("--pairs requires at least one pair", param_hint="--pairs")
     settings = _settings()
     source = _build_source(settings, source_id)
@@ -761,7 +766,19 @@ def ingest_fx(
     with _open_lake(settings.lake.path) as lake:
         lake.migrate()
         pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_fx_rates(pair_list, since=since_d)
+        starts = None
+        if pairs is None:
+            from stonks.fx.needs import needed_conversions, pairs_to_load
+
+            with SqliteState(settings.state.path) as state:
+                today = SYSTEM_CLOCK.now().date()
+                starts = pairs_to_load(lake, needed_conversions(state, lake, today=today))
+            pair_list = list(starts)
+            if not pair_list:
+                typer.echo("no exchange rate needed: every holding is in its base currency")
+                return
+        # a first day you give wins over each pair's own
+        result = pipeline.run_fx_rates(pair_list, since=since_d, starts=None if since_d else starts)
     _print_result(result)
 
 
@@ -835,7 +852,9 @@ def ingest_edgar(
         None, "--filers", help="manager CIKs for 13F holdings, e.g. 1067983"
     ),
     kinds: str = typer.Option(
-        "filings,insiders", "--kinds", help="comma-separated: filings, insiders, holdings"
+        "filings,insiders",
+        "--kinds",
+        help="comma-separated: filings, insiders, holdings, facts (statement figures as filed)",
     ),
     since: str | None = typer.Option(
         None, "--since", help="earliest acceptance day (YYYY-MM-DD)", callback=_validate_iso_date
@@ -845,21 +864,24 @@ def ingest_edgar(
     ),
 ) -> None:
     """Pull SEC EDGAR filings into the lake: filings with
-    their acceptance time and 8-K items, Form 4 insider trades and 13F
-    holdings. Needs \\[sources.edgar] user_agent (a name and an email)."""
+    their acceptance time and 8-K items, Form 4 insider trades, 13F
+    holdings and statement figures as filed, each correction a new version.
+    Needs \\[sources.edgar] user_agent (a name and an email)."""
     from stonks.ingest.sources.base import DataSourceError
     from stonks.ingest.sources.edgar import EdgarDataSource
 
     chosen = {k.strip() for k in kinds.split(",") if k.strip()}
-    unknown = chosen - {"filings", "insiders", "holdings"}
+    unknown = chosen - {"filings", "insiders", "holdings", "facts"}
     if unknown or not chosen:
         raise typer.BadParameter(
-            "--kinds takes filings, insiders and holdings", param_hint="--kinds"
+            "--kinds takes filings, insiders, holdings and facts", param_hint="--kinds"
         )
     names = _parse_tickers(tickers) if tickers else []
     ciks = [c.strip() for c in (filers or "").split(",") if c.strip()]
-    if chosen & {"filings", "insiders"} and not names:
-        raise typer.BadParameter("name --tickers for filings or insiders", param_hint="--tickers")
+    if chosen & {"filings", "insiders", "facts"} and not names:
+        raise typer.BadParameter(
+            "name --tickers for filings, insiders or facts", param_hint="--tickers"
+        )
     if "holdings" in chosen and not ciks:
         raise typer.BadParameter("name --filers for holdings", param_hint="--filers")
     if not all(c.isdigit() for c in ciks):
@@ -873,6 +895,9 @@ def ingest_edgar(
     until_d = date.fromisoformat(until) if until else None
     with _open_lake(settings.lake.path) as lake:
         lake.migrate()
+        from stonks.ingest.sec_match import delisted_us_ciks
+
+        source.use_ciks(delisted_us_ciks(lake))  # delisted names (REQ-LEAD-HIST-11)
         pipeline = build_ingest_pipeline(settings, source, lake)
         if "filings" in chosen:
             forms = list(settings.sources.edgar.forms) or None
@@ -881,6 +906,8 @@ def ingest_edgar(
             _print_result(pipeline.run_insider_filings(names, since=since_d, until=until_d))
         if "holdings" in chosen:
             _print_result(pipeline.run_institutional_holdings(ciks, since=since_d, until=until_d))
+        if "facts" in chosen:
+            _print_result(pipeline.run_filed_facts(names))
 
 
 @ingest_app.command("aggregate")
@@ -1340,6 +1367,7 @@ def health(
                 lake_problem=problem,
             )
         report = _with_deploy_check(report, settings)
+        report = _with_assistant_check(report, settings)
         if notify:
             # Alerts only on a change, a daily reminder or the recovery.
             notify_health_change(report, notifier_from_settings(settings), state)
@@ -1376,6 +1404,24 @@ def _with_deploy_check(report: Any, settings: Settings) -> Any:
     from stonks.production.health import HealthReport
 
     check = DeployService(shell_context(migrate_state=False, settings=settings)).health_check()
+    if check is None:
+        return report
+    return HealthReport(checks=[*report.checks, check], checked_at=report.checked_at)
+
+
+def _with_assistant_check(report: Any, settings: Settings) -> Any:
+    """The report plus the assistant's model line (CHAT-OBS-12): reachable,
+    loaded, GPU share and effective context. Unchanged with no model set."""
+    import anyio
+
+    from stonks.assistant.health import probe_check
+    from stonks.production.health import HealthReport
+
+    try:
+        check = anyio.run(probe_check, settings.assistant)
+    except Exception as exc:  # the assistant is optional: never break health
+        log.warning("health.assistant_check_failed", error_type=type(exc).__name__)
+        return report
     if check is None:
         return report
     return HealthReport(checks=[*report.checks, check], checked_at=report.checked_at)
@@ -1609,6 +1655,11 @@ def users_bootstrap(
     starter: bool = typer.Option(
         True, "--starter/--no-starter", help="install the starter strategies (On trial)"
     ),
+    starter_set: str = typer.Option(
+        "us",
+        "--starter-set",
+        help="us (US funds) or eu (European funds an EU retail client may buy)",
+    ),
 ) -> None:
     """Give the bootstrap admin an email and a password so the first sign-in
     works. The second factor is set up at that sign-in. Also installs the
@@ -1623,7 +1674,7 @@ def users_bootstrap(
     if starter:
         from stonks.cli_starter import install_and_print
 
-        install_and_print(settings)
+        install_and_print(settings, starter_set)
 
 
 @users_app.command("reset-password")
@@ -1639,7 +1690,7 @@ def users_reset_password(
     console.print(f"password reset for {user.id}; sessions signed out, API tokens revoked")
 
 
-_ROLES = ("viewer", "trader", "admin")
+_ROLES = ("viewer", "trader", "admin", "deputy")
 
 
 @users_app.command("create")
@@ -1647,10 +1698,14 @@ def users_create(
     email: str = typer.Option(..., "--email", help="their sign-in email"),
     name: str = typer.Option(..., "--name", help="the name the console shows"),
     role: str = typer.Option(
-        "trader", "--role", callback=_choice("--role", _ROLES), help="viewer | trader | admin"
+        "trader",
+        "--role",
+        callback=_choice("--role", _ROLES),
+        help="viewer | trader | admin | deputy",
     ),
 ) -> None:
-    """Add a person. They set up their second factor at the first sign-in."""
+    """Add a person with a first password. At the first sign-in they set up
+    their second factor and choose their own password."""
     from stonks.accounts import Role
     from stonks.auth.prompt import read_new_password
 
@@ -1671,7 +1726,7 @@ def users_create(
 def users_set_role(
     email: str = typer.Option(..., "--email", help="the person's sign-in email"),
     role: str = typer.Option(
-        ..., "--role", callback=_choice("--role", _ROLES), help="viewer | trader | admin"
+        ..., "--role", callback=_choice("--role", _ROLES), help="viewer | trader | admin | deputy"
     ),
 ) -> None:
     """Change a person's role. The last active admin keeps theirs."""
@@ -1707,6 +1762,37 @@ def users_enable(
         lambda: svc.update_user_from_shell(email, status="active", actor=cli_common.shell_actor())
     )
     console.print(f"{info.user.id} is active")
+
+
+#: Typed before ``users sign-out --all`` ends every session.
+SIGN_OUT_ALL_PHRASE = "SIGN EVERYONE OUT"
+
+
+@users_app.command("sign-out")
+def users_sign_out(
+    email: str | None = typer.Option(None, "--email", help="the person's sign-in email"),
+    everyone: bool = typer.Option(False, "--all", help="everyone (asks for typed words)"),
+) -> None:
+    """End every browser session of a person, or of everyone with --all
+    (REQ-ACCT-SESS-9). They sign in again with the password and a code.
+    Their API tokens go on. Nobody is disabled."""
+    if (email is None) == (not everyone):
+        raise typer.BadParameter("give --email or --all, not both", param_hint="--email")
+    svc = _auth_service(_settings())
+    actor = cli_common.shell_actor()
+    if email is not None:
+        count = _users_call(lambda: svc.sign_out_from_shell(email, actor=actor))
+        console.print(f"signed out of {counted(count, 'session')}")
+        return
+    typed = typed_phrase(
+        f"This ends every browser session of everyone. Type {SIGN_OUT_ALL_PHRASE}",
+        unchanged="nobody was signed out",
+    )
+    if typed.strip() != SIGN_OUT_ALL_PHRASE:
+        console.print("[red]the words did not match[/red]: nobody was signed out")
+        raise typer.Exit(1)
+    people, sessions = _users_call(lambda: svc.sign_out_everyone_from_shell(actor=actor))
+    console.print(f"ended {counted(sessions, 'session')}, people signed out: {people}")
 
 
 #: Typed before ``users reset-2fa --all`` clears every second factor.
@@ -1954,6 +2040,253 @@ def audit_statements_cmd(
         lake.migrate()
         report = _audit(settings, lake, _parse_tickers(tickers) or None)
     _print_audit(report)
+
+
+_DATA_SET_OPT = typer.Option(
+    ...,
+    "--data-set",
+    exists=True,
+    help="an SEC financial statement data set: its zip or a folder with sub.txt and num.txt",
+)
+_LAKE_COPY_OPT = typer.Option(
+    None,
+    "--lake",
+    help="the lake file to read (default the \\[lake] path, a backup copy works too)",
+)
+_MISSES_CSV_OPT = typer.Option(None, "--misses-csv", help="write every miss here")
+
+
+@audit_app.command("filed-facts")
+def audit_filed_facts_cmd(
+    data_set: Path = _DATA_SET_OPT,
+    tickers: str | None = typer.Option(
+        None, "--tickers", callback=check_tickers, help="comma-separated tickers, default all"
+    ),
+    lake_path: Path | None = _LAKE_COPY_OPT,
+    tolerance: float = typer.Option(0.005, "--tolerance", min=0.0, help="0.005 is 0.5%"),
+    min_match_rate: float = typer.Option(0.99, "--min-match-rate", min=0.0, max=1.0),
+    misses_csv: Path | None = _MISSES_CSV_OPT,
+    sample: bool = typer.Option(
+        False,
+        "--sample",
+        help="the fixed sample: 200 US companies, 50 of them delisted, five line items",
+    ),
+) -> None:
+    """Check the statement figures stored as filed against the SEC's own
+    data set for the same filings (REQ-LEAD-HIST-10). Reads the lake only.
+    Exits 1 when fewer than --min-match-rate are within --tolerance."""
+    from stonks.ingest.sources.sec_data_sets import read_financial_statement_data_set
+    from stonks.store.filed_facts_check import check_filed_facts
+    from stonks.store.lake import DuckDBLake
+
+    reference = read_financial_statement_data_set(data_set)
+    lake = DuckDBLake(lake_path or _settings().lake.path, read_only=True)
+    try:
+        if sample:
+            from stonks.store.filed_facts_sample import SAMPLE_LINE_ITEMS, choose_sample
+
+            chosen = choose_sample(lake)
+            console.print(
+                f"sample: {len(chosen.active)} active and {len(chosen.delisted)} delisted"
+                + (f" ({chosen.delisted_short} delisted short)" if chosen.delisted_short else "")
+            )
+            stored = lake.get_filed_facts(chosen.tickers, line_items=SAMPLE_LINE_ITEMS)
+        else:
+            stored = lake.get_filed_facts(_parse_tickers(tickers) if tickers else None)
+    finally:
+        lake.close()
+    result = check_filed_facts(
+        stored, reference, tolerance=tolerance, min_match_rate=min_match_rate
+    )
+    if misses_csv is not None:
+        result.misses.to_csv(misses_csv, index=False)
+    colour = "green" if result.passed else "red"
+    console.print(
+        f"filed figures: [{colour}]{result.matched} of {result.compared}[/{colour}]"
+        f" within {tolerance:.1%} ({result.match_rate:.2%}, needs {min_match_rate:.0%})"
+    )
+    for miss in result.misses.head(20).to_dict("records"):
+        console.print(
+            f"  {miss['reason']}: {miss['ticker']} {miss['concept']} {miss['period_end']}"
+            f" {miss['accession_number']} stored {miss['value']} SEC {miss['reference_value']}"
+        )
+    if not result.passed:
+        raise typer.Exit(code=1)
+
+
+_SAMPLE_JSON_OPT = typer.Option(None, "--json", help="write the result as JSON")
+
+_REVIEW_OUT_OPT = typer.Option(..., "--out", help="the review sheet to write (CSV)")
+_REVIEW_SHEET_ARG = typer.Argument(..., help="the filled review sheet (CSV)")
+filing_review_app = typer.Typer(
+    help="A person checks stored as-filed figures against the filings (REQ-LEAD-HIST-16)",
+    no_args_is_help=True,
+)
+audit_app.add_typer(filing_review_app, name="filing-review")
+
+
+@filing_review_app.command("draw")
+def audit_filing_review_draw_cmd(
+    out: Path = _REVIEW_OUT_OPT,
+    filings: int = typer.Option(30, "--filings", min=1, help="filings drawn"),
+    corrected: int = typer.Option(10, "--corrected", min=0, help="of them later corrected"),
+    figures: int = typer.Option(5, "--figures", min=1, help="figures per filing"),
+    seed: int | None = typer.Option(None, "--seed", help="repeat a draw"),
+    lake_path: Path | None = _LAKE_COPY_OPT,
+) -> None:
+    """Draw filings at random from the stored as-filed figures, some of them
+    later corrected, with a few figures each and a link to the filing. A
+    person reads each figure from the filing into document_value, then runs
+    `stonks audit filing-review score`. Reads the lake only."""
+    import random
+
+    from stonks.production.filing_review import draw_filings
+    from stonks.store.lake import DuckDBLake
+
+    settings = _settings()
+    lake = DuckDBLake(lake_path or settings.lake.path, read_only=True)
+    try:
+        versions = lake.get_filed_facts()
+    finally:
+        lake.close()
+    try:
+        sheet = draw_filings(
+            versions, filings=filings, corrected=corrected, figures=figures, rng=random.Random(seed)
+        )
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    sheet.to_csv(out, index=False)
+    console.print(
+        f"wrote {len(sheet)} figures of {sheet['accession_number'].nunique()} filings to {out}."
+        " Fill in document_value from each filing, then score the sheet."
+    )
+
+
+@filing_review_app.command("score")
+def audit_filing_review_score_cmd(
+    sheet_path: Path = _REVIEW_SHEET_ARG,
+    required: int = typer.Option(150, "--required", min=1, help="figures that must be read"),
+    allowed_misses: int = typer.Option(2, "--allowed-misses", min=0, help="misses allowed"),
+    tickers: str | None = typer.Option(
+        None, "--tickers", help="companies for the vendor share, default every company filed"
+    ),
+    lake_path: Path | None = _LAKE_COPY_OPT,
+    json_path: Path | None = _SAMPLE_JSON_OPT,
+) -> None:
+    """Tally a filled review sheet against the filings (148 of 150 must
+    match by default) and report what share of as-filed values the data
+    vendor now reports otherwise. Exits 1 while the review fails or is not
+    finished. Reads the lake only."""
+    import json
+
+    import pandas as pd
+
+    from stonks.production.filing_review import (
+        score_review,
+        vendor_difference,
+        vendor_statement_values,
+    )
+    from stonks.store.lake import DuckDBLake
+
+    names = _parse_tickers(tickers) if tickers is not None else None
+    if tickers is not None and not names:
+        raise typer.BadParameter("give at least one ticker", param_hint="--tickers")
+    try:
+        score = score_review(
+            pd.read_csv(sheet_path), required=required, allowed_misses=allowed_misses
+        )
+    except (ValueError, OSError) as exc:
+        raise typer.BadParameter(str(exc), param_hint="SHEET_PATH") from exc
+    settings = _settings()
+    lake = DuckDBLake(lake_path or settings.lake.path, read_only=True)
+    try:
+        versions = lake.get_filed_facts(names)
+        covered = sorted({str(t) for t in versions["ticker"]})
+        vendor = vendor_difference(versions, vendor_statement_values(lake, covered))
+    finally:
+        lake.close()
+    if json_path is not None:
+        payload = {"review": score.to_dict(), "vendor": vendor.to_dict()}
+        json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    colour = "green" if score.passed else "red"
+    state = "passes" if score.passed else ("fails" if score.complete else "is not finished")
+    console.print(
+        f"review [{colour}]{state}[/{colour}]: {score.matched} of {score.checked} read figures"
+        f" match, {required} must be read and at most {allowed_misses} may differ"
+    )
+    for miss in score.misses[:20]:
+        console.print(
+            f"  {miss['ticker']} {miss['line_item']} {miss['period_end']}"
+            f" ({miss['accession_number']}): stored {miss['stored']:.6g},"
+            f" filing {miss['document']:.6g}"
+        )
+    if vendor.share is None:
+        console.print("vendor: no as-filed value is also in the vendor's statements")
+    else:
+        console.print(
+            f"vendor: {vendor.differ} of {vendor.compared} as-filed values"
+            f" ({vendor.share:.1%}, {vendor.companies} companies) differ from the vendor's"
+            " current figures. That share is what storing figures as filed adds."
+        )
+        if vendor.share < 0.01:
+            console.print("vendor: the share is small, so figures as filed change little here")
+    if not score.passed:
+        raise typer.Exit(code=1)
+
+
+@audit_app.command("sample-check")
+def audit_sample_check_cmd(
+    prices: int = typer.Option(300, "--prices", min=0, help="price, split and dividend points"),
+    statements: int = typer.Option(300, "--statements", min=0, help="statement values"),
+    source: str | None = typer.Option(
+        None, "--source", help="the second price source, default \\[production.price_check] source"
+    ),
+    seed: int | None = typer.Option(None, "--seed", help="repeat a draw"),
+    lake_path: Path | None = _LAKE_COPY_OPT,
+    json_path: Path | None = _SAMPLE_JSON_OPT,
+) -> None:
+    """Compare a random sample of stored history with a second source
+    (REQ-LEAD-HIST-13): price, split and dividend points with a second
+    price source (99% must match) and statement values with the SEC's
+    figures as filed (97%). Reads the lake only. Exits 1 when a half is
+    under its rate."""
+    import json
+
+    from stonks.ingest.sources.registry import build_source
+    from stonks.production.price_check import DataSourceCloses
+    from stonks.production.sample_check import run_sample_check
+    from stonks.store.lake import DuckDBLake
+
+    settings = _settings()
+    second = DataSourceCloses(
+        build_source(source or settings.production.price_check.source, settings.sources)
+    )
+    lake = DuckDBLake(lake_path or settings.lake.path, read_only=True)
+    try:
+        check = run_sample_check(lake, second, n_prices=prices, n_statements=statements, seed=seed)
+    finally:
+        lake.close()
+    if json_path is not None:
+        json_path.write_text(json.dumps(check.to_dict(), indent=2), encoding="utf-8")
+    for half, label in ((check.prices, "prices"), (check.statements, "statements")):
+        rate = half.match_rate
+        colour = "red" if half.alert else "green"
+        figure = "nothing to compare" if rate is None else f"{rate:.2%}"
+        console.print(
+            f"{label} vs {check.source if half is check.prices else 'SEC'}: "
+            f"[{colour}]{half.matched} of {half.compared}[/{colour}] match ({figure},"
+            f" needs {half.min_match_rate:.0%}), {half.unknown} of {half.sampled} not checkable"
+        )
+        for miss in half.misses[:10]:
+            where = miss.get("day") or miss.get("period_end")
+            item = miss.get("kind") or miss.get("line_item")
+            console.print(
+                f"  {miss['ticker']} {item} {where}: stored {miss['value']:.6g},"
+                f" second source {miss['reference']:.6g}"
+            )
+    if check.alert:
+        raise typer.Exit(code=1)
 
 
 lab_app = typer.Typer(help="Strategy lab: tune, fit and run survival tests")
@@ -2419,6 +2752,7 @@ def lab_run(
     from stonks.app.serialize import to_jsonable
     from stonks.app.strategies import StrategyRef
     from stonks.core.interval import Interval
+    from stonks.lab.trials import starter
     from stonks.strategies.rules.meaning import rule_inside
 
     # -- validate everything before touching the lake ------------------------
@@ -2557,6 +2891,7 @@ def lab_run(
             lake=lake,
             state=state,
             fixed_params=pinned,
+            started_by=starter("cli"),
             parallel=_parallel_settings(settings, workers),
             data_ensurer=(
                 build_data_ensurer(settings, lake, ensure_source)
@@ -2583,6 +2918,8 @@ def lab_run(
         table.add_row(rep.test_id, _passed_word(rep), metrics)
     console.print(f"run: {result.run_id}")
     console.print(f"best params: {dict(result.best_params)}")
+    if result.search_note:
+        console.print(f"[yellow]search[/yellow] {result.search_note}")
     console.print(
         f"best {objective} (train): {result.best_score:.4g}  "
         f"[{result.n_trials_run} trials, {result.n_trials_class} for this class]"
@@ -2725,7 +3062,9 @@ def lab_sweep(
     from stonks.app.strategies import StrategyRef
     from stonks.app.sweep import (
         class_trial_counts,
+        objective_direction,
         plan_sweep,
+        rank_rows,
         run_sweep,
         with_class_counts,
         write_csv,
@@ -2733,6 +3072,7 @@ def lab_sweep(
     )
     from stonks.core.interval import Interval
     from stonks.lab.governance import check_sweep_limits, hypothesis_problem
+    from stonks.lab.trials import starter
 
     start_d, end_d = date.fromisoformat(start), date.fromisoformat(end)
     if start_d >= end_d:
@@ -2814,21 +3154,28 @@ def lab_sweep(
     )
     _record_cli_lockbox(settings, opening, classes, start_d, end_d)
     try:
-        rows = run_sweep(settings, tasks, request, lake=lake, parallel=parallel)
+        rows = run_sweep(
+            settings, tasks, request, lake=lake, parallel=parallel, started_by=starter("cli")
+        )
         rows = with_class_counts(rows, class_trial_counts(settings, tasks))
+        rows = rank_rows(rows, objective_direction(request.objective))
     finally:
         lake.close()
 
-    table = Table(title=f"lab sweep: {len(rows)} runs")
-    for col in ("strategy", "ticker", "verdict", "score", "tried", "failed tests", "best params"):
+    table = Table(title=f"lab sweep: {len(rows)} runs, best deflated Sharpe first")
+    columns = ("rank", "strategy", "ticker", "verdict", "deflated", "raw rank", "score")
+    for col in (*columns, "tried", "failed tests", "best params"):
         table.add_column(col)
-    for row in rows:
+    for row in sorted(rows, key=lambda r: (r.rank is None, r.rank or 0)):
         colour = {"pass": "green", "fail": "red"}.get(row.verdict, "yellow")
         failed = [t for t, rep in row.survival.items() if not rep["passed"]]
         table.add_row(
+            "-" if row.rank is None else str(row.rank),
             row.strategy,
             row.ticker or "*",
             f"[{colour}]{row.verdict}[/{colour}]",
+            "-" if row.adjusted_score is None else f"{row.adjusted_score:.2f}",
+            "-" if row.raw_rank is None else str(row.raw_rank),
             "-" if row.best_score is None else f"{row.best_score:.3g}",
             f"{row.n_trials} of {row.n_trials_class}",
             ",".join(failed) if row.verdict != "error" else (row.error or "")[:60],
@@ -3374,6 +3721,12 @@ from stonks.cli_starter import app as starter_app  # noqa: E402
 
 app.add_typer(starter_app, name="starter")
 
+# ---- built-in ideas and their stored results (REQ-LEAD-IDEA-1, -2) -------------
+
+from stonks.cli_ideas import app as ideas_app  # noqa: E402
+
+app.add_typer(ideas_app, name="ideas")
+
 # ---- restart the running app without losing work (REQ-OPS-CD-55) ---------------
 
 from stonks.cli_ops import app as ops_app  # noqa: E402
@@ -3392,6 +3745,12 @@ app.add_typer(data_app, name="data")
 from stonks.cli_security import app as security_app  # noqa: E402
 
 app.add_typer(security_app, name="security")
+
+# ---- declared and sealed records (REQ-LEAD-SEAL-1 to -5) ---------------------
+
+from stonks.cli_records import app as records_app  # noqa: E402
+
+app.add_typer(records_app, name="record")
 
 
 def _named_on_the_command_line(filename: Any) -> bool:

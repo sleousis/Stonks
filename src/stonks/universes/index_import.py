@@ -34,10 +34,16 @@ _ACTIONS = ("add", "remove")
 
 
 def parse_index_history(
-    content: str, fmt: ImportFormat, *, index_id: str, source: str = "import"
+    content: str,
+    fmt: ImportFormat,
+    *,
+    index_id: str,
+    source: str = "import",
+    today: date | None = None,
 ) -> IndexHistory:
     """An :class:`IndexHistory` from ``content`` (``ValueError`` when it
-    is malformed or over :data:`MAX_INDEX_HISTORY_CHARS`, REQ-DATA-SEC-5)."""
+    is malformed or over :data:`MAX_INDEX_HISTORY_CHARS`, REQ-DATA-SEC-5).
+    With ``today``, a snapshot or change dated after it is refused."""
     check_size(content, MAX_INDEX_HISTORY_CHARS, "the index history")
     if fmt == "csv":
         as_of, members, changes = _parse_csv(content)
@@ -49,6 +55,13 @@ def parse_index_history(
         check_ticker(ticker)
     if not members and not changes:
         raise ValueError("the history has no members and no changes")
+    if today is not None:
+        late = [d for d in (as_of, *(c.change_date for c in changes)) if d and d > today]
+        if late:
+            raise ValueError(
+                f"the history has a date in the future ({max(late).isoformat()}); "
+                f"import only dates up to today ({today.isoformat()})"
+            )
     return IndexHistory(
         index_id=index_id,
         as_of=as_of,

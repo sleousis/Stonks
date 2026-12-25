@@ -63,6 +63,9 @@ class SignupSettings(BaseModel):
     resend_per_hour: int = Field(default=5, ge=1, le=100)
     #: Lifetime of a password reset link.
     reset_link_minutes: float = Field(default=30.0, gt=0, le=24 * 60)
+    #: Lifetime of the link that invites a person an admin added
+    #: (REQ-UX-HELP-8).
+    invite_link_hours: float = Field(default=72.0, gt=0, le=24 * 14)
     #: Lifetime of the link that confirms a request to reset a lost second
     #: factor (REQ-ACCT-REG-15).
     recovery_link_hours: float = Field(default=24.0, gt=0, le=24 * 7)
@@ -83,7 +86,7 @@ class SignupSettings(BaseModel):
     #: everyone accept it again.
     terms_version: int = Field(default=1, ge=1)
     privacy_version: int = Field(default=1, ge=1)
-    risk_version: int = Field(default=1, ge=1)
+    risk_version: int = Field(default=2, ge=1)
     #: Who to write to about Stonks or personal data, shown on the public
     #: contact page (REQ-QUAL-COMP-7, REQ-QUAL-PRIV-1). Private to each
     #: install (Owner QUAL9): set it in System settings, never in the

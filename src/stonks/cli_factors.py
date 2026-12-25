@@ -1,5 +1,6 @@
 """``stonks factors``: the factor library, formula checks, values at a date,
-tear sheets and dataset exports (roadmap 22.2, 22.3, 22.8).
+tear sheets, rank tests and dataset exports (roadmap 22.2, 22.3, 22.8,
+REQ-LEAD-RANK-7).
 
 Mounted by :mod:`stonks.cli`. Research only: the commands read the lake and
 write nothing but the files you name and the panel cache."""
@@ -158,6 +159,53 @@ def values(
         console.print(f"no value: {', '.join(view.missing)}")
 
 
+@app.command("sources")
+def sources(
+    factor: str = typer.Argument(..., help="a library factor id or a formula"),
+    ticker: str = typer.Option(..., "--ticker", help="one ticker, e.g. AAPL.US"),
+    as_of: str = typer.Option(..., "--as-of", help="YYYY-MM-DD"),
+    periods: int = typer.Option(2, "--periods", min=1, max=12, help="newest periods per frequency"),
+    as_json: bool = typer.Option(False, "--json", help="print JSON instead of a table"),
+) -> None:
+    """Where the statement values behind one name's factor value came from:
+    the SEC filing or the vendor, with the evidence grade."""
+    from stonks.app.factors import FactorSourcesRequest
+
+    def run() -> Any:
+        request = FactorSourcesRequest(
+            factor=factor,
+            ticker=ticker,
+            as_of=require_day(as_of, "--as-of"),
+            periods=periods,
+        )
+        return _service().value_sources(request)
+
+    view = call(run)
+    if as_json:
+        typer.echo(json.dumps(view.model_dump(mode="json"), indent=2))
+        return
+    if not view.statements:
+        console.print(f"{view.factor_id} reads no statements")
+        return
+    if not view.sources:
+        console.print(f"no statement values for {view.ticker} on {view.as_of}")
+        return
+    table = Table(title=f"Sources of {view.factor_id} for {view.ticker} on {view.as_of}")
+    for col in ("statement", "period", "item", "source", "filing", "filed", "grade"):
+        table.add_column(col)
+    for s in view.sources:
+        table.add_row(
+            s.statement,
+            f"{s.period_end} {s.frequency}",
+            s.line_item,
+            s.source,
+            s.accession_number or "",
+            str(s.filing_date or ""),
+            s.grade or "",
+        )
+    console.print(table)
+
+
 @app.command("tearsheet")
 def tearsheet(
     factor: str = typer.Argument(..., help="a library factor id or a formula"),
@@ -198,6 +246,30 @@ def tearsheet(
     _print_sheet(sheet)
 
 
+def _print_evidence(evidence: dict[str, Any], coverage: list[dict[str, Any]]) -> None:
+    """The evidence lines of a tear sheet or a bench (REQ-LEAD-HIST-2 to -4)."""
+    if evidence.get("sentence"):
+        console.print(f"evidence: {evidence['sentence']}")
+    for kind in ("statements", "sectors", "estimates"):
+        rows = evidence.get(kind) or []
+        if rows:
+            parts = []
+            for row in rows:
+                total = row["total"] or 1
+                mix = ", ".join(
+                    f"{g.replace('_', ' ')} {n / total:.0%}" for g, n in row["counts"].items()
+                )
+                parts.append(f"{row['year']} ({mix})")
+            console.print(f"  {kind}: " + ", ".join(parts))
+    non_us = evidence.get("non_us")
+    if non_us:
+        console.print(f"  {non_us['sentence']}")
+    short = [c for c in coverage if c.get("warn")]
+    if short:
+        years = ", ".join(str(c["year"]) for c in short)
+        console.print(f"  delisted names have values less often in {years}")
+
+
 def _print_sheet(sheet: Any) -> None:
     head = (
         f"{sheet.factor['id']}: {sheet.window[0]} to {sheet.window[1]}, {sheet.n_tickers} tickers"
@@ -227,6 +299,7 @@ def _print_sheet(sheet: Any) -> None:
     for key, groups in sheet.ic_by_group.items():
         parts = ", ".join(f"{g.group} {_fmt(g.mean_ic, '{:+.3f}')}" for g in groups)
         console.print(f"IC by {key.replace('_', ' ')}: {parts}")
+    _print_evidence(sheet.evidence, sheet.coverage_by_year)
     source = sheet.factor.get("provenance")
     if source:
         console.print(
@@ -238,6 +311,131 @@ def _print_sheet(sheet: Any) -> None:
                 f"  {p.period.replace('_', ' ')}: {p.n_dates} dates, mean IC "
                 f"{_fmt(p.mean_ic, '{:+.3f}')}, t {_fmt(p.t_stat_hac, '{:+.2f}')}"
             )
+
+
+@app.command("ranktest")
+def ranktest(
+    factor: str = typer.Argument(..., help="a library factor id or a formula"),
+    start: str = typer.Option(..., "--start", help="YYYY-MM-DD"),
+    end: str = typer.Option(..., "--end", help="YYYY-MM-DD"),
+    tickers: str | None = _TICKERS,
+    universe_id: str | None = _UNIVERSE,
+    interval: str = typer.Option("1d", "--interval"),
+    buckets: int = typer.Option(10, "--buckets", help="5, 10 or 20"),
+    every_bars: int = typer.Option(21, "--every-bars", min=1, help="decide every N bars"),
+    benchmark: str = typer.Option("auto", "--benchmark", help="a ticker, EW, auto or none"),
+    cash: float = typer.Option(1_000_000.0, "--cash", help="starting money of each bucket"),
+    no_record: bool = typer.Option(
+        False, "--no-record", help="do not count the test in the trial ledger"
+    ),
+    json_path: str | None = typer.Option(None, "--json", help="write the result as JSON"),
+) -> None:
+    """A rank test: the names in buckets by the factor on each decision
+    bar, each bucket a book with the backtest's costs. Yearly return,
+    excess over the equal-weight universe and the benchmark, names and
+    turnover, for the whole window and each half."""
+    from stonks.app.factors import RankTestRequest
+
+    if buckets not in (5, 10, 20):
+        raise typer.BadParameter("choose 5, 10 or 20", param_hint="--buckets")
+
+    def run() -> Any:
+        request = RankTestRequest(
+            factor=factor,
+            start=require_day(start, "--start"),
+            end=require_day(end, "--end"),
+            interval=interval,
+            n_buckets=buckets,  # type: ignore[arg-type]  # checked above
+            every_bars=every_bars,
+            benchmark=benchmark,
+            cash=cash,
+            record=not no_record,
+            **_universe(tickers, universe_id),
+        )
+        return _service().rank_test(request)
+
+    result = call(run)
+    if json_path is not None:
+        Path(json_path).write_text(json.dumps(result.to_dict(), indent=2), encoding="utf-8")
+    _print_rank_test(factor, result)
+
+
+@app.command("ranktest-verify")
+def ranktest_verify(
+    run_id: str = typer.Argument(..., help="the lab run id of a stored rank test"),
+    tolerance: float = typer.Option(
+        1e-9, "--tolerance", min=0.0, help="largest change of a figure that is not drift"
+    ),
+    json_path: str | None = typer.Option(None, "--json", help="write the check as JSON"),
+) -> None:
+    """Run a stored rank test again on today's data (REQ-LEAD-RANK-10): the
+    same numbers, or the tickers whose data changed and how far each figure
+    moved. The rerun is not counted as a new trial. Exit code 1 when a
+    figure moved."""
+    check = call(lambda: _service().verify_rank_test(run_id, tolerance=tolerance))
+    if json_path is not None:
+        Path(json_path).write_text(json.dumps(check.to_dict(), indent=2), encoding="utf-8")
+    code = {True: "changed", False: "unchanged", None: "unknown"}[check.code_changed]
+    console.print(
+        f"{check.factor}: {check.window[0]} to {check.window[1]}, run {check.run_id}, code {code}"
+    )
+    if check.data_changed:
+        console.print(f"data changed for {', '.join(check.changed_tickers)}")
+    else:
+        console.print("data unchanged")
+    if not check.moved:
+        console.print("same numbers")
+        return
+    table = Table(title=f"{len(check.drifts)} figures moved")
+    for col in ("figure", "stored", "now", "change"):
+        table.add_column(col)
+    for d in check.drifts:
+        table.add_row(
+            d.name,
+            _fmt(d.stored, "{:+.6f}"),
+            _fmt(d.current, "{:+.6f}"),
+            "-" if d.change == float("inf") else f"{d.change:.6f}",
+        )
+    console.print(table)
+    raise typer.Exit(1)
+
+
+def _print_rank_test(factor: str, result: Any) -> None:
+    head = f"{factor}: {result.window[0]} to {result.window[1]}, {result.n_decisions} decisions"
+    if result.status != "ok":
+        console.print(f"{head}\n{result.status}: {result.note}")
+        return
+    for i, period in enumerate(("whole", "first_half", "second_half")):
+        table = Table(title=f"{head} ({period.replace('_', ' ')})")
+        for col in ("bucket", "yearly", "vs universe", "vs benchmark", "names", "turnover", "cost"):
+            table.add_column(col)
+        rows = [(str(b.bucket), b.periods[i]) for b in result.buckets]
+        rows.append(("universe", result.universe[i]))
+        for label, p in rows:
+            if label == str(result.top_bucket):
+                label += " (top)"
+            table.add_row(
+                label,
+                _fmt(p.yearly_return, "{:+.2%}"),
+                _fmt(p.excess_universe, "{:+.2%}"),
+                _fmt(_finite(p.excess_benchmark), "{:+.2%}"),
+                _fmt(_finite(p.names), "{:.1f}"),
+                _fmt(_finite(p.turnover), "{:.2f}"),
+                _fmt(_finite(p.cost), "{:.2%}"),
+            )
+        console.print(table)
+        console.print(
+            f"top less bottom {_fmt(_finite(result.spread.get(period)), '{:+.2%}')} a year, "
+            f"benchmark {result.benchmark or 'none'} "
+            f"{_fmt(_finite(result.benchmark_return.get(period)), '{:+.2%}')} a year"
+        )
+    capacity = getattr(result, "capacity", None)
+    if capacity is not None:
+        console.print(f"Top bucket at {capacity.tested_cash:,.0f}: {capacity.note}")
+
+
+def _finite(x: float | None) -> float | None:
+    return x if x is not None and x == x and abs(x) != float("inf") else None
 
 
 @app.command("bench")
@@ -312,6 +510,11 @@ def bench(
     console.print(table)
     counts = result.counts()
     console.print(", ".join(f"{k} {v}" for k, v in counts.items()))
+    _print_evidence(result.evidence, [])
+    short = [r for r in result.rows if r.delisted_gap_years]
+    for r in short:
+        years = ", ".join(str(y) for y in r.delisted_gap_years)
+        console.print(f"{r.factor_id}: delisted names lack values in {years}")
     if result.run_id:
         console.print(
             f"trial ledger: run {result.run_id}, {result.n_trials_family} factors benched so far"
@@ -354,3 +557,10 @@ def dataset(
     frame = call(run)
     write_dataset(frame, target)
     console.print(f"wrote {len(frame)} rows x {len(frame.columns)} columns to {target}")
+
+
+from stonks.cli_rankings import app as ranking_app  # noqa: E402
+from stonks.cli_rankings import rank_gap  # noqa: E402
+
+app.add_typer(ranking_app, name="ranking")
+app.command("rank-gap")(rank_gap)

@@ -11,6 +11,7 @@ import { FormKeeperService } from '../forms/form-keeper.service';
 import { ToastService } from '../notify/toast.service';
 import { NO_ACCESS_PATH, adminGuard } from './auth.guards';
 import { AuthTokenService } from './auth-token.service';
+import { HARD_NAVIGATE } from './hard-navigate';
 import { SessionService } from './session.service';
 import { StepUpService } from './step-up.service';
 
@@ -25,7 +26,12 @@ describe('sessionInterceptor', () => {
     document.cookie = 'stonks_csrf=; Max-Age=0; path=/';
     TestBed.configureTestingModule({
       // provideApi() registers [authInterceptor, errorInterceptor, sessionInterceptor].
-      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
+      providers: [
+        provideRouter([]),
+        ...provideApi(),
+        provideHttpClientTesting(),
+        { provide: HARD_NAVIGATE, useValue: vi.fn() },
+      ],
     });
     http = TestBed.inject(HttpClient);
     controller = TestBed.inject(HttpTestingController);
@@ -40,6 +46,35 @@ describe('sessionInterceptor', () => {
     (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
     await loading;
   }
+
+  it('drops every other call while the person signs out, so none comes back 401', async () => {
+    await signIn();
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const answers: string[] = [];
+    const ask = (url: string) =>
+      http.get(url).subscribe({
+        next: () => answers.push(`${url} answered`),
+        error: () => answers.push(`${url} failed`),
+        complete: () => answers.push(`${url} done`),
+      });
+    ask('/api/pnl');
+    controller.expectOne('/api/pnl').flush({});
+    expect(answers).toEqual(['/api/pnl answered', '/api/pnl done']);
+
+    ask('/api/notifications');
+    const late = controller.expectOne('/api/notifications');
+    const out = session.logout();
+    expect(late.cancelled).toBe(true);
+    ask('/api/portfolio');
+    controller.expectNone('/api/portfolio');
+    (await nextRequest(controller, '/api/auth/logout', 'POST')).flush(null, {
+      status: 204,
+      statusText: 'No Content',
+    });
+    await out;
+    expect(answers).toHaveLength(2);
+    expect(navigate).not.toHaveBeenCalled();
+  });
 
   describe('CSRF', () => {
     it('adds X-CSRF-Token to unsafe API requests made with the session', () => {
@@ -219,6 +254,24 @@ describe('sessionInterceptor', () => {
         queryParams: { step: 'consent', next: router.url },
       });
       expect(session.consentDue()).toBeNull();
+      expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('sends a first password to the new password step, reads included', async () => {
+      await signIn();
+      const toast = vi.spyOn(TestBed.inject(ToastService), 'error');
+      const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      const done = firstValueFrom(http.get('/api/portfolios')).catch((e: unknown) => e);
+      (await nextRequest(controller, '/api/portfolios')).flush(
+        { ...problem(403, 'choose your own password'), code: 'password_change_required' },
+        FORBIDDEN,
+      );
+      await done;
+      expect(nav).toHaveBeenCalledWith(['/login'], {
+        queryParams: { step: 'new-password', next: router.url },
+      });
+      expect(session.passwordChangeDue()).toBe(true);
+      expect(session.canRead()).toBe(false);
       expect(toast).not.toHaveBeenCalled();
     });
 

@@ -41,28 +41,29 @@ describe('ProfilePage', () => {
   });
 
   afterEach(() => {
+    // A sign-out cancels the reads still on their way, so there is nobody to answer.
+    const waiting = (match: Parameters<typeof controller.match>[0]) =>
+      controller.match(match).filter((req) => !req.cancelled);
     // Your data reads quotas and exports on its own; answered where a test cares.
-    for (const req of controller.match('/api/account/quotas')) req.flush([]);
+    for (const req of waiting('/api/account/quotas')) req.flush([]);
     // Signed-in devices reads its own list; tested in profile-sessions.spec.ts.
-    for (const req of controller.match((r) => r.url.startsWith('/api/auth/sessions'))) {
+    for (const req of waiting((r) => r.url.startsWith('/api/auth/sessions'))) {
       req.flush(page([]));
     }
-    for (const req of controller.match(
+    for (const req of waiting(
       (r) => r.method === 'GET' && r.url.split('?')[0] === '/api/auth/passkeys',
     )) {
       req.flush(page([]));
     }
     // A waiting second factor reset; tested in profile-mfa-recovery.spec.ts.
-    for (const req of controller.match(
-      (r) => r.method === 'GET' && r.url === '/api/auth/mfa/recovery',
-    )) {
+    for (const req of waiting((r) => r.method === 'GET' && r.url === '/api/auth/mfa/recovery')) {
       req.flush({ due_at: null });
     }
-    for (const req of controller.match((r) => r.url.startsWith('/api/account/exports'))) {
+    for (const req of waiting((r) => r.url.startsWith('/api/account/exports'))) {
       req.flush(page([]));
     }
     // Security history reads its own list; tested in profile-security-history.spec.ts.
-    for (const req of controller.match((r) => r.url.startsWith('/api/audit/me'))) {
+    for (const req of waiting((r) => r.url.startsWith('/api/audit/me'))) {
       req.flush(page([]));
     }
     controller.verify();
@@ -329,7 +330,60 @@ describe('ProfilePage', () => {
       new_password: 'a much longer phrase',
     });
     retry.flush(null, { status: 204, statusText: 'No Content' });
+    (await nextRequest(controller, '/api/auth/tokens')).flush(page([]));
+    (await nextRequest(controller, '/api/telegram/link')).flush({
+      configured: true,
+      linked: false,
+    });
     await tick();
+  });
+
+  describe('after a password change (REQ-ACCT-AUTH-11)', () => {
+    async function change(tokens: TokenView[], linked: boolean) {
+      const el = await render();
+      openForm(el, 'Change password…');
+      type(el, '#pw-current', 'old-password-123');
+      type(el, '#pw-next', 'a much longer phrase');
+      type(el, '#pw-repeat', 'a much longer phrase');
+      el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+      (await nextRequest(controller, '/api/auth/password', 'POST')).flush(null, {
+        status: 204,
+        statusText: 'No Content',
+      });
+      (await nextRequest(controller, '/api/auth/tokens')).flush(page(tokens));
+      (await nextRequest(controller, '/api/telegram/link')).flush({ configured: true, linked });
+      await tick();
+    }
+
+    it('offers to end API tokens and Telegram, and ends both', async () => {
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+      await change([TOKEN], true);
+      expect(ask.mock.calls[0][0].points).toHaveLength(2);
+      const end = await nextRequest(controller, '/api/auth/access/end', 'POST');
+      expect(end.request.body).toEqual({ api_tokens: true, telegram: true });
+      end.flush({ api_tokens: 1, telegram: true });
+      await tick();
+      (await nextRequest(controller, '/api/auth/tokens')).flush(page([]));
+    });
+
+    it('keeps them when the person says so', async () => {
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(false);
+      await change([TOKEN], false);
+      expect(ask.mock.calls[0][0].points).toHaveLength(1);
+      controller.expectNone('/api/auth/access/end');
+    });
+
+    it('asks nothing when there is nothing left to end', async () => {
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+      await change(
+        [
+          { ...TOKEN, revoked_at: '2026-09-02T10:00:00Z' },
+          { ...TOKEN, expires_at: '2020-01-01T00:00:00Z' },
+        ],
+        false,
+      );
+      expect(ask).not.toHaveBeenCalled();
+    });
   });
 
   it('makes new recovery codes and shows them once', async () => {

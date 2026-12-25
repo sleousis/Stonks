@@ -1,19 +1,44 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { provideFakeChart } from '../../../../testing/fake-chart';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { activeFormat, browserFormat } from '../../../core/format/format';
-import { ANNOUNCER, STATUS_PORT } from '../contracts';
+import { signal } from '@angular/core';
+
+import { ANNOUNCER, MODEL_PORT, type ModelChoice, STATUS_PORT } from '../contracts';
 import { ChatSession } from './chat-session';
 import { newMessage } from './chat-state';
 import { COPY } from './copy';
-import { Transcript, stepMessage } from './transcript';
+import { Transcript, messageLink, stepMessage } from './transcript';
 import { fakeSession, fakeStatus } from './testing';
 
 const AT = Date.UTC(2026, 11, 5, 13, 2);
 
-function setup() {
+function choice(id: string, label: string, state: ModelChoice['state']): ModelChoice {
+  return {
+    id,
+    label,
+    hint: '',
+    state,
+    stateText: '',
+    estimateS: null,
+    supportsThinking: false,
+    supportsVision: false,
+    research: true,
+    thinkingFirstAnswerS: null,
+  };
+}
+
+function modelPort(models: ModelChoice[], locked = false) {
+  return {
+    models: signal(models),
+    defaultId: signal('gemma'),
+    lockToDefault: signal(locked),
+  };
+}
+
+function setup(model?: ReturnType<typeof modelPort>) {
   const session = fakeSession({
     messages: [
       newMessage({ key: 'c:1', role: 'user', id: 1, text: 'How is AAPL?', createdAt: AT }),
@@ -36,6 +61,7 @@ function setup() {
       { provide: STATUS_PORT, useValue: fakeStatus() },
       { provide: ANNOUNCER, useValue: { announce: (t: string) => said.push(t) } },
       { provide: ConfirmService, useValue: { confirm } },
+      ...(model ? [{ provide: MODEL_PORT, useValue: model }] : []),
     ],
   });
   const f = TestBed.createComponent(Transcript);
@@ -144,6 +170,49 @@ describe('Transcript', () => {
     );
   });
 
+  it('CHAT-QUEUE-13: regenerate asks before withdrawing the open drafts the server lists, then sends their ids', async () => {
+    const { f, session, confirm } = setup();
+    session.branchImpact.mockResolvedValue({
+      pendingOrders: [{ draftId: 'drf_1' }, { draftId: 'drf_2' }],
+      approvedOrders: [],
+      writes: [],
+    });
+    const answer = session.messages()[1];
+    await (
+      f.componentInstance as unknown as { action: (m: unknown, a: string) => Promise<void> }
+    ).action(answer, 'regenerate');
+    expect(session.branchImpact).toHaveBeenCalledWith(2);
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: COPY['C-ORD-11-confirm'] }),
+    );
+    expect(session.regenerate).toHaveBeenCalledWith(answer, ['drf_1', 'drf_2'], undefined);
+  });
+
+  it('CHAT-QUEUE-13: keeping the drafted order does not regenerate', async () => {
+    const { f, session, confirm } = setup();
+    confirm.mockResolvedValueOnce(false);
+    session.branchImpact.mockResolvedValue({
+      pendingOrders: [{ draftId: 'drf_1' }],
+      approvedOrders: [],
+      writes: [],
+    });
+    await (
+      f.componentInstance as unknown as { action: (m: unknown, a: string) => Promise<void> }
+    ).action(session.messages()[1], 'regenerate');
+    expect(session.regenerate).not.toHaveBeenCalled();
+  });
+
+  it('CHAT-QUEUE-10: Branch in new chat opens the copy', async () => {
+    const { f, session } = setup();
+    const router = TestBed.inject(Router);
+    const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    await (
+      f.componentInstance as unknown as { action: (m: unknown, a: string) => Promise<void> }
+    ).action(session.messages()[1], 'branch');
+    expect(session.branchToNew).toHaveBeenCalledWith(2);
+    expect(go).toHaveBeenCalledWith(['/assistant', 'cnv_2']);
+  });
+
   it('CHAT-A11Y-23: switching versions announces "Version i of n"', async () => {
     const { f, session, said } = setup();
     session.state.update((s) => ({
@@ -165,6 +234,83 @@ describe('Transcript', () => {
     expect(stepMessage(-1, 3, 'ArrowDown')).toBeNull();
   });
 
+  it('CHAT-KEY-10: Alt+Up from outside focuses the last message, then the one before', () => {
+    const { el } = setup();
+    document.body.appendChild(el);
+    const up = () =>
+      el.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'ArrowUp',
+          altKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    up();
+    expect(document.activeElement?.getAttribute('data-role')).toBe('assistant');
+    up();
+    expect(document.activeElement?.getAttribute('data-role')).toBe('user');
+    el.remove();
+  });
+
+  it('CHAT-KEY-10: Enter on a focused answer opens its actions, starting at Copy', () => {
+    const { el } = setup();
+    document.body.appendChild(el);
+    const answer = el.querySelector<HTMLElement>('article.msg[data-role="assistant"]')!;
+    answer.focus();
+    const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    answer.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(document.activeElement?.textContent?.trim()).toBe('Copy');
+    expect(document.activeElement?.closest('[role="group"]')?.getAttribute('aria-label')).toBe(
+      'Answer actions',
+    );
+    el.remove();
+  });
+
+  it('CHAT-KEY-10: Enter on a focused question goes to its Edit action', () => {
+    const { el } = setup();
+    document.body.appendChild(el);
+    const question = el.querySelector<HTMLElement>('article.msg[data-role="user"]')!;
+    question.focus();
+    question.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Edit message');
+    el.remove();
+  });
+
+  it('CHAT-KEY-10: Enter on a button inside a message is left to the button', () => {
+    const { el } = setup();
+    document.body.appendChild(el);
+    const copy = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Copy',
+    )!;
+    copy.focus();
+    const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    copy.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(copy);
+    el.remove();
+  });
+
+  it('CHAT-KEY-10: Enter with a modifier on a focused message does nothing', () => {
+    const { el } = setup();
+    document.body.appendChild(el);
+    const answer = el.querySelector<HTMLElement>('article.msg[data-role="assistant"]')!;
+    answer.focus();
+    const e = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    answer.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(answer);
+    el.remove();
+  });
+
   it('CHAT-MSG-5: an answer with earlier versions gets "< 1/2 >", found by any of its row ids', () => {
     const { f, el, session } = setup();
     session.state.update((s) => ({
@@ -178,6 +324,36 @@ describe('Transcript', () => {
     expect(
       el.querySelector('app-message-answer [data-version-of]')?.getAttribute('aria-label'),
     ).toBe('Version 2 of 2');
+  });
+
+  it('CHAT-CONV-17: follow-up chips sit under the newest finished answer and fill the composer', () => {
+    const { f, el, session } = setup();
+    const items = [
+      { kind: 'check' as const, text: 'Show the data behind this.' },
+      { kind: 'topic' as const, text: 'Explain this in simpler words.' },
+    ];
+    session.state.update((s) => ({
+      ...s,
+      messages: s.messages.map((m) =>
+        m.id === 2 ? { ...m, ending: 'answered' as const, followUps: items } : m,
+      ),
+    }));
+    f.detectChanges();
+    const chips = el.querySelectorAll<HTMLButtonElement>('app-follow-up-chips .chip');
+    expect(chips).toHaveLength(2);
+    chips[0].click();
+    expect(session.suggest).toHaveBeenCalledWith('Show the data behind this.');
+    expect(session.send).not.toHaveBeenCalled();
+    // Once you send again, the chips of the earlier answer go away.
+    session.state.update((s) => ({
+      ...s,
+      messages: [
+        ...s.messages,
+        newMessage({ key: 'c:3', role: 'user', id: 3, text: 'next', createdAt: AT }),
+      ],
+    }));
+    f.detectChanges();
+    expect(el.querySelector('app-follow-up-chips')).toBeNull();
   });
 
   it('CHAT-A11Y-4: closing an edit hands focus back to the composer', () => {
@@ -247,5 +423,42 @@ describe('Transcript', () => {
     ).click();
     expect(session.includeAgain).toHaveBeenCalledWith([photo]);
     expect(focus).toHaveBeenCalled();
+  });
+
+  it('CHAT-MSG-9: Answer again with lists only other installed models and sends the pick', async () => {
+    const { f, el, session } = setup(
+      modelPort([
+        choice('gemma', 'Gemma 4 12B', 'loaded'),
+        choice('qwen', 'Qwen3.5 9B', 'loadable'),
+        choice('gone', 'Gone 1B', 'not_installed'),
+      ]),
+    );
+    const answer = el.querySelector('article[data-role="assistant"]')!;
+    const find = (text: string) =>
+      Array.from(answer.querySelectorAll('button')).find((b) => b.textContent?.trim() === text);
+    find('More')!.click();
+    f.detectChanges();
+    expect(find('Answer again with Gemma 4 12B')).toBeUndefined();
+    expect(find('Answer again with Gone 1B')).toBeUndefined();
+    find('Answer again with Qwen3.5 9B')!.click();
+    await f.whenStable();
+    expect(session.regenerate).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }), [], 'qwen');
+  });
+
+  it('CHAT-MSG-9: an admin lock offers no other model', () => {
+    const { f, el } = setup(modelPort([choice('qwen', 'Qwen3.5 9B', 'loadable')], true));
+    const more = Array.from(el.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'More',
+    )!;
+    more.click();
+    f.detectChanges();
+    expect(el.textContent).not.toContain('Answer again with');
+  });
+
+  it('CHAT-MSG-15: a message link opens the chat at that message', () => {
+    const link = messageLink('cnv_1', 2);
+    const url = new URL(link);
+    expect(url.pathname.endsWith('/assistant/cnv_1')).toBe(true);
+    expect(url.searchParams.get('m')).toBe('2');
   });
 });

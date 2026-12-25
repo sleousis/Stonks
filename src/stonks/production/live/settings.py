@@ -20,8 +20,14 @@ class SubmitSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    #: The exchange calendar whose next open the window leads up to.
+    #: The exchange calendar whose next open the window leads up to, for a
+    #: ticket whose exchange has no calendar of its own (and every ticket
+    #: when ``per_exchange`` is off).
     calendar: str = "XNYS"
+    #: Each ticket uses the window and deadline of its own instrument's
+    #: exchange (REQ-LEAD-START-5): a Xetra ticket goes out before the
+    #: Xetra open and a New York ticket before the New York open.
+    per_exchange: bool = True
     #: The window opens this many minutes before the next session's open.
     #: The ``live_submit`` job fires at the same moment.
     window_minutes: int = Field(default=20, ge=1, le=600)
@@ -76,6 +82,15 @@ class StageGateSettings(BaseModel):
     #: the right account (REQ-EXEC-STAGE-6). No window checked yet does not
     #: block.
     min_window_uptime: float = Field(default=0.95, ge=0, le=1)
+    #: Before ``live_small`` the gate report works out, for the amount set
+    #: for the portfolio, the expected yearly cost and the share of
+    #: broker-paper orders that would round to zero shares, and warns
+    #: without blocking above these (REQ-LEAD-START-6).
+    warn_yearly_cost_share: float = Field(default=0.01, gt=0, le=1)
+    warn_zero_share_orders: float = Field(default=0.10, gt=0, le=1)
+    #: The commission schedule the expected cost uses
+    #: (``backtest.commissions``).
+    cost_schedule: str = "ibkr_tiered"
 
 
 class ReconcileSettings(BaseModel):
@@ -166,6 +181,11 @@ class LiveSettings(BaseModel):
     #: drift. ``false`` treats any position or order Stonks did not make as
     #: drift (roadmap 19.5).
     allow_manual_trades: bool = True
+    #: The data sources whose daily bars real money may open a position on.
+    #: A fallback source (``[ingest.fallback]``) serves everything else, and
+    #: is never one of them unless it is named here (DATA11,
+    #: ``docs/vendor-loss.md``).
+    price_sources: list[str] = Field(default_factory=lambda: ["eodhd"], min_length=1)
     #: Live books decide after the close and write order tickets, which the
     #: ``live_submit`` job sends in the submit window (roadmap 19.8). Off:
     #: an auto book sends its orders at once, as before. Books with an

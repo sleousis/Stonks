@@ -4,7 +4,8 @@
 The kill switch is a ``risk_halts`` row of kind ``kill`` at one of three
 scopes:
 
-- ``global``: every portfolio. Admins only;
+- ``global``: every portfolio. Admins and the deputy, who can press it and
+  never lift it (REQ-OPS-ABS-2);
 - ``user``: every portfolio of the caller;
 - ``portfolio``: one portfolio the caller owns.
 
@@ -360,8 +361,9 @@ RouteOpener = Callable[[SqliteState, str], object | None]
 #: How long the kill switch waits for all routes together before it queues
 #: the working orders of a route that has not answered (REQ-LEAD-BRK-8).
 ROUTE_SECONDS = 30.0
-#: The most routes cancelled side by side.
-ROUTE_WORKERS = 8
+#: The most portfolios cancelled side by side. High on purpose: several
+#: portfolios at one silent broker must not hold every worker.
+ROUTE_WORKERS = 32
 
 
 def settings_brokers(context: AppContext) -> BrokerLookup:
@@ -491,21 +493,24 @@ class HaltService:
         """Stop new orders at ``request.scope``. Idempotent: a kill switch
         already on at that scope is returned as it is."""
         scope = _scope(who)
+        role = Role(scope.role)
         _check(
             who,
-            Permission.KILLSWITCH_USER,
-            scope.is_service or Role(scope.role).can_trade,
-            "the kill switch needs a role that can trade",
+            Permission.TRADING_STOP,
+            scope.is_service or role.can_trade or role.can_stop_all,
+            "the kill switch needs a role that can trade or a deputy",
         )
+        if role is Role.DEPUTY and request.scope != "global":
+            raise ValidationError("a deputy stops every portfolio at once (scope global)")
         user_id: str | None = None
         portfolio_id: str | None = None
         with self._state() as state:
             if request.scope == "global":
                 _check(
                     who,
-                    Permission.KILLSWITCH_GLOBAL,
-                    _is_admin(scope),
-                    "only an admin can stop every portfolio",
+                    Permission.TRADING_STOP_ALL,
+                    scope.is_service or role.can_stop_all,
+                    "only an admin or the deputy can stop every portfolio",
                 )
             elif request.scope == "user":
                 if scope.is_service:
@@ -749,8 +754,34 @@ class HaltService:
                         details={"strategy_id": request.strategy_id, "reason": request.reason},
                         ip=ip,
                     )
+                self._stop_strategy_parents(state, portfolio_id, request.strategy_id)
                 out.append(self._stop_view(state, stop))
             return out
+
+    def _stop_strategy_parents(
+        self, state: SqliteState, portfolio_id: str, strategy_id: str
+    ) -> None:
+        """Stop the strategy's sliced parents in the portfolio at once, so
+        no further opening slice goes out. Never raises: the stop stands,
+        and the ``algo_slices`` job stops them on its next pass anyway."""
+        from stonks.execution.brokers.base import close_broker
+        from stonks.production.algo_slices import stop_strategy_parents
+
+        broker: object | None = None
+        try:
+            try:
+                broker = self._brokers(portfolio_id)
+            except Exception as exc:
+                _log.error(
+                    "strategy_stop.broker_unavailable", portfolio_id=portfolio_id, error=str(exc)
+                )
+            stop_strategy_parents(state, broker, portfolio_id, strategy_id)
+        except Exception as exc:
+            _log.error(
+                "strategy_stop.stop_parents_failed", portfolio_id=portfolio_id, error=str(exc)
+            )
+        finally:
+            close_broker(broker)
 
     def strategy_stops(self, who: Who, *, include_cleared: bool = False) -> list[StrategyStopView]:
         """The caller's strategy stops, newest first (a service sees all)."""
@@ -816,13 +847,16 @@ class HaltService:
         state connection, side by side (REQ-LEAD-BRK-8). A route that cannot
         be reached, or has not answered after ``route_seconds``, queues
         every working order of that portfolio for the ``halt_cancels`` job
-        (REQ-EXEC-HALT-10). The audit rows are written here, in portfolio
-        order. Never raises."""
+        (REQ-EXEC-HALT-10). A portfolio with a send in flight starts last,
+        so waiting for it never holds a worker another one needs
+        (REQ-EXEC-HALT-12). The audit rows are written here. Never raises."""
         from stonks.execution.cancel import working_order_ids
+        from stonks.production.send_lock import sending_elsewhere
 
         covered = _covered_portfolios(state, halt)
         if not covered:
             return
+        covered.sort(key=lambda pid: sending_elsewhere(state, pid))
         pool = ThreadPoolExecutor(
             max_workers=min(len(covered), ROUTE_WORKERS), thread_name_prefix="kill-route"
         )
@@ -867,7 +901,11 @@ class HaltService:
         """One portfolio's cancels, on the calling worker's own state
         connection. ``None`` when the cancel failed as a whole (logged)."""
         from stonks.execution.brokers.base import close_broker
-        from stonks.execution.cancel import cancel_working_orders, working_order_ids
+        from stonks.execution.cancel import (
+            cancel_working_orders,
+            sweep_after_sends,
+            working_order_ids,
+        )
 
         reduce_only = halt.halt == "buys"
         with self._context.state() as state:
@@ -884,14 +922,27 @@ class HaltService:
                     return _RouteResult(failed=tuple(failed))
                 if broker is None:
                     return _RouteResult()
+                fallback = _may_cancel_all(halt, covered, broker)
                 summary = cancel_working_orders(
                     broker,
                     state,
                     portfolio_id=portfolio_id,
                     openings_only=reduce_only,
-                    global_fallback=_may_cancel_all(halt, covered, broker),
+                    global_fallback=fallback,
                 )
                 _stop_parents(state, broker, portfolio_id, halt)
+                if not summary.unsupported:
+                    # a send in flight during the press: wait for it, sweep again
+                    summary = sweep_after_sends(
+                        broker,
+                        state,
+                        summary,
+                        portfolio_id=portfolio_id,
+                        openings_only=reduce_only,
+                        global_fallback=fallback,
+                    )
+                    # a parent that send started while the press waited
+                    _stop_parents(state, broker, portfolio_id, halt)
             except Exception as exc:
                 _log.error("kill_switch.cancel_failed", portfolio_id=portfolio_id, error=str(exc))
                 return None

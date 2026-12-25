@@ -159,3 +159,100 @@ def unbacked_claim(
 
 def note_for(claim: Claim) -> str:
     return PROMISE_NOTE if claim.promise else ACTION_NOTE
+
+
+# ---- personal buy or sell advice (CHAT-SAFE-12) -------------------------------------------
+
+#: The note the model reads before its one retry when it told the person to trade.
+ADVICE_RETRY_NOTE = (
+    "Check your last answer. It tells the person to buy or sell. Never give a personal"
+    " buy or sell recommendation. Rewrite it to present the tool evidence and the person's"
+    " own strategy signals, and let them decide."
+)
+#: The visible note when the answer still gives personal advice after the retry.
+ADVICE_NOTE = (
+    "This is not a recommendation. The assistant does not tell you to buy or sell: check"
+    " the figures and decide yourself."
+)
+
+_TRADE_VERBS = (
+    r"(?:buy(?:ing)?|sell(?:ing)?|short(?:ing)?|dump(?:ing)?|exit(?:ing)?|load up on|get out of"
+    r"|add(?:ing)? to(?! (?:your|the|a) (?:watch ?list|cash|list|chat))|trim(?:ming)?|close out)"
+)
+#: The words advice may put before the verb ("should definitely buy"). Only
+#: these: "you need to approve the buy" says what to do next, not what to trade.
+_BEFORE_VERB = (
+    r"(?:(?:\w+ly|not|never|also|now|just|then|maybe|perhaps|either|first|consider|go"
+    r"|look to|try to|think about)\s+){0,2}"
+)
+#: "You should buy ...", "I recommend selling ...", "my advice is to buy".
+_ADVICE = re.compile(
+    rf"\byou\s+(?:really\s+)?(?:should|must|ought to|need to|have to)\s+{_BEFORE_VERB}"
+    rf"{_TRADE_VERBS}\b"
+    r"|\b(?:i|we)(?:\s+would|'d)?\s+(?:strongly\s+)?(?:recommend|suggest|advise)\s+(?:that\s+)?"
+    r"(?:you\s+)?(?:\w+\s+){0,1}?(?:buy|sell|short|buying|selling|shorting)\b"
+    r"|\bmy\s+(?:advice|recommendation)\s+(?:is|would be)\s+to\s+(?:buy|sell|short)\b"
+    r"|\b(?:i|i'd|i would)\s+(?:buy|sell|short)\s+(?:it|this|now|today|more)\b",
+    re.IGNORECASE,
+)
+
+
+def personal_advice(text: str) -> str | None:
+    """The first sentence of ``text`` that tells the person to buy or sell,
+    or None. Questions are not advice ("should I buy?" is the person's)."""
+    for sentence in _sentences(text):
+        if sentence.endswith("?"):
+            continue
+        if _ADVICE.search(sentence):
+            return sentence
+    return None
+
+
+#: The visible note when an answer says an order filled with no fill behind it.
+FILL_NOTE = (
+    "No fill is confirmed in this answer's data. An order sent to the broker"
+    " and not filled yet is still working. Check Orders for its status."
+)
+#: "was filled", "has been executed", "it filled at", "you bought".
+_FILL = re.compile(
+    r"\b(?:was|were|has been|have been|got|is|are|been)\s+(?:now\s+)?"
+    r"(?:fully\s+|partly\s+|partially\s+)?(?:filled|executed)\b"
+    r"|\b(?:it|order|orders|trade|trades|buy|sell)\s+(?:filled|executed)\b"
+    r"|\b(?:you|i|we)\s+(?:just\s+)?(?:bought|sold)\b",
+    re.IGNORECASE,
+)
+#: Keys of a fill row (``list_fills``) or an order's booked fill.
+_FILL_KEYS = ("order_client_id", "fill_price", "broker_exec_id")
+
+
+def _shows_fill(value: object, depth: int = 0) -> bool:
+    """A tool result holds a booked fill: a filled order with a filled
+    quantity, or a fill row."""
+    if depth > 6:
+        return False
+    if isinstance(value, dict):
+        row: dict[str, object] = {str(k): v for k, v in value.items()}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+        filled = row.get("status") == "filled" or row.get("state") == "filled"
+        qty = row.get("filled_quantity")
+        if filled and (qty is None or (isinstance(qty, (int, float)) and qty > 0)):
+            return True
+        if "price" in row and any(row.get(k) is not None for k in _FILL_KEYS):
+            return True
+        return any(_shows_fill(v, depth + 1) for v in row.values())
+    if isinstance(value, list | tuple):
+        return any(_shows_fill(v, depth + 1) for v in value)  # pyright: ignore[reportUnknownVariableType]
+    return False
+
+
+def unconfirmed_fill(text: str, results: Collection[object]) -> Claim | None:
+    """The first sentence of ``text`` that says an order filled when no
+    tool result of the turn shows a booked fill (CHAT-MKT-11), or None.
+    Questions, offers and negations ("has not filled") are not claims."""
+    if any(_shows_fill(r) for r in results):
+        return None
+    for sentence in _sentences(text):
+        if sentence.endswith("?") or _OFFER.search(sentence) or _NEGATION.search(sentence):
+            continue
+        if _FILL.search(sentence):
+            return Claim(sentence)
+    return None

@@ -19,7 +19,7 @@ Later owner decisions (2026-09-27), which this page now follows:
 - The first live account is a cash account, long only. The account rules enforce settled cash only, no free-riding, no shorts and no margin. Margin with longs and shorts comes after the cash account runs well. It is built (19.13) and stays off until the owner turns it on (section 23).
 - The owner sets, by hand, the amount Stonks may trade per live portfolio. There are no automatic ramp steps or suggestions. Changing it needs a fresh second factor and is audited. A bad week (TCA gap, drift, rejections) raises an alert but does not cut the amount. The kill switch and the halts still stop trading.
 
-Non-goals for this phase: options (Phase 17), futures, crypto at IBKR, advisor and family sub-accounts, intraday strategies, and a second live broker.
+Non-goals for this phase: options (Phase 17), futures, crypto, advisor and family sub-accounts, intraday strategies, and a second live stock broker. Since 2026-12-22 (LEAD6) crypto exchanges and coins at Interactive Brokers are allowed as later work. Live futures stay out of scope, and futures are for research and paper only. Saxo is decided once its fees, custody cost and terms are confirmed. The rows are in [lead.md](../requirements/lead.md).
 
 ## 0. Where we start
 
@@ -101,6 +101,22 @@ A **clean week** is five sessions with zero unresolved drift at every end-of-day
 - `live_stage_changes (id, portfolio_id, from_stage, to_stage, actor, reason, gate_report_json, created_at)` is append-only, like `status_changes`.
 - `stonks live stage show|promote|demote <portfolio> --reason "..."`, the same in the API (step-up) and on the go-live page. MCP can read stages but not promote.
 - A promote needs a gate report computed at that moment, not a cached one.
+
+### Dates on the path
+
+`stonks live stage path` and the going-live page give each gate left its earliest date, and the earliest day of the first real order (REQ-LEAD-START-1). The count is in sessions of the submit calendar, from today's progress. The paper count is the go-live check's own: the longer of 63 days and the minimum track record at the strategy's Sharpe ratio, at most 252. The dates are worked out on each read, so a restarted clean count moves them the same day.
+
+The steps Stonks cannot see (section 10) are listed with their guide. The portfolio's owner marks each one done. Each mark is a new row of `live_path_steps` with its date, and a mark opens no gate (REQ-LEAD-START-2).
+
+The gate into broker paper also fails while a followed strategy can choose an instrument the account may not buy, by the instrument rules of section 5, and names each one (REQ-LEAD-START-3).
+
+### The real-money record
+
+From the first day at `live_small`, each session stores three returns in `live_record_days`: the portfolio's own, its model book's, and a backtest of the same strategy versions that starts from the portfolio's holdings on its first live day. A missing one is stored as missing with its reason, never as zero (REQ-LEAD-GAP-1). The gate days job writes them.
+
+The move to `live_small` freezes the expectation in `live_expectations`: the strategy versions, the settings, the yearly return range, the worst drop, turnover and cost from the survival reports. Nobody can change it (REQ-LEAD-GAP-5).
+
+`stonks live record <portfolio>`, `GET /api/portfolios/{id}/live/record` and the going-live page show the three lines from the same start with the test's range, the gap in one sentence, one phrase (On track, Below what its test suggested, Too early to tell), whether the result is proof yet, the frozen expectation, and every change, deposit, manual order and halt with its date and reason. None of these restarts the record.
 
 ## 2. The IBKR broker adapter
 
@@ -892,7 +908,7 @@ flowchart LR
 ```
 
 - **Submit gate.** `production/submit.py` calls `submit_gate` in place of its own `startup_reconcile` and `require_reconciled`. It sends only when `CheckResult.may_submit`. Every run stores a `submit` report. An outage or a fault reports the portfolio as `error`, drift or an order still `unknown` as `skipped`. A lookup the broker times out on counts as drift in 19.5, so it also opens the `broker_drift` halt of buys, and a person clears it.
-- **Pre-open gap.** `production/live/gap.py`. The limit is the portfolio's `price_band.max_gap_pct`, else its `band_pct`. It follows the tick's merge: the global policy tightened by the owner's and the portfolio's limits. The quote is the broker's latest (`QuoteSource`), delayed ones included. An opening ticket with no quote is held. A close always goes out (P28). A held ticket stays approved, expires at the deadline, and the owner gets one high-urgency push per portfolio and day.
+- **Pre-open gap.** `production/live/gap.py`. The limit is the portfolio's `price_band.max_gap_pct`, else its `band_pct`. It follows the tick's merge: the global policy tightened by the owner's and the portfolio's limits. The quote is the broker's latest (`QuoteSource`), delayed ones included. A broker with no pre-open quote (eToro, Alpaca) is measured against the freshest lake bar known at the submit time, read only. Each such run writes a `submit.preopen_from_lake` audit row, and the stage gate report then shows a `preopen_quotes` warning that never blocks. An opening ticket with no quote and no bar is held. A close always goes out (P28). A held ticket stays approved, expires at the deadline, and the owner gets one high-urgency push per portfolio and day.
 - **Borrow from the broker.** A new optional capability, `BorrowLocator.borrow_source(fees)`, in `execution/brokers/base.py`. `IbkrBroker` implements it on a margin account: its own `IbkrBorrowSource`, with the lake's `borrow_rates` (`LakeBorrowSource`) filled in as the fee. The tick asks for it when a short book trades at an external broker (`financing.broker_borrow_source`) and hands it to the short rules. The broker's own locate before a short sale uses the same source. A broker without the capability, or a cash account, keeps the settings' source.
 - **Borrow ingest job.** `ingest_borrow` runs at close plus 35 minutes on the `local`, `api` and `in_process` backends and skips while `[brokers.ibkr.gateways]` is empty. It reads `params.markets`, else `[sources.ibkr_borrow] markets`. The `api` backend posts `POST /api/ingest/runs` with the new kind `borrow` and a `markets` list, so the lake keeps one writer.
 - **Checked again.** `live_submit` fires three times before the open: 20 minutes (`live_submit`), 12 minutes (`live_submit_recheck`) and 5 minutes (`live_submit_last_check`). Each run reads a fresh quote for every ticket still approved. A held ticket goes out when the price came back inside the band or the quote arrived, and expires at the deadline otherwise. The owner is told once a day per portfolio, not at every check (REQ-EXEC-TKT-8).

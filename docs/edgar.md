@@ -1,12 +1,13 @@
 # EDGAR filings
 
-SEC EDGAR is the primary source for US company filings. It is free and needs no key. Stonks reads three things from it, all point in time:
+SEC EDGAR is the primary source for US company filings. It is free and needs no key. Stonks reads four things from it, all point in time:
 
 | What | Lake table | Used by |
 |------|------------|---------|
 | Filings: form, acceptance time, 8-K item codes | `corporate_filings` | the calendar, the `filing_events` strategy and the event study |
 | Form 4 insider trades | `insider_transactions` (with `known_at`) | the `insider_net_buying` factor |
 | 13F holdings of institutional managers | `institutional_holdings` | your own research |
+| Statement figures as filed, each correction a new version | `filed_fact_versions` | point-in-time statement research, the load check |
 
 ```mermaid
 flowchart LR
@@ -35,14 +36,85 @@ uv run stonks ingest edgar --tickers AAPL.US,MSFT.US --since 2024-01-01
 uv run stonks ingest edgar --kinds holdings --filers 1067983 --since 2025-01-01
 ```
 
-- `--kinds` takes `filings`, `insiders` and `holdings` (default `filings,insiders`).
+- `--kinds` takes `filings`, `insiders`, `holdings` and `facts` (default `filings,insiders`).
 - Filings keep the forms in `[sources.edgar] forms` (8-K, 10-Q and 10-K by default).
 - Holdings name managers by CIK. A holding gets a ticker when the lake knows its CUSIP.
 - Each ticker or filer is one unit of the `ingest_runs` row. One bad document is skipped with a warning. The rest of the ticker still lands.
 
+## Statement figures as filed
+
+`--kinds facts` reads the SEC's company facts: every figure a company tagged in its filings, once for each filing that reported it.
+
+```bash
+uv run stonks ingest edgar --kinds facts --tickers AAPL.US,MSFT.US
+```
+
+- The first value of a figure is stored as first filed, with the accession number of its filing.
+- A later filing with another value for the same figure is a correction. It is stored as a new version with its own filing. A filing that repeats the value adds nothing.
+- Each version counts from its filing's acceptance time. When that time is unknown, it counts from the day after the filing date.
+- A decision reads only the versions known by then, so a correction never reaches an earlier decision.
+- Only the line items in `LINE_ITEMS` (`src/stonks/ingest/sources/sec_facts.py`) are kept: revenue, net income, total assets, equity, operating cash flow and about 30 more. A company that uses an element not in the map has no figure for it. Add the element there.
+
+```python
+from stonks.store.filed_facts import as_filed_values
+from stonks.store.pit import PointInTimeLake
+
+view = PointInTimeLake(lake, "2026-06-01")
+latest = as_filed_values(view.get_filed_facts(["AAPL.US"], line_items=["net_income"]))
+```
+
+`version` is 1 for the value as first filed, 2 for the first correction, and so on.
+
+### Check the load
+
+The SEC publishes every quarter's filings as [financial statement data sets](https://www.sec.gov/dera/data/financial-statement-data-sets). Download one zip and compare:
+
+```bash
+uv run stonks audit filed-facts --data-set 2026q3.zip --misses-csv misses.csv
+```
+
+It reads the lake only, so point `--lake` at a backup copy while the app runs. For each stored figure whose filing is in the data set, it looks for the same element, unit, period end and length. A figure matches within 0.5%. The command exits 1 below 99% and lists the misses.
+
+### Review against the filings
+
+The load check compares stored figures with data sets built from the same filings, so it proves the loading and not the data. The filing review asks a person (REQ-LEAD-HIST-16):
+
+```bash
+uv run stonks audit filing-review draw --out review.csv [--filings 30 --corrected 10 --figures 5 --seed 7]
+uv run stonks audit filing-review score review.csv [--required 150 --allowed-misses 2 --json review.json]
+```
+
+`draw` picks filings at random, 10 of them later corrected, with five figures each as that filing reported them and a link to the filing on EDGAR. A person opens each filing and types the figure they read into `document_value`. `score` tallies the sheet: at least 148 of 150 figures must match within 0.5%, and it exits 1 while the review fails or is not finished. It also reports what share of the first filed values the data vendor's statements now report otherwise (more than 0.1% apart). That share is what storing figures as filed adds over a source that fills values back. If it is small, it says so.
+
+### Sample check against a second source
+
+```bash
+uv run stonks audit sample-check [--prices 300 --statements 300 --seed 7 --json check.json]
+```
+
+It draws a random sample of stored history and compares it with a second source:
+
+- **Prices**: daily bars, split days and dividend ex-days. For each point it compares the one-day adjusted return into that day with the second price source (`[production.price_check] source`, Yahoo by default, or `--source`). Returns, not levels, so sources that adjust from different bases still agree, while a missed split or dividend shows up. 99% must match within 0.5 points.
+- **Statements**: stored statement values against the SEC figure for the same company, line item, period end (within a week) and period length, the latest version of each. 97% must match within 0.5%. A value only signed the other way matches, as sources sign costs differently.
+
+A point or value the second source cannot check is counted apart and never judged. It reads the lake only and exits 1 when a half is under its rate.
+
+The `sample_check` scheduler job runs the same check once a month (REQ-LEAD-HIST-13). It fires each Sunday and runs when the last run is `every_days` old. Every run is a `sample_checks` row with both match rates, and a half under its gate alerts the admins. `GET /api/health/sample-check` reads the newest run and `POST /api/health/sample-check/run` (admins, `force` to run now) starts one. It is off by default because it asks the second source over the network:
+
+```toml
+[production.sample_check]
+enabled = true
+source = "yahoo"           # default: [production.price_check] source
+every_days = 28
+prices = 300
+statements = 300
+min_price_rate = 0.99
+min_statement_rate = 0.97
+```
+
 ## In the backfill
 
-The `edgar` phase of the [backfill](backfill.md) pulls the full history of every active US stock in the lake: filings of every form and the Form 4 insider trades, plus the 13F holdings of the managers in `[ingest.backfill] edgar_filers`. It spends no EODHD calls and skips with a message until `user_agent` is set. A ticker EDGAR does not list is done with nothing stored.
+The `edgar` phase of the [backfill](backfill.md) pulls the full history of every active US stock in the lake: filings of every form and the Form 4 insider trades (and the statement figures as filed when `edgar_kinds` holds `facts`), plus the 13F holdings of the managers in `[ingest.backfill] edgar_filers`. It spends no EODHD calls and skips with a message until `user_agent` is set. A ticker EDGAR does not list is done with nothing stored.
 
 ## Fair access
 
@@ -64,3 +136,4 @@ The acceptance time is when the SEC accepted a filing, the earliest moment anyon
 - EDGAR covers US listings only.
 - Only non-derivative Form 4 lines are kept. Option grants and exercises are not open-market trades.
 - 13F values are in dollars. Reports filed before 2023-01-03 gave thousands and are converted.
+- Company facts start with the XBRL filings: 2009 for the largest companies, 2011 for the rest. Earlier periods have no figures as filed.

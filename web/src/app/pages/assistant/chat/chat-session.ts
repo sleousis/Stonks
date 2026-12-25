@@ -52,8 +52,10 @@ import {
   withUnsentRows,
 } from './chat-state';
 import { COPY } from './copy';
+import { ORDER_POLL_MS, orderStatusEvents, watchedDraftIds } from './order-status-watch';
 import { COPY as KEYS_COPY } from '../shell/copy';
 import { FrameBatcher, type FrameScheduler, animationFrame } from './frame-batcher';
+import { quoteBlock } from './ask-about';
 import { t } from '../../../core/i18n/translate';
 import { jsonCodec, writeStored } from '../../../core/storage/stored';
 
@@ -132,6 +134,10 @@ export interface Outgoing {
 export interface Returned {
   text: string;
   attachmentIds: string[];
+  /** A quoted block from "Ask about this" (CHAT-CONV-18): it goes above what you typed. */
+  quote?: boolean;
+  /** A follow-up chip (CHAT-CONV-17): it goes after what you typed. */
+  suggestion?: boolean;
 }
 
 interface Pending {
@@ -185,6 +191,8 @@ export class ChatSession {
   /** Set when a new chat was stored on its first send (CHAT-CONV-20). */
   readonly created = signal<string | null>(null);
   readonly title = signal<string | null>(null);
+  /** The chat this one was branched from (CHAT-QUEUE-10). */
+  readonly source = signal<{ conversationId: string; messageId: number | null } | null>(null);
   /** Messages held for uploads or the connection (CHAT-FAIL-27, CHAT-CONV-24). */
   readonly pending = signal<readonly Pending[]>([]);
   /** Text handed back to the composer; the view consumes and clears it. */
@@ -290,6 +298,8 @@ export class ChatSession {
   private stopTimer: ReturnType<typeof setTimeout> | null = null;
   private stallTimer: ReturnType<typeof setTimeout> | null = null;
   private stallAttempt = 0;
+  private orderPoll: ReturnType<typeof setInterval> | null = null;
+  private orderReading = false;
 
   constructor() {
     const onVisible = () => {
@@ -313,6 +323,12 @@ export class ChatSession {
       this.listeners.push(() => window.removeEventListener('online', onOnline));
     }
     inject(DestroyRef, { optional: true })?.onDestroy(() => this.dispose());
+    // A suggested order's card follows its ticket while the chat is open, whoever
+    // decides it and on whichever device (CHAT-GENUI-19).
+    effect(() => {
+      const live = watchedDraftIds(this._state().orders).length > 0;
+      untracked(() => this.watchOrders(live));
+    });
     // The live watchdog runs exactly while a run is set (spec 4.6). A send starts
     // the run before any frame, so a stream that never delivers still ends quiet.
     effect(() => {
@@ -391,6 +407,32 @@ export class ChatSession {
         void this.model.pick(after);
       });
     });
+  }
+
+  private watchOrders(on: boolean): void {
+    if (on && !this.orderPoll && !this.disposed) {
+      this.orderPoll = setInterval(() => void this.readOrders(), ORDER_POLL_MS);
+    } else if (!on && this.orderPoll) {
+      clearInterval(this.orderPoll);
+      this.orderPoll = null;
+    }
+  }
+
+  /** One read of the chat's suggested orders; a failed read waits for the next. */
+  private async readOrders(): Promise<void> {
+    const id = this.conversationId;
+    if (!id || this.orderReading) return;
+    this.orderReading = true;
+    try {
+      const fresh = await this.api.suggestedStatuses(id);
+      if (this.conversationId !== id) return;
+      const events = orderStatusEvents(this._state().orders, fresh, Date.now());
+      if (events.length) this._state.update((s) => events.reduce(reduce, s));
+    } catch {
+      // the stream still pushes decisions; the next read tries again
+    } finally {
+      this.orderReading = false;
+    }
   }
 
   private releaseModelHolds(ready: boolean): void {
@@ -481,6 +523,14 @@ export class ChatSession {
     });
     this.hasMore.set(!!detail.hasMore);
     this.title.set(detail.title ?? null);
+    this.source.set(
+      detail.sourceConversationId
+        ? {
+            conversationId: detail.sourceConversationId,
+            messageId: detail.sourceMessageId ?? null,
+          }
+        : null,
+    );
     if (turn) {
       // The chat opened after RUN_STARTED went out (a new chat gets its id on
       // first send, a reload, a second tab): the stream resumes after lastSeq,
@@ -963,6 +1013,30 @@ export class ChatSession {
     );
   }
 
+  /** "Ask about this" (CHAT-CONV-18): the selection as a quote in the composer, never sent. */
+  quote(selection: string): void {
+    const q = quoteBlock(selection);
+    if (!q) return;
+    const prev = this.returned();
+    this.returned.set(
+      prev
+        ? { ...prev, text: [q, prev.text].filter(Boolean).join('\n\n') }
+        : { text: q, attachmentIds: [], quote: true },
+    );
+  }
+
+  /** A follow-up chip (CHAT-CONV-17): its text goes in the composer and is never sent. */
+  suggest(text: string): void {
+    const clean = text.trim();
+    if (!clean) return;
+    const prev = this.returned();
+    this.returned.set(
+      prev
+        ? { ...prev, text: [prev.text, clean].filter(Boolean).join('\n\n') }
+        : { text: clean, attachmentIds: [], suggestion: true },
+    );
+  }
+
   private giveBack(r: Returned): void {
     const prev = this.returned();
     if (r.attachmentIds.length) this.attachments.restore(this.draftKey, r.attachmentIds);
@@ -984,10 +1058,13 @@ export class ChatSession {
     // changes). A mode the server does not open to this person (a viewer, a
     // halt) is refused with 409; the chat is then made with the server's own.
     const mode = this.createMode ?? this.mode();
-    const body = model ? { thinking, model, mode } : { thinking, mode };
+    const temporary = this.createTemporary ? { temporary: true } : {};
+    const body = model ? { thinking, model, mode, ...temporary } : { thinking, mode, ...temporary };
     const created = await withTimeout(this.api.create(body)).catch((e: unknown) => {
       if (e instanceof ApiError && e.status === 409) {
-        return withTimeout(this.api.create(model ? { thinking, model } : { thinking }));
+        return withTimeout(
+          this.api.create(model ? { thinking, model, ...temporary } : { thinking, ...temporary }),
+        );
       }
       throw e;
     });
@@ -1404,10 +1481,17 @@ export class ChatSession {
       : Promise.resolve(false);
   }
 
-  regenerate(answer: ChatMessage, withdrawDraftIds: string[] = []): Promise<boolean> {
+  /** A new version of the answer; ``model`` runs that one version on another model (CHAT-MSG-9). */
+  regenerate(
+    answer: ChatMessage,
+    withdrawDraftIds: string[] = [],
+    model?: string,
+  ): Promise<boolean> {
     if (answer.id === null) return Promise.resolve(false);
     this._state.update((s) => ({ ...s, needsRefetch: true }));
-    return this.turnCall(() => this.api.regenerate(answer.id!, newClientId(), withdrawDraftIds));
+    return this.turnCall(() =>
+      this.api.regenerate(answer.id!, newClientId(), withdrawDraftIds, model),
+    );
   }
 
   continueTurn(answer: ChatMessage): Promise<boolean> {
@@ -1588,6 +1672,13 @@ export class ChatSession {
     this.createMode = mode;
   }
 
+  /** A new chat is made temporary (CHAT-PRIV-9): kept out of every list and erased soon. */
+  private createTemporary = false;
+
+  newChatTemporary(on: boolean): void {
+    this.createTemporary = on;
+  }
+
   async setMode(mode: ChatMode): Promise<boolean> {
     const before = this.mode();
     if (before === mode) return true;
@@ -1723,5 +1814,7 @@ export class ChatSession {
     this.offlineTimers.forEach((t) => clearTimeout(t));
     if (this.stopTimer) clearTimeout(this.stopTimer);
     if (this.uploadWatch) clearInterval(this.uploadWatch);
+    if (this.orderPoll) clearInterval(this.orderPoll);
+    this.orderPoll = null;
   }
 }

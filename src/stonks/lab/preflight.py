@@ -31,6 +31,28 @@ Everything else is a warning, and an error with ``strict=True``:
 * ``no_delisted``: a window of five years or more with no delisted name;
 * ``zero_costs``: the dataset charges no costs (BL-13);
 * ``missing_benchmark``: the benchmark ticker has no bars in the window.
+* ``not_point_in_time``: a strategy that reads statements or estimates
+  would read, in some years, values loaded later or with an assumed date
+  (REQ-LEAD-HIST-2, :mod:`stonks.lab.evidence`). The details give each
+  year's share per evidence grade;
+* ``delisted_coverage``: in some years the since-delisted members with a
+  statement value trail the active ones by more than 10 points
+  (REQ-LEAD-HIST-3, P14);
+* ``non_us_not_point_in_time``: it ranks non-US names on statements, which
+  are point in time only from the day Stonks began storing them live, so a
+  pass is not clean on earlier years (REQ-LEAD-HIST-4).
+
+Three checks on what the basket trades are always errors (REQ-LAB-DATA-15
+and REQ-LAB-DATA-16). They read the instrument profiles, and a ticker with
+no stored currency or asset class is left out of them:
+
+* ``mixed_currencies``: the basket trades in more than one currency (or
+  unit, pence and pounds), and backtests do not convert between them.
+* ``asset_class_not_applicable``: the strategy does not declare the
+  basket's asset class (``applicable_asset_classes``). It names the class.
+* ``mixed_asset_classes``: the basket mixes asset classes and the strategy
+  does not declare every one of them. A mix it declares (equity and bond
+  for dual momentum) runs.
 
 Two more checks are always errors and run even with no lake:
 
@@ -57,6 +79,7 @@ import pandas as pd
 from stonks.backtest.benchmark import normalize_spec
 from stonks.features.forecasters.cutoff import cutoff_violations, strategy_forecast_models
 from stonks.features.forecasters.registry import forecaster_classes
+from stonks.fx.units import quote_units
 from stonks.lab.ensure_shortfall import EnsureShortfall
 from stonks.logging import get_logger
 from stonks.strategies.base import strategy_data_tickers
@@ -97,6 +120,11 @@ class PreflightReport:
     issues: list[PreflightIssue] = field(default_factory=list)
     #: True when the preflight could not look at data (no lake).
     skipped: bool = False
+    #: How point in time the statements and estimates the strategy reads
+    #: are, per year (:meth:`stonks.lab.evidence.EvidenceReport.to_dict`),
+    #: shown with every result even when each year is clean
+    #: (REQ-LEAD-HIST-2). ``None`` when it reads neither.
+    evidence: dict[str, Any] | None = None
 
     @property
     def errors(self) -> list[PreflightIssue]:
@@ -119,6 +147,7 @@ class PreflightReport:
             "ok": self.ok,
             "skipped": self.skipped,
             "issues": [asdict(i) for i in self.issues],
+            "evidence": self.evidence,
         }
 
 
@@ -170,6 +199,7 @@ def run_preflight(
 
     if shortfall is not None:
         issues.append(ensure_issue(dataset, universe, shortfall, strict=strict))
+    _basket_mix(lake, universe, strategy, params, add)
     _coverage(lake, universe, start, end, interval, _required_history(strategy), add)
     _quality(lake, universe, start, end, interval, add)
     _membership(lake, universe, start, end, universe_id, add)
@@ -177,11 +207,102 @@ def run_preflight(
         _reused(dataset, lake, universe, start, end, universe_id, add)
     _costs_and_benchmark(lake, dataset, universe, add)
     _references(lake, dataset, strategy, universe, add)
+    evidence = _evidence(lake, strategy, params, universe, start, end, add)
 
-    report = PreflightReport(issues)
+    report = PreflightReport(issues, evidence=evidence)
     for issue in report.issues:
         _log.info("lab.preflight.issue", code=issue.code, severity=issue.severity)
     return report
+
+
+def _basket_mix(
+    lake: Any,
+    universe: list[str],
+    strategy: Any,
+    params: Mapping[str, Any] | None,
+    add: Any,
+) -> None:
+    """Refuse a basket in more than one currency, or of an asset class the
+    strategy does not declare (module doc). Never blocks a run when the
+    profiles cannot be read."""
+    try:
+        currencies = _grouped(quote_units(lake, universe))
+        classes = _grouped(_asset_classes(lake, universe))
+    except Exception as exc:  # a lake with no profiles: nothing to check
+        _log.info("lab.preflight.mix_skipped", error=str(exc))
+        return
+    if len(currencies) > 1:
+        add(
+            "mixed_currencies",
+            f"the basket trades in more than one currency ({_groups(currencies)}) and "
+            "backtests do not convert between them yet: pick tickers that trade in one currency",
+            fatal=True,
+            currencies=currencies,
+        )
+    if strategy is None or not classes:
+        return
+    declared = declared_asset_classes(strategy, params)
+    foreign = {c: t for c, t in classes.items() if c not in declared}
+    if not foreign:
+        return
+    trades = " and ".join(declared) or "no asset class"
+    if len(classes) > 1:
+        add(
+            "mixed_asset_classes",
+            f"the basket mixes asset classes ({_groups(classes)}) but the strategy trades "
+            f"{trades} only: drop {_groups(foreign)} or pick a strategy built for the mix",
+            fatal=True,
+            asset_classes=classes,
+            declared=list(declared),
+        )
+        return
+    add(
+        "asset_class_not_applicable",
+        f"the strategy trades {trades} only, but the basket is {_groups(foreign)}: "
+        "pick tickers of a class it trades, or a strategy that trades "
+        f"{' and '.join(foreign)}",
+        fatal=True,
+        asset_classes=classes,
+        declared=list(declared),
+    )
+
+
+def declared_asset_classes(strategy: Any, params: Mapping[str, Any] | None = None) -> list[str]:
+    """The asset classes ``strategy`` (a class or an instance) declares. A
+    class is built with ``params`` first, since a param can change them
+    (``asset_classes``, a factor's classes), and the class attribute is
+    read when that fails. Strategies that declare nothing trade equities,
+    as in production."""
+    target = strategy
+    if isinstance(strategy, type):
+        try:
+            target = strategy(dict(params or {}))
+        except Exception:  # tuning builds it again and reports the error
+            target = strategy
+    return [str(c) for c in getattr(target, "applicable_asset_classes", ("equity",))]
+
+
+def _asset_classes(lake: Any, tickers: list[str]) -> dict[str, str]:
+    """``{ticker: asset class}`` for the tickers whose profile has one."""
+    df = lake.sql(
+        "SELECT id, asset_class FROM instruments WHERE id = ANY(?) AND asset_class IS NOT NULL",
+        [sorted(set(tickers))],
+    )
+    return {str(r["id"]): str(r["asset_class"]) for r in df.to_dict("records")}
+
+
+def _grouped(by_ticker: Mapping[str, str]) -> dict[str, list[str]]:
+    """``{value: [tickers]}``, both sorted."""
+    out: dict[str, list[str]] = {}
+    for ticker, value in sorted(by_ticker.items()):
+        out.setdefault(value, []).append(ticker)
+    return dict(sorted(out.items()))
+
+
+def _groups(groups: Mapping[str, list[str]]) -> str:
+    """``"USD for A.US, B.US and GBX for C.LSE"``."""
+    parts = [f"{key} for {_names(tickers)}" for key, tickers in groups.items()]
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
 def ensure_issue(
@@ -503,6 +624,28 @@ def _reused(
         + ". Add a symbol change if the member was renamed",
         tickers=tickers,
     )
+
+
+def _evidence(
+    lake: Any,
+    strategy: Any,
+    params: Mapping[str, Any] | None,
+    universe: list[str],
+    start: date,
+    end: date,
+    add: Any,
+) -> dict[str, Any] | None:
+    """REQ-LEAD-HIST-2 to -4 for a strategy that reads statements or
+    estimates (its declared ``data_tables``): the warnings, and the whole
+    per-year report for the result."""
+    from stonks.lab.evidence import issues_of, strategy_report
+
+    report = strategy_report(lake, strategy, params, universe, start, end)
+    if report is None:
+        return None
+    for code, message, details in issues_of(report):
+        add(code, message, **details)
+    return report.to_dict()
 
 
 def _costs_and_benchmark(lake: Any, dataset: Any, universe: list[str], add: Any) -> None:

@@ -4,17 +4,22 @@ import { SILENT_HEADERS } from '../core/http/interceptors';
 import { allItems, unwrap } from './api-call';
 import {
   createPortfolio,
+  getPortfolioRiskLimits,
   getPortfolioTradingScope,
   listPortfolioShares,
   listPortfolios,
   renamePortfolio,
+  setPortfolioRiskLimits,
+  setPortfolioStatus,
   setPortfolioTradingScope,
   sharePortfolio,
   unsharePortfolio,
 } from './generated/sdk.gen';
 import type {
   PortfolioCreate,
+  PortfolioLimitsView,
   PortfolioShareView,
+  PortfolioStatusUpdate,
   PortfolioSummaryView,
   TradingScopeUpdate,
   TradingScopeView,
@@ -44,6 +49,18 @@ export class PortfoliosService {
     return unwrap(renamePortfolio({ path: { portfolio_id: id }, body: { name } }));
   }
 
+  /**
+   * Pause, resume or archive one of the caller's portfolios, with a reason
+   * for the audit log (REQ-ACCT-PF-5).
+   */
+  setStatus(
+    id: string,
+    status: PortfolioStatusUpdate['status'],
+    reason: string,
+  ): Promise<PortfolioRef> {
+    return unwrap(setPortfolioStatus({ path: { portfolio_id: id }, body: { status, reason } }));
+  }
+
   /** What a portfolio may open: asset classes and markets. Silent, the sheet shows a failure. */
   scope(id: string): Promise<TradingScopeView> {
     return unwrap(
@@ -53,6 +70,20 @@ export class PortfoliosService {
 
   setScope(id: string, body: TradingScopeUpdate): Promise<TradingScopeView> {
     return unwrap(setPortfolioTradingScope({ path: { portfolio_id: id }, body }));
+  }
+
+  /** A portfolio's own risk limits, next to what it follows. Silent, like `scope`. */
+  limits(id: string): Promise<PortfolioLimitsView> {
+    return unwrap(getPortfolioRiskLimits({ path: { portfolio_id: id }, headers: SILENT_HEADERS }));
+  }
+
+  /** Replace a portfolio's own limits. They only ever tighten (REQ-ACCT-PF-6). */
+  setLimits(
+    id: string,
+    limits: Record<string, unknown>,
+    reason: string,
+  ): Promise<PortfolioLimitsView> {
+    return unwrap(setPortfolioRiskLimits({ path: { portfolio_id: id }, body: { limits, reason } }));
   }
 
   /** The people who may read a portfolio's order tickets. Silent, like `scope`. */

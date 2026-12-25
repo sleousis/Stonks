@@ -1,7 +1,9 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 
 import { AssistantConversationsService } from '../../../api/assistant-conversations.service';
 import { ToastService } from '../../../core/notify/toast.service';
+import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 import { tick } from '../../../../testing/http';
 import { ChatList, splitHit } from './chat-list';
 import { CHAT_TABS, ChatListStore } from './chat-list-store';
@@ -28,11 +30,12 @@ describe('ChatList', () => {
     return b as HTMLButtonElement;
   }
 
-  async function mount(): Promise<void> {
+  async function mount(online = signal(true)): Promise<void> {
     TestBed.configureTestingModule({
       imports: [ChatList],
       providers: [
         ChatListStore,
+        { provide: ConnectivityService, useValue: { online } },
         { provide: CHAT_TABS, useValue: null },
         { provide: AssistantConversationsService, useValue: api },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
@@ -88,7 +91,13 @@ describe('ChatList', () => {
     box.value = 'sharpe';
     box.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(el.textContent).toContain('No chat titles match "sharpe".');
+    // Nothing is claimed before the server has looked at every title.
+    expect(el.textContent).not.toContain('No chat titles match');
+    expect(el.textContent).toContain('Searching chats');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.textContent).toContain('No chat titles match "sharpe".');
+    });
     button(COPY['C-LIST-4-BUTTON']).click();
     await settle(fixture);
     expect(api['search']).toHaveBeenCalledWith('sharpe');
@@ -97,6 +106,40 @@ describe('ChatList', () => {
     fixture.componentInstance.openHit.subscribe((h) => (opened = h));
     el.querySelector<HTMLButtonElement>('.hit')!.click();
     expect(opened).toMatchObject({ conversationId: 'z', messageId: 9 });
+  });
+
+  it('CHAT-LIST-7: a title search shows an archived chat under Archived, with Unarchive', async () => {
+    await mount();
+    api['page'].mockImplementation(async (_offset: number, filter?: { archived?: boolean }) => ({
+      items: filter?.archived ? [chat('x', today, { title: 'Sharpe idea', archived: true })] : [],
+      nextCursor: null,
+    }));
+    const box = el.querySelector<HTMLInputElement>('input[type="search"]')!;
+    box.value = 'sharpe';
+    box.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('.open .title')?.textContent).toBe('Sharpe idea');
+    });
+    expect(el.querySelector('.group-title')?.textContent).toBe('Archived');
+    expect(el.textContent).not.toContain('No chat titles match');
+    el.querySelector<HTMLButtonElement>('button[aria-label="More for Sharpe idea"]')!.click();
+    fixture.detectChanges();
+    button('Unarchive').click();
+    await settle(fixture);
+    expect(api['update']).toHaveBeenCalledWith('x', { archived: false });
+  });
+
+  it('CHAT-PHONE-17: offline the list is read-only; rename, pin, archive and delete wait', async () => {
+    await mount(signal(false));
+    expect(el.textContent).toContain('Drawdown in Main');
+    el.querySelector<HTMLButtonElement>('button[aria-label="More for Drawdown in Main"]')!.click();
+    fixture.detectChanges();
+    for (const name of ['Rename', 'Pin', 'Archive', 'Delete']) {
+      expect(button(name).disabled).toBe(true);
+    }
+    expect(button('Export').disabled).toBe(false);
+    expect(el.querySelector('.acts')?.textContent).toContain(COPY['C-OFF-READ']);
   });
 
   it('CHAT-LIST-2: Rename edits the title inline and saves it', async () => {

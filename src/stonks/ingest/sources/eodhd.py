@@ -59,16 +59,18 @@ from __future__ import annotations
 import json
 import threading
 import time
-from collections.abc import Collection, Iterable, Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
-from typing import Any, Literal
+from types import MappingProxyType
+from typing import Any, ClassVar, Literal
 
 import requests
 from pydantic import ValidationError
 
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.clock import today as utc_today
+from stonks.core.countries import country_code
 from stonks.core.interval import Interval
 from stonks.core.types import AssetClass
 from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
@@ -1246,28 +1248,11 @@ def parse_officers_from_fundamentals(ticker: str, payload: Any) -> Iterator[Offi
         )
 
 
-#: Vendor country names of fund holdings to ISO 3166-1 alpha-2. Unknown
-#: names are logged and left empty, never stored raw.
-_COUNTRY_CODES: dict[str, str] = {
-    "united states": "US", "usa": "US", "canada": "CA", "mexico": "MX", "brazil": "BR",
-    "united kingdom": "GB", "uk": "GB", "ireland": "IE", "germany": "DE", "france": "FR",
-    "netherlands": "NL", "switzerland": "CH", "italy": "IT", "spain": "ES", "sweden": "SE",
-    "norway": "NO", "denmark": "DK", "finland": "FI", "belgium": "BE", "austria": "AT",
-    "portugal": "PT", "luxembourg": "LU", "japan": "JP", "china": "CN", "hong kong": "HK",
-    "taiwan": "TW", "south korea": "KR", "korea": "KR", "india": "IN", "singapore": "SG",
-    "australia": "AU", "new zealand": "NZ", "israel": "IL", "south africa": "ZA",
-    "bermuda": "BM", "jersey": "JE", "cayman islands": "KY", "uruguay": "UY",
-}  # fmt: skip
-
-
 def _country_code(raw: Any) -> str | None:
-    if not isinstance(raw, str) or not raw.strip():
-        return None
-    text = raw.strip()
-    if len(text) == 2 and text.isalpha():
-        return text.upper()
-    code = _COUNTRY_CODES.get(text.lower())
-    if code is None:
+    """A fund holding's country as ISO 3166-1 alpha-2. An unknown name is
+    logged and left empty, never stored raw."""
+    code = country_code(raw)
+    if code is None and isinstance(raw, str) and raw.strip():
         _log_unknown_vendor_value("eodhd.fund_holdings.unknown_country", raw)
     return code
 
@@ -2232,6 +2217,13 @@ class EodhdDataSource(DataSource):
     # EODHD natively supports 1-minute, 5-minute, and 1-hour bars on the
     # /api/intraday endpoint. Everything else is derived via aggregation.
     _INTRADAY_NATIVE = frozenset({"1m", "5m", "1h"})
+    #: The longest range one intraday request may span, by interval.
+    INTRADAY_SPAN_DAYS: ClassVar[Mapping[str, int]] = MappingProxyType(
+        {"1m": 120, "5m": 600, "1h": 7200}
+    )
+
+    def intraday_span_days(self, interval: Interval) -> int | None:
+        return self.INTRADAY_SPAN_DAYS.get(interval.code)
 
     def fetch_intraday_bars(
         self,

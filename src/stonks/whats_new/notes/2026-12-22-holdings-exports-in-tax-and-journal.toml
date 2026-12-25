@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/journal"
+
+[title]
+en = "Shares from a holdings export count as held"
+el = "Οι μετοχές από εξαγωγή θέσεων μετρούν ως κατεχόμενες"
+
+[body]
+en = "If you imported a holdings export, such as the DEGIRO Portfolio file, selling those shares now closes them in the journal and the tax files instead of showing a short. Their cost stays empty in tax until you import the trades that bought them, and the tax page says how many sales that leaves out."
+el = "Αν εισαγάγατε μια εξαγωγή θέσεων, όπως το αρχείο Portfolio του DEGIRO, η πώληση αυτών των μετοχών τις κλείνει πλέον στο ημερολόγιο και στα φορολογικά αρχεία αντί να εμφανίζει ανοιχτή πώληση. Το κόστος τους μένει κενό στον φόρο μέχρι να εισαγάγετε τις συναλλαγές αγοράς τους, και η σελίδα φόρου λέει πόσες πωλήσεις μένουν εκτός."

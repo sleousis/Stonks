@@ -69,7 +69,10 @@ describe('SuggestedOrders', () => {
   let confirm: Mock<(o: ConfirmOptions) => Promise<boolean>>;
   let ensure: Mock<(reason?: string) => Promise<boolean>>;
 
+  const checkStamps = vi.fn();
+
   function setup(trading: 'paper' | 'live' = 'paper') {
+    checkStamps.mockClear();
     ensure = vi.fn(async () => true);
     const options = signal([book({ id: 'pf_1', name: 'Tess book', trading })]);
     TestBed.configureTestingModule({
@@ -80,7 +83,7 @@ describe('SuggestedOrders', () => {
         provideFakeTax(),
         {
           provide: PortfolioContextService,
-          useValue: { options: computed(() => options()), query: () => ({}) },
+          useValue: { options: computed(() => options()), query: () => ({}), checkStamps },
         },
         { provide: StepUpService, useValue: { ensure } },
       ],
@@ -128,6 +131,12 @@ describe('SuggestedOrders', () => {
     expect(ticket.classList).not.toContain('live');
   });
 
+  it('checks PAPER or LIVE of each order against the portfolio list', async () => {
+    setup();
+    await render([draft({ live: true })]);
+    expect(checkStamps).toHaveBeenCalledWith([expect.objectContaining({ live: true })]);
+  });
+
   it('names an order you added yourself as yours, not as suggested (flow 2)', async () => {
     setup();
     const el = await render([draft({ source: 'console' })]);
@@ -173,9 +182,11 @@ describe('SuggestedOrders', () => {
   });
 
   it('types the ticker for a real-money book and shows a refusal on the card', async () => {
-    setup('live');
-    const el = await render([draft()]);
+    // The list may be from before a stage change: the order itself says live.
+    setup();
+    const el = await render([draft({ live: true })]);
     expect(el.querySelector('article.ticket')?.classList).toContain('live');
+    expect(el.querySelector('article.ticket')?.textContent).toContain('LIVE');
     button(el, 'Approve').click();
     const req = await nextRequest(http, '/api/orders/drafts/od_1/approve', 'POST');
     expect(confirm).toHaveBeenCalledWith(
@@ -196,9 +207,9 @@ describe('SuggestedOrders', () => {
 
   it('asks as for real money when the portfolio is not in the list', async () => {
     // The list failed to load, or the draft's portfolio is missing from it:
-    // never confirm a possibly real-money order as paper.
+    // the order says itself that it is real money.
     setup();
-    const el = await render([draft({ portfolio_id: 'pf_unknown' })]);
+    const el = await render([draft({ portfolio_id: 'pf_unknown', live: true })]);
     button(el, 'Approve').click();
     const req = await nextRequest(http, '/api/orders/drafts/od_1/approve', 'POST');
     expect(confirm).toHaveBeenCalledWith(
@@ -310,6 +321,7 @@ describe('assistant suggestions in Approvals', () => {
           useValue: {
             options: signal([book({ id: 'pf_1', name: 'Tess book' })]),
             query: () => ({}),
+            checkStamps: vi.fn(),
           },
         },
         { provide: StepUpService, useValue: { ensure: vi.fn() } },
@@ -352,6 +364,28 @@ describe('assistant suggestions in Approvals', () => {
       recheck: false,
     });
     expect(draftRefusalText(new Error('x'))).toBeNull();
+  });
+
+  it('CHAT-MKT-3, 4, 5, 9 and 10: the market refusals say what happened and what comes next', () => {
+    const refused = (code: string, problem: Record<string, unknown> = {}) =>
+      draftRefusalText(new ApiError(409, 'Refused', code, [], code, null, problem));
+    expect(refused('session_closed')).toEqual({
+      text: 'A market close passed since this was suggested. Check the price again.',
+      recheck: true,
+    });
+    expect(refused('draft_voided', { voided_reason: 'ex_dividend' })).toEqual({
+      text: 'Voided: an ex-dividend date since this was suggested.',
+      recheck: false,
+    });
+    expect(refused('instrument_halted')?.text).toBe(
+      'Trading in this instrument is halted. Approve it when trading resumes.',
+    );
+    expect(refused('tick_running')?.text).toBe(
+      "Waiting for today's trading run to finish. Approve it when the run ends.",
+    );
+    const window = refused('window_closed', { opens_at: '2026-04-06T13:10:00+00:00' });
+    expect(window?.recheck).toBe(false);
+    expect(window?.text).toContain('The submit window opens');
   });
 });
 

@@ -326,3 +326,97 @@ def test_percent_metrics_are_never_converted(market):
 def test_base_currency_must_be_an_iso_code():
     with pytest.raises(ValidationError):
         ScreenSpec(base_currency="usd")
+
+
+# ---- valuation ratios in one currency (platform review item 14, P12) ------------------
+
+
+def _reported_in(lake, currency: str, *tables: str) -> None:
+    for table in tables:
+        for name in (table, f"{table}_versions"):
+            lake.con.execute(f"UPDATE {name} SET currency = ? WHERE ticker = 'AAA.US'", [currency])
+
+
+def test_valuation_ratios_convert_the_statements_to_the_quote_currency(market):
+    # AAA quotes in pence and files in dollars: 2e8 GBX is 2e6 GBP, 2.5e6 USD
+    market.con.execute("UPDATE instruments SET currency = 'GBX' WHERE id = 'AAA.US'")
+    _fx(market, [("GBP", "USD", date(2024, 1, 2), 1.25)])
+    data = ScreenData(market, ["AAA.US"], END)
+    assert data.metric("pe_ratio")["AAA.US"] == pytest.approx(2.5e6 / 3.5e6)
+    assert data.metric("pb_ratio")["AAA.US"] == pytest.approx(2.5e6 / 2e7)
+    assert data.metric("ps_ratio")["AAA.US"] == pytest.approx(2.5e6 / 3.8e7)
+
+
+def test_valuation_ratios_of_a_receipt_on_foreign_statements(market):
+    # quoted in USD, files in TWD at 32 TWD to the dollar
+    market.con.execute("UPDATE instruments SET currency = 'USD' WHERE id = 'AAA.US'")
+    _reported_in(market, "TWD", "income_statement", "balance_sheet")
+    _fx(market, [("USD", "TWD", date(2024, 1, 2), 32.0)])
+    data = ScreenData(market, ["AAA.US"], END)
+    assert data.metric("pe_ratio")["AAA.US"] == pytest.approx(2e8 / (3.5e6 / 32))
+    assert data.metric("pb_ratio")["AAA.US"] == pytest.approx(2e8 / (2e7 / 32))
+
+
+def test_valuation_ratios_need_a_rate_known_on_the_date(market):
+    market.con.execute("UPDATE instruments SET currency = 'USD' WHERE id = 'AAA.US'")
+    _reported_in(market, "TWD", "income_statement")
+    # the only rate is from after the screen date: never used (P12), never guessed
+    _fx(market, [("USD", "TWD", date(2025, 1, 2), 32.0)])
+    data = ScreenData(market, ["AAA.US"], END)
+    assert "AAA.US" not in data.metric("pe_ratio")
+    assert "AAA.US" in data.fx_missing
+
+
+def test_valuation_ratios_in_one_currency_need_no_rate(market):
+    market.con.execute("UPDATE instruments SET currency = 'USD' WHERE id = 'AAA.US'")
+    data = ScreenData(market, ["AAA.US"], END)
+    assert data.metric("pe_ratio")["AAA.US"] == pytest.approx(2e8 / 3.5e6)
+    assert data.fx_missing == set()
+
+
+# ---- the SEC's figures as filed (REQ-LEAD-HIST-12) -------------------------------------
+
+
+def _filed_fact(lake, ticker, item, concept, value, *, filed=date(2024, 2, 20), start=None):
+    n = lake.con.execute("SELECT count(*) FROM filed_fact_versions").fetchone()[0]
+    lake.con.execute(
+        "INSERT INTO filed_fact_versions (ticker, issuer_cik, line_item, concept, unit,"
+        " period_start, period_end, form, accession_number, filing_date, known_at,"
+        " known_at_basis, value, source, natural_key)"
+        " VALUES (?, '1', ?, ?, 'USD', ?, DATE '2023-12-30', '10-K', ?, ?,"
+        " CAST(? AS DATE) + INTERVAL 1 DAY, 'filing_date', ?, 'edgar', ?)",
+        [ticker, item, concept, start, f"a{n}", filed, filed, value, f"n{n}"],
+    )
+
+
+def test_a_screen_reads_the_figure_as_filed_before_the_vendors(market):
+    market.upsert_income_statement(_income("BBB.US", 1e7, date(2024, 2, 20)))
+    year = date(2023, 1, 1)
+    _filed_fact(market, "BBB.US", "net_income", "us-gaap:NetIncomeLoss", 2e7, start=year)
+    _filed_fact(
+        market,
+        "BBB.US",
+        "net_income",
+        "us-gaap:NetIncomeLoss",
+        -1e7,
+        start=year,
+        filed=date(2025, 2, 20),  # a correction after the screen date
+    )
+    # the filed profit over the vendor's revenue, in the one period they share
+    assert ScreenData(market, ["BBB.US"], END).metric("net_margin")["BBB.US"] == pytest.approx(0.2)
+    # and, like the vendor's, from the day after its filing
+    assert "BBB.US" not in ScreenData(market, ["BBB.US"], date(2024, 2, 20)).metric("net_margin")
+
+
+def test_a_name_only_the_sec_has_gets_its_values(market):
+    year = date(2023, 1, 1)
+    _filed_fact(market, "BBB.US", "net_income", "us-gaap:NetIncomeLoss", 2e7, start=year)
+    _filed_fact(market, "BBB.US", "revenue", "us-gaap:Revenues", 1e8, start=year)
+    equity = "us-gaap:StockholdersEquity"
+    _filed_fact(market, "BBB.US", "total_stockholder_equity", equity, 5e7)
+    _filed_fact(market, "BBB.US", "long_term_debt", "us-gaap:LongTermDebtNoncurrent", 1e7)
+    data = ScreenData(market, ["BBB.US"], END)
+    assert data.metric("net_margin")["BBB.US"] == pytest.approx(0.2)
+    assert data.metric("roe")["BBB.US"] == pytest.approx(0.4)
+    # its short term debt is not in the SEC data, so the ratio is not guessed
+    assert "BBB.US" not in data.metric("debt_to_equity")

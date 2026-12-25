@@ -50,6 +50,8 @@ class FakeBridge(ToolBridge):
         self.closed = False
         #: Progress updates a tool reports while it runs (``[(seconds, update)]``).
         self.progress_steps: list[tuple[float, dict[str, Any]]] = []
+        #: A result per tool name, instead of the canned one.
+        self.content: dict[str, Any] = {}
 
     async def tools(self) -> list[ToolInfo]:
         return [
@@ -75,6 +77,8 @@ class FakeBridge(ToolBridge):
         if delay:
             await anyio.sleep(delay)
         self.finished.append(name)
+        if name in self.content:
+            return ToolOutcome(ok=True, content=self.content[name])
         if name == "create_price_alert":
             return ToolOutcome(ok=True, content={"id": "alr_1", "ticker": arguments.get("ticker")})
         return ToolOutcome(ok=True, content={"tool": name, "cash": 1000})
@@ -156,6 +160,7 @@ class Harness:
         kind: str = "message",
         parent_id: int | None = -1,
         extra: dict[str, Any] | None = None,
+        refs: Sequence[dict[str, Any]] = (),
     ) -> tuple[str, int]:
         conv = self.store.conversation(conversation_id)
         assert conv is not None
@@ -170,7 +175,7 @@ class Harness:
             thinking=False,
         )
         mid = self.store.add_message(
-            conversation_id, "user", text, parent_id=parent, turn_id=turn_id
+            conversation_id, "user", text, parent_id=parent, turn_id=turn_id, context_refs=refs
         )
         self.runtime.launch(
             TurnPlan(conversation_id, owner, turn_id, kind, mid, mid, extra=dict(extra or {}))
@@ -193,6 +198,9 @@ def harness(
     write_check: Callable[[str, str], str | None] | None = None,
     clock: Callable[[], float] | None = None,
     model_loaded: Callable[[], Awaitable[bool | None]] | None = None,
+    turn_kw: dict[str, Any] | None = None,
+    input_kw: dict[str, Any] | None = None,
+    confirm_details: Callable[[str, dict[str, Any]], dict[str, Any] | None] | None = None,
     **cfg: Any,
 ) -> Harness:
     factory = make_state(tmp_path)
@@ -223,6 +231,7 @@ def harness(
                 continue_text=plan.extra.get("continue_text"),
                 extra_steps=int(plan.extra.get("extra_steps", 0)),
                 carried=plan.extra.get("carried"),
+                **(input_kw or {}),
             ),
             store=store,
             model=box[0],
@@ -233,7 +242,9 @@ def harness(
             slot=slot,
             write_check=write_check,
             model_loaded=model_loaded,
+            confirm_details=confirm_details,
             **({"clock": clock} if clock is not None else {}),
+            **(turn_kw or {}),
         )
         return turn, the_bridge.aclose
 

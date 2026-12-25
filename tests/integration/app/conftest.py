@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from stonks.api import create_app
 from stonks.app.context import AppContext
+from stonks.app.schedule import ScheduleService
 from stonks.app.services import Services
 from stonks.config import ApiConfig, LakeConfig, RegistryConfig, Settings, StateConfig
 from stonks.core.protocols import SurvivalReport
@@ -105,6 +106,14 @@ def make_settings(root) -> Settings:
 def settings(tmp_path, monkeypatch) -> Settings:
     monkeypatch.setenv("STONKS_API_TOKEN", API_TOKEN)
     return make_settings(tmp_path)
+
+
+@pytest.fixture
+def no_trading_due(monkeypatch) -> None:
+    """No trading job comes due. A drain is refused in the minutes before one
+    (REQ-OPS-CD-50) and reads the real clock, so without this a test that
+    drains fails when it runs shortly before the evening trading run."""
+    monkeypatch.setattr(ScheduleService, "next_trading_fire", lambda self, now=None: None)
 
 
 def make_fake_source() -> FakeDataSource:

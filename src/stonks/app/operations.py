@@ -23,7 +23,9 @@ from stonks.app.strategy_figures import FigureReader, StrategyFigures
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.principal import Principal
 from stonks.config import HealthConfig, RiskPolicy
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
+from stonks.fx import stale_rate_day
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_figures
 from stonks.insights.models import ReturnFigure
@@ -31,7 +33,7 @@ from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
 from stonks.production.halts import HEALTH_ACTOR, read_health, run_health
 from stonks.production.health import HealthCheck
 from stonks.production.live.stamp import BookStamps
-from stonks.production.pnl import PnlRow, load_corrections, load_pnl, stale_as_of
+from stonks.production.pnl import PnlRow, load_corrections, load_pnl, old_price_day, stale_as_of
 from stonks.production.pnl_costs import cost_split
 from stonks.production.universe import EmptyUniverseError, production_tickers
 from stonks.signup.mail_domain import MAIL_DOMAIN_WATCH, MailDomainWatch, sender_domain
@@ -115,11 +117,15 @@ class PnlSeries(BaseModel):
     #: The oldest exchange rate day behind the latest of ``base_rows``;
     #: ``None`` when no rate was needed (REQ-BOOKS-X-12).
     fx_as_of: date | None = None
+    #: ``fx_as_of`` when that rate is more than 5 business days older than
+    #: the value's day; ``None`` when it is fresh (REQ-BOOKS-FX-9).
+    fx_stale_day: date | None = None
     #: The headline value and day change (real portfolios), the same one
     #: ``/api/insights`` carries.
     day_change: DayChangeView | None = None
-    #: The day of the newest price behind the figures, and whether it is
-    #: older than one trading day (REQ-PORT-PNL-13).
+    #: The day of the prices behind the figures (the oldest one while a
+    #: position has no newer price, REQ-DATA-LOSS-4), and whether it is older
+    #: than one trading day (REQ-PORT-PNL-13).
     as_of: date | None = None
     stale: bool = False
     #: Fees, financing and slippage apart from market P&L over the rows
@@ -423,13 +429,14 @@ class OperationsService:
                 value_change=_value_change(points, flows) if not flow_missing else None,
             )
             corrections = load_corrections(state, portfolio_id, since=since)
+            old_prices = old_price_day(state, portfolio_id, SYSTEM_CLOCK.now())
             live = BookStamps(state, self._ctx.settings).live(portfolio_id)
         base_rows, missing, fx_as_of = self._base_rows(snapshots, base, since)
         if flow_missing:
             missing = sorted({*missing, flow_missing})
         money_weighted = None if flow_missing else mwr(points, flows)
         today = datetime.now(UTC).date()
-        as_of = rows[-1].day if rows else None
+        headline = DayChangeView.of(rows, today=today, old_prices=old_prices)
         return PnlSeries(
             strategy_id=None,
             rows=[_pnl_view(r) for r in rows],
@@ -443,9 +450,10 @@ class OperationsService:
             mwr_annualized=None if money_weighted is None else mwr_is_annualized(points),
             returns=[] if flow_missing else return_figures(points, flows),
             fx_as_of=fx_as_of,
-            day_change=DayChangeView.of(rows, today=today),
-            as_of=as_of,
-            stale=as_of is not None and stale_as_of(as_of, today),
+            fx_stale_day=(stale_rate_day([(fx_as_of, snapshots[-1].day)]) if snapshots else None),
+            day_change=headline,
+            as_of=headline.prices_from if headline else None,
+            stale=headline is not None and headline.stale,
             costs=PnlCostSplitView(
                 market=finite(split.market),
                 fees=split.fees,
