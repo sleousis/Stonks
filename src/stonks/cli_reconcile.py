@@ -284,9 +284,10 @@ def months_cmd(
         table.add_column(col)
     for m in marks:
         style = {"checked": "green", "differs": "red"}.get(m.status, "yellow")
+        status_text = month_label(m)
         table.add_row(
             m.month,
-            f"[{style}]{month_label(m)}[/{style}]",
+            f"[{style}]{status_text}[/{style}]",
             *(str(m.compared.get(k, 0)) for k in ("fills", "fees", "dividends", "cash_flows")),
         )
     console.print(table)
