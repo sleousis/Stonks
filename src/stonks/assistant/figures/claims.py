@@ -376,7 +376,8 @@ class _Reader:
         before = phrases.direction_before(self._p.said(fresh))
         if before:
             return before
-        after = phrases.direction_after(self._p.said(f.after), percent=percent)
+        touching = f.following is not None and f.after[1] >= f.following
+        after = phrases.direction_after(self._p.said(f.after), percent=percent, up_to_next=touching)
         if after:
             said.moved_until = f.after[1]  # "312 rose and 178 fell"
         return after

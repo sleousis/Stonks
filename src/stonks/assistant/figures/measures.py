@@ -147,10 +147,11 @@ MEASURES: tuple[Measure, ...] = (
     Measure("pnl", "Profit or loss", "any",
             r"p&l|p&amp;l|pnl\b|(?:average |avg\.? )?win ?(?:/|and) ?loss|profits? (?:and|or|/|&) loss(?:es)?|gains? (?:and|or|/|&) loss(?:es)?"
             r"|κερδοζημι\w+|κερδ\w+ (?:και|η|/) ζημι\w+",
-            r"(?:total |day |other day |avg |high water )?(?:pnl|p l|profit)(?: base| pct)?",
+            r"(?:total |day |other day |avg |high water )?(?:pnl|p l|profit)(?: base| pct)?"
+            r"|κερδ(?:οσ|η)(?: ?/ ?ζημι(?:α|εσ))?",
             parent="gain", signed=True, also=("return", "win", "loss"), vague=True),
     Measure("loss", "Loss", "any", r"average loss(?:es)?|avg\.? loss|largest loss|biggest loss|μεση ζημια",
-            r"(?:avg |largest |max |hard )?loss(?:es)?(?: \w+)?", also=("gain", "pnl"), vague=True),
+            r"(?:avg |largest |max |hard )?loss(?:es)?(?: \w+)?|ζημι(?:α|εσ)", also=("gain", "pnl"), vague=True),
     Measure("win", "Win", "any", r"(?:average|avg\.?) win\b(?! ?(?:/|and) ?loss)|largest win|biggest win|μεσο κερδοσ",
             r"(?:avg |largest )?win", also=("gain", "pnl"), vague=True),
     Measure("weight", "Share of the portfolio", "percent",
@@ -272,7 +273,8 @@ def key_words(key: str) -> str:
 def of_name(name: str) -> str | None:
     """The one measure ``name`` is a name of: "Dividend yield" and not
     "Value tilt"."""
-    plain = key_words(name)
+    # a Greek column header keeps its letters: "Κέρδος"
+    plain = key_words(name) if name.isascii() else fold(name).strip()
     for text in (plain, " ".join(_KEY_NOISE.sub(" ", plain).split())):
         for mid, pattern in _KEYS:
             if text and pattern.fullmatch(text):

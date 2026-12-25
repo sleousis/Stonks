@@ -73,8 +73,9 @@ class _Held:
 
     def add(self, fact: Fact) -> None:
         self.values.setdefault(fact.field, set()).add(fact.value)
-        if fact.measures and not fact.worded:
+        if fact.measures:
             self.measures.add(fact.measures)
+        if fact.measures and not fact.worded:
             self.by_tool.setdefault(fact.tool, set()).add(fact.measures)
 
 

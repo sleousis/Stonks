@@ -222,6 +222,50 @@ def test_a_figure_of_an_attached_file_names_the_file():
     assert src["ticker"] == "AAPL" and src["measure"]["id"] == "realised_pnl"
 
 
+@pytest.mark.parametrize(
+    ("answer", "file", "text", "on"),
+    [
+        (
+            "Η KO έφερε κέρδος 41,70.",
+            "Μετοχή;Τιμή;Κέρδος\nAAPL;231,40;184,20\nKO;64,15;-41,70",
+            "41,70",
+            "sign",
+        ),
+        (
+            "The dividends were 12.50 EUR.",
+            "Statement of account\nDividends received 84.12 EUR\nFees paid 12.50 EUR",
+            "12.50",
+            "measure",
+        ),
+        (
+            "AAPL.US has a P/E of 35.1.",
+            "Watch list\nAAPL.US: P/E 28.4\nMSFT.US: P/E 35.1",
+            "35.1",
+            "ticker",
+        ),
+    ],
+)
+def test_a_mix_up_of_a_file_is_caught(answer: str, file: str, text: str, on: str):
+    [f] = say(answer, files=[("mine.txt", file)])
+    assert (f["text"], f["status"], f["mismatch"]["on"]) == (text, "unverified", on)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "The AAPL sale at 231.40 made 184.20.",
+        "The AAPL sale at 231.40 made you about 184.20.",
+        "The KO sale at 64.15 lost 41.70.",
+        "Η πώληση της AAPL στα 231,40 κέρδισε 184,20.",
+    ],
+)
+def test_a_verb_belongs_to_the_figure_right_after_it(answer: str):
+    """ "231.40 made 184.20": the price made nothing."""
+    figures = say(answer, files=[("trades.csv", TRADES_CSV)])
+    assert [f["status"] for f in figures] == ["verified", "verified"]
+    assert [f["source"]["measure"]["id"] for f in figures] == ["price", "realised_pnl"]
+
+
 def test_a_file_never_dates_the_answer():
     """An old file says nothing about how old Stonks' own prices are."""
     g = build_grounding(

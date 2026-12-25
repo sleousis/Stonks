@@ -85,6 +85,10 @@ _MONEY_AFTER = re.compile(
 _MONEY_BEFORE = re.compile(rf"(?:[$€£]|\b(?:{_CODES}))[*_]*\s?$")
 _FOR_EACH = re.compile(r"[*_]*+\s?\S+\s(?:for each|for every|per dollar|για κάθε)\b", re.I)
 _MONEY = re.compile(rf"[$€£]|\b(?:{_CODES})\b")
+#: The last word before a figure, and the one before "you", "about" and such.
+_VERB_OF_NEXT = re.compile(
+    r"(?:\w+\s+)?(?:(?:you|us|me|it|about|around|roughly|nearly|another|σασ|περιπου)\b\W*)+$|\w+\W*$"
+)
 #: How much text after a figure may still say its direction.
 _AFTER_CHARS = 40
 
@@ -118,8 +122,12 @@ def direction_before(text: str) -> int:
     return found or _last_move(text, by=by)
 
 
-def direction_after(text: str, *, percent: bool) -> int:
-    """What the words after a figure call it ("5% lower")."""
+def direction_after(text: str, *, percent: bool, up_to_next: bool = False) -> int:
+    """What the words after a figure call it ("5% lower"). ``up_to_next``: the
+    text ends at another figure, which has the verb before it: "a sale at
+    231.40 made 184.20"."""
+    if up_to_next:
+        text = _VERB_OF_NEXT.sub("", text)
     return _last_move(_moves(text[:_AFTER_CHARS]), by=percent)
 
 
