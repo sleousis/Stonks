@@ -75,8 +75,7 @@ def request(ending: str, open_items: Sequence[str]) -> str:
 
 
 def by_code(ending: str, read: Sequence[str], open_items: Sequence[str]) -> str:
-    """The answer when the model wrote none. It holds no figure, so nothing
-    in it needs a check."""
+    """The answer when the model wrote none. It names steps and holds no figure."""
     lines = [
         "There was no time left to write a full answer."
         if ending == DEADLINE

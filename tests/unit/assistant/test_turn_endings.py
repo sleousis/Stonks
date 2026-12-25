@@ -473,6 +473,8 @@ def test_without_a_last_answer_from_the_model_the_code_writes_it(tmp_path, failu
     run(go)
     assert _last(h, cid)["result"]["ending"] == "deadline"
     text = _answer(h, cid).content
+    # without the check's event the page would say "Checking figures" and then "Unverified"
+    assert [w for w in h.wire(cid) if w.get("name") == "stonks.grounding"]
     assert "Read prices" in text and "the backtest (still running" in text
     assert "Jobs page" in text
 

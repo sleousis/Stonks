@@ -1134,10 +1134,10 @@ class ChatTurn:
                 self._conduct_check(turn, retry=False)
                 cut = turn.finish_reason == "length"
             self._close_text(status="cut_off" if cut else "complete")
-            await self._ground()
         else:
             self._text(last_answer.by_code(ending, last_answer.done(s.tool_payloads), open_items))
             self._close_text(status="complete")
+        await self._ground()
         s.ending = ending
 
     # ---- grounding (CHAT-GRND) -----------------------------------------------------
