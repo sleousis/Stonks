@@ -1,0 +1,11 @@
+kind = "fixed"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "Updates go through with a broker linked"
+el = "Οι ενημερώσεις προχωρούν και με συνδεδεμένο broker"
+
+[body]
+en = "Once a portfolio was linked to a broker, Stonks refused every restart and every update, day and night. Now it holds them back only while a large order is being sent in parts, or when a trading run is close."
+el = "Από τη στιγμή που ένα χαρτοφυλάκιο συνδεόταν με broker, το Stonks αρνιόταν κάθε επανεκκίνηση και κάθε ενημέρωση, μέρα και νύχτα. Τώρα τις καθυστερεί μόνο όσο μια μεγάλη εντολή στέλνεται τμηματικά ή όταν πλησιάζει η ώρα των συναλλαγών."

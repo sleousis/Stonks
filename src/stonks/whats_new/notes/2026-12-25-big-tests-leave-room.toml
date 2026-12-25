@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "Big strategy tests leave room for the rest"
+el = "Οι μεγάλες δοκιμές αφήνουν χώρο και για τα υπόλοιπα"
+
+[body]
+en = "Stonks now plans a big test in the Lab to fit the memory of the computer, and watches all the memory the test uses. If it still grows too large, it stops and tells you why. On a computer with little memory, a test may take longer than before."
+el = "Το Stonks σχεδιάζει πλέον μια μεγάλη δοκιμή στο Εργαστήριο ώστε να χωρά στη μνήμη του υπολογιστή και παρακολουθεί όλη τη μνήμη που χρησιμοποιεί. Αν παρ' όλα αυτά μεγαλώσει πολύ, σταματά και σας λέει γιατί. Σε υπολογιστή με λίγη μνήμη, μια δοκιμή μπορεί να διαρκεί περισσότερο από πριν."

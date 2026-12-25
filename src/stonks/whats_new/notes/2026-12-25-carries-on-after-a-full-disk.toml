@@ -1,0 +1,11 @@
+kind = "better"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "Stonks carries on after a full disk"
+el = "Το Stonks συνεχίζει μετά από γεμάτο δίσκο"
+
+[body]
+en = "If the disk fills up and the market data stops working, you no longer need to restart Stonks. Free some space, and it opens the data again by itself. Until then the Health page tells you what is wrong."
+el = "Αν γεμίσει ο δίσκος και τα δεδομένα αγοράς σταματήσουν να λειτουργούν, δεν χρειάζεται πια να κάνετε επανεκκίνηση. Ελευθερώστε χώρο και το Stonks ανοίγει ξανά τα δεδομένα μόνο του. Μέχρι τότε, η σελίδα Υγεία σας λέει τι φταίει."
