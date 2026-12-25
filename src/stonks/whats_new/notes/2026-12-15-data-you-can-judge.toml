@@ -1,0 +1,10 @@
+kind = "better"
+link = "/data"
+
+[title]
+en = "See how far you can trust the prices"
+el = "Δείτε πόσο μπορείτε να εμπιστευτείτε τις τιμές"
+
+[body]
+en = "Prices now count as late by the days their own market was open, so a holiday no longer looks like a problem. You can also see what our checks found each day. If a missing price holds back a purchase in your portfolio, you get a note."
+el = "Οι τιμές θεωρούνται πλέον καθυστερημένες με βάση τις ημέρες που η δική τους αγορά ήταν ανοιχτή, οπότε μια αργία δεν μοιάζει πια με πρόβλημα. Μπορείτε επίσης να δείτε τι βρήκαν οι έλεγχοί μας κάθε μέρα. Αν μια τιμή που λείπει κρατήσει πίσω μια αγορά στο χαρτοφυλάκιό σας, λαμβάνετε ειδοποίηση."

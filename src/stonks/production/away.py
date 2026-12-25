@@ -113,7 +113,7 @@ def _tickets(state: SqliteState, start: date, end: date) -> list[AwayItem]:
 def _data_plans(settings: Any, start: date, end: date) -> list[AwayItem]:
     out: list[AwayItem] = []
     for source, ends in sorted(settings.ensure.plan_ends.items()):
-        if start <= ends <= end:
+        if ends is not None and start <= ends <= end:
             plan = settings.ensure.plans.get(source, "")
             out.append(
                 AwayItem(

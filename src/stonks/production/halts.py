@@ -27,7 +27,7 @@ only keeps the rows consistent.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Literal, get_args
@@ -55,6 +55,7 @@ __all__ = [
     "get_halt",
     "halt_health_check",
     "halt_ref",
+    "halting_checks",
     "halts_enabled",
     "list_halts",
     "notify_trip",
@@ -100,6 +101,22 @@ OPERATIONAL_CHECKS = (
 #: Failing checks an operational halt's reason names before "and N more".
 HALT_REASON_CHECKS = 10
 HEALTH_ACTOR = "service:health"
+
+
+#: The operational checks that are about prices, as a halt's reason names
+#: them. The others are about a stuck run.
+_DATA_REASONS = ("freshness:", "price_check", "price check:", "lake_open")
+
+
+def halting_checks(failures: Iterable[HealthCheck]) -> list[HealthCheck]:
+    """The failing checks that open the global operational halt."""
+    return [c for c in failures if c.opens_halt and c.name.split(":", 1)[0] in OPERATIONAL_CHECKS]
+
+
+def halted_by_data(reason: str) -> bool:
+    """Whether an operational halt's reason is missing or disputed prices,
+    not a stuck run."""
+    return any(mark in reason for mark in _DATA_REASONS)
 
 
 class HaltError(ValueError):
@@ -388,8 +405,9 @@ def sync_operational_halt(
 ) -> Halt | None:
     """Open the global ``operational`` halt when ``report`` finds stale data
     or a stuck run; clear it when the report no longer does. Returns the
-    open halt, or ``None`` when trading may go on."""
-    failing = [c for c in report.failures if c.name.split(":", 1)[0] in OPERATIONAL_CHECKS]
+    open halt, or ``None`` when trading may go on. A ticker that only missed
+    a session opens none until its last bar is past ``max_bar_age_days``."""
+    failing = halting_checks(report.failures)
     on = report.checked_at.date()
     if failing:
         names = name_some(sorted(c.name for c in failing), HALT_REASON_CHECKS)

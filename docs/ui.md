@@ -544,16 +544,20 @@ Factors (`pages/lab/factors/`, `api/factors.service.ts`):
   work, direction, warm-up and its formula, with "Edit as a formula".
 - `/lab/factors/formula?expression=` is the formula workbench.
   `<app-formula-editor>` checks the formula with `POST /api/factors/check`
-  as you type (a short pause first, and only the last edit counts). It
-  shows the canonical form and the warm-up, or why the formula is refused.
+  as you type (a short pause first, at most two checks a second, and only
+  the last edit counts). It shows the canonical form and the warm-up, or
+  why the formula is refused.
 - Below either one sit three tools. Each picks its names with
   `<app-basket-picker>`: a stored universe, a watchlist or typed tickers.
   - Values on a date: `POST /api/factors/values`, best first. On 409
     `needs_job` the same request runs as a job with progress and Cancel.
   - Tear sheet: a job followed over SSE, then
     `<app-factor-tearsheet-result>`. It shows tiles, IC per horizon, a bar
-    per bucket, cumulative returns per bucket and top minus bottom, IC by
-    group, a monthly IC heatmap, and alpha and beta.
+    per bucket, the best minus worst bucket after costs, cumulative returns
+    per bucket and top minus bottom (with a table of where each curve ended,
+    its lowest and its highest point), IC by group with the sector known on
+    each date, a monthly IC heatmap with the IC written in each cell, and
+    alpha and beta.
   - Test as a strategy: a lab run of the `factor` strategy with
     `strategy.params.factor` set. The API keeps a class ref's params fixed
     for the whole search, so the tuner only moves the slice held. A
@@ -654,7 +658,7 @@ Journal) are palette entries too, and Notifications keeps `g n`.
 | Halts | `/ops/halts` | Active and past halts, Stop trading (the same sheet as the strip), Resume and Clear |
 | Schedule and backups | `/ops/schedule` | Jobs with next and last run, recent runs and Run now. Every backup on disk with its size, Back up now, Verify and a staged Restore (admins) |
 | Backfill | `/data/backfill` | The full data backfill run inside the app: state, Pause or Resume, calls today against the budget, and done, failed and left per phase. A tab next to Data and Data quality |
-| Data quality | `/ops/data-quality` | Statement audit flags, filtered by ticker and severity, and Prices set aside: prices that failed a check, filtered by ticker, reason and dates. Putting one back stays in the CLI and the API |
+| Data quality | `/ops/data-quality` | For every role. Statement audit flags, filtered by ticker and severity. An admin marks one as reviewed with a reason, and it leaves the list until its figures change. Price checks by day: prices set aside and series warnings over the last 30 days. Prices set aside: prices that failed a check, filtered by ticker, reason and dates. Putting one back stays in the CLI and the API |
 | Model versions | `/ops/models` | Candidates across strategies and Retrain all (see Model versions below) |
 | Users | `/admin/users` | People, who needs attention, roles, sign-in app and password resets. Alone, the admin reads how to add the next person |
 | Person | `/admin/users/:id` | What keeps Stonks from working for one person, each with its fix, then sign-ins, failed jobs, notifications, broker connections and the account ([people.md](people.md)) |
@@ -1147,7 +1151,16 @@ same things on every page:
 | The figures cannot be worked out | "Figures unavailable", with the reason for admins. Other rows are not affected |
 
 A page keeps what it shows when a refresh fails: read the resource through
-`keepLoaded(res, of)` and put `<app-refresh-note>` above it.
+`keepLoaded(res, of)` and put `<app-refresh-note>` above it. A list with
+filters uses `keepRows(res, filter)`: the old rows stay while the next page or
+filter loads, and never show under a filter they were not read with.
+`[at]="readAt()"` from `loadedAt(res)` adds how old the data is. Every panel of
+the Data pages works this way: a skeleton while it loads, a sentence when it is
+empty, an amber note with the age when it is old, and an error with Try again
+only when there is nothing to show.
+
+How fresh a price series is comes from the server (`freshness`,
+`missed_sessions`). The console never counts days itself.
 
 | Page | Route | What it does |
 |---|---|---|
@@ -2470,6 +2483,7 @@ the table above.
 | The same pages at 320 px wide | scroll width | no sideways scroll |
 | Today, Portfolio, Strategies, Orders, Insights | 5 cold loads, p75 (Today also the median) | LCP 2.5 s, CLS 0.1 |
 | Options and the intraday engine | 5 cold loads, p75 | first content 2.5 s |
+| Data | 5 cold loads over Fast 4G, p75 | freshness sentence, coverage and last update shown in 2 s |
 | Health, Schedule, Halts | 5 cold loads over a 4G link with a 120 ms round trip, p75 | first content 2 s |
 | Opening a sheet, switching portfolio, typing in a filter | 4x CPU, 5 times, p75 | next paint 200 ms |
 

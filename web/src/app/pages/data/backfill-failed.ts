@@ -17,7 +17,8 @@ import { formatAgo, formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
-import { keepLatest } from '../../shared/ui/data-table/keep-latest';
+import { keepRows, loadedAt } from '../../shared/ui/data-table/keep-latest';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { shortPhaseTitle } from './backfill-state';
 
@@ -31,7 +32,7 @@ const PAGE_SIZE = 25;
 @Component({
   selector: 'app-backfill-failed',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, DataTable, ErrorState, LoadingState],
+  imports: [TranslatePipe, DataTable, ErrorState, RefreshNote, LoadingState],
   template: `
     <section class="page-section section-flush" aria-labelledby="failed-title">
       <div class="section-head">
@@ -71,7 +72,10 @@ const PAGE_SIZE = 25;
         }
       </ul>
       @let shown = page();
-      @if (list.error(); as err) {
+      @if (shown && list.error()) {
+        <app-refresh-note [at]="readAt()" (retry)="list.reload()" />
+      }
+      @if (shown ? null : list.error(); as err) {
         <app-error-state
           [title]="'Could not load the failed parts' | t"
           [error]="err"
@@ -165,7 +169,8 @@ export class BackfillFailed {
         limit: PAGE_SIZE,
       }),
   });
-  protected readonly page = keepLatest(this.list);
+  protected readonly page = keepRows(this.list, () => this.phase() ?? '');
+  protected readonly readAt = loadedAt(this.list);
 
   protected readonly columns: TableColumn<BackfillFailedUnitView>[] = [
     { key: 'unit', label: msg('Part'), mobile: 'title', priority: 1, hoist: 'never' },

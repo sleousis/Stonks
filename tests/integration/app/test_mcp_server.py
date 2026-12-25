@@ -84,6 +84,7 @@ READ_TOOLS = {
     "get_universe",
     "get_universe_members",
     "get_universe_history",
+    "get_universe_coverage",
     "list_universe_exchanges",
     "get_api_health",
     "backfill_status",

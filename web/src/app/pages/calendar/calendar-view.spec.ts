@@ -2,6 +2,7 @@ import type { DividendEvent, EarningsEvent, EconomicEvent } from '../../api/mode
 import { activeFormat, browserFormat } from '../../core/format/format';
 import {
   agendaDayLabel,
+  calendarFreshness,
   dividendItem,
   earningsItem,
   economicItem,
@@ -22,7 +23,9 @@ import {
   sentimentWord,
   summarizeSentiment,
   timingLabel,
+  reportWhen,
   windowError,
+  withHolders,
 } from './calendar-view';
 
 describe('calendar view helpers', () => {
@@ -223,5 +226,46 @@ describe('time zones on the calendar (REQ-UNIV-CAL-19)', () => {
     expect(economicItem(release)).toMatchObject({ day: '2026-10-29', when: '19:00' });
     zone('Asia/Tokyo');
     expect(economicItem(release)).toMatchObject({ day: '2026-10-30', when: '03:00' });
+  });
+
+  describe('estimated dates, holders and freshness', () => {
+    const report: EarningsEvent = {
+      ticker: 'AAPL.US',
+      period_end: '2026-09-30',
+      report_date: '2026-10-29',
+      before_after_market: 'after',
+    };
+
+    it('flags an estimated report date only when the source says so', () => {
+      expect(earningsItem({ ...report, date_status: 'estimated' }).estimated).toBe(true);
+      expect(earningsItem({ ...report, date_status: 'confirmed' }).estimated).toBe(false);
+      expect(earningsItem(report).estimated).toBe(false);
+      expect(reportWhen({ ...report, date_status: 'estimated' })).toBe(
+        'After the close, estimated date',
+      );
+      expect(reportWhen(report)).toBe('After the close');
+    });
+
+    it('adds the holding portfolios to held tickers only', () => {
+      const items = [earningsItem(report), earningsItem({ ...report, ticker: 'KO.US' })];
+      const held = withHolders(items, {
+        'AAPL.US': [{ portfolio_id: 'pf_1', name: 'Main', trading: 'live' }],
+      });
+      expect(held[0].holders).toEqual([{ portfolio_id: 'pf_1', name: 'Main', trading: 'live' }]);
+      expect(held[1].holders).toBeUndefined();
+      expect(withHolders(items, undefined)).toBe(items);
+    });
+
+    it('says how fresh the calendars are', () => {
+      const now = new Date('2026-12-15T09:00:00Z');
+      expect(calendarFreshness(null, true, now).tone).toBe('never');
+      expect(calendarFreshness('2026-12-15T06:00:00Z', false, now)).toEqual({
+        tone: 'ok',
+        text: 'Calendars updated 3h ago.',
+      });
+      const stale = calendarFreshness('2026-12-13T06:00:00Z', true, now);
+      expect(stale.tone).toBe('stale');
+      expect(stale.text).toContain('last updated 2d ago');
+    });
   });
 });

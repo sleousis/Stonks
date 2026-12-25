@@ -178,7 +178,7 @@ def test_earnings_drift_with_too_few_reports_says_how_many_ranked(tmp_path):
         ]
     )
     lk.con.register("_e", frame)
-    lk.con.execute("INSERT INTO earnings_calendar SELECT * FROM _e")
+    lk.con.execute("INSERT INTO earnings_calendar BY NAME SELECT * FROM _e")
     lk.con.unregister("_e")
     request = BacktestRequest(
         strategy={"strategy_id": "x"},

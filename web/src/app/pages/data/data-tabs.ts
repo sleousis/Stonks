@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
+import { SessionService } from '../../core/auth/session.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -26,8 +27,12 @@ export const DATA_TABS: readonly PageTab[] = [
   `,
 })
 export class DataTabs {
-  /** Labels in the console language (the tab row shows them as given). */
+  private readonly session = inject(SessionService);
+
+  /** Labels in the console language. Backfill opens for admins only, like its route. */
   protected readonly tabs = computed(() =>
-    DATA_TABS.map((tab) => ({ ...tab, label: t(tab.label) })),
+    DATA_TABS.filter(
+      (tab) => tab.path !== '/data/backfill' || this.session.can('operations.run'),
+    ).map((tab) => ({ ...tab, label: t(tab.label) })),
   );
 }

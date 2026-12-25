@@ -203,6 +203,112 @@ def test_to_dict_is_json_safe_and_renders(lake):
     assert "n/a" in render_factor_page(small)
 
 
+# ---- REQ-UNIV-FAC-8, REQ-UNIV-XC-4: the sector known on each date --------------------
+
+
+def test_ic_by_sector_uses_the_sector_known_on_each_date(lake):
+    """The Tech names are relabeled Health on 2024-07-01. Dates before that
+    count them as Tech, later dates as Health, and today's label never
+    reaches back (P12)."""
+    tech = [t for i, t in enumerate(TICKERS) if i % 2]
+    rows = [(t, "Tech", "1970-01-01") for t in tech] + [(t, "Health", "2024-07-01") for t in tech]
+    lake.con.executemany(
+        "INSERT INTO instrument_sector_versions (ticker, sector, known_at) VALUES (?, ?, ?)",
+        rows,
+    )
+    try:
+        sheet = factor_tearsheet(
+            Oracle(5), lake, _request(), TearSheetOptions(horizons=(5,), every_bars=5, min_names=3)
+        )
+    finally:
+        lake.con.execute("DELETE FROM instrument_sector_versions")
+    sectors = {g.group: g for g in sheet.ic_by_group["sector"]}
+    assert set(sectors) == {"Tech", "Energy", "Health"}
+    energy, tech_ic, health = sectors["Energy"], sectors["Tech"], sectors["Health"]
+    assert 0 < tech_ic.n_dates < energy.n_dates
+    assert 0 < health.n_dates < energy.n_dates
+    assert tech_ic.n_dates + health.n_dates == energy.n_dates
+    assert health.mean_ic == pytest.approx(1.0)
+
+
+def test_an_intraday_sheet_never_takes_a_label_seen_later_that_day(lake):
+    """The bar that starts at midnight closes at 01:00: a relabel at 10:00
+    is not known on it, only from the 09:00 bar's close on (P12)."""
+    from stonks.core.interval import Interval
+    from stonks.factors.tearsheet import _sectors_by_date
+
+    lake.con.executemany(
+        "INSERT INTO instrument_sector_versions (ticker, sector, known_at) VALUES (?, ?, ?)",
+        [("Q01.US", "Tech", "2024-01-01"), ("Q01.US", "Health", "2024-07-01 10:00:00")],
+    )
+    request = PanelRequest(("Q01.US",), START, END, interval=Interval.HOUR_1)
+    stamps = pd.DatetimeIndex(["2024-07-01 00:00", "2024-07-01 08:00", "2024-07-01 09:00"])
+    try:
+        known = _sectors_by_date(lake, request, stamps)
+        assert [known(t) for t in range(3)] == [["Tech"], ["Tech"], ["Health"]]
+    finally:
+        lake.con.execute("DELETE FROM instrument_sector_versions")
+
+
+# ---- REQ-UNIV-FAC-9: the spread after the cost model's estimate ------------------------
+
+
+def _costs(half_spread_bps: float, fee_bps: float = 0.0):
+    from stonks.backtest.costs import AssetClassCosts, CostModelSettings
+
+    one = AssetClassCosts(half_spread_bps=half_spread_bps, fee_bps=fee_bps)
+    return CostModelSettings(default=one, asset_classes={"equity": one})
+
+
+def test_the_spread_after_costs_charges_both_legs_turnover(lake):
+    opts = TearSheetOptions(horizons=(5,), every_bars=5)
+    sheet = factor_tearsheet(Oracle(5), lake, _request(), opts, costs=_costs(8.0, 2.0))
+    net = sheet.spread_after_costs
+    assert net is not None
+    assert net.one_way_bps == pytest.approx(10.0)
+    assert net.asset_class == "equity"  # the universe's most common class
+    assert net.period_bars == 5
+    assert 0 < net.long_turnover <= 1 and 0 < net.short_turnover <= 1
+    # each leg sells and buys the share it replaces: two one-way trades
+    expected = 2 * (net.long_turnover + net.short_turnover) * 10.0 / 10_000
+    assert net.costs_mean == pytest.approx(expected)
+    assert net.net_mean == pytest.approx(net.gross_mean - net.costs_mean)
+    assert net.gross_mean > net.net_mean > 0
+    assert net.net_annual == pytest.approx(net.net_mean * net.periods_per_year)
+    assert "Best minus worst bucket after costs" in render_factor_page(sheet)
+
+
+def test_zero_costs_leave_the_spread_and_no_cost_model_shows_none(lake):
+    opts = TearSheetOptions(horizons=(5,), every_bars=5)
+    free = factor_tearsheet(Oracle(5), lake, _request(), opts, costs=_costs(0.0))
+    assert free.spread_after_costs is not None
+    assert free.spread_after_costs.net_mean == pytest.approx(free.spread_after_costs.gross_mean)
+    assert factor_tearsheet(Oracle(5), lake, _request(), opts).spread_after_costs is None
+
+
+def test_a_window_too_short_for_turnover_shows_no_figure_after_costs(lake):
+    """One period has no turnover to charge, so its return before costs
+    is never shown as the return after them."""
+    request = PanelRequest(tuple(TICKERS), date(2024, 3, 1), date(2024, 3, 12))
+    opts = TearSheetOptions(horizons=(5,), every_bars=20)
+    sheet = factor_tearsheet(Oracle(5), lake, request, opts, costs=_costs(8.0))
+    assert sheet.spread_after_costs is None
+
+
+def test_the_book_after_costs_follows_the_factor_direction(lake):
+    """A factor where lower is better buys the bottom bucket: its book earns
+    the same gross spread as the oracle, not its negative."""
+
+    class LowIsBest(Oracle):
+        direction = -1
+
+    opts = TearSheetOptions(horizons=(5,), every_bars=5)
+    up = factor_tearsheet(Oracle(5), lake, _request(), opts, costs=_costs(5.0))
+    down = factor_tearsheet(LowIsBest(5, sign=-1), lake, _request(), opts, costs=_costs(5.0))
+    assert up.spread_after_costs is not None and down.spread_after_costs is not None
+    assert down.spread_after_costs.gross_mean == pytest.approx(up.spread_after_costs.gross_mean)
+
+
 def test_a_tear_sheet_shows_its_evidence_and_coverage_per_year(lake):
     # REQ-LEAD-HIST-2 and -3: sector labels stored before versions existed
     # count as assumed, and coverage is split by active and delisted names
