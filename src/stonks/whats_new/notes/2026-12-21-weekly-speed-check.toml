@@ -1,0 +1,11 @@
+kind = "new"
+link = "/ops/schedule"
+audience = "admins"
+
+[title]
+en = "A weekly speed check on your real data"
+el = "Εβδομαδιαίος έλεγχος ταχύτητας στα πραγματικά σας δεδομένα"
+
+[body]
+en = "Stonks can now time how fast it reads prices from your full data once a week, on a copy, so a slowdown shows up early. It is off until an admin turns on Speed check on the Schedule page. Each result appears in that job's history."
+el = "Το Stonks μπορεί πλέον να μετράει μία φορά την εβδομάδα πόσο γρήγορα διαβάζει τιμές από όλα σας τα δεδομένα, πάνω σε ένα αντίγραφο, ώστε μια καθυστέρηση να φαίνεται νωρίς. Είναι κλειστό μέχρι ένας διαχειριστής να ενεργοποιήσει την εργασία Speed check στη σελίδα Πρόγραμμα. Κάθε αποτέλεσμα εμφανίζεται στο ιστορικό αυτής της εργασίας."
