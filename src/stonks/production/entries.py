@@ -40,8 +40,11 @@ def ledger_entry_fills(state: SqliteState, portfolio_id: str | None) -> list[Ent
     before portfolios)."""
     where, params = ledger_filter(state, "fills", portfolio_id, alias="f")
     origin = "o.origin" if "origin" in ledger_columns(state, "orders") else "'strategy'"
+    # a database from before the column never moved a fill through a split
+    moved = "split_factor" in ledger_columns(state, "fills")
+    traded = AS_TRADED if moved else "f.quantity, f.price"
     rows = state.sql(
-        f"SELECT f.ticker, o.side, {AS_TRADED}, f.filled_at, {origin} AS origin"
+        f"SELECT f.ticker, o.side, {traded}, f.filled_at, {origin} AS origin"
         " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
         f" WHERE {where} ORDER BY f.id",
         params,
