@@ -1226,6 +1226,8 @@ max_video_seconds = 60
 max_frames = 8
 min_free_disk_mb = 2048
 max_pdf_pages = 50                # PDF pages read as text
+max_csv_rows = 200                # CSV rows the model sees (all rows are counted)
+max_csv_columns = 50              # CSV columns the model sees
 ocr = "auto"                      # auto: OCR scanned PDF pages when Tesseract is installed; off
 ocr_timeout_seconds = 30.0
 
