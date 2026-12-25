@@ -15,6 +15,7 @@ from typing import Literal
 from stonks.backtest.costs import CostModelSettings
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.backtest.trades import fill_slippage
+from stonks.core.types import AssetClass
 
 __all__ = ["CostRules", "CostSource", "CostsPaid", "costs_paid"]
 
@@ -61,7 +62,7 @@ def costs_paid(broker: SimulatedBroker, rules: CostRules, *, start: float) -> Co
     adverse = float(sum(fill_slippage(f, broker.reference_price) for f in fills))
     schedules: set[str] = set()
     if rules.settings is not None:
-        traded = {broker.asset_class(f.ticker) for f in fills}
+        traded: set[AssetClass] = {broker.asset_class(f.ticker) for f in fills}
         schedules = {rules.settings.for_asset_class(c).commission for c in traded} - {"none"}
     return CostsPaid(
         source=rules.source,
