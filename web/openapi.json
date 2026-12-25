@@ -135656,6 +135656,14 @@
       "status": 403
     },
     {
+      "action": "Save it again as UTF-8 and attach it.",
+      "code": "bad_encoding",
+      "generic": false,
+      "meaning": "The file is not UTF-8 text.",
+      "refusal": false,
+      "status": 422
+    },
+    {
       "action": "Check the request and send it again.",
       "code": "bad_request",
       "generic": true,

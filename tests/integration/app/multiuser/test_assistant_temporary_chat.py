@@ -85,6 +85,26 @@ def test_a_temporary_answer_is_never_shared_for_review(app, client, people, mode
         assert not state.sql("SELECT 1 FROM assistant_cases")
 
 
+def test_a_temporary_chat_reads_no_saved_memory_and_saves_none(app, client, people, model):
+    alice = people["alice"]["headers"]
+    note = {"text": "I prefer dividend payers"}
+    assert client.post(f"{API}/memories", json=note, headers=alice).status_code == 201
+    cid, _ = _temporary_turn(app, client, alice, model)
+    system = model.requests[0][0][0].content
+    assert "dividend payers" not in system and "<memory" not in system
+    refused = client.post(
+        f"{API}/memories", json={"text": "from here", "conversationId": cid}, headers=alice
+    )
+    assert refused.status_code == 409 and refused.json()["code"] == "temporary", refused.text
+    kept = client.get(f"{API}/memories", headers=alice).json()
+    assert [m["text"] for m in kept] == ["I prefer dividend payers"]
+    # a normal chat still reads the note
+    model.turns = [Script(text="Noted.")]
+    normal = _chat(client, alice)
+    _wait(app, _send(client, alice, normal, "hi", "c-00000002").json()["turn"]["id"])
+    assert "dividend payers" in model.requests[-1][0][0].content
+
+
 def test_a_branch_of_a_temporary_chat_is_temporary(app, client, people, model):
     alice = people["alice"]["headers"]
     cid, _ = _temporary_turn(app, client, alice, model)

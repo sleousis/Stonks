@@ -139,8 +139,8 @@ def test_the_rebuilt_log_stays_append_only_and_audits_status(registry, state):
 
 
 def test_the_upgrade_keeps_every_logged_row_and_names_known_creators(tmp_path, monkeypatch):
-    """Migration 146 rebuilds status_changes with its rows and ids, and
-    fills created_by from what was on record."""
+    """The provenance migration rebuilds status_changes with its rows and
+    ids, and fills created_by from what was on record."""
     import shutil
 
     import stonks.store.state as state_mod
@@ -148,8 +148,9 @@ def test_the_upgrade_keeps_every_logged_row_and_names_known_creators(tmp_path, m
     real = state_mod.MIGRATIONS_DIR
     old = tmp_path / "old_migrations"
     old.mkdir()
+    ours = next(real.glob("*_strategy_provenance.sql")).name
     for path in real.glob("*.sql"):
-        if int(path.name.split("_", 1)[0]) < 146:
+        if path.name < ours:
             shutil.copy(path, old / path.name)
     monkeypatch.setattr(state_mod, "MIGRATIONS_DIR", old)
     with SqliteState(tmp_path / "state.sqlite") as s:
