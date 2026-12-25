@@ -365,6 +365,23 @@ def test_a_name_sold_by_a_stop_is_not_bought_back_the_same_day() -> None:
     raise AssertionError("no stop fired in the synthetic bars")
 
 
+def test_a_stop_counts_from_the_price_paid_at_the_next_open() -> None:
+    """As a test and the daily run do (REQ-FLOW-BLOCK-18): a stock that opens
+    10% over the close it was chosen on and falls back has lost those 10%."""
+    doc = dip()
+    block(doc, "buy")["set"] = {"all": [["a", "<", 101]]}  # true every day
+    block(doc, "hold")["set"] = {"prefer": "low", "most": 1, "stop_loss": 0.08}
+    del block(doc, "hold")["in"]["sell"]
+    frame = synthetic_bars(760, seed=1, start="2022-01-03")
+    high_opens = frame.assign(open=frame["close"] * 1.1, high=frame["close"] * 1.11)
+    names = [NameBars.of("N00.US", high_opens)]
+    said = [
+        _values(doc, day=_day(i), names=names, cache=SeriesCache())["trace"]["decision"]
+        for i in (758, 759)
+    ]
+    assert sorted(said) == ["bought", "sold"], "bought one day, stopped the next"
+
+
 # ---- a trade of a test: the test's own facts ----------------------------------------------
 
 

@@ -716,7 +716,8 @@ def _replay(
     members: frozenset[str] | None = None,
     market: GateDays = NO_FILTER,
 ) -> dict[str, Any]:
-    """Equal places as ``RuleStrategy.decide`` fills them, on the closes.
+    """Equal places as ``RuleStrategy.decide`` fills them, decided on the
+    closes and bought at the next open.
     With ``tested`` the last day is a day a test bought ``ticker``: it starts
     from what the test held, and the buy is a fact. A name that is not among
     ``members`` counts among the ones that say buy and is never bought, so it
@@ -725,13 +726,17 @@ def _replay(
     sizing, risk = rules.sizing, rules.risk
     by_day: dict[str, dict[np.datetime64, int]] = {}
     closes: dict[str, np.ndarray] = {}
+    opens: dict[str, np.ndarray] = {}
     for bars in names:
         start = series[bars.ticker].start
         stamps = bars.timestamps[start:]
         by_day[bars.ticker] = {s: k for k, s in enumerate(stamps)}
         close = bars.raw["close"][start:]
         price = bars.adjustment.price
-        closes[bars.ticker] = close if price is None else close * (price[start:] / price[-1])
+        factor = 1.0 if price is None else price[start:] / price[-1]
+        closes[bars.ticker] = close * factor
+        if "open" in bars.raw:
+            opens[bars.ticker] = bars.raw["open"][start:] * factor
     widths = {b.ticker: _trail_widths(rules, b, series[b.ticker].start) for b in names}
     why: dict[str, SoldWhy] = {}
     slots_free = 0
@@ -741,6 +746,7 @@ def _replay(
     held: dict[str, float] = {}
     signals, says = 0, False
     best: dict[str, float] = {}
+    unfilled: set[str] = set()
     trades = 0
     bought: list[str] = []
     sold: list[str] = []
@@ -774,6 +780,13 @@ def _replay(
             sold = [t for t in book.sold if t in held]
         for t in [] if book is not None else list(held):
             price = prices.get(t)
+            if t in unfilled and (k := by_day[t].get(day)) is not None:
+                # Bought at the first open after the decision, and its stops
+                # count from there, as in a test (REQ-FLOW-BLOCK-18).
+                unfilled.discard(t)
+                paid = float(opens[t][k]) if t in opens else math.nan
+                if math.isfinite(paid):
+                    held[t] = best[t] = paid
             ref = held[t]
             trailed = False
             if price is not None:
@@ -804,6 +817,7 @@ def _replay(
             held.pop(t)
             best.pop(t, None)
             stops.pop(t, None)
+            unfilled.discard(t)
         slots = max(0, sizing.max_positions - len(held))
         shut = day in market.shut
         if shut:
@@ -828,6 +842,7 @@ def _replay(
         for t in bought:
             held[t] = best[t] = prices.get(t, math.nan)
             stops[t] = -math.inf
+            unfilled.add(t)
         let_in = let_in or bool(bought)
         trades += len(bought) + len(sold)
     order: Sequence[str] = [*bought, *waiting]
