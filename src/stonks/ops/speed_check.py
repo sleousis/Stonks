@@ -32,10 +32,11 @@ import time
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.lab.offload.snapshot import LakeSnapshots, SnapshotInfo
 from stonks.logging import get_logger
@@ -142,7 +143,7 @@ def measure(
     path: Path, *, tickers: int = DEFAULT_TICKERS, today: date | None = None
 ) -> dict[str, Any]:
     """Time the reads on the read-only lake at ``path``."""
-    end = today or datetime.now(UTC).date()
+    end = today or SYSTEM_CLOCK.now().date()
     started = time.perf_counter()
     lake = DuckDBLake(path, read_only=True)
     open_seconds = time.perf_counter() - started
@@ -215,7 +216,7 @@ def run_speed_check(
 ) -> SpeedCheckResult:
     """Take or find the snapshot, hold it while the reads are timed, and
     record the result. Raises :class:`NoSnapshotError` when there is none."""
-    when = now or datetime.now(UTC)
+    when = now or SYSTEM_CLOCK.now()
     snapshots = snapshots_for(settings)
     info = take_snapshot(snapshots, open_lake=open_lake, max_age_minutes=max_age_minutes, now=when)
     with snapshots.hold(info, HOLDER):
