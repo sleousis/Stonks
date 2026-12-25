@@ -87,7 +87,9 @@ def test_as11_a_totp_code_is_accepted_once_even_in_parallel(db):
         barrier.wait()
         try:
             svc.verify_mfa(info, code=code)
-        except InvalidCredentials:
+        except (InvalidCredentials, TooManyAttempts):
+            # each try counts as a miss until its code is checked, so the
+            # sixth is locked out when all six arrive before one is done
             return False
         return True
 

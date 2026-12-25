@@ -14,6 +14,7 @@ from typing import Any, NoReturn
 
 import typer
 
+from stonks.cli_common import JSON_FLAG, print_json
 from stonks.ops.audit import PRUNE_REASON, BackupAction, Outcome, audit_backup, state_at
 from stonks.ops.backup import (
     BackupError,
@@ -114,7 +115,7 @@ def _restore_reason(reason: str | None) -> str:
 
 
 def _fail(message: str) -> NoReturn:
-    typer.echo(message)
+    typer.echo(message, err=True)
     raise typer.Exit(1)
 
 
@@ -272,6 +273,8 @@ def restore(
     typer.echo(f"restored {path} into {target.lake.parent}")
     for aside in result.moved_aside:
         typer.echo(f"previous data kept at {aside}")
+    for warning in result.warnings:
+        typer.echo(f"warning: {warning}", err=True)
     secured = result.secured
     typer.echo(f"sessions ended: {secured.sessions_ended} (everyone signs in again)")
     if secured.deletions_replayed:
@@ -288,6 +291,11 @@ def restore(
             f"halted {halt.portfolio_id} (halt #{halt.halt_id}): run a reconcile, then an admin"
             " clears it with a reason"
         )
+    if secured.health_halt_id is not None:
+        typer.echo(
+            f"new buys held (halt #{secured.health_halt_id}) until a health check passes:"
+            " run stonks health"
+        )
     if result.lake_migrations_applied or result.state_migrations_applied:
         typer.echo(
             f"migrations applied: lake {result.lake_migrations_applied}, "
@@ -296,12 +304,22 @@ def restore(
 
 
 @app.command("list")
-def list_backups(dest: Path | None = _DEST, config: Path | None = _CONFIG) -> None:
+def list_backups(
+    dest: Path | None = _DEST, config: Path | None = _CONFIG, as_json: bool = JSON_FLAG
+) -> None:
     """List backups, newest first."""
     settings = _settings(config)
     target = _target(settings, dest)
     refs = target.list()
     held = held_for_upgrades(settings)
+    if as_json:
+        print_json(
+            [
+                {"id": r.id, "created_at": r.created_at, "kept_for_upgrade": r.id in held}
+                for r in refs
+            ]
+        )
+        return
     if not refs:
         typer.echo(f"no backups under {target.root}")
     for ref in refs:
@@ -373,6 +391,11 @@ def restore_snapshot_cmd(
             f"halted {halt.portfolio_id} (halt #{halt.halt_id}): run a reconcile, then an admin"
             " clears it with a reason"
         )
+    if secured.health_halt_id is not None:
+        typer.echo(
+            f"new buys held (halt #{secured.health_halt_id}) until a health check passes:"
+            " run stonks health"
+        )
 
 
 @app.command("check-restore")
@@ -440,7 +463,7 @@ def offsite_push(backup_id: str | None = _BACKUP_ID, config: Path | None = _CONF
 
 
 @offsite_app.command("list")
-def offsite_list(config: Path | None = _CONFIG) -> None:
+def offsite_list(config: Path | None = _CONFIG, as_json: bool = JSON_FLAG) -> None:
     """List the backups in the bucket, newest first."""
     from stonks.ops.offsite.service import OffsiteError, offsite_target
 
@@ -448,6 +471,9 @@ def offsite_list(config: Path | None = _CONFIG) -> None:
         refs = offsite_target(_settings(config), need_key=False).list()
     except (OffsiteError, BackupError) as exc:
         _fail(str(exc))
+    if as_json:
+        print_json([{"id": r.id, "created_at": r.created_at} for r in refs])
+        return
     if not refs:
         typer.echo("no backups in the bucket")
     for ref in refs:
@@ -455,7 +481,7 @@ def offsite_list(config: Path | None = _CONFIG) -> None:
 
 
 @offsite_app.command("status")
-def offsite_status(config: Path | None = _CONFIG) -> None:
+def offsite_status(config: Path | None = _CONFIG, as_json: bool = JSON_FLAG) -> None:
     """The newest copy off the machine, its age against the RPO, and the
     last restore drills against the RTO. Exit code 1 when health would fail."""
     from stonks.ops.offsite.service import offsite_health, read_drills, read_status
@@ -463,6 +489,18 @@ def offsite_status(config: Path | None = _CONFIG) -> None:
     settings = _settings(config)
     health = offsite_health(settings)
     status = read_status(settings)
+    if as_json:
+        print_json(
+            {
+                "ok": health.ok,
+                "detail": health.detail,
+                "last_push_at": status.last_push_at,
+                "drills": read_drills(settings, limit=3),
+            }
+        )
+        if not health.ok:
+            raise typer.Exit(code=1)
+        return
     typer.echo(f"{'ok' if health.ok else 'FAIL'}: {health.detail}")
     if status.last_push_at:
         typer.echo(f"last push: {status.last_push_at}")

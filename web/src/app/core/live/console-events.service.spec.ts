@@ -12,6 +12,7 @@ import {
   CONSOLE_EVENTS_URL,
   CONSOLE_LOCKS,
   CONSOLE_RETRY_MS,
+  CONSOLE_SILENCE_MS,
   type ChannelLike,
   ConsoleEventsService,
   type LocksLike,
@@ -86,7 +87,7 @@ function destroyRef() {
 }
 
 /** One browser tab: its own injector, so each tab has its own service. */
-function tab(browser: ReturnType<typeof fakeBrowser>, fetchFn: FetchLike) {
+function tab(browser: ReturnType<typeof fakeBrowser>, fetchFn: FetchLike, silenceMs = 5_000) {
   const injector = createEnvironmentInjector(
     [
       ConsoleEventsService,
@@ -95,6 +96,7 @@ function tab(browser: ReturnType<typeof fakeBrowser>, fetchFn: FetchLike) {
       { provide: CONSOLE_CHANNEL, useValue: browser.make },
       { provide: CONSOLE_LOCKS, useValue: browser.locks },
       { provide: CONSOLE_RETRY_MS, useValue: 5 },
+      { provide: CONSOLE_SILENCE_MS, useValue: silenceMs },
       { provide: SessionService, useValue: { canRead: signal(true) } },
     ],
     TestBed.inject(EnvironmentInjector),
@@ -219,6 +221,44 @@ describe('ConsoleEventsService', () => {
     const calls = fetchFn.mock.calls.length;
     await tick(40);
     expect(fetchFn.mock.calls.length).toBe(calls);
+  });
+
+  it('counts a silent stream as lost and opens it again (REQ-PORT-HALT-26)', async () => {
+    const dead = pushBody();
+    const next = pushBody();
+    const bodies = [dead, next];
+    const signals: (AbortSignal | undefined)[] = [];
+    const fetchFn = vi.fn<FetchLike>(async (_url, init) => {
+      signals.push((init as { signal?: AbortSignal }).signal);
+      return { ok: true, status: 200, body: bodies.shift()!.body };
+    });
+    const { events } = tab(fakeBrowser(), fetchFn, 60);
+    const halts = vi.fn();
+    events.on('halts', halts);
+    const life = destroyRef();
+    events.start(life.ref);
+    await tick();
+    dead.push('ready', { versions: { halts: 'a', tickets: 't', drafts: 'd' } });
+    await tick(30);
+    dead.push('beat', {});
+    await tick(40);
+    // A beat keeps it alive.
+    expect(events.connected()).toBe(true);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    await tick(60);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(events.connected()).toBe(false);
+    next.push('ready', { versions: { halts: 'b', tickets: 't', drafts: 'd' } });
+    await tick();
+    expect(events.connected()).toBe(true);
+    expect(halts).toHaveBeenCalledTimes(2);
+    life.destroy();
+    next.close();
+  });
+
+  it('notices a dead connection before a halt could be 10 s old', () => {
+    expect(TestBed.inject(CONSOLE_SILENCE_MS)).toBeLessThan(8_000);
   });
 
   it('shares one stream across the tabs of a browser, and hands it over', async () => {

@@ -55,8 +55,37 @@ def test_ticker_without_bars_is_unhealthy(state, lake_trending):
 
 
 def test_freshness_threshold_is_configurable(state, lake_trending):
-    report = check_health(state, lake_trending, UNIVERSE, HealthConfig(max_bar_age_days=1), now=NOW)
-    assert not _by_name(report)["freshness:UP.US"].ok
+    """REQ-DATA-FRESH-4: the limit is missed sessions of the exchange. By
+    Thursday noon a week on, Good Friday aside, three US sessions are late."""
+    later = datetime(2026, 4, 9, 12, 0, tzinfo=UTC)
+    allowed = HealthConfig(max_missed_sessions=3)
+    report = check_health(state, lake_trending, UNIVERSE, allowed, now=later)
+    assert _by_name(report)["freshness:UP.US"].ok
+    strict = HealthConfig(max_missed_sessions=2)
+    check = _by_name(check_health(state, lake_trending, UNIVERSE, strict, now=later))
+    assert not check["freshness:UP.US"].ok
+    assert "3 sessions missed" in check["freshness:UP.US"].detail
+
+
+def test_a_missed_weekday_fails_before_four_days_are_up(state, lake_trending):
+    """REQ-DATA-FRESH-4: the last bar is Wednesday 1 April. Thursday traded
+    and never arrived, so it fails on Saturday, not on Monday the sixth."""
+    ok = datetime(2026, 4, 3, 12, 0, tzinfo=UTC)
+    late = datetime(2026, 4, 4, 12, 0, tzinfo=UTC)
+    before = check_health(state, lake_trending, UNIVERSE, HealthConfig(), now=ok)
+    assert _by_name(before)["freshness:UP.US"].ok
+    after = check_health(state, lake_trending, UNIVERSE, HealthConfig(), now=late)
+    assert not _by_name(after)["freshness:UP.US"].ok
+
+
+def test_an_exchange_without_a_calendar_keeps_the_calendar_day_limit(state, lake_trending):
+    lake_trending.sql(
+        "INSERT INTO bars SELECT * REPLACE ('UP.NOWHERE' AS ticker) FROM bars WHERE ticker = 'UP.US'"
+    )
+    strict = HealthConfig(max_bar_age_days=1)
+    check = _by_name(check_health(state, lake_trending, ["UP.NOWHERE"], strict, now=NOW))
+    assert not check["freshness:UP.NOWHERE"].ok
+    assert "2d old, max 1d" in check["freshness:UP.NOWHERE"].detail
 
 
 def test_tick_stuck_in_running_is_unhealthy(state, lake_trending):
@@ -159,7 +188,7 @@ def test_health_with_halts_opens_the_operational_halt_and_reports_it(state, lake
     ],
 )
 def test_freshness_across_the_thanksgiving_weekend(state, tmp_path, last_bar, ok):
-    """Thanksgiving Thursday is closed. With ``max_bar_age_days = 4`` a
+    """Thanksgiving Thursday is closed, so it is never missed. A
     Monday check passes on Friday's bar and fails when Friday is missing."""
     import pandas as pd
 
@@ -183,7 +212,7 @@ def test_freshness_across_the_thanksgiving_weekend(state, tmp_path, last_bar, ok
         )
     )
     monday = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
-    config = HealthConfig(max_bar_age_days=4)
+    config = HealthConfig()
     try:
         report = check_health(state, lake, ["AAPL.US"], config, now=monday)
     finally:
@@ -274,3 +303,30 @@ def test_disk_space_never_opens_the_trading_halt():
 
     # A full disk fails the writes themselves; buys are not stopped for it.
     assert "disk_space" not in OPERATIONAL_CHECKS
+
+
+def test_a_fresh_install_shows_no_data_yet_and_opens_no_halt(state, lake):
+    """REQ-OPS-HLT-17: an empty lake and no trading run ever is not a wall
+    of red: each ticker says "no data yet" with the next step, as a warning,
+    and the operational halt stays shut."""
+    from stonks.production.halts import list_halts, run_health
+
+    report = run_health(state, lake, ["AAPL.US", "MSFT.US"], HealthConfig(), now=NOW)
+    fresh = _by_name(report)["freshness:AAPL.US"]
+    assert not fresh.ok and fresh.warning
+    assert fresh.detail.startswith("no data yet")
+    assert "first data update" in fresh.detail
+    assert report.healthy, report.failures
+    assert list_halts(state) == []
+
+
+def test_missing_bars_after_a_trading_run_still_fail(state, lake):
+    """Once a trading run happened, an empty lake is lost data, not a fresh install."""
+    state.execute(
+        "INSERT INTO tick_runs (id, started_at, status) VALUES ('t1', ?, 'ok')",
+        [(NOW - timedelta(days=1)).isoformat()],
+    )
+    report = check_health(state, lake, ["AAPL.US"], HealthConfig(), now=NOW)
+    check = _by_name(report)["freshness:AAPL.US"]
+    assert not check.ok and not check.warning
+    assert check.detail == "no daily bars"

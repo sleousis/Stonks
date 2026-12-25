@@ -480,7 +480,7 @@ def _shown_once(response: Response) -> None:
 
 
 #: Added to the dependencies of a route whose answer shows a secret once (a
-#: token, recovery codes, a private link).
+#: token, recovery codes, a private link). A test finds a route without it.
 SHOWN_ONCE = Depends(_shown_once)
 
 

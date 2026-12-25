@@ -19,6 +19,7 @@ uv run stonks halts kill --scope global --reason "what happened"
 
 - `--scope portfolio --portfolio <id>` stops one portfolio, `--scope user --user <email>` all of one person's.
 - By default it stops every order and cancels the working ones at the broker. `--buys-only` stops only buys and leaves sells and exits alone.
+- If Stonks does not answer, stop at the broker: [broker-outage.md](broker-outage.md#when-stonks-itself-is-down).
 - Engage again to retry a cancel that failed.
 - At IBKR it works while a tick runs (the API has its own client id). A stop-all kill that covers every portfolio of the gateway then uses IBKR's global cancel. A buys-only kill cannot cancel the running tick's orders: engage it again when the tick is done. See [deploy/ibkr/README.md](../../deploy/ibkr/README.md#client-ids-and-the-master-client).
 - Turn it off with `uv run stonks halts resume <halt-id> --reason "..."`. It asks you to type `RESUME TRADING` when the switch covers real money; a paper-only resume needs the reason alone.
@@ -32,7 +33,7 @@ uv run stonks halts drill
 It runs on a scratch state DB in a temporary folder with the simulated broker. No real order is sent and the drill never touches production data. It:
 
 1. places one buy of 1 share with a limit at half the reference price, so it cannot fill,
-2. engages the global kill switch in stop-all mode through the same service the API uses,
+2. engages the global kill switch in stop-all mode through the same service the API uses, and fails when the cancels take more than 5 seconds to go out,
 3. checks the trade gates now place nothing,
 4. checks the broker reports the order cancelled within 10 seconds (`--timeout`) and the ledger shows it cancelled,
 5. sends the broker's global cancel,

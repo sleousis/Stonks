@@ -27,7 +27,7 @@ import tempfile
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +68,9 @@ class OffsiteStatus:
     last_error: str | None = None
     last_drill_at: str | None = None
     last_drill_ok: bool | None = None
+    #: The newest upload is locked against deletion until then
+    #: (``lock_days``, REQ-OPS-BAK-15). ``None``: no lock.
+    locked_until: str | None = None
 
     @property
     def newest_time(self) -> datetime | None:
@@ -81,6 +84,9 @@ class PushResult:
     uploaded: bool
     pruned: list[str]
     where: str
+    #: Copies the retention rules would prune but that are still under
+    #: their Object Lock (REQ-OPS-BAK-15); a later push removes them.
+    kept_locked: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -191,7 +197,7 @@ def push_offsite(
     status = read_status(settings)
     status.last_attempt_at = at.isoformat()
     try:
-        result = _push(settings, backup_id, environ, target)
+        result = _push(settings, backup_id, environ, target, at)
     except (OffsiteError, BackupError) as exc:
         status.last_error = str(exc)
         _write_status(settings, status)
@@ -203,6 +209,9 @@ def push_offsite(
     if remote:
         status.newest_id = remote[0].id
         status.newest_created_at = remote[0].created_at.isoformat()
+    lock_days = _config(settings).lock_days
+    if push.uploaded:
+        status.locked_until = (at + timedelta(days=lock_days)).isoformat() if lock_days else None
     _write_status(settings, status)
     _log.info(
         "offsite.pushed",
@@ -218,6 +227,7 @@ def _push(
     backup_id: str | None,
     environ: Mapping[str, str] | None,
     target: OffsiteTarget | None,
+    at: datetime,
 ) -> tuple[list[Any], PushResult]:
     remote_target = target or offsite_target(settings, environ)
     local = configured_target(settings)
@@ -238,11 +248,22 @@ def _push(
             )
         remote_target.put(path)
         uploaded = True
+    cfg = _config(settings)
     pruned: list[str] = []
-    for old in expired_backups(remote_target.list(), _config(settings).retention):
+    kept: list[str] = []
+    for old in expired_backups(remote_target.list(), cfg.retention):
         if old.id == backup_id:
             continue
-        remote_target.delete(old.id)
+        if cfg.lock_days and old.created_at > at - timedelta(days=cfg.lock_days):
+            kept.append(old.id)  # still locked: the bucket would refuse
+            continue
+        try:
+            remote_target.delete(old.id)
+        except BackupError:
+            if not cfg.lock_days:
+                raise
+            kept.append(old.id)  # uploaded later than it was made: still locked
+            continue
         pruned.append(old.id)
     remote = remote_target.list()
     return remote, PushResult(
@@ -250,6 +271,7 @@ def _push(
         uploaded=uploaded,
         pruned=pruned,
         where=remote_target.store.describe(),
+        kept_locked=kept,
     )
 
 

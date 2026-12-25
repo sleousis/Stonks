@@ -523,6 +523,38 @@ def test_a_retrying_job_that_recovers_succeeds_without_an_alert(store):
     assert run.status == "succeeded" and run.detail["attempts"] == 3
 
 
+def test_a_recovered_run_is_logged_not_alerted(store, monkeypatch):
+    """REQ-OPS-HLT-13: a retry that passed is a log line, never an alert."""
+    import structlog
+    from structlog.testing import capture_logs
+
+    from stonks.scheduling import scheduler as scheduler_module
+
+    notifier, waits = Recorder(), []
+    tries = iter([RuntimeError("vendor 503")])
+
+    def flaky(ctx):
+        exc = next(tries, None)
+        if exc is not None:
+            raise exc
+        return JobOutcome("succeeded", {})
+
+    behaviour["ingest"] = flaky
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    s = _retry_sched(store, _close_job(retries=3), clock, notifier, waits)
+    clock.advance(hours=1)
+    with capture_logs() as logs:
+        # a fresh logger reads the capture (structlog caches on first use)
+        monkeypatch.setattr(
+            scheduler_module, "_log", structlog.get_logger(scheduler_module.__name__)
+        )
+        [r] = s.run_pending()
+    assert r.status == "succeeded"
+    assert notifier.sent == []
+    recovered = [e for e in logs if e["event"] == "scheduler.run_recovered"]
+    assert len(recovered) == 1 and recovered[0]["attempts"] == 2
+
+
 def test_a_retrying_job_alerts_once_after_its_last_try(store):
     notifier, waits = Recorder(), []
     behaviour["ingest"] = RuntimeError("vendor down")

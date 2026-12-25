@@ -1,0 +1,11 @@
+kind = "better"
+link = "/ops/halts"
+audience = "admins"
+
+[title]
+en = "The quarterly review checks your backups too"
+el = "Ο τριμηνιαίος έλεγχος εξετάζει και τα αντίγραφα ασφαλείας"
+
+[body]
+en = "The controls review now shows the last test that brought a backup back, and how each portfolio with real money did this quarter. The health page also tells you when sign-up is open but no confirmation email can go out, and when the copy in the cloud could still be deleted."
+el = "Ο έλεγχος των ορίων δείχνει πλέον την τελευταία δοκιμή επαναφοράς αντιγράφου ασφαλείας και πώς πήγε κάθε χαρτοφυλάκιο με πραγματικά χρήματα αυτό το τρίμηνο. Η σελίδα υγείας σας λέει επίσης όταν η εγγραφή είναι ανοιχτή αλλά δεν μπορεί να φύγει email επιβεβαίωσης, και όταν το αντίγραφο στο cloud θα μπορούσε ακόμη να σβηστεί."

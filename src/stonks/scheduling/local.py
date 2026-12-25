@@ -957,6 +957,24 @@ def controls_review_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", {"quarter": quarter_of(ctx.now.date()), "reminded": sent})
 
 
+@register_action("data_plan_reminders")
+def data_plan_reminders_action(ctx: RunContext) -> JobOutcome:
+    """Tell the admins 30, 7 and 1 days before a data plan's recorded end
+    date (REQ-DATA-LOSS-5), once per mark. Nothing is blocked."""
+    from stonks.ingest.data_plan import send_plan_reminders
+    from stonks.store.state import SqliteState
+
+    ends = ctx.settings.ensure.plan_ends
+    if not any(ends.values()):
+        return JobOutcome("skipped", {"reason": "no plan end date recorded"})
+    state = SqliteState(ctx.settings.state.path)
+    try:
+        sent = send_plan_reminders(state, ends, ctx.now.date())
+    finally:
+        state.close()
+    return JobOutcome("succeeded", {"reminded": sent})
+
+
 @register_action("lab_stalls")
 def lab_stalls_action(ctx: RunContext) -> JobOutcome:
     """Alert the owner and the admins of every lab job whose progress has
@@ -1063,6 +1081,7 @@ def live_submit_action(ctx: RunContext) -> JobOutcome:
             submit_broker_opener(ctx.settings, state),
             risk=ctx.settings.production.risk,
             live=ctx.settings.production.live,
+            actions_for=_lake_actions(ctx),
             # read only for a broker with no pre-open quotes (eToro, Alpaca)
             lake_quotes=lake_quote_reader(lambda: _open_lake_for_reading(ctx)),
         )
@@ -1334,24 +1353,10 @@ def _stamp_fee_rates(ctx: RunContext, state: Any) -> None:
 
 def _lake_actions(ctx: RunContext) -> Any:
     """Splits for the reconciliation checks, from the lake when it can be
-    read (another process may hold it). ``None`` otherwise: ownership then
-    counts raw fills."""
+    read (another process may hold it)."""
+    from stonks.production.corporate_actions import actions_reader
 
-    def actions_for(tickers: Any) -> Any:
-        from stonks.production.corporate_actions import load_corporate_actions
-
-        if not tickers:
-            return None
-        try:
-            with _open_lake_for_reading(ctx) as lake:
-                return load_corporate_actions(lake, tickers)
-        except Exception as exc:
-            from stonks.logging import get_logger
-
-            get_logger("stonks.scheduling.local").info("live_reconcile.no_lake", error=str(exc))
-            return None
-
-    return actions_for
+    return actions_reader(lambda: _open_lake_for_reading(ctx))
 
 
 def _open_lake_members(lake: Any) -> MembersResolver:

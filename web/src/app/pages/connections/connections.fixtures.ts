@@ -52,6 +52,7 @@ export function connection(over: Partial<ConnectionView> = {}): ConnectionView {
     status: 'active',
     last_sync_at: null,
     last_sync_status: null,
+    sync_state: 'never_synced',
     last_error: null,
     consecutive_failures: 0,
     next_sync_at: null,

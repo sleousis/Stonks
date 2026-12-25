@@ -17,8 +17,8 @@ refuses it. Event streams are never kept, and neither is an answer with
 ``Retry-After`` (a refusal that passes, like a running tick): the same key
 runs again once the wait is over.
 
-An answer with ``Cache-Control: no-store`` shows a one-time secret (an invite
-link, a new API token, new recovery codes, a chat's share link). It is never written to the store,
+An answer with ``Cache-Control: no-store`` shows a one-time secret
+(:data:`stonks.api.deps.SHOWN_ONCE`). It is never written to the store,
 only that the request ran: a repeat gets 409 ``conflict`` and does not run.
 
 A client that goes away while its write runs (REQ-API-ERR-11): the route
@@ -142,7 +142,10 @@ class IdempotencyMiddleware:
             )
             return
         if isinstance(claim, Stored) and claim.shown_once:
-            detail = "this request already went through, and its answer is shown only once"
+            detail = (
+                "this request already went through, and its answer is shown only once; "
+                "send it with a new key to run it again"
+            )
             await _send(send, 409, _problem(409, "conflict", detail, path))
             return
         if isinstance(claim, Stored):

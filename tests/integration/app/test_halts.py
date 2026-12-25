@@ -136,6 +136,52 @@ def test_each_user_sees_global_halts_and_their_own(halts, people):
     assert sorted(v.reason for v in halts.list(people["trader"])) == ["all", "trader"]
 
 
+def test_the_list_keeps_past_halts_for_everyone_who_may_see_them(halts, people, settings):
+    """REQ-EXEC-HALT-11: scope, mode, who, why and when, and how it ended. A
+    viewer reads the global ones, a trader those of their own portfolios too."""
+    everyone = halts.engage_kill(
+        people["owner"], KillSwitchRequest(scope="global", reason="outage", buys_only=True)
+    )
+    halts.resume_kill(people["owner"], everyone.id, ResumeRequest(reason="back up"))
+    with SqliteState(settings.state.path) as state:
+        mine, _ = trip_halt(
+            state, "drawdown", reason="dd", actor="system", portfolio_id=people["trader_pf"]
+        )
+    halts.clear(people["trader"], mine.id, ClearHaltRequest(reason="reviewed"))
+
+    seen = {w: halts.list(people[w], include_cleared=True) for w in ("owner", "trader", "viewer")}
+    assert [v.id for v in seen["trader"]] == [mine.id, everyone.id]
+    assert [v.id for v in seen["viewer"]] == [v.id for v in seen["owner"]] == [everyone.id]
+    past = seen["viewer"][0]
+    assert (past.scope, past.halt, past.reason, past.active) == ("global", "buys", "outage", False)
+    assert past.tripped_by == past.cleared_by == f"user:{DEFAULT_OWNER_ID}"
+    assert past.clear_reason == "back up" and past.tripped_at and past.cleared_at
+    assert halts.list(people["viewer"]) == []
+
+
+def test_a_resume_and_a_clear_tell_the_person(halts, people, settings):
+    """REQ-NOTIF-TRADE-9 through the service."""
+    trader, pf = people["trader"], people["trader_pf"]
+    kill = halts.engage_kill(
+        trader, KillSwitchRequest(scope="portfolio", portfolio_id=pf, reason="x")
+    )
+    halts.resume_kill(trader, kill.id, ResumeRequest(reason="calm"))
+    with SqliteState(settings.state.path) as state:
+        halt, _ = trip_halt(state, "drawdown", reason="dd", actor="system", portfolio_id=pf)
+    halts.clear(trader, halt.id, ClearHaltRequest(reason="reviewed"))
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql(
+            "SELECT title, body FROM notification_outbox WHERE user_id = ?"
+            " AND dedupe_key LIKE 'halt-cleared:%' ORDER BY id",
+            [trader.user_id],
+        )
+    assert [r["title"] for r in rows] == [
+        "PAPER · Trading resumed",
+        "PAPER · Halt cleared: drawdown",
+    ]
+    assert rows[0]["body"].endswith("Ended by you. Calm.")
+
+
 # ---- REST ----------------------------------------------------------------------------
 
 
@@ -395,7 +441,9 @@ def test_the_global_kill_switch_cancels_a_running_ticks_orders(services, people,
     assert gw.trade(TICK_ORDER).status == "Cancelled"
     assert _order_status(settings, TICK_ORDER) == "cancelled"
     [row] = _audit(settings, "kill_switch.cancel_orders")
-    assert json.loads(row["details_json"]) == {"cancelled": [TICK_ORDER], "failed": []}
+    details = json.loads(row["details_json"])
+    assert details.pop("first_cancel_seconds") < 5  # REQ-PORT-HALT-9
+    assert details == {"cancelled": [TICK_ORDER], "failed": []}
     # every API session was given back
     assert not any(s.connected for s in gw.sessions if s.client_id == 16)
 

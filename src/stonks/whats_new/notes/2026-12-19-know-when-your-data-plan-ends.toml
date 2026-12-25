@@ -1,0 +1,11 @@
+kind = "new"
+link = "/ops/settings"
+audience = "admins"
+
+[title]
+en = "Know when your data plan ends"
+el = "Μάθετε πότε λήγει το πρόγραμμα δεδομένων σας"
+
+[body]
+en = "In Settings you can now enter the day your market data plan ends. Stonks reminds the admins a month, a week and a day before. Settings also warn you when anyone can sign up from the internet while your plan is only for your family."
+el = "Στις Ρυθμίσεις μπορείτε πλέον να βάλετε την ημέρα που λήγει το πρόγραμμα δεδομένων αγοράς σας. Το Stonks υπενθυμίζει στους διαχειριστές έναν μήνα, μία εβδομάδα και μία ημέρα πριν. Οι Ρυθμίσεις σας προειδοποιούν επίσης όταν οποιοσδήποτε μπορεί να εγγραφεί από το διαδίκτυο ενώ το πρόγραμμά σας είναι μόνο για την οικογένειά σας."

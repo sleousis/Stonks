@@ -12,7 +12,14 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel
 
-from stonks.api.deps import CursorPageDep, OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import (
+    SHOWN_ONCE,
+    CursorPageDep,
+    OptionalPrincipalDep,
+    PrincipalDep,
+    ServicesDep,
+    needs,
+)
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job, JobProgress, JobStatus, ProgressStep
@@ -115,7 +122,7 @@ class StreamToken(BaseModel):
     "/{job_id}/stream-token",
     response_model=StreamToken,
     operation_id="createStreamToken",
-    dependencies=needs(Permission.READ),
+    dependencies=[*needs(Permission.READ), SHOWN_ONCE],
 )
 def create_stream_token(job_id: str, services: ServicesDep, principal: PrincipalDep) -> StreamToken:
     """A short-lived token (``api.stream_token_ttl_seconds``) that lets a
@@ -157,12 +164,17 @@ async def stream_job_events(
     or when no worker in this process tracks the job any more. The stream
     also ends when the client disconnects; the store is polled off the
     event loop.
+
+    A client that reconnects with ``Last-Event-ID`` (REQ-API-JOBS-5) gets
+    ids that carry on after that one, and its first event is always the
+    job's state now (``done`` when it finished meanwhile): every event
+    holds the whole state, so nothing between the two streams is missed.
     """
     poll = float(request.app.state.sse_poll_seconds)
     max_seconds = services.context.settings.api.sse_max_stream_seconds
     deadline = time.monotonic() + max_seconds
     last: tuple | None = None
-    seq = 0
+    seq = _last_event_id(request)
     untracked_polls = 0
     current = job
     while True:
@@ -191,6 +203,19 @@ async def stream_job_events(
             return
         await anyio.sleep(poll)
         current = await run_in_threadpool(services.jobs.get, current.id)
+
+
+#: Larger ids are not a resume point any client could hold.
+_MAX_EVENT_ID = 2**53
+
+
+def _last_event_id(request: Request) -> int:
+    """The id the client saw last, or 0 when it sent none (or nonsense)."""
+    raw = request.headers.get("last-event-id", "").strip()
+    if not (raw.isascii() and raw.isdigit()):
+        return 0
+    value = int(raw)
+    return value if value < _MAX_EVENT_ID else 0
 
 
 def _snapshot(job: Job) -> tuple[object, ...]:

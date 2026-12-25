@@ -8,6 +8,10 @@ value when the broker reports it. Over the cap, every opening order is
 scaled by one common factor, the largest that fits. With no allocation,
 nothing opens.
 
+The allocation, the account's value and every holding are compared in the
+portfolio's currency. When a rate for one of them is missing or more than a
+trading day old, nothing opens and the pair is named (REQ-EXEC-SAFE-14).
+
 There are no automatic steps: a bad week raises an alert but never cuts
 the allocation. Closing orders pass untouched (P28), and a book already
 over the cap only loses its opening orders. Acts only on live books
@@ -16,13 +20,13 @@ over the cap only loses its opening orders. Acts only on live books
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
 from stonks.core.types import Order
-from stonks.production.rules import RiskAdjustment, RiskContext, RiskRule, register_rule
+from stonks.production.rules import EPS, RiskAdjustment, RiskContext, RiskRule, register_rule
 from stonks.production.rules._common import largest_scale, settings_of
 from stonks.production.rules._shorts import price, scale_orders, signed, split_opening
 
@@ -45,7 +49,7 @@ def allocation_cap(ctx: RiskContext) -> float:
         return 0.0
     cap = max(live.allocation, 0.0)
     if live.account is not None:
-        cap = min(cap, max(live.account.equity, 0.0))
+        cap = min(cap, max(live.account.equity * live.account_rate, 0.0))
     return cap
 
 
@@ -77,6 +81,11 @@ class CapitalRamp(RiskRule):
                 limit=0.0,
                 observed=_gross_now(base, opening, ctx),
             )
+        problem = _fx_problem(base, opening, ctx)
+        if problem is not None:
+            return scale_orders(
+                orders, opening, 0.0, self.name, f"{problem}; the allocation cannot be compared"
+            )
         cap = allocation_cap(ctx)
 
         def gross(s: float) -> float:
@@ -95,6 +104,18 @@ class CapitalRamp(RiskRule):
             limit=cap,
             observed=gross(1.0),
         )
+
+
+def _fx_problem(
+    base: Mapping[str, float], opening: Sequence[Order], ctx: RiskContext
+) -> str | None:
+    """Why the allocation and the book cannot be compared in one currency."""
+    if ctx.live is not None and ctx.live.allocation_problem is not None:
+        return ctx.live.allocation_problem
+    if ctx.fx is None:
+        return None
+    names = [*(t for t, q in base.items() if abs(q) > EPS), *(o.ticker for o in opening)]
+    return next((p for t in names if (p := ctx.fx.problem(t)) is not None), None)
 
 
 def _gross_now(base: dict[str, float], opening: Sequence[Order], ctx: RiskContext) -> float:
