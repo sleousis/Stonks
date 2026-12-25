@@ -3137,6 +3137,24 @@ cli = { limited = "the assistant is an in-app chat" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
+id = "assistant.chat.undo"
+domain = "assistant"
+title = "Undo a change the assistant made in a chat (CHAT-TOOL-9)"
+routes = ["POST /api/assistant/conversations/{conversation_id}/tool-calls/{tool_call_id}/undo"]
+console = "undoAssistantToolCall"
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant, and undoes with the inverse tool itself" }
+
+[[capability]]
+id = "assistant.created_objects"
+domain = "assistant"
+title = "See which alerts, drafts, jobs and watchlists a chat created (CHAT-TOOL-10)"
+routes = ["GET /api/assistant/created-objects"]
+console = "listAssistantCreatedObjects"
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant" }
+
+[[capability]]
 id = "assistant.skills.versions"
 domain = "assistant"
 title = "Earlier versions of a skill"

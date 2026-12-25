@@ -12,7 +12,7 @@ import pydantic
 import pytest
 
 from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
-from stonks.app.errors import NotFoundError, ValidationError
+from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.halts import (
     RESUME_PHRASE,
     ClearHaltRequest,
@@ -28,6 +28,7 @@ from stonks.production.live.stages import change_stage
 from stonks.production.strategy_stops import gate_stopped, stopped_strategies
 from stonks.store.state import SqliteState
 from tests.integration.app.test_api import AUTH
+from tests.integration.app.test_halts import CheckedBroker
 
 
 @pytest.fixture
@@ -94,8 +95,11 @@ def test_a_paper_resume_needs_a_reason_only(halts, people):
     assert view.active is False
 
 
-def test_a_real_money_resume_keeps_the_typed_words_and_a_fresh_code(halts, people):
+def test_a_real_money_resume_keeps_the_typed_words_and_a_fresh_code(services, people):
     """REQ-PORT-HALT-10, REQ-EXEC-HALT-4: the live ritual stays."""
+    halts = HaltService(
+        services.context, brokers=lambda pid: CheckedBroker() if pid == people["live"] else None
+    )
     trader = people["trader"]
     halt_id = _kill(halts, trader, people["live"])
     assert halts.get(trader, halt_id).real_money is True
@@ -107,6 +111,19 @@ def test_a_real_money_resume_keeps_the_typed_words_and_a_fresh_code(halts, peopl
     with pytest.raises(ValidationError, match=RESUME_PHRASE):
         halts.resume_kill(_principal(trader, fresh=True), halt_id, ResumeRequest(reason="back"))
     view = halts.resume_kill(_principal(trader, fresh=True), halt_id, body)
+    assert view.active is False
+
+
+def test_a_live_book_whose_broker_cannot_be_opened_is_resumed_knowingly(halts, people):
+    """The book is linked to no account, so no check of it can pass. The
+    owner may still resume it alone, by saying so (REQ-EXEC-HALT-4)."""
+    trader = people["trader"]
+    halt_id = _kill(halts, trader, people["live"])
+    body = ResumeRequest(confirmation=RESUME_PHRASE, reason="back")
+    with pytest.raises(ConflictError, match="gateway up"):
+        halts.resume_kill(_principal(trader, fresh=True), halt_id, body)
+    knowingly = body.model_copy(update={"override_checks": True})
+    view = halts.resume_kill(_principal(trader, fresh=True), halt_id, knowingly)
     assert view.active is False
 
 
