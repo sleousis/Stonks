@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/strategies"
+
+[title]
+en = "Strategies pick from the stocks you chose"
+el = "Οι στρατηγικές διαλέγουν από τις μετοχές που επιλέξατε"
+
+[body]
+en = "Some strategies compare stocks and buy the best ones. In the daily trading run they compared your stocks with every stock Stonks knows, so they could end up buying nothing. Now they compare only the stocks you chose, the same way as when you tested them."
+el = "Κάποιες στρατηγικές συγκρίνουν μετοχές και αγοράζουν τις καλύτερες. Στον καθημερινό κύκλο συναλλαγών τις σύγκριναν με κάθε μετοχή που γνωρίζει το Stonks, οπότε μπορεί να μην αγόραζαν τίποτα. Τώρα συγκρίνουν μόνο τις μετοχές που επιλέξατε, όπως και όταν τις δοκιμάσατε."

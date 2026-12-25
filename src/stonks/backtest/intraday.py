@@ -80,6 +80,9 @@ class IntradayBacktestConfig:
     #: ``None``: no session gate (parity with the bar backtester).
     sessions: SessionRules | None = None
     halts: HaltTable = NO_HALTS
+    #: The names a strategy that ranks sees, besides the tickers it declares
+    #: (``BacktestConfig.listed_tickers``). ``None``: the universe.
+    listed_tickers: tuple[str, ...] | None = None
 
     def __post_init__(self) -> None:
         if not self.interval.is_intraday:
@@ -170,6 +173,7 @@ class IntradayBacktester:
             on_decision=self._queue,
             threshold=config.threshold,
             halts=config.halts,
+            listed=config.listed_tickers,
         )
         self._step = step
         asset_classes: dict[str, AssetClass] = step.asset_classes  # type: ignore[assignment]

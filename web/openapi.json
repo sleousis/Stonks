@@ -4972,6 +4972,7 @@
               "account",
               "what_if",
               "quotes",
+              "stops",
               "borrow",
               "executions"
             ],
@@ -27685,6 +27686,17 @@
       },
       "LiveRuleView": {
         "properties": {
+          "blocked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -27863,6 +27875,28 @@
             ],
             "title": "Accepted At"
           },
+          "broker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Broker"
+          },
+          "broker_holds_stops": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Broker Holds Stops"
+          },
           "live": {
             "description": "The book trades real money (LIVE). False: paper money (PAPER).",
             "title": "Live",
@@ -27887,6 +27921,17 @@
             "title": "Real Money",
             "type": "boolean"
           },
+          "stop_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Note"
+          },
           "stops_on": {
             "title": "Stops On",
             "type": "boolean"
@@ -27909,6 +27954,9 @@
           "portfolio_id",
           "real_money",
           "stops_on",
+          "broker",
+          "broker_holds_stops",
+          "stop_note",
           "stops_required",
           "accepted_at",
           "unprotected"
@@ -28829,7 +28877,7 @@
                 "type": "null"
               }
             ],
-            "description": "A protective stop for this entry: below a buy, above a short sale. A book at a broker gets a stop order once the entry fills.",
+            "description": "A protective stop for this entry: below a buy, above a short sale. A book at a broker gets a stop order once the entry fills, where the broker can hold one (stop_note says when it cannot).",
             "title": "Stop Price"
           },
           "target_price": {
@@ -29094,6 +29142,18 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "stop_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why this broker cannot hold the planned stop, in one sentence that names it (eToro, Alpaca). The stop is then only recorded, and nothing sells at it.",
+            "title": "Stop Note"
           },
           "stop_price": {
             "anyOf": [
@@ -41187,6 +41247,18 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "stop_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why no stop can wait at this portfolio's broker, in one sentence that names it (eToro, Alpaca); null where one can, and for a paper portfolio.",
+            "title": "Stop Note"
           },
           "total_return": {
             "anyOf": [
@@ -62536,7 +62608,7 @@
         "type": "object"
       },
       "TradeDecisionView": {
-        "description": "One ticker in one book on one tick: the step that kept it out or\ntrimmed it. ``step`` is one of universe, rank, constructor, buffer,\nstale_price, risk_rule, lots, scope, external, halt, held or traded.",
+        "description": "One ticker in one book on one tick: the step that kept it out or\ntrimmed it. ``step`` is one of universe, rank, constructor, buffer,\nstale_price, risk_rule, lots, scope, external, halt, picked, unscored,\nheld or traded.",
         "properties": {
           "as_of": {
             "format": "date",
@@ -64758,6 +64830,7 @@
             "enum": [
               "stops_off",
               "no_stop_asked",
+              "broker_cannot",
               "not_placed",
               "unconfirmed",
               "refused",

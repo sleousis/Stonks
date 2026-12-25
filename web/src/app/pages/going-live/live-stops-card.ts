@@ -26,7 +26,9 @@ import { StatusPill } from '../../shared/ui/status-pill';
  * Protective stops before real money (REQ-EXEC-DOWN-2, owner decision
  * EXEC12): turn them on for this portfolio, or accept in writing that its
  * positions have none while Stonks is off. They are never on by
- * themselves. Either choice needs a fresh code.
+ * themselves. Either choice needs a fresh code. At a broker that cannot hold
+ * a stop (eToro, REQ-EXEC-DOWN-10) the card says so and offers only the
+ * second.
  */
 @Component({
   selector: 'app-live-stops-card',
@@ -56,24 +58,39 @@ import { StatusPill } from '../../shared/ui/status-pill';
           <app-loading-state [label]="'Loading the stops' | t" [rows]="2" />
         } @else {
           @let v = view.value();
-          <p>
-            {{
-              'A protective stop waits at your broker and sells when the price falls too far, even while Stonks is off. Before real money you turn them on, or accept in writing that you have none.'
-                | t
-            }}
-          </p>
-          @if (v.stops_required) {
+          @if (v.stop_note; as why) {
+            <p>
+              {{
+                'A protective stop waits at your broker and sells when the price falls too far, even while Stonks is off.'
+                  | t
+              }}
+            </p>
+            <p class="callout" data-tone="warn" data-testid="stops-not-held">
+              {{
+                '{why}. Before real money, accept in writing that you have none.'
+                  | t: { why: why | t }
+              }}
+            </p>
+          } @else {
+            <p>
+              {{
+                'A protective stop waits at your broker and sells when the price falls too far, even while Stonks is off. Before real money you turn them on, or accept in writing that you have none.'
+                  | t
+              }}
+            </p>
+          }
+          @if (v.stops_required && !v.stop_note) {
             <p class="muted" data-testid="stops-required">
               {{ 'Your limits turn stops on for every portfolio.' | t }}
             </p>
           } @else if (v.accepted_at) {
-            <p class="callout" data-tone="warn" data-testid="stops-accepted">
+            <p [class.callout]="!v.stop_note" data-tone="warn" data-testid="stops-accepted">
               {{ 'You accepted the risk on {time}.' | t: { time: time(v.accepted_at) } }}
             </p>
           }
-          @if (!v.stops_required) {
+          @if (canTurnOn() || canAccept()) {
             <div class="actions">
-              @if (!v.stops_on) {
+              @if (canTurnOn()) {
                 <button
                   type="button"
                   class="btn btn-primary"
@@ -84,7 +101,7 @@ import { StatusPill } from '../../shared/ui/status-pill';
                   {{ 'Turn stops on' | t }}
                 </button>
               }
-              @if (!v.accepted_at) {
+              @if (canAccept()) {
                 <button
                   type="button"
                   class="btn"
@@ -145,10 +162,23 @@ export class LiveStopsCard {
     loader: ({ params }) => this.live.stops(params.id),
   });
 
+  /** Stops count as on only where the broker can hold one. */
   protected readonly state = computed<'on' | 'accepted' | 'off'>(() => {
     if (!this.view.hasValue()) return 'off';
     const v = this.view.value();
-    return v.stops_on ? 'on' : v.accepted_at ? 'accepted' : 'off';
+    if (v.stops_on && !v.stop_note) return 'on';
+    return v.accepted_at ? 'accepted' : 'off';
+  });
+  protected readonly canTurnOn = computed(() => {
+    if (!this.view.hasValue()) return false;
+    const v = this.view.value();
+    return !v.stops_on && !v.stops_required && !v.stop_note;
+  });
+  /** Limits that ask for stops everywhere leave no choice, unless the broker holds none. */
+  protected readonly canAccept = computed(() => {
+    if (!this.view.hasValue()) return false;
+    const v = this.view.value();
+    return !v.accepted_at && (!v.stops_required || !!v.stop_note);
   });
   protected readonly stateLabel = computed(() => {
     const s = this.state();

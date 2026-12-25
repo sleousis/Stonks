@@ -135,6 +135,7 @@ Run `uv run stonks db init` after every upgrade, before the first tick. It appli
 - Inside the app a real tick holds the `lake_write` lane while it runs, so no ingest commits between its reads. It waits for the lane at most `[production] lake_wait_seconds` (600 by default), then ends with a plain refusal. The in-app backfill gives way between chunks.
 - Each phase of a tick has a time limit under `[production]`. A read past it is interrupted. Scoring past `signal_timeout_seconds` (3600) ends the tick with an error before anything trades. A portfolio past `book_timeout_seconds` (900) ends as `error`, sends no further order, and the next portfolio runs. Orders already sent stay in the ledger and the next tick syncs them. Every broker request has its own limit: `[brokers.ibkr] request_timeout_seconds`, `[connections.etoro] timeout_seconds` and `[brokers.alpaca] timeout_seconds` (20).
 - Each book's tick summary lists the session of the bar every price came from (`bar_sessions`). When the scheduler's `ingest_prices` run for the tick's session did not succeed, the tick summary says so in one sentence (`prices_job`).
+- A strategy that could not be scored is never read as "sell": what it owns is held (REQ-STRAT-XC-1). That covers a strategy that did not load, a sandbox worker that stopped, a model that is not installed, and an error on one ticker, which then holds only that ticker. The run sells none of it, buys nothing for that strategy, and the other strategies go on with what they own. A position belongs to the strategies that bought it, from the day the order fills. What is held counts toward the portfolio's limits, and in a portfolio that splits its money between strategies the part of the broken one waits for it. So the others may buy less, and an order cut for that has the rule `unscored` in the run's adjustments. Risk rules, protective stops and your own orders still act. A rule strategy that could not score one name still sells it at the strategy's own stop-loss, trailing stop or take-profit, because that needs only the price. The portfolio's summary lists it under `not_scored`, the owner gets the alert "Positions held" with the tickers, and the admins get one warning that names the strategies. A test book of that strategy keeps its positions too.
 - A book with nothing to trade, such as a first-time user's portfolio with no follows, ends with the decision "nothing to trade", never an error.
 - A portfolio can be archived only with no working orders, no waiting tickets and no live stage above `sim_paper`.
 ### What each tick records
@@ -544,6 +545,7 @@ A useful alert: `stonks_lab_queue_oldest_queued_seconds > 1800 and stonks_lab_wo
 On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of memory. The strategy ranked every name in the lake, and a running backtest could not be cancelled. These rules now stop that.
 
 - **Backtests read only their own names.** An API, MCP or Studio backtest lists only its universe, the strategy's reference tickers and the benchmark to the strategy, like a lab backtest. A strategy with an empty `universe` param never ranks the whole lake.
+- **So does production.** The trading run, the intraday engine, the replay before a stage change and a Studio check list the same names to a strategy that ranks: the run's universe, the tickers the strategy declares and the `[lab] benchmark` (REQ-PORT-TICK-25). `stonks tick --tickers` trades only those tickers and still ranks them in the configured universe.
 - **Running backtests and sweeps can be cancelled.** Cancel stops a backtest within one bar and a sweep between tasks. It also interrupts the lake query in flight. The job ends `cancelled`.
 - **DuckDB has a cap.** The lake and every scratch DuckDB database get a `memory_limit`. Past it DuckDB spills to disk (`<lake>.tmp` next to the lake file, `.tmp` for scratch databases), so a big query slows down instead of failing.
 - **A memory guard watches the app.** Every few seconds it reads the app's private memory, minus what DuckDB holds. Over the limit, it stops every running backtest, lab run and sweep. Each ends `failed` with a plain sentence that names the memory used and the limit. Ticks, ingests and backups are never stopped. The log line is `jobs.memory_limit`, and admins get one notice per trip.
@@ -880,6 +882,7 @@ The scheduler runs the delivery worker, and `stonks serve` runs it while no sche
 | `fill` | An order filled on a real-money portfolio: "LIVE Main: order filled", side and ticker, never an amount. Once per order. Paper fills never notify; they show in the daily summary. | normal |
 | `order` | Orders rejected or not reconciled (high on real money), orders waiting for approval (normal). | see left |
 | `risk` | Halts, limits, broker drift and failures. | high on real money |
+| `risk` | "Positions held": a strategy could not be scored, so the run sold nothing it owns. Once per day. | high on real money |
 | `risk` | A live stage moved: the owner, and the admins when real money is involved. | high when real money is left, else normal |
 | `risk` | Live orders cost more than the cost model expects over the newest 20 fills of the portfolio, of one strategy or of one order type (`[production.live.tca_alert]`): the owner and the admins. One alert names all that stand out, and each is named again only after 20 new fills. | normal |
 | `briefing` | The assistant's morning note, with its own switches apart from `system`. A teaser that opens the briefing's own conversation. | normal |
@@ -1326,7 +1329,8 @@ Every real trading run records, per portfolio and ticker, the step that
 kept a ticker out or trimmed it (roadmap 23.7): `universe`, `rank` (another
 pick won), `constructor` (no weight), `buffer` (inside the no-trade band),
 `stale_price`, `risk_rule` (with the rule and the quantities), `scope`,
-`external`, `halt`, `held` or `traded`. Read it on a strategy page and on
+`external`, `halt`, `unscored` (its strategy could not score it, so it was
+held), `held` or `traded`. Read it on a strategy page and on
 **Insights, Risk** under "Why not X", with `GET /api/decisions`, the MCP
 tool `list_trade_decisions`, or by asking the assistant. Rows older than
 `[production.decisions] keep_days` (120) are pruned after each run.
@@ -1430,7 +1434,7 @@ At a broker, the preview also carries the broker's own answers (`broker` in the 
 The ticket takes an optional plan: a stop and a target. The stop sits below a buy and above a short sale, the target on the other side. The entry is your limit, else the latest close. The plan is kept on the order.
 
 - **Size from risk.** `POST /api/orders/manual/plan` (the ticket's Work out size) takes the risk you accept, as a percent of the book or an amount, and returns the whole shares whose loss at the stop fits it. A buy is also cut to the cash on hand. It places nothing.
-- **Protective stop.** In a book at a broker, a filled entry with a stop gets one good till cancelled stop order for the filled quantity, id `<entry>:stop`. It is placed right away when the entry fills at once, else at the next manual order of the book or the next `live_stops` run. A later manual exit of the same ticker joins its OCA group, so the broker never sells twice. The stop is yours: the strategy stop sync leaves it alone, and you cancel it like any working order. A simulated book keeps the plan on the order only.
+- **Protective stop.** In a book at a broker, a filled entry with a stop gets one good till cancelled stop order for the filled quantity, id `<entry>:stop`. It is placed right away when the entry fills at once, else at the next manual order of the book or the next `live_stops` run. A later manual exit of the same ticker joins its OCA group, so the broker never sells twice. The stop is yours: the strategy stop sync leaves it alone, and you cancel it like any working order. A simulated book keeps the plan on the order only. So does a book at a broker that cannot hold a stop (eToro, Alpaca): the ticket says so before and after you place the order, offers no stop order types, and `require_stop_live` refuses the entry.
 - **Discipline rules.** `[production.risk.rules.manual_discipline]`, off by default, tighten only per portfolio. They refuse new manual entries, never exits:
 
 ```toml
@@ -1606,7 +1610,7 @@ These risk rules act on books at a real broker and never drop a closing order. T
 | `stop_guard` | `max_stops`, `window_days`, `count_losses` | A strategy opens nothing after N stop-outs in the window. |
 | `losing_lock` | `max_consecutive_losses`, `lock_days`, `max_loss_pct`, `loss_window_days` | A ticker whose last trades for the strategy all lost is locked. With `max_loss_pct` it is also a loss breaker: a ticker is locked once the strategy's realised loss on it over the window reaches that share of the entry notional. |
 
-A stop-out is the fill of a protective stop (below). `count_losses` decides whether any losing exit counts too. Left unset, losses count only while the book has no protective stops. `true` always counts them, `false` never does.
+A stop-out is the fill of a protective stop (below). `count_losses` decides whether any losing exit counts too. Left unset, losses count only while the book has no protective stops, or its broker cannot hold one. `true` always counts them, `false` never does.
 
 ### Protective stops
 
@@ -1631,11 +1635,22 @@ fallback_pct = 0.10   # distance as a share of the entry when there is no ATR
 - A stop fills at the market after a gap. It limits how long a loss runs while nobody watches, not the size of an overnight gap.
 - The kill switch in stop-all mode cancels the stops too. They come back once trading resumes.
 
-**Before real money** (owner decision EXEC12). The gate to `live_small`, and again to `live_scale`, passes `protective_stops` only when stops are on for the whole portfolio, or when its owner accepted in writing that its positions have none while Stonks is off. The owner chooses on Going live, with a fresh second factor. Accepting means typing `I ACCEPT NO STOPS`. Both choices are audit rows, and turning stops on takes an acceptance back. A portfolio that already trades real money keeps its stage.
+**Where Stonks can place a stop** (REQ-EXEC-DOWN-10). Each broker adapter says it itself (`stop_support`), and every page and check reads that one answer:
+
+| Broker | Stonks places stops | Why not |
+|--------|---------------------|---------|
+| Interactive Brokers | yes | |
+| eToro | no | Stonks can only send market orders there. |
+| Alpaca | no | The adapter takes market and limit orders only. |
+| Accounts Stonks only reads | no | Stonks sends no orders to them. |
+
+At a broker that cannot hold one, no stop is sent, turning stops on is refused with the reason, Going live offers only the written acceptance, and positions are listed with the broker as the reason. The owner can accept the risk there even when the limits turn stops on for everyone. eToro itself can keep a stop loss on an open position. Stonks does not read one you set in eToro's own app, so the position stays on the list, and a sale there shows up as drift.
+
+**Before real money** (owner decision EXEC12). The gate to `live_small`, and again to `live_scale`, passes `protective_stops` only when stops are on for the whole portfolio and its broker can hold them, or when its owner accepted in writing that its positions have none while Stonks is off. The owner chooses on Going live, with a fresh second factor. Accepting means typing `I ACCEPT NO STOPS`. Both choices are audit rows, and turning stops on takes an acceptance back. A portfolio that already trades real money keeps its stage.
 
 **Positions with no stop.** The Portfolios page lists every real-money position without a stop the broker confirmed, with its share of the portfolio and the reason. A stop that was sent and not answered does not count. `GET /api/portfolios/{id}/live/stops` answers the same list from the ledger and the latest snapshot.
 
-**The alert.** `stop_watch` runs every 5 minutes. With stops on, a filled real-money entry that still has no confirmed stop 60 minutes after its fill sends its owner one high alert that names the ticker. It alerts once more if a later stop of the same entry ends at the broker and nothing replaces it within the hour. Set it under `[production.live.stop_alert]` (`enabled`, `after_minutes`).
+**The alert.** `stop_watch` runs every 5 minutes. With stops on, a filled real-money entry that still has no confirmed stop 60 minutes after its fill sends its owner one high alert that names the ticker. It alerts once more if a later stop of the same entry ends at the broker and nothing replaces it within the hour. At a broker that cannot hold a stop the alert says why, and there is none once the owner accepted the risk. Set it under `[production.live.stop_alert]` (`enabled`, `after_minutes`).
 
 **A stop that fills while Stonks is off.** The next start books the fill to the strategy that held the position before it decides anything. IBKR's session keeps fills for about one day. After that Stonks reads them from the Flex statement (`[brokers.ibkr.flex]`), which is a day behind. Without Flex, or before the statement arrives, the portfolio sends nothing until a person settles the stop: see [the drift runbook](runbooks/reconcile-drift.md#a-stop-with-no-known-outcome).
 

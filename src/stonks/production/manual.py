@@ -68,7 +68,12 @@ from stonks.config import RiskPolicy
 from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.core.types import Fill, Order, OrderSide, OrderStatus, Portfolio
-from stonks.execution.brokers.base import OrderCanceller, OrderRejectedError, OrderStateSource
+from stonks.execution.brokers.base import (
+    OrderCanceller,
+    OrderRejectedError,
+    OrderStateSource,
+    refuses_stops,
+)
 from stonks.execution.order_state import mark_unknown, unknown_orders, write_state
 from stonks.execution.orders import classify_all
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order, reconcile_orders
@@ -276,6 +281,9 @@ class ManualResult:
     reward_risk: float | None = None
     #: The protective stop placed at the broker for this entry, if any.
     protective_stop: str | None = None
+    #: Why the broker cannot hold the planned stop (REQ-EXEC-DOWN-10): the
+    #: plan is only recorded then, as in a simulated book.
+    stop_note: str | None = None
     #: Set when the order is large and needs its amount typed (PRE-14).
     large_order: LargeOrder | None = None
     #: A preview only: the order as it would be sent, and what the live
@@ -333,6 +341,13 @@ def place_manual_order(
         raise ManualOrderRefused(
             "a stop order rests at a broker until it triggers, and a simulated book fills at "
             "once or not at all, so place a market or limit order here",
+            field="order_type",
+        )
+    refused = refuses_stops(book.broker)
+    if order.order_type in _STOPS and refused is not None:
+        raise ManualOrderRefused(
+            f"Stonks cannot place a stop order at {refused.broker}: {refused.why_not}. Choose another"
+            " order type",
             field="order_type",
         )
     marker = 0
@@ -469,7 +484,8 @@ def place_manual_order(
                 book.portfolio_id,
                 now,
                 live=book.live,
-                has_stop=order.stop_price is not None,
+                has_stop=order.stop_price is not None and refused is None,
+                cannot_hold_stop=None if refused is None else refused.sentence,
             ),
         )
     risk = apply_book_risk(
@@ -537,6 +553,7 @@ def place_manual_order(
         stop_price=order.stop_price,
         target_price=order.target_price,
         reward_risk=plan.get("reward_risk"),
+        stop_note=refused.sentence if refused is not None and order.stop_price else None,
         large_order=large,
     )
     if preview:
