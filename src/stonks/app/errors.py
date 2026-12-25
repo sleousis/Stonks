@@ -37,6 +37,18 @@ class ValidationError(AppError):
     code = "invalid_request"
 
 
+class SaidError(ValidationError):
+    """A refusal said in both console languages. ``str(exc)`` is the English
+    one, and the problem body carries both as ``said``."""
+
+    def __init__(self, en: str, el: str) -> None:
+        super().__init__(en)
+        self.said = {"en": en, "el": el}
+
+    def problem_extensions(self) -> dict[str, object]:
+        return {"said": self.said}
+
+
 class FieldError(ValidationError):
     """One input field is wrong, with a stable machine ``code`` per field
     (HTTP 422, problem details ``errors: [{field, code, message}]``)."""

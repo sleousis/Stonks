@@ -1,0 +1,159 @@
+@if (answer(); as a) {
+  <section class="day" aria-labelledby="day-title">
+    <div class="head">
+      <h2 class="title" id="day-title" tabindex="-1">{{ 'The day view' | t }}</h2>
+      <div class="moves" role="group" [attr.aria-label]="'Move to a buy signal' | t">
+        <button
+          type="button"
+          class="btn btn-compact"
+          [disabled]="!a.previous_signal"
+          (click)="live.stepSignal(-1)"
+        >
+          {{ 'Signal before' | t }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-compact"
+          [disabled]="!a.next_signal"
+          (click)="live.stepSignal(1)"
+        >
+          {{ 'Next signal' | t }}
+        </button>
+      </div>
+      <button
+        type="button"
+        class="btn btn-compact btn-tertiary next"
+        [attr.aria-pressed]="live.later()"
+        (click)="toggleLater()"
+      >
+        {{ 'Show what happened next' | t }}
+      </button>
+    </div>
+
+    @if (a.prices?.length) {
+      <figure class="chart">
+        <svg
+          class="plot"
+          role="img"
+          [attr.aria-label]="chartWords()"
+          [attr.viewBox]="'0 0 ' + w + ' ' + h"
+          preserveAspectRatio="none"
+        >
+          @if (after()) {
+            <polyline class="after" [attr.points]="after()" />
+            <line class="today" [attr.x1]="dayX()" [attr.x2]="dayX()" y1="0" [attr.y2]="h" />
+          }
+          <polyline class="before" [attr.points]="before()" />
+          @for (bar of signals(); track bar.x) {
+            <rect
+              class="signal"
+              [attr.x]="bar.x"
+              [attr.y]="h - band"
+              [attr.width]="bar.w"
+              [attr.height]="band"
+            />
+          }
+        </svg>
+        <figcaption class="axis">
+          <span class="fig">{{ first() }}</span>
+          <span class="range fig">{{
+            '{low} to {high}' | t: { low: lowWords(), high: highWords() }
+          }}</span>
+          <span class="fig">{{ last() }}</span>
+          @if (marks(); as words) {
+            <span class="marks">{{ words }}</span>
+          }
+        </figcaption>
+      </figure>
+      <label class="slide">
+        <span class="visually-hidden">{{ 'The day' | t }}</span>
+        <input
+          type="range"
+          min="0"
+          [max]="slideDays().length - 1"
+          step="1"
+          [value]="index()"
+          [attr.aria-valuetext]="sliderWords()"
+          (change)="slide($any($event.target).value)"
+        />
+      </label>
+      @if (live.later() && !later()?.days?.length) {
+        <p class="muted small">{{ 'Nothing came after this day up to the practice end.' | t }}</p>
+      }
+    }
+
+    @if (a.test_note; as note) {
+      <p class="callout note" data-tone="warn" role="note">{{ say(note) }}</p>
+    }
+    @if (live.test()) {
+      <p class="from-test">
+        <span>{{ testNames() }}</span>
+        <button type="button" class="btn btn-compact btn-tertiary" (click)="live.leaveTest()">
+          {{ 'Use the names Stonks picks' | t }}
+        </button>
+      </p>
+    }
+
+    @if (trace(); as tr) {
+      <div class="why" [attr.data-decision]="tr.decision">
+        <p class="sentence" [attr.aria-live]="live.afterEdit() ? 'off' : 'polite'">
+          {{ say(tr.sentence) }}
+        </p>
+        <button
+          type="button"
+          class="btn btn-compact"
+          [attr.aria-pressed]="live.why()"
+          (click)="toggleWhy()"
+        >
+          {{ 'Light the path on the map' | t }}
+        </button>
+        <ol class="path" [attr.aria-label]="'The path to this decision' | t">
+          @for (s of steps(); track s.id) {
+            <li class="step" [attr.data-said]="s.said" [class.first-no]="tr.first_no === s.id">
+              @if (s.here) {
+                <button type="button" class="step-row step-open" (click)="opened.emit(s.id)">
+                  <ng-container
+                    [ngTemplateOutlet]="row"
+                    [ngTemplateOutletContext]="{ $implicit: s }"
+                  />
+                </button>
+              } @else {
+                <div class="step-row">
+                  <ng-container
+                    [ngTemplateOutlet]="row"
+                    [ngTemplateOutletContext]="{ $implicit: s }"
+                  />
+                </div>
+              }
+            </li>
+          }
+        </ol>
+      </div>
+    }
+
+    @if (stopped(); as st) {
+      <div class="callout stopped" data-tone="warn" role="note">
+        <p>
+          <strong>{{ stoppedName() }}</strong>
+          {{ say(st.text) }}
+        </p>
+        <button type="button" class="btn btn-compact" (click)="opened.emit(st.id)">
+          {{ 'Open this step' | t }}
+        </button>
+      </div>
+    }
+  </section>
+}
+
+<ng-template #row let-s>
+  <span class="step-name">{{ s.name }}</span>
+  @if (s.said !== 'value') {
+    <span class="step-said">{{ said(s.said) | t }}</span>
+  }
+  <span class="step-text"
+    >{{ say(s.text) }}
+    @if (!s.here) {
+      {{ 'This step is no longer in the strategy.' | t }}
+    }
+  </span>
+</ng-template>

@@ -189,11 +189,25 @@ class FlowLuck(BaseModel):
     tries: int
 
 
+class TradeBookView(BaseModel):
+    """What the test held when it decided to buy: the places the buy had."""
+
+    held: list[str] = Field(
+        description="The names held as that day began, the ones sold on it included."
+    )
+    sold: list[str] = Field(description="Of those, the ones the same decision sold.")
+
+
 class FlowTrade(BaseModel):
     ticker: str
     bought: UtcDatetime
     sold: UtcDatetime | None = Field(description="Null while it is still held.")
     return_pct: FiniteFloat
+    book: TradeBookView | None = Field(
+        default=None,
+        description="What it held when it decided to buy this. Null in a result made before "
+        "Stonks kept it.",
+    )
 
 
 class FlowResultView(BaseModel):
@@ -327,6 +341,7 @@ def flow_result(
                 bought=t.entry_ts,
                 sold=None if t.is_open else t.exit_ts,
                 return_pct=finite(t.return_pct),
+                book=_book(t, report.trades),
             )
             for t in sorted(report.trades, key=lambda t: t.entry_ts, reverse=True)[:MAX_TRADES]
         ],
@@ -336,6 +351,16 @@ def flow_result(
         luck=luck,
         currency=currency,
     )
+
+
+def _book(trade: Any, trades: Sequence[Any]) -> TradeBookView:
+    """The names held at the decision ``trade`` came from. Every order of one
+    decision fills at the same open, so a name sold as this one was bought
+    left on the same decision and freed its place."""
+    at = trade.entry_ts
+    held = {t.ticker for t in trades if t.entry_ts < at and (t.is_open or t.exit_ts >= at)}
+    kept = {t.ticker for t in trades if t.entry_ts < at and (t.is_open or t.exit_ts > at)}
+    return TradeBookView(held=sorted(held), sold=sorted(held - kept))
 
 
 def unjudged(result: Any) -> Any:

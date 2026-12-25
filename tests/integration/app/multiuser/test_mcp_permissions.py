@@ -508,6 +508,14 @@ CASES: dict[str, Case] = {
     "get_draft_flow": _c(
         "GET", "/api/studio/drafts/{draft_id}/flow", lambda i: {"draft_id": i["draft"]}
     ),
+    "get_flow_values": _c(
+        "POST", "/api/studio/drafts/{draft_id}/flow/values", lambda i: {"draft_id": i["draft"]}
+    ),
+    "estimate_draft_test": _c(
+        "POST",
+        "/api/studio/drafts/{draft_id}/estimate",
+        lambda i: {"draft_id": i["draft"], "universe": ["UP.US"]} | _WINDOW,
+    ),
     "get_strategy_flow": _c(
         "GET",
         "/api/studio/strategies/{strategy_id}/flow",
@@ -778,6 +786,14 @@ CASES: dict[str, Case] = {
         "POST",
         "/api/studio/drafts/{draft_id}/backtests",
         lambda i: {"draft_id": i["draft"], "universe": ["UP.US"]} | _WINDOW,
+    ),
+    "quick_test_draft": _c(
+        "POST", "/api/studio/drafts/{draft_id}/quick-test", lambda i: {"draft_id": i["draft"]}
+    ),
+    "fetch_flow_value_names": _c(
+        "POST",
+        "/api/studio/drafts/{draft_id}/flow/values/fetch",
+        lambda i: {"draft_id": i["draft"], "tickers": ["UP.US"]},
     ),
     "run_draft_lab": _c(
         "POST",

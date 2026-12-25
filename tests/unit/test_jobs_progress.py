@@ -212,6 +212,32 @@ def test_handlers_report_ambient_steps_and_the_tree_is_frozen(store):
     assert done.steps == []
 
 
+def test_the_bar_never_goes_back_while_the_end_of_a_job_is_stored(store):
+    """Between the last live read and the stored end, a reader gets the
+    stored row, which was up to one write interval old (REQ-LAB-PROG-3)."""
+    runner = JobRunner(store, max_workers=1, progress_interval=60)
+    seen: list[float] = []
+
+    def work(params: dict, ctx: JobContext) -> None:
+        with step("load", "Loading", total=4) as load:
+            load.advance(3)
+            seen.append(store.get(ctx.job_id).progress)
+
+    real = store.finish
+
+    def finish(job_id, *args, **kwargs):
+        seen.append(store.get(job_id).progress)
+        return real(job_id, *args, **kwargs)
+
+    store.finish = finish
+    runner.register("demo", work)
+    job = runner.submit("demo", {})
+    assert _wait(runner, job.id).status == "succeeded"
+    runner.shutdown(wait=True)
+    assert seen[0] > 0
+    assert seen[1] >= seen[0]
+
+
 def test_a_failing_handler_freezes_its_step_failed(store):
     def handler(params, ctx):
         with step("fit", "Fitting"):

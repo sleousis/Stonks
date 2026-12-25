@@ -21,6 +21,8 @@ export const DRAGS = {
     'No drag: a finger that moves only cancels the long press. Its actions are the More button on every message (CHAT-PHONE-13).',
   'src/app/pages/connections/statement-import.page.ts':
     'Drop a CSV: the same box is a file field, so a press opens the file picker.',
+  'src/app/pages/studio/flow/limit-line.ts':
+    'Move a limit: the number field of the same condition just below, or the arrow keys on the line.',
   'src/app/pages/landing/order-flow/motion.ts':
     'No action: the picture leans toward the pointer as decoration.',
 };

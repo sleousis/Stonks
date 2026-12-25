@@ -264,6 +264,37 @@ def test_the_rules_section_times_each_template(tmp_path):
     assert out["sma_trend_following"] > 0
 
 
+@pytest.mark.parametrize("as_filed", [False, True])
+def test_the_company_figures_section_times_an_open_and_a_day_step(as_filed):
+    """REQ-FLOW-LIVE-13: figures from stored reports, as the worker gets them,
+    alone and under the figures as filed with the SEC."""
+    out = benchmark.bench_flow_figures(2, quarters=12, shown=60, steps=2, as_filed=as_filed)
+    assert out["first_open_s"] > 0 and out["day_step_p95_s"] > 0
+    assert out["read_reports_s"] > 0 and out["known"] is True
+
+
+@pytest.mark.slow
+def test_the_flow_load_section_times_ticks_and_health_with_and_without_previews():
+    """REQ-FLOW-LIVE-7: the numbers in docs/capacity.md come from this section."""
+    out = benchmark.bench_flow_load(n_tickers=4, ticks=1, health_calls=5, people=1)
+    assert out["tick_s_alone"] > 0 and out["tick_s_with_previews"] > 0
+    assert out["health_p95_ms_alone"] > 0 and out["health_p95_ms_with_previews"] > 0
+    # the previews really ran while the ticks and health checks were timed
+    assert out["previews"]["ready"] >= 1
+    assert out["previews"]["failed"] == 0
+
+
+@pytest.mark.slow
+def test_the_app_day_step_section_times_a_step_through_the_service():
+    """REQ-FLOW-TRACE-4: a day step in the app, lake read and worker included."""
+    out = benchmark.bench_flow_day_step_app(n_tickers=6, years=2, steps=3)
+    assert out["steps"] == 3
+    assert 0 < out["day_step_p50_s"] <= out["day_step_p95_s"]
+    assert out["first_open_s"] > 0
+    assert out["answers"] == {"ready": 4}
+    assert out["traced"] is True
+
+
 def test_the_swing_section_times_classic_and_playbook(tmp_path):
     """REQ-STRAT-CAT-20. The S&P 500 size (500 names) is timed by hand,
     here a few names show the case runs and reports its budgets."""
