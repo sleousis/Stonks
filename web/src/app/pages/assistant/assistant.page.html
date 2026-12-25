@@ -220,6 +220,11 @@
       (saved)="applyPrefs($event)"
       (dismiss)="closeSheet()"
     />
+    <app-share-sheet
+      [open]="sheet() === 'share'"
+      [conversationId]="id()"
+      (dismiss)="closeSheet()"
+    />
     <app-shortcut-sheet
       [open]="sheet() === 'shortcuts'"
       [mac]="mac"
@@ -321,6 +326,13 @@
               {{ 'Export this chat' | t }}
             </button>
           </li>
+          @if (!temporary()) {
+            <li>
+              <button type="button" class="sheet-row" (click)="sheet.set('share')">
+                {{ 'Share a read-only link' | t }}
+              </button>
+            </li>
+          }
           <li>
             <button type="button" class="sheet-row" (click)="openTrace()">
               {{ 'How the assistant got there' | t }}

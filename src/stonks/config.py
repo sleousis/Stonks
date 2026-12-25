@@ -34,6 +34,7 @@ from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.data_dependencies import DataAgeSettings
 from stonks.ingest.ensure_settings import EnsureSettings, EodhdCallCosts
+from stonks.ingest.estimates_settings import EstimatesRefreshSettings
 from stonks.ingest.quality_config import (
     AnswerGuardConfig,
     DataQualityConfig,
@@ -976,6 +977,9 @@ class IngestConfig(BaseModel):
     requests: IngestRequestLimits = IngestRequestLimits()
     #: ``[ingest.backfill]``: the resumable vendor backfill (docs/backfill.md).
     backfill: BackfillSettings = BackfillSettings()
+    #: ``[ingest.estimates]``: the weekly refresh of analyst estimates
+    #: (REQ-LEAD-HIST-6).
+    estimates: EstimatesRefreshSettings = EstimatesRefreshSettings()
 
 
 class Settings(BaseSettings):

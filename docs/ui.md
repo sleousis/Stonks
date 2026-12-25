@@ -1247,7 +1247,7 @@ flowchart LR
   how many items are left out and why. `<app-stale-note>` says "As of" and
   the day in the warning tone. The server decides when an input is old
   (`stale_day`, `fx_stale_day`): a run, sync or price over one trading day, or
-  an exchange rate over 7 days older than the day it converts.
+  an exchange rate over 5 business days older than the day it converts.
   `<app-write-error>` shows the server's sentence beside the button of a write
   that failed. What was typed stays, and no toast repeats it. A panel that
   fails to load has its own Retry and leaves the others alone.
@@ -2700,6 +2700,10 @@ flowchart LR
   lists each with its PAPER or LIVE stamp, renames one
   (`PATCH /api/portfolios/{id}`) and opens a new paper portfolio with an
   optional starting cash (`POST /api/portfolios`, both `portfolio.manage`).
+  Pause, Resume and Archive ask for a reason (`PUT /api/portfolios/{id}/status`),
+  and Limits sets that portfolio's own limits (`PUT .../risk-limits`,
+  `portfolio-limits-sheet.ts`), which can only be stricter. A follow that such a
+  change paused says why in plain words (`shared/follow/follow-rules.ts` `pausedNote`).
   The portfolio picker reloads after each change.
 - **Alert settings**
   (`/notifications/settings`) holds the alerts per type and channel and quiet

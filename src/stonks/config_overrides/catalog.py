@@ -251,6 +251,9 @@ _ACCOUNTS: tuple[EditableSetting, ...] = (
         f"{_SIGNUP}.reset_link_minutes", "accounts", "Reset link lifetime", "In minutes."
     ),
     EditableSetting(
+        f"{_SIGNUP}.invite_link_hours", "accounts", "Invite link lifetime", "In hours."
+    ),
+    EditableSetting(
         f"{_SIGNUP}.recovery_link_hours",
         "accounts",
         "Lost second factor link lifetime",

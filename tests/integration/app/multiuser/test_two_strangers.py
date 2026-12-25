@@ -135,6 +135,12 @@ CASES: dict[str, Case] = {
         {"factor": "KMID", "universe_id": "{universe}", "as_of": "2026-03-31"},
         status=404,
     ),
+    "getFactorValueSources": Case(
+        "POST",
+        "/api/factors/sources",
+        {"factor": "KMID", "ticker": "UP.US", "as_of": "2026-03-31"},
+        status=200,
+    ),
     "startFactorValues": Case(
         "POST",
         "/api/factors/values/jobs",

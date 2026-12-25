@@ -39,6 +39,9 @@ def test_the_limits_match_the_requirements():
     # a regression past 1.5 times its baseline fails the gate.
     screener = by_name["screener"]
     assert screener.limit == 1.5 and screener.budget == 2.0 and screener.blocks
+    # performance plan row 9: the Parquet store and a whole-history write
+    for name in ("ingest_parquet", "ingest_history"):
+        assert by_name[name].limit == 1.5 and by_name[name].blocks
     for name in ("risk", "tickets", "registry", "preview_paper", "preview_live"):
         # EXEC11: warn, never block
         assert not by_name[name].blocks

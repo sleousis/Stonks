@@ -247,6 +247,12 @@ class FactorTearSheet:
     periods: list[PeriodIC] = field(default_factory=list)
     #: The long-short book after costs; ``None`` without a cost model.
     spread_after_costs: SpreadAfterCosts | None = None
+    #: How point in time the statements, estimates and sector labels read
+    #: are, per year (REQ-LEAD-HIST-2 and -4, ``EvidenceReport.to_dict``).
+    evidence: dict[str, Any] = field(default_factory=dict)
+    #: Per year, members with a value, active and delisted apart
+    #: (REQ-LEAD-HIST-3, ``YearCoverage.to_dict``).
+    coverage_by_year: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """Plain JSON types; NaN and infinities become ``None``."""
@@ -681,6 +687,10 @@ def factor_tearsheet(
         index=sampled, columns=list(request.universe)
     )
     coverage = float(scores.notna().mean(axis=1).mean())
+    traded = labels[opts.every_bars].reindex(index=sampled, columns=list(request.universe))
+    evidence, by_year = data_evidence(
+        factor, lake, request, scores, sectors=True, present=traded.notna()
+    )
 
     summaries: list[HorizonSummary] = []
     series: dict[int, pd.Series] = {}
@@ -746,4 +756,38 @@ def factor_tearsheet(
         top_quantile_turnover=top_turnover,
         periods=_periods(factor, scores, main_fwd, main_ic, opts, lags),
         spread_after_costs=net,
+        evidence=evidence,
+        coverage_by_year=by_year,
     )
+
+
+def data_evidence(
+    factor: Factor,
+    lake: Any,
+    request: PanelRequest,
+    scores: pd.DataFrame,
+    *,
+    sectors: bool,
+    report: bool = True,
+    present: pd.DataFrame | None = None,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The evidence of the data behind ``scores`` (REQ-LEAD-HIST-2 to -4):
+    the grades of the statements, estimates and (``sectors``) sector labels
+    read (skipped with ``report`` off), and per year the members with a
+    value, active and delisted apart (a name counts in a year it traded,
+    ``present``). A lake that cannot say gives empty results, never an
+    error."""
+    from stonks.lab.evidence import evidence_report, factor_coverage, reads_evidence
+
+    tables = tuple(getattr(factor, "tables", ()) or ())
+    try:
+        found: dict[str, Any] = {}
+        if report and (sectors or reads_evidence(tables)):
+            found = evidence_report(
+                lake, request.universe, request.start, request.end, tables=tables, sectors=sectors
+            ).to_dict()
+        delisted = set(lake.delisted_tickers(list(request.universe)))
+    except Exception as exc:  # a lake without these tables
+        _log.warning("factor.evidence_failed", factor=factor.id, error=str(exc))
+        return {}, []
+    return found, [c.to_dict() for c in factor_coverage(scores, delisted, present)]

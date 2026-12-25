@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 import time
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -848,3 +848,40 @@ def test_list_sources_reports_configuration(settings, seeded):
     assert by_id["eodhd"].configured is False
     assert "EODHD_API_KEY" in (by_id["eodhd"].detail or "")
     assert by_id["yahoo"].configured is True
+
+
+def test_a_backtest_shows_how_point_in_time_its_statements_are(services):
+    """REQ-LEAD-HIST-2, -3: a backtest outside the lab (the Studio, the API,
+    the tear sheet) carries the per-year evidence of what it read."""
+    import pandas as pd
+
+    with services.lab._ctx.lake() as lake:
+        lake.upsert_income_statement(
+            pd.DataFrame(
+                [
+                    {
+                        "ticker": "UP.US",
+                        "period_end": date(2025, 6, 30),
+                        "frequency": "Q",
+                        "filing_date": date(2025, 8, 1),
+                        "revenue": 1.0,
+                    }
+                ]
+            ),
+            known_at=datetime(2026, 12, 1),
+        )
+    result = services.lab.run_backtest(
+        _bah_request(
+            strategy=StrategyRef(class_path="stonks.strategies.examples.quality_value:QualityValue")
+        )
+    )
+    assert result.evidence is not None
+    assert result.evidence.sentence.startswith("Not point in time: statements in 2025")
+    assert [g.year for g in result.evidence.statements] == [2025]
+    assert set(result.evidence.by_table) == {
+        "income_statement",
+        "balance_sheet",
+        "cash_flow_statement",
+    }
+    # a strategy that reads only prices has none
+    assert services.lab.run_backtest(_bah_request()).evidence is None

@@ -6,13 +6,19 @@ import {
   checkFactorExpression,
   getFactor,
   getFactorTearsheetResult,
+  getFactorValueSources,
   getFactorValues,
   getFactorValuesResult,
   listFactors,
   startFactorTearsheet,
   startFactorValues,
 } from './generated/sdk.gen';
-import type { FactorTearSheetRequest, FactorValuesRequest, ListFactorsData } from './models';
+import type {
+  FactorSourcesRequest,
+  FactorTearSheetRequest,
+  FactorValuesRequest,
+  ListFactorsData,
+} from './models';
 
 /**
  * The factor library, the formula checker, factor values on a date and
@@ -45,6 +51,14 @@ export class FactorsService {
   /** The same values as a background job. Silent: the panel shows its own error. */
   startValues(body: FactorValuesRequest) {
     return unwrap(startFactorValues({ body, headers: SILENT_HEADERS }));
+  }
+
+  /**
+   * Where the statement figures behind one name's value came from. Silent:
+   * the panel shows its own error.
+   */
+  sources(body: FactorSourcesRequest) {
+    return unwrap(getFactorValueSources({ body, headers: SILENT_HEADERS }));
   }
 
   valuesResult(jobId: string) {

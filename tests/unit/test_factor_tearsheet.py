@@ -307,3 +307,14 @@ def test_the_book_after_costs_follows_the_factor_direction(lake):
     down = factor_tearsheet(LowIsBest(5, sign=-1), lake, _request(), opts, costs=_costs(5.0))
     assert up.spread_after_costs is not None and down.spread_after_costs is not None
     assert down.spread_after_costs.gross_mean == pytest.approx(up.spread_after_costs.gross_mean)
+
+
+def test_a_tear_sheet_shows_its_evidence_and_coverage_per_year(lake):
+    # REQ-LEAD-HIST-2 and -3: sector labels stored before versions existed
+    # count as assumed, and coverage is split by active and delisted names
+    sheet = factor_tearsheet(Oracle(5), lake, _request(), TearSheetOptions(horizons=(5,)))
+    evidence = sheet.to_dict()["evidence"]
+    assert [y["year"] for y in evidence["sectors"]] == [2024]
+    assert evidence["sentence"].startswith("Not point in time: sector labels in 2024")
+    (year,) = sheet.coverage_by_year
+    assert year["year"] == 2024 and year["active"] == len(TICKERS) and year["delisted"] == 0

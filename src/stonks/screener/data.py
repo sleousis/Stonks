@@ -73,6 +73,10 @@ _BALANCE_COLS = (
 )
 
 
+#: Marks a statement row the vendor has (:meth:`ScreenData._with_sec_figures`).
+VENDOR_ROW = "vendor_row"
+
+
 def finite(values: dict[str, Any]) -> dict[str, float]:
     """``values`` without missing, infinite or non-numeric entries."""
     out: dict[str, float] = {}
@@ -566,16 +570,44 @@ class ScreenData:
         ).df()
         columns = ["ticker", "period_end", "frequency", *cols]
         if df.empty:
-            return pd.DataFrame(columns=columns)
-        filed = pd.to_datetime(df["available_date"]) <= pd.Timestamp(self.as_of)
-        known = known_versions(df, day_start(self.as_of + timedelta(days=1)), filed)
-        out = cast(pd.DataFrame, known[columns])
+            out = pd.DataFrame(columns=columns)
+        else:
+            filed = pd.to_datetime(df["available_date"]) <= pd.Timestamp(self.as_of)
+            known = known_versions(df, day_start(self.as_of + timedelta(days=1)), filed)
+            out = cast(pd.DataFrame, known[columns])
+        out = self._with_sec_figures(table, out.assign(**{VENDOR_ROW: True}))
         if not out.empty:
             newest = pd.to_datetime(out["period_end"]).max()
             if not pd.isna(newest):
                 self._statement_ends.append(newest.date())
         return out.sort_values(by=["ticker", "period_end"], ascending=[True, False]).reset_index(
             drop=True
+        )
+
+    def _with_sec_figures(self, table: str, rows: pd.DataFrame) -> pd.DataFrame:
+        """Statement ``rows`` with each value the SEC's figures as filed hold
+        in its place, as a decision reads them (REQ-LEAD-HIST-12,
+        :mod:`stonks.store.statement_sources`). A filing counts from the day
+        after it, like the vendor's. ``VENDOR_ROW`` is not true for a period
+        only the SEC has."""
+        from stonks.store.statement_sources import overlay_sec_figures, sec_figures_sql, us_listed
+
+        names = [t for t in self.tickers if us_listed(t)]
+        if not names or not self._holds_sec_figures:
+            return rows
+        known = "filing_date < $day AND known_at <= $day + INTERVAL 1 DAY"
+        figures = self.lake.con.execute(
+            sec_figures_sql(table, rows.columns, known=known),
+            {"tickers": names, "day": self.as_of},
+        ).df()
+        merged, _ = overlay_sec_figures(rows, figures, with_sources=False)
+        return merged
+
+    @cached_property
+    def _holds_sec_figures(self) -> bool:
+        return (
+            self.lake.con.execute("SELECT 1 FROM filed_fact_versions LIMIT 1").fetchone()
+            is not None
         )
 
     @cached_property
@@ -706,6 +738,9 @@ class ScreenData:
         latest = df.groupby("ticker").head(1).set_index("ticker")
         split = latest["long_term_debt"].fillna(0) + latest["short_term_debt"].fillna(0)
         has_split = latest["long_term_debt"].notna() | latest["short_term_debt"].notna()
+        # The SEC data has no short term debt, so a balance only it holds
+        # does not say what the whole debt is.
+        has_split &= latest[VENDOR_ROW].eq(True) | latest["short_term_debt"].notna()
         latest["total_debt"] = latest["short_long_term_debt_total"].where(
             latest["short_long_term_debt_total"].notna(), split.where(has_split)
         )

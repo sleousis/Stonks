@@ -21,6 +21,8 @@ The actions call the same services as the CLI:
   second source, both match rates stored, an alert under the gates;
 - ``restore_drill``: the monthly restore drill from that bucket, else from
   the newest local backup.
+- ``speed_check``: the weekly read timings on the newest read-only lake
+  snapshot (REQ-OPS-PERF-13), skipped while there is none.
 - ``price_alerts``: every person's price alert rules checked against the
   latest closes (roadmap 20.2);
 - ``screen_alerts``: every due saved-screen alert run on the day's data,
@@ -55,7 +57,7 @@ universe trades on the fire's date (asset classes read from the lake).
 from __future__ import annotations
 
 import contextlib
-from datetime import timedelta
+from datetime import UTC, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -69,10 +71,13 @@ from stonks.scheduling.jobs import (
     borrow_markets,
     closed_day_outcome,
     ensure_window,
+    estimates_body,
     fund_lists_body,
+    fx_body,
     ingest_universe,
     job_is_scoped,
     job_universe,
+    no_estimates,
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
@@ -196,6 +201,38 @@ def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
 
 
+@register_action("estimates_refresh")
+def estimates_refresh_action(ctx: RunContext) -> JobOutcome:
+    """The analyst estimates of the index stocks due this week
+    (REQ-LEAD-HIST-6). Skipped while none is due."""
+    from stonks.core.clock import SYSTEM_CLOCK
+    from stonks.ingest.estimates_refresh import run_estimates_refresh
+    from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.store.lake import DuckDBLake
+
+    body = estimates_body(ctx)
+    if body is None:
+        return no_estimates()
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        source = build_source(body["source"], ctx.settings.sources)
+        result, plan = run_estimates_refresh(
+            build_ingest_pipeline(ctx.settings, source, lake),
+            source,
+            lake,
+            ctx.settings.ingest.estimates,
+            now=SYSTEM_CLOCK.now().replace(tzinfo=None),
+        )
+    detail = {
+        "ingest_run_id": result.run_id,
+        "ingest_status": result.status,
+        "tickers_ok": result.tickers_ok,
+        "tickers_failed": result.tickers_failed,
+        **({"plan": plan.to_dict()} if plan is not None else {}),
+    }
+    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
 @register_action("ingest_funds")
 def ingest_funds_action(ctx: RunContext) -> JobOutcome:
     """The holdings list of every fund held in any portfolio into
@@ -219,6 +256,39 @@ def ingest_funds_action(ctx: RunContext) -> JobOutcome:
             return JobOutcome("skipped", {"reason": "no_held_funds"})
         source = build_source(body["source"], ctx.settings.sources)
         result = build_ingest_pipeline(ctx.settings, source, lake).run_fund_holdings(funds)
+    detail = {
+        "ingest_run_id": result.run_id,
+        "ingest_status": result.status,
+        "tickers_ok": result.tickers_ok,
+        "tickers_failed": result.tickers_failed,
+    }
+    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
+@register_action("ingest_fx")
+def ingest_fx_action(ctx: RunContext) -> JobOutcome:
+    """The exchange rates the portfolios need into ``fx_rates``
+    (REQ-BOOKS-FX-6). Skipped while every holding is in its portfolio's
+    base currency."""
+    from stonks.fx.needs import needed_conversions, pairs_to_load
+    from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
+
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        state = SqliteState(ctx.settings.state.path)
+        try:
+            needed = needed_conversions(state, lake, today=ctx.now.astimezone(UTC).date())
+        finally:
+            state.close()
+        starts = pairs_to_load(lake, needed)
+        if not starts:
+            return JobOutcome("skipped", {"reason": "no_pairs_needed"})
+        source = build_source(fx_body(ctx)["source"], ctx.settings.sources)
+        result = build_ingest_pipeline(ctx.settings, source, lake).run_fx_rates(
+            list(starts), starts=starts
+        )
     detail = {
         "ingest_run_id": result.run_id,
         "ingest_status": result.status,
@@ -512,6 +582,41 @@ def restore_drill_action(ctx: RunContext) -> JobOutcome:
         "problems": result.problems[:5],
     }
     return JobOutcome("succeeded" if result.ok else "failed", detail)
+
+
+def speed_check_outcome(ctx: RunContext, open_lake: Any = None) -> JobOutcome:
+    """The weekly speed check on a read-only snapshot of the lake
+    (REQ-OPS-PERF-13). ``open_lake`` is the app's own lake, which makes the
+    snapshot fresh; without it the check reads the lab worker's newest
+    snapshot and skips when there is none from the last week. It never
+    opens the live lake itself."""
+    from stonks.ops.speed_check import (
+        DEFAULT_MAX_AGE_MINUTES,
+        DEFAULT_TICKERS,
+        NoSnapshotError,
+        run_speed_check,
+    )
+
+    params = ctx.params
+    try:
+        result = run_speed_check(
+            ctx.settings,
+            open_lake=open_lake,
+            tickers=int(params.get("tickers", DEFAULT_TICKERS)),
+            max_age_minutes=float(params.get("snapshot_max_age_minutes", DEFAULT_MAX_AGE_MINUTES)),
+            now=ctx.now,
+        )
+    except NoSnapshotError:
+        return JobOutcome("skipped", {"reason": "no_snapshot"})
+    detail = result.as_dict()
+    detail.pop("sample")
+    return JobOutcome("succeeded", detail)
+
+
+@register_action("speed_check")
+def speed_check_action(ctx: RunContext) -> JobOutcome:
+    """Reads the newest lab snapshot only: no server here to make one."""
+    return speed_check_outcome(ctx)
 
 
 @register_action("price_alerts")
