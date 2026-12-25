@@ -83,7 +83,7 @@ class SignupSettings(BaseModel):
     #: everyone accept it again.
     terms_version: int = Field(default=1, ge=1)
     privacy_version: int = Field(default=1, ge=1)
-    risk_version: int = Field(default=1, ge=1)
+    risk_version: int = Field(default=2, ge=1)
     #: Who to write to about Stonks or personal data, shown on the public
     #: contact page (REQ-QUAL-COMP-7, REQ-QUAL-PRIV-1). Private to each
     #: install (Owner QUAL9): set it in System settings, never in the

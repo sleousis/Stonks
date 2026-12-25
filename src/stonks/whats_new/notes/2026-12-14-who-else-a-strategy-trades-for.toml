@@ -1,0 +1,10 @@
+kind = "better"
+link = "/strategies"
+
+[title]
+en = "See who else a strategy will trade for"
+el = "Δείτε για ποιους άλλους θα συναλλάσσεται μια στρατηγική"
+
+[body]
+en = "Before you approve a strategy, you now also see how many portfolios of other people follow it, and whether they use real money. You see only the numbers, never whose they are."
+el = "Πριν εγκρίνετε μια στρατηγική, βλέπετε τώρα και πόσα χαρτοφυλάκια άλλων ατόμων την ακολουθούν, και αν χρησιμοποιούν πραγματικά χρήματα. Βλέπετε μόνο τους αριθμούς, ποτέ σε ποιους ανήκουν."

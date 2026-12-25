@@ -5,11 +5,15 @@ from __future__ import annotations
 
 import json
 
+from stonks.registry.store import StrategyRegistry
 from stonks.store.state import SqliteState
+from tests.fixtures.governance import seed_status
 
 
 def _ask(settings, owner_id: str) -> str:
     with SqliteState(settings.state.path) as state:
+        registry = StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
+        seed_status(registry, "bah_active", "retired")
         state.execute(
             "INSERT INTO portfolios (id, owner_id, name, kind, base_currency, created_at)"
             " VALUES ('pf_a', ?, 'Main', 'simulated', 'USD', 'x')",

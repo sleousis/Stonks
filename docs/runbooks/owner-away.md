@@ -7,8 +7,8 @@ For the person who helps when the owner is out of reach. You need no technical k
 ## Stop trading in Stonks
 
 1. Open Stonks on your phone or computer and sign in with your own account and your own code.
-2. Press **Stop trading**. It is on every page.
-3. If you see **Every portfolio, for every trader**, choose it. If you do not see it, your account stops only your own portfolios. For the others, go to the next part.
+2. Press **Stop trading**. It is on every page. A deputy sees **Stop all trading** instead.
+3. If you see **Every portfolio, for every trader**, choose it. If you see neither, your account stops only your own portfolios. For the others, go to the next part.
 4. Leave **All new orders** chosen and press the red **Stop trading** button.
 5. Wait for the red bar that says trading is stopped. If you read that trading was not stopped, press **Try again**. If that fails too, go to the next part.
 

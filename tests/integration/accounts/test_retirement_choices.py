@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -27,6 +28,7 @@ from stonks.accounts.retirement import (
     open_choices,
     send_reminders,
 )
+from stonks.registry.store import StrategyRegistry
 from stonks.store.state import SqliteState
 
 NOW = "2026-01-02T15:00:00+00:00"
@@ -58,6 +60,11 @@ def people(state):
         subs.subscribe(who, strategy_id="s1", mode=Mode.PAPER, portfolio_id=pf)
         books[name] = pf
     return alice, bob, books
+
+
+def _stop(state, status: str) -> None:
+    registry = StrategyRegistry(state=state, artifacts_dir=Path(state.path).parent / "artifacts")
+    registry.set_status("s1", status, actor="t", reason="no edge left now")
 
 
 def _held(state, portfolio_id: str, ticker: str, qty: float, as_of: str = "2026-01-02") -> None:
@@ -113,6 +120,7 @@ def test_the_owner_answers_once_and_the_answer_is_logged(state, people):
 def test_one_reminder_after_three_days(state, people):
     alice, _, books = people
     _held(state, books["A"], "UP.US", 10.0)
+    _stop(state, "retired")
     [asked] = ask_retirement_choices(state, "s1")
     day = date.fromisoformat(asked.asked_at[:10])
     assert REMIND_AFTER_DAYS == 3
@@ -129,6 +137,7 @@ def test_the_reminder_hook_is_registered_and_skips_dry_runs(state, people):
 
     _, _, books = people
     _held(state, books["A"], "UP.US", 10.0)
+    _stop(state, "shadow")
     [asked] = ask_retirement_choices(state, "s1")
     [hook] = [h for h in registered_hooks("tick") if h.name == "retirement_reminders"]
     later = date.fromisoformat(asked.asked_at[:10]) + timedelta(days=3)

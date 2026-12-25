@@ -82,6 +82,13 @@ describe('TimeZoneService (REQ-ACCT-ID-9)', () => {
     expect(filled).toEqual([browser]);
   });
 
+  it('saves none for a deputy, whom the server refuses (REQ-OPS-ABS-2)', async () => {
+    signIn(null, { role: 'deputy' });
+    TestBed.inject(TimeZoneService).followAccount();
+    await new Promise((r) => setTimeout(r));
+    expect(filled).toEqual([]);
+  });
+
   it('waits for the notices before it fills in a zone, as the server refuses any change until then', async () => {
     consentDue.set([{ kind: 'terms' } as ConsentItem]);
     signIn(null);
