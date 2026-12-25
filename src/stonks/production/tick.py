@@ -161,6 +161,12 @@ from stonks.production.decisions import record_decisions as _store_decisions
 from stonks.production.decisions_settings import DecisionSettings
 from stonks.production.demotions import GATE as STRATEGY_DEMOTED_GATE
 from stonks.production.demotions import demoted_strategies
+from stonks.production.entries import (
+    as_entry_fill,
+    book_entries,
+    ledger_entry_fills,
+    unknown_entries,
+)
 from stonks.production.feature_drift_settings import FeatureDriftSettings
 from stonks.production.financing import (
     broker_borrow_source,
@@ -355,6 +361,9 @@ class TickSettings:
     decay: DecaySettings = field(default_factory=DecaySettings)
     #: ``[production.feature_drift]``: read by the ``feature_drift`` tick hook.
     feature_drift: FeatureDriftSettings = field(default_factory=FeatureDriftSettings)
+    #: ``[lifecycle] stale_candidate_days``: read by the ``stale_candidates``
+    #: tick hook (REQ-STRAT-MODEL-18).
+    stale_candidate_days: int = 60
     #: REQ-DATA-LOSS-7: past these ages index membership, fundamentals or
     #: calendars hold the strategies that read them from opening anything.
     data_age: DataAgeSettings = field(default_factory=DataAgeSettings)
@@ -1780,6 +1789,18 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         # the equity curve is the whole account's: the drawdown rules add the
         # holdings the book does not own back to today's value
         risk_context = replace(risk_context, outside_positions=dict(external_holdings))
+    # REQ-FLOW-BLOCK-18: a stop counts from the price this book paid. Its
+    # fills say it, the ones this run just made included.
+    just_filled = [o.fill for o in paper.outcomes if o.fill] + [f for _, f in stop_fills]
+    portfolio.entries = book_entries(
+        lake,
+        [*ledger_entry_fills(state, scope), *map(as_entry_fill, just_filled)],
+        portfolio.positions,
+        as_of,
+        bar_dates=book_prices.bar_dates,
+        actions=actions,
+    )
+    no_entry = unknown_entries(portfolio.entries)
     book_input = BookInput(
         portfolio=portfolio,
         construction=construction,
@@ -2288,6 +2309,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 )
                 else {}
             ),
+            **({"entry_price_unknown": no_entry} if no_entry else {}),
             **({"outside_universe_skipped": outside} if outside else {}),
             **({"external_holdings_skipped": external_skipped} if external_skipped else {}),
             **({"retired_exits": sorted(o.ticker for o in exits)} if exits else {}),
@@ -3769,9 +3791,17 @@ def _record_order(
         # status is also a state). A re-record (a rerun resubmitting a
         # rejected order) starts the order's life again from that state.
         extra["state"] = status
+    reset = ",\n            state = excluded.state" if has_state else ""
+    if "sent_at" in ledger_columns(state, "orders"):
+        # Sent again after it ended: it is for the session after this send,
+        # not the one of its first (``session_over``).
+        extra["sent_at"] = now
+        reset += (
+            ",\n            sent_at = CASE WHEN orders.status IN ('rejected', 'cancelled')"
+            " THEN excluded.sent_at ELSE orders.sent_at END"
+        )
     extra_col = "".join(f", {c}" for c in extra)
     extra_val = ", ?" * len(extra)
-    reset_state = ",\n            state = excluded.state" if has_state else ""
     state.execute(
         f"""
         INSERT INTO orders
@@ -3782,7 +3812,7 @@ def _record_order(
         ON CONFLICT (client_id) DO UPDATE SET
             status = excluded.status,
             status_reason = excluded.status_reason,
-            updated_at = excluded.updated_at{reset_state}
+            updated_at = excluded.updated_at{reset}
           WHERE orders.status IS NOT excluded.status
              OR orders.status_reason IS NOT excluded.status_reason
         """,

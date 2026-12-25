@@ -14,6 +14,7 @@ from typing import Any
 from stonks.core.interval import Interval
 from stonks.strategies.flow import conditions
 from stonks.strategies.flow.base import Node, RulesDraft
+from stonks.strategies.flow.blocks.decide_hold import market_settings
 from stonks.strategies.flow.document import (
     DESCRIPTION_CHARS,
     HYPOTHESIS_CHARS,
@@ -90,6 +91,7 @@ def compile_rules(
         "rank": draft.rank,
         "sizing": draft.sizing,
         "risk": draft.risk,
+        "regime": draft.regime,
     }
     try:
         return validate_spec(spec), (), tuple(left_out)
@@ -436,7 +438,23 @@ class _Opener:
         }
         for name, (part, key) in _HOLD.items():
             values[name] = self._part(part).get(key)
+        values |= self._market()
         return self._keep("decide.hold", values, "hold")
+
+    def _market(self) -> dict[str, Any]:
+        """The market filter's Hold settings from a regime gate
+        (REQ-STRAT-STUDIO-21). A gate the settings cannot say exactly is
+        named in ``left_out``. So are tunables, which blocks do not hold."""
+        if self.spec.get("tunables"):
+            self.left_out.append("tunables")
+        gate = self.spec.get("regime")
+        if gate is None:
+            return {}
+        found = market_settings(gate)
+        if found is None:
+            self.left_out.append("regime")
+            return {}
+        return found
 
 
 def _plain(value: Any) -> bool:

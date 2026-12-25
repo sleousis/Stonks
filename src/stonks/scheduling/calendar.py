@@ -121,6 +121,18 @@ class MarketCalendar(ABC):
                 return s
         raise CalendarRangeError(f"{self.name}: no session within {_MAX_SEARCH_DAYS}d of {before}")
 
+    def last_closed(self, at: datetime) -> Session:
+        """The latest session that closed at or before ``at``."""
+        at = ensure_utc(at)
+        # a session's local date can be a day ahead of its UTC date
+        day = at.date() + timedelta(days=1)
+        for _ in range(_MAX_SEARCH_DAYS):
+            s = self.session(day)
+            if s is not None and s.close <= at:
+                return s
+            day -= timedelta(days=1)
+        raise CalendarRangeError(f"{self.name}: no close within {_MAX_SEARCH_DAYS}d before {at}")
+
     @property
     def time_zone(self) -> str:
         """The market's own IANA time zone (``UTC`` when it has none), so a
@@ -328,6 +340,10 @@ EXCHANGE_CALENDARS: dict[str, str] = {
     "FOREX": "24/5",
 }
 
+#: Calendars of markets that trade around the clock: they have no opening
+#: auction an order could wait for.
+NO_OPENING: frozenset[str] = frozenset({"24/7", "24/5"})
+
 #: Asset classes whose calendar doesn't depend on the listing exchange.
 ASSET_CLASS_CALENDARS: dict[str, str] = {"crypto": "24/7"}
 
@@ -403,16 +419,9 @@ def last_closed_session(ticker: str, asset_class: str | None, at: datetime) -> d
     ``None`` when the ticker has no known calendar or ``at`` is outside it."""
     at = ensure_utc(at)
     try:
-        cal = calendar_for_ticker(ticker, asset_class)
-        day = at.date() + timedelta(days=1)
-        for _ in range(_MAX_SEARCH_DAYS):
-            session = cal.session(day)
-            if session is not None and session.close <= at:
-                return session.date
-            day -= timedelta(days=1)
+        return calendar_for_ticker(ticker, asset_class).last_closed(at).date
     except (UnknownCalendarError, CalendarRangeError):
         return None
-    return None
 
 
 def bars_due(

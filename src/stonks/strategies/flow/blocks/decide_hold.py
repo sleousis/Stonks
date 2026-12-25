@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import Field
 
@@ -22,6 +22,73 @@ from stonks.strategies.flow.words import Words
 from stonks.strategies.rules.spec import MAX_PERIOD
 
 _FROM_COST = Words("Counted from the price it paid.", "Μετρά από την τιμή που πλήρωσε.")
+_NO_SELLS = Words(
+    "Holds back new buys only. Sells always go through.",
+    "Συγκρατεί μόνο τις νέες αγορές. Οι πωλήσεις γίνονται πάντα.",
+)
+
+#: The market filter's signs (REQ-STRAT-STUDIO-21). They are regime
+#: conditions of :mod:`stonks.features.regime_conditions`, the seam the
+#: regime wrappers use, and the VIX level reads through the macro condition
+#: of ``MacroRegimeFilter``.
+MARKET_TICKER = "SPY.US"
+MARKET_AVERAGE = 200
+
+
+def trend_sign(ticker: str, average: int) -> dict[str, Any]:
+    """Risk off while ``ticker`` closes below its ``average``-day mean."""
+    return {"kind": "price_trend", "ticker": ticker, "sma": average}
+
+
+def vix_sign(level: float) -> dict[str, Any]:
+    """Risk off while the VIX closes above ``level``."""
+    return {
+        "kind": "macro",
+        "indicator": "vix_spot",
+        "transform": "level",
+        "threshold": float(level),
+        "risk_off_when": "above",
+        "publication_lag_days": 0,
+        "max_staleness_days": 5,
+    }
+
+
+def market_settings(gate: Any) -> dict[str, Any] | None:
+    """The Hold settings that compile to ``gate``, or ``None`` when no
+    settings say exactly that gate (another sign, another ``k``, a sign
+    twice)."""
+    if not isinstance(gate, dict) or gate.get("k", 1) != 1:
+        return None
+    signs = gate.get("conditions")
+    if not isinstance(signs, list) or not signs:
+        return None
+    found: dict[str, Any] = {}
+    for sign in signs:
+        if not isinstance(sign, dict):
+            return None
+        ticker, average, level = sign.get("ticker"), sign.get("sma"), sign.get("threshold")
+        if (
+            "market_above_average" not in found
+            and isinstance(ticker, str)
+            and isinstance(average, int)
+            and not isinstance(average, bool)
+            and sign == trend_sign(ticker, average)
+        ):
+            found |= {
+                "market_above_average": True,
+                "market_ticker": ticker,
+                "market_average": average,
+            }
+        elif (
+            "calm_vix_at_most" not in found
+            and isinstance(level, int | float)
+            and not isinstance(level, bool)
+            and sign == vix_sign(level)
+        ):
+            found["calm_vix_at_most"] = float(level)
+        else:
+            return None
+    return found
 
 
 class DecideHold(Block):
@@ -66,6 +133,12 @@ class DecideHold(Block):
         trail_by_volatility: float | None = Field(default=None, ge=0.25, le=3.0)
         trail_by_moves: float | None = Field(default=None, ge=1.0, le=6.0)
         trail_period: int = Field(default=20, ge=2, le=MAX_PERIOD)
+        market_above_average: bool = False
+        market_ticker: str = Field(
+            default=MARKET_TICKER, min_length=1, max_length=32, pattern=r"^[A-Za-z0-9._^=-]+$"
+        )
+        market_average: int = Field(default=MARKET_AVERAGE, ge=2, le=MAX_PERIOD)
+        calm_vix_at_most: float | None = Field(default=None, ge=5.0, le=100.0)
 
     settings: ClassVar[Mapping[str, Setting]] = {
         "prefer": Setting(
@@ -129,6 +202,35 @@ class DecideHold(Block):
             Words("Length for the stop that follows", "Διάρκεια για το stop που ακολουθεί"),
             unit="candles",
         ),
+        "market_above_average": Setting(
+            Words(
+                "Buy only while the market is above its average",
+                "Αγορά μόνο όσο η αγορά είναι πάνω από τον μέσο όρο της",
+            ),
+            _NO_SELLS,
+        ),
+        "market_ticker": Setting(
+            Words("The market", "Η αγορά"),
+            Words(
+                "A ticker that stands for the market, such as SPY.US.",
+                "Ένα σύμβολο που αντιπροσωπεύει την αγορά, όπως το SPY.US.",
+            ),
+        ),
+        "market_average": Setting(
+            Words("Its average over this many days", "Ο μέσος όρος της σε τόσες ημέρες"),
+        ),
+        "calm_vix_at_most": Setting(
+            Words(
+                "Buy only while the VIX fear index is at most",
+                "Αγορά μόνο όσο ο δείκτης φόβου VIX είναι το πολύ",
+            ),
+            Words(
+                "Holds back new buys while the market is frightened. It needs the VIX in the "
+                "data, and without it buys go ahead.",
+                "Συγκρατεί τις νέες αγορές όσο η αγορά φοβάται. Χρειάζεται το VIX στα δεδομένα, "
+                "και χωρίς αυτό οι αγορές γίνονται κανονικά.",
+            ),
+        ),
     }
 
     def into_rules(self, node: Node, rules: RulesDraft) -> bool:
@@ -146,4 +248,11 @@ class DecideHold(Block):
             "trailing_stop_atr_multiple": s.trail_by_moves,
             "trailing_stop_period": s.trail_period,
         }
+        signs = []
+        if s.market_above_average:
+            signs.append(trend_sign(s.market_ticker, s.market_average))
+        if s.calm_vix_at_most is not None:
+            signs.append(vix_sign(s.calm_vix_at_most))
+        # Any one sign holds back new buys (k = 1), so both must be calm.
+        rules.regime = {"conditions": signs, "k": 1} if signs else None
         return rules.entry is not None and (sell is None or rules.exit is not None)

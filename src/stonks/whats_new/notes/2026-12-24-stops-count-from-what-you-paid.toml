@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/strategies"
+
+[title]
+en = "Stops count from the price you paid"
+el = "Τα όρια πώλησης μετρούν από την τιμή που πληρώσατε"
+
+[body]
+en = "A strategy you build in the Studio can sell when a price moves by a set percentage. It now counts from the average price your portfolio really paid, also after it sold a share and bought it again. Backtests count the same way, so their results can change a little."
+el = "Μια στρατηγική που φτιάχνετε στο Studio μπορεί να πουλά όταν μια τιμή αλλάξει κατά ένα ποσοστό. Μετρά πλέον από τη μέση τιμή που πλήρωσε πραγματικά το χαρτοφυλάκιό σας, ακόμη κι όταν πούλησε μια μετοχή και την αγόρασε ξανά. Το ίδιο κάνουν και οι ιστορικές δοκιμές, οπότε τα αποτελέσματά τους μπορεί να αλλάξουν λίγο."
