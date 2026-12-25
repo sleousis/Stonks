@@ -58,6 +58,12 @@
     display: none;
   }
 
+  // The shared grid still counts the hidden Duplicate and would give Rename
+  // a row of its own.
+  #draft-rename-button {
+    grid-column: auto;
+  }
+
   .btn.save-btn.btn-primary {
     grid-column: auto;
   }
@@ -404,6 +410,11 @@
   @include bp.phone {
     .undo-word {
       display: none;
+    }
+
+    // Side by side: the shared header grid makes every button full width.
+    .btn.btn-compact {
+      width: auto;
     }
   }
 }

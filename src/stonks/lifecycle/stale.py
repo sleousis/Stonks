@@ -36,7 +36,12 @@ class StaleCandidate:
 
 def stale_candidates(state: Any, *, as_of: date, days: int) -> list[StaleCandidate]:
     """Candidates of strategies that are not retired, fitted ``days`` or
-    more days before ``as_of``, oldest first."""
+    more days before ``as_of``, oldest first (none in a database from before
+    model versions)."""
+    if not state.sql(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'model_versions'"
+    ):
+        return []
     rows = state.sql(
         "SELECT mv.strategy_id, mv.version, mv.created_at FROM model_versions mv"
         " JOIN strategies s ON s.id = mv.strategy_id"
