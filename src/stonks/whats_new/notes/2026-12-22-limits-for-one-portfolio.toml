@@ -1,0 +1,10 @@
+kind = "new"
+link = "/portfolios"
+
+[title]
+en = "Set limits for one portfolio"
+el = "Όρια για ένα μόνο χαρτοφυλάκιο"
+
+[body]
+en = "You can now give a single portfolio its own limits, such as the largest share one holding may take or the cash to keep aside. They can only be stricter than the limits you already follow. Open the portfolio on the Portfolios page and choose Limits."
+el = "Μπορείτε πλέον να βάλετε ξεχωριστά όρια σε ένα χαρτοφυλάκιο, όπως το μεγαλύτερο μερίδιο που μπορεί να πάρει μία θέση ή τα μετρητά που μένουν στην άκρη. Μπορούν μόνο να είναι αυστηρότερα από τα όρια που ήδη ακολουθείτε. Ανοίξτε το χαρτοφυλάκιο στη σελίδα Χαρτοφυλάκια και επιλέξτε Όρια."

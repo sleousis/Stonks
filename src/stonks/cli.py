@@ -18,14 +18,24 @@ from pathlib import Path
 from typing import Any, NamedTuple, cast, get_args
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
-from stonks import cli_common
-from stonks.cli_common import ExitCode, bar_interval, check_tickers, json_object, typed_phrase
+from stonks import cli_common, cli_progress
+from stonks.cli_common import (
+    JSON_FLAG,
+    ExitCode,
+    bar_interval,
+    check_tickers,
+    console,
+    err_console,
+    json_object,
+    print_json,
+    typed_phrase,
+)
 from stonks.cli_forward import RunningApp, through_app
 from stonks.config import Settings, configured_secrets, load_settings
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 from stonks.core.types import AssetClass
 from stonks.ingest.pipeline import IngestRunResult
@@ -44,7 +54,7 @@ from stonks.ingest.sources.registry import (
     build_source,
 )
 from stonks.ingest.wiring import build_ingest_pipeline
-from stonks.logging import configure_logging, get_logger
+from stonks.logging import configure_logging, get_logger, logs_to_stderr
 from stonks.notify import notifier_from_settings
 from stonks.ops.commands import app as ops_app
 from stonks.registry.store import StrategyRegistry
@@ -123,6 +133,10 @@ def _root(
     from stonks.accounts.credential import set_process_credential
 
     cli_common.set_acting_admin(as_admin)
+    if ctx.invoked_subcommand != "serve":
+        # A command's stdout is its result, so its log lines go to stderr.
+        logs_to_stderr()
+        ctx.call_on_close(lambda: logs_to_stderr(False))
     if ctx.invoked_subcommand not in _SERVERS:
         # Every audit row this command writes says it came from the shell.
         set_process_credential("cli")
@@ -146,9 +160,6 @@ def schedule(ctx: typer.Context) -> None:
     raise typer.Exit(code=schedule_main(list(ctx.args), prog="stonks schedule"))
 
 
-console = Console()
-
-
 # ---- helpers ----------------------------------------------------------------
 
 
@@ -159,7 +170,7 @@ def _require_config() -> None:
 
     path = resolve_default_config_path()
     if not path.is_file():
-        console.print(f"[red]{ConfigFileMissing.__name__}: config file not found: {path}[/red]")
+        err_console.print(f"[red]{ConfigFileMissing.__name__}: config file not found: {path}[/red]")
         raise typer.Exit(code=2)
 
 
@@ -299,7 +310,7 @@ def _refuse_retired(settings: Settings) -> None:
 
     marker = retired_marker(settings.state.path)
     if marker is not None:
-        console.print(f"[red]refusing:[/red] {refusal(marker)}")
+        err_console.print(f"[red]refusing:[/red] {refusal(marker)}")
         raise typer.Exit(code=2)
 
 
@@ -320,17 +331,17 @@ def db_init() -> None:
     )
 
 
-def _option_quote_sizes(lake: DuckDBLake) -> Table | None:
-    """Option quote rows and size per underlying (REQ-ADV-OPTDATA-16), or
-    ``None`` when no quote is stored. ``[retention] option_quote_days``
-    bounds them."""
+def _option_quote_sizes(lake: DuckDBLake) -> list[Any]:
+    """Option quote rows and size per underlying (REQ-ADV-OPTDATA-16), empty
+    when no quote is stored. ``[retention] option_quote_days`` bounds them."""
     from stonks.options.store import OptionStore
 
     if "option_quotes" not in lake.tables():
-        return None
-    summaries = OptionStore(lake).underlyings()
-    if not summaries:
-        return None
+        return []
+    return OptionStore(lake).underlyings()
+
+
+def _option_quotes_table(summaries: list[Any]) -> Table:
     table = Table(title="option quotes per underlying (size before compression)")
     for col, justify in (("underlying", "left"), ("days", "right"), ("rows", "right")):
         table.add_column(col, justify=justify)  # type: ignore[arg-type]
@@ -341,28 +352,37 @@ def _option_quote_sizes(lake: DuckDBLake) -> Table | None:
 
 
 @db_app.command("info")
-def db_info() -> None:
+def db_info(as_json: bool = JSON_FLAG) -> None:
     """Print tables and row counts for both the lake and the state DB."""
     settings = _settings()
 
-    lake_table = Table(title=f"lake: {settings.lake.path}")
-    lake_table.add_column("table")
-    lake_table.add_column("rows", justify="right")
     with _open_lake(settings.lake.path) as lake:
-        for name in sorted(lake.tables()):
-            lake_table.add_row(name, str(lake.count_rows(name)))
-        option_rows = _option_quote_sizes(lake)
-    console.print(lake_table)
-    if option_rows:
-        console.print(option_rows)
-
-    state_table = Table(title=f"state: {settings.state.path}")
-    state_table.add_column("table")
-    state_table.add_column("rows", justify="right")
+        lake_rows = {name: lake.count_rows(name) for name in sorted(lake.tables())}
+        option_sizes = _option_quote_sizes(lake)
     with SqliteState(settings.state.path) as state:
-        for name in sorted(state.tables()):
-            state_table.add_row(name, str(state.count_rows(name)))
-    console.print(state_table)
+        state_rows = {name: state.count_rows(name) for name in sorted(state.tables())}
+    if as_json:
+        print_json(
+            {
+                "lake": {"path": settings.lake.path, "tables": lake_rows},
+                "option_quotes": option_sizes,
+                "state": {"path": settings.state.path, "tables": state_rows},
+            }
+        )
+        return
+    console.print(_row_counts(f"lake: {settings.lake.path}", lake_rows))
+    if option_sizes:
+        console.print(_option_quotes_table(option_sizes))
+    console.print(_row_counts(f"state: {settings.state.path}", state_rows))
+
+
+def _row_counts(title: str, rows: dict[str, int]) -> Table:
+    table = Table(title=title)
+    table.add_column("table")
+    table.add_column("rows", justify="right")
+    for name, count in rows.items():
+        table.add_row(name, str(count))
+    return table
 
 
 # ---- ingest -----------------------------------------------------------------
@@ -378,7 +398,7 @@ def _ingest(
 
 
 @ingest_app.command("exchanges")
-def ingest_exchanges(source_id: str = _source_option()) -> None:
+def ingest_exchanges(source_id: str = _source_option(), as_json: bool = JSON_FLAG) -> None:
     """List the exchanges supported by the configured data source."""
     import requests
 
@@ -387,12 +407,15 @@ def ingest_exchanges(source_id: str = _source_option()) -> None:
     try:
         rows = sorted(source.list_exchanges(), key=lambda r: r.code)
     except EodhdFreeTierError as exc:
-        console.print(f"[yellow]exchanges endpoint blocked on free tier:[/yellow] {exc}")
+        err_console.print(f"[yellow]exchanges endpoint blocked on free tier:[/yellow] {exc}")
         raise typer.Exit(code=2) from exc
     except requests.RequestException as exc:
-        console.print(f"[red]exchanges fetch failed:[/red] {exc}")
+        err_console.print(f"[red]exchanges fetch failed:[/red] {exc}")
         raise typer.Exit(code=1) from exc
 
+    if as_json:
+        print_json(rows)
+        return
     table = Table(title=f"exchanges: {source.source_id}")
     table.add_column("code")
     table.add_column("name")
@@ -732,8 +755,11 @@ def ingest_tvl(
 @ingest_app.command("fx")
 @through_app(app_writes.ingest_fx, audit="ingest.start")
 def ingest_fx(
-    pairs: str = typer.Option(
-        ..., "--pairs", help="comma-separated currency pairs, e.g. EURUSD,GBPUSD (base then quote)"
+    pairs: str | None = typer.Option(
+        None,
+        "--pairs",
+        help="comma-separated currency pairs, e.g. EURUSD,GBPUSD (base then quote); "
+        "default: every pair the portfolios need",
     ),
     since: str | None = typer.Option(
         None, "--since", help="earliest day (YYYY-MM-DD)", callback=_validate_iso_date
@@ -745,15 +771,16 @@ def ingest_fx(
         callback=_validate_source,
     ),
 ) -> None:
-    """Pull daily FX rates into ``fx_rates``. Each pair is
-    one unit of the ``ingest_runs`` row, so a bad pair never blocks the rest."""
+    """Pull daily FX rates into ``fx_rates``: the pairs you name, or with
+    none the ones the portfolios need (what the daily ``ingest_fx`` job does).
+    Each pair is one unit of the ``ingest_runs`` row, so a bad pair never blocks the rest."""
     from stonks.ingest.fx import parse_pairs
 
     try:
-        pair_list = parse_pairs(pairs)
+        pair_list = parse_pairs(pairs) if pairs is not None else []
     except ValueError as exc:
         raise typer.BadParameter(str(exc), param_hint="--pairs") from None
-    if not pair_list:
+    if pairs is not None and not pair_list:
         raise typer.BadParameter("--pairs requires at least one pair", param_hint="--pairs")
     settings = _settings()
     source = _build_source(settings, source_id)
@@ -761,7 +788,19 @@ def ingest_fx(
     with _open_lake(settings.lake.path) as lake:
         lake.migrate()
         pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_fx_rates(pair_list, since=since_d)
+        starts = None
+        if pairs is None:
+            from stonks.fx.needs import needed_conversions, pairs_to_load
+
+            with SqliteState(settings.state.path) as state:
+                today = SYSTEM_CLOCK.now().date()
+                starts = pairs_to_load(lake, needed_conversions(state, lake, today=today))
+            pair_list = list(starts)
+            if not pair_list:
+                typer.echo("no exchange rate needed: every holding is in its base currency")
+                return
+        # a first day you give wins over each pair's own
+        result = pipeline.run_fx_rates(pair_list, since=since_d, starts=None if since_d else starts)
     _print_result(result)
 
 
@@ -878,6 +917,9 @@ def ingest_edgar(
     until_d = date.fromisoformat(until) if until else None
     with _open_lake(settings.lake.path) as lake:
         lake.migrate()
+        from stonks.ingest.sec_match import delisted_us_ciks
+
+        source.use_ciks(delisted_us_ciks(lake))  # delisted names (REQ-LEAD-HIST-11)
         pipeline = build_ingest_pipeline(settings, source, lake)
         if "filings" in chosen:
             forms = list(settings.sources.edgar.forms) or None
@@ -975,9 +1017,9 @@ def ingest_all_intervals(
             since=since_d,
             until=until_d,
             intraday_since=intraday_since_d,
-            on_step=lambda line: console.print(f"[bold]→ {line}[/bold]"),
+            on_step=lambda line: err_console.print(f"[bold]→ {line}[/bold]"),
             on_result=_print_result,
-            on_failure=lambda line: console.print(line, style="red", markup=False),
+            on_failure=lambda line: err_console.print(line, style="red", markup=False),
         )
 
 
@@ -1009,6 +1051,7 @@ def registry_list(
         f"({'|'.join(_ASSET_CLASS_CHOICES)})",
         callback=_validate_asset_class,
     ),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """List registered strategies with their status."""
     settings = _settings()
@@ -1021,6 +1064,9 @@ def registry_list(
             handles = [
                 h for h in handles if asset_class in _strategy_applicable_classes(h.class_path)
             ]
+        if as_json:
+            print_json(handles)
+            return
         title = f"strategies ({status or 'all'}"
         if asset_class is not None:
             title += f", asset_class={asset_class}"
@@ -1043,7 +1089,7 @@ def registry_list(
 
 
 @registry_app.command("show")
-def registry_show(strategy_id: str) -> None:
+def registry_show(strategy_id: str, as_json: bool = JSON_FLAG) -> None:
     """Show one strategy: status, class, artifact folder and params."""
     settings = _settings()
     state, registry = _open_registry(settings)
@@ -1051,8 +1097,11 @@ def registry_show(strategy_id: str) -> None:
         handles = registry.list_all()
         match = next((h for h in handles if h.id == strategy_id), None)
         if match is None:
-            console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
+            err_console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
             raise typer.Exit(code=1)
+        if as_json:
+            print_json({"strategy": match, "survival_reports": registry.get_reports(strategy_id)})
+            return
         console.print(f"[bold]{match.id}[/bold]  status=[cyan]{match.status}[/cyan]")
         console.print(f"class_path: {match.class_path}")
         console.print(f"artifact_path: {match.artifact_path}")
@@ -1105,21 +1154,21 @@ def _change_status_or_exit(
             override=override,
         )
     except NotFoundError:
-        console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
+        err_console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
         raise typer.Exit(code=1) from None
     except PromotionRefusedError as exc:
-        console.print(f"[red]promotion refused: {exc}[/red]")
+        err_console.print(f"[red]promotion refused: {exc}[/red]")
         if exc.failures:
-            console.print("failing approval checks:")
+            err_console.print("failing approval checks:")
             for line in exc.failures:
-                console.print(f"  - {line}")
-        console.print(
+                err_console.print(f"  - {line}")
+        err_console.print(
             "See `stonks golive check <id>`, or pass --override with a --reason "
             "of at least 20 characters."
         )
         raise typer.Exit(code=1) from None
     except AppError as exc:
-        console.print(f"[red]{exc}[/red]")
+        err_console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=1) from None
     colour = {"active": "green", "shadow": "cyan", "retired": "yellow"}[status]
     if change is None:
@@ -1156,15 +1205,18 @@ def registry_retire(strategy_id: str, reason: str | None = _reason_option()) -> 
 
 
 @registry_app.command("history")
-def registry_history(strategy_id: str) -> None:
+def registry_history(strategy_id: str, as_json: bool = JSON_FLAG) -> None:
     """The strategy's audited status changes and interventions, oldest first."""
     settings = _settings()
     state, registry = _open_registry(settings)
     try:
         state.migrate()
         if not any(h.id == strategy_id for h in registry.list_all()):
-            console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
+            err_console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
             raise typer.Exit(code=1)
+        if as_json:
+            print_json(registry.status_history(strategy_id))
+            return
         table = Table(title=f"status history: {strategy_id}")
         for col in ("when", "kind", "change", "actor", "override", "go-live", "reason"):
             table.add_column(col)
@@ -1285,7 +1337,7 @@ def tick(
                 hint = "--asset-class" if asset_class is not None else "--tickers"
                 raise typer.BadParameter(str(exc), param_hint=hint) from None
             except ConflictError as exc:
-                console.print(f"[red]{exc}[/red]")
+                err_console.print(f"[red]{exc}[/red]")
                 raise typer.Exit(code=1) from None
     finally:
         state.close()
@@ -1318,6 +1370,7 @@ def health(
         "--notify/--no-notify",
         help="send an alert through \\[notify] when the failing checks change",
     ),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Check data freshness, stuck/failed runs and open risk halts. Stale data
     or a stuck run opens the global operational halt (cleared by the next
@@ -1348,12 +1401,18 @@ def health(
             )
         report = _with_deploy_check(report, settings)
         report = _with_assistant_check(report, settings)
+        report = _with_signup_check(report, settings)
         if notify:
             # Alerts only on a change, a daily reminder or the recovery.
             notify_health_change(report, notifier_from_settings(settings), state)
     finally:
         state.close()
 
+    if as_json:
+        print_json({"healthy": report.healthy, "checks": report.checks})
+        if not report.healthy:
+            raise typer.Exit(code=1)
+        return
     table = Table(title="health")
     for col in ("check", "status", "detail"):
         table.add_column(col)
@@ -1374,6 +1433,34 @@ def health(
         return
     console.print(f"[red]UNHEALTHY[/red]: {counted(len(report.failures), 'check')} failed")
     raise typer.Exit(code=1)
+
+
+def _with_signup_check(report: Any, settings: Settings) -> Any:
+    """The report plus the sign-up mail checks the Health page shows. Open
+    sign-up that cannot send verification mail fails it (REQ-OPS-DEP-24).
+    Added after the operational halt was decided, so it never opens one."""
+    from stonks.app.operations import OperationsService
+    from stonks.cli_common import shell_context
+    from stonks.production.health import HealthCheck, HealthReport
+
+    try:
+        service = OperationsService(shell_context(migrate_state=False, settings=settings))
+        views = service.signup_checks()
+    except Exception as exc:  # P49: the health command never crashes on this check
+        extra = [
+            HealthCheck(
+                name="signup_email",
+                ok=False,
+                detail="the sign-up email check could not run",
+                warning=True,
+                error_detail=str(exc),
+            )
+        ]
+    else:
+        extra = [
+            HealthCheck(name=c.name, ok=c.ok, detail=c.detail, warning=c.warning) for c in views
+        ]
+    return HealthReport(checks=[*report.checks, *extra], checked_at=report.checked_at)
 
 
 def _with_deploy_check(report: Any, settings: Settings) -> Any:
@@ -1421,6 +1508,7 @@ def pnl(
     portfolio: str = typer.Option(
         "pf_default", "--portfolio", help="which portfolio (any, the shell is admin)"
     ),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Daily P&L from portfolio snapshots, one row per trading day: value,
     change since the previous row (blank when more than 4 days apart, see
@@ -1444,6 +1532,21 @@ def pnl(
     finally:
         state.close()
 
+    points = [(r.day, r.total_value) for r in rows]
+    figures = return_figures(points, flows) if rows and not flow_missing else []
+    deposits = net_flows(points, flows) if rows and not flow_missing else None
+    if as_json:
+        print_json(
+            {
+                "portfolio_id": None if strategy else portfolio,
+                "strategy_id": strategy,
+                "days": rows,
+                "returns": figures,
+                "net_deposits": deposits,
+                "fx_missing": flow_missing,
+            }
+        )
+        return
     if not rows:
         console.print("[yellow]no portfolio snapshots yet[/yellow]")
         return
@@ -1466,16 +1569,15 @@ def pnl(
             pct(r.drawdown),
         )
     console.print(table)
-    points = [(r.day, r.total_value) for r in rows]
     if flow_missing:
         console.print(
             f"[yellow]no FX rate for a {flow_missing} deposit or withdrawal:"
             " TWR and MWR are left out[/yellow]"
         )
         return
-    for figure in return_figures(points, flows):
+    for figure in figures:
         console.print(f"{figure.label}: {pct(figure.value)}", soft_wrap=True)
-    console.print(f"net deposits {net_flows(points, flows):+,.2f}")
+    console.print(f"net deposits {deposits:+,.2f}")
 
 
 # Re-export bound logger so tests / users can discover it easily
@@ -1521,13 +1623,13 @@ def serve(
         if not loopback:
             # A proxy or tunnel on this host would hand every stranger the
             # open reads (REQ-ACCT-SEC-6).
-            console.print(
+            err_console.print(
                 f"[red]refusing to serve on {bind_host}: \\[api].open_reads_on_loopback is on. "
                 "Turn it off (unset STONKS_PROFILE=dev or set "
                 "open_reads_on_loopback = false) or bind 127.0.0.1.[/red]"
             )
             raise typer.Exit(code=2)
-        console.print("[yellow]dev profile: reads from 127.0.0.1 need no credential[/yellow]")
+        err_console.print("[yellow]dev profile: reads from 127.0.0.1 need no credential[/yellow]")
     if not loopback:
         log.warning("serve.non_loopback_bind", host=bind_host)
     options: dict[str, Any] = {
@@ -1625,7 +1727,7 @@ def _users_call(fn: Any) -> Any:
     except NoTerminalError as exc:
         raise typer.BadParameter(str(exc)) from None
     except AppError as exc:
-        console.print(f"[red]error:[/red] {exc}")
+        err_console.print(f"[red]error:[/red] {exc}")
         raise typer.Exit(1) from None
 
 
@@ -1684,7 +1786,8 @@ def users_create(
         help="viewer | trader | admin | deputy",
     ),
 ) -> None:
-    """Add a person. They set up their second factor at the first sign-in."""
+    """Add a person with a first password. At the first sign-in they set up
+    their second factor and choose their own password."""
     from stonks.accounts import Role
     from stonks.auth.prompt import read_new_password
 
@@ -1743,6 +1846,37 @@ def users_enable(
     console.print(f"{info.user.id} is active")
 
 
+#: Typed before ``users sign-out --all`` ends every session.
+SIGN_OUT_ALL_PHRASE = "SIGN EVERYONE OUT"
+
+
+@users_app.command("sign-out")
+def users_sign_out(
+    email: str | None = typer.Option(None, "--email", help="the person's sign-in email"),
+    everyone: bool = typer.Option(False, "--all", help="everyone (asks for typed words)"),
+) -> None:
+    """End every browser session of a person, or of everyone with --all
+    (REQ-ACCT-SESS-9). They sign in again with the password and a code.
+    Their API tokens go on. Nobody is disabled."""
+    if (email is None) == (not everyone):
+        raise typer.BadParameter("give --email or --all, not both", param_hint="--email")
+    svc = _auth_service(_settings())
+    actor = cli_common.shell_actor()
+    if email is not None:
+        count = _users_call(lambda: svc.sign_out_from_shell(email, actor=actor))
+        console.print(f"signed out of {counted(count, 'session')}")
+        return
+    typed = typed_phrase(
+        f"This ends every browser session of everyone. Type {SIGN_OUT_ALL_PHRASE}",
+        unchanged="nobody was signed out",
+    )
+    if typed.strip() != SIGN_OUT_ALL_PHRASE:
+        err_console.print("[red]the words did not match[/red]: nobody was signed out")
+        raise typer.Exit(1)
+    people, sessions = _users_call(lambda: svc.sign_out_everyone_from_shell(actor=actor))
+    console.print(f"ended {counted(sessions, 'session')}, people signed out: {people}")
+
+
 #: Typed before ``users reset-2fa --all`` clears every second factor.
 RESET_ALL_PHRASE = "RESET EVERY SECOND FACTOR"
 
@@ -1771,7 +1905,7 @@ def users_reset_2fa(
         unchanged="nothing was reset",
     )
     if typed.strip() != RESET_ALL_PHRASE:
-        console.print("[red]the words did not match[/red]: nothing was reset")
+        err_console.print("[red]the words did not match[/red]: nothing was reset")
         raise typer.Exit(1)
     done = _users_call(lambda: svc.reset_all_mfa_from_shell(actor=actor))
     console.print(
@@ -1780,11 +1914,14 @@ def users_reset_2fa(
 
 
 @users_app.command("list")
-def users_list() -> None:
+def users_list(as_json: bool = JSON_FLAG) -> None:
     """Everyone with an account: email, role, status, second factor. No holdings."""
     svc = _auth_service(_settings())
     cli = cli_common.shell_principal()
     people = _users_call(lambda: svc.list_users(cli))
+    if as_json:
+        print_json(people)
+        return
     table = Table(title="Users")
     for col in ("id", "email", "name", "role", "status", "2FA"):
         table.add_column(col)
@@ -1820,7 +1957,7 @@ def users_deploy_token(
     (REQ-OPS-CD). The token is never printed; delete the file once installed."""
     out = Path(out_file)
     if out.exists():
-        console.print(f"[red]error:[/red] {out} exists; pick a new file")
+        err_console.print(f"[red]error:[/red] {out} exists; pick a new file")
         raise typer.Exit(1)
     settings = _settings()
     svc = _auth_service(settings)
@@ -1857,11 +1994,15 @@ def _signup_service(settings: Settings) -> Any:
 @users_app.command("signups")
 def users_signups(
     pending: bool = typer.Option(False, "--pending", help="only accounts waiting for approval"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Accounts made by sign-up, waiting ones first, then newest."""
     svc = _signup_service(_settings())
     cli = cli_common.shell_principal()
     rows = _users_call(lambda: svc.list_signups(cli, pending_only=pending))
+    if as_json:
+        print_json(rows)
+        return
     if not rows:
         console.print("No new sign-ups. New accounts show here.")
         return
@@ -2014,6 +2155,11 @@ def audit_filed_facts_cmd(
     tolerance: float = typer.Option(0.005, "--tolerance", min=0.0, help="0.005 is 0.5%"),
     min_match_rate: float = typer.Option(0.99, "--min-match-rate", min=0.0, max=1.0),
     misses_csv: Path | None = _MISSES_CSV_OPT,
+    sample: bool = typer.Option(
+        False,
+        "--sample",
+        help="the fixed sample: 200 US companies, 50 of them delisted, five line items",
+    ),
 ) -> None:
     """Check the statement figures stored as filed against the SEC's own
     data set for the same filings (REQ-LEAD-HIST-10). Reads the lake only.
@@ -2025,7 +2171,17 @@ def audit_filed_facts_cmd(
     reference = read_financial_statement_data_set(data_set)
     lake = DuckDBLake(lake_path or _settings().lake.path, read_only=True)
     try:
-        stored = lake.get_filed_facts(_parse_tickers(tickers) if tickers else None)
+        if sample:
+            from stonks.store.filed_facts_sample import SAMPLE_LINE_ITEMS, choose_sample
+
+            chosen = choose_sample(lake)
+            console.print(
+                f"sample: {len(chosen.active)} active and {len(chosen.delisted)} delisted"
+                + (f" ({chosen.delisted_short} delisted short)" if chosen.delisted_short else "")
+            )
+            stored = lake.get_filed_facts(chosen.tickers, line_items=SAMPLE_LINE_ITEMS)
+        else:
+            stored = lake.get_filed_facts(_parse_tickers(tickers) if tickers else None)
     finally:
         lake.close()
     result = check_filed_facts(
@@ -2033,9 +2189,9 @@ def audit_filed_facts_cmd(
     )
     if misses_csv is not None:
         result.misses.to_csv(misses_csv, index=False)
-    colour = "green" if result.passed else "red"
+    status, colour = ("passed", "green") if result.passed else ("failed", "red")
     console.print(
-        f"filed figures: [{colour}]{result.matched} of {result.compared}[/{colour}]"
+        f"filed figures: [{colour}]{status}[/{colour}], {result.matched} of {result.compared}"
         f" within {tolerance:.1%} ({result.match_rate:.2%}, needs {min_match_rate:.0%})"
     )
     for miss in result.misses.head(20).to_dict("records"):
@@ -2087,7 +2243,7 @@ def audit_filing_review_draw_cmd(
             versions, filings=filings, corrected=corrected, figures=figures, rng=random.Random(seed)
         )
     except ValueError as exc:
-        console.print(f"[red]{exc}[/red]")
+        err_console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=1) from exc
     sheet.to_csv(out, index=False)
     console.print(
@@ -2143,9 +2299,9 @@ def audit_filing_review_score_cmd(
         payload = {"review": score.to_dict(), "vendor": vendor.to_dict()}
         json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     colour = "green" if score.passed else "red"
-    state = "passes" if score.passed else ("fails" if score.complete else "is not finished")
+    verdict = "passes" if score.passed else ("fails" if score.complete else "is not finished")
     console.print(
-        f"review [{colour}]{state}[/{colour}]: {score.matched} of {score.checked} read figures"
+        f"review [{colour}]{verdict}[/{colour}]: {score.matched} of {score.checked} read figures"
         f" match, {required} must be read and at most {allowed_misses} may differ"
     )
     for miss in score.misses[:20]:
@@ -2205,11 +2361,12 @@ def audit_sample_check_cmd(
     for half, label in ((check.prices, "prices"), (check.statements, "statements")):
         rate = half.match_rate
         colour = "red" if half.alert else "green"
+        verdict = "under the rate" if half.alert else "ok"
         figure = "nothing to compare" if rate is None else f"{rate:.2%}"
         console.print(
             f"{label} vs {check.source if half is check.prices else 'SEC'}: "
-            f"[{colour}]{half.matched} of {half.compared}[/{colour}] match ({figure},"
-            f" needs {half.min_match_rate:.0%}), {half.unknown} of {half.sampled} not checkable"
+            f"{half.matched} of {half.compared} match ({figure}, needs {half.min_match_rate:.0%}),"
+            f" [{colour}]{verdict}[/{colour}], {half.unknown} of {half.sampled} not checkable"
         )
         for miss in half.misses[:10]:
             where = miss.get("day") or miss.get("period_end")
@@ -2301,19 +2458,25 @@ _TUNER_OPTIONS = typer.Option(
 
 
 @lab_app.command("objectives")
-def lab_objectives_cmd() -> None:
+def lab_objectives_cmd(as_json: bool = JSON_FLAG) -> None:
     """List the objectives a lab run can score trials with."""
     from stonks.app.lab import objective_catalog
 
+    if as_json:
+        print_json(objective_catalog())
+        return
     for info in objective_catalog():
         typer.echo(f"{info.name:<18} {info.label}")
 
 
 @lab_app.command("tuners")
-def lab_tuners_cmd() -> None:
+def lab_tuners_cmd(as_json: bool = JSON_FLAG) -> None:
     """List the tuners a lab run can search with, and their options."""
     from stonks.app.lab import tuner_catalog
 
+    if as_json:
+        print_json(tuner_catalog())
+        return
     for info in tuner_catalog():
         options = ", ".join(info.options_schema.get("properties", {})) or "none"
         typer.echo(f"{info.name:<12} {info.label}  (options: {options})")
@@ -2841,7 +3004,9 @@ def lab_run(
     _print_check(execution.check)
     preflight = execution.view().preflight
     for issue in preflight.issues if preflight else []:
-        console.print(f"[yellow]preflight {issue.severity} [{issue.code}][/yellow] {issue.message}")
+        err_console.print(
+            f"[yellow]preflight {issue.severity} [{issue.code}][/yellow] {issue.message}"
+        )
 
     table = Table(title=f"lab run: {strategy_cls.__name__}  verdict={result.verdict}")
     for col in ("test", "passed", "metrics"):
@@ -3081,7 +3246,7 @@ def lab_sweep(
             body["strategies"] = sorted({t.strategy_id for t in tasks})
             running.job("/api/lab/sweeps", body, what="lab sweep")
         return
-    console.print(
+    err_console.print(
         f"sweeping {len(tasks)} lab runs ({len({t.strategy_id for t in tasks})} strategies, "
         f"{len(basket)} tickers) on {counted(parallel.resolved_workers(), 'worker')}"
     )
@@ -3209,12 +3374,16 @@ def _print_halts(views: list[Any]) -> None:
 def halts_list(
     include_cleared: bool = typer.Option(False, "--all", help="also cleared and expired halts"),
     user: str | None = _HALT_USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Halts in force today (with --all, every halt), newest first."""
     context, service = _halt_service()
     views = _halt_call(
         lambda: service.list(_halt_scope(context, user), include_cleared=include_cleared)
     )
+    if as_json:
+        print_json(views)
+        return
     if not views:
         console.print("no halt in force" if not include_cleared else "no halts")
         return
@@ -3282,11 +3451,15 @@ def halts_resume(
     who = _halt_scope(context, user)
     checks = _halt_call(lambda: service.resume_checks(who, halt_id))
     for c in checks.checks:
-        mark = {True: "[green]ok[/green]", False: "[red]FAIL[/red]", None: "[yellow]?[/yellow]"}
+        mark = {
+            True: "[green]ok[/green]",
+            False: "[red]FAIL[/red]",
+            None: "[yellow]unknown[/yellow]",
+        }
         where = f" {c.portfolio_id}" if c.portfolio_id else ""
         console.print(f"{mark[c.passed]} {c.name}{where}: {c.detail}")
     if not checks.passed and not override_checks:
-        console.print("[red]resume checks failed[/red]: fix them or pass --override-checks")
+        err_console.print("[red]resume checks failed[/red]: fix them or pass --override-checks")
         raise typer.Exit(code=1)
     # PORT3: only a switch over a book that trades real money asks the typed
     # words; a paper-only resume needs the reason alone.
@@ -3376,6 +3549,7 @@ def golive_check(
         help="start the paper period on this day (YYYY-MM-DD); default: all of it",
         callback=_validate_iso_date,
     ),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Evaluate a strategy's paper period against \\[golive]. Exit code 1 when
     any check fails. Never changes the strategy's status."""
@@ -3387,11 +3561,18 @@ def golive_check(
     try:
         report = evaluate_golive(state, registry, strategy_id, settings.golive, since=since_d)
     except KeyError:
-        console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
+        err_console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
         raise typer.Exit(code=1) from None
     finally:
         state.close()
 
+    if as_json:
+        from stonks.app.serialize import to_jsonable
+
+        print_json({**to_jsonable(report), "passed": report.passed})
+        if not report.passed:
+            raise typer.Exit(code=1)
+        return
     table = Table(title=f"approval check: {strategy_id} ({report.status}, {report.source} P&L)")
     for col in ("check", "status", "detail"):
         table.add_column(col)
@@ -3656,6 +3837,12 @@ from stonks.cli_starter import app as starter_app  # noqa: E402
 
 app.add_typer(starter_app, name="starter")
 
+# ---- built-in ideas and their stored results (REQ-LEAD-IDEA-1, -2) -------------
+
+from stonks.cli_ideas import app as ideas_app  # noqa: E402
+
+app.add_typer(ideas_app, name="ideas")
+
 # ---- restart the running app without losing work (REQ-OPS-CD-55) ---------------
 
 from stonks.cli_ops import app as ops_app  # noqa: E402
@@ -3703,24 +3890,35 @@ def _reader_gone(exc: OSError) -> bool:
     return isinstance(exc, BrokenPipeError)
 
 
+def _say_stopped() -> None:
+    try:
+        name = cli_progress.command_name(sys.argv[1:])
+    except Exception:  # an unknown name still gets the general line
+        name = ""
+    err_console.print(cli_progress.stopped_note(name))
+
+
 def main() -> None:
     """The ``stonks`` entry point. Exit codes follow :class:`ExitCode`
     (REQ-API-CLI-18). A lake held by the running app is one plain sentence
     and exit code 3, never a DuckDB traceback (REQ-API-CLI-10). Ctrl+C is
-    exit code 130, also at a prompt."""
+    exit code 130, also at a prompt, with one line on what is kept. Errors and
+    the progress lines of a long command go to stderr (REQ-API-CLI-5,
+    REQ-API-CLI-13)."""
     import duckdb
 
     from stonks.store.lake import is_lock_conflict
 
     try:
-        app()
+        with cli_progress.watching(sys.argv[1:]):
+            app()
     except LakeLocked as exc:
-        console.print(str(exc), style="red", markup=False)
+        err_console.print(str(exc), style="red", markup=False)
         raise SystemExit(ExitCode.BUSY) from None
     except duckdb.IOException as exc:
         if not is_lock_conflict(exc):
             raise
-        console.print(
+        err_console.print(
             "the lake is open in another Stonks process (the running app); send this "
             "through the app instead: the console, the API, or the command's --server option",
             style="red",
@@ -3736,11 +3934,14 @@ def main() -> None:
         # traceback.
         if not _named_on_the_command_line(exc.filename):
             raise
-        console.print(f"{exc.filename}: {exc.strerror}", style="red", markup=False)
+        err_console.print(f"{exc.filename}: {exc.strerror}", style="red", markup=False)
         raise SystemExit(ExitCode.USAGE) from None
     except KeyboardInterrupt:
+        _say_stopped()
         raise SystemExit(ExitCode.INTERRUPTED) from None
     except SystemExit as exc:
+        if exc.code == ExitCode.INTERRUPTED:  # Ctrl+C inside a command
+            _say_stopped()
         # Ctrl+C at a prompt ends as an abort with exit 1.
         abort = exc.__context__
         if (

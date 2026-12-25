@@ -181,6 +181,7 @@ import { FormulaEditor } from './formula-editor';
             [universes]="universeList()"
             [watchlists]="watchlistList()"
             [sharedBasket]="basket()"
+            [statements]="statements()"
           />
         </div>
       </section>
@@ -337,6 +338,11 @@ export class FactorDetailPage {
     if (this.isFormula()) return this.checked();
     return this.info.hasValue() ? this.info.value().id : null;
   });
+
+  /** The statement tables a library factor reads; a formula reads none. */
+  protected readonly statements = computed(() =>
+    !this.isFormula() && this.info.hasValue() ? (this.info.value().statements ?? []) : [],
+  );
 
   protected readonly universes = resource({ loader: () => this.universesApi.list() });
   private readonly watchlists = resource({ loader: () => this.watchlistsApi.list(true) });

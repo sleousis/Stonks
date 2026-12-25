@@ -106,3 +106,91 @@ def test_the_job_runs_on_every_backend(tmp_path, backend):
     )
     out = registry[backend].get("controls_review")(ctx)
     assert out.status == "succeeded" and out.detail["quarter"] == "2026-Q4"
+
+
+# ---- REQ-OPS-XC-11: business continuity in the review ---------------------------------
+
+
+def _drill_line(settings, *, at: datetime, ok: bool) -> None:
+    import json
+
+    from stonks.ops.offsite.service import DRILLS_FILE, offsite_dir
+
+    folder = offsite_dir(settings)
+    folder.mkdir(parents=True, exist_ok=True)
+    line = {
+        "backup_id": "stonks-20261201T050000Z",
+        "started_at": at.isoformat(),
+        "ok": ok,
+        "steps": {},
+        "duration_seconds": 120.0,
+        "rto_hours": 4.0,
+        "backup_age_hours": 3.0,
+        "rpo_hours": 24.0,
+        "problems": [],
+        "source": "local",
+        "within_rto": True,
+    }
+    with open(folder / DRILLS_FILE, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(line) + "\n")
+
+
+@pytest.fixture
+def ops_settings(tmp_path):
+    from stonks.config import Settings
+
+    return Settings(
+        state={"path": tmp_path / "state.sqlite"},
+        notify={"backends": []},
+        backup={"dir": tmp_path / "backups"},
+    )
+
+
+def test_the_checklist_shows_the_newest_restore_test(state, ops_settings):
+    """REQ-OPS-XC-11: the review carries the restore test, so the dated
+    sign-off records business continuity next to the live controls."""
+    quarter = quarter_of(datetime.now(UTC).date())
+    assert build_checklist(state, ops_settings, quarter).last_restore is None
+    _drill_line(ops_settings, at=datetime.now(UTC), ok=True)
+    c = build_checklist(state, ops_settings, quarter)
+    assert c.last_restore is not None and c.last_restore.ok and c.restore_current
+    assert c.last_restore.within_rto and c.last_restore.duration_seconds == 120.0
+
+
+def test_an_old_or_failed_restore_test_is_not_current(state, ops_settings):
+    quarter = quarter_of(datetime.now(UTC).date())
+    _drill_line(ops_settings, at=datetime(2020, 1, 5, tzinfo=UTC), ok=True)
+    _drill_line(ops_settings, at=datetime.now(UTC), ok=False)
+    c = build_checklist(state, ops_settings, quarter)
+    assert c.last_restore is not None and not c.last_restore.ok
+    assert not c.restore_current
+
+
+def test_the_checklist_sums_up_each_real_money_books_soak(state, ops_settings, monkeypatch):
+    """Each portfolio that trades real money gets its soak summary for the
+    quarter (``stonks live soak-report``)."""
+    from stonks.production.live import real_money
+
+    monkeypatch.setattr(real_money, "real_money_portfolios", lambda s, cfg: ["pf_default"])
+    quarter = quarter_of(datetime.now(UTC).date())
+    c = build_checklist(state, ops_settings, quarter)
+    [book] = c.live_books
+    assert book.portfolio_id == "pf_default" and book.orders == 0 and book.name
+    assert c.as_dict()["live_books"][0]["portfolio_id"] == "pf_default"
+
+
+def test_the_signed_off_record_keeps_the_restore_test(state, ops_settings):
+    import json
+
+    _drill_line(ops_settings, at=datetime.now(UTC), ok=True)
+    quarter = quarter_of(datetime.now(UTC).date())
+    sign_off(state, build_checklist(state, ops_settings, quarter), actor="user:a")
+    [row] = state.sql("SELECT checklist_json FROM controls_reviews")
+    kept = json.loads(row["checklist_json"])
+    assert kept["last_restore"]["ok"] is True and kept["restore_current"] is True
+
+
+def test_the_reminder_asks_for_the_restore_test(state):
+    sent: list = []
+    send_reminder(state, date(2026, 12, 7), publish=sent.append)
+    assert "restore test" in sent[0].body

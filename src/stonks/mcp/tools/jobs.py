@@ -7,11 +7,13 @@ import time
 from typing import Annotated, Any, Literal
 
 import anyio
+from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.mcp.guards import applied, ingest_cancel_preview
+from stonks.mcp.progress import JobProgress
 from stonks.mcp.tools.common import (
     JOB,
     JOB_OPEN_WORLD,
@@ -38,6 +40,7 @@ from stonks.mcp.tools.common import (
     drop_none,
     iso,
     queue_lab_run,
+    returns,
     seg,
 )
 
@@ -496,6 +499,7 @@ def register(t: ToolContext) -> None:
             "aggregate",
             "all_intervals",
             "statement_audit",
+            "estimates",
         ],
         source: Annotated[
             Literal["eodhd", "yahoo", "defillama"] | None,
@@ -543,7 +547,7 @@ def register(t: ToolContext) -> None:
         ] = None,
     ) -> dict[str, Any]:
         """Queue a market-data update into the lake from the configured vendor,
-        or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns
+        or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. ``estimates`` refreshes the analyst estimates of ``tickers``, or of the index stocks due this week. Returns
         the job; use wait_for_job for the outcome."""
         body = drop_none(
             {
@@ -579,7 +583,13 @@ def register(t: ToolContext) -> None:
         return applied(job=job)
 
     @server.tool(annotations=READ)
+    @returns(
+        timed_out={"type": "boolean", "description": "true: the job still runs"},
+        job={"type": "object", "description": "the job as get_job shows it"},
+        result={"description": "the finished job's typed result, else null"},
+    )
     async def wait_for_job(
+        ctx: Context,
         job_id: str,
         timeout_seconds: Annotated[
             float, Field(gt=0, description=f"give up after this long (max {max_wait:g})")
@@ -590,8 +600,10 @@ def register(t: ToolContext) -> None:
         {"timed_out": bool, "job": {...}, "result": {...} | null}: once the job
         succeeded, "result" is its typed result (BacktestResult, LabRunView,
         SignalICView, data update or trading run result); otherwise null and the
-        job carries its error."""
+        job carries its error. Sends progress while it waits when the client asks for it.
+        Cancelling this call stops the wait, not the job (cancel_job does)."""
         jid = seg(job_id)
+        progress = JobProgress(ctx)
         deadline = time.monotonic() + min(timeout_seconds, max_wait)
         while True:
             job = await t.get(f"/api/jobs/{jid}")
@@ -599,6 +611,7 @@ def register(t: ToolContext) -> None:
                 result = lean_result(await typed_result(jid, job))
                 job = job | {"result": lean_result(job.get("result"))}
                 return {"timed_out": False, "job": job, "result": result}
+            await progress.update(job)
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return {"timed_out": True, "job": job, "result": None}

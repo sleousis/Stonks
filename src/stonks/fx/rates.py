@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import bisect
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 #: Minor-unit codes some exchanges quote in: (major currency, units per major).
@@ -136,14 +136,20 @@ class FxRates:
 
 
 def load_fx_rates(
-    lake: Any, currencies: Iterable[str] | None = None, *, end: date | None = None
+    lake: Any,
+    currencies: Iterable[str] | None = None,
+    *,
+    end: date | None = None,
+    known_at: datetime | None = None,
 ) -> FxRates:
     """Every stored rate (optionally only pairs among ``currencies`` plus
-    USD for crosses, and days up to ``end``) as :class:`FxRates`."""
+    USD for crosses, and days up to ``end``) as :class:`FxRates`. A day
+    reads its settled rate, or with ``known_at`` the rate stored at that
+    time (REQ-BOOKS-FX-8, ``DuckDBLake.get_fx_rates``)."""
     codes = None
     if currencies is not None:
         codes = {normalize_currency(c)[0] for c in currencies} | {CROSS}
-    df = lake.get_fx_rates(codes, end=end)
+    df = lake.get_fx_rates(codes, end=end, known_at=known_at)
     return FxRates(
         (str(r.base_currency), str(r.quote_currency), r.observation_date, float(r.rate))
         for r in df.itertuples(index=False)
