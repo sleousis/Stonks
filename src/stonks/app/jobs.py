@@ -2113,6 +2113,9 @@ class JobRunner:
     ) -> str | None:
         """Stop writing ``ctx``'s progress and return its tree closed as
         ``status`` (``None`` when the job never started reporting)."""
+        # Until the end is stored, a reader gets the stored row and no longer
+        # the live tree, so store that tree once more: the bar never goes back.
+        self._writer.flush(ctx.job_id)
         self._writer.remove(ctx.job_id)
         try:
             if not ctx.tracker.started:

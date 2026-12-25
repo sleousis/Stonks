@@ -1,0 +1,10 @@
+kind = "better"
+link = "/studio"
+
+[title]
+en = "See every day your strategy said buy"
+el = "Δείτε κάθε ημέρα που η στρατηγική σας είπε αγορά"
+
+[body]
+en = "In the Studio, the price chart now marks the days your buy rule said yes and tells you how many there were. The chart of a limit also shows its highest and lowest value, so you can see how far you can move the line."
+el = "Στο Studio, το γράφημα της τιμής σημειώνει πλέον τις ημέρες που ο κανόνας αγοράς σας είπε ναι και σας λέει πόσες ήταν. Το γράφημα ενός ορίου δείχνει επίσης την υψηλότερη και τη χαμηλότερη τιμή του, ώστε να βλέπετε πόσο μπορείτε να μετακινήσετε τη γραμμή."

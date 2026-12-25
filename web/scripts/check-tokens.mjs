@@ -1,6 +1,7 @@
 // Fails when a page draws with its own numbers instead of the design tokens
 // in src/styles/_tokens.scss (REQ-UX-DS-1), or when text can be smaller than
-// 11 px (REQ-UX-DS-5, DESIGN.md The Eleven Pixel Floor Rule). Reads the
+// 11 px (REQ-UX-DS-5, DESIGN.md The Eleven Pixel Floor Rule), or when a number
+// other than the headline figure is set in the condensed face. Reads the
 // styles in .scss files and in components, the SVG in templates and the
 // canvas options in .ts files. Run by `npm run lint`.
 //
@@ -27,7 +28,12 @@ const EM_FLOOR = 0.85;
 /** Files that may draw with raw values, with the reason. Keep this short. */
 export const ALLOW = {
   // The values every other file reads. Its type scale is checked on its own.
-  [TOKENS]: ['hex', 'shadow'],
+  [TOKENS]: ['hex', 'shadow', 'condensed'],
+  // The headline figure and the places that hold it (DESIGN.md The One Condensed Face Rule).
+  'src/styles/_base.scss': ['condensed'],
+  'src/app/shared/ui/flap-figure.ts': ['condensed'],
+  'src/app/shared/ui/stat-tile.ts': ['condensed'],
+  'src/app/shared/ui/states.ts': ['condensed'],
   // Used only when the page has no stylesheet: unit tests and a detached canvas.
   'src/app/shared/chart/chart-theme.ts': ['hex'],
   'src/app/pages/landing/order-flow/motion.ts': ['hex'],
@@ -41,6 +47,7 @@ const SAY = {
   hex: 'use a colour token, such as var(--ink)',
   'font-size': 'use a size token, such as var(--text-sm)',
   floor: `text must stay at ${FLOOR} px or more: use var(--text-2xs), or max(var(--text-2xs), ...)`,
+  condensed: 'the condensed face is for the headline figure: use var(--font-mono) for a number',
   'z-index': 'use a layer token, such as var(--z-menu)',
   shadow: 'use var(--shadow-overlay), or a ring with no blur in a token colour',
 };
@@ -140,6 +147,9 @@ export function styleProblems(file, source) {
     if (/\d(px|rem)\b/.test(d.value)) add(sizeRule(d.value), d.at, `font: ${d.value}`);
   for (const m of text.matchAll(/\bfont-?size\s*(?:=\s*["']|:\s*)([\d.]+)\s*(?=["',}\n])/gi))
     if (+m[1] < FLOOR) add('floor', m.index, m[0]);
+
+  for (const d of declarations(text, 'font-family'))
+    if (d.value.includes('var(--font-figure)')) add('condensed', d.at, `font-family: ${d.value}`);
 
   for (const d of declarations(text, 'z-index'))
     if (/\d/.test(d.value) && !d.value.includes('var(--z-'))

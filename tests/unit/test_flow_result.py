@@ -242,6 +242,48 @@ def test_the_newest_trades_come_first():
     assert trades[1].sold is not None
 
 
+def _trip(ticker: str, bought: int, sold: int | None) -> RoundTrip:
+    """A trade by the days it was bought and sold on, ``None`` for still held."""
+    start = datetime(2020, 1, 1)
+    return RoundTrip(
+        ticker=ticker,
+        strategy_key="0",
+        entry_ts=start + timedelta(days=bought),
+        exit_ts=start + timedelta(days=99 if sold is None else sold),
+        qty=1.0,
+        entry_px=1.0,
+        exit_px=1.1,
+        pnl=0.1,
+        return_pct=0.1,
+        bars_held=1,
+        fees=0.0,
+        slippage_cost=0.0,
+        mae_pct=None,
+        mfe_pct=None,
+        is_open=sold is None,
+    )
+
+
+def test_a_trade_keeps_what_was_held_when_it_was_decided():
+    """REQ-FLOW-TRACE-2: "Why did it buy this?" says the places the test had."""
+    trades = _summary(
+        _report(
+            trades=[
+                _trip("GONE.US", 1, 4),
+                _trip("KEPT.US", 2, None),
+                _trip("LEFT.US", 3, 5),  # sold on the decision that bought NEW.US
+                _trip("NEW.US", 5, 9),
+                _trip("BESIDE.US", 5, None),  # bought on the same decision
+                _trip("LATER.US", 6, None),
+            ]
+        )
+    ).trades
+    book = next(t.book for t in trades if t.ticker == "NEW.US")
+    assert book is not None
+    assert book.held == ["KEPT.US", "LEFT.US"]
+    assert book.sold == ["LEFT.US"]
+
+
 def test_no_sentence_gives_a_chance_that_it_is_luck():
     texts = [*_VERDICTS.values(), *(t for pair in _NEXT.values() for t in pair)]
     for text in texts:

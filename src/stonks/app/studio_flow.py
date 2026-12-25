@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable, Mapping
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
 
@@ -53,6 +54,7 @@ from stonks.strategies.flow.catalogue import (
     document_schema,
     setting_facts,
 )
+from stonks.strategies.flow.clock import clock_words
 from stonks.strategies.flow.document import BlockView
 from stonks.strategies.flow.edits import MAX_EDITS, parse_edits
 from stonks.strategies.flow.notes import notes_of
@@ -235,6 +237,9 @@ class _Flow(BaseModel):
     document: FlowDocument
     check: FlowCheck
     notes: list[FlowNote] = Field(description="Show these with the block and beside every result.")
+    clock: Text = Field(
+        description="When it decides and when it trades, the same in a test and the daily run."
+    )
 
 
 class DraftFlow(_Flow):
@@ -325,6 +330,10 @@ class StudioFlow:
     def __init__(self, context: AppContext) -> None:
         self._ctx = context
 
+    def _fills(self) -> Literal["next_open", "close"]:
+        """How the paper portfolios of the daily run fill (P21)."""
+        return self._ctx.settings.production.paper_fills
+
     # ---- without a draft -------------------------------------------------------
 
     def catalogue(self, search: str = "") -> BlockCatalogue:
@@ -371,14 +380,24 @@ class StudioFlow:
         if rows[0]["class_path"] != RULE_STRATEGY_CLASS_PATH or spec is None:
             raise ValidationError("This strategy is not made of rules, so it has no blocks.")
         document = open_rules(spec, made_on=_day(rows[0]["created_at"])).document
-        return StrategyFlow(strategy_id=strategy_id, **_flow(document))
+        return StrategyFlow(strategy_id=strategy_id, **_flow(document, self._fills()))
 
     # ---- a draft ---------------------------------------------------------------
 
     def get(self, draft_id: str, principal: Principal | None = None) -> DraftFlow:
         with self._ctx.state() as state:
             row = _rule_row(state, draft_id, principal)
-        return DraftFlow(**_draft_flow(row))
+        return DraftFlow(**_draft_flow(row, self._fills()))
+
+    def document(
+        self, draft_id: str, principal: Principal | None = None, *, state: Any = None
+    ) -> tuple[str, FlowDocument]:
+        """The draft's revision and document, without the checks :meth:`get`
+        adds: the preview worker checks what it shows (REQ-FLOW-LIVE-7). Read
+        through ``state`` when the caller has one open."""
+        with nullcontext(state) if state is not None else self._ctx.state() as opened:
+            row = _rule_row(opened, draft_id, principal)
+        return revision_of(row), _opened(row)[0].document
 
     def edit(
         self, draft_id: str, request: FlowEditRequest, principal: Principal | None = None
@@ -397,7 +416,7 @@ class StudioFlow:
                 who = principal.actor if principal is not None else None
                 record_revision(state, draft_id, "edited", actor=actor_of(who, row["owner_id"]))
             row = _rule_row(state, draft_id, principal)
-        return SavedFlow(**_draft_flow(row), undo=applied.undo)
+        return SavedFlow(**_draft_flow(row, self._fills()), undo=applied.undo)
 
     # ---- for the rest of the Studio --------------------------------------------
 
@@ -530,7 +549,7 @@ def _rules_as_edits(before: FlowState, spec: dict[str, Any]) -> list[dict[str, A
     texts = ("description", "hypothesis")
     if now is not None and _rest(spec, texts) == _rest(now, texts):
         return [{"op": "set_text", **{k: spec[k] for k in texts if isinstance(spec.get(k), str)}}]
-    opened = open_rules(spec, roles=_roles(before.document))
+    opened = open_rules(spec, roles=roles_of(before.document))
     if opened.left_out:
         raise ValidationError(f"these parts are not version 1 rules: {', '.join(opened.left_out)}")
     if now is None or result.left_out:
@@ -545,7 +564,7 @@ def _rest(spec: Mapping[str, Any], texts: tuple[str, ...]) -> dict[str, Any]:
     return {k: v for k, v in spec.items() if k not in (*texts, "name")}
 
 
-def _roles(document: FlowDocument) -> dict[str, str]:
+def roles_of(document: FlowDocument) -> dict[str, str]:
     """The ids of the blocks every version 1 strategy has."""
     out = next((b for b in document.blocks if b.kind == "targets"), None)
     size = document.block(out.inputs.get("weights", "")) if out else None
@@ -559,7 +578,7 @@ def _roles(document: FlowDocument) -> dict[str, str]:
     return {role: block_id for role, block_id in found.items() if block_id}
 
 
-def _draft_flow(row: Any) -> dict[str, Any]:
+def _draft_flow(row: Any, fills: Literal["next_open", "close"] = "next_open") -> dict[str, Any]:
     state, left_out = _opened(row)
     return {
         "draft_id": row["id"],
@@ -567,13 +586,14 @@ def _draft_flow(row: Any) -> dict[str, Any]:
         "format": "blocks" if is_blocks(row) else "rules",
         "view": state.view,
         "left_out": list(left_out),
-        **_flow(state.document),
+        **_flow(state.document, fills),
     }
 
 
-def _flow(document: FlowDocument) -> dict[str, Any]:
+def _flow(document: FlowDocument, fills: Literal["next_open", "close"]) -> dict[str, Any]:
     return {
         "document": document,
+        "clock": Text.of(clock_words(document.decides.interval, fills)),
         "check": FlowCheck.of(check(document.as_json())),
         "notes": [
             FlowNote(block=n.block, text=Text.of(n.text), made_on=n.made_on)

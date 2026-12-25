@@ -11,6 +11,16 @@ interface ViewportLike extends EventTarget {
   offsetTop: number;
 }
 
+/** Inputs a phone never opens its keyboard for: a slider, a tick or a date picker. */
+const NO_KEYBOARD = ['checkbox', 'radio', 'range', 'date', 'file', 'button', 'submit'];
+
+/** Focus in `el` opens the on-screen keyboard. */
+function typedInto(el: Element | null): boolean {
+  if (!el) return false;
+  if (el.tagName === 'TEXTAREA') return true;
+  return el.tagName === 'INPUT' && !NO_KEYBOARD.includes((el as HTMLInputElement).type);
+}
+
 /**
  * Keeps the composer above the phone keyboard (CHAT-PHONE-3). The visual
  * viewport shrinks when the keyboard opens; the difference to the layout
@@ -45,20 +55,13 @@ export class KeyboardViewport {
   };
 
   private readonly focusIn = (e: Event) => {
-    const t = e.target as HTMLElement | null;
-    const field =
-      !!t &&
-      (t.tagName === 'TEXTAREA' ||
-        (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'checkbox'));
-    this.setTyping(field);
+    this.setTyping(typedInto(e.target as HTMLElement | null));
   };
   private readonly focusOut = () => {
     // Focus moving between two fields fires out then in: decide on the next frame.
     setTimeout(() => {
       const a = this.doc.activeElement as HTMLElement | null;
-      this.setTyping(
-        !!a && !!this.host?.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT'),
-      );
+      this.setTyping(!!this.host?.contains(a) && typedInto(a));
     });
   };
 

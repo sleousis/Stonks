@@ -383,7 +383,13 @@ def _changed_snapshots(
     return batch.loc[sorted(keep)]
 
 
-_STATEMENT_TABLES = frozenset({"income_statement", "balance_sheet", "cash_flow_statement"})
+#: The columns of each statement table.
+STATEMENT_COLUMNS: dict[str, tuple[str, ...]] = {
+    "income_statement": _INCOME_STATEMENT_COLS,
+    "balance_sheet": _BALANCE_SHEET_COLS,
+    "cash_flow_statement": _CASH_FLOW_STATEMENT_COLS,
+}
+_STATEMENT_TABLES = frozenset(STATEMENT_COLUMNS)
 
 
 def _statement_table(statement: str) -> str:
@@ -1606,6 +1612,7 @@ class DuckDBLake:
         *,
         missing_filing_lag_days: int = 90,
         python_dates: bool = True,
+        columns: Sequence[str] | None = None,
     ) -> pd.DataFrame:
         """Every version of one statement table's rows for ``ticker``
         (migration 018), oldest period first and, per period, oldest
@@ -1615,17 +1622,26 @@ class DuckDBLake:
         :meth:`get_statement_history`. A row written straight to the table
         without a version reads as its first version, stamped with its
         filing date and graded loaded later (date assumed without a filing
-        date). ``python_dates=False`` keeps DuckDB's timestamps."""
+        date). ``python_dates=False`` keeps DuckDB's timestamps. ``columns``
+        reads only those items, with the key, the dates and the grade: a
+        statement has up to 60, and a few take a fifth of the time."""
         table = _statement_table(statement)
         lag = _non_negative_lag(missing_filing_lag_days)
         versions = f"{table}_versions"
+        items = "*"
+        if columns is not None:
+            wanted = dict.fromkeys([*_STATEMENT_PK, "filing_date", *columns])
+            if not all(c.isidentifier() for c in wanted):
+                raise ValueError(f"{table}: not column names: {list(columns)}")
+            items = ", ".join(wanted)
         df = self.con.execute(
             f"""
             WITH v AS (
-                SELECT * FROM {versions} WHERE ticker = ?
+                SELECT {items}{", known_at, evidence_grade" if columns is not None else ""}
+                  FROM {versions} WHERE ticker = ?
                 UNION ALL BY NAME
-                SELECT c.*, CAST(COALESCE(c.filing_date, c.period_end) AS TIMESTAMP) AS known_at,
-                       CASE WHEN c.filing_date IS NULL THEN 'date_assumed'
+                SELECT {items}, CAST(COALESCE(filing_date, period_end) AS TIMESTAMP) AS known_at,
+                       CASE WHEN filing_date IS NULL THEN 'date_assumed'
                             ELSE 'loaded_later' END AS evidence_grade
                   FROM {table} c
                  WHERE c.ticker = ?

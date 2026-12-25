@@ -2245,6 +2245,53 @@ export type BlockCatalogue = {
 };
 
 /**
+ * BlockValue
+ */
+export type BlockValue = {
+    /**
+     * Chart
+     *
+     * One value per day of `days`, for the chosen stock.
+     */
+    chart?: Array<number | boolean | null> | null;
+    count?: ValueCount | null;
+    /**
+     * Current
+     *
+     * What the block says on the day: a number or yes and no. Never money: a measure of price is in the stock's own units.
+     */
+    current?: number | boolean | null;
+    holdings?: HoldingsValue | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind?: 'number' | 'yes_no' | 'picks' | 'holdings' | 'names' | null;
+    /**
+     * Not Used
+     */
+    not_used?: boolean;
+    /**
+     * Reason
+     *
+     * Why there is no value. About the stock and the day: warming_up, not_published, stale, missing, not_member. About the flow: unfinished, upstream or error.
+     */
+    reason?: string | null;
+    reason_text?: Text | null;
+    /**
+     * Rows
+     */
+    rows?: Array<LimitRow> | null;
+    /**
+     * Said with a value that compares the names shown.
+     */
+    scope?: Text | null;
+};
+
+/**
  * BlockView
  *
  * Where a block sits on the map and how it looks there.
@@ -5163,6 +5210,55 @@ export type CostComparisonView = {
 };
 
 /**
+ * CostEstimate
+ *
+ * What a test would cost before it starts (REQ-FLOW-LIMIT-2). Over the
+ * limit the test does not start: the message offers fewer names or a lab
+ * job, and the window is never shortened.
+ */
+export type CostEstimate = {
+    /**
+     * Bars
+     */
+    bars: number;
+    /**
+     * Blocks
+     */
+    blocks: number;
+    /**
+     * Limit Seconds
+     */
+    limit_seconds: number;
+    message: Text;
+    /**
+     * Names
+     */
+    names: number;
+    /**
+     * Names That Fit
+     *
+     * Most names that fit the limit over the same window.
+     */
+    names_that_fit: number;
+    /**
+     * Over
+     */
+    over: boolean;
+    /**
+     * Seconds
+     *
+     * About how long the test would take.
+     */
+    seconds: number;
+    /**
+     * Window
+     *
+     * Bars the longest measure reads.
+     */
+    window: number;
+};
+
+/**
  * CostModelPreset
  */
 export type CostModelPreset = {
@@ -6979,6 +7075,10 @@ export type DraftCreate = {
  */
 export type DraftFlow = {
     check: FlowCheck;
+    /**
+     * When it decides and when it trades, the same in a test and the daily run.
+     */
+    clock: Text;
     document: FlowDocument;
     /**
      * Draft Id
@@ -7026,6 +7126,10 @@ export type DraftFlow = {
  */
 export type DraftJob = {
     job: Job;
+    /**
+     * Set when the backtest was a quick test.
+     */
+    quick?: QuickTest | null;
     /**
      * Request
      */
@@ -9385,6 +9489,24 @@ export type FeedbackSet = {
 };
 
 /**
+ * FetchNamesRequest
+ *
+ * Names the block values lack bars for, to fetch (REQ-FLOW-LIVE-8).
+ */
+export type FetchNamesRequest = {
+    /**
+     * Day
+     *
+     * The last day the values show.
+     */
+    day?: string | null;
+    /**
+     * Tickers
+     */
+    tickers: Array<string>;
+};
+
+/**
  * FilingEvent
  *
  * A current report (8-K) a company filed (roadmap 23.13).
@@ -9967,9 +10089,43 @@ export type FlowResultView = {
 };
 
 /**
+ * FlowTrace
+ *
+ * The path to the decision about the stock shown on the day, in order,
+ * and the decision in one sentence (Why did it buy this?).
+ */
+export type FlowTrace = {
+    /**
+     * Decision
+     */
+    decision: 'bought' | 'held' | 'sold' | 'waiting' | 'not_bought' | 'no_price' | 'not_member';
+    /**
+     * First No
+     *
+     * Not bought: the first block that said no or did not know. The names block when the stock is not one the strategy could choose, and the sell rule, the number it ranks by or the block with the market filter when that kept it out although the buy rule said yes.
+     */
+    first_no?: string | null;
+    /**
+     * Path
+     *
+     * Block ids from the names to the result, in order.
+     */
+    path: Array<string>;
+    sentence: Text;
+    /**
+     * Steps
+     */
+    steps: Array<TraceStep>;
+};
+
+/**
  * FlowTrade
  */
 export type FlowTrade = {
+    /**
+     * What it held when it decided to buy this. Null in a result made before Stonks kept it.
+     */
+    book?: TradeBookView | null;
     /**
      * Bought
      */
@@ -9988,6 +10144,156 @@ export type FlowTrade = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * FlowValues
+ *
+ * Block values for one stock and day. `waiting` comes back again with the
+ * values once the server has a free moment: ask again.
+ */
+export type FlowValues = {
+    /**
+     * Blocks
+     */
+    blocks?: Array<BlockValue>;
+    /**
+     * Day
+     */
+    day?: string | null;
+    /**
+     * Days
+     */
+    days?: Array<string>;
+    /**
+     * With `later` or `test`: the closes after the day.
+     */
+    later?: LaterPrices | null;
+    message?: Text | null;
+    /**
+     * Missing
+     *
+     * Names with no bars up to the day. Nothing is fetched.
+     */
+    missing?: Array<string>;
+    /**
+     * Names
+     */
+    names?: Array<ValueName>;
+    /**
+     * Next Day
+     *
+     * The next day the stock has a price, up to the practice end: where one trading day forward goes.
+     */
+    next_day?: string | null;
+    /**
+     * Next Signal
+     *
+     * The next day the stock says buy, up to the practice end.
+     */
+    next_signal?: string | null;
+    /**
+     * Practice End
+     */
+    practice_end?: string | null;
+    /**
+     * Previous Signal
+     *
+     * The last day before this one the stock said buy.
+     */
+    previous_signal?: string | null;
+    /**
+     * Prices
+     *
+     * The close of the stock shown on each of `days`.
+     */
+    prices?: Array<number | null>;
+    /**
+     * Revision
+     */
+    revision: string;
+    /**
+     * Shown
+     *
+     * Names the counts cover.
+     */
+    shown?: number;
+    /**
+     * Status
+     */
+    status: 'ready' | 'waiting' | 'failed';
+    stopped_by?: StoppedBy | null;
+    summary?: ValuesSummary | null;
+    /**
+     * Test
+     *
+     * The test whose names the values read.
+     */
+    test?: string | null;
+    /**
+     * Test Names
+     *
+     * How many names that test had. Past `trace_names` the values read some of them.
+     */
+    test_names?: number | null;
+    /**
+     * Said when the rules changed since that test, or when its trade filled after the practice end.
+     */
+    test_note?: Text | null;
+    /**
+     * Ticker
+     */
+    ticker?: string | null;
+    /**
+     * Total
+     *
+     * Names the strategy could choose that day.
+     */
+    total?: number;
+    trace?: FlowTrace | null;
+    you_chose?: Text;
+};
+
+/**
+ * FlowValuesRequest
+ */
+export type FlowValuesRequest = {
+    /**
+     * Bought
+     *
+     * With `test`: when a trade of `ticker` filled, as the test lists it, or its day alone. The values show the decision it filled after: the candle before it.
+     */
+    bought?: string | null;
+    /**
+     * Day
+     *
+     * The last day shown. Default and latest: the practice end, or today.
+     */
+    day?: string | null;
+    /**
+     * Later
+     *
+     * Also give the prices after the day, up to the practice end (Show what happened next). Free: they are never a check.
+     */
+    later?: boolean;
+    /**
+     * Own
+     *
+     * Names you add to the counts, at most `own_names` (5).
+     */
+    own?: Array<string>;
+    /**
+     * Test
+     *
+     * A backtest job of this draft: the values read its names, and the prices after the day come with them (Why did it buy this?).
+     */
+    test?: string | null;
+    /**
+     * Ticker
+     *
+     * The stock the values are for.
+     */
+    ticker?: string | null;
 };
 
 /**
@@ -11394,6 +11700,69 @@ export type HoldingAgreement = {
      * Ticker
      */
     ticker: string | null;
+};
+
+/**
+ * HoldingsValue
+ *
+ * What would be held among the names shown, on the day. An estimate,
+ * never the strategy's own decision (REQ-FLOW-LIVE-11).
+ */
+export type HoldingsValue = {
+    /**
+     * Bought
+     */
+    bought: Array<string>;
+    /**
+     * Candidates
+     */
+    candidates: number;
+    /**
+     * Free
+     */
+    free: number;
+    /**
+     * Held
+     */
+    held: Array<string>;
+    /**
+     * Holds Ticker
+     */
+    holds_ticker: boolean;
+    /**
+     * Places
+     */
+    places: number;
+    /**
+     * Signals
+     */
+    signals: number;
+    /**
+     * Sold
+     */
+    sold: Array<string>;
+    /**
+     * Ticker Says Buy
+     */
+    ticker_says_buy: boolean;
+    /**
+     * Trades Per Year
+     */
+    trades_per_year: number;
+    /**
+     * Unpriced
+     *
+     * Held names with no price on the day. They stay held and their stops stay armed.
+     */
+    unpriced?: Array<string>;
+    /**
+     * Waiting
+     */
+    waiting: Array<string>;
+    /**
+     * Weight
+     */
+    weight: number;
 };
 
 /**
@@ -14160,6 +14529,22 @@ export type LatencyView = {
 };
 
 /**
+ * LaterPrices
+ *
+ * The closes of the stock shown after the day, up to the practice end.
+ */
+export type LaterPrices = {
+    /**
+     * Days
+     */
+    days: Array<string>;
+    /**
+     * Prices
+     */
+    prices: Array<number | null>;
+};
+
+/**
  * LeaderboardRow
  */
 export type LeaderboardRow = {
@@ -14707,6 +15092,35 @@ export type LimitLineView = {
      * Value
      */
     value: unknown;
+};
+
+/**
+ * LimitRow
+ *
+ * A condition row that compares a measure with a number: the limit line
+ * on that measure's chart.
+ */
+export type LimitRow = {
+    /**
+     * Flipped
+     */
+    flipped?: boolean;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Op
+     */
+    op: string;
+    /**
+     * Path
+     */
+    path: string;
+    /**
+     * Reads
+     */
+    reads: string;
 };
 
 /**
@@ -24363,6 +24777,12 @@ export type ProblemDetails = {
         [key: string]: unknown;
     }> | null;
     /**
+     * Said
+     */
+    said?: {
+        [key: string]: string;
+    } | null;
+    /**
      * Status
      */
     status: number;
@@ -25242,6 +25662,47 @@ export type QueueSnapshotView = {
      * Items
      */
     items?: Array<QueueItemView>;
+};
+
+/**
+ * QuickTest
+ *
+ * What made a backtest a quick test. It counts as one check, and never
+ * stands for a lab run, a trial or a go-live check.
+ */
+export type QuickTest = {
+    /**
+     * Names
+     *
+     * How many names it covered.
+     */
+    names: number;
+    /**
+     * Own
+     *
+     * The names you chose.
+     */
+    own?: Array<string>;
+    /**
+     * Years
+     */
+    years: number;
+};
+
+/**
+ * QuickTestRequest
+ *
+ * A quick test (REQ-FLOW-TEST-1): Stonks picks the names from the
+ * strategy's lineage, so a copy gets the same ones, and the years up to
+ * the practice end. Names of your own are marked as yours.
+ */
+export type QuickTestRequest = {
+    /**
+     * Own
+     *
+     * Names you add, at most `own_names` (5). They replace names Stonks picks.
+     */
+    own?: Array<string>;
 };
 
 /**
@@ -27640,6 +28101,10 @@ export type SampleHalfView = {
  */
 export type SavedFlow = {
     check: FlowCheck;
+    /**
+     * When it decides and when it trades, the same in a test and the daily run.
+     */
+    clock: Text;
     document: FlowDocument;
     /**
      * Draft Id
@@ -30695,6 +31160,19 @@ export type StopGuardSettings = {
 };
 
 /**
+ * StoppedBy
+ *
+ * Over the days shown, the block that said yes for none of the names.
+ */
+export type StoppedBy = {
+    /**
+     * Id
+     */
+    id: string;
+    text: Text;
+};
+
+/**
  * StrategyClassInfo
  */
 export type StrategyClassInfo = {
@@ -30933,6 +31411,10 @@ export type StrategyFigures = {
  */
 export type StrategyFlow = {
     check: FlowCheck;
+    /**
+     * When it decides and when it trades, the same in a test and the daily run.
+     */
+    clock: Text;
     document: FlowDocument;
     /**
      * Notes
@@ -34627,6 +35109,25 @@ export type TotalsSplitView = {
 };
 
 /**
+ * TraceStep
+ */
+export type TraceStep = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * The block's name. A block of the rules a test ran may be gone from the draft.
+     */
+    name: Text;
+    /**
+     * Said
+     */
+    said: 'yes' | 'no' | 'unknown' | 'value';
+    text: Text;
+};
+
+/**
  * TraceStepView
  */
 export type TraceStepView = {
@@ -34660,6 +35161,26 @@ export type TradableScopeSettings = {
      * Markets
      */
     markets?: Array<string> | null;
+};
+
+/**
+ * TradeBookView
+ *
+ * What the test held when it decided to buy: the places the buy had.
+ */
+export type TradeBookView = {
+    /**
+     * Held
+     *
+     * The names held as that day began, the ones sold on it included.
+     */
+    held: Array<string>;
+    /**
+     * Sold
+     *
+     * Of those, the ones the same decision sold.
+     */
+    sold: Array<string>;
 };
 
 /**
@@ -36167,6 +36688,42 @@ export type ValidationIssue = {
 };
 
 /**
+ * ValueCount
+ */
+export type ValueCount = {
+    /**
+     * Of
+     */
+    of: number;
+    /**
+     * Unknown
+     */
+    unknown?: number;
+    /**
+     * Yes
+     */
+    yes: number;
+};
+
+/**
+ * ValueName
+ */
+export type ValueName = {
+    /**
+     * Chosen By
+     */
+    chosen_by: 'stonks' | 'you';
+    /**
+     * Has Bars
+     */
+    has_bars: boolean;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * ValueSourceView
  *
  * One statement value a decision reads and where it came from.
@@ -36204,6 +36761,24 @@ export type ValueSourceView = {
      * Statement
      */
     statement: string;
+};
+
+/**
+ * ValuesSummary
+ */
+export type ValuesSummary = {
+    /**
+     * Buy
+     */
+    buy: number;
+    /**
+     * Of
+     */
+    of: number;
+    /**
+     * Ticker Says Buy
+     */
+    ticker_says_buy: boolean;
 };
 
 /**
@@ -67427,6 +68002,56 @@ export type EnableDraftResponses = {
 
 export type EnableDraftResponse = EnableDraftResponses[keyof EnableDraftResponses];
 
+export type EstimateDraftTestData = {
+    body: DraftBacktestRequest;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/estimate';
+};
+
+export type EstimateDraftTestErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type EstimateDraftTestError = EstimateDraftTestErrors[keyof EstimateDraftTestErrors];
+
+export type EstimateDraftTestResponses = {
+    /**
+     * Successful Response
+     */
+    200: CostEstimate;
+};
+
+export type EstimateDraftTestResponse = EstimateDraftTestResponses[keyof EstimateDraftTestResponses];
+
 export type GetDraftFlowData = {
     body?: never;
     path: {
@@ -67526,6 +68151,109 @@ export type EditDraftFlowResponses = {
 };
 
 export type EditDraftFlowResponse = EditDraftFlowResponses[keyof EditDraftFlowResponses];
+
+export type GetFlowValuesData = {
+    /**
+     * Body
+     */
+    body?: FlowValuesRequest | null;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/flow/values';
+};
+
+export type GetFlowValuesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFlowValuesError = GetFlowValuesErrors[keyof GetFlowValuesErrors];
+
+export type GetFlowValuesResponses = {
+    /**
+     * Successful Response
+     */
+    200: FlowValues;
+};
+
+export type GetFlowValuesResponse = GetFlowValuesResponses[keyof GetFlowValuesResponses];
+
+export type FetchFlowValueNamesData = {
+    body: FetchNamesRequest;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/flow/values/fetch';
+};
+
+export type FetchFlowValueNamesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type FetchFlowValueNamesError = FetchFlowValueNamesErrors[keyof FetchFlowValueNamesErrors];
+
+export type FetchFlowValueNamesResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type FetchFlowValueNamesResponse = FetchFlowValueNamesResponses[keyof FetchFlowValueNamesResponses];
 
 export type GetDraftJobsData = {
     body?: never;
@@ -67676,6 +68404,59 @@ export type MoveDraftPracticeEndResponses = {
 };
 
 export type MoveDraftPracticeEndResponse = MoveDraftPracticeEndResponses[keyof MoveDraftPracticeEndResponses];
+
+export type QuickTestDraftData = {
+    /**
+     * Body
+     */
+    body?: QuickTestRequest | null;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/quick-test';
+};
+
+export type QuickTestDraftErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type QuickTestDraftError = QuickTestDraftErrors[keyof QuickTestDraftErrors];
+
+export type QuickTestDraftResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type QuickTestDraftResponse = QuickTestDraftResponses[keyof QuickTestDraftResponses];
 
 export type RegisterDraftData = {
     body?: never;
