@@ -76,6 +76,15 @@ describe('grouping the decisions', () => {
     expect(groups[0].rows.map((r) => r.ticker)).toEqual(['A']);
   });
 
+  it('shows the option orders checked the same day with the latest run', () => {
+    const option = (day: string) =>
+      row('risk_rule', {}, { tick_id: `options:${day}`, as_of: day, ticker: 'OPT' });
+    const same = groupDecisions([option('2026-03-21'), ...items], false);
+    expect(same[0].rows.map((r) => r.ticker)).toEqual(['OPT', 'A']);
+    const later = groupDecisions([items[0], option('2026-03-20')], false);
+    expect(later.flatMap((g) => g.rows).map((r) => r.ticker)).toEqual(['A']);
+  });
+
   it('shows every row, grouped by day, when asked', () => {
     const groups = groupDecisions(items, true);
     expect(groups.map((g) => [g.day, g.rows.length])).toEqual([

@@ -28,7 +28,14 @@ manifest is stored in ``lab_runs.manifest_json`` and in the artifact's
 - ``backtest``: the fill model and settlement, construction, benchmark and
   embargo of every backtest (``lab verify`` rebuilds the dataset from it);
 - ``dataset``: universe, windows and interval;
+- ``universe_membership``: the membership spans of the stored universe the
+  run read that touch its window, with one sha256 over them
+  (REQ-UNIV-SET-19), so ``lab verify`` sees a refresh that changed a span
+  even when the ticker list stayed the same;
 - ``seeds``: the tuner's and every seeded survival test's;
+- ``forecasters``: per model the strategy runs, its name, weights id and
+  weights revision on this machine (REQ-ADV-FCAST-16), so ``lab verify``
+  reruns with the same weights; only for strategies that name models;
 - ``recipe``: what the search was (the suite with its options, the tuner
   with its seed and options, the objective, the budget, the heatmap and the
   pinned params), when the runner passes it.
@@ -109,6 +116,7 @@ def build_manifest(
         "quarantined_bars": _safe_read("quarantined_bars", quarantined_bars, dataset),
         "costs": _costs(settings, dataset),
         "dataset": dataset_summary(dataset),
+        "universe_membership": _safe_read("universe_membership", universe_membership, dataset),
         "lake_restore": _lake_restore(dataset),
         "seeds": _jsonable(dict(seeds)),
         "price_adjustment": dict(ADJUSTMENT_POLICY),
@@ -117,9 +125,38 @@ def build_manifest(
         **_lots(dataset),
         **_backtest(dataset),
     }
+    if strategy is not None:
+        models = forecaster_identities(strategy, params)
+        if models:
+            manifest["forecasters"] = models
     if recipe is not None:
         manifest["recipe"] = _jsonable(dict(recipe))
     return manifest
+
+
+def forecaster_identities(
+    strategy: Any, params: Mapping[str, Any] | None
+) -> dict[str, dict[str, Any]]:
+    """``model name -> weights identity`` for every forecaster the strategy
+    runs with ``params`` (empty when it names none). Reads the local weights
+    cache only, never the network; a model that cannot be described is
+    recorded with no revision rather than blocking the run."""
+    from stonks.features.forecasters.cutoff import strategy_forecast_models
+    from stonks.features.forecasters.registry import build_forecaster
+
+    out: dict[str, dict[str, Any]] = {}
+    try:
+        names = strategy_forecast_models(strategy, dict(params or {}))
+    except Exception as exc:  # never block a lab run on the manifest
+        _log.warning("lab.manifest.forecasters_failed", error=str(exc))
+        return out
+    for name in names:
+        try:
+            out[name] = _jsonable(build_forecaster(name).weights_identity())
+        except Exception as exc:
+            _log.warning("lab.manifest.forecaster_identity_failed", model=name, error=str(exc))
+            out[name] = {"model": name, "model_id": None, "revision": None}
+    return out
 
 
 def _lake_restore(dataset: Any) -> dict[str, Any] | None:
@@ -227,16 +264,34 @@ def code_identity_changed(stored: Mapping[str, Any]) -> bool | None:
     """Whether the code differs from the one a manifest recorded: by git
     sha when both sides have one, else by :func:`source_hash`; ``None``
     when neither can be compared."""
+    return code_change(stored)[0]
+
+
+#: Characters of a git sha or source hash shown in a code change note.
+CODE_ID_CHARS = 12
+
+
+def code_change(stored: Mapping[str, Any]) -> tuple[bool | None, str | None, str | None]:
+    """``(changed, then, now)``: whether the code differs from the one a
+    manifest recorded, and the two short identities compared (REQ-LAB-REPRO-10).
+    The git sha wins when both sides have one, else :func:`source_hash`
+    (shown as ``source <hash>``). ``(None, None, None)`` when neither can be
+    compared."""
     stored_sha = stored.get("git_sha")
     now_sha = git_info().get("git_sha")
     if stored_sha is not None and now_sha is not None:
-        return bool(stored_sha != now_sha)
+        then, now = str(stored_sha), str(now_sha)
+        return then != now, then[:CODE_ID_CHARS], now[:CODE_ID_CHARS]
     stored_source = stored.get("source_hash")
     if stored_source is not None:
         now_source = _safe_source_hash()
         if now_source is not None:
-            return bool(stored_source != now_source)
-    return None
+            return (
+                str(stored_source) != now_source,
+                f"source {str(stored_source)[:CODE_ID_CHARS]}",
+                f"source {now_source[:CODE_ID_CHARS]}",
+            )
+    return None, None, None
 
 
 def _stonks_version() -> str:
@@ -313,6 +368,56 @@ def dataset_summary(dataset: Any) -> dict[str, Any] | None:
         return summary
     except Exception:
         return None
+
+
+def universe_membership(dataset: Any) -> dict[str, Any] | None:
+    """The membership spans of the stored universe ``dataset`` read that
+    touch its window (REQ-UNIV-SET-19), ``None`` for a ticker-list run.
+    ``spans`` lists ``[ticker, start, end]`` (``end`` ``None`` while open),
+    sorted, and ``hash`` is one sha256 over them."""
+    universe_id = getattr(dataset, "universe_id", None)
+    lake = getattr(dataset, "lake", None)
+    if not isinstance(universe_id, str) or lake is None:
+        return None
+    start, end = (_as_date(d) for d in dataset.full_window)
+    return _membership(lake, universe_id, start, end)
+
+
+def _membership(lake: Any, universe_id: str, start: date, end: date) -> dict[str, Any]:
+    rows = lake.con.execute(
+        "SELECT ticker, start_date, end_date FROM universe_membership"
+        " WHERE universe_id = ? AND start_date <= ? AND (end_date IS NULL OR end_date > ?)"
+        " ORDER BY ticker, start_date",
+        [universe_id, end, start],
+    ).fetchall()
+    spans = [[str(t), _iso(s), _iso(e)] for t, s, e in rows]
+    digest = hashlib.sha256(json.dumps(spans, separators=(",", ":")).encode()).hexdigest()
+    return {
+        "universe_id": universe_id,
+        "window": [start.isoformat(), end.isoformat()],
+        "spans": spans,
+        "hash": digest,
+    }
+
+
+def membership_changes(lake: Any, stored: Mapping[str, Any]) -> tuple[bool, list[str]]:
+    """``(changed, tickers)``: whether the universe's spans in the stored
+    window differ from ``stored`` (a :func:`universe_membership` record),
+    and the tickers whose spans were added, removed or moved."""
+    start, end = (date.fromisoformat(str(d)[:10]) for d in stored["window"])
+    current = _membership(lake, str(stored["universe_id"]), start, end)
+    if current["hash"] == stored.get("hash"):
+        return False, []
+
+    def by_ticker(spans: Any) -> dict[str, list[Any]]:
+        out: dict[str, list[Any]] = {}
+        for ticker, *span in spans or []:
+            out.setdefault(str(ticker), []).append(list(span))
+        return out
+
+    before, after = by_ticker(stored.get("spans")), by_ticker(current["spans"])
+    tickers = sorted(t for t in before.keys() | after.keys() if before.get(t) != after.get(t))
+    return True, tickers
 
 
 #: Calendar days of warm-up history before the window start that older
@@ -481,6 +586,16 @@ def backtest_fingerprint(
     except Exception as exc:
         _log.warning("lab.backtest_fingerprint_failed", error=str(exc))
         return None
+
+
+def tickers_fingerprint(
+    lake: Any, tickers: Iterable[str], start: Any, end: Any, interval: str = "1d"
+) -> dict[str, Any]:
+    """The fingerprint of plain tickers over a window, for a run that reads
+    no :class:`LabDataset` (an options backtest's underlyings): every bar
+    from the first stored one to ``end`` and the corporate actions, in the
+    shape :func:`refingerprint` recomputes."""
+    return _fingerprint(lake, sorted(set(tickers)), [], interval, start, end, warmup_days=None)
 
 
 def panel_fingerprint(
@@ -779,7 +894,7 @@ def _safe_fingerprint(dataset: Any, tables: Iterable[str] = ()) -> dict[str, Any
 
 
 def _safe_read(
-    part: str, read: Callable[[Any], dict[str, Any]], dataset: Any
+    part: str, read: Callable[[Any], dict[str, Any] | None], dataset: Any
 ) -> dict[str, Any] | None:
     """One part of the manifest read from the dataset's lake, ``None``
     without a lake or when the read fails."""

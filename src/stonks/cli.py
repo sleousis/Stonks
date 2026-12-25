@@ -1036,6 +1036,15 @@ def _open_registry(settings: Settings) -> tuple[SqliteState, StrategyRegistry]:
     return state, StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
 
 
+def _status_words(status: str | None) -> str:
+    """``On trial (shadow)``: the console's word with the code the options
+    take (REQ-STRAT-UI-9)."""
+    from stonks.app.strategy_names import status_label
+
+    word = status_label(status)
+    return f"{word} ({status})" if word else str(status)
+
+
 @registry_app.command("list")
 def registry_list(
     status: str | None = typer.Option(
@@ -1078,7 +1087,7 @@ def registry_list(
         for h in handles:
             table.add_row(
                 h.id,
-                h.status,
+                _status_words(h.status),
                 h.class_path,
                 ",".join(f"{k}={v}" for k, v in sorted(h.params.items())),
                 h.created_at,
@@ -1225,7 +1234,9 @@ def registry_history(strategy_id: str, as_json: bool = JSON_FLAG) -> None:
             table.add_row(
                 c.created_at,
                 c.kind,
-                f"{c.from_status} → {c.to_status}" if c.to_status else "-",
+                f"{_status_words(c.from_status)} → {_status_words(c.to_status)}"
+                if c.to_status
+                else "-",
                 c.actor,
                 "override" if c.override else "",
                 golive,
@@ -2299,9 +2310,9 @@ def audit_filing_review_score_cmd(
         payload = {"review": score.to_dict(), "vendor": vendor.to_dict()}
         json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     colour = "green" if score.passed else "red"
-    verdict = "passes" if score.passed else ("fails" if score.complete else "is not finished")
+    status = "passes" if score.passed else ("fails" if score.complete else "is not finished")
     console.print(
-        f"review [{colour}]{verdict}[/{colour}]: {score.matched} of {score.checked} read figures"
+        f"review [{colour}]{status}[/{colour}]: {score.matched} of {score.checked} read figures"
         f" match, {required} must be read and at most {allowed_misses} may differ"
     )
     for miss in score.misses[:20]:
@@ -2360,13 +2371,13 @@ def audit_sample_check_cmd(
         json_path.write_text(json.dumps(check.to_dict(), indent=2), encoding="utf-8")
     for half, label in ((check.prices, "prices"), (check.statements, "statements")):
         rate = half.match_rate
-        colour = "red" if half.alert else "green"
-        verdict = "under the rate" if half.alert else "ok"
+        status, colour = ("too few match", "red") if half.alert else ("ok", "green")
         figure = "nothing to compare" if rate is None else f"{rate:.2%}"
         console.print(
             f"{label} vs {check.source if half is check.prices else 'SEC'}: "
-            f"{half.matched} of {half.compared} match ({figure}, needs {half.min_match_rate:.0%}),"
-            f" [{colour}]{verdict}[/{colour}], {half.unknown} of {half.sampled} not checkable"
+            f"{half.matched} of {half.compared} match ({figure},"
+            f" needs {half.min_match_rate:.0%}): [{colour}]{status}[/{colour}],"
+            f" {half.unknown} of {half.sampled} not checkable"
         )
         for miss in half.misses[:10]:
             where = miss.get("day") or miss.get("period_end")
@@ -2480,6 +2491,28 @@ def lab_tuners_cmd(as_json: bool = JSON_FLAG) -> None:
     for info in tuner_catalog():
         options = ", ".join(info.options_schema.get("properties", {})) or "none"
         typer.echo(f"{info.name:<12} {info.label}  (options: {options})")
+
+
+@lab_app.command("forecasters")
+def lab_forecasters_cmd(as_json: bool = JSON_FLAG) -> None:
+    """List the forecasting models: licence, cutoff, inputs and whether each
+    can run on this server (REQ-ADV-FCAST-12)."""
+    from stonks.app.forecast_fan import forecaster_catalog
+
+    if as_json:
+        print_json(forecaster_catalog())
+        return
+    for info in forecaster_catalog():
+        if not info.installed:
+            state = "not installed"
+        elif info.weights_cached is False:
+            state = "weights not downloaded"
+        else:
+            state = "ready"
+        cutoff = info.cutoff.isoformat() if info.cutoff else "-"
+        typer.echo(
+            f"{info.name:<14} {info.inputs:<7} {info.licence or '-':<11} {cutoff:<11} {state}"
+        )
 
 
 _LAB_COST_MODELS = ("config", "zero", "realistic", "ibkr_tiered", "ibkr_fixed")
@@ -3354,9 +3387,9 @@ def _print_halts(views: list[Any]) -> None:
             if h.scope == "user"
             else f"portfolio {h.portfolio_id}"
         )
-        state = (
-            "active" if h.active else f"cleared by {h.cleared_by}" if h.cleared_at else "expired"
-        )
+        state = "active" if h.active else "expired"
+        if h.cleared_at:
+            state = f"cleared {h.cleared_at} by {h.cleared_by}: {h.clear_reason or '-'}"
         table.add_row(
             str(h.id),
             h.kind,
@@ -3430,6 +3463,8 @@ def halts_kill(
         )
     )
     console.print(f"[red]trading stopped[/red]: halt #{view.id} ({view.scope}, {view.halt})")
+    if left := view.not_cancelled():
+        console.print(f"[yellow]{left}[/yellow]")
 
 
 @halts_app.command("resume")
@@ -3557,7 +3592,14 @@ def golive_check(
     since_d = date.fromisoformat(since) if since else None
     state, registry = _open_registry(settings)
     try:
-        report = evaluate_golive(state, registry, strategy_id, settings.golive, since=since_d)
+        report = evaluate_golive(
+            state,
+            registry,
+            strategy_id,
+            settings.golive,
+            since=since_d,
+            production_universe=settings.production.universe,
+        )
     except KeyError:
         err_console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
         raise typer.Exit(code=1) from None
@@ -3710,7 +3752,12 @@ def report(
     state, registry = _open_registry(settings)
     try:
         data = build_report(
-            state, registry, settings.golive, strategy_ids=strategies or None, since=since_d
+            state,
+            registry,
+            settings.golive,
+            strategy_ids=strategies or None,
+            since=since_d,
+            production_universe=settings.production.universe,
         )
     finally:
         state.close()

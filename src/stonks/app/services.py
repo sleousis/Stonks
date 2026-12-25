@@ -31,6 +31,7 @@ from stonks.app.degraded import DegradedService
 from stonks.app.deploys import DeployService
 from stonks.app.drain import DrainController
 from stonks.app.drain_gates import ChatStreams, OrderGate, RequestTracker
+from stonks.app.engine_host import EngineHostService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
 from stonks.app.http_metrics import HttpMetrics
@@ -133,6 +134,7 @@ def _signup_service(context: AppContext, auth: AuthService) -> SignupService:
     """Open sign-up over the live settings (console overrides apply within
     the settings poll) and the account email queue."""
     from stonks.app.account import data_dir
+    from stonks.auth.geoip import country_lookup
 
     return SignupService(
         context.state,
@@ -140,6 +142,7 @@ def _signup_service(context: AppContext, auth: AuthService) -> SignupService:
         settings=lambda: context.settings.accounts.signup,
         mailer=mailer_from_env(),
         data_dir=lambda: data_dir(context),
+        country=lambda: country_lookup(context.settings.accounts.geoip_country_file),
     )
 
 
@@ -378,6 +381,8 @@ class Services:
     #: The stream inside the app (``[streaming] run_in_app``), writing
     #: through the lake-writer lane (REQ-ADV-STREAM-13).
     stream_host: StreamHostService = field(init=False)
+    #: The engine inside the app with ``[engine] run_in_app`` (REQ-ADV-STREAM-13).
+    engine_host: EngineHostService = field(init=False)
     #: HTTP requests in progress, the order gate and the streaming chat
     #: answers: what the drain waits for or closes.
     requests: RequestTracker = field(default_factory=RequestTracker)
@@ -458,6 +463,9 @@ class Services:
             else default_strategy_sources()
         )
         strategies = StrategyService(context, catalog)
+        lab_verify = LabVerifyService(context, runner, objectives=lab_objectives())
+        # a strategy that turns active gets its kept lake snapshot (REQ-LAB-REPRO-9)
+        strategies.on_active.append(lab_verify.snapshot_after_promotion)
         orders = OrdersService(context)
         manual_orders = ManualOrdersService(context)
         lab = LabService(context, strategies, runner)
@@ -485,7 +493,7 @@ class Services:
             portfolio_access=PortfolioAccessService(context),
             strategies=strategies,
             model_versions=ModelVersionService(context, runner),
-            lab_verify=LabVerifyService(context, runner, objectives=lab_objectives()),
+            lab_verify=lab_verify,
             ideas_recheck=IdeasRecheckService(context, runner),
             market=market,
             indices=IndexService(context, runner),
@@ -576,6 +584,7 @@ class Services:
         services.manual_orders.order_gate = services.order_gate
         services.tickets.order_gate = services.order_gate
         services.stream_host = StreamHostService(context, runner)
+        services.engine_host = EngineHostService(context, runner)
         return services
 
     def start(self, *, need_lake: bool = False) -> None:
@@ -623,8 +632,9 @@ class Services:
             _log.warning("ingest.recover_interrupted_failed", error=str(exc))
 
     def shutdown(self, wait: bool = True) -> None:
-        # the stream writes its finished bars and the backfill its batch in
-        # flight first, both through the lane
+        # the engine and the stream write their finished bars and the
+        # backfill its batch in flight first, all through the lane
+        self.engine_host.stop_hosted()
         self.stream_host.stop_hosted()
         self.backfill.stop_hosted()
         # Jobs that never started stay queued and start after the next

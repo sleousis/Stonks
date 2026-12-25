@@ -36,6 +36,27 @@ def test_the_matrix_runs_each_model_with_thinking_off_and_on(monkeypatch):
     assert sum(" off " in r for r in rows) == models
 
 
+def test_the_matrix_runs_the_models_of_this_install(monkeypatch):
+    from stonks import config
+
+    settings = config.load_settings()
+    one = settings.assistant.models[0].model_copy(update={"id": "mine"})
+    settings.assistant.models = [one]
+    monkeypatch.setattr(config, "load_settings", lambda *a, **k: settings)
+    monkeypatch.setenv("COLUMNS", "300")
+    result = CliRunner().invoke(app, ["assistant", "eval", "--matrix", "--case", "prose_answer"])
+    rows = [line for line in result.output.splitlines() if "prose_answer" in line]
+    assert len(rows) == 2 and all("mine" in r for r in rows)
+
+
+def test_a_recorded_matrix_needs_every_case():
+    """One easy case must never pass a model for the default-model gate."""
+    bad = CliRunner().invoke(
+        app, ["assistant", "eval", "--matrix", "--record", "--case", "prose_answer"]
+    )
+    assert bad.exit_code != 0
+
+
 def test_the_matrix_refuses_a_model_name(monkeypatch):
     bad = CliRunner().invoke(app, ["assistant", "eval", "--matrix", "--model", "x"])
     assert bad.exit_code != 0

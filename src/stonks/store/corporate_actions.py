@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, cast
 
@@ -52,6 +52,42 @@ def actions_from_frame(df: pd.DataFrame | None) -> CorporateActions:
             declared_on = _optional_date(getattr(row, "declaration_date", None))
             events.append(Dividend(row.ticker, ex_date, value, declared_on=declared_on))
     return CorporateActions.from_events(events)
+
+
+#: Two vendors can date one event a day or two apart, over a weekend up to
+#: four. Within this many days and this close in value it is one event.
+SAME_EVENT_DAYS = 4
+SAME_EVENT_TOLERANCE = 0.01
+
+
+def new_events[R](
+    rows: Sequence[R],
+    known: Mapping[date, float],
+    *,
+    day: Callable[[R], date],
+    value: Callable[[R], float],
+    correct_known: bool = False,
+) -> tuple[R, ...]:
+    """The events of one ticker and kind in ``rows`` that are not ``known``
+    yet (ex-date to value): what the lake lacks, or a book has not handled.
+
+    An event known under a neighbouring date that ``rows`` does not list is
+    the same event as another vendor dates it, so it is left out. Taken
+    twice, one split would multiply the shares twice. With ``correct_known``
+    an event known on its own date is kept, so its value can be corrected."""
+    listed = {day(r) for r in rows}
+    elsewhere = [(d, v) for d, v in known.items() if d not in listed]
+
+    def is_new(row: R) -> bool:
+        if day(row) in known:
+            return correct_known
+        return not any(
+            abs((day(row) - d).days) <= SAME_EVENT_DAYS
+            and abs(value(row) - v) <= SAME_EVENT_TOLERANCE * v
+            for d, v in elsewhere
+        )
+
+    return tuple(r for r in rows if is_new(r))
 
 
 #: Longest stored reason for a failed fetch.

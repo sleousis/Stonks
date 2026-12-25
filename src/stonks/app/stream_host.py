@@ -36,6 +36,63 @@ STOP_TIMEOUT_SECONDS = 30.0
 LANE_WAIT_SECONDS = 30.0
 
 
+def build_lane_runner(
+    ctx: AppContext,
+    lane: Callable[[Callable[[], Any]], Any],
+    *,
+    clock: Clock = SYSTEM_CLOCK,
+    source_id: str | None = None,
+) -> StreamRunner:
+    """A :class:`~stonks.streaming.runner.StreamRunner` from ``[streaming]``
+    whose every lake write (bars, quarantine, gap backfill) goes through
+    ``lane``. The stream host and the engine host both use it."""
+    from stonks.ingest.quality import BarQualityChecker
+    from stonks.ingest.sources.registry import SourceConfigError, build_source
+    from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.streaming.lane import LaneBackfiller, LaneBarSink, lane_quarantine
+    from stonks.streaming.quality import StreamQualityGate
+    from stonks.streaming.runner import PipelineBackfiller, build_runner
+
+    settings = ctx.settings
+    cfg = settings.streaming
+    backfiller = None
+    if cfg.backfill:
+        try:
+            rest = build_source(cfg.backfill_source, settings.sources)
+        except SourceConfigError as exc:
+            _log.warning("stream_host.backfill_off", error=str(exc))
+        else:
+            backfiller = LaneBackfiller(
+                lane,
+                ctx.lake,
+                lambda lake: PipelineBackfiller(build_ingest_pipeline(settings, rest, lake)),
+            )
+    quality = None
+    if cfg.quality:
+
+        def asset_class(ticker: str) -> str | None:
+            try:
+                with ctx.lake() as lake:
+                    return lake.get_asset_classes([ticker]).get(ticker)
+            except Exception:  # unknown counts as equity, like the ingest
+                return None
+
+        quality = StreamQualityGate(
+            BarQualityChecker(settings.ingest.quality),
+            quarantine=lane_quarantine(lane, ctx.lake),
+            asset_class=asset_class,
+            source=f"stream:{source_id or cfg.source}",
+        )
+    return build_runner(
+        settings,
+        store=LaneBarSink(lane, ctx.lake),
+        backfiller=backfiller,
+        quality=quality,
+        clock=clock,
+        source_id=source_id,
+    )
+
+
 class StreamHostService:
     def __init__(
         self,
@@ -60,49 +117,7 @@ class StreamHostService:
         return self._jobs.run_in_lane(LAKE_WRITE_LANE, fn, timeout=LANE_WAIT_SECONDS)
 
     def _build_runner(self) -> StreamRunner:
-        from stonks.ingest.quality import BarQualityChecker
-        from stonks.ingest.sources.registry import SourceConfigError, build_source
-        from stonks.ingest.wiring import build_ingest_pipeline
-        from stonks.streaming.lane import LaneBackfiller, LaneBarSink, lane_quarantine
-        from stonks.streaming.quality import StreamQualityGate
-        from stonks.streaming.runner import PipelineBackfiller, build_runner
-
-        settings = self._ctx.settings
-        cfg = settings.streaming
-        backfiller = None
-        if cfg.backfill:
-            try:
-                rest = build_source(cfg.backfill_source, settings.sources)
-            except SourceConfigError as exc:
-                _log.warning("stream_host.backfill_off", error=str(exc))
-            else:
-                backfiller = LaneBackfiller(
-                    self._lane,
-                    self._ctx.lake,
-                    lambda lake: PipelineBackfiller(build_ingest_pipeline(settings, rest, lake)),
-                )
-        quality = None
-        if cfg.quality:
-            quality = StreamQualityGate(
-                BarQualityChecker(settings.ingest.quality),
-                quarantine=lane_quarantine(self._lane, self._ctx.lake),
-                asset_class=self._asset_class,
-                source=f"stream:{cfg.source}",
-            )
-        return build_runner(
-            settings,
-            store=LaneBarSink(self._lane, self._ctx.lake),
-            backfiller=backfiller,
-            quality=quality,
-            clock=self._clock,
-        )
-
-    def _asset_class(self, ticker: str) -> str | None:
-        try:
-            with self._ctx.lake() as lake:
-                return lake.get_asset_classes([ticker]).get(ticker)
-        except Exception:  # unknown counts as equity, like the ingest
-            return None
+        return build_lane_runner(self._ctx, self._lane, clock=self._clock)
 
     # ---- lifecycle ------------------------------------------------------------------
 

@@ -22,7 +22,7 @@ import pandas as pd
 
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
-from stonks.core.timeutil import day_end, day_start
+from stonks.core.timeutil import as_datetime, day_end, day_start
 from stonks.frames import columns
 from stonks.frames import rows as masked
 from stonks.logging import get_logger
@@ -512,6 +512,13 @@ def is_lock_conflict(exc: BaseException) -> bool:
     if "file is already open in" in text or "being used by another process" in text:
         return True
     return "lock" in text and ("conflicting" in text or "could not set" in text)
+
+
+#: A flag ``f`` and its review ``r``: the same finding with the same figures.
+_REVIEWED = (
+    "r.ticker = f.ticker AND r.period_end = f.period_end AND r.frequency = f.frequency"
+    " AND r.check_id = f.check_id AND r.detail = coalesce(f.detail, '')"
+)
 
 
 class DuckDBLake:
@@ -2153,6 +2160,112 @@ class DuckDBLake:
         ).fetchdf()
         return _dates_to_python(df, ("period_end",))
 
+    def statement_flags_page(
+        self,
+        *,
+        ticker: str | None = None,
+        severity: str | None = None,
+        include_reviewed: bool = False,
+        limit: int,
+        offset: int = 0,
+    ) -> tuple[pd.DataFrame, int]:
+        """One page of audit flags with their review (``review_reason,
+        reviewed_by, reviewed_at``), ordered as :meth:`get_statement_flags`,
+        and how many there are. Reviewed ones only with
+        ``include_reviewed`` (REQ-DATA-QUAL-17)."""
+        where, params = ["TRUE"], []
+        if ticker is not None:
+            where.append("f.ticker = ?")
+            params.append(ticker)
+        if severity is not None:
+            where.append("f.severity = ?")
+            params.append(severity)
+        if not include_reviewed:
+            where.append("r.ticker IS NULL")
+        source = (
+            f"FROM statement_flags f LEFT JOIN statement_flag_reviews r ON {_REVIEWED}"
+            f" WHERE {' AND '.join(where)}"
+        )
+        row = self.con.execute(f"SELECT count(*) {source}", params).fetchone()
+        df = self.con.execute(
+            "SELECT f.*, r.reason AS review_reason, r.reviewed_by, r.reviewed_at"
+            f" {source} ORDER BY f.ticker, f.period_end, f.frequency, f.check_id LIMIT ? OFFSET ?",
+            [*params, int(limit), int(offset)],
+        ).fetchdf()
+        return _dates_to_python(df, ("period_end",)), int(row[0]) if row else 0
+
+    def review_statement_flag(
+        self,
+        ticker: str,
+        period_end: date,
+        frequency: str,
+        check_id: str,
+        *,
+        by: str,
+        reason: str,
+        at: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Mark one flag as reviewed, with who and why, and return it with
+        its review. Reviewing it again replaces the reason. The caller checks
+        the person is an admin and writes the audit row. Raises ``KeyError``
+        when the audit holds no such flag."""
+        key = [ticker, period_end, frequency, check_id]
+        stamp = at if at is not None else SYSTEM_CLOCK.now().replace(tzinfo=None)
+        done = self.con.execute(
+            "INSERT OR REPLACE INTO statement_flag_reviews"
+            " SELECT ticker, period_end, frequency, check_id, coalesce(detail, ''), ?, ?, ?"
+            " FROM statement_flags"
+            " WHERE ticker = ? AND period_end = ? AND frequency = ? AND check_id = ?",
+            [reason, by, stamp, *key],
+        ).fetchone()
+        if not done or not done[0]:
+            raise KeyError(key)
+        df = self.con.execute(
+            "SELECT f.*, r.reason AS review_reason, r.reviewed_by, r.reviewed_at"
+            f" FROM statement_flags f JOIN statement_flag_reviews r ON {_REVIEWED}"
+            " WHERE f.ticker = ? AND f.period_end = ? AND f.frequency = ? AND f.check_id = ?",
+            key,
+        ).fetchdf()
+        return _dates_to_python(df, ("period_end",)).to_dict("records")[0]
+
+    def quality_days(self, since: date) -> pd.DataFrame:
+        """What the price checks found from ``since`` on (REQ-DATA-QUAL-15),
+        long form ``(day, kind, code, n)``. ``set_aside`` counts the bars a
+        check kept out by reason, plus one ``code = NULL`` row with the bars
+        themselves (a bar can have several reasons). ``warning`` counts the
+        series warnings of that day's ingest runs by code."""
+        start = datetime.combine(since, datetime.min.time())
+        return _dates_to_python(
+            self.con.execute(
+                """
+                WITH aside AS (
+                    SELECT CAST(quarantined_at AS DATE) AS day, reasons
+                      FROM quarantined_bars WHERE quarantined_at >= ?
+                ), runs AS (
+                    SELECT CAST(started_at AS DATE) AS day,
+                           json_extract(quality_json, '$.warnings') AS warnings
+                      FROM ingest_runs WHERE started_at >= ? AND quality_json IS NOT NULL
+                ), warned AS (
+                    SELECT day, warnings, unnest(json_keys(warnings)) AS code
+                      FROM runs WHERE json_type(warnings) = 'OBJECT'
+                )
+                SELECT day, 'set_aside' AS kind, NULL AS code, count(*) AS n
+                  FROM aside GROUP BY day
+                UNION ALL
+                SELECT day, 'set_aside', code, count(*)
+                  FROM (SELECT day, unnest(string_split(reasons, ',')) AS code FROM aside)
+                 WHERE code <> '' GROUP BY day, code
+                UNION ALL
+                SELECT day, 'warning', code,
+                       sum(CAST(json_extract(warnings, '$."' || code || '"') AS BIGINT))
+                  FROM warned GROUP BY day, code
+                ORDER BY day DESC, kind, code NULLS FIRST
+                """,
+                [start, start],
+            ).fetchdf(),
+            ("day",),
+        )
+
     def get_bond_yields(self, ticker: str, *, as_of: Any = None) -> pd.DataFrame:
         """Yield history (``date, yield_to_maturity, clean_price``) for a
         bond ``ticker``, oldest first. With ``as_of`` set, only rows dated
@@ -2201,13 +2314,17 @@ class DuckDBLake:
         status: str,
         error: str | None = None,
         error_detail: str | None = None,
+        *,
+        rows_written: int | None = None,
     ) -> None:
+        """Close the run. ``rows_written`` is what it stored, when the kind
+        counts rows (option quotes, REQ-ADV-OPTDATA-17)."""
         try:
             self.con.execute(
                 """
                 UPDATE ingest_runs
                    SET finished_at = ?, tickers_ok = ?, tickers_failed = ?, status = ?,
-                       error = ?, error_detail = ?
+                       error = ?, error_detail = ?, rows_written = ?
                  WHERE id = ?
                 """,
                 [
@@ -2217,6 +2334,7 @@ class DuckDBLake:
                     status,
                     error,
                     error_detail,
+                    rows_written,
                     run_id,
                 ],
             )
@@ -2633,6 +2751,36 @@ class DuckDBLake:
             ).fetchdf()
         return _dates_to_python(df, ("period_end", "report_date"))
 
+    def get_earnings_calendar_as_of(
+        self, known_by: datetime, tickers: Sequence[str] | None = None
+    ) -> pd.DataFrame:
+        """The earnings calendar as Stonks knew it at ``known_by`` (naive
+        UTC): per ``(ticker, period_end)`` the newest version seen by then
+        (``earnings_calendar_versions``, migration 038), so the report date
+        and the estimate are those of that moment (P12, REQ-UNIV-CAL-4).
+        ``None`` reads every ticker, an empty list none. Oldest report
+        first, with ``date_status`` and ``known_at``."""
+        cols = ", ".join((*self._EARNINGS_READ_COLS, "date_status", "known_at"))
+        if tickers is not None and not list(tickers):
+            df = self.con.execute(
+                f"SELECT {cols} FROM earnings_calendar_versions LIMIT 0"
+            ).fetchdf()
+            return _dates_to_python(df, ("period_end", "report_date"))
+        clause, params = ("", []) if tickers is None else (" AND ticker = ANY(?)", [list(tickers)])
+        df = self.con.execute(
+            f"""
+            SELECT {cols} FROM (
+                SELECT *, row_number() OVER (
+                           PARTITION BY ticker, period_end ORDER BY known_at DESC) AS rn
+                  FROM earnings_calendar_versions
+                 WHERE known_at <= CAST(? AS TIMESTAMP){clause}
+            ) WHERE rn = 1
+             ORDER BY report_date, ticker
+            """,
+            [_naive_utc_stamp(known_by), *params],
+        ).fetchdf()
+        return _dates_to_python(df, ("period_end", "report_date"))
+
     def get_corporate_filings(
         self,
         tickers: Sequence[str] | None = None,
@@ -2922,6 +3070,14 @@ class DuckDBLake:
         after = self.con.execute("SELECT COUNT(*) FROM instruments").fetchone()
         self._assign_instrument_ids([str(i) for i in frame["id"]], profiles=True)
         return int(after[0] if after else 0) - int(before[0] if before else 0)
+
+    def named_instruments(self, tickers: Sequence[str]) -> set[str]:
+        """The ones of ``tickers`` whose company details are stored (a
+        minimal profile has no name)."""
+        rows = self.con.execute(
+            "SELECT id FROM instruments WHERE id = ANY(?) AND name IS NOT NULL", [list(tickers)]
+        ).fetchall()
+        return {str(r[0]) for r in rows}
 
     def _record_sector_versions(self, tickers: list[str], known_at: datetime) -> None:
         """Append the current sector of each of ``tickers`` whose label
@@ -3925,3 +4081,11 @@ def _quarantine_filter(
     if not include_released:
         where.append("released_at IS NULL")
     return where, params
+
+
+def _naive_utc_stamp(value: Any) -> datetime:
+    """``value`` as a naive UTC datetime, the lake's stamp form."""
+    stamp = as_datetime(value)
+    if stamp.tzinfo is not None:
+        stamp = stamp.astimezone(UTC).replace(tzinfo=None)
+    return stamp

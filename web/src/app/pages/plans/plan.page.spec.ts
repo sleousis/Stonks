@@ -8,7 +8,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { activeLanguage } from '../../core/i18n/language';
 import { loadGreek } from '../../core/i18n/translate';
-import { nextRequest, tick } from '../../../testing/http';
+import { nextRequest, page, tick } from '../../../testing/http';
 import { PlanPage } from './plan.page';
 
 function plan(over: Partial<PlanView> = {}): PlanView {
@@ -139,7 +139,7 @@ describe('PlanPage', () => {
     fixture.componentRef.setInput('id', p.id);
     fixture.detectChanges();
     (await nextRequest(http, `/api/plans/${p.id}`)).flush(p);
-    (await nextRequest(http, `/api/plans/${p.id}/dates`)).flush(dates);
+    (await nextRequest(http, `/api/plans/${p.id}/dates`)).flush(page(dates));
     for (let i = 0; i < 3; i++) {
       await tick();
       fixture.detectChanges();
@@ -186,7 +186,7 @@ describe('PlanPage', () => {
     expect(req.request.body).toEqual({ mark: 'skipped' });
     req.flush(day().lines![1]);
     (await nextRequest(http, '/api/plans/pln_1')).flush(plan());
-    (await nextRequest(http, '/api/plans/pln_1/dates')).flush([day()]);
+    (await nextRequest(http, '/api/plans/pln_1/dates')).flush(page([day()]));
     await tick();
   });
 
@@ -203,11 +203,11 @@ describe('PlanPage', () => {
 
   it('sends what you paid with the currency of the plan', async () => {
     await render();
-    const page = fixture.componentInstance;
+    const planPage = fixture.componentInstance;
     const [, open] = day().lines!;
-    page.startMark(day(), open, 'done');
-    page.patchMark('price', '41.5');
-    const saved = page.saveMark(plan());
+    planPage.startMark(day(), open, 'done');
+    planPage.patchMark('price', '41.5');
+    const saved = planPage.saveMark(plan());
     const url = '/api/plans/pln_1/dates/2026-04-30/lines/BBB.XETRA';
     const req = await nextRequest(http, url, 'POST');
     expect(req.request.body).toEqual({
@@ -220,7 +220,7 @@ describe('PlanPage', () => {
     req.flush(open);
     await saved;
     (await nextRequest(http, '/api/plans/pln_1')).flush(plan());
-    (await nextRequest(http, '/api/plans/pln_1/dates')).flush([day()]);
+    (await nextRequest(http, '/api/plans/pln_1/dates')).flush(page([day()]));
     await tick();
   });
 
@@ -233,7 +233,7 @@ describe('PlanPage', () => {
     const req = await nextRequest(http, '/api/plans/pln_1/actions', 'POST');
     expect(req.request.body).toEqual({ action: 'pause' });
     req.flush(plan({ status: 'paused' }));
-    (await nextRequest(http, '/api/plans/pln_1/dates')).flush([day()]);
+    (await nextRequest(http, '/api/plans/pln_1/dates')).flush(page([day()]));
     await tick();
     fixture.detectChanges();
     expect(el.textContent).toContain('This plan is paused');

@@ -9,13 +9,15 @@ portfolio needs some of them, by its account profile:
 | ``account`` | every book: the account rules | opening orders are refused (SAFE-6) |
 | ``what_if`` | a margin account: ``margin_what_if`` | opening orders are refused (SAFE-9) |
 | ``quotes`` | every book: the pre-open price check | opening tickets are held at the open |
+| ``stops`` | every book: protective stops | real money needs the owner's written word |
 | ``borrow`` | a book that may short: the locate rule | short sales are refused |
 | ``executions`` | every book: reconciliation | fills are booked from order states |
 
 Each rule that needs a capability already fails closed for opens when the
-broker lacks it. This module only says so, so the portfolio page can show
-"not available at this broker" next to each one instead of a rule being
-skipped in silence.
+broker lacks it. ``stops`` fails closed one step earlier: the gate to real
+money does not pass without them (REQ-EXEC-DOWN-10). This module only says
+so, so the portfolio page can show "not available at this broker" next to
+each one instead of a rule being skipped in silence.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ from typing import Literal
 
 from stonks.execution.brokers.base import broker_capabilities
 
-CapabilityName = Literal["account", "what_if", "quotes", "borrow", "executions"]
+CapabilityName = Literal["account", "what_if", "quotes", "stops", "borrow", "executions"]
 
 #: The status of a capability the broker lacks.
 NOT_AVAILABLE = "not available at this broker"
@@ -62,6 +64,13 @@ _NEEDS: dict[CapabilityName, CapabilityNeed] = {
         "Opening tickets are checked against the latest price before the open.",
         "Opening tickets are held at the open. Closes still go out.",
     ),
+    "stops": CapabilityNeed(
+        "stops",
+        "Protective stops",
+        "A stop order waits at the broker and sells when the price falls too far, even while"
+        " Stonks is off.",
+        "Stonks places no stops at this broker. Real money needs you to accept that in writing.",
+    ),
     "borrow": CapabilityNeed(
         "borrow",
         "Borrow and locate",
@@ -82,7 +91,7 @@ def needed_capabilities(*, margin: bool, allow_short: bool) -> tuple[CapabilityN
     names: list[CapabilityName] = ["account"]
     if margin:
         names.append("what_if")
-    names.append("quotes")
+    names.extend(("quotes", "stops"))
     if allow_short:
         names.append("borrow")
     names.append("executions")

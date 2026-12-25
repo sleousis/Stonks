@@ -180,6 +180,19 @@ def test_live_reconcile_without_an_external_broker(runner, workdir):
     assert "no external broker" in result.output
 
 
+def test_live_reconcile_says_when_the_broker_cannot_be_opened(runner, workdir):
+    """A linked portfolio whose connection is gone is a failure, not a
+    portfolio with nothing to reconcile."""
+    path = workdir / "data" / "state.sqlite"
+    with SqliteState(path) as state:
+        state.migrate()
+        state.execute("UPDATE portfolios SET kind = 'broker' WHERE id = 'pf_default'")
+    result = runner.invoke(app, ["live", "reconcile"])
+    assert result.exit_code == 1, result.output
+    said = " ".join(result.output.split())
+    assert "pf_default was not reconciled" in said and "not linked" in said
+
+
 def test_reconcile_portfolio_syncs_open_orders(tmp_path):
     path = tmp_path / "state.sqlite"
     state = SqliteState(path)

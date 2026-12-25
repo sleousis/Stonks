@@ -83,6 +83,7 @@ class EtoroConnection(BrokerConnection):
             Capability.TRADE,
         }
     )
+    stop_support = EtoroBroker.stop_support
     rate_limit: ClassVar[RateLimit] = RateLimit(
         per_minute=_APP_PER_MINUTE, per_connection_per_minute=50
     )

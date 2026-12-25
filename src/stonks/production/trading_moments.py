@@ -10,6 +10,8 @@ so the assistant chat and the order drafts read one source:
   session are the ``opening_auction`` and the ``close``;
 - whether a session close passed between two moments (a draft older than
   the last close needs a price recheck);
+- whether the session an order was sent for is over (an order left from
+  it would fill late);
 - when a live book's submit window opens next;
 - one plain line about the market today for the chat's turn context:
   open, closed, an exchange holiday or a half day, and the next session.
@@ -26,6 +28,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from stonks.scheduling.calendar import (
+    NO_OPENING,
     CalendarRangeError,
     MarketCalendar,
     Session,
@@ -145,6 +148,23 @@ def close_between(cal: MarketCalendar, since: datetime, now: datetime) -> dateti
         return None
     closes = [s.close for s in sessions if since < s.close <= now]
     return max(closes) if closes else None
+
+
+def session_over(
+    cal: MarketCalendar, placed: datetime, now: datetime, *, opening_auction: bool
+) -> bool:
+    """Whether the session an order placed at ``placed`` was sent for has
+    closed by ``now``.
+
+    An order placed while the market is closed is for the next session,
+    whatever the date says. One placed during a session is for that session,
+    unless it waits for an ``opening_auction``: that one is for the next
+    open. A market that never closes has no auction, so there a day is a
+    session. Raises :class:`CalendarRangeError` when the calendar does not
+    know the day: the caller must not guess."""
+    last = cal.last_closed(now)
+    auction = opening_auction and cal.name not in NO_OPENING
+    return ensure_utc(placed) < (last.open if auction else last.close)
 
 
 def submit_window_opens(cal: MarketCalendar, at: datetime, window_minutes: int) -> datetime | None:

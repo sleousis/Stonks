@@ -19,3 +19,10 @@ def test_a_chained_job_sends_the_whole_chain_to_the_log():
     for job in chained:
         command = job.rstrip()[: -len(LOG)].rstrip()
         assert command.split(None, 5)[5].startswith("{") and command.endswith("; }"), job
+
+
+def test_refreshing_caddy_never_starts_the_app():
+    """Caddy depends on the api, so a plain `up` would start the api too, also
+    when it is down for a reason, half restored data for example."""
+    (job,) = [job for job in _jobs() if " up " in job]
+    assert "docker compose up -d --no-deps caddy" in job

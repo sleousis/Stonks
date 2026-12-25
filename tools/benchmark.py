@@ -12,17 +12,23 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark ingest-history [--count 20 --years 27 --backend parquet]
     uv run python -m tools.benchmark bars [--count 50]
     uv run python -m tools.benchmark risk [--positions 100]
+    uv run python -m tools.benchmark construction [--count 500 --strategy-count 10]
     uv run python -m tools.benchmark tickets [--batch 50]
     uv run python -m tools.benchmark registry [--count 10000 --versions 100]
     uv run python -m tools.benchmark imports [--count 20000]
     uv run python -m tools.benchmark books [--count 5000]
+    uv run python -m tools.benchmark books-large [--count 50000]
+    uv run python -m tools.benchmark password
     uv run python -m tools.benchmark preview [--positions 100]
     uv run python -m tools.benchmark rules [--count 10]
     uv run python -m tools.benchmark permutations [--count 10 --samples 20]
+    uv run python -m tools.benchmark swing [--count 500 --classic-baseline SECONDS]
     uv run python -m tools.benchmark tick-full
     uv run python -m tools.benchmark tick-reads [--strategies 20 --count 100]
     uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
+    uv run python -m tools.benchmark options [--count 200]
+    uv run python -m tools.benchmark engine [--count 500 --books 3 --closes 60]
     uv run python -m tools.benchmark books-tick [--count 50000 --ticks 4]
     uv run python -m tools.benchmark startup
 
@@ -49,16 +55,25 @@ Sections:
   REQ-DATA-PERF-3).
 - ``risk``: seconds for the whole risk step of one book with every optional
   rule on, and its slowest rule (REQ-PORT-RULE-23).
+- ``construction``: seconds of ``build_orders`` for one book over 500
+  tickers with 10 strategies, per constructor, against a 2 s budget
+  (REQ-PORT-CON-20). Over budget prints a warning and still exits 0.
 - ``tickets``: p50 and p95 seconds to approve a batch of tickets, broker
   time excluded (REQ-EXEC-TKT-17).
 - ``registry``: read times and row checks of the registry with N strategies
-  and M model versions each (REQ-STRAT-LIM-10).
+  and M model versions each, every version with its own artifact folder,
+  checked against its stored hash when loaded (REQ-STRAT-LIM-10).
 - ``imports``: seconds to preview and to commit one CSV statement of N rows,
   and to undo it, against a 10 s and a 30 s budget (REQ-BOOKS-IMP-17). Over
   budget prints a warning and still exits 0.
 - ``books``: seconds of every read behind the journal, insights, tax and
   trade cost pages for one portfolio with N fills, against a 2 s budget
   (REQ-BOOKS-X-4). Over budget prints a warning and still exits 0.
+- ``books-large``: the journal, tax and behaviour reads of one portfolio
+  with 50,000 fills against a 5 s budget, and a second journal read that
+  the ledger cache answers (REQ-BOOKS-PERF-3). Over budget warns, exit 0.
+- ``password``: seconds of one password hash at the ``[auth]`` costs,
+  against the 0.2 s floor and 0.5 s cap (REQ-ACCT-OPS-3). Outside warns.
 - ``preview``: p50 and p95 seconds of a manual order preview, on a paper
   book and at a fake broker with a simulated what-if (REQ-EXEC-MAN-19).
 - ``rules``: seconds of one backtest of each rule template over N tickers and
@@ -66,6 +81,12 @@ Sections:
 - ``permutations``: seconds per permutation sample of the lab's MCPT
   (the same scratch lake the vs_random and stress tests use), N tickers by
   500 daily bars, one process (performance plan row 3).
+- ``swing``: seconds of one ``investments_swing`` backtest over a year of
+  N names (500, an S&P 500 sized universe), classic rules and playbook
+  defaults; the playbook may take 1.5 times the classic time, and with
+  ``--classic-baseline`` (the release before the extension, same machine)
+  the classic time may drift 5% (REQ-STRAT-CAT-20). Over budget prints a
+  warning and still exits 0.
 - ``tick-full``: one tick of 20 strategies, 50 portfolios and 500 tickers
   (REQ-QUAL-PERF-5).
 - ``reads``: read latency with 20 signed-in people at once
@@ -75,6 +96,14 @@ Sections:
   and one corporate-action read each, performance plan rows 1 and 10).
 - ``actions``: kill switch, ticket approval and order preview over HTTP
   (REQ-QUAL-PERF-2, ``tools/bench_api.py``).
+- ``options``: p50 and p95 seconds to solve the implied vol and Greeks of
+  one expiry of N American contracts from their marks, against a 2 s
+  budget (REQ-ADV-OPTPRICE-10). Over budget prints a warning and still
+  exits 0 (owner decision ADV12).
+- ``engine``: p50 and p95 seconds for every engine book's decision step at
+  one minute bar close, for N tickers (500) on two sessions of minute bars,
+  against the 5 s budget of ``[engine] decision_budget_seconds``
+  (REQ-ADV-ENGINE-13). Over budget prints a warning and still exits 0.
 - ``books-tick``: the production tick alone and beside a journal read of a book
   with N fills (REQ-BOOKS-PERF-4, ``tools/bench_books.py``). Over the 10%
   bar prints a warning and still exits 0.
@@ -94,6 +123,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import math
 import os
 import platform
 import shutil
@@ -851,7 +881,7 @@ def risk_book(n_positions: int = 100, *, bars: int = 260, seed: int = 11) -> dic
         )
         prices[ticker] = float(close[-1])
     positions = {t: round(1_500.0 / prices[t], 2) for t in held}
-    portfolio = Portfolio(cash=50_000.0, positions=positions)
+    portfolio = Portfolio(cash=200_000.0, positions=positions)
     equity = portfolio.total_value(prices)
     curve = [(d.date(), equity * (1.0 + 0.0002 * i)) for i, d in enumerate(days)]
     orders: list[Order] = []
@@ -923,6 +953,162 @@ def bench_risk(n_positions: int = 100, *, repeats: int = 5) -> dict[str, Any]:
         "seconds_max": round(max(seconds), 4),
         "slowest_rule": slowest,
         "slowest_rule_seconds": round(timings[slowest], 4) if slowest else 0.0,
+    }
+
+
+# ---- option pricing -------------------------------------------------------------------
+
+#: The p95 one expiry's IV and Greeks should stay under (REQ-ADV-OPTPRICE-10).
+OPTION_PRICING_BUDGET = 2.0
+
+
+def option_expiry_quotes(n_contracts: int = 200) -> list[Any]:
+    """One expiry of ``n_contracts`` American equity options (calls and puts
+    on a 1 percent strike grid with a put skew), quoted without a vendor
+    vol, so every vol is solved from the mark."""
+    from stonks.core.options import OptionContract
+    from stonks.options.chain import OptionQuote
+    from stonks.options.synthetic import SyntheticChainSpec, SyntheticOptionSource
+
+    as_of, expiry, spot = date(2026, 1, 5), date(2026, 2, 20), 100.0
+    each_side = max(n_contracts // 4, 1)
+    spec = SyntheticChainSpec(strikes_each_side=each_side, strike_step_pct=0.01, skew=0.3)
+    source = SyntheticOptionSource({"BENCH.US": {as_of: spot}}, spec)
+    quotes: list[Any] = []
+    for strike in source.strikes("BENCH.US", spot):
+        for right in ("call", "put"):
+            row = source.quote("BENCH.US", as_of, spot, expiry, strike, right)
+            contract = OptionContract("BENCH.US", expiry, strike, right, style="american")
+            quotes.append(
+                OptionQuote(
+                    contract, as_of, bid=row.bid, ask=row.ask, last=row.last, underlying_price=spot
+                )
+            )
+    return quotes[:n_contracts]
+
+
+def bench_option_pricing(n_contracts: int = 200, *, samples: int = 20) -> dict[str, Any]:
+    """Seconds to solve the implied vol and Greeks of one expiry of
+    ``n_contracts`` contracts (REQ-ADV-OPTPRICE-10), the way the chain page
+    does: p50 and p95 over ``samples`` runs after one warm-up."""
+    from stonks.options.analytics import analyze
+
+    quotes = option_expiry_quotes(n_contracts)
+    results = [analyze(q, 100.0) for q in quotes]  # warm-up: imports, caches
+    seconds: list[float] = []
+    for _ in range(samples):
+        started = time.perf_counter()
+        results = [analyze(q, 100.0) for q in quotes]
+        seconds.append(time.perf_counter() - started)
+    p95 = float(np.percentile(seconds, 95))
+    return {
+        "contracts": len(quotes),
+        "solved": sum(1 for r in results if r.iv is not None),
+        "samples": samples,
+        "p50_seconds": round(float(np.percentile(seconds, 50)), 4),
+        "p95_seconds": round(p95, 4),
+        "budget_seconds": OPTION_PRICING_BUDGET,
+        "over_budget": p95 > OPTION_PRICING_BUDGET,
+    }
+
+
+# ---- construction ---------------------------------------------------------------------
+
+#: The budget of REQ-PORT-CON-20, in seconds, on the reference PC.
+CONSTRUCTION_BUDGET = 2.0
+_SHIPPED_CONFIG = Path(__file__).resolve().parents[1] / "config" / "default.toml"
+#: The constructors timed: the shipped default, a plain one and the two
+#: that work out a covariance matrix of every name.
+CONSTRUCTION_METHODS = ("single_winner", "equal_weight_top_n", "erc", "hrp")
+
+
+class _BenchDecider:
+    """Buys its best picks in equal parts (the ``single_winner`` route)."""
+
+    def decide(
+        self, my_picks: Sequence[tuple[float, str]], portfolio: Any, prices: Any, as_of: Any
+    ) -> list[Any]:
+        top = my_picks[:20]
+        return [_order(t, "buy", portfolio.cash / len(top) / prices[t]) for _, t in top]
+
+
+def bench_construction(
+    n_tickers: int = 500,
+    n_strategies: int = 10,
+    *,
+    methods: Sequence[str] = CONSTRUCTION_METHODS,
+    repeats: int = 3,
+) -> dict[str, Any]:
+    """Seconds of ``build_orders`` for one book with every ticker scored by
+    every strategy and the shipped risk rules on (REQ-PORT-CON-20): best of
+    ``repeats`` per constructor, and the slowest of them."""
+    from stonks.config import load_settings
+    from stonks.portfolio.pipeline import BookInput, MarketView, build_orders, vols_from_history
+    from stonks.portfolio.settings import ConstructionSettings
+
+    held = max(1, n_tickers // 50)
+    # names and bars for every ticker
+    book = risk_book(n_tickers)
+    names = tickers(n_tickers)
+    history = {t: book["context"].history[t] for t in names}
+    prices = {t: book["prices"][t] for t in names}
+    positions = {t: book["portfolio"].positions[t] for t in names[:held]}
+    portfolio = type(book["portfolio"])(cash=200_000.0, positions=positions)
+    rng = np.random.default_rng(5)
+    signals = {
+        f"s{i:02d}": dict(zip(names, rng.normal(0.01, 0.02, n_tickers).tolist(), strict=True))
+        for i in range(n_strategies)
+    }
+    closes = pd.DataFrame({t: frame["close"] for t, frame in history.items()})
+    market = MarketView(
+        as_of=book["context"].as_of,
+        prices=prices,
+        volumes=dict.fromkeys(names, 1_000_000.0),
+        asset_classes=dict.fromkeys(names, "equity"),
+        vols_annual=vols_from_history(history),
+        returns_history=closes.pct_change().iloc[1:],
+    )
+    policy = load_settings(_SHIPPED_CONFIG).production.risk
+    equity = portfolio.total_value(prices)
+    context = replace(
+        book["context"],
+        # flat at this book's value, so the drawdown rules let it open
+        equity_curve=[(day, equity) for day, _ in book["context"].equity_curve],
+        portfolio=portfolio,
+        prices=prices,
+        policy=policy,
+        history=history,
+    )
+    seconds: dict[str, float] = {}
+    orders: dict[str, int] = {}
+    for method in methods:
+        inputs = BookInput(
+            portfolio=portfolio,
+            construction=ConstructionSettings(method=method),
+            risk=policy,
+            risk_context=context,
+        )
+        best = math.inf
+        for _ in range(max(1, repeats)):
+            started = time.perf_counter()
+            result = build_orders(signals, inputs, market, strategies=lambda _sid: _BenchDecider())
+            best = min(best, time.perf_counter() - started)
+            orders[method] = len(result.orders)
+        seconds[method] = round(best, 4)
+    slowest = max(seconds, key=seconds.__getitem__)
+    over = [
+        f"build_orders with {m} took {s:.2f} s, over the {CONSTRUCTION_BUDGET:g} s budget"
+        for m, s in seconds.items()
+        if s > CONSTRUCTION_BUDGET
+    ]
+    return {
+        "tickers": n_tickers,
+        "strategies": n_strategies,
+        "seconds_by_constructor": seconds,
+        "orders_by_constructor": orders,
+        "slowest": slowest,
+        "seconds": seconds[slowest],
+        "over_budget": over,
     }
 
 
@@ -1205,8 +1391,339 @@ def bench_permutations(
     }
 
 
+#: The playbook defaults may take this many times the classic time (REQ-STRAT-CAT-20).
+SWING_RATIO_BUDGET = 1.5
+#: The classic time may drift this far above the release before the extension.
+SWING_DRIFT_BUDGET = 0.05
+_SWING_SECTORS = ("Technology", "Healthcare", "Energy", "Industrials", "Utilities", "Financials")
+
+
+def _swing_path(rng: np.random.Generator, n: int, start: float) -> tuple[np.ndarray, np.ndarray]:
+    """Closes and volumes in regimes (trends, bases that break out on volume,
+    sell-offs, noise), so the setups trigger as they would on real names."""
+    logp, vols = np.empty(n), np.empty(n)
+    i, prev, level = 0, "", float(np.log(start))
+    while i < n:
+        kind = str(rng.choice(["up", "base", "down", "noise"], p=[0.35, 0.3, 0.15, 0.2]))
+        k = min(int(rng.integers(40, 70) if kind == "base" else rng.integers(15, 60)), n - i)
+        vols[i : i + k] = 1e6 * np.exp(rng.normal(0.0, 0.3, k))
+        if kind == "base":
+            swing = np.abs(np.sin(np.arange(k) / 3.0)) * np.linspace(0.15, 0.01, k)
+            logp[i : i + k] = level - swing + rng.normal(0.0, 0.002, k)
+        else:
+            mu, sigma = {"up": (0.003, 0.012), "down": (-0.006, 0.02), "noise": (0.0, 0.018)}[kind]
+            steps = rng.normal(mu, sigma, k)
+            if prev == "base" and kind == "up":
+                steps[0] = 0.015
+                vols[i] *= 4.0
+            logp[i : i + k] = level + np.cumsum(steps)
+        level = float(logp[i + k - 1])
+        i, prev = i + k, kind
+    return np.exp(logp), vols
+
+
+def seed_swing_lake(path: Path, names: Sequence[str], days: pd.DatetimeIndex) -> None:
+    """A migrated lake with regime bars for ``names``, the index and the VIX,
+    and a sector and security type per name (the playbook's universe gate)."""
+    from stonks.core.interval import Interval
+    from stonks.store.lake import DuckDBLake
+
+    rng = np.random.default_rng(20261206)
+    frames = []
+    for i, ticker in enumerate([*names, "SPY.US", "VIX.INDX"]):
+        closes, vols = _swing_path(rng, len(days), 20.0 + (i % 50) * 3)
+        if ticker == "VIX.INDX":
+            closes = 15.0 + 20.0 * np.abs(np.sin(np.arange(len(days)) / 40.0))
+        spread = np.abs(rng.normal(0.0, 0.008, len(days))) + 0.002
+        opens = np.concatenate([[closes[0]], closes[:-1]])
+        frames.append(
+            pd.DataFrame(
+                {
+                    "ticker": ticker,
+                    "timestamp": days,
+                    "open": opens,
+                    "high": np.maximum(closes, opens) * (1 + spread),
+                    "low": np.minimum(closes, opens) * (1 - spread),
+                    "close": closes,
+                    "adj_close": closes,
+                    "volume": np.round(vols),
+                }
+            )
+        )
+    lake = DuckDBLake(path)
+    try:
+        lake.migrate()
+        lake.upsert_bars(pd.concat(frames, ignore_index=True), Interval.DAY_1)
+        lake.insert_missing_instruments(
+            pd.DataFrame(
+                {
+                    "id": list(names),
+                    "asset_class": "equity",
+                    "sector": [_SWING_SECTORS[i % len(_SWING_SECTORS)] for i in range(len(names))],
+                    "security_type": "common_stock",
+                }
+            )
+        )
+        lake.con.execute("CHECKPOINT")
+    finally:
+        lake.close()
+
+
+def bench_swing(
+    n_tickers: int = 500,
+    *,
+    repeats: int = 2,
+    classic_baseline: float | None = None,
+    keep: Path | None = None,
+) -> dict[str, Any]:
+    """Seconds of one ``investments_swing`` backtest over a year, with the
+    classic rules and with the playbook defaults, the best of ``repeats``
+    each (REQ-STRAT-CAT-20). The playbook may take 1.5 times the classic
+    time. With ``classic_baseline`` (the classic seconds of the release
+    before the extension, measured on the same machine) the classic time may
+    drift 5% above it. Over budget prints a warning and still exits 0."""
+    from stonks.lab.backtesting import run_backtest_with_fills
+    from stonks.lab.dataset import LabDataset
+    from stonks.store.lake import DuckDBLake
+    from stonks.strategies.examples.investments_swing import InvestmentsSwing
+
+    names = tickers(n_tickers)
+    days = pd.bdate_range(end=date(2026, 9, 25), periods=TRADING_DAYS * 3)
+    window = (days[-TRADING_DAYS].date(), days[-1].date())
+    out: dict[str, Any] = {"tickers": n_tickers, "bars": TRADING_DAYS}
+    with workdir(keep) as root:
+        seed_swing_lake(root / "lake.duckdb", names, days)
+        lake = DuckDBLake(root / "lake.duckdb")
+        try:
+
+            def best(params: dict[str, Any]) -> tuple[float, int]:
+                took, fills = [], 0
+                for _ in range(repeats):
+                    started = time.perf_counter()
+                    dataset = LabDataset(lake=lake, universe=names, start=window[0], end=window[1])
+                    strategy = InvestmentsSwing(dict(params))
+                    dataset = dataset.for_strategy(strategy)
+                    strategy.fit(dataset)
+                    _, filled = run_backtest_with_fills(strategy, dataset, window)
+                    took.append(time.perf_counter() - started)
+                    fills = len(filled)
+                return min(took), fills
+
+            classic, classic_fills = best({"rule_preset": "classic"})
+            playbook, playbook_fills = best({})
+        finally:
+            lake.close()
+    ratio = playbook / classic if classic > 0 else float("inf")
+    drift = None if not classic_baseline else classic / classic_baseline - 1.0
+    over: list[str] = []
+    if ratio > SWING_RATIO_BUDGET:
+        over.append(
+            f"swing: the playbook took {ratio:.2f} times the classic time, "
+            f"over {SWING_RATIO_BUDGET} times"
+        )
+    if drift is not None and drift > SWING_DRIFT_BUDGET:
+        over.append(
+            f"swing: the classic time is {drift:.0%} over its baseline of "
+            f"{classic_baseline:.2f}s, past {SWING_DRIFT_BUDGET:.0%}"
+        )
+    out.update(
+        classic_seconds=round(classic, 3),
+        playbook_seconds=round(playbook, 3),
+        # a run with no fills times nothing worth timing
+        classic_fills=classic_fills,
+        playbook_fills=playbook_fills,
+        ratio=round(ratio, 3),
+        ratio_budget=SWING_RATIO_BUDGET,
+        classic_baseline=classic_baseline,
+        classic_drift=None if drift is None else round(drift, 4),
+        drift_budget=SWING_DRIFT_BUDGET,
+        over_budget=over,
+    )
+    return out
+
+
 def _quantile(values: Sequence[float], q: float) -> float:
     return float(np.quantile(np.asarray(values, dtype=float), q)) if values else 0.0
+
+
+# ---- the intraday engine's decision step (REQ-ADV-ENGINE-13) ---------------------------
+
+#: ``[engine] decision_budget_seconds``: every book's step for one bar close
+#: at the 95th percentile, on the reference PC.
+ENGINE_DECISION_BUDGET = 5.0
+#: Two regular NYSE sessions: the strategy reads the previous close.
+ENGINE_DAYS = (date(2026, 9, 24), date(2026, 9, 25))
+
+
+def _session_minutes(day: date) -> list[datetime]:
+    from stonks.scheduling.calendar import get_calendar
+
+    session = get_calendar("XNYS").session(day)
+    assert session is not None
+    n = int((session.close - session.open).total_seconds() // 60)
+    start = session.open.astimezone(UTC).replace(tzinfo=None)
+    return [start + timedelta(minutes=i) for i in range(n)]
+
+
+def seed_minute_lake(path: Path, names: Sequence[str]) -> list[datetime]:
+    """A migrated lake with random-walk minute bars of ``names`` on
+    :data:`ENGINE_DAYS`; returns the bar stamps in order."""
+    from stonks.core.interval import Interval
+    from stonks.store.lake import DuckDBLake
+
+    stamps = [s for day in ENGINE_DAYS for s in _session_minutes(day)]
+    rng = np.random.default_rng(11)
+    frames = []
+    for ticker in names:
+        close = 50.0 * np.exp(np.cumsum(rng.normal(0.0, 0.0015, len(stamps))))
+        opens = np.concatenate([[close[0]], close[:-1]])
+        frames.append(
+            pd.DataFrame(
+                {
+                    "ticker": ticker,
+                    "timestamp": stamps,
+                    "open": opens,
+                    "high": np.maximum(opens, close) * 1.0005,
+                    "low": np.minimum(opens, close) * 0.9995,
+                    "close": close,
+                    "adj_close": close,
+                    "volume": 5_000.0,
+                }
+            )
+        )
+    lake = DuckDBLake(path)
+    try:
+        lake.migrate()
+        lake.upsert_bars(pd.concat(frames, ignore_index=True), interval=Interval.MIN_1)
+        lake.con.executemany(
+            "INSERT INTO instruments (id, asset_class) VALUES (?, 'equity')",
+            [[t] for t in names],
+        )
+        lake.con.execute("CHECKPOINT")
+    finally:
+        lake.close()
+    return stamps
+
+
+def _minute_momentum() -> Any:
+    """A cross-sectional minute momentum strategy: every ticker's return over
+    the last 30 closed minute bars, read through the decision's point-in-time
+    view (the shape of an engine strategy's work per ticker)."""
+    from stonks.core.interval import Interval
+    from stonks.strategies.base import BaseStrategy
+
+    class MinuteMomentum(BaseStrategy):
+        id = "bench_minute_momentum"
+        applicable_asset_classes = ("equity",)
+
+        @classmethod
+        def parameter_spec(cls) -> list[Any]:
+            return []
+
+        def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+            bars = lake.get_bars(ticker, Interval.MIN_1, as_of - timedelta(hours=2), None)
+            if bars is None or len(bars) <= 30:
+                return None
+            closes = bars["close"].astype(float).to_numpy()
+            return float(closes[-1] / closes[-31] - 1.0)
+
+        def decide(self, my_picks: Any, portfolio: Any, prices: Any, as_of: Any) -> list[Any]:
+            return []
+
+    return MinuteMomentum({})
+
+
+def bench_engine(
+    n_tickers: int = 500, *, books: int = 3, closes: int = 60, keep: Path | None = None
+) -> dict[str, Any]:
+    """Seconds of every book's decision step for one minute bar close, over
+    the last ``closes`` closes of the second session. Every ticker is scored
+    by a minute momentum strategy and each book builds its orders through
+    the construction pipeline. The step reads the lake afresh per close, as
+    a live run does (REQ-ADV-ENGINE-13)."""
+    from stonks.core.interval import Interval
+    from stonks.core.stream import StreamBar
+    from stonks.core.types import Portfolio
+    from stonks.engine.driver import BarClose
+    from stonks.engine.step import DecisionStep, StepBook
+    from stonks.portfolio.settings import ConstructionSettings
+    from stonks.store.lake import DuckDBLake
+
+    names = tickers(n_tickers)
+    one = timedelta(minutes=1)
+    out: dict[str, Any] = {"tickers": n_tickers, "books": books, "closes": closes}
+    with workdir(keep) as root:
+        path = root / "engine-lake.duckdb"
+        stamps = seed_minute_lake(path, names)
+        lake = DuckDBLake(path, read_only=True)
+        try:
+            frame = lake.con.execute(
+                "SELECT ticker, timestamp, open, high, low, close, volume FROM bars "
+                "WHERE interval = '1m' AND timestamp >= ? ORDER BY timestamp, ticker",
+                [stamps[-closes]],
+            ).df()
+            step = DecisionStep(
+                {"minute_momentum": _minute_momentum()},
+                [
+                    StepBook(
+                        id=f"book{i}",
+                        construction=ConstructionSettings(method="equal_weight_top_n"),
+                    )
+                    for i in range(books)
+                ],
+                lake,
+                universe=names,
+                portfolio=lambda _book: Portfolio(cash=100_000.0),
+                interval=Interval.MIN_1,
+                fresh_reads=True,
+            )
+            took: list[float] = []
+            decisions = orders = 0
+            for n, (stamp, rows) in enumerate(frame.groupby("timestamp", sort=True), start=1):
+                start = pd.Timestamp(stamp).to_pydatetime().replace(tzinfo=UTC)
+                event = BarClose(
+                    at=start + one,
+                    interval=Interval.MIN_1,
+                    bars=tuple(
+                        StreamBar(
+                            ticker=r.ticker,
+                            timestamp=start,
+                            interval=Interval.MIN_1,
+                            open=float(r.open),
+                            high=float(r.high),
+                            low=float(r.low),
+                            close=float(r.close),
+                            volume=int(r.volume),
+                        )
+                        for r in rows.itertuples(index=False)
+                    ),
+                    sequence=n,
+                )
+                began = time.perf_counter()
+                made = step.on_bar_close(event)
+                took.append(time.perf_counter() - began)
+                decisions += len(made)
+                orders += sum(len(d.orders) for d in made)
+        finally:
+            lake.close()
+    p95 = _quantile(took, 0.95)
+    out.update(
+        decisions=decisions,
+        orders=orders,
+        p50_seconds=round(_quantile(took, 0.5), 4),
+        p95_seconds=round(p95, 4),
+        max_seconds=round(max(took, default=0.0), 4),
+        budget_seconds=ENGINE_DECISION_BUDGET,
+        over_budget=(
+            [
+                f"the decision step p95 took {p95:.2f} s for {n_tickers} tickers and "
+                f"{books} books, over the {ENGINE_DECISION_BUDGET:.0f} s budget"
+            ]
+            if p95 > ENGINE_DECISION_BUDGET
+            else []
+        ),
+    )
+    return out
 
 
 # ---- statement imports -----------------------------------------------------------------
@@ -1355,10 +1872,33 @@ def seed_books(settings: Any, fills: int, *, end: date) -> None:
         state.con.commit()
 
 
-def bench_books(fills: int = 5000, *, keep: Path | None = None) -> dict[str, Any]:
+#: REQ-BOOKS-PERF-3: a journal, tax or behaviour read of a 50,000-fill book.
+BOOKS_LARGE_FILLS = 50_000
+BOOKS_LARGE_BUDGET = 5.0
+BOOKS_LARGE_READS = (
+    "journal_trades",
+    "journal_trades_cached",
+    "journal_calendar",
+    "journal_results",
+    "journal_mistakes",
+    "behaviour",
+    "tax_year",
+    "dividend_year",
+)
+
+
+def bench_books(
+    fills: int = 5000,
+    *,
+    keep: Path | None = None,
+    budget: float | None = None,
+    only: Sequence[str] | None = None,
+) -> dict[str, Any]:
     """Seconds of each read the books pages make, through the services the
-    API calls (REQ-BOOKS-X-4). The journal's first read pairs every fill and
-    is timed cold; the ones after it read the same pairs from memory."""
+    API calls (REQ-BOOKS-X-4), or only the reads named in ``only``. The
+    journal's first read pairs every fill and is timed cold; the second
+    (``journal_trades_cached``) is answered by the ledger cache, and the
+    ones after it read the same pairs from memory."""
     from stonks.accounts import DEFAULT_PORTFOLIO_ID as PF
     from stonks.app.books_history import BooksHistoryService
     from stonks.app.context import AppContext
@@ -1369,7 +1909,9 @@ def bench_books(fills: int = 5000, *, keep: Path | None = None) -> dict[str, Any
     from stonks.app.portfolio import PortfolioService
     from stonks.app.tax import TaxService
     from stonks.app.tca import TcaService
+    from stonks.journal.ledger_cache import LEDGERS
 
+    budget = BOOKS_READ_BUDGET if budget is None else budget
     end = datetime.now(UTC).date()
     names = tickers(BOOKS_TICKERS)
     with workdir(keep) as root:
@@ -1379,8 +1921,10 @@ def bench_books(fills: int = 5000, *, keep: Path | None = None) -> dict[str, Any
         ctx = AppContext(settings)
         insights = InsightsService(ctx, PortfolioService(ctx))
         journal, tax, tca = JournalService(ctx), TaxService(ctx), TcaService(ctx)
+        LEDGERS.clear()
         reads: dict[str, Any] = {
             "journal_trades": lambda: journal.trades(PF),
+            "journal_trades_cached": lambda: journal.trades(PF),
             "journal_calendar": lambda: journal.calendar(PF),
             "journal_results": lambda: journal.breakdown(PF, by="plan"),
             "journal_mistakes": lambda: journal.mistake_flags(PF),
@@ -1397,36 +1941,113 @@ def bench_books(fills: int = 5000, *, keep: Path | None = None) -> dict[str, Any
             "trade_journal": lambda: tca.journal(PF),
             "books_history": lambda: BooksHistoryService(ctx).list(PF, limit=50, offset=0),
         }
+        if only is not None:
+            reads = {name: reads[name] for name in only}
         seconds: dict[str, float] = {}
         results: dict[str, Any] = {}
+        builds = LEDGERS.builds
         for name, read in reads.items():
             started = time.perf_counter()
             results[name] = read()
             seconds[name] = round(time.perf_counter() - started, 3)
-        closed = results["behaviour"].trades
+        ledgers_built = LEDGERS.builds - builds
     over = [
-        f"{name} took {took:g} s, over {BOOKS_READ_BUDGET:g} s"
+        f"{name} took {took:g} s, over {budget:g} s"
         for name, took in seconds.items()
-        if took > BOOKS_READ_BUDGET
+        if took > budget
     ]
-    return {
+    out: dict[str, Any] = {
         "fills": fills,
-        "orders_costed": results["trade_costs"].groups[0].orders,
-        "trades_closed": closed,
+        "budget_seconds": budget,
         "seconds": seconds,
+        "ledgers_built": ledgers_built,
         "over_budget": over,
+    }
+    if "trade_costs" in results:
+        out["orders_costed"] = results["trade_costs"].groups[0].orders
+    if "behaviour" in results:
+        out["trades_closed"] = results["behaviour"].trades
+    return out
+
+
+def bench_books_large(fills: int = BOOKS_LARGE_FILLS) -> dict[str, Any]:
+    """REQ-BOOKS-PERF-3: the journal, tax and behaviour reads of one book of
+    ``fills`` fills against a 5 s budget."""
+    return bench_books(fills, budget=BOOKS_LARGE_BUDGET, only=BOOKS_LARGE_READS)
+
+
+# ---- password hash --------------------------------------------------------------------
+
+#: REQ-ACCT-OPS-3: one argon2 hash, costly enough and never a stall.
+PASSWORD_FLOOR = 0.2
+PASSWORD_CAP = 0.5
+
+
+def bench_password(samples: int = 5) -> dict[str, Any]:
+    """Median seconds of one password hash at the shipped ``[auth]`` costs,
+    with a warning outside 0.2 to 0.5 s."""
+    from stonks.auth.passwords import PasswordHasher
+    from stonks.config import load_settings
+
+    auth = load_settings().auth
+    hasher = PasswordHasher.from_settings(auth)
+    times = []
+    for i in range(samples):
+        started = time.perf_counter()
+        hasher.hash(f"correct horse battery {i}")
+        times.append(time.perf_counter() - started)
+    median = statistics.median(times)
+    outside = []
+    if median < PASSWORD_FLOOR:
+        outside.append(f"one hash took {median:.3f} s, under the {PASSWORD_FLOOR:g} s floor")
+    if median > PASSWORD_CAP:
+        outside.append(f"one hash took {median:.3f} s, over the {PASSWORD_CAP:g} s cap")
+    return {
+        "time_cost": auth.password_time_cost,
+        "memory_kib": auth.password_memory_kib,
+        "parallelism": auth.password_parallelism,
+        "seconds": round(median, 3),
+        "floor_seconds": PASSWORD_FLOOR,
+        "cap_seconds": PASSWORD_CAP,
+        "over_budget": outside,
     }
 
 
 # ---- registry scale -------------------------------------------------------------------
 
 
-def seed_registry(state: Any, n_strategies: int, versions: int) -> None:
+#: The fitted state each seeded model version keeps in its artifact folder:
+#: the momentum parameters :meth:`BaseStrategy.load` reads back.
+BENCH_MODEL = b'{"lookback_days": 60}\n'
+
+
+def seed_artifacts(artifacts: Path, sids: Sequence[str], versions: int) -> str | None:
+    """A bundle folder per strategy and one per model version under it
+    (``<id>/versions/v<n>``), each with the same small fitted state, so the
+    folder tree has the shape and the file count of a real store. Returns
+    the bundle hash every version stores."""
+    for sid in sids:
+        for v in range(1, versions + 1):
+            folder = artifacts / sid / "versions" / f"v{v}"
+            folder.mkdir(parents=True)
+            (folder / "params.json").write_bytes(BENCH_MODEL)
+    if not sids or not versions:
+        return None
+    from stonks.registry.integrity import bundle_sha256
+
+    return bundle_sha256(artifacts / sids[0] / "versions" / "v1")
+
+
+def seed_registry(
+    state: Any, n_strategies: int, versions: int, *, artifacts: Path | None = None
+) -> None:
     """``n_strategies`` registered strategies with ``versions`` model versions
     each (the last one live), one event per version and two status changes
-    per strategy, written in bulk."""
+    per strategy, written in bulk. With ``artifacts``, every version gets
+    its artifact folder and its stored hash."""
     stamp = "2026-09-25T12:00:00+00:00"
     sids = [f"bench_{i:05d}" for i in range(n_strategies)]
+    sha = seed_artifacts(artifacts, sids, versions) if artifacts is not None else None
     statuses = ("active", "shadow", "retired")
     with state.transaction():
         state.con.executemany(
@@ -1460,7 +2081,8 @@ def seed_registry(state: Any, n_strategies: int, versions: int) -> None:
         for sid in sids:
             state.con.executemany(
                 "INSERT INTO model_versions (strategy_id, version, artifact_path, status,"
-                " created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'bench', ?, ?)",
+                " created_by, created_at, updated_at, artifact_sha256)"
+                " VALUES (?, ?, ?, ?, 'bench', ?, ?, ?)",
                 [
                     (
                         sid,
@@ -1469,6 +2091,7 @@ def seed_registry(state: Any, n_strategies: int, versions: int) -> None:
                         "live" if v == versions else "archived",
                         stamp,
                         stamp,
+                        sha,
                     )
                     for v in order
                 ],
@@ -1504,10 +2127,11 @@ def bench_registry(
 
     with workdir(keep) as root, SqliteState(root / "state.sqlite") as state:
         state.migrate()
+        artifacts = root / "artifacts"
         started = time.perf_counter()
-        seed_registry(state, n_strategies, versions)
+        seed_registry(state, n_strategies, versions, artifacts=artifacts)
         seed_seconds = time.perf_counter() - started
-        registry = StrategyRegistry(state, root / "artifacts")
+        registry = StrategyRegistry(state, artifacts)
         model = ModelVersionRegistry.on(registry)
         everything = timed("list_all", registry.list_all)
         assert len(everything) == n_strategies
@@ -1525,10 +2149,16 @@ def bench_registry(
             assert one.version == max(1, versions // 2)
             events = timed("version_history", lambda s=sid: model.history(s))
             assert len(events) == versions
+            # The live version's folder, checked against its stored hash.
+            loaded = timed("artifact", lambda s=sid: model.load(s, versions))
+            assert loaded.params["lookback_days"] == 60
         timed("candidates", model.candidates)
+        folders = sum(1 for _ in os.scandir(artifacts))
+        assert folders == n_strategies
     return {
         "strategies": n_strategies,
         "versions": versions,
+        "artifact_folders": folders * (versions + 1),
         "seed_seconds": round(seed_seconds, 1),
         "reads": {k: round(v, 4) for k, v in reads.items()},
         "seconds": round(max(reads.values()), 4),
@@ -1798,17 +2428,23 @@ SECTIONS = (
     "ingest-history",
     "bars",
     "risk",
+    "construction",
     "tickets",
     "registry",
     "imports",
     "books",
+    "books-large",
+    "password",
     "preview",
     "rules",
     "permutations",
+    "swing",
     "tick-full",
     "tick-reads",
     "reads",
     "actions",
+    "options",
+    "engine",
     "books-tick",
     "startup",
 )
@@ -1852,6 +2488,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--clients", type=int, default=None, help="api (4) and reads (20): concurrent clients"
     )
     parser.add_argument("--positions", type=int, default=100, help="risk, preview: positions")
+    parser.add_argument(
+        "--strategy-count", type=int, default=10, help="construction: strategies of the book"
+    )
     parser.add_argument("--batch", type=int, default=50, help="tickets: tickets per approval")
     parser.add_argument("--versions", type=int, default=100, help="registry: versions each")
     parser.add_argument(
@@ -1863,13 +2502,23 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--broker-seconds", type=float, default=0.25, help="actions: time of one broker call"
     )
+    parser.add_argument("--books", type=int, default=3, help="engine: books")
+    parser.add_argument("--closes", type=int, default=60, help="engine: bar closes timed")
     parser.add_argument(
         "--count",
         type=int,
         default=None,
         help="ingest: tickers (5000); ingest-history: tickers (20); bars: tickers (50); "
-        "registry: strategies (10000); imports: rows (20000); books: fills (5000); "
-        "rules, permutations: tickers (10); books-tick: fills (50000)",
+        "construction: tickers (500); registry: strategies (10000); imports: rows (20000); "
+        "books: fills (5000); books-large, books-tick: fills (50000); "
+        "rules, permutations: tickers (10); options: contracts (200); "
+        "engine, swing: tickers (500)",
+    )
+    parser.add_argument(
+        "--classic-baseline",
+        type=float,
+        default=None,
+        help="swing: classic seconds of the release before the extension",
     )
     return parser
 
@@ -1905,6 +2554,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["bars"] = bench_bars(args.count or 50)
     if "risk" in wanted:
         report["risk"] = bench_risk(args.positions)
+    if "construction" in wanted:
+        report["construction"] = bench_construction(args.count or 500, args.strategy_count)
+        for warning in report["construction"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     if "tickets" in wanted:
         report["tickets"] = bench_tickets(args.batch)
     if "registry" in wanted:
@@ -1917,12 +2570,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["books"] = bench_books(args.count or 5000)
         for warning in report["books"]["over_budget"]:
             print(f"warning: {warning}", file=sys.stderr)
+    if "books-large" in wanted:
+        report["books_large"] = bench_books_large(args.count or BOOKS_LARGE_FILLS)
+        for warning in report["books_large"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
+    if "password" in wanted:
+        report["password"] = bench_password()
+        for warning in report["password"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     if "preview" in wanted:
         report["preview"] = bench_preview(args.positions)
     if "rules" in wanted:
         report["rules"] = bench_rules(args.count or 10)
     if "permutations" in wanted:
         report["permutations"] = bench_permutations(args.count or 10, samples=args.samples)
+    if "swing" in wanted:
+        report["swing"] = bench_swing(args.count or 500, classic_baseline=args.classic_baseline)
+        for warning in report["swing"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     if "tick-full" in wanted:
         report["tick_full"] = bench_tick_full()
     if "tick-reads" in wanted:
@@ -1939,6 +2604,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["actions"] = bench_actions(
             args.samples, batch=args.batch, broker_seconds=args.broker_seconds
         )
+    if "options" in wanted:
+        report["options"] = bench_option_pricing(args.count or 200)
+        if report["options"]["over_budget"]:
+            print(
+                f"warning: one expiry's IV and Greeks took {report['options']['p95_seconds']} s "
+                f"at p95, over the {OPTION_PRICING_BUDGET} s budget",
+                file=sys.stderr,
+            )
+    if "engine" in wanted:
+        report["engine"] = bench_engine(args.count or 500, books=args.books, closes=args.closes)
+        for warning in report["engine"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     if "books-tick" in wanted:
         from tools.bench_books import FILLS, bench_books_tick
 

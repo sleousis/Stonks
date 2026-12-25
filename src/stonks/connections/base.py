@@ -29,6 +29,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from stonks.connections.ratelimit import RateLimiter
     from stonks.connections.settings import ConnectionsConfig
     from stonks.core.protocols import Broker
+    from stonks.execution.brokers.base import StopSupport
 
 
 class Capability(StrEnum):
@@ -274,6 +275,11 @@ class BrokerConnection(ABC):
     has_paper: ClassVar[bool] = False
     #: Trading needs a gateway on the server (IBKR's IB Gateway).
     needs_gateway: ClassVar[bool] = False
+    #: Whether a protective stop can wait at this broker: the word of the
+    #: ``Broker`` that :meth:`trader` returns (REQ-EXEC-DOWN-10). Every
+    #: provider with :attr:`Capability.TRADE` sets it, so the going-live
+    #: check can ask without opening the account.
+    stop_support: ClassVar[StopSupport | None] = None
 
     @classmethod
     @abstractmethod
@@ -284,6 +290,14 @@ class BrokerConnection(ABC):
     def check_configured(cls, config: ConnectionsConfig) -> None:
         """Raise :class:`ProviderNotConfigured` when app-level settings are
         missing. API-key providers need none."""
+
+    @classmethod  # noqa: B027 - optional hook, not abstract
+    def check_access(
+        cls, credentials: Credentials, config: ConnectionsConfig, user_id: str | None
+    ) -> None:
+        """Raise :class:`ProviderError` when ``user_id`` may not use what the
+        credentials name (another person's gateway). Called before every
+        connect, sync and trade."""
 
     @classmethod
     def capabilities_for(cls, config: ConnectionsConfig) -> frozenset[Capability]:

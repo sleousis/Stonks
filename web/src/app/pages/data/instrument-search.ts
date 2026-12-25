@@ -11,7 +11,8 @@ import {
 import type { InstrumentView, ListInstrumentsData } from '../../api/models';
 import { MarketService } from '../../api/market.service';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
-import { keepLatest } from '../../shared/ui/data-table/keep-latest';
+import { keepRows, loadedAt } from '../../shared/ui/data-table/keep-latest';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { assetClassLabel, exchangeLabel, instrumentClassLabel } from './data-labels';
@@ -32,7 +33,16 @@ const PAGE_SIZE = 10;
 @Component({
   selector: 'app-instrument-search',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, DataTable, TableCell, LoadingState, EmptyState, ErrorState, TickerInput],
+  imports: [
+    TranslatePipe,
+    DataTable,
+    TableCell,
+    LoadingState,
+    EmptyState,
+    ErrorState,
+    RefreshNote,
+    TickerInput,
+  ],
   styleUrls: ['./data-shared.scss'],
   template: `
     <section class="page-section section-flush" aria-labelledby="search-title">
@@ -71,7 +81,10 @@ const PAGE_SIZE = 10;
         </div>
       </div>
       @let p = page();
-      @if (list.error(); as err) {
+      @if (p && list.error()) {
+        <app-refresh-note [at]="readAt()" (retry)="list.reload()" />
+      }
+      @if (p ? null : list.error(); as err) {
         <app-error-state
           [title]="'Could not search instruments' | t"
           [error]="err"
@@ -145,7 +158,8 @@ export class InstrumentSearch {
     loader: ({ params }) => this.market.instruments(params),
   });
   /** The last loaded page stays on screen while the next one loads. */
-  protected readonly page = keepLatest(this.list);
+  protected readonly page = keepRows(this.list, () => `${this.q()}|${this.assetClass()}`);
+  protected readonly readAt = loadedAt(this.list);
 
   protected readonly columns: TableColumn<InstrumentView>[] = [
     { key: 'id', label: msg('Ticker'), mobile: 'title', ticker: true },

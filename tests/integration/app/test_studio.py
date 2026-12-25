@@ -7,6 +7,7 @@ import copy
 import sys
 import time
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
@@ -30,6 +31,8 @@ from stonks.app.studio import (
 )
 from stonks.lab.isolated import run_isolated
 from stonks.lab.parallel import ParallelSettings
+from stonks.sandbox import SandboxTimeout
+from stonks.store.pit import PitSession
 from stonks.strategies._wrapping import import_strategy_class
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH
 from stonks.strategies.rules import TEMPLATES
@@ -222,6 +225,87 @@ def test_validate_runs_smoke_on_the_lake_for_given_tickers(studio):
     assert result.smoke.data == "lake"
     assert result.smoke.evaluations == 20
     assert result.smoke.signals == 10  # UP.US passes entry on every bar
+
+
+def test_the_smoke_check_ends_when_the_worker_stops(studio):
+    """Every ticker after it would wait for the same time limit."""
+
+    class Stops:
+        spec = SimpleNamespace(interval="1d")
+        calls = 0
+
+        def data_tickers(self):
+            return ()
+
+        def estimate_return(self, ticker, as_of, lake):
+            self.calls += 1
+            raise SandboxTimeout("the call passed its time limit")
+
+    strategy = Stops()
+    request = ValidateRequest(tickers=["UP.US", "FLAT.US"], as_of=date(2026, 3, 2), bars=2)
+    check, _ = studio._smoke_lake(lambda: strategy, request)
+    assert not check.ok and len(check.errors) == 1
+    assert strategy.calls == 1
+
+
+def test_validate_on_the_lake_lists_only_the_tickers_it_was_given(studio, monkeypatch):
+    """The names a strategy that ranks would see (REQ-PORT-TICK-25)."""
+    listed = []
+
+    def spy(lake, **kw):
+        listed.append(kw["listed"])
+        return PitSession(lake, **kw)
+
+    monkeypatch.setattr("stonks.app.studio.PitSession", spy)
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    request = ValidateRequest(tickers=["UP.US"], as_of=date(2026, 3, 2), bars=2)
+    assert studio.validate_draft(draft.id, request).valid
+    assert listed == [("UP.US", "SPY.US")]
+
+
+def test_lake_smoke_warns_when_a_ticker_has_too_little_history(studio):
+    """REQ-STRAT-CAT-16: the Studio warns before a run, and still passes."""
+    long_trend = copy.deepcopy(TREND)
+    long_trend["indicators"][1]["period"] = 400
+    draft = studio.create_draft(DraftCreate(name="t", spec=long_trend))
+    result = studio.validate_draft(
+        draft.id, ValidateRequest(tickers=["UP.US"], as_of=date(2026, 3, 2), bars=5)
+    )
+    assert result.valid and result.smoke.ok
+    assert result.smoke.required_history_bars == 401
+    assert len(result.smoke.warnings) == 1
+    warning = result.smoke.warnings[0]
+    assert warning.startswith("UP.US has ")
+    assert "401" in warning
+
+
+def test_sample_smoke_warns_when_the_rules_need_more_than_the_sample(studio):
+    """REQ-STRAT-CAT-16: the console's check runs on sample data, so a
+    window longer than the sample is named there too, not left as no signals."""
+    long_trend = copy.deepcopy(TREND)
+    long_trend["indicators"][1]["period"] = 450
+    draft = studio.create_draft(DraftCreate(name="t", spec=long_trend))
+    result = studio.validate_draft(draft.id, ValidateRequest())
+    assert result.valid and result.smoke.ok
+    assert result.smoke.data == "sample"
+    assert result.smoke.required_history_bars == 451
+    assert result.smoke.warnings == [
+        "The sample data has 400 bars, and these rules need 451 before they can act, "
+        "so this check gives no signals. Check them on tickers with more history."
+    ]
+    short = studio.validate_draft(
+        studio.create_draft(DraftCreate(name="s", spec=TREND)).id, ValidateRequest()
+    )
+    assert short.smoke.warnings == []
+
+
+def test_lake_smoke_has_no_warning_with_enough_history(studio):
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    result = studio.validate_draft(
+        draft.id, ValidateRequest(tickers=["UP.US"], as_of=date(2026, 3, 2), bars=5)
+    )
+    assert result.smoke.required_history_bars == 21
+    assert result.smoke.warnings == []
 
 
 # ---- backtest + lab run -----------------------------------------------------

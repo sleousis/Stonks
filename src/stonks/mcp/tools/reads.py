@@ -61,6 +61,13 @@ ROUTE_READS: tuple[RouteRead, ...] = (
         "the options schema of each.",
     ),
     RouteRead(
+        "list_forecasters",
+        "/api/lab/forecasters",
+        "Every forecasting model a lab run can name in model: licence, cutoff, inputs "
+        "(closes or OHLCV), whether it is installed on this server and whether its weights "
+        "are in the local cache.",
+    ),
+    RouteRead(
         "list_survival_presets",
         "/api/lab/survival-presets",
         "The named survival suites (`quick`, `standard`, `promotion`) and the tests in each.",
@@ -352,6 +359,9 @@ def register(t: ToolContext) -> None:
         severity: Annotated[
             Literal["error", "warning"] | None, Field(description="only this severity")
         ] = None,
+        include_reviewed: Annotated[
+            bool, Field(description="also the ones an admin marked as reviewed")
+        ] = False,
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
@@ -361,7 +371,13 @@ def register(t: ToolContext) -> None:
         preflight warn."""
         return await t.get(
             "/api/statements/flags",
-            {"ticker": ticker, "severity": severity, "limit": limit, "offset": offset},
+            {
+                "ticker": ticker,
+                "severity": severity,
+                "include_reviewed": include_reviewed,
+                "limit": limit,
+                "offset": offset,
+            },
         )
 
     @server.tool(annotations=READ)

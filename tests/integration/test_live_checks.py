@@ -21,6 +21,8 @@ PF = "pf_default"
 MON = T0  # 2026-09-28 13:30 UTC
 TUE = T0 + timedelta(days=1)
 CID = "t1-s1-AAPL.US-buy"
+#: Before Monday's open, so an order with no time in force is for its auction.
+BEFORE_THE_OPEN = MON - timedelta(minutes=30)
 
 
 @pytest.fixture
@@ -214,7 +216,8 @@ def test_a_short_outage_skips_and_alerts_but_does_not_pause(state, sent):
     assert result.report.detail and "BrokerUnavailableError" in result.report.detail
     assert result.report.paused == () and paused_reason(state) is None
     assert [e.urgency for e in sent] == ["high"]
-    assert sent[0].deep_link == f"/profile/live/{PF}"  # a page the owner may open
+    # the steps, which lead to a page the owner may open
+    assert sent[0].deep_link == f"/help/runbooks?portfolio={PF}#broker-outage"
     # a second failure on the same session still counts one session
     assert check(state, broker, "eod", sent=sent).report.paused == ()
 
@@ -268,17 +271,19 @@ def test_a_fault_pauses_approve_subscriptions_too(state, sent):
 # ---- start and end of day --------------------------------------------------------------------
 
 
-def test_sod_cancels_yesterdays_working_orders(state):
+def test_sod_cancels_the_working_orders_of_an_ended_session(state, sent):
     gw = FakeIbGateway()
     broker = ib_broker(state, gw)
-    yesterday = MON - timedelta(days=1)
-    bought(state, gw, broker, created=yesterday, fill=False)
+    # Friday, sent before the open that its auction order was for
+    friday = MON - timedelta(days=3, minutes=20)
+    bought(state, gw, broker, created=friday, fill=False)
     state.execute("UPDATE orders SET time_in_force = 'opg' WHERE client_id = ?", [CID])
 
-    result = check(state, broker, "sod", now=MON)
-    assert result.status == "clean"
-    [item] = result.report.explained
-    assert (item.kind, item.key, item.explained) == ("stale_order", CID, True)
+    result = check(state, broker, "sod", now=MON, sent=sent)
+    assert result.status == "warn" and result.may_submit
+    [item] = result.report.items
+    assert (item.kind, item.key, item.explained) == ("stale_order", CID, False)
+    assert [e.title for e in sent] == ["Old order cancelled"]
     assert gw.cancels  # the gateway was asked
     assert current_state(state, CID) in ("cancelled", "expired")
 
@@ -286,17 +291,18 @@ def test_sod_cancels_yesterdays_working_orders(state):
 def test_sod_leaves_gtc_orders_alone(state):
     gw = FakeIbGateway()
     broker = ib_broker(state, gw)
-    bought(state, gw, broker, created=MON - timedelta(days=1), fill=False)
+    bought(state, gw, broker, created=MON - timedelta(days=4), fill=False)
     state.execute("UPDATE orders SET time_in_force = 'gtc' WHERE client_id = ?", [CID])
     result = check(state, broker, "sod", now=MON)
-    assert result.report.explained == () and not gw.cancels
+    assert result.status == "clean" and not gw.cancels
 
 
 def test_eod_warns_on_a_stuck_order_and_a_missing_commission(state, sent):
     gw = FakeIbGateway()
     broker = ib_broker(state, gw)
-    bought(state, gw, broker, fill=False)  # still working after the close
-    insert_order(state, "t1-s1-AAPL.US-buy-2", qty=5)
+    # still working after the close
+    bought(state, gw, broker, created=BEFORE_THE_OPEN, fill=False)
+    insert_order(state, "t1-s1-AAPL.US-buy-2", created=BEFORE_THE_OPEN, qty=5)
     broker.place_order(
         Order(
             client_id="t1-s1-AAPL.US-buy-2",
@@ -317,14 +323,16 @@ def test_eod_warns_on_a_stuck_order_and_a_missing_commission(state, sent):
     assert kinds == ["commission_missing", "stuck_order"]
     [event] = sent
     assert event.urgency == "high" and event.title == "Stuck order at the close"
-    assert event.deep_link == f"/orders/{CID}"  # the order itself
+    # the steps, which open the order itself
+    assert event.deep_link == f"/help/runbooks?order={CID}#stuck-order"
 
 
 def test_the_reconcile_warning_opens_a_page_the_owner_may_open(state, sent):
-    """Several stuck orders open Orders, anything else the portfolio's page."""
+    """Several stuck orders open the steps that lead to Orders, anything else
+    the portfolio's page."""
     broker = ib_broker(state, FakeIbGateway())
     for i in range(2):
-        insert_order(state, f"{CID}-{i}", qty=5)
+        insert_order(state, f"{CID}-{i}", created=BEFORE_THE_OPEN, qty=5)
         broker.place_order(
             Order(
                 client_id=f"{CID}-{i}",
@@ -337,7 +345,7 @@ def test_the_reconcile_warning_opens_a_page_the_owner_may_open(state, sent):
         write_state(state, f"{CID}-{i}", "submitted")
     eod = MON.replace(hour=20, minute=15)
     check(state, broker, "eod", now=eod, sent=sent)
-    assert [e.deep_link for e in sent] == ["/orders"]
+    assert [e.deep_link for e in sent] == ["/help/runbooks#stuck-order"]
 
 
 def test_a_missing_commission_alone_opens_the_portfolio(state, sent):

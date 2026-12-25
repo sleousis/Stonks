@@ -47,6 +47,10 @@ const DATA_JOB_PREFIX = 'data_job:';
 const BROKER_PREFIX = 'broker:';
 /** "latest bar 2026-09-19 (7d old, max 4d)" */
 const AGE_RE = /\((\d+)d old, max (\d+)d\)/;
+/** "latest bar 2026-09-21 (3 sessions missed, max 0)" */
+const MISSED_RE = /\((\d+) sessions? missed, max (\d+)\)/;
+/** This many sessions past the limit and nobody should wait for the next update. */
+const CRITICAL_MISSED = 5;
 
 /** What the server says for a ticker on a fresh install (REQ-OPS-HLT-17). */
 const NO_DATA_YET = 'no data yet';
@@ -65,6 +69,10 @@ export function checkLevel(check: HealthCheckView): HealthLevel {
   if (check.ok || isNoDataYet(check)) return 'good';
   if (check.detail.startsWith('check error')) return 'critical';
   if (isFreshness(check.name)) {
+    const missed = MISSED_RE.exec(check.detail);
+    if (missed) {
+      return Number(missed[1]) - Number(missed[2]) > CRITICAL_MISSED ? 'critical' : 'warning';
+    }
     const m = AGE_RE.exec(check.detail);
     if (!m) return 'critical';
     const [age, max] = [Number(m[1]), Number(m[2])];
@@ -218,9 +226,17 @@ export function checkThreshold(name: string, cfg: HealthConfig | null | undefine
       const v = n(cfg.delivery_waiting_minutes, 'min');
       return v && t('Late after {limit}', { limit: v });
     }
-    case 'freshness':
+    case 'freshness': {
+      // Sessions of each ticker's own exchange (REQ-DATA-FRESH-4).
+      const missed = cfg.max_missed_sessions;
+      if (missed == null) return null;
+      if (missed === 0) return t('No trading day missing');
+      return missed === 1
+        ? t('At most 1 trading day missing')
+        : t('At most {n} trading days missing', { n: missed });
+    }
     case 'coin_freshness': {
-      const days = name === 'freshness' ? cfg.max_bar_age_days : cfg.max_coin_bar_age_days;
+      const days = cfg.max_coin_bar_age_days;
       if (days == null) return null;
       return days === 1
         ? t('Latest price at most {n} day old', { n: days })
@@ -502,6 +518,16 @@ export function plainDetail(check: HealthCheckView): string {
   if (isFreshness(check.name) || check.name === 'freshness') {
     if (d === 'no daily bars') return t('No daily prices stored yet.');
     if (d.startsWith(NO_DATA_YET)) return t('No data yet. Next step: run the first data update.');
+    if ((m = /^latest bar (\S+) \((\d+) sessions? missed/.exec(d))) {
+      const n = Number(m[2]);
+      if (n === 0) return t('Latest price {date}, no trading day missing.', { date: m[1] });
+      return plural(
+        n,
+        'Latest price {date}, {n} trading day missing.',
+        'Latest price {date}, {n} trading days missing.',
+        { date: m[1] },
+      );
+    }
     if ((m = /^latest bar (\S+) \((\d+)d old/.exec(d))) {
       return plural(
         Number(m[2]),

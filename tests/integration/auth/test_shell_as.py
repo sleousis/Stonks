@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 
 from stonks import cli_common
 from stonks.accounts import DEFAULT_OWNER_ID, Role, UserRepository
+from stonks.auth.passwords import PasswordHasher
 from stonks.cli import app
 from stonks.store.state import SqliteState
 from tests.integration.auth.helpers import FAST_HASHER, PASSWORD, add_user
@@ -22,7 +23,7 @@ def state_path(tmp_path, monkeypatch):
     path = tmp_path / "data" / "state.sqlite"
     with SqliteState(path) as state:
         state.migrate()
-    monkeypatch.setattr("stonks.auth.service.PasswordHasher", lambda: FAST_HASHER)
+    monkeypatch.setattr(PasswordHasher, "from_settings", lambda _settings: FAST_HASHER)
     yield path
     cli_common.set_acting_admin(None)
 

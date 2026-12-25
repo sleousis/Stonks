@@ -21,9 +21,11 @@ from stonks.app.part_cursor import PartCursor, park_asked
 from stonks.app.reasons import PersonReason, person_reason
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.principal import Principal
+from stonks.config import SourceLicence
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
 from stonks.ingest.key_refusals import KEY_REFUSED_MESSAGE, is_refused
+from stonks.ingest.metadata_bundle import MetadataPart
 from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
 from stonks.ingest.redact import format_exception
 from stonks.ingest.sources.registry import (
@@ -113,9 +115,14 @@ class IngestRequest(BaseModel):
     target_interval: str | None = None
     #: First day of the intraday bars (``all_intervals`` only). Default: ``since``.
     intraday_since: date | None = None
+    #: Only these parts of each company's data (``metadata`` only), e.g.
+    #: ``splits``. Empty: every part.
+    parts: list[MetadataPart] = []
 
     @model_validator(mode="after")
     def _check(self) -> Self:
+        if self.parts and self.kind != "metadata":
+            raise ValueError("parts is only supported for kind='metadata'")
         if self.kind == "borrow":
             from stonks.ingest.sources.ibkr_borrow import resolve_markets
 
@@ -154,9 +161,9 @@ class IngestStart(IngestRequest):
 
 
 class IngestQualityView(BaseModel):
-    """A bar run's quality summary (``ingest_runs.quality_json``,
+    """A run's quality summary (``ingest_runs.quality_json``,
     REQ-DATA-ING-9): what was checked, set aside and warned about, and which
-    tickers a fallback supplier served."""
+    tickers a fallback supplier served. An option run fills the quote counts."""
 
     bars_checked: int = 0
     bars_quarantined: int = 0
@@ -167,6 +174,10 @@ class IngestQualityView(BaseModel):
     warned_tickers: list[str] = []
     #: Ticker to the fallback source that supplied it.
     supplied_by: dict[str, str] = {}
+    #: Option runs: chain quotes checked and flagged as crossed, one-sided
+    #: or below intrinsic (``reasons`` counts them by flag, REQ-ADV-OPTDATA-11).
+    quotes_checked: int = 0
+    quotes_flagged: int = 0
 
     @classmethod
     def parse(cls, raw: Any) -> IngestQualityView | None:
@@ -193,8 +204,11 @@ class IngestRunView(BaseModel):
     error: str | None
     #: The raw vendor error, for admins only (``None`` for everyone else).
     error_detail: str | None = None
-    #: Bar runs only: the run's quality summary (REQ-DATA-ING-9).
+    #: Bar and option runs: the run's quality summary (REQ-DATA-ING-9).
     quality: IngestQualityView | None = None
+    #: Rows the run stored, when its kind counts them (option quotes,
+    #: REQ-ADV-OPTDATA-17).
+    rows_written: int | None = None
 
     @field_validator("started_at", "finished_at")
     @classmethod
@@ -212,9 +226,16 @@ class IngestResultView(BaseModel):
     status: str
     tickers_ok: int
     tickers_failed: int
-    #: Bar runs only: the run's quality summary (REQ-DATA-ING-9).
+    #: Bar and option runs: the run's quality summary (REQ-DATA-ING-9).
     quality: IngestQualityView | None = None
+    #: Metadata runs only: the failed tickers whose splits or dividends could
+    #: not be read.
+    events_unread: list[str] = []
 
+
+#: The part cursor's key for the tickers whose splits or dividends no part
+#: of the job could read.
+_UNREAD = "events_unread"
 
 #: Why a source cannot be used when it failed to load, in plain words.
 SOURCE_BROKEN = "this source could not be loaded, ask an admin"
@@ -230,6 +251,9 @@ class DataSourceInfo(BaseModel):
     detail: str | None = None
     #: The raw error of a source that failed to load. ``null`` for anyone but admins.
     error_detail: str | None = None
+    #: What the source's licence allows, as ``[sources.<id>] licence`` records
+    #: it (REQ-DATA-SRC-11). ``null`` for anyone but admins.
+    licence: SourceLicence | None = None
 
 
 class IngestService:
@@ -342,6 +366,9 @@ class IngestService:
         else:
             asked, part = self._run_pipeline(request, cursor, stop)
         total = (cursor or PartCursor()).add(asked, part)
+        unread = [*total.state.get(_UNREAD, []), *getattr(part, "events_unread", ())]
+        if unread:
+            total.state = {**total.state, _UNREAD: unread}
         total.park_if_left()
         if request.kind == "prices" and total.tickers_ok and self._after_prices is not None:
             self._after_prices()
@@ -352,6 +379,7 @@ class IngestService:
             tickers_ok=total.tickers_ok,
             tickers_failed=total.tickers_failed,
             quality=IngestQualityView.parse(getattr(part, "quality", None)),
+            events_unread=unread,
         )
 
     def _run_pipeline(
@@ -406,6 +434,12 @@ class IngestService:
         """End-of-day option chains (forward only, ADV2) of the named
         underlyings, or of every held and watched one (ADV3). One
         ``ingest_runs`` row with the underlyings that loaded and failed."""
+        from stonks.options.data.budget import (
+            estimate_calls,
+            options_budget,
+            request_cost,
+            store_spent,
+        )
         from stonks.options.ingest import OptionIngestResult, ingest_option_quotes
         from stonks.options.snapshot import snapshot_underlyings
 
@@ -416,21 +450,38 @@ class IngestService:
             with self._ctx.state() as state:
                 tickers = list(snapshot_underlyings(state))
         source = self._ctx.build_source(request.source)
+        settings = self._ctx.settings
+        with self._ctx.state() as state:
+            # the backfill's daily allowance meters this run too (REQ-ADV-OPTDATA-15)
+            budget = options_budget(settings, source, state)
         with self._ctx.lake() as lake:
             if not tickers:
                 run_id = lake.open_ingest_run(source.source_id, "options")
-                lake.close_ingest_run(run_id, 0, 0, "ok")
+                lake.close_ingest_run(run_id, 0, 0, "ok", rows_written=0)
                 return [], OptionIngestResult(run_id=run_id, status="ok", rows=0)
-            return tickers, ingest_option_quotes(
-                source,
-                lake,
-                tickers,
-                since=request.since,
-                until=request.until,
-                max_expiry_days=365,
-                strike_band=0.3,
-                stop=stop,
-            )
+            try:
+                result = ingest_option_quotes(
+                    source,
+                    lake,
+                    tickers,
+                    since=request.since,
+                    until=request.until,
+                    max_expiry_days=365,
+                    strike_band=0.3,
+                    stop=stop,
+                    budget=budget,
+                    calls_needed=estimate_calls(
+                        len(tickers),
+                        request.since,
+                        request.until,
+                        cost_per_request=request_cost(settings, source.source_id),
+                    ),
+                )
+            finally:
+                if budget is not None:
+                    with self._ctx.state() as state:
+                        store_spent(budget, state)
+            return tickers, result
 
     def sources(self, principal: Principal | None = None) -> list[DataSourceInfo]:
         """Every data source the registry knows and whether it is usable.
@@ -461,6 +512,7 @@ class IngestService:
                     configured=configured,
                     detail=detail,
                     error_detail=raw if admin else None,
+                    licence=getattr(self._ctx.settings.sources, sid).licence if admin else None,
                 )
             )
         return out
@@ -478,7 +530,7 @@ class IngestService:
             return pipeline.run_fundamentals(tickers)
         if req.kind == "funds":
             return pipeline.run_fund_holdings(tickers)
-        return pipeline.run_metadata(tickers)
+        return pipeline.run_metadata(tickers, req.parts)
 
     @staticmethod
     def _uses_source(req: IngestRequest) -> bool:

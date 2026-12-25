@@ -99,6 +99,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Wait for the time in Retry-After and try again."),
     _E("lake_unavailable", 503, "The market data file cannot be opened. The rest of the app works.",
        "Read the detail for the reason. The app tries the file again by itself."),
+    _E("screen_failed", 500, "A screen stopped on an error reading the market data.",
+       "Try again. If it fails again, an admin reads error_detail for the cause."),
     _E("timeout", 503, "The server did not finish in its time budget. It may still finish.",
        "Reload in a moment to see whether it went through before you try again."),
     _E("upstream_unavailable", 503, "A broker or data vendor did not answer in time.",
@@ -255,6 +257,12 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Answer or dismiss the card first."),
     _E("cannot_remember", 422, "The assistant cannot remember this.",
        "Rephrase it, or leave it out."),
+    _E("cannot_undo", 409, "This change has nothing that undoes it.",
+       "Change it on its own page instead."),
+    _E("already_undone", 409, "This change was already undone.",
+       "Reload the chat to see it."),
+    _E("undo_failed", 409, "The change could not be undone.",
+       "Read the reason, then try again or change it on its own page."),
     _E("instructions_conflict", 409, "Your instructions changed since you opened them.",
        "Reload and make your change again."),
     _E("mode_locked", 409, "Your admin fixed this setting for all chats.",
@@ -289,6 +297,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Attach a clearer scan or a text copy."),
     _E("ocr_failed", 422, "Reading the text from a scanned page failed.",
        "Try again, or attach a text copy."),
+    _E("bad_encoding", 422, "The file is not UTF-8 text.",
+       "Save it again as UTF-8 and attach it."),
 )  # fmt: skip
 
 

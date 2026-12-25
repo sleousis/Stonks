@@ -175,6 +175,10 @@ jobs:
       - name: Install Chromium system libraries
         if: steps.browsers.outputs.cache-hit == 'true'
         run: uv run playwright install-deps chromium
+      # The system writes new files to disk about 30 s later, which is when
+      # the first tests run: their commits then wait seconds for the disk.
+      - name: Write the installed files to disk now
+        run: sync
 
       - name: Run e2e shard ${{ matrix.shard }} (headless Chromium)
         env:

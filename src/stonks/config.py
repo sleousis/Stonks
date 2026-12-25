@@ -32,6 +32,7 @@ from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig
 from stonks.factors.settings import FactorSettings
 from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
+from stonks.ingest.data_dependencies import DataAgeSettings
 from stonks.ingest.ensure_settings import EnsureSettings, EodhdCallCosts
 from stonks.ingest.estimates_settings import EstimatesRefreshSettings
 from stonks.ingest.quality_config import (
@@ -117,6 +118,12 @@ class ConfigFileMissing(FileNotFoundError):
 UNIVERSE_ID_PATTERN = r"^[a-z0-9][a-z0-9_.-]{0,63}$"
 
 
+#: What a source's licence allows (REQ-DATA-SRC-11). ``personal``: the
+#: person who holds it, here the people of this one install. ``commercial``:
+#: also other people and paid services.
+SourceLicence = Literal["personal", "commercial"]
+
+
 class EodhdSourceConfig(BaseModel):
     # A raw str assigned later (tests, scripts) still becomes a SecretStr.
     model_config = ConfigDict(validate_assignment=True)
@@ -127,6 +134,8 @@ class EodhdSourceConfig(BaseModel):
     retry_backoff_seconds: float = 1.0
     #: From ``EODHD_API_KEY``; a SecretStr so it never shows in a repr.
     api_key: SecretStr | None = None
+    #: Commercial only with EODHD's commercial plan.
+    licence: SourceLicence = "personal"
     #: API calls per request kind, as EODHD counts them (REQ-DATA-PERF-4).
     call_costs: EodhdCallCosts = Field(default_factory=EodhdCallCosts)
 
@@ -137,6 +146,7 @@ class YahooSourceConfig(BaseModel):
     retry_backoff_seconds: float = 2.0
     # Yahoo rate-limits aggressively; space consecutive requests out.
     min_request_interval_seconds: float = 0.5
+    licence: SourceLicence = "personal"
 
 
 class DefiLlamaSourceConfig(BaseModel):
@@ -148,6 +158,8 @@ class DefiLlamaSourceConfig(BaseModel):
     #: Least time between two requests, so a backfill over every chain
     #: stays polite to the free host.
     min_request_interval_seconds: float = Field(default=0.5, ge=0.0, le=60.0)
+    #: Its terms were not read for other use, so the narrow class holds.
+    licence: SourceLicence = "personal"
 
 
 class IbkrBorrowSourceConfig(BaseModel):
@@ -161,6 +173,7 @@ class IbkrBorrowSourceConfig(BaseModel):
     timeout_seconds: float = 30.0
     #: The markets ``stonks ingest borrow`` pulls when none are named.
     markets: tuple[str, ...] = ("usa",)
+    licence: SourceLicence = "personal"
 
 
 class EdgarSourceConfig(BaseModel):
@@ -183,6 +196,8 @@ class EdgarSourceConfig(BaseModel):
     min_request_interval_seconds: float = Field(default=0.125, ge=0.125)
     #: Forms ``stonks ingest edgar --kinds filings`` keeps.
     forms: tuple[str, ...] = ("8-K", "8-K/A", "10-Q", "10-K", "10-K/A")
+    #: Filings are public records.
+    licence: SourceLicence = "commercial"
 
 
 class SourcesConfig(BaseModel):
@@ -424,8 +439,13 @@ class HealthConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    # Latest daily bar older than this many calendar days is stale. 4 covers
-    # a Monday check against Friday's close plus one day of vendor lag.
+    # Daily prices are stale when more than this many sessions of the
+    # ticker's own exchange should be stored and are not (REQ-DATA-FRESH-4,
+    # ``scheduling/freshness.py``). Holidays and weekends never count.
+    max_missed_sessions: int = Field(default=0, ge=0)
+    # The most calendar days a ticker's latest daily bar may be old. A ticker
+    # with late prices that is also past it stops new buys for everyone (the
+    # operational halt), and an exchange without a calendar is judged by it.
     max_bar_age_days: int = Field(default=4, ge=0)
     # A coin held by a real-money portfolio trades every day, so its latest
     # daily bar may be at most this many days old, weekends and holidays
@@ -479,15 +499,15 @@ class HealthConfig(BaseModel):
     # REQ-OPS-ABS-4: the report asks again where the keys are kept when the
     # last confirmation is older than this. Always a warning.
     key_location_confirm_days: int = Field(default=365, ge=1)
+    # REQ-OPS-ABS-5: a person away this many days while their own portfolio
+    # trades real money gets a high alert. Only that person, and it never
+    # stops or limits trading (Owner OPS13, S10).
+    trader_away_days: int = Field(default=14, ge=1)
     # REQ-OPS-DEP-22: the time server the clock check asks (NTP, UDP 123)
     # at start and in each health run. Empty turns the check off.
     clock_server: str = "pool.ntp.org"
     # The report fails when the server clock is further off than this.
     max_clock_skew_seconds: float = Field(default=2.0, gt=0)
-    # REQ-OPS-ABS-5: a person away this many days while their own portfolio
-    # trades real money gets a high alert. Only that person, and it never
-    # stops or limits trading (Owner OPS13, S10).
-    trader_away_days: int = Field(default=14, ge=1)
 
 
 class ProductionConfig(BaseModel):
@@ -531,6 +551,9 @@ class ProductionConfig(BaseModel):
     # [backtest.execution] and [backtest.costs], as a backtest does.
     # "close" fills at once at the latest close (the old convention).
     paper_fills: Literal["next_open", "close"] = "next_open"
+    # Paper books run the same notional caps, share cap and price band as
+    # books at a broker, so a paper soak tests them (REQ-PORT-PRE-9).
+    paper_controls: bool = True
     # Trade one book per portfolio from its paper/auto subscriptions (and
     # record notify signals). pf_default follows every active strategy: a
     # promotion subscribes it (accounts.default_book), so it trades like
@@ -567,6 +590,10 @@ class ProductionConfig(BaseModel):
     # ``[production.new_strategy_watch]`` (REQ-STRAT-MON-6): the approving
     # admin hears of a new strategy's live fills and rule hits.
     new_strategy_watch: NewStrategyWatchSettings = NewStrategyWatchSettings()
+    # ``[production.data_age]`` (REQ-DATA-LOSS-7): past this age, index
+    # membership, fundamentals or calendars hold the strategies that read
+    # them from opening anything new.
+    data_age: DataAgeSettings = DataAgeSettings()
 
     # ``[production.decisions]``: why a ticker did or did not trade, per
     # tick and book (roadmap 23.7).
@@ -857,6 +884,15 @@ class AuthConfig(BaseModel):
     #: (owner decision ACCT3, REQ-ACCT-TOK-10). A later version refuses it,
     #: so the next release ends it. People and clients use personal tokens.
     legacy_token_last_version: str = Field(default="1.0.0", pattern=r"^\d+\.\d+\.\d+$")
+    #: argon2id cost of a password hash (REQ-ACCT-OPS-3): one hash takes
+    #: 0.2 to 0.5 s on the reference PC, costly to guess and never a stall.
+    #: Stored hashes with other costs are rehashed at the next sign-in.
+    password_time_cost: int = Field(default=8, ge=1, le=64)
+    #: Memory per hash in KiB (64 MiB). Every sign-in in flight holds it.
+    password_memory_kib: int = Field(default=65536, ge=8192, le=1048576)
+    #: One lane: a hash then holds one core. With 4 lanes the same wait took
+    #: 3.5 times the processor time, and sign-ins at the same moment queued.
+    password_parallelism: int = Field(default=1, ge=1, le=16)
 
 
 class AccountsConfig(BaseModel):
@@ -871,6 +907,11 @@ class AccountsConfig(BaseModel):
     people: PeopleSettings = Field(default_factory=PeopleSettings)
     #: The currency admin totals convert every book to (REQ-ACCT-TEN-6).
     totals_currency: str = Field(default="EUR", pattern=r"^[A-Z]{3}$")
+    #: An IP to country range file (``first_ip,last_ip,country_code`` CSV,
+    #: plain or gzipped, e.g. DB-IP's free "IP to Country Lite"). Set, the
+    #: sign-ups list names the country of each sign-up IP
+    #: (REQ-ACCT-REG-14). Unset: no country, Stonks ships no geo-IP data.
+    geoip_country_file: Path | None = None
 
 
 class McpConfig(BaseModel):
@@ -941,6 +982,10 @@ class LabSettings(BaseModel):
     #: warns that the window has become in-sample (REQ-LAB-DATA-13, P7).
     #: 0 turns the warning off.
     window_reuse_limit: int = Field(default=10, ge=0)
+    #: Free (tuned) parameters a run may have before it warns that the
+    #: search can overfit (REQ-LAB-TUNE-9, P4). Pinned ones do not count.
+    #: 0 turns the warning off.
+    free_params_limit: int = Field(default=5, ge=0)
     #: ``[lab.offload]``: run heavy lab jobs in a separate worker process
     #: (roadmap 14.9). Env: ``STONKS_LAB_EXECUTOR``.
     offload: LabOffloadSettings = LabOffloadSettings()
@@ -952,6 +997,10 @@ class LabSettings(BaseModel):
     fairness: LabFairnessSettings = LabFairnessSettings()
     #: ``[lab.lockbox]``: the final holdout window (owner LAB2).
     lockbox: LockboxSettings = LockboxSettings()
+    #: A lab run, sweep, Studio lab run or verify that ran at least this many
+    #: minutes tells the person who started it when it ends (web push or
+    #: Telegram, by their settings; REQ-LAB-PROG-11). 0 turns it off.
+    finish_notice_minutes: float = Field(default=2.0, ge=0, le=1440)
 
 
 class AuditConfig(BaseModel):

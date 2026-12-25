@@ -49,6 +49,8 @@ from stonks.scheduling.jobs import (
     ingest_universe,
     job_is_scoped,
     job_universe,
+    metadata_outcome,
+    metadata_request,
     no_estimates,
     no_fund_lists,
     no_gateways,
@@ -155,17 +157,13 @@ def in_process_ingest_metadata(ctx: RunContext) -> JobOutcome:
     if closed is not None:
         return closed
     job = ex.services.ingest.submit(
-        IngestRequest.model_validate(
-            {
-                "kind": "metadata",
-                "source": str(ctx.params.get("source", "eodhd")),
-                "tickers": universe,
-            }
-        ),
+        IngestRequest.model_validate(metadata_request(ctx, universe)),
         # the price ingest and the tick wait for the splits (SCHED-20)
         priority=True,
     )
-    return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
+    status, error, result, job_id = ex.run_job(job, INGEST_JOB, IngestResultView)
+    outcome = ingest_job_outcome(status, error, result, job_id)
+    return metadata_outcome(ctx, outcome, (result or {}).get("events_unread") or [])
 
 
 @IN_PROCESS_ACTIONS.register("ingest_borrow")
@@ -647,6 +645,13 @@ def in_process_backfill_topup(ctx: RunContext) -> JobOutcome:
     )
     status, error, result, job_id = ex.run_job(job, BACKFILL_TOPUP_JOB, BackfillTopupView)
     return backfill_topup_outcome(status, error, result, job_id)
+
+
+@IN_PROCESS_ACTIONS.register("data_plan_reminders")
+def in_process_data_plan_reminders(ctx: RunContext) -> JobOutcome:
+    from stonks.scheduling.local import data_plan_reminders_action
+
+    return data_plan_reminders_action(ctx)
 
 
 @IN_PROCESS_ACTIONS.register("controls_review")

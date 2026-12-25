@@ -112,3 +112,25 @@
 app-research-only {
   margin-bottom: var(--space-3);
 }
+
+// The result is stale (REQ-LAB-STATE-3), or the last check found it again.
+.stale-note {
+  margin: 0 0 var(--space-4);
+
+  a {
+    font-weight: var(--weight-semibold);
+  }
+}
+
+.verified {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+// The status, then a stale label when the data under the run changed.
+.pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+}

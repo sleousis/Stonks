@@ -79,6 +79,8 @@ from stonks.scheduling.jobs import (
     ingest_universe,
     job_is_scoped,
     job_universe,
+    metadata_outcome,
+    metadata_request,
     no_estimates,
     no_fund_lists,
     no_gateways,
@@ -178,14 +180,14 @@ def ingest_prices_action(ctx: RunContext) -> JobOutcome:
 def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
     """Metadata for the universe and every held ticker: splits and dividends
     among it, which the tick applies to held positions (TO-05)."""
-    from stonks.ingest.sources.registry import DEFAULT_SOURCE_ID
     from stonks.ingest.wiring import build_ingest_pipeline
     from stonks.store.lake import DuckDBLake
 
     universe = ingest_universe(ctx, lake_members(ctx))
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
-    source = build_source(str(ctx.params.get("source", DEFAULT_SOURCE_ID)), ctx.settings.sources)
+    request = metadata_request(ctx, universe)
+    source = build_source(request["source"], ctx.settings.sources)
     with DuckDBLake(ctx.settings.lake.path) as lake:
         lake.migrate()
         closed = closed_day_outcome(ctx, universe, lake.get_asset_classes(universe))
@@ -193,14 +195,15 @@ def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
             return closed
         result = build_ingest_pipeline(
             ctx.settings, source, lake, source_factory=build_source
-        ).run_metadata(universe)
+        ).run_metadata(request["tickers"], request["parts"])
     detail = {
         "ingest_run_id": result.run_id,
         "ingest_status": result.status,
         "tickers_ok": result.tickers_ok,
         "tickers_failed": result.tickers_failed,
     }
-    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+    outcome = JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+    return metadata_outcome(ctx, outcome, result.events_unread)
 
 
 @register_action("estimates_refresh")
@@ -522,7 +525,13 @@ def report_action(ctx: RunContext) -> JobOutcome:
     state = SqliteState(settings.state.path)
     try:
         registry = StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
-        data = build_report(state, registry, settings.golive, now=ctx.now)
+        data = build_report(
+            state,
+            registry,
+            settings.golive,
+            now=ctx.now,
+            production_universe=settings.production.universe,
+        )
     finally:
         state.close()
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -992,6 +1001,24 @@ def controls_review_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", {"quarter": quarter_of(ctx.now.date()), "reminded": sent})
 
 
+@register_action("data_plan_reminders")
+def data_plan_reminders_action(ctx: RunContext) -> JobOutcome:
+    """Tell the admins 30, 7 and 1 days before a data plan's recorded end
+    date (REQ-DATA-LOSS-5), once per mark. Nothing is blocked."""
+    from stonks.ingest.data_plan import send_plan_reminders
+    from stonks.store.state import SqliteState
+
+    ends = ctx.settings.ensure.plan_ends
+    if not any(ends.values()):
+        return JobOutcome("skipped", {"reason": "no plan end date recorded"})
+    state = SqliteState(ctx.settings.state.path)
+    try:
+        sent = send_plan_reminders(state, ends, ctx.now.date())
+    finally:
+        state.close()
+    return JobOutcome("succeeded", {"reminded": sent})
+
+
 @register_action("lab_stalls")
 def lab_stalls_action(ctx: RunContext) -> JobOutcome:
     """Alert the owner and the admins of every lab job whose progress has
@@ -1098,6 +1125,7 @@ def live_submit_action(ctx: RunContext) -> JobOutcome:
             submit_broker_opener(ctx.settings, state),
             risk=ctx.settings.production.risk,
             live=ctx.settings.production.live,
+            actions_for=_lake_actions(ctx),
             # read only for a broker with no pre-open quotes (eToro, Alpaca)
             lake_quotes=lake_quote_reader(lambda: _open_lake_for_reading(ctx)),
         )
@@ -1188,6 +1216,7 @@ def stop_watch_action(ctx: RunContext) -> JobOutcome:
     the broker confirmed (REQ-EXEC-DOWN-4). Reads the state store only.
     Skips while no portfolio trades real money."""
     from stonks.production.live.real_money import real_money_portfolios
+    from stonks.production.live.stop_support import portfolio_stop_support
     from stonks.production.live.unprotected import alert_missing_stops
     from stonks.store.state import SqliteState
 
@@ -1202,6 +1231,7 @@ def stop_watch_action(ctx: RunContext) -> JobOutcome:
             books,
             now=ctx.now,
             settings=ctx.settings.production.live.stop_alert,
+            support_for=lambda pid: portfolio_stop_support(state, ctx.settings, pid),
         )
     finally:
         state.close()
@@ -1378,24 +1408,10 @@ def _stamp_fee_rates(ctx: RunContext, state: Any) -> None:
 
 def _lake_actions(ctx: RunContext) -> Any:
     """Splits for the reconciliation checks, from the lake when it can be
-    read (another process may hold it). ``None`` otherwise: ownership then
-    counts raw fills."""
+    read (another process may hold it)."""
+    from stonks.production.corporate_actions import actions_reader
 
-    def actions_for(tickers: Any) -> Any:
-        from stonks.production.corporate_actions import load_corporate_actions
-
-        if not tickers:
-            return None
-        try:
-            with _open_lake_for_reading(ctx) as lake:
-                return load_corporate_actions(lake, tickers)
-        except Exception as exc:
-            from stonks.logging import get_logger
-
-            get_logger("stonks.scheduling.local").info("live_reconcile.no_lake", error=str(exc))
-            return None
-
-    return actions_for
+    return actions_reader(lambda: _open_lake_for_reading(ctx))
 
 
 def _open_lake_members(lake: Any) -> MembersResolver:

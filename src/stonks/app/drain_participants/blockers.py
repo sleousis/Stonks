@@ -18,7 +18,15 @@ TICK_JOB = "tick"
 RESTORE_JOB = "backup_restore"
 BACKUP_JOB = "backup"
 LAB_KINDS = frozenset(
-    {"lab_run", "lab_sweep", "studio_lab_run", "lab_verify", "model_retrain", "ideas_recheck"}
+    {
+        "lab_run",
+        "lab_sweep",
+        "studio_lab_run",
+        "lab_verify",
+        "lab_strategy_snapshot",
+        "model_retrain",
+        "ideas_recheck",
+    }
 )
 
 

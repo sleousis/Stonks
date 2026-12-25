@@ -138,6 +138,9 @@ class ReconcileSettings(BaseModel):
     #: Compare the broker's statement (IBKR Flex, when configured) with
     #: Stonks' fills for its own orders.
     compare_statement: bool = True
+    #: Compare our settled cash and day trade count with the broker's, as an
+    #: account rule uses them (REQ-EXEC-REC-9). The stricter one always wins.
+    compare_rules: bool = True
     #: A commission difference up to this much is noise.
     commission_tolerance: float = Field(default=0.01, ge=0.0)
 
@@ -172,12 +175,14 @@ class ReplaySettings(BaseModel):
 
 class TcaAlertSettings(BaseModel):
     """``[production.live.tca_alert]``: tell the owner and the admins when
-    live orders cost more than the cost model expects (REQ-EXEC-OPS-5)."""
+    live orders cost more than the cost model expects (REQ-EXEC-OPS-5),
+    over the whole portfolio, one strategy or one order type."""
 
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool = True
-    #: The newest filled real-money orders measured together.
+    #: The newest filled real-money orders measured together. A strategy or
+    #: an order type needs this many of its own.
     fills: int = Field(default=20, ge=5)
     #: The gap (realised shortfall minus the estimate, in bps of the traded
     #: value) that is still fine. It alerts when the whole 95% interval of
@@ -214,7 +219,8 @@ class LiveSettings(BaseModel):
     price_sources: list[str] = Field(default_factory=lambda: ["eodhd"], min_length=1)
     #: Live books decide after the close and write order tickets, which the
     #: ``live_submit`` job sends in the submit window (roadmap 19.8). Off:
-    #: an auto book sends its orders at once, as before. Books with an
+    #: an auto book sends its orders at once, and they wait at the broker
+    #: for the next open. Books with an
     #: ``approve`` subscription, and every close of a runaway run, always
     #: use tickets.
     submit_in_window: bool = False
@@ -228,9 +234,11 @@ class LiveSettings(BaseModel):
     #: waits for a person as a ticket held ``hard_to_borrow``, even in an
     #: auto book (roadmap 19.16).
     hard_to_borrow_fee_rate: float = Field(default=0.03, ge=0.0)
-    #: The start-of-day check cancels day and opening-auction orders still
-    #: working from an earlier session, so yesterday's decision never
-    #: fills late.
+    #: The start-of-day check cancels day and opening-auction orders whose
+    #: session is over, by the exchange's own calendar, so an old decision
+    #: never fills late. The owner is told of each one. An order sent after
+    #: the last close waits for the coming open and stays. (Orders that open
+    #: a position are cancelled under a halt whatever this says.)
     cancel_stale_orders: bool = True
     stages: StageGateSettings = Field(default_factory=StageGateSettings)
     reconcile: ReconcileSettings = Field(default_factory=ReconcileSettings)

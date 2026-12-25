@@ -20,8 +20,11 @@ import { ErrorState } from '../../shared/ui/states';
 
 type Reason = UnprotectedPositionView['reason'];
 
+/** The API's own sentence says why: it names the broker (eToro). */
+const BROKER_CANNOT = 'broker_cannot' satisfies Reason;
+
 /** Why a position has no stop, in one plain sentence each. */
-const REASONS: Record<Reason, string> = {
+const REASONS: Record<Exclude<Reason, typeof BROKER_CANNOT>, string> = {
   stops_off: msg('Protective stops are off.'),
   no_stop_asked: msg('You bought it with no stop price.'),
   not_placed: msg('Its stop is not placed yet. The next check places it.'),
@@ -35,6 +38,7 @@ const REASONS: Record<Reason, string> = {
 };
 
 export function reasonText(p: Pick<UnprotectedPositionView, 'reason' | 'detail'>): string {
+  if (p.reason === BROKER_CANNOT) return `${t(p.detail ?? '')}.`;
   const text = t(REASONS[p.reason]);
   return p.detail ? `${text} ${p.detail}` : text;
 }

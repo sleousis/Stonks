@@ -13,6 +13,7 @@ event log's streams are not thread safe.
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
@@ -21,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import anyio
+import anyio.to_thread
 
 from stonks.app import assistant_chat_versions as versions_of
 from stonks.app import assistant_previews
@@ -54,6 +56,8 @@ from stonks.app.assistant_views import (
     ConversationDetailView,
     ConversationUpdate,
     ConversationView,
+    CreatedKind,
+    CreatedObjectView,
     DraftRefView,
     EnvelopeView,
     EvalStatusView,
@@ -79,6 +83,7 @@ from stonks.app.assistant_views import (
     ToolCategoryView,
     ToolRefView,
     ToolResultView,
+    ToolUndoView,
     ToolView,
     TraceStepView,
     TurnAccepted,
@@ -120,13 +125,14 @@ from stonks.assistant.ollama import (
     root_url,
     version_tuple,
 )
+from stonks.assistant.privacy import arguments_hash
 from stonks.assistant.prompt import PROMPT_VERSION
 from stonks.assistant.ready_notice import ReadyNotices
 from stonks.assistant.runtime.eventlog import EventLog
 from stonks.assistant.runtime.runner import AssistantRuntime, TurnPlan
 from stonks.assistant.runtime.scheduler import Priority
 from stonks.assistant.settings import AssistantConfig, loaded_placement, slow_mode
-from stonks.assistant.tools import ToolBridge
+from stonks.assistant.tools import ToolBridge, ToolOutcome
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK, today
@@ -226,6 +232,13 @@ def _choice_not_installed(
         and info.error is None
         and not info.installed
     )
+
+
+def _carried(turn: Any) -> dict[str, Any] | None:
+    """What the run that goes on from ``turn`` must still know: that it read
+    outside text (CHAT-SAFE-5), what it could not check (CHAT-TOOL-17) and
+    what the person picked (CHAT-TOOL-7, CHAT-TOOL-21)."""
+    return (turn.extra.get("flags") or {}).get("carried")
 
 
 def _not_found(conversation_id: str) -> ChatError:
@@ -331,11 +344,13 @@ class AssistantChatService(
     async def serve(self) -> AsyncIterator[AssistantChatService]:
         """Run the turn runtime for the app's lifetime (the API lifespan),
         and check the model server's version (CHAT-PERF-7) and loaded
-        context (CHAT-MEM-1) beside it: the checks never hold the start."""
+        context (CHAT-MEM-1) and build the tool list (CHAT-MCP-6) beside it:
+        none of them holds the start."""
         async with self.runtime.serve(), self.accept_continues(), anyio.create_task_group() as tg:
             tg.start_soon(self.check_server_version)
             if self.config.enabled:
                 self.runtime.spawn(self._startup_context_check, "context_check")
+                self.runtime.spawn(self._startup_tool_index, "tool_index")
             try:
                 yield self
             finally:
@@ -406,6 +421,14 @@ class AssistantChatService(
 
     async def _startup_context_check(self) -> None:
         await self.check_context()
+
+    async def _startup_tool_index(self) -> None:
+        """Build the shared tool list now, off the event loop. The first
+        build loads the whole MCP package: left to the first message, it made
+        that message and every other page wait for seconds."""
+        from stonks.assistant import tool_index
+
+        await anyio.to_thread.run_sync(tool_index.tool_index, abandon_on_cancel=True)
 
     @asynccontextmanager
     async def _model_gate(
@@ -875,6 +898,22 @@ class AssistantChatService(
         except Exception as exc:
             _log.warning("assistant_chat.portfolio_ref_failed", error=str(exc))
             return PortfolioRefView(id=portfolio_id, name=portfolio_id, stamp="LIVE")
+
+    def _portfolio_choices(self, owner_id: str) -> tuple[tuple[str, str], ...]:
+        """The person's open portfolios as ``(id, name)``: with more than one,
+        a read that names none asks which (CHAT-TOOL-7). Empty when they
+        cannot be read, so the turn never stalls on it."""
+        try:
+            with self._ctx.state() as state:
+                rows = state.sql(
+                    "SELECT id, name FROM portfolios WHERE owner_id = ?"
+                    " AND status != 'archived' ORDER BY name, id",
+                    [owner_id],
+                )
+        except Exception as exc:
+            _log.warning("assistant_chat.portfolio_choices_failed", error=str(exc))
+            return ()
+        return tuple((str(r["id"]), str(r["name"])) for r in rows)
 
     def _check_portfolio(self, principal: Principal, portfolio_id: str) -> None:
         """A chat pins only the person's own portfolio: anything else reads
@@ -1897,6 +1936,7 @@ class AssistantChatService(
                     f"\nThis chat is pinned to the portfolio {pin.name} ({pin.id}, {pin.stamp})."
                     " Tools that take a portfolio id use it unless the person names another."
                 )
+        choices = () if pinned else self._portfolio_choices(principal.user_id)
         system_extra, system_tail, skill = self.turn_context(
             principal.user_id,
             conv.skill_id,
@@ -2010,6 +2050,7 @@ class AssistantChatService(
                 portfolio_id=pinned,
                 write_intent=write_intent,
                 skill_steps=skill.steps if skill is not None else (),
+                portfolio_choices=choices,
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
                 notes=(*plan.extra.get("notes", ()), *self._standing_notes(plan)),
@@ -2078,7 +2119,7 @@ class AssistantChatService(
         if state.changes:
             meta["changes"] = state.changes
         if state.not_checked:
-            meta["notChecked"] = state.not_checked
+            meta["notChecked"] = state.unchecked()
         standing = plan.extra.get("standing")
         if standing:
             notice = {"kind": "standing_changes", "data": {"count": int(standing)}}
@@ -2462,6 +2503,101 @@ class AssistantChatService(
             tool_call_id=tool_call_id, content=content, shown_chars=shown, total_chars=total
         )
 
+    def created_objects(self, principal: Principal, kind: CreatedKind) -> list[CreatedObjectView]:
+        """Your objects of one kind that a chat created, each with the chat
+        to link back to (CHAT-TOOL-10). Chats in Recently deleted are left out."""
+        require(principal, Permission.READ)
+        return [
+            CreatedObjectView(
+                kind=kind,
+                object_id=r.object_id,
+                conversation_id=r.conversation_id,
+                conversation_title=r.title,
+                tool_call_id=r.tool_call_id,
+                created_at=r.created_at,
+            )
+            for r in self.store.created_objects(principal.user_id, kind)
+        ]
+
+    async def undo_tool_call(
+        self, principal: Principal, conversation_id: str, tool_call_id: str
+    ) -> ToolUndoView:
+        """Undo a change the assistant made, by running its inverse as the
+        person, once (CHAT-TOOL-9). The click is the person's own decision,
+        so it asks nothing more; the API still checks every permission."""
+        require(principal, Permission.READ)
+        self._owned(principal, conversation_id)
+        row = self.store.tool_message(conversation_id, tool_call_id)
+        if row is None:
+            raise ChatError("No such tool call.", code="not_found", status=404)
+        try:
+            payload = json.loads(row.content)
+        except ValueError:
+            payload = {}
+        stored = self.store.tool_result(tool_call_id)
+        result = stored[1].get("result") if stored and isinstance(stored[1], dict) else None
+        if result is None and isinstance(payload, dict):
+            result = payload.get("result")
+        ok = isinstance(payload, dict) and payload.get("ok") is True
+        inverse = catalog.undo_call(row.tool_name or "", result) if ok else None
+        if inverse is None:
+            raise ChatError("This change cannot be undone.", code="cannot_undo", status=409)
+        if not self.store.claim_undo(row.id):
+            raise ChatError("This change was already undone.", code="already_undone", status=409)
+        name, arguments = inverse
+        bridge = self._bridge(principal)
+        try:
+            outcome = await bridge.call(name, arguments)
+        except Exception as exc:  # a crashed tool is a failed undo, never a 500
+            outcome = ToolOutcome(ok=False, error=f"the tool failed ({type(exc).__name__})")
+        finally:
+            await bridge.aclose()
+        self.store.audit(
+            user_id=principal.user_id,
+            conversation_id=row.conversation_id,
+            turn_id=row.turn_id,
+            tool_call_id=tool_call_id,
+            tool=name,
+            arguments_sha256=arguments_hash(arguments),
+            status="done" if outcome.ok else "failed",
+            duration_ms=0,
+            write=True,
+            change_summary="Undo" if outcome.ok else None,
+        )
+        if not outcome.ok:
+            self.store.release_undo(row.id)
+            raise ChatError(
+                f"Not undone: {outcome.error or 'the tool failed'}",
+                code="undo_failed",
+                status=409,
+            )
+        summary = self._mark_undone(row.conversation_id, tool_call_id)
+        return ToolUndoView(tool_call_id=tool_call_id, undone=True, summary=summary)
+
+    def _mark_undone(self, conversation_id: str, tool_call_id: str) -> str:
+        """The change line and the turn's change list stop offering Undo."""
+        summary = ""
+        for m in self.store.all_messages(conversation_id):
+            if m.role != "assistant":
+                continue
+            tools = [t for t in m.meta.get("tools", []) if t.get("toolCallId") == tool_call_id]
+            if tools and isinstance(tools[-1].get("change"), dict):
+                change = {**tools[-1]["change"], "undo": False, "undone": True}
+                summary = str(change.get("summary") or "")
+                self.store.update_message(m.id, meta={"tools": [{**tools[-1], "change": change}]})
+            outcome = m.meta.get("outcome")
+            if isinstance(outcome, dict) and any(
+                c.get("toolCallId") == tool_call_id for c in outcome.get("changes", [])
+            ):
+                changes = [
+                    {**c, "undo": False, "undone": True}
+                    if c.get("toolCallId") == tool_call_id
+                    else c
+                    for c in outcome["changes"]
+                ]
+                self.store.update_message(m.id, meta={"outcome": {**outcome, "changes": changes}})
+        return summary
+
     # ---- stop and follow-ups -----------------------------------------------------------
 
     def _owned_turn(self, principal: Principal, turn_id: str) -> Any:
@@ -2525,6 +2661,7 @@ class AssistantChatService(
                 parent_id=leaf,
                 parent_turn_id=turn.id,
                 continue_text=text,
+                carried=_carried(turn),
             )
         if kind == "keep_going":
             return self._begin(
@@ -2535,6 +2672,7 @@ class AssistantChatService(
                 parent_id=leaf,
                 parent_turn_id=turn.id,
                 extra_steps=self.config.max_steps,
+                carried=_carried(turn),
             )
         raise ChatError(f"Unknown follow-up {kind!r}.", code="invalid", status=422)
 
@@ -2550,7 +2688,10 @@ class AssistantChatService(
             raise ChatError("This card was already answered.", code="already_answered", status=409)
         expired = datetime.fromisoformat(card.expires_at) <= datetime.now(UTC)
         decision = body.decision
-        if expired and decision in ("confirm", "accept"):
+        # A question past its window still resumes as a new run with the same
+        # context (CHAT-TOOL-22): an answer changes nothing by itself. A change
+        # card past its window is released, so a stale confirm never runs.
+        if expired and card.kind == "confirm" and decision in ("confirm", "accept"):
             self.store.answer_interrupt(card.id, "expired_released", None)
             # the released card no longer holds the chat (CHAT-OBS-15): the
             # next message runs, and its history answers the open call
@@ -2584,6 +2725,12 @@ class AssistantChatService(
             "decision": decision,
             "answer": body.answer,
         }
+        if card.kind == "question":
+            # the chips, so the run names the pick, and the call that waits for
+            # it: a portfolio (CHAT-TOOL-7) or a listing (CHAT-TOOL-21)
+            for key in ("choices", "pick", "listing"):
+                if payload.get(key) is not None:
+                    resume[key] = payload[key]
         if not self.store.open_interrupts(conv.id):
             self.store.set_hold(conv.id, None)
         return self._begin(
@@ -2594,6 +2741,7 @@ class AssistantChatService(
             parent_id=conv.active_leaf_id,
             parent_turn_id=turn.id,
             resume=resume,
+            carried=_carried(turn),
         )
 
     def trace(self, principal: Principal, turn_id: str) -> TurnTraceView:

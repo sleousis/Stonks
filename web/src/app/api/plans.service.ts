@@ -42,7 +42,7 @@ export class PlansService {
 
   /** Every date of the plan, newest first, each with its list. */
   dates(id: string) {
-    return unwrap(listPlanDates({ path: { plan_id: id } }));
+    return allItems((query) => unwrap(listPlanDates({ path: { plan_id: id }, query })));
   }
 
   /** Buy a missed date after all (once). */

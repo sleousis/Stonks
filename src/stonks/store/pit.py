@@ -32,7 +32,10 @@ a daily decision). Then:
   so nothing before the first stored version (REQ-LEAD-HIST-5);
 - **earnings reports** by the latest moment their timing allows on the
   report day (:mod:`stonks.calendars.known`): a daily decision sees every
-  report of its day, an intraday one only those out by its close;
+  report of its day, an intraday one only those out by its close. The
+  calendar itself (dates and estimates of reports still to come) reads as
+  known at the decision's close (``get_earnings_calendar_as_known``,
+  DuckDB 038);
 
 - **universe membership** shows spans that started by then, and an exit
   dated later reads as still open (nobody knew it yet);
@@ -48,6 +51,13 @@ Views of one run share a :class:`PitSession`, which reads each full
 history (bars of a series, a statement table, a macro series) from the
 lake once and slices it per view in memory. A run makes one session and
 one cheap view per decision: ``session.at(as_of)``.
+
+A session says which names its views list (``listed``), because a strategy
+that ranks ranks what ``bar_tickers`` returns. Every session made in ``src/``
+passes it: the run's names (``lab.dataset.listed_tickers``), or
+:data:`WHOLE_LAKE` where nothing is ranked. One view may list more than its
+session: the tickers its strategy declares
+(``strategies._common.strategy_view``).
 """
 
 from __future__ import annotations
@@ -71,7 +81,11 @@ from stonks.store.statement_versions import (
     known_versions,
 )
 
-__all__ = ["PitSession", "PointInTimeLake", "PointInTimeViolation"]
+__all__ = ["WHOLE_LAKE", "PitSession", "PointInTimeLake", "PointInTimeViolation"]
+
+#: ``PitSession(lake, listed=WHOLE_LAKE)``: list every name in the lake. A
+#: strategy that ranks then ranks and reads all of them (P49).
+WHOLE_LAKE: None = None
 
 # Bounds wide enough to cover every bar a lake can hold.
 #: Days a share count stays hidden after the period date it carries: a
@@ -92,6 +106,10 @@ def _day(value: Any) -> date:
     if isinstance(value, date):
         return value
     return as_datetime(pd.Timestamp(value).to_pydatetime()).date()
+
+
+def _names(listed: Iterable[str] | None) -> tuple[str, ...] | None:
+    return None if listed is None else tuple(dict.fromkeys(str(t) for t in listed))
 
 
 def _on_or_before(column: pd.Series, day: date) -> pd.Series:
@@ -138,15 +156,14 @@ class PitSession:
     backtest, one tick).
 
     ``listed`` scopes the names the session's views list (``bar_tickers``)
-    to those tickers: a lab backtest lists only its run's data tickers, the
-    same names a worker snapshot holds (RS-01), and never reads the whole
-    bar store (P49). ``None`` lists every name in the lake."""
+    to those tickers: a run, in the lab and in production alike, lists only
+    its data tickers, the same names a worker snapshot holds (RS-01), and
+    never reads the whole bar store (P49). :data:`WHOLE_LAKE`, the default,
+    lists every name in the lake: code in ``src/`` always says which."""
 
-    def __init__(self, lake: Any, *, listed: Iterable[str] | None = None) -> None:
+    def __init__(self, lake: Any, *, listed: Iterable[str] | None = WHOLE_LAKE) -> None:
         self.lake = lake
-        self.listed: tuple[str, ...] | None = (
-            None if listed is None else tuple(dict.fromkeys(str(t) for t in listed))
-        )
+        self.listed: tuple[str, ...] | None = _names(listed)
         self._cache: dict[Hashable, Any] = {}
         self._latest: dict[Hashable, tuple[Hashable, Any]] = {}
 
@@ -156,14 +173,17 @@ class PitSession:
         *,
         decision_interval: Interval | None = None,
         allow_raw: bool = False,
+        listed: Iterable[str] | None = None,
     ) -> PointInTimeLake:
-        """The view of this session's lake at a decision on ``as_of``."""
+        """The view of this session's lake at a decision on ``as_of``.
+        ``listed`` names what this view lists instead of the session's."""
         return PointInTimeLake(
             self.lake,
             as_of,
             decision_interval=decision_interval,
             allow_raw=allow_raw,
             session=self,
+            listed=listed,
         )
 
     def cached(self, key: Hashable, load: Callable[[], Any]) -> Any:
@@ -207,6 +227,7 @@ _READERS: Mapping[str, str] = {
     "get_filed_facts": "get_filed_facts",
     "statement_sources": "get_statement_versions",
     "get_earnings_calendar": "get_earnings_calendar",
+    "get_earnings_calendar_as_known": "get_earnings_calendar_as_of",
     "get_analyst_forecasts": "get_analyst_forecast_versions",
     "members_as_of": "members_between",
     "members_between": "members_between",
@@ -231,12 +252,14 @@ class PointInTimeLake:
         decision_interval: Interval | None = None,
         allow_raw: bool = False,
         session: PitSession | None = None,
+        listed: Iterable[str] | None = None,
     ) -> None:
         self._lake = lake
         self._as_of = as_datetime(as_of)
         self._decision = decision_interval
         self._allow_raw = allow_raw
-        self._session = session if session is not None else PitSession(lake)
+        self._session = session if session is not None else PitSession(lake, listed=listed)
+        self._listed = self._session.listed if listed is None else _names(listed)
         self._reach = decision_reach(self._as_of, decision_interval)
         self._known = known_through(self._as_of, decision_interval)
         #: Filings carry no time of day, so one is used from the day after
@@ -269,6 +292,11 @@ class PointInTimeLake:
     def pit_session(self) -> PitSession:
         """The session this view reads through (shared by one run's views)."""
         return self._session
+
+    @property
+    def listed(self) -> tuple[str, ...] | None:
+        """The names ``bar_tickers`` may list, ``None`` for the whole lake."""
+        return self._listed
 
     def bar_cutoff(self, interval: Interval) -> datetime:
         """The latest visible stamp of an ``interval`` bar."""
@@ -326,7 +354,7 @@ class PointInTimeLake:
         return self._lake.get_prices(ticker, start, last if end is None else min(_day(end), last))
 
     def _read_bar_tickers(self, interval: Interval) -> list[str]:
-        listed = self._session.listed
+        listed = self._listed
         if listed is None:
             first = self._cached(
                 ("bar_first_stamps", interval.code), lambda: self._lake.bar_first_stamps(interval)
@@ -682,6 +710,13 @@ class PointInTimeLake:
             return full
         known = known_moments(full)
         return _rows(full, known.notna() & (known <= pd.Timestamp(self._reach)))
+
+    def _read_get_earnings_calendar_as_known(self, tickers: Any = None) -> pd.DataFrame:
+        """Upcoming and past reports as Stonks knew them at the decision's
+        close: the report date and estimate of that moment, even when they
+        moved later (REQ-UNIV-CAL-4)."""
+        picked = list(tickers) if tickers is not None else None
+        return self._lake.get_earnings_calendar_as_of(self._reach, picked)
 
     def _read_get_corporate_actions(self, tickers: list[str]) -> pd.DataFrame:
         key = ("corporate_actions", tuple(tickers))

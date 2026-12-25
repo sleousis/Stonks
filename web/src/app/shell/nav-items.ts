@@ -291,7 +291,15 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: ',',
     workspace: 'System',
     adminOnly: true,
-    keywords: ['system settings', 'risk policy', 'trading run', 'alert routing', 'cost models'],
+    keywords: [
+      'system settings',
+      'risk policy',
+      'trading run',
+      'alert routing',
+      'cost models',
+      'data plan',
+      'data licence',
+    ],
   },
 
   // Account: the avatar menu only.

@@ -30,6 +30,9 @@ from stonks.app.serialize import UtcDatetime, UtcText, finite
 from stonks.app.strategy_names import strategy_names
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.connections.models import ConnectionRecord
+from stonks.connections.settings import ConnectionsConfig
+from stonks.connections.sync_state import SyncState, sync_freshness
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.instruments import InstrumentBook
 from stonks.core.options import is_option_id
@@ -46,8 +49,10 @@ from stonks.production.live.stages import (
     trades_real_money,
 )
 from stonks.production.live.stamp import BookStamps
+from stonks.production.live.stop_support import stop_note
 from stonks.production.pnl import day_change, load_pnl, old_price_day, stale_as_of
 from stonks.store.bars import prices_relation
+from stonks.store.fills import AS_TRADED
 
 #: Reporting currency when the held instruments don't agree on one (or the
 #: book is empty, or the lake has no currency for them).
@@ -201,7 +206,7 @@ class DayChangeView(BaseModel):
             change=finite(found.change),
             change_pct=finite(found.change_pct),
             stale=old_prices is not None
-            or stale_as_of(found.day, today or datetime.now(UTC).date()),
+            or stale_as_of(found.day, today or SYSTEM_CLOCK.now().date()),
             prices_from=min(found.day, old_prices) if old_prices else found.day,
         )
 
@@ -377,6 +382,20 @@ class TradingModeView(BookStamped):
     )
 
 
+class BrokerSyncView(BaseModel):
+    """How fresh the broker connection a portfolio reads is
+    (REQ-EXEC-CONN-12)."""
+
+    connection_id: str
+    provider: str
+    state: SyncState
+    last_sync_at: UtcDatetime | None = None
+    #: Why the last sync failed, in plain words (``error`` only).
+    reason: str | None = None
+    #: The next automatic try, null when a person must act first.
+    next_sync_at: UtcDatetime | None = None
+
+
 class PortfolioSummaryView(BookStamped):
     id: str
     name: str
@@ -385,6 +404,15 @@ class PortfolioSummaryView(BookStamped):
     base_currency: str
     initial_cash: float | None
     broker_connection_id: str | None
+    stop_note: str | None = Field(
+        default=None,
+        description="Why no stop can wait at this portfolio's broker, in one sentence that names "
+        "it (eToro, Alpaca); null where one can, and for a paper portfolio.",
+    )
+    broker_sync: BrokerSyncView | None = Field(
+        default=None,
+        description="How fresh the broker connection it reads is; null without a connection.",
+    )
     trading: Trading
     #: Where the portfolio stands on the way to real money (``sim_paper``, ``gateway_readonly``,
     #: ``broker_paper``, ``live_small``, ``live_scale``).
@@ -521,7 +549,9 @@ class PortfolioService:
             stages = _stages(state, books)
             figures = {p.id: self._figures(state, p.id) for p in books}
             following = _following(state, [p.id for p in books])
+            synced = _broker_syncs(state, books)
             modes = {m.portfolio_id: m for m in self._modes(state, books, stages)}
+            stop_notes = {p.id: stop_note(state, self._ctx.settings, p.id) for p in books}
         default_id = _default_book(books)
         return [
             PortfolioSummaryView(
@@ -532,6 +562,8 @@ class PortfolioService:
                 base_currency=p.base_currency,
                 initial_cash=p.initial_cash,
                 broker_connection_id=p.broker_connection_id,
+                stop_note=stop_notes[p.id],
+                broker_sync=synced.get(p.broker_connection_id or ""),
                 trading=modes[p.id].trading,
                 live_stage=modes[p.id].live_stage,
                 mode=modes[p.id].mode,
@@ -675,7 +707,7 @@ class PortfolioService:
         syncs = _last_syncs(state, [p.broker_connection_id for p in books])
         for p in books:
             stage = stages.get(p.id, DEFAULT_STAGE)
-            trading, broker, detail = _trading(self._ctx.settings, p.id, p.kind, stage)
+            trading, broker, detail = trading_of(self._ctx.settings, p.id, p.kind, stage)
             out.append(
                 TradingModeView(
                     portfolio_id=p.id,
@@ -702,7 +734,7 @@ class PortfolioService:
         )
         stages = _stage_rows(state, list(portfolio_ids))
         return {
-            r["id"]: _trading(self._ctx.settings, r["id"], r["kind"], stages.get(r["id"]))[0]
+            r["id"]: trading_of(self._ctx.settings, r["id"], r["kind"], stages.get(r["id"]))[0]
             for r in rows
         }
 
@@ -961,7 +993,7 @@ class PortfolioService:
             where, params = ledger_filter(state, "fills", portfolio_id, alias="f")
             rows = state.sql(
                 f"""
-                SELECT f.id, f.ticker, f.quantity, f.price, f.fee, f.filled_at, o.side
+                SELECT f.id, f.ticker, {AS_TRADED}, f.fee, f.filled_at, o.side
                   FROM fills f JOIN orders o ON o.client_id = f.order_client_id
                  WHERE {where}
                  ORDER BY f.filled_at, f.id
@@ -1096,6 +1128,29 @@ def _position(
     )
 
 
+def _broker_syncs(state: Any, books: list[AccountPortfolio]) -> dict[str, BrokerSyncView]:
+    """The freshness of each connection these books read, by connection id."""
+    ids = sorted({p.broker_connection_id for p in books if p.broker_connection_id})
+    if not ids:
+        return {}
+    config = ConnectionsConfig.load()
+    now = SYSTEM_CLOCK.now()
+    marks = ",".join("?" * len(ids))
+    out: dict[str, BrokerSyncView] = {}
+    for row in state.sql(f"SELECT * FROM broker_connections WHERE id IN ({marks})", ids):
+        record = ConnectionRecord.from_row(row)
+        fresh = sync_freshness(record, config, now)
+        out[record.id] = BrokerSyncView(
+            connection_id=record.id,
+            provider=record.provider,
+            state=fresh.state,
+            last_sync_at=fresh.last_sync_at,  # type: ignore[arg-type]
+            reason=fresh.reason,
+            next_sync_at=fresh.next_sync_at,  # type: ignore[arg-type]
+        )
+    return out
+
+
 def _following(state: Any, portfolio_ids: list[str]) -> dict[str, list[str]]:
     """Names of the strategies each book follows (enabled, trading follows)."""
     if not portfolio_ids:
@@ -1140,7 +1195,7 @@ class SplitTotals:
     fx_stale_day: date | None = None
 
 
-def _trading(
+def trading_of(
     settings: Any, portfolio_id: str, kind: str, stage: LiveStage | None
 ) -> tuple[Trading, BrokerKind, str]:
     """Paper or live, the broker and a sentence, for one book."""

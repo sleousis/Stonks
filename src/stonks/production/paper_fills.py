@@ -108,6 +108,7 @@ def fill_at_next_open(
     as_of: date,
     actions: CorporateActions | None = None,
     hold: Callable[[Order], str | None] | None = None,
+    before_day: Callable[[date], None] | None = None,
 ) -> list[OpenFill]:
     """Fill each order decided before ``as_of`` in the first bar of its
     ticker after its decision day (see the module doc). ``bars`` are keyed
@@ -115,7 +116,9 @@ def fill_at_next_open(
     a day (sells before buys when the tick recorded them so). Orders
     decided on ``as_of`` are left out of the result. ``hold(order)`` names
     why an order may not fill (a halt in force): it is cancelled unfilled,
-    as the kill switch cancels working orders at a broker."""
+    as the kill switch cancels working orders at a broker.
+    ``before_day(day)`` is called before the orders of each fill day, so the
+    splits and dividends up to that day reach the shares held before it."""
     due = [w for w in working if w.decided_on < as_of]
     results: dict[str, OpenFill] = {}
     by_day: dict[date, list[WorkingOrder]] = {}
@@ -132,6 +135,8 @@ def fill_at_next_open(
             by_day.setdefault(day, []).append(w)
     for day in sorted(by_day):
         row = bars[day]
+        if before_day is not None:
+            before_day(day)
         broker.set_prices(
             {t: b.open for t, b in row.items()},
             day,
@@ -343,6 +348,7 @@ def sweep_paper_orders(
     make_broker: Callable[[Portfolio], SimulatedBroker],
     actions: CorporateActions | None = None,
     hold: Callable[[Order], str | None] | None = None,
+    before_day: Callable[[date], None] | None = None,
 ) -> PaperSweep:
     """Fill a paper book's working orders at the next open (module doc).
     ``portfolio`` changes in place. Nothing is written: the caller records
@@ -357,6 +363,7 @@ def sweep_paper_orders(
         make_broker=make_broker,
         actions=actions,
         hold=hold,
+        before_day=before_day,
     )
     for o in outcomes:
         _log.info(
@@ -379,6 +386,7 @@ def sweep_orders(
     make_broker: Callable[[Portfolio], SimulatedBroker],
     actions: CorporateActions | None = None,
     hold: Callable[[Order], str | None] | None = None,
+    before_day: Callable[[date], None] | None = None,
 ) -> list[OpenFill]:
     """Fill ``working`` orders decided before ``as_of`` from the lake's
     daily bars (:func:`fill_at_next_open`), on a broker around
@@ -403,7 +411,9 @@ def sweep_orders(
         lookback_bars=spec.lookback_bars if spec is not None else 0,
         stats_spec=spec,
     )
-    return fill_at_next_open(broker, due, bars, as_of=as_of, actions=actions, hold=hold)
+    return fill_at_next_open(
+        broker, due, bars, as_of=as_of, actions=actions, hold=hold, before_day=before_day
+    )
 
 
 def record_open_fills(state: SqliteState, sweep: PaperSweep, *, portfolio_id: str | None) -> None:

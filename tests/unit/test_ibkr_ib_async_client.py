@@ -5,6 +5,7 @@ objects are real ``ib_async`` dataclasses. No socket is opened."""
 from __future__ import annotations
 
 import asyncio
+import threading
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -25,6 +26,7 @@ from ib_async import (
     Trade,
     TradeLogEntry,
 )
+from ib_async.client import Client
 
 from stonks.execution.brokers.ibkr.client import (
     IbApiError,
@@ -40,6 +42,7 @@ from stonks.execution.brokers.ibkr.ib_async_client import (
     query_contract,
     to_order,
 )
+from stonks.execution.brokers.ibkr.session import TokenBucket
 
 NOW = datetime(2026, 9, 28, 13, 30, tzinfo=UTC)
 AAPL = Contract(conId=265598, symbol="AAPL", secType="STK", exchange="SMART",
@@ -224,6 +227,39 @@ def test_connect_gives_up_at_the_deadline():
             c.connect()
     finally:
         c.close()
+
+
+def test_a_caller_that_cannot_wait_tries_once(pair):
+    c, ib = pair
+    ib.refuse = 10_000
+    with pytest.raises(IbConnectionError):
+        c.connect_within(0.0)
+    assert ib.connect_calls == 1
+
+
+def test_brokers_on_two_threads_open_one_socket(pair):
+    """They share the client of their id, and IBKR refuses a second socket."""
+    c, ib = pair
+    together = threading.Barrier(2)
+
+    async def slowly(*_a, **_k):
+        ib.connect_calls += 1
+        await asyncio.sleep(0.05)
+        ib.connected = True
+
+    ib.connectAsync = slowly
+
+    def connect() -> None:
+        together.wait(5)
+        c.connect_within(0.0)
+
+    threads = [threading.Thread(target=connect) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(5)
+    assert ib.connect_calls == 1
+    assert c.status().connects == 1
 
 
 def test_calls_need_a_connection(pair):
@@ -660,3 +696,97 @@ def test_a_snapshot_without_a_reported_data_type_counts_as_delayed(pair):
     assert s.market_data_type == 3
     (o,) = c.option_snapshots([IB_AAPL])
     assert o.market_data_type == 3
+
+
+# ---- pacing (REQ-EXEC-BRK-14) --------------------------------------------------------
+
+
+class _Conn:
+    def __init__(self) -> None:
+        self.sent: list[bytes] = []
+
+    def sendMsg(self, msg: bytes) -> None:
+        self.sent.append(msg[4:])  # without the length prefix
+
+    def disconnect(self) -> None: ...
+
+
+class ThrottledIB(FakeIB):
+    """Orders go through the real ``ib_async`` socket client and its queue."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.client = Client(self)
+        self.client.conn = self.conn = _Conn()
+
+    def placeOrder(self, contract, order):
+        self.client.sendMsg(b"submit")
+        return super().placeOrder(contract, order)
+
+    def cancelOrder(self, order):
+        self.client.sendMsg(b"cancel")
+        super().cancelOrder(order)
+
+    def reqGlobalCancel(self):
+        self.client.sendMsg(b"cancel all")
+        super().reqGlobalCancel()
+
+
+def _queue_reads(c: IbAsyncClient, ib: ThrottledIB, n: int = 60) -> None:
+    def send() -> None:
+        for _ in range(n):
+            ib.client.sendMsg(b"read")
+
+    c._thread.call(send, 5)
+    assert len(ib.conn.sent) == ib.client.MaxRequests
+    assert ib.client._msgQ, "the library holds the rest back"
+
+
+def test_a_cancel_goes_out_past_the_librarys_own_queue():
+    ib = ThrottledIB()
+    c, _ = client(ib)
+    try:
+        c.connect()
+        c.place_order(IB_AAPL, _req())
+        ib.conn.sent.clear()
+        ib.client._timeQ.clear()
+        _queue_reads(c, ib)
+        limit, waiting = ib.client.MaxRequests, len(ib.client._msgQ)
+        c.cancel_order(1)
+        assert ib.conn.sent[-1] == b"cancel"
+        c.global_cancel()
+        assert ib.conn.sent[-1] == b"cancel all"
+        assert ib.client.MaxRequests == limit
+        assert len(ib.client._msgQ) == waiting, "the reads still wait their turn"
+    finally:
+        c.close()
+
+
+def test_a_submit_goes_ahead_of_the_queued_reads():
+    ib = ThrottledIB()
+    c, _ = client(ib)
+    try:
+        c.connect()
+        _queue_reads(c, ib)
+        c.place_order(IB_AAPL, _req())
+        sent = [*ib.conn.sent, *ib.client._msgQ]
+        assert sent.index(b"submit") == ib.client.MaxRequests
+    finally:
+        c.close()
+
+
+def test_a_read_of_many_contracts_costs_one_token_each():
+    taken: list[int] = []
+
+    class Bucket(TokenBucket):
+        def acquire(self, count: int = 1) -> None:
+            taken.append(count)
+
+    c, _ = client(pacing=Bucket(1))
+    try:
+        c.connect()
+        c.snapshots([IB_AAPL] * 7)
+        c.shortability([IB_AAPL] * 2)
+        assert taken == [7, 4]
+    finally:
+        c.close()

@@ -181,6 +181,36 @@ def test_pre_trade_rejection_is_recorded_rejected(env):
     assert result.status == "ok"
 
 
+@pytest.mark.parametrize("how", ["done", "failed", "dry run"])
+def test_the_run_closes_the_broker_it_opened(env, how):
+    """A broker may hold a session no other process can open meanwhile
+    (IBKR: one per API client id)."""
+    lake, state, registry, _, _, factory, _ = env
+    closed: list[str] = []
+
+    def opener(portfolio):
+        broker = factory(portfolio)
+        broker.close = lambda: closed.append("closed")
+        if how == "failed":
+
+            def broken():
+                raise BrokerError("no answer")
+
+            broker.fetch_portfolio = broken
+        return broker
+
+    def run():
+        return run_tick(state, lake, registry, SETTINGS, as_of=AS_OF, broker_factory=opener,
+                        dry_run=how == "dry run")  # fmt: skip
+
+    if how == "failed":
+        with pytest.raises(BrokerError, match="no answer"):
+            run()
+    else:
+        assert run().status in ("ok", "noop")
+    assert closed == ["closed"]
+
+
 def test_dry_run_with_alpaca_writes_and_submits_nothing(env, monkeypatch):
     _, state, _, _, client, _, _ = env
     monkeypatch.setattr(

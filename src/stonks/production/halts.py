@@ -17,7 +17,8 @@ new orders at global, user or portfolio scope.
   halts of a lost price source (``production.price_loss``), what the
   trusted health entry points (scheduled job, CLI, admin route) run;
 - :func:`read_health` is the read-only report (``GET /api/health/report``);
-- :func:`notify_trip` sends the ``risk`` notification of a trip.
+- :func:`notify_trip` sends the ``risk`` notification of a trip. What
+  people are told when a halt ends is in ``production/halt_notices.py``.
 
 Who may trip or clear what (owners, admins, typed confirmation for the
 kill switch) is the app layer's job (``stonks.app.halts``); this module
@@ -27,7 +28,7 @@ only keeps the rows consistent.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Literal, get_args
@@ -39,6 +40,7 @@ from stonks.store.state import SqliteState
 
 if TYPE_CHECKING:
     from stonks.config import HealthConfig
+    from stonks.notify.events import Audience
     from stonks.store.lake import DuckDBLake
 
 __all__ = [
@@ -51,10 +53,12 @@ __all__ = [
     "HaltScope",
     "active_halts",
     "clear_halt",
+    "covered_portfolios",
     "escalate_halt",
     "get_halt",
     "halt_health_check",
     "halt_ref",
+    "halting_checks",
     "halts_enabled",
     "list_halts",
     "notify_trip",
@@ -100,6 +104,22 @@ OPERATIONAL_CHECKS = (
 #: Failing checks an operational halt's reason names before "and N more".
 HALT_REASON_CHECKS = 10
 HEALTH_ACTOR = "service:health"
+
+
+#: The operational checks that are about prices, as a halt's reason names
+#: them. The others are about a stuck run.
+_DATA_REASONS = ("freshness:", "price_check", "price check:", "lake_open")
+
+
+def halting_checks(failures: Iterable[HealthCheck]) -> list[HealthCheck]:
+    """The failing checks that open the global operational halt."""
+    return [c for c in failures if c.opens_halt and c.name.split(":", 1)[0] in OPERATIONAL_CHECKS]
+
+
+def halted_by_data(reason: str) -> bool:
+    """Whether an operational halt's reason is missing or disputed prices,
+    not a stuck run."""
+    return any(mark in reason for mark in _DATA_REASONS)
 
 
 class HaltError(ValueError):
@@ -351,6 +371,20 @@ def active_halts(
     return [h for h in map(Halt.from_row, rows) if h.active_on(on)]
 
 
+def covered_portfolios(state: SqliteState, halt: Halt) -> list[str]:
+    """The ids of the open portfolios a halt stops."""
+    if halt.scope == "portfolio":
+        return [halt.portfolio_id] if halt.portfolio_id else []
+    if halt.scope == "user":
+        rows = state.sql(
+            "SELECT id FROM portfolios WHERE owner_id = ? AND status != 'archived' ORDER BY id",
+            [halt.user_id],
+        )
+    else:
+        rows = state.sql("SELECT id FROM portfolios WHERE status != 'archived' ORDER BY id")
+    return [str(r["id"]) for r in rows]
+
+
 def list_halts(
     state: SqliteState, *, include_cleared: bool = False, on: date | None = None
 ) -> list[Halt]:
@@ -387,9 +421,11 @@ def sync_operational_halt(
     state: SqliteState, report: HealthReport, *, actor: str = HEALTH_ACTOR
 ) -> Halt | None:
     """Open the global ``operational`` halt when ``report`` finds stale data
-    or a stuck run; clear it when the report no longer does. Returns the
-    open halt, or ``None`` when trading may go on."""
-    failing = [c for c in report.failures if c.name.split(":", 1)[0] in OPERATIONAL_CHECKS]
+    or a stuck run; clear it when the report no longer does, and tell the
+    owners it covered (REQ-PORT-HALT-28). Returns the open halt, or ``None``
+    when trading may go on. A ticker that only missed a session opens none
+    until its last bar is past ``max_bar_age_days``."""
+    failing = halting_checks(report.failures)
     on = report.checked_at.date()
     if failing:
         names = name_some(sorted(c.name for c in failing), HALT_REASON_CHECKS)
@@ -404,7 +440,10 @@ def sync_operational_halt(
         return halt
     existing = _open(state, "operational", "global", None, None)
     if existing is not None:
-        clear_halt(state, existing.id, actor=actor, reason="health checks pass again")
+        from stonks.production.halt_notices import notify_self_closed
+
+        cleared = clear_halt(state, existing.id, actor=actor, reason="health checks pass again")
+        notify_self_closed(state, cleared)
     return None
 
 
@@ -514,7 +553,7 @@ def halt_title(kind: str) -> str:
     return f"Trading stopped: {kind.replace('_', ' ')}"
 
 
-def _covers_words(state: SqliteState, halt: Halt) -> str:
+def covers_words(state: SqliteState, halt: Halt) -> str:
     """Who a halt covers in a trader's words: the portfolio's name, "all
     your portfolios" or "every portfolio". Never an id (PO-06)."""
     if halt.scope == "global":
@@ -529,13 +568,25 @@ def _covers_words(state: SqliteState, halt: Halt) -> str:
     return name or "your portfolio"
 
 
-def _sentence(text: str) -> str:
+def sentence(text: str) -> str:
     """``text`` with a capital first letter and a full stop."""
     text = text.strip()
     if not text:
         return ""
     text = text[0].upper() + text[1:]
     return text if text[-1] in ".!?" else f"{text}."
+
+
+def trip_audience(halt: Halt) -> Audience:
+    """Who hears of a trip, and of its end: the portfolio's owner, the user,
+    or the admins for a global halt."""
+    from stonks.notify.events import Audience
+
+    if halt.scope == "portfolio":
+        return Audience.owner_of(halt.portfolio_id or "")
+    if halt.scope == "user":
+        return Audience.users(halt.user_id or "")
+    return Audience.admins()
 
 
 def notify_trip(state: SqliteState, halt: Halt, publish: Publish | None = None) -> None:
@@ -547,12 +598,7 @@ def notify_trip(state: SqliteState, halt: Halt, publish: Publish | None = None) 
     from stonks.notify.events import Audience, Event
     from stonks.notify.router import configured_router
 
-    if halt.scope == "portfolio":
-        audience = Audience.owner_of(halt.portfolio_id or "")
-    elif halt.scope == "user":
-        audience = Audience.users(halt.user_id or "")
-    else:
-        audience = Audience.admins()
+    audience = trip_audience(halt)
     event = Event(
         category="risk",
         level="error",
@@ -561,14 +607,19 @@ def notify_trip(state: SqliteState, halt: Halt, publish: Publish | None = None) 
             part
             for part in (
                 f"{'New orders' if halt.halt == 'all' else 'New buys'} are blocked for "
-                f"{_covers_words(state, halt)}.",
-                _sentence(halt.reason),
+                f"{covers_words(state, halt)}.",
+                sentence(halt.reason),
             )
             if part
         ),
         audience=audience,
         dedupe_key=f"halt:{halt.id}",
-        deep_link=f"/ops/halts?halt={halt.id}",
+        # the runbook section for it, whose button opens this halt in Stop and resume
+        deep_link=(
+            f"/help/runbooks?halt={halt.id}#drift"
+            if halt.kind == "broker_drift"
+            else f"/help/runbooks?halt={halt.id}#stop-trading"
+        ),
         portfolio_id=halt.portfolio_id,
     )
     events = [event]
@@ -587,7 +638,7 @@ def notify_trip(state: SqliteState, halt: Halt, publish: Publish | None = None) 
                 audience=Audience.admins(),
                 # the owner's key: an admin who owns the book hears once
                 dedupe_key=f"halt:{halt.id}",
-                deep_link=f"/ops/halts?halt={halt.id}",
+                deep_link=f"/help/runbooks?halt={halt.id}#stop-trading",
             )
         )
     for item in events:

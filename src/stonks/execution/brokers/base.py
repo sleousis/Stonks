@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
-from stonks.core.types import Fill, Order, OrderSide, OrderStatus
+from stonks.core.types import Fill, Order, OrderSide, OrderStatus, TimeInForce
 
 if TYPE_CHECKING:
     from stonks.execution.borrow import BorrowSource
@@ -201,6 +201,18 @@ class OrderCanceller(Protocol):
 
 
 @runtime_checkable
+class DefaultTimeInForce(Protocol):
+    """Optional capability: what an order of ``ticker`` that names no time
+    in force goes out with (IBKR: the opening auction, or a day order).
+    ``algo`` is the execution algo it is worked with, if any. A broker
+    without it sends day orders."""
+
+    def default_time_in_force(
+        self, ticker: str, order_type: str, algo: str | None = None
+    ) -> TimeInForce: ...
+
+
+@runtime_checkable
 class NativeAlgoBroker(Protocol):
     """Optional capability (roadmap 23.16): the execution algos the broker
     runs itself (IBKR: Adaptive, VWAP, TWAP). An order with one of them goes
@@ -218,6 +230,54 @@ class MarketOrdersOnly(Protocol):
     setting a limit (REQ-PORT-PRE-4)."""
 
     market_orders_only: bool
+
+
+@dataclass(frozen=True)
+class StopSupport:
+    """Whether a broker can hold a protective stop, in its own words
+    (REQ-EXEC-DOWN-10). An adapter keeps it on the class, so the going-live
+    check reads it without opening the broker."""
+
+    #: The broker's name as people read it.
+    broker: str
+    holds: bool
+    #: Why it cannot, in plain words that finish the sentence "Stonks
+    #: cannot place a protective stop at <broker>: ...". Empty when it can.
+    why_not: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.holds and not self.why_not:
+            raise ValueError(f"say why {self.broker} cannot hold a protective stop")
+
+    @property
+    def sentence(self) -> str | None:
+        """Why no stop waits at this broker (``None``: one can)."""
+        if self.holds:
+            return None
+        return f"Stonks cannot place a protective stop at {self.broker}: {self.why_not}"
+
+
+@runtime_checkable
+class ProtectiveStopHolder(Protocol):
+    """Optional capability: the broker says whether a good till cancelled
+    stop order can wait there while Stonks is off. Every broker that trades
+    a real account says it. The simulated book does not: it keeps its stops
+    in the ledger."""
+
+    stop_support: StopSupport | None
+
+
+def stop_support_of(broker: object) -> StopSupport | None:
+    """What ``broker`` says about protective stops (``None``: nothing).
+    Real money never takes silence for a yes."""
+    return broker.stop_support if isinstance(broker, ProtectiveStopHolder) else None
+
+
+def refuses_stops(broker: object) -> StopSupport | None:
+    """The broker's word when it says it cannot hold a stop, else ``None``.
+    Nothing sends it one then."""
+    said = stop_support_of(broker)
+    return None if said is None or said.holds else said
 
 
 # ---- live broker capabilities (roadmap 19.1) -------------------------------------
@@ -456,8 +516,22 @@ CAPABILITIES: tuple[tuple[str, type], ...] = (
 
 
 def broker_capabilities(broker: object) -> frozenset[str]:
-    """The optional capabilities ``broker`` implements, by name."""
-    return frozenset(name for name, proto in CAPABILITIES if isinstance(broker, proto))
+    """The optional capabilities ``broker`` implements, by name. ``stops``
+    is one it has to say yes to: every live broker answers the question."""
+    have = {name for name, proto in CAPABILITIES if isinstance(broker, proto)}
+    said = stop_support_of(broker)
+    if said is not None and said.holds:
+        have.add("stops")
+    return frozenset(have)
+
+
+def ensure_broker_ready(broker: object | None) -> None:
+    """Connect a broker that connects on first use (IBKR's ``ensure_ready``),
+    so a gateway that is down raises here, once, and not again for every
+    order. A broker without the check is taken as ready."""
+    check = getattr(broker, "ensure_ready", None)
+    if callable(check):
+        check()
 
 
 def close_broker(broker: object | None) -> None:

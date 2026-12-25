@@ -1,0 +1,11 @@
+kind = "new"
+link = "/data"
+audience = "admins"
+
+[title]
+en = "Mark a company report as checked"
+el = "Σημειώστε μια εταιρική έκθεση ως ελεγμένη"
+
+[body]
+en = "When a company report's figures do not add up and you have looked at it, mark it as reviewed and say why. It leaves the list until the figures change. System settings now also show what the plan of each data source allows."
+el = "Όταν τα ποσά μιας εταιρικής έκθεσης δεν συμφωνούν και την έχετε κοιτάξει, σημειώστε την ως ελεγμένη και γράψτε γιατί. Φεύγει από τη λίστα μέχρι να αλλάξουν τα ποσά. Οι ρυθμίσεις συστήματος δείχνουν πλέον και τι επιτρέπει το πρόγραμμα κάθε πηγής δεδομένων."

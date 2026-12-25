@@ -5,6 +5,7 @@ import type {
   JobStatus,
   MetricView,
   SavedScreenView,
+  ScreenPresetView,
   ScreenResult,
   ScreenSize,
 } from '../app/api/models';
@@ -33,6 +34,32 @@ export const METRICS: MetricView[] = [
     group: 'fundamental',
     unit: 'percent',
     description: 'Dividends over the last close.',
+  },
+];
+
+/** Two of the API's preset screens (REQ-UNIV-SCR-21). */
+export const PRESETS: ScreenPresetView[] = [
+  {
+    id: 'value',
+    name: 'Value',
+    description: 'Profitable companies priced low against their earnings and book value.',
+    spec: {
+      filters: [{ metric: 'pe_ratio', min: 0, max: 15 }],
+      sort_by: 'pe_ratio',
+      descending: false,
+      limit: 50,
+      columns: ['dividend_yield'],
+    },
+  },
+  {
+    id: 'momentum',
+    name: 'Momentum',
+    description: 'The strongest risers of the last six months that still trade near their highs.',
+    spec: {
+      filters: [{ metric: 'return_12m', min: 0.1, max: null }],
+      sort_by: 'return_12m',
+      limit: 50,
+    },
   },
 ];
 

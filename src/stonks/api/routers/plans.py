@@ -114,12 +114,12 @@ def act_on_plan(
     return services.plans.act(principal, plan_id, body.action)
 
 
-@router.get("/{plan_id}/dates", response_model=list[PlanDateView], operation_id="listPlanDates")
+@router.get("/{plan_id}/dates", response_model=Page[PlanDateView], operation_id="listPlanDates")
 def list_plan_dates(
-    plan_id: PlanId, services: ServicesDep, principal: PrincipalDep
-) -> list[PlanDateView]:
+    plan_id: PlanId, services: ServicesDep, principal: PrincipalDep, page: PageDep
+) -> Page[PlanDateView]:
     """Every date of the plan, newest first: what happened and why, with its list."""
-    return services.plans.dates(principal, plan_id)
+    return page_of(services.plans.dates(principal, plan_id), page)
 
 
 @router.post(

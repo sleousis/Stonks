@@ -41,6 +41,7 @@ from stonks.execution.brokers.ibkr.settings import (
     IbkrGatewayConfig,
     IbkrOrderSettings,
 )
+from stonks.execution.brokers.ibkr.shared_sessions import ClientFactory, shared
 from stonks.execution.brokers.ibkr.statements import statement_source
 from stonks.execution.drift import BrokerStatement
 from stonks.execution.fx_conversion import FxConversionSettings, FxFunding
@@ -50,27 +51,28 @@ from stonks.store.state import SqliteState
 DEFAULT_ORDER_REF_MAX_LENGTH = IbkrOrderSettings().order_ref_max_length
 
 Role = Literal["tick", "sync", "health", "reconcile", "stream", "api"]
-ClientFactory = Callable[[IbEndpoint], IbClient]
 
 
 def pick_gateway(
     config: IbkrBrokerConfig, *, gateway: str | None = None, portfolio_id: str | None = None
 ) -> tuple[str, IbkrGatewayConfig]:
     """The gateway named ``gateway``, else the one listing ``portfolio_id``,
-    else the only gateway. Anything else is a configuration error."""
+    else the only one the admin set up (a person's own gateway serves only
+    what it lists). Anything else is a configuration error."""
     if not config.gateways:
         raise BrokerError("no IB Gateway is configured ([brokers.ibkr.gateways])")
     if gateway is not None:
         found = config.gateways.get(gateway)
-        if found is None:
+        if found is None or found.spare:
             raise BrokerError(f"no IB Gateway named {gateway!r} in [brokers.ibkr.gateways]")
         return gateway, found
     if portfolio_id is not None:
         for name, gw in sorted(config.gateways.items()):
             if portfolio_id in gw.portfolios:
                 return name, gw
-    if len(config.gateways) == 1:
-        return next(iter(config.gateways.items()))
+    ready = {name: gw for name, gw in config.gateways.items() if not gw.claimable}
+    if len(ready) == 1:
+        return next(iter(ready.items()))
     raise BrokerError(
         f"several IB Gateways are configured and none lists portfolio {portfolio_id!r}"
     )
@@ -95,8 +97,8 @@ def endpoint_for(config: IbkrBrokerConfig, gateway: IbkrGatewayConfig, role: Rol
 def owner_sessions(
     config: IbkrBrokerConfig, endpoint: IbEndpoint, client_factory: ClientFactory
 ) -> Callable[[int], IbClient | None]:
-    """A fresh client under another Stonks client id, to cancel an order
-    that id placed. One try: a busy id means that process is running. Ids
+    """A client under another Stonks client id, to cancel an order that id
+    placed. One try: a busy id means that process is running. Ids
     outside ``client_ids`` (TWS's 0, someone else's) get ``None``."""
     ours = set(config.client_ids.model_dump().values()) - {endpoint.client_id}
 
@@ -256,7 +258,7 @@ def connect_ibkr(
     lookup: InstrumentLookup | None = None,
     account_type: AccountType | None = None,
     clock: Clock = SYSTEM_CLOCK,
-    client_factory: ClientFactory = default_client_factory,
+    client_factory: ClientFactory | None = None,
     borrow_fees: BorrowSource | None = None,
     option_event_reader: Callable[[], Sequence[IbOptionEvent]] | None = None,
     statement_reader: Callable[[], Sequence[BrokerStatement]] | None = None,
@@ -274,13 +276,18 @@ def connect_ibkr(
 
     ``statement_reader`` reads the account's statements, for fills that
     happened while Stonks was off for days. It defaults to the Flex query
-    when one is configured (``[brokers.ibkr.flex]``)."""
+    when one is configured (``[brokers.ibkr.flex]``).
+
+    The gateway session is shared with every other broker of this process
+    on the same client id (``shared_sessions.py``). Closing the broker gives
+    it back, so whoever opens one closes it."""
     gateway_name, gw = pick_gateway(config, gateway=gateway, portfolio_id=portfolio_id)
     kind: AccountType = account_type or gw.account_type
     served = portfolio_id or (gw.portfolios[0] if len(gw.portfolios) == 1 else None)
     if state is not None:
         check_gateway_owner(state, gateway_name, gw, served)
     endpoint = endpoint_for(config, gw, role)
+    client_factory = shared(client_factory or default_client_factory)
     client = client_factory(endpoint)
     if config.journal.enabled:
         from stonks.execution.brokers.ibkr.journal import FileJournal, JournalingIbClient

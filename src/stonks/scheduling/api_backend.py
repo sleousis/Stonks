@@ -48,6 +48,8 @@ from stonks.scheduling.jobs import (
     ingest_universe,
     job_is_scoped,
     job_universe,
+    metadata_outcome,
+    metadata_request,
     no_estimates,
     no_fund_lists,
     no_gateways,
@@ -285,15 +287,12 @@ def api_ingest_metadata(ctx: RunContext) -> JobOutcome:
     closed = closed_day_outcome(ctx, universe, {})
     if closed is not None:
         return closed
-    body = {
-        "kind": "metadata",
-        "source": str(ctx.params.get("source", "eodhd")),
-        "tickers": universe,
-    }
+    body = metadata_request(ctx, universe)
     job_id, status, error, result = _run_job(
         ex, "/api/ingest/runs", _with_reason(ctx, body), "/api/ingest/jobs/{job_id}/result"
     )
-    return ingest_job_outcome(status, error, result, job_id)
+    outcome = ingest_job_outcome(status, error, result, job_id)
+    return metadata_outcome(ctx, outcome, (result or {}).get("events_unread") or [])
 
 
 @API_ACTIONS.register("ingest_borrow")
@@ -636,6 +635,14 @@ def api_live_reconcile(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import live_reconcile_action
 
     return live_reconcile_action(ctx)
+
+
+@API_ACTIONS.register("data_plan_reminders")
+def api_data_plan_reminders(ctx: RunContext) -> JobOutcome:
+    """State DB only: runs in this process."""
+    from stonks.scheduling.local import data_plan_reminders_action
+
+    return data_plan_reminders_action(ctx)
 
 
 @API_ACTIONS.register("controls_review")

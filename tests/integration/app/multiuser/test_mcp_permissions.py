@@ -485,6 +485,7 @@ CASES: dict[str, Case] = {
     "list_survival_presets": _c("GET", "/api/lab/survival-presets"),
     "list_lab_objectives": _c("GET", "/api/lab/objectives"),
     "list_lab_tuners": _c("GET", "/api/lab/tuners"),
+    "list_forecasters": _c("GET", "/api/lab/forecasters"),
     "get_studio_capabilities": _c("GET", "/api/studio/capabilities"),
     "list_shadow_decisions": _c("GET", "/api/shadow/decisions"),
     "list_shadow_pnl": _c("GET", "/api/shadow/pnl"),
@@ -534,6 +535,9 @@ CASES: dict[str, Case] = {
     "tca_summary": _c("GET", "/api/tca/summary", lambda i: {"portfolio_id": i["portfolio"]}),
     "trade_journal": _c("GET", "/api/tca/journal", lambda i: {"portfolio_id": i["portfolio"]}),
     "order_tca": _c("GET", "/api/tca/orders/{client_id}", lambda i: {"client_id": "nope"}),
+    "get_execution_quality": _c(
+        "GET", "/api/tca/quality", lambda i: {"portfolio_id": i["portfolio"], "month": "2026-03"}
+    ),
     "get_tca_summary": _c("GET", "/api/tca/summary", lambda i: {"portfolio_id": i["portfolio"]}),
     "list_trade_journal": _c("GET", "/api/tca/journal", lambda i: {"portfolio_id": i["portfolio"]}),
     "get_order_tca": _c("GET", "/api/tca/orders/{client_id}", lambda i: {"client_id": "nope"}),
@@ -563,6 +567,9 @@ CASES: dict[str, Case] = {
     "get_universe": _c("GET", "/api/universes/{universe_id}", lambda i: {"universe_id": "u_perm"}),
     "get_universe_history": _c(
         "GET", "/api/universes/{universe_id}/history", lambda i: {"universe_id": "u_perm"}
+    ),
+    "get_universe_coverage": _c(
+        "GET", "/api/universes/{universe_id}/coverage", lambda i: {"universe_id": "u_perm"}
     ),
     "list_universe_exchanges": _c("GET", "/api/universes/exchanges"),
     "update_universe": _c(
@@ -618,6 +625,7 @@ CASES: dict[str, Case] = {
     ),
     "list_event_alert_kinds": _c("GET", "/api/calendars/alert-kinds"),
     "list_screen_metrics": _c("GET", "/api/screener/metrics"),
+    "list_screen_presets": _c("GET", "/api/screener/presets"),
     "run_screen": _c("POST", "/api/screener/run", lambda i: {"screen_id": i["screen"]}),
     "list_screens": _c("GET", "/api/screener/screens"),
     "get_screen": _c(
@@ -720,6 +728,9 @@ CASES: dict[str, Case] = {
         "POST",
         "/api/options/payoff",
         lambda i: {"underlying": "UP.US", "structure": "long_call"},
+    ),
+    "get_option_volatility": _c(
+        "GET", "/api/options/volatility/{underlying}", lambda i: {"underlying": "UP.US"}
     ),
     "get_covered_call_yields": _c(
         "GET", "/api/options/covered-calls", lambda i: {"portfolio_id": i["portfolio"]}

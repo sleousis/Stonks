@@ -21,6 +21,7 @@ from stonks.app.screener import (
     SavedScreenCreate,
     SavedScreenUpdate,
     SavedScreenView,
+    ScreenPresetView,
     ScreenRunRequest,
     ScreenSize,
     ScreenUniverseRequest,
@@ -44,6 +45,13 @@ JobId = Annotated[str, Path(max_length=64)]
 def list_metrics(services: ServicesDep) -> list[MetricView]:
     """Every metric a screen may filter or sort on, with its unit."""
     return services.screener.metrics()
+
+
+@router.get("/presets", response_model=list[ScreenPresetView], operation_id="listScreenPresets")
+def list_presets(services: ServicesDep) -> list[ScreenPresetView]:
+    """Named starting screens (value, momentum, quality, new 52-week highs,
+    dividend income). Each spec opens as an editable screen."""
+    return services.screener.presets()
 
 
 @router.post(

@@ -97,7 +97,7 @@ def test_a_reminder_plan_sends_its_first_list_to_telegram_with_no_broker(
     assert _deliver(settings, datetime.now(UTC) + timedelta(seconds=2)) == 0
 
     # the person marks the list: their own record, never a Stonks fill
-    [day] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()
+    [day] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()["items"]
     assert day["state"] == "reminded"
     rise = next(line for line in day["lines"] if line["ticker"] == "RISE.US")
     # each money figure names its currency, and an entry in another is refused
@@ -138,7 +138,7 @@ def test_a_simulated_plan_deposits_and_buys_once(client, owner, settings, spy, a
 
     for _ in range(3):  # the job again and again on the day
         services.plans.run(as_of=AS_OF)
-    [day] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()
+    [day] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()["items"]
     assert day["state"] == "bought", day
     by_plan = "WHERE created_by = ?"
     actor = [f"plan:{plan['id']}"]
@@ -188,7 +188,7 @@ def test_a_tap_while_a_trading_run_works_asks_to_try_again(client, owner, settin
     with SqliteState(settings.state.path) as state:
         state.execute("UPDATE tick_runs SET status = 'ok' WHERE id = 't-run'")
     # nothing started, so the date still offers the tap
-    [waiting] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()
+    [waiting] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()["items"]
     assert waiting["state"] == "missed"
     done = client.post(url, headers=owner)
     assert done.status_code == 200 and done.json()["state"] == "bought", done.text
@@ -233,7 +233,7 @@ def test_a_plan_buys_on_a_portfolio_made_for_it(client, owner, settings, app):
     _load_prices(client, owner)
     plan = _plan(client, owner, runs_as="simulated", portfolio_id=_small_portfolio(client, owner))
     assert services.plans.run(as_of=AS_OF).worked == 1
-    [day] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()
+    [day] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()["items"]
     lines = {line["ticker"]: line for line in day["lines"]}
     assert day["state"] == "bought", day
     assert {line["status"] for line in lines.values()} == {"ordered"}, day
@@ -258,7 +258,7 @@ def test_a_foreign_fill_counts_in_the_plans_currency(client, owner, settings, ap
         portfolio_id=_small_portfolio(client, owner, "EUR"),
     )
     services.plans.run(as_of=AS_OF)
-    [day] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()
+    [day] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()["items"]
     bought = [line for line in day["lines"] if line["status"] == "ordered"]
     assert bought, day
     for line in bought:  # listed and filled at the same close, both in euros

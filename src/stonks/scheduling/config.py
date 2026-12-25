@@ -98,7 +98,7 @@ class JobConfig(BaseModel):
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``estimates_refresh``,
     #: ``slo_report``, ``notification_digest``, ``sample_check``, ``record_timestamps``,
-    #: ``plans``).
+    #: ``data_plan_reminders``, ``plans``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -131,7 +131,7 @@ def default_jobs() -> list[JobConfig]:
     check price alerts, tick, report after the close; health
     every four hours; a backup every night, its encrypted copy off the
     machine at 05:45 and a restore drill once a month (both skip while
-    ``[backup.offsite]`` is off); due broker syncs every hour.
+    ``[backup.offsite]`` is off); due broker syncs every 5 minutes.
     ``universes_refresh`` skips while no universe is stored. The IB Gateway
     jobs (``broker_health`` every 5 minutes, ``ibkr_reauth_reminder`` on
     Sunday at 18:00 New York time, and the reconciliation checks
@@ -202,7 +202,9 @@ def default_jobs() -> list[JobConfig]:
     quarterly controls review once per quarter until it is signed off.
     ``platform_alerts`` (every 5 minutes) sends the platform monitor's
     warnings and a stale-backup warning to the admins once per episode, and
-    skips while no monitor token is set."""
+    skips while no monitor token is set.
+    ``data_plan_reminders`` (08:20 UTC) tells the admins 30, 7 and 1 days
+    before a data plan's recorded end date, once per mark."""
     return [
         JobConfig(
             name="universes_refresh",
@@ -210,14 +212,12 @@ def default_jobs() -> list[JobConfig]:
             trigger=SessionTriggerConfig(offset_minutes=20),
             retries=3,
         ),
-        # Splits and dividends for the tick (TO-05). The free EODHD plan
-        # has no metadata endpoint, so it reads Yahoo; set params.source
-        # to "eodhd" on a paid plan.
+        # Splits and dividends for the tick (TO-05), from EODHD on a paid
+        # plan and from Yahoo otherwise; params.source picks one by name.
         JobConfig(
             name="ingest_metadata",
             action="ingest_metadata",
             trigger=SessionTriggerConfig(offset_minutes=25),
-            params={"source": "yahoo"},
             retries=3,
             # Prices and the tick wait for it on the trading lane: it stops
             # retrying past the deadline, and a hung source lets go.
@@ -320,7 +320,10 @@ def default_jobs() -> list[JobConfig]:
         JobConfig(
             name="connections_sync",
             action="connections_sync",
-            trigger=IntervalTriggerConfig(every_minutes=60),
+            # only what is due, and more often than the shortest interval
+            # (``market_hours_sync_minutes``): a sync that just missed a run
+            # must not read as stale before the next one
+            trigger=IntervalTriggerConfig(every_minutes=5),
         ),
         # REQ-LEAD-SEAL-4: the newest sealed entry of each record whose owner
         # turned outside timestamps on gets a timestamp from a service
@@ -602,6 +605,12 @@ def default_jobs() -> list[JobConfig]:
             action="controls_review",
             trigger=DailyTriggerConfig(at=time(8, 0), weekdays=[0]),
             catch_up="none",
+        ),
+        # REQ-DATA-LOSS-5: the data plan's end date, 30, 7 and 1 days ahead.
+        JobConfig(
+            name="data_plan_reminders",
+            action="data_plan_reminders",
+            trigger=DailyTriggerConfig(at=time(8, 20)),
         ),
         # LAB1: a lab job with no progress for 30 minutes alerts its owner
         # and the admins once. Nothing stops it.

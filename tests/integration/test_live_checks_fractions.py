@@ -28,7 +28,7 @@ def test_a_fraction_beside_stonks_shares_is_not_drift_and_is_named(state, allow_
     external = result.report.external
     assert external["positions"] == {"AAPL.US": pytest.approx(0.3725)}
     assert external["fractions"] == {"AAPL.US": pytest.approx(0.3725)}
-    view = report_view(result.report)
+    view = report_view(result.report, {})
     assert view.external.fractions == {"AAPL.US": pytest.approx(0.3725)}
 
 

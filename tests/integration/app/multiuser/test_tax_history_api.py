@@ -15,8 +15,11 @@ import pandas as pd
 import pytest
 
 from stonks.accounts import PortfolioRepository, Role, Scope
+from stonks.backtest.corporate_actions import CorporateActionRecord
+from stonks.core.corporate_actions import Dividend, Split
 from stonks.ingest.pipeline import _rows_to_df
 from stonks.ingest.schemas import TickerProfile
+from stonks.production.corporate_actions import CorporateActionPlan, PlannedAction, record_plan
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
@@ -325,6 +328,42 @@ def test_dividends_name_their_source_country(client, people, book, settings):
         ("US", 1.5),
         (None, 0.0),
     ]
+
+
+def test_the_rest_of_a_dividend_waits_for_the_rebuild(client, people, book, settings):
+    """A split that arrives after the dividend it came before pays the rest
+    of that dividend. A file made before still says what was paid then."""
+    alice = people["alice"]["headers"]
+    q = book["q"] | {"year": 2025}
+    with SqliteState(settings.state.path) as state:
+        _action(state, book["pid"], "UP.US", "2025-02-10", "dividend", 0.5, net=5.0)
+
+    def filed() -> list[tuple[float, float]]:
+        text = client.get("/api/tax/exports/dividends", params=q, headers=alice).text
+        return [(float(r["quantity"]), float(r["net"])) for r in _rows(text)]
+
+    assert filed() == [(10.0, 5.0)]
+    late = Split("UP.US", date(2025, 2, 5), 2.0)
+    paid = Dividend("UP.US", date(2025, 2, 10), 0.5)
+    for more in (10.0, 20.0):  # two late splits, on two nights
+        due = PlannedAction(paid, 2 * more, paid_on=more)
+        rest = CorporateActionRecord(
+            datetime(2025, 2, 10), "UP.US", "dividend", 0.5, 2 * more, 2 * more, more * 0.5
+        )
+        with SqliteState(settings.state.path) as state:
+            record_plan(
+                state,
+                CorporateActionPlan(due=[PlannedAction(late, 0.0), due]),
+                [rest],
+                portfolio_id=book["pid"],
+                tick_id="t",
+                as_of=date(2025, 3, 3),
+                now=datetime.now(UTC).isoformat(),
+            )
+        assert filed() == [(10.0, 5.0)]
+
+    assert client.post("/api/tax/year/rebuild", params=q, headers=alice).status_code == 200
+    assert filed() == [(40.0, 20.0)]
 
 
 def test_an_old_rate_is_named_on_its_row(client, people, book, settings):

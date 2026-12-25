@@ -5,6 +5,10 @@ and are audited."""
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
+
+import pytest
 
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.store.state import SqliteState
@@ -85,6 +89,21 @@ def test_account_profile_round_trip(app, client, settings, people):
         "allow_short": False,
     }
     assert client.get(url, headers=alice).json()["jurisdiction"] == "uk"
+
+
+def _link(settings, pid: str, provider: str) -> None:
+    """The portfolio mirrors an account at ``provider``."""
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO broker_connections (id, user_id, provider, status, created_at,"
+            " updated_at) SELECT ?, owner_id, ?, 'active', 'x', 'x' FROM portfolios WHERE id = ?",
+            [f"con_{pid}", provider, pid],
+        )
+        state.execute(
+            "UPDATE portfolios SET broker_connection_id = ?, external_account_id = 'acc-1'"
+            " WHERE id = ?",
+            [f"con_{pid}", pid],
+        )
 
 
 def _rules_on(settings) -> None:
@@ -189,22 +208,51 @@ def test_gateway_health_shows_your_paused_books_only(client, settings, people):
     assert got.status_code == 200, got.text
     view = got.json()
     assert view["configured"] is True
-    live, paper = view["gateways"]
+    # a trader sees only their own portfolio's link (REQ-EXEC-OPS-8)
+    assert view["gateways"] == []
+    [book] = view["portfolios"]
+    assert (book["portfolio_id"], book["status"]) == (mine, "unavailable")
+    assert book["unavailable_since"] == "2026-09-25T14:05:00+00:00"
+    assert [b["subscription_id"] for b in book["paused_books"]] == ["sub_a"]
+    assert "ConnectionRefusedError" not in got.text and "Bob live" not in got.text
+
+    ada = client.get("/api/brokers/gateways", headers=people["ada"]["headers"]).json()
+    assert ada["portfolios"] == []
+    live, paper = ada["gateways"]
     assert (live["gateway"], live["connected"], live["checked"]) == ("live", False, True)
     assert live["last_ok_at"] == "2026-09-25T14:00:00+00:00"
-    assert live["your_portfolios"] == ["Alice live"]
-    assert [b["subscription_id"] for b in live["paused_books"]] == ["sub_a"]
-    assert live["paused_elsewhere"] == 1
+    assert (live["logged_in"], live["account_matches"]) == (None, None)
+    reauth = datetime.fromisoformat(live["next_reauth_at"]).astimezone(ZoneInfo("America/New_York"))
+    assert (reauth.weekday(), reauth.hour) == (6, 18) and reauth > datetime.now(UTC)
+    assert live["your_portfolios"] == [] and live["paused_books"] == []
+    assert live["paused_elsewhere"] == 2
     assert (paper["gateway"], paper["checked"], paper["connected"]) == ("paper", False, False)
-    ada = client.get("/api/brokers/gateways", headers=people["ada"]["headers"]).json()
-    assert ada["gateways"][0]["paused_books"] == []
-    assert ada["gateways"][0]["paused_elsewhere"] == 2
+
+
+@pytest.mark.parametrize(
+    ("connected", "fault", "logged_in", "matches"),
+    [(1, None, True, True), (0, "login_refused", False, None), (0, "wrong_account", True, False)],
+)
+def test_an_admin_sees_the_login_and_the_account(
+    client, settings, people, connected, fault, logged_in, matches
+):
+    _gateways(settings, [])
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO broker_gateway_status (gateway, mode, connected, last_check_at,"
+            " consecutive_failures, fault) VALUES ('live', 'live', ?, '2026-09-27T14:00:00+00:00',"
+            " 0, ?)",
+            [connected, fault],
+        )
+    view = client.get("/api/brokers/gateways", headers=people["ada"]["headers"]).json()
+    live = view["gateways"][0]
+    assert (live["logged_in"], live["account_matches"]) == (logged_in, matches)
 
 
 def test_gateway_health_is_empty_without_gateways(client, people):
     got = client.get("/api/brokers/gateways", headers=people["vic"]["headers"])
     assert got.status_code == 200
-    assert got.json() == {"configured": False, "gateways": []}
+    assert got.json() == {"configured": False, "gateways": [], "portfolios": []}
 
 
 # ---- stages, gates and the preview (19.9) --------------------------------------------
@@ -472,6 +520,7 @@ def test_the_owner_chooses_stops_or_accepts_the_risk(app, client, settings, peop
     """REQ-EXEC-DOWN-2 (owner decision EXEC12)."""
     alice = people["alice"]["headers"]
     pid = _portfolio(settings, people["alice"], "Live")
+    _link(settings, pid, "ibkr")  # a broker that holds stops
     _move(settings, pid, "broker_paper")
     url = f"/api/portfolios/{pid}/live/stops"
 
