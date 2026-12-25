@@ -57,6 +57,12 @@ _BALANCE_ITEMS = (
     "total_liabilities",
     "common_stock_shares_outstanding",
 )
+#: The columns the figures read, by statement table.
+STATEMENT_ITEMS = {
+    "income_statement": _INCOME_FLOWS,
+    "balance_sheet": _BALANCE_ITEMS,
+    "cash_flow_statement": _CASH_FLOWS,
+}
 
 
 @dataclass(frozen=True)
@@ -66,6 +72,36 @@ class _Snapshot:
 
     values: Mapping[str, float | None]
     period_end: date
+
+
+@dataclass(frozen=True)
+class CompanyFacts:
+    """What the reports known at a decision say about a company, before its
+    price: it changes only on the days :mod:`stonks.strategies.rules.company`
+    lists."""
+
+    net_income: float | None
+    free_cash_flow: float | None
+    shares: float | None
+    roe: float | None
+    gross_margin: float | None
+    leverage: float | None
+
+    def at_price(self, price: float | None) -> dict[str, float | None]:
+        """Every figure at a ``price`` in the shares :attr:`shares` counts."""
+        market_cap = None
+        if price is not None and self.shares is not None:
+            market_cap = price * self.shares
+        leverage = self.leverage
+        return {
+            "market_cap": market_cap,
+            "earnings_yield": _ratio(self.net_income, market_cap),
+            "fcf_yield": _ratio(self.free_cash_flow, market_cap),
+            "roe": self.roe,
+            "gross_margin": self.gross_margin,
+            "leverage": leverage,
+            "low_leverage": None if leverage is None else 1.0 - 2.0 * min(leverage, 1.0),
+        }
 
 
 class _History:
@@ -83,14 +119,38 @@ class _History:
         self.period_end = column("period_end")
         self.frequency = np.asarray(column("frequency"), dtype=object)
         self.memo: dict[bytes, Any] = {}
+        self._columns: dict[str, np.ndarray | None] = {}
+
+    @classmethod
+    def of_arrays(
+        cls,
+        available: np.ndarray,
+        period_end: np.ndarray,
+        frequency: np.ndarray,
+        columns: Mapping[str, np.ndarray],
+    ) -> _History:
+        """The same from arrays (days for the dates), with no frame built."""
+        hist = cls(pd.DataFrame(index=range(len(period_end))))
+        hist.available = available.astype("datetime64[D]")
+        hist.period_end = period_end.astype("datetime64[D]").tolist()
+        hist.frequency = frequency
+        hist._columns = dict(columns)
+        return hist
 
     def visible(self, as_of: date) -> np.ndarray:
         return self.available <= np.datetime64(as_of, "D")
 
+    def at(self, name: str, row: int) -> float | None:
+        """The number of ``name`` in ``row``, ``None`` when there is none."""
+        if name not in self._columns:
+            held = name in self.frame.columns
+            self._columns[name] = self.frame[name].to_numpy() if held else None
+        values = self._columns[name]
+        return None if values is None else _finite(values[row])
+
     def column(self, name: str) -> list[float | None]:
-        if name not in self.frame.columns:
-            return [None] * len(self.frame)
-        return [_finite(v) for v in self.frame[name]]
+        """:meth:`at` for every row."""
+        return [self.at(name, row) for row in range(len(self.frame))]
 
 
 def _finite(v: Any) -> float | None:
@@ -142,6 +202,18 @@ class FundamentalsReader:
         ``price`` replaces the last daily close in the market cap. It is in
         the shares of ``priced_on`` (default: the day of ``as_of``), so a
         split between the two days does not distort the cap."""
+        facts = self.facts(ticker, as_of, lake, priced_on=priced_on)
+        if facts is None:
+            return {}
+        if price is None:
+            price = self.last_price(lake, ticker, as_of, as_datetime(as_of).date())
+        return facts.at_price(price)
+
+    def facts(
+        self, ticker: str, as_of: Any, lake: Any, *, priced_on: date | None = None
+    ) -> CompanyFacts | None:
+        """What the reports known at ``as_of`` say, with the share count in
+        the shares of ``priced_on``; ``None`` without a recent statement."""
         day = as_datetime(as_of).date()
         oldest = day - timedelta(days=self._max_age_days)
         # Day-stamped rows are known once their day ends, so mid-session
@@ -158,7 +230,7 @@ class FundamentalsReader:
         balance_snap = self.balance(lake, ticker, day)
         balance = fresh(balance_snap)
         if not (income or cash or balance):
-            return {}
+            return None
 
         net_income = income.get("net_income")
         revenue = income.get("revenue")
@@ -172,26 +244,17 @@ class FundamentalsReader:
         if fcf is None and operating is not None and capex is not None:
             fcf = operating - abs(capex)
 
-        market_cap = None
-        if price is None:
-            price = self.last_price(lake, ticker, as_of, day)
         counted_on = balance_snap.period_end if balance and balance_snap is not None else None
-        shares = self.shares(
-            lake, ticker, known, balance, counted_on=counted_on, priced_on=priced_on or day
+        return CompanyFacts(
+            net_income=net_income,
+            free_cash_flow=fcf,
+            shares=self.shares(
+                lake, ticker, known, balance, counted_on=counted_on, priced_on=priced_on or day
+            ),
+            roe=_ratio(net_income, balance.get("total_stockholder_equity")),
+            gross_margin=_ratio(gross_profit, revenue),
+            leverage=_ratio(balance.get("total_liabilities"), balance.get("total_assets")),
         )
-        if price is not None and shares is not None:
-            market_cap = price * shares
-
-        leverage = _ratio(balance.get("total_liabilities"), balance.get("total_assets"))
-        return {
-            "market_cap": market_cap,
-            "earnings_yield": _ratio(net_income, market_cap),
-            "fcf_yield": _ratio(fcf, market_cap),
-            "roe": _ratio(net_income, balance.get("total_stockholder_equity")),
-            "gross_margin": _ratio(gross_profit, revenue),
-            "leverage": leverage,
-            "low_leverage": None if leverage is None else 1.0 - 2.0 * min(leverage, 1.0),
-        }
 
     def history(self, lake: Any, table: str, ticker: str) -> _History:
         try:
@@ -229,7 +292,7 @@ class FundamentalsReader:
             if len(idx):
                 i = int(idx[-1])  # rows are ordered by period end
                 snap = _Snapshot(
-                    values={c: hist.column(c)[i] for c in _BALANCE_ITEMS},
+                    values={c: hist.at(c, i) for c in _BALANCE_ITEMS},
                     period_end=hist.period_end[i],
                 )
             hist.memo[key] = snap
@@ -338,16 +401,14 @@ def _trailing_flows(hist: _History, visible: np.ndarray, cols: tuple[str, ...]) 
     if len(quarters) >= 4:
         last4 = quarters[-4:]
         ends = [hist.period_end[i] for i in last4]
-        values = {c: ttm_from_quarters(ends, [hist.column(c)[i] for i in last4]) for c in cols}
+        values = {c: ttm_from_quarters(ends, [hist.at(c, i) for i in last4]) for c in cols}
         if any(v is not None for v in values.values()):
             ttm = _Snapshot(values=values, period_end=ends[-1])
 
     annual: _Snapshot | None = None
     if len(annuals):
         i = int(annuals[-1])
-        annual = _Snapshot(
-            values={c: hist.column(c)[i] for c in cols}, period_end=hist.period_end[i]
-        )
+        annual = _Snapshot(values={c: hist.at(c, i) for c in cols}, period_end=hist.period_end[i])
 
     if ttm is not None and (annual is None or ttm.period_end >= annual.period_end):
         return ttm

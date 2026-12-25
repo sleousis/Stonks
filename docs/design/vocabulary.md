@@ -99,6 +99,10 @@ A strategy drawn in Build a strategy is made of blocks. The words of each block,
 | Chosen knowing what happened later | Επιλέχθηκαν γνωρίζοντας τι έγινε αργότερα | Names typed by hand. Shown with the block and beside every result. |
 | Map | Χάρτης | The blocks left to right through the five columns, from 1100 px wide. Never "graph", "canvas" or "flow". |
 | Steps | Βήματα | The step list: the blocks top to bottom in the order the strategy works. Never "graph" or "flow". |
+| In words | Με λόγια | The strategy read as sentences. For reading: a tap on a sentence opens its block. |
+| Edit in steps | Αλλαγές στα βήματα | On a phone the map is for reading, and changes are made in Steps. |
+| Decides after the close, trades at the next open | Αποφασίζει μετά το κλείσιμο, συναλλάσσεται στο επόμενο άνοιγμα | When a strategy decides and when it trades, the same in a test and the daily run. |
+| Warming up, Not published yet, Stale, Missing, Not a member | See the block values | The five reasons a block has no value for a stock on a day. Never "null" or "N/A". |
 | Buy when, Sell when | Αγορά όταν, Πώληση όταν | A rule that feeds Hold's buy or sell. |
 | Never sells by its own rule | Δεν πουλά ποτέ με δικό της κανόνα | Said when a strategy has no sell rule and no stop. |
 | Undo, Redo | Αναίρεση, Επανάληψη | Takes back the last change to the steps, or does it again. |

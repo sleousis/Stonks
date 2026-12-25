@@ -443,9 +443,13 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/studio/drafts/{draft_id}/disable` | - |
 | `POST /api/studio/drafts/{draft_id}/duplicate` | - |
 | `POST /api/studio/drafts/{draft_id}/enable` | - |
+| `POST /api/studio/drafts/{draft_id}/estimate` | - |
 | `POST /api/studio/drafts/{draft_id}/flow/edits` | - |
+| `POST /api/studio/drafts/{draft_id}/flow/values` | - |
+| `POST /api/studio/drafts/{draft_id}/flow/values/fetch` | - |
 | `POST /api/studio/drafts/{draft_id}/lab-runs` | - |
 | `POST /api/studio/drafts/{draft_id}/practice-end` | - |
+| `POST /api/studio/drafts/{draft_id}/quick-test` | - |
 | `POST /api/studio/drafts/{draft_id}/register` | - |
 | `POST /api/studio/drafts/{draft_id}/revisions/{number}/restore` | - |
 | `POST /api/studio/drafts/{draft_id}/validate` | - |

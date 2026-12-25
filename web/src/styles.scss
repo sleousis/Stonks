@@ -122,11 +122,25 @@
 @font-face {
   font-family: 'Archivo Fallback';
   font-style: normal;
-  font-weight: 400 700;
+  font-weight: 400 599;
   src: local('Arial'), local('ArialMT'), local('Helvetica'), local('Roboto');
   size-adjust: 98.7%;
   ascent-override: 88.9%;
   descent-override: 21.3%;
+  line-gap-override: 0%;
+}
+
+// Archivo has no Greek letters, so this face draws every Greek word for good.
+// It needs a bold file of its own: one regular file over the whole range of
+// weights would draw a Greek title, name or button as plain text.
+@font-face {
+  font-family: 'Archivo Fallback';
+  font-style: normal;
+  font-weight: 600 700;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Helvetica Bold'), local('Roboto Bold');
+  size-adjust: 95.7%;
+  ascent-override: 91.7%;
+  descent-override: 21.9%;
   line-gap-override: 0%;
 }
 
@@ -156,8 +170,19 @@
 @font-face {
   font-family: 'Martian Mono Fallback';
   font-style: normal;
-  font-weight: 400 700;
+  font-weight: 400 599;
   src: local('Consolas');
+  size-adjust: 118.2%;
+  ascent-override: 84.6%;
+  descent-override: 16.9%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Martian Mono Fallback';
+  font-style: normal;
+  font-weight: 600 700;
+  src: local('Consolas Bold'), local('Consolas-Bold');
   size-adjust: 118.2%;
   ascent-override: 84.6%;
   descent-override: 16.9%;
@@ -168,8 +193,19 @@
 @font-face {
   font-family: 'Martian Mono Fallback Menlo';
   font-style: normal;
-  font-weight: 400 700;
+  font-weight: 400 599;
   src: local('Menlo'), local('Menlo-Regular');
+  size-adjust: 108%;
+  ascent-override: 92.6%;
+  descent-override: 18.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Martian Mono Fallback Menlo';
+  font-style: normal;
+  font-weight: 600 700;
+  src: local('Menlo Bold'), local('Menlo-Bold');
   size-adjust: 108%;
   ascent-override: 92.6%;
   descent-override: 18.5%;

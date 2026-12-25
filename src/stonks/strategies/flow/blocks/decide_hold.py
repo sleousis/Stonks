@@ -53,6 +53,19 @@ def vix_sign(level: float) -> dict[str, Any]:
     }
 
 
+def sign_words(sign: Mapping[str, Any]) -> Words:
+    """Why a sign held back new buys, as a clause with its own numbers."""
+    if sign.get("kind") == "price_trend":
+        return Words(
+            "{t} was under its {n}-day average",
+            "το {t} ήταν κάτω από τον μέσο όρο {n} ημερών του",
+        ).fill(t=str(sign["ticker"]), n=int(sign["sma"]))
+    level = f"{float(sign['threshold']):g}"
+    return Words("the VIX was over {n}", "το VIX ήταν πάνω από {n}").fill(
+        n=Words(level, level.replace(".", ","))
+    )
+
+
 def market_settings(gate: Any) -> dict[str, Any] | None:
     """The Hold settings that compile to ``gate``, or ``None`` when no
     settings say exactly that gate (another sign, another ``k``, a sign

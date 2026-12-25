@@ -125,6 +125,7 @@ import contextlib
 import json
 import math
 import os
+import pickle
 import platform
 import shutil
 import statistics
@@ -1295,6 +1296,7 @@ def bench_preview(
 def bench_rules(
     n_tickers: int = 10,
     *,
+    bars: int = TRADING_DAYS,
     templates: Sequence[str] = ("sma_trend_following", "rsi_mean_reversion"),
     repeats: int = 3,
     keep: Path | None = None,
@@ -1308,10 +1310,10 @@ def bench_rules(
     from stonks.strategies.rules import TEMPLATES
 
     names = tickers(n_tickers)
-    out: dict[str, Any] = {"tickers": n_tickers, "bars": TRADING_DAYS}
+    out: dict[str, Any] = {"tickers": n_tickers, "bars": bars}
     with workdir(keep) as root:
-        seed_lake(root / "lake.duckdb", names, TRADING_DAYS * 2)
-        days = pd.bdate_range(end=date(2026, 9, 25), periods=TRADING_DAYS)
+        seed_lake(root / "lake.duckdb", names, bars * 2)
+        days = pd.bdate_range(end=date(2026, 9, 25), periods=bars)
         settings = settings_for(root, names)
         lake = DuckDBLake(root / "lake.duckdb")
         try:
@@ -1335,6 +1337,517 @@ def bench_rules(
         finally:
             lake.close()
     return out
+
+
+# ---- Strategy Studio flows ------------------------------------------------------------
+
+
+def _flow_document(template: str) -> dict[str, Any]:
+    from stonks.strategies.flow.rules_v1 import open_rules
+    from stonks.strategies.rules import TEMPLATES
+
+    opened = open_rules(TEMPLATES[template].spec, made_on="2026-12-18")
+    return opened.document.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+
+def _measure_ids(document: Mapping[str, Any]) -> list[str]:
+    return [b["id"] for b in document["blocks"] if str(b["kind"]).startswith("measure.")]
+
+
+def bench_flow_values(
+    n_names: int = 20,
+    *,
+    shown: int = 500,
+    template: str = "rsi_mean_reversion",
+    repeats: int = 20,
+) -> dict[str, Any]:
+    """Seconds to work out every block's value for ``n_names`` names and
+    ``shown`` bars (REQ-FLOW-SPEED-2): the first open with a cold cache,
+    then p95 of a change to one measure's setting with a warm cache. Runs in
+    this process, as the preview worker does, on synthetic bars."""
+    from stonks.strategies.flow.values import SeriesCache, ValuesRequest, block_values
+    from stonks.strategies.rules.sample import synthetic_bars
+    from stonks.strategies.rules.series import NameBars
+
+    document = _flow_document(template)
+    names = [
+        NameBars.of(f"N{i:02d}.US", synthetic_bars(shown + 300, seed=i + 1, start="2023-01-02"))
+        for i in range(n_names)
+    ]
+    cache = SeriesCache()
+    request = ValuesRequest(
+        document=document, names=names, ticker=names[0].ticker, shown_bars=shown
+    )
+    started = time.perf_counter()
+    first = block_values(request, cache=cache)
+    cold = time.perf_counter() - started
+    measure = _measure_ids(document)[0]
+    took: list[float] = []
+    for i in range(repeats):
+        changed = json.loads(json.dumps(document))
+        for b in changed["blocks"]:
+            if b["id"] == measure and isinstance(b.get("set", {}).get("period"), int):
+                b["set"]["period"] = 30 + i  # a new setting each time: never cached
+        started = time.perf_counter()
+        block_values(replace(request, document=changed), cache=cache)
+        took.append(time.perf_counter() - started)
+    return {
+        "names": n_names,
+        "shown_bars": shown,
+        "template": template,
+        "blocks": len(document["blocks"]),
+        "first_open_s": round(cold, 3),
+        "one_setting_p50_s": round(_quantile(took, 0.5), 3),
+        "one_setting_p95_s": round(_quantile(took, 0.95), 3),
+        "worked_out": first.get("worked_out"),
+    }
+
+
+def bench_flow_open(blocks: int = 40, *, repeats: int = 20) -> dict[str, Any]:
+    """Seconds the server takes to check a flow of ``blocks`` blocks and
+    compile it, the work behind opening it in the Studio (REQ-FLOW-SPEED-6)."""
+    from stonks.strategies.flow import check
+
+    document = _flow_document("rsi_mean_reversion")
+    extra = blocks - len(document["blocks"])
+    for i in range(max(0, extra)):
+        document["blocks"].append(
+            {
+                "id": f"m{i}",
+                "kind": "measure.sma",
+                "v": 1,
+                "set": {"period": 5 + i},
+                "in": {"prices": "names"},
+            }
+        )
+    took = []
+    for _ in range(repeats):
+        started = time.perf_counter()
+        found = check(document)
+        took.append(time.perf_counter() - started)
+    assert found.rules is not None, "the benchmark flow must compile"
+    return {
+        "blocks": len(document["blocks"]),
+        "check_p50_s": round(_quantile(took, 0.5), 4),
+        "check_p95_s": round(_quantile(took, 0.95), 4),
+    }
+
+
+def bench_quick_test(
+    n_names: int = 20, *, years: int = 5, repeats: int = 3, keep: Path | None = None
+) -> dict[str, Any]:
+    """A quick test at its full size, 20 names over 5 years
+    (REQ-FLOW-SPEED-3), with the whole-series form and with the indicator
+    memo alone."""
+    from stonks.strategies.rule_based import RuleStrategy
+
+    bars = years * TRADING_DAYS
+    fast = bench_rules(n_names, bars=bars, templates=("rsi_mean_reversion",), repeats=repeats)
+    RuleStrategy.use_whole_series = False
+    try:
+        slow = bench_rules(n_names, bars=bars, templates=("rsi_mean_reversion",), repeats=1)
+    finally:
+        RuleStrategy.use_whole_series = True
+    return {
+        "names": n_names,
+        "bars": bars,
+        "whole_series_s": fast["rsi_mean_reversion"],
+        "memo_s": slow["rsi_mean_reversion"],
+    }
+
+
+def bench_flow_day_step(
+    n_names: int = 20,
+    *,
+    shown: int = 500,
+    template: str = "sma_trend_following",
+    steps: int = 30,
+) -> dict[str, Any]:
+    """Seconds to step the day view one trading day back, with a warm cache
+    (REQ-FLOW-TRACE-4): the bars reach past the day, as the app hands them
+    over, and the worker cuts them at each day. Includes the holdings
+    replay, the next signal and "Why did it buy this?"."""
+    from stonks.strategies.flow.values import SeriesCache, ValuesRequest, block_values
+    from stonks.strategies.rules.sample import synthetic_bars
+    from stonks.strategies.rules.series import NameBars
+
+    document = _flow_document(template)
+    names = [
+        NameBars.of(f"N{i:02d}.US", synthetic_bars(shown + 400, seed=i + 1, start="2022-01-03"))
+        for i in range(n_names)
+    ]
+    stamps = names[0].timestamps
+    cache = SeriesCache()
+
+    def on(i: int) -> ValuesRequest:
+        day = str(stamps[i])[:10]
+        return ValuesRequest(document, names, names[0].ticker, shown_bars=shown, day=day)
+
+    last = len(stamps) - 1
+    started = time.perf_counter()
+    first = block_values(on(last), cache=cache)
+    cold = time.perf_counter() - started
+    took: list[float] = []
+    for k in range(1, steps + 1):
+        started = time.perf_counter()
+        block_values(on(last - k), cache=cache)
+        took.append(time.perf_counter() - started)
+    return {
+        "names": n_names,
+        "shown_bars": shown,
+        "template": template,
+        "first_open_s": round(cold, 3),
+        "day_step_p50_s": round(_quantile(took, 0.5), 3),
+        "day_step_p95_s": round(_quantile(took, 0.95), 3),
+        "traced": first.get("trace") is not None,
+    }
+
+
+def _filed_facts(ticker: str, ends: Sequence[Any]) -> pd.DataFrame:
+    """Every line item Stonks stores, as filed with the SEC for each quarter
+    of ``ends``: the quarter, the year to date, the year, and the same
+    quarter a year earlier restated in one filing of four."""
+    from stonks.ingest.sources.sec_facts import LINE_ITEMS
+    from stonks.store.lake import STATEMENT_COLUMNS
+
+    held = set(STATEMENT_COLUMNS["balance_sheet"])
+    rows: list[dict[str, Any]] = []
+    for k, end in enumerate(ends):
+        filed = end.date() + timedelta(days=36)
+        form = "10-K" if k % 4 == 3 else "10-Q"
+        reported = [(end.date(), 91), (end.date(), 91 * (k % 4 + 1))]
+        if k % 4 == 1 and k >= 4:
+            reported.append((ends[k - 4].date(), 91))
+        for item, concepts in LINE_ITEMS.items():
+            for period, days in dict.fromkeys(reported):
+                rows.append(
+                    {
+                        "ticker": ticker,
+                        "issuer_cik": ticker,
+                        "line_item": item,
+                        "concept": concepts[0],
+                        "unit": "shares" if item == "common_stock_shares_outstanding" else "USD",
+                        "period_start": None if item in held else period - timedelta(days=days - 1),
+                        "period_end": period,
+                        "form": form,
+                        "accession_number": f"{ticker}-{k:06d}",
+                        "filing_date": filed,
+                        "known_at": datetime(filed.year, filed.month, filed.day, 16, 30),
+                        "known_at_basis": "acceptance",
+                        "value": 30.0 + k,
+                        "source": "edgar",
+                    }
+                )
+    return pd.DataFrame(rows)
+
+
+def bench_flow_figures(
+    n_names: int = 20,
+    *,
+    quarters: int = 84,
+    shown: int = 500,
+    steps: int = 30,
+    as_filed: bool = False,
+) -> dict[str, Any]:
+    """Seconds for the values of a flow with two company figures and a mean
+    (REQ-FLOW-LIVE-13, REQ-FLOW-SPEED-2): the read of ``quarters`` quarterly
+    reports a name from the lake, the first open with a cold cache, then a
+    step to the day before. The request is pickled each time, as the app
+    sends it to the worker. ``as_filed`` adds the figures as filed with the
+    SEC, which are read before the vendor's (REQ-LEAD-HIST-12)."""
+    from stonks.store.lake import DuckDBLake
+    from stonks.strategies.flow.rules_v1 import open_rules
+    from stonks.strategies.flow.values import SeriesCache, ValuesRequest, block_values
+    from stonks.strategies.rules.company import CompanyReports
+    from stonks.strategies.rules.sample import synthetic_bars
+    from stonks.strategies.rules.series import NameBars
+
+    def over(figure: str, limit: float) -> dict[str, Any]:
+        left, right = {"type": "indicator", "id": figure}, {"type": "constant", "value": limit}
+        return {"type": "compare", "left": left, "op": ">", "right": right}
+
+    spec = {
+        "version": 1,
+        "indicators": [
+            {"id": "ey", "kind": "earnings_yield"},
+            {"id": "roe", "kind": "roe"},
+            {"id": "avg", "kind": "sma", "period": 50},
+        ],
+        "entry": {"type": "all", "conditions": [over("ey", 0.05), over("roe", 0.1)]},
+        "rank": {"by": "ey"},
+    }
+    flow = open_rules(spec, made_on="2026-12-18").document.as_json()
+    names = [
+        NameBars.of(f"N{i:02d}.US", synthetic_bars(shown + 400, seed=i + 1, start="2022-01-03"))
+        for i in range(n_names)
+    ]
+    stamps = names[0].timestamps
+    ends = pd.date_range(end=pd.Timestamp(stamps[-1]), periods=quarters, freq="QE")
+    rows = pd.DataFrame(
+        {
+            "ticker": bars.ticker,
+            "period_end": end.date(),
+            "frequency": "Q",
+            "filing_date": end.date() + timedelta(days=40),
+            "revenue": 100.0,
+            "net_income": 10.0 + k,
+            "total_stockholder_equity": 200.0,
+            "total_assets": 400.0,
+            "total_liabilities": 200.0,
+            "common_stock_shares_outstanding": 30.0,
+        }
+        for bars in names
+        for k, end in enumerate(ends)
+    )
+    with workdir() as root, DuckDBLake(root / "lake.duckdb") as lake:
+        lake.migrate()
+        lake.upsert_income_statement(rows)
+        lake.upsert_balance_sheet(rows)
+        if as_filed:
+            lake.upsert_filed_facts(pd.concat([_filed_facts(b.ticker, list(ends)) for b in names]))
+        started = time.perf_counter()
+        reports = {bars.ticker: CompanyReports.read(lake, bars.ticker) for bars in names}
+        read = time.perf_counter() - started
+
+    cache = SeriesCache()
+
+    def ask(back: int) -> tuple[float, dict[str, Any]]:
+        day = str(stamps[len(stamps) - 1 - back])[:10]
+        asked = ValuesRequest(
+            flow, names, names[0].ticker, shown_bars=shown, day=day, reports=reports
+        )
+        started = time.perf_counter()
+        answer = block_values(pickle.loads(pickle.dumps(asked)), cache=cache)
+        return time.perf_counter() - started, answer
+
+    cold, first = ask(0)
+    took = [ask(k)[0] for k in range(1, steps + 1)]
+    return {
+        "names": n_names,
+        "quarters": quarters,
+        "shown_bars": shown,
+        "read_reports_s": round(read, 3),
+        "first_open_s": round(cold, 3),
+        "day_step_p50_s": round(_quantile(took, 0.5), 3),
+        "day_step_p95_s": round(_quantile(took, 0.95), 3),
+        "known": any(b["id"] == "ey" and b["value"] is not None for b in first["blocks"]),
+    }
+
+
+def bench_flow_day_step_app(
+    *,
+    n_tickers: int = 500,
+    years: int = 5,
+    steps: int = 30,
+    template: str = "sma_trend_following",
+) -> dict[str, Any]:
+    """Seconds for one step of the day view in the app (REQ-FLOW-TRACE-4):
+    the whole answer behind "One trading day back", as the API route gives
+    it. That is the lake read of the names shown, the preview worker, the
+    holdings replay and "Why did it buy this?", and the answer written as
+    JSON. The lake holds ``n_tickers`` names over ``years`` years and no
+    stored universe, so the server picks the names it shows."""
+    from stonks.app.context import AppContext
+    from stonks.app.services import Services
+    from stonks.app.studio import DraftCreate
+    from stonks.app.studio_values import FlowValuesRequest
+    from stonks.store.state import SqliteState
+
+    with workdir() as root:
+        universe = tickers(n_tickers)
+        seed_lake(root / "lake.duckdb", universe, years * TRADING_DAYS)
+        settings = settings_for(root, universe)
+        with SqliteState(settings.state.path) as state:
+            state.migrate()
+        # Time the step itself: values pause while memory is short, which
+        # is its own rule (REQ-FLOW-LIVE-7) and would only time the pause.
+        settings.studio.values.min_free_memory_gb = 0.0
+        services = Services.create(AppContext(settings))
+        values = services.studio.values
+        answers: dict[str, int] = {}
+        try:
+            draft = services.studio.create_draft(
+                DraftCreate(name="Day steps", flow=_flow_document(template))
+            )
+
+            def ask(day: date | None) -> tuple[float, Any]:
+                request = FlowValuesRequest(ticker=universe[0], day=day)
+                started = time.perf_counter()
+                answer = values.values(draft.id, request)
+                answer.model_dump_json()
+                took = time.perf_counter() - started
+                answers[answer.status] = answers.get(answer.status, 0) + 1
+                if answer.status != "ready":
+                    raise RuntimeError(f"the values answered {answer.status}: {answer.message}")
+                return took, answer
+
+            cold, answer = ask(None)
+            traced = answer.trace is not None
+            took: list[float] = []
+            for _ in range(steps):
+                before = [d for d in answer.days if answer.day is None or d < answer.day]
+                if not before:
+                    break
+                seconds, answer = ask(before[-1])
+                took.append(seconds)
+        finally:
+            values.close()
+    return {
+        "tickers": n_tickers,
+        "years": years,
+        "template": template,
+        "steps": len(took),
+        "first_open_s": round(cold, 3),
+        "day_step_p50_s": round(_quantile(took, 0.5), 3),
+        "day_step_p95_s": round(_quantile(took, 0.95), 3),
+        "answers": answers,
+        "traced": traced,
+    }
+
+
+def bench_flow_load(
+    *,
+    n_tickers: int = 30,
+    ticks: int = 4,
+    health_calls: int = 200,
+    people: int = 2,
+    settle_s: float = 0.25,
+    template: str = "rsi_mean_reversion",
+) -> dict[str, Any]:
+    """Trading run seconds and ``/api/health`` p95, alone and while
+    ``people`` keep previews busy non-stop (REQ-FLOW-LIVE-7). The two take
+    turns, one tick and a share of the health calls each, so a PC that gets
+    busier halfway slows both alike. Each person changes the day ``settle_s`` after each ready answer, the fastest
+    the console asks (it waits 250 ms after an edit), and asks again after
+    1.5 s when the answer is waiting, as the console does. The ticks run as
+    jobs, so previews pause for them as they do on the server."""
+    from fastapi.testclient import TestClient
+
+    from stonks.api import create_app
+    from stonks.app.context import AppContext
+    from stonks.app.services import Services
+    from stonks.app.studio import DraftCreate
+    from stonks.app.studio_values import FlowValuesRequest
+    from stonks.app.ticks import TickRequest
+
+    with workdir() as root:
+        universe = tickers(n_tickers)
+        seed_lake(root / "lake.duckdb", universe, 700)
+        settings = settings_for(root, universe)
+        settings.api.allowed_hosts = ["testserver"]
+        _seed_book(settings, universe, 1, 1)
+        services = Services.create(AppContext(settings))
+        app = create_app(settings, services=services)
+        days = [d.date() for d in pd.bdate_range(end=date(2026, 9, 25), periods=ticks * 2 + 1)]
+        shown = [d.date() for d in pd.bdate_range(end=date(2026, 9, 25), periods=250)]
+        with TestClient(app) as client:
+            ready_by = time.monotonic() + 120
+            while client.get("/api/health/ready").status_code != 200:
+                if time.monotonic() > ready_by:
+                    raise RuntimeError("the app did not start within 2 minutes")
+                time.sleep(0.1)
+            draft = services.studio.create_draft(
+                DraftCreate(name="Load", flow=_flow_document(template))
+            )
+
+            def tick_seconds(on: Sequence[date]) -> list[float]:
+                took = []
+                for day in on:
+                    job = services.ticks.submit(TickRequest(as_of=day))
+                    while not (done := services.runner.store.get(job.id)).is_terminal:
+                        time.sleep(0.02)
+                    if done.status != "succeeded":
+                        raise RuntimeError(f"the tick of {day} ended {done.status}")
+                    assert done.started_at is not None and done.finished_at is not None
+                    took.append((done.finished_at - done.started_at).total_seconds())
+                return took
+
+            def health_seconds(calls: int) -> list[float]:
+                took = []
+                for _ in range(calls):
+                    started = time.perf_counter()
+                    assert client.get("/api/health").status_code == 200
+                    took.append(time.perf_counter() - started)
+                return took
+
+            stop = threading.Event()
+            answers = {"ready": 0, "waiting": 0, "failed": 0}
+            asked = dict.fromkeys(range(people), 0)
+            counted = threading.Lock()
+
+            def person(n: int) -> None:
+                while not stop.is_set():
+                    day = shown[(n * 37 + asked[n]) % len(shown)]
+                    request = FlowValuesRequest(ticker=universe[n % len(universe)], day=day)
+                    answer = services.studio.values.values(draft.id, request)
+                    with counted:
+                        answers[answer.status] += 1
+                    if answer.status == "waiting":
+                        stop.wait(1.5)
+                    else:
+                        asked[n] += 1
+                        stop.wait(settle_s)
+
+            alone_ticks: list[float] = []
+            busy_ticks: list[float] = []
+            alone_health: list[float] = []
+            busy_health: list[float] = []
+            calls = -(-health_calls // ticks)  # rounded up
+            tick_seconds(days[:1])  # warm-up: imports, caches
+            try:
+                for turn in range(ticks):
+                    alone_health += health_seconds(calls)
+                    alone_ticks += tick_seconds(days[1 + 2 * turn : 2 + 2 * turn])
+                    stop.clear()
+                    crowd = [
+                        threading.Thread(target=person, args=(n,), daemon=True)
+                        for n in range(people)
+                    ]
+                    ready, warm_by = answers["ready"], time.monotonic() + 60
+                    for t in crowd:
+                        t.start()
+                    while answers["ready"] < ready + people and time.monotonic() < warm_by:
+                        time.sleep(0.05)
+                    busy_health += health_seconds(calls)
+                    busy_ticks += tick_seconds(days[2 + 2 * turn : 3 + 2 * turn])
+                    stop.set()
+                    for t in crowd:
+                        t.join(timeout=15)
+            finally:
+                stop.set()
+                services.studio.values.close()
+
+    def change(alone: list[float], busy: list[float], q: float) -> float:
+        base = _quantile(alone, q)
+        return round((_quantile(busy, q) - base) / base, 3) if base else 0.0
+
+    return {
+        "tickers": n_tickers,
+        "people": people,
+        "settle_s": settle_s,
+        "ticks": ticks,
+        "tick_s_alone": round(statistics.median(alone_ticks), 3),
+        "tick_s_with_previews": round(statistics.median(busy_ticks), 3),
+        "tick_change": change(alone_ticks, busy_ticks, 0.5),
+        "health_p95_ms_alone": round(_quantile(alone_health, 0.95) * 1000, 2),
+        "health_p95_ms_with_previews": round(_quantile(busy_health, 0.95) * 1000, 2),
+        "health_p95_change": change(alone_health, busy_health, 0.95),
+        "previews": answers,
+    }
+
+
+def bench_flow(n_names: int = 20) -> dict[str, Any]:
+    return {
+        "values": bench_flow_values(n_names),
+        "day_step": bench_flow_day_step(n_names),
+        "day_step_in_app": bench_flow_day_step_app(),
+        "values_holdings": bench_flow_values(n_names, template="sma_trend_following"),
+        "company_figures": bench_flow_figures(n_names),
+        "company_figures_as_filed": bench_flow_figures(n_names, as_filed=True),
+        "open_40_blocks": bench_flow_open(40),
+        "quick_test": bench_quick_test(n_names),
+        "previews_under_load": bench_flow_load(),
+    }
 
 
 def bench_permutations(
@@ -2437,6 +2950,7 @@ SECTIONS = (
     "password",
     "preview",
     "rules",
+    "flow",
     "permutations",
     "swing",
     "tick-full",
@@ -2512,7 +3026,7 @@ def build_parser() -> argparse.ArgumentParser:
         "construction: tickers (500); registry: strategies (10000); imports: rows (20000); "
         "books: fills (5000); books-large, books-tick: fills (50000); "
         "rules, permutations: tickers (10); options: contracts (200); "
-        "engine, swing: tickers (500)",
+        "flow: names (20); engine, swing: tickers (500)",
     )
     parser.add_argument(
         "--classic-baseline",
@@ -2582,6 +3096,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["preview"] = bench_preview(args.positions)
     if "rules" in wanted:
         report["rules"] = bench_rules(args.count or 10)
+    if "flow" in wanted:
+        report["flow"] = bench_flow(args.count or 20)
     if "permutations" in wanted:
         report["permutations"] = bench_permutations(args.count or 10, samples=args.samples)
     if "swing" in wanted:

@@ -10,6 +10,8 @@ and MCP cannot change that setting. A draft's source goes in through
 
 # No ``from __future__ import annotations`` (see common.py).
 
+import asyncio
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -183,6 +185,82 @@ def register(t: ToolContext) -> None:
         undo, the edits that take the change back."""
         body = {"revision": revision, "edits": edits}
         return await t.post(draft_path(draft_id, "flow/edits"), body)
+
+    @server.tool(annotations=READ)
+    async def get_flow_values(
+        draft_id: str,
+        ticker: Annotated[str | None, Field(max_length=32)] = None,
+        day: IsoDate | None = None,
+        own: Annotated[list[str] | None, Field(max_length=5)] = None,
+        test: Annotated[str | None, Field(max_length=64)] = None,
+        bought: Annotated[
+            datetime | None, Field(description="when the trade filled, or its day alone")
+        ] = None,
+        later: bool = False,
+    ) -> dict[str, Any]:
+        """What every block of a rule draft says for one stock up to one day
+        (default: the practice end), and how many of about 20 names say yes.
+        Signals, counts and holdings only, never a return, so it is free and
+        is no check. Holdings cover only the names shown: say "among these
+        stocks". `missing` names stocks with no bars, nothing is fetched.
+        `trace` says why it bought or did not buy the stock that day, block by
+        block, and `stopped_by` names a block that said yes for no name. To
+        explain a trade of a test, give its job id as `test`, the ticker and
+        its `bought` time. `later` adds the prices after the day, `next_day`
+        is the next day with a price and `next_signal` the next day the
+        stock says buy."""
+        body = drop_none(
+            {
+                "ticker": ticker,
+                "day": iso(day) if day else None,
+                "own": own,
+                "test": test,
+                "bought": bought.isoformat() if bought else None,
+                "later": later or None,
+            }
+        )
+        answer: dict[str, Any] = {}
+        for _ in range(5):
+            answer = await t.post(draft_path(draft_id, "flow/values"), body)
+            if answer.get("status") != "waiting":
+                break
+            await asyncio.sleep(1.0)
+        return answer
+
+    @server.tool(annotations=JOB)
+    async def quick_test_draft(
+        draft_id: str, own: Annotated[list[str] | None, Field(max_length=5)] = None
+    ) -> dict[str, Any]:
+        """Queue a quick test of a rule draft: the real backtest over up to
+        20 names Stonks picks from the strategy's lineage and 5 years up to
+        the practice end, plus up to 5 names of your own. It counts as one
+        check and is never a lab run, a trial or an approval check. Returns the job:
+        wait_for_job for the BacktestResult."""
+        return await t.post(draft_path(draft_id, "quick-test"), drop_none({"own": own}))
+
+    @server.tool(annotations=JOB)
+    async def fetch_flow_value_names(
+        draft_id: str, tickers: Tickers, day: IsoDate | None = None
+    ) -> dict[str, Any]:
+        """Fetch the bars a rule draft's block values lack (the `missing`
+        names of get_flow_values) as the lab's data job. Returns the job:
+        wait_for_job, then ask get_flow_values again."""
+        body = drop_none({"tickers": tickers, "day": iso(day) if day else None})
+        return await t.post(draft_path(draft_id, "flow/values/fetch"), body)
+
+    @server.tool(annotations=READ)
+    async def estimate_draft_test(
+        draft_id: str,
+        universe: Tickers,
+        start: IsoDate,
+        end: IsoDate,
+        interval: str = "1d",
+    ) -> dict[str, Any]:
+        """What a backtest of a rule draft would cost before it starts. Over
+        the limit it would be refused: offer fewer names (names_that_fit) or
+        a lab run, never a shorter window. Nothing runs and nothing counts."""
+        body = {"universe": universe, "start": iso(start), "end": iso(end), "interval": interval}
+        return await t.post(draft_path(draft_id, "estimate"), body)
 
     @server.tool(annotations=READ)
     async def get_strategy_flow(strategy_id: str) -> dict[str, Any]:
