@@ -19,6 +19,7 @@ from tests.integration.app.multiuser.test_calendars_api import (  # noqa: F401 -
     calendar_source,
     client,
 )
+from tests.news_rows import news_frame
 
 # ruff: noqa: F811 - the calendar fixtures are imported and requested by name
 
@@ -35,7 +36,7 @@ def _that_evening(client):
 
 def _news(lake: DuckDBLake, ticker: str, title: str, at: datetime, url: str | None) -> None:
     lake.upsert_news(
-        pd.DataFrame(
+        news_frame(
             [
                 {
                     "ticker": ticker,
@@ -43,8 +44,6 @@ def _news(lake: DuckDBLake, ticker: str, title: str, at: datetime, url: str | No
                     "title": title,
                     "url": url,
                     "source_name": "Wire",
-                    "sentiment": None,
-                    "tags": [],
                 }
             ]
         )
@@ -143,19 +142,13 @@ def test_a_busy_evening_never_costs_a_move_its_facts(client, people, told, setti
     out before it, on this name or on another."""
     with DuckDBLake(settings.lake.path) as lake:
         lake.upsert_news(
-            pd.DataFrame(
+            news_frame(
                 {
                     "ticker": "UP.US",
-                    "published_at": [
-                        NOW.replace(tzinfo=None) - timedelta(minutes=45, seconds=i)
-                        for i in range(400)
-                    ],
-                    "title": [f"Evening note {i}" for i in range(400)],
-                    "url": None,
-                    "source_name": "Wire",
-                    "sentiment": None,
-                    "tags": [[] for _ in range(400)],
+                    "published_at": NOW.replace(tzinfo=None) - timedelta(minutes=45, seconds=i),
+                    "title": f"Evening note {i}",
                 }
+                for i in range(400)
             )
         )
     body = client.get(URL, headers=people["alice"]["headers"]).json()

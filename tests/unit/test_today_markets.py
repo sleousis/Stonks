@@ -200,6 +200,16 @@ def test_a_report_counts_as_out_only_once_its_result_is_stored():
     assert [r.reported for r in _reasons(earnings=[beat])] == [True]
 
 
+def test_an_estimated_report_date_without_a_result_is_no_fact():
+    """The vendor guessed that day. Nothing says a report came near it."""
+    guess = _earnings(date(2026, 12, 21), "before").model_copy(update={"date_status": "estimated"})
+    assert _reasons(earnings=[guess]) == []
+    out = guess.model_copy(update={"eps_actual": 1.2})
+    assert [r.reported for r in _reasons(earnings=[out])] == [True]
+    confirmed = guess.model_copy(update={"date_status": "confirmed"})
+    assert [r.reported for r in _reasons(earnings=[confirmed])] == [False]
+
+
 def test_a_filing_time_without_an_offset_is_utc():
     """The lake keeps the acceptance time as naive UTC."""
     filing = FilingEvent(
@@ -389,6 +399,17 @@ def test_an_index_line_uses_the_first_stored_series_and_says_when_a_fund_stands_
     assert got[0].span_change_pct == pytest.approx(0.1)
     assert (got[0].first_day, got[0].as_of) == (date(2026, 12, 18), date(2026, 12, 21))
     assert len(index_lines([SP, FTSE], frame, sessions=60, limit=1)) == 1
+
+
+def test_an_index_that_stopped_updating_gives_way_to_its_fund():
+    fresh = [("2026-12-18", 610.0), ("2026-12-21", 612.0)]
+    old = [("2026-11-02", 6700.0), ("2026-11-03", 6710.0)]
+    frame = _closes(GSPC_INDX=old, SPY_US=fresh, FTSE_INDX=old)
+    got = index_lines([SP, FTSE], frame, sessions=5, limit=3, max_gap_days=7)
+    assert [(i.ticker, i.stand_in) for i in got] == [("SPY.US", True)]
+    # when all of them stopped, they show with their day and the page says it is old
+    got = index_lines([SP, FTSE], _closes(GSPC_INDX=old, FTSE_INDX=old), sessions=5, limit=3)
+    assert [i.as_of for i in got] == [date(2026, 11, 3)] * 2
 
 
 def test_an_index_chart_travels_light():

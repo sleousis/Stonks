@@ -87,7 +87,9 @@ class TodayMarketsView(BaseModel):
     movers: list[Mover] = Field(
         description="Held ones first, then watched. The most unusual move comes first."
     )
-    quiet: int = Field(description="Followed instruments with a move that is not listed.")
+    quiet: int = Field(
+        description="Followed instruments with a recent price that are not listed: they stand out less."
+    )
     unpriced: list[str] = Field(
         description="Followed instruments without a recent price, the first few."
     )
@@ -167,7 +169,11 @@ def _view(
     picked = _picked(recent, held, watched, settings)
     lines: list[IndexLine] = _part(
         lambda: index_lines(
-            specs, closes, sessions=settings.index_sessions, limit=settings.max_indices
+            specs,
+            closes,
+            sessions=settings.index_sessions,
+            limit=settings.max_indices,
+            max_gap_days=settings.max_gap_days,
         ),
         [],
     )

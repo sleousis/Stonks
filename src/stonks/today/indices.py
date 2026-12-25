@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, timedelta
 
 import pandas as pd
 from pydantic import BaseModel, Field
@@ -38,15 +38,29 @@ def wanted_indices(specs: Sequence[IndexSpec], calendars: Sequence[str]) -> list
 
 
 def index_lines(
-    specs: Sequence[IndexSpec], closes: pd.DataFrame, *, sessions: int, limit: int
+    specs: Sequence[IndexSpec],
+    closes: pd.DataFrame,
+    *,
+    sessions: int,
+    limit: int,
+    max_gap_days: int = 7,
 ) -> list[IndexLine]:
     """A line for each index with a stored series, at most ``limit``. The
-    first of its tickers with two closes is drawn."""
+    first of its tickers with two closes is drawn. One that stopped more than
+    ``max_gap_days`` before the newest of them gives way to the next."""
     if closes.empty or limit <= 0:
         return []
     frame = closes[["ticker", "date", "close"]].dropna()
     frame = frame[frame["close"] > 0].sort_values(["ticker", "date"])
-    series = {str(t): g for t, g in frame.groupby("ticker", sort=False) if len(g) >= 2}
+    wanted = {t for spec in specs for t in spec.tickers}
+    series = {
+        str(t): g for t, g in frame.groupby("ticker", sort=False) if t in wanted and len(g) >= 2
+    }
+    if not series:
+        return []
+    last = {t: pd.Timestamp(g["date"].iloc[-1]).date() for t, g in series.items()}
+    edge = max(last.values()) - timedelta(days=max_gap_days)
+    series = {t: g for t, g in series.items() if last[t] >= edge}
     out: list[IndexLine] = []
     for spec in specs:
         found = next(((i, t) for i, t in enumerate(spec.tickers) if t in series), None)
@@ -64,7 +78,7 @@ def index_lines(
                 change_pct=values[-1] / values[-2] - 1.0,
                 span_change_pct=values[-1] / values[0] - 1.0,
                 first_day=pd.Timestamp(group["date"].iloc[0]).date(),
-                as_of=pd.Timestamp(group["date"].iloc[-1]).date(),
+                as_of=last[ticker],
                 # Six digits draw the same line and keep the first screen light.
                 closes=[float(f"{v:.6g}") for v in values],
             )

@@ -9,6 +9,7 @@ import pandas as pd
 
 from stonks.calendars.store import CalendarStore
 from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
+from tests.news_rows import news_frame
 
 
 def _earn(ticker: str, period: date, report: date, **kw) -> EarningsEventRow:
@@ -116,21 +117,7 @@ def test_economic_events_by_country(lake):
 
 
 def _story(lake, ticker: str, title: str, at: datetime) -> None:
-    lake.upsert_news(
-        pd.DataFrame(
-            [
-                {
-                    "ticker": ticker,
-                    "published_at": at,
-                    "title": title,
-                    "url": None,
-                    "source_name": None,
-                    "sentiment": None,
-                    "tags": [],
-                }
-            ]
-        )
-    )
+    lake.upsert_news(news_frame([{"ticker": ticker, "published_at": at, "title": title}]))
 
 
 def test_a_busy_company_does_not_push_the_others_out_of_a_read(lake):

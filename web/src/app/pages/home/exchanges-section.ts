@@ -9,6 +9,7 @@ import {
   untracked,
 } from '@angular/core';
 
+import { ServerClockService } from '../../core/http/server-clock';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -112,7 +113,9 @@ const MINUTE_MS = 60_000;
 export class ExchangesSection {
   protected readonly shown = true;
   protected readonly store = inject(HomeStore);
-  private readonly now = signal(Date.now());
+  /** Open or closed is read on the server's clock (REQ-UX-RESIL-10). */
+  private readonly clock = inject(ServerClockService);
+  private readonly now = signal(this.clock.now());
 
   protected readonly view = computed(() =>
     this.store.markets.hasValue() ? this.store.markets.value() : null,
@@ -127,14 +130,14 @@ export class ExchangesSection {
     this.store.need('markets');
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = () => {
-      this.now.set(Date.now());
-      timer = setTimeout(tick, MINUTE_MS - (Date.now() % MINUTE_MS));
+      this.now.set(this.clock.now());
+      timer = setTimeout(tick, MINUTE_MS - (this.clock.now() % MINUTE_MS));
     };
-    timer = setTimeout(tick, MINUTE_MS - (Date.now() % MINUTE_MS));
+    timer = setTimeout(tick, MINUTE_MS - (this.clock.now() % MINUTE_MS));
     inject(DestroyRef).onDestroy(() => clearTimeout(timer));
     // A new answer is read against the time it came at, not the last minute.
     effect(() => {
-      if (this.view()) untracked(() => this.now.set(Date.now()));
+      if (this.view()) untracked(() => this.now.set(this.clock.now()));
     });
   }
 }

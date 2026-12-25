@@ -2673,11 +2673,14 @@ flowchart LR
     scale, four usual days. Under the row are the dated facts between the
     two closes: results, an SEC filing, an ex-dividend date, a headline.
     They are never called the cause. A report whose result is not stored
-    reads "Results were planned for", never as results.
+    reads "Results were planned for", never as results, and a day the
+    source only estimated is left out until the result is there.
   - Exchanges shows the ones your instruments trade on, most used first, in
-    your own time. It turns over on the minute without a request.
+    your own time, on the server's clock. It turns over on the minute
+    without a request. A lunch break (Hong Kong, Shanghai) is not shown.
   - Indices draws up to four stored series. A fund that stands in for an
-    index shows its ticker instead of a level.
+    index shows its ticker instead of a level. An index that stopped
+    updating gives way to its fund.
   - Headlines are outside text. They are bound as text, never as markup, and
     link only over https.
   - What the data does not hold is said in words (`missing` in the answer),

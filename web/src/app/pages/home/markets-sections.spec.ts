@@ -102,7 +102,9 @@ describe('the markets sections of Today', () => {
       expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
       expect(watched.querySelector('.bar')?.classList.contains('up')).toBe(false);
       expect(text(el)).toContain('They may explain the move, or not.');
-      expect(text(el)).toContain('3 more of your names moved and are not listed.');
+      expect(text(el)).toContain(
+        '3 more of your names are not listed, as their moves stand out less.',
+      );
       // One date that covers every row: the oldest.
       expect(text(el.querySelector('app-as-of'))).toContain('As of 2026-12-20');
     });

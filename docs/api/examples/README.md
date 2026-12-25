@@ -76,6 +76,7 @@ Every tag:
 - [tca](tca.md)
 - [telegram](telegram.md)
 - [ticks](ticks.md)
+- [today](today.md)
 - [universes](universes.md)
 - [watchlists](watchlists.md)
 - [whats-new](whats-new.md)

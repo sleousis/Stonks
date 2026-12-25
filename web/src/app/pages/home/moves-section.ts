@@ -407,8 +407,10 @@ export class MovesSection {
     const n = this.view()?.quiet ?? 0;
     if (n === 0) return '';
     return n === 1
-      ? t('1 more of your names moved and is not listed.')
-      : t('{n} more of your names moved and are not listed.', { n: formatNumber(n) });
+      ? t('1 more of your names is not listed, as its move stands out less.')
+      : t('{n} more of your names are not listed, as their moves stand out less.', {
+          n: formatNumber(n),
+        });
   });
   /** Followed names without a recent price: the first few by name, the rest counted. */
   protected readonly unpriced = computed(() => {

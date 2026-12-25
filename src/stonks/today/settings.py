@@ -40,7 +40,7 @@ class TodaySettings(BaseModel):
     #: Sessions before the move that say what a usual day looks like.
     usual_days: int = Field(default=20, ge=5, le=120)
     #: A last close this many calendar days behind the newest one is not
-    #: called a move: the price has stopped.
+    #: called a move: the price has stopped. The same holds for an index chart.
     max_gap_days: int = Field(default=7, ge=1, le=30)
     #: Exchanges listed at most, and the ones shown to a person who follows
     #: nothing yet.

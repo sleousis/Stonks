@@ -150,14 +150,14 @@ def move_reasons(
     """The dated facts between the two closes: at most one of each kind, the
     heaviest kind first."""
     out: list[MoveReason] = []
-    reported = [e for e in earnings if _reported_between(e, move)]
+    reported = [e for e in earnings if _stated(e) and _reported_between(e, move)]
     if reported:
         e = reported[-1]
         out.append(
             MoveReason(
                 kind="earnings",
                 day=e.report_date,
-                reported=e.eps_actual is not None or e.surprise_percent is not None,
+                reported=_is_out(e),
                 timing=e.before_after_market,
                 surprise_percent=e.surprise_percent,
             )
@@ -205,6 +205,16 @@ def move_reasons(
             )
         )
     return out
+
+
+def _stated(event: EarningsEvent) -> bool:
+    """Whether the report's day is more than the source's own estimate. A
+    guessed day without a result says nothing about what happened on it."""
+    return event.date_status != "estimated" or _is_out(event)
+
+
+def _is_out(event: EarningsEvent) -> bool:
+    return event.eps_actual is not None or event.surprise_percent is not None
 
 
 def _reported_between(event: EarningsEvent, move: Move) -> bool:
