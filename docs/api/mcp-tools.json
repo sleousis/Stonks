@@ -4185,14 +4185,12 @@
         "properties": {
           "universe_id": {
             "description": "universe id, e.g. sp500 or us_common",
-            "title": "Universe Id",
             "type": "string"
           }
         },
         "required": [
           "universe_id"
         ],
-        "title": "get_universe_coverageArguments",
         "type": "object"
       },
       "name": "get_universe_coverage",
@@ -6365,7 +6363,6 @@
           "include_reviewed": {
             "default": false,
             "description": "also the ones an admin marked as reviewed",
-            "title": "Include Reviewed",
             "type": "boolean"
           },
           "limit": {
