@@ -9,13 +9,13 @@ with canned data."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any
 
 import typer
 from rich.table import Table
 
 from stonks.cli_common import console
+from stonks.core.clock import SYSTEM_CLOCK
 
 app = typer.Typer(help="The in-app AI assistant", no_args_is_help=True)
 
@@ -183,7 +183,7 @@ def _run_matrix(base_url: str | None, case: list[str], record: bool, shared: boo
         )
     console.print(table)
     if record:
-        run_at = datetime.now(UTC)
+        run_at = SYSTEM_CLOCK.now()
         for spec in config.models:
             for think in (False, True):
                 cell = [o for o in outcomes if o.model == spec.id and o.think_asked == think]
