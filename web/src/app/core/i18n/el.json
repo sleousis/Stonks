@@ -9746,6 +9746,8 @@
   "{n} holdings have no exchange rate to {currency} and are left out: {names}.": "{n} θέσεις δεν έχουν ισοτιμία σε {currency} και μένουν εκτός: {names}.",
   "Saved the note for {day}.": "Η σημείωση για {day} αποθηκεύτηκε.",
   "Could not load the note of this day": "Δεν φορτώθηκε η σημείωση αυτής της ημέρας",
+  "Not saved yet:": "Δεν έχουν αποθηκευτεί ακόμη:",
+  "Could not save the note for {day}": "Δεν αποθηκεύτηκε η σημείωση για {day}",
   "Loading the note of this day": "Φόρτωση της σημείωσης αυτής της ημέρας",
   "Could not load your playbooks and labels": "Δεν φορτώθηκαν τα σενάρια και οι ετικέτες σας",
   "1 trade is left out: no exchange rate from {from} to {to}.": "1 συναλλαγή μένει εκτός: δεν υπάρχει ισοτιμία από {from} σε {to}.",
