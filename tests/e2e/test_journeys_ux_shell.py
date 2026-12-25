@@ -362,7 +362,7 @@ def test_add_person_preselects_trader_with_a_line_per_role(browse, stack):
     page.get_by_role("button", name="Add person").click()
     form = page.locator("#add-user")
     radios = form.get_by_role("radio")
-    expect(radios).to_have_count(3)
+    expect(radios).to_have_count(4)
     expect(form.get_by_role("radio", name=re.compile(r"^Trader"))).to_be_checked()
     expect(form).to_contain_text(
         "Viewer: sees everything and runs paper portfolios. No real money."
@@ -371,6 +371,9 @@ def test_add_person_preselects_trader_with_a_line_per_role(browse, stack):
         "Trader: follows strategies and approves orders on their own portfolios."
     )
     expect(form).to_contain_text("Admin: everything, including people and settings.")
+    expect(form).to_contain_text(
+        "Deputy: can stop all trading while you are away, and nothing else."
+    )
     close = page.get_by_role("button", name="Close")
     expect(close).not_to_have_class(re.compile(r"\bbtn-primary\b"))
     expect(page.locator("main .btn-primary")).to_have_count(1)
