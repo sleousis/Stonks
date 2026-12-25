@@ -39,6 +39,20 @@ class Outcome:
     gave_way: bool = False
 
 
+@dataclass(frozen=True)
+class PhasePreview:
+    """What an ``on_request`` phase would do, before anyone starts it."""
+
+    #: Units it would run (tickers).
+    units: int
+    #: Stored rows it would read again.
+    rows: int
+    #: Requests it would make at least, and the hours they take at the
+    #: source's own pace.
+    requests: int
+    hours: float
+
+
 @dataclass
 class BackfillContext:
     source: DataSource
@@ -97,6 +111,9 @@ class BackfillPhase(ABC):
     #: the metered vendor. It spends no budget, so it also runs while the
     #: day's budget is used up (until the reset).
     metered: ClassVar[bool] = True
+    #: ``True``: a one-time repair of stored rows. It runs only when someone
+    #: names it in ``--phases``, never as part of the whole backfill.
+    on_request: ClassVar[bool] = False
 
     @abstractmethod
     def list_units(self, ctx: BackfillContext) -> Iterable[UnitSpec]:
@@ -129,6 +146,12 @@ class BackfillPhase(ABC):
         """How long a listing stays good (default :attr:`relist_after`)."""
         del ctx
         return self.relist_after
+
+    def preview(self, lake: DuckDBLake) -> PhasePreview | None:
+        """What the phase would do now (reads the lake only). An
+        ``on_request`` phase has one."""
+        del lake
+        return None
 
     def ready(self, ctx: BackfillContext) -> str | None:
         """Why the phase cannot run now (``None``: it can)."""

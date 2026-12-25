@@ -107,7 +107,7 @@ In the console the formula editor checks as you type. It waits for a pause in ty
 - With a stored universe, a ticker counts only while it was a member (from `start_date` up to the day before `end_date`). History before it joined still feeds rolling windows.
 - Fundamentals count from the day after their filing.
 - A US company's statement figures are the ones it filed with the SEC, known by the decision. The vendor's values fill only what the SEC data lacks.
-- Insider trades count from the acceptance time of the Form 4 that reported them.
+- Insider trades count from the acceptance time of the Form 4 that reported them, every lot of a report once. An amended trade counts from its amendment ([edgar.md](edgar.md#insider-trades-and-amendments)).
 
 ## Panel cache
 

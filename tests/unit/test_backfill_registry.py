@@ -45,12 +45,19 @@ def test_phases_run_in_the_documented_order():
         "edgar",
         "borrow",
         "tvl",
+        "insider_lines",
     ]
+
+
+def test_a_repair_of_stored_rows_runs_only_when_it_is_named():
+    assert {p.phase_id for p in all_phases() if p.on_request} == {"insider_lines"}
+    assert "insider_lines" not in {p.phase_id for p in select_phases(None)}
+    assert [p.phase_id for p in select_phases(["insider_lines"])] == ["insider_lines"]
 
 
 def test_only_the_free_source_phases_are_unmetered():
     free = {p.phase_id for p in all_phases() if not p.metered}
-    assert free == {"edgar", "borrow", "tvl"}
+    assert free == {"edgar", "insider_lines", "borrow", "tvl"}
 
 
 def test_select_phases_keeps_run_order_and_rejects_unknown_ids():

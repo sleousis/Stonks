@@ -11,9 +11,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from stonks.ingest.backfill.base import BackfillContext, BackfillPhase
+from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, PhasePreview
 from stonks.ingest.backfill.budget import CallBudget
-from stonks.ingest.backfill.registry import select_phases
+from stonks.ingest.backfill.registry import all_phases, select_phases
 from stonks.ingest.backfill.runner import BackfillRunner, RunPulse, RunReport
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.backfill.state import BackfillState, DayCalls
@@ -221,6 +221,15 @@ def build_runner(
     return runner, budget
 
 
+def phase_preview(lake: DuckDBLake, phase_id: str) -> PhasePreview:
+    """What the on-request phase ``phase_id`` would do now."""
+    [phase] = select_phases([phase_id])
+    found = phase.preview(lake)
+    if found is None:
+        raise ValueError(f"{phase_id} is part of the whole backfill: its status says what is left")
+    return found
+
+
 # ---- status --------------------------------------------------------------------------
 
 
@@ -286,11 +295,15 @@ def backfill_status(
 ) -> BackfillStatus:
     """Per phase: units done, failed, waiting to retry and left, calls spent
     and the calls left at the average cost so far; today's calls; and the
-    days left at the daily budget. Reads the state only (no network)."""
+    days left at the daily budget. A phase that runs on request only shows
+    once someone started it. Reads the state only (no network)."""
     summary = state.summary()
     now = today or datetime.now(UTC)
     rows: list[PhaseStatus] = []
-    for phase in select_phases(phases):
+    shown = select_phases(phases)
+    if not phases:
+        shown = [p for p in all_phases() if not p.on_request or p.phase_id in summary]
+    for phase in shown:
         s = summary.get(phase.phase_id)
         if s is None or s.listed_at is None:
             rows.append(PhaseStatus(phase.phase_id, phase.title, False, 0, 0, 0, 0, 0, 0, None))
@@ -328,4 +341,5 @@ __all__ = [
     "low_disk_problem",
     "low_disk_watch",
     "make_pipeline_factory",
+    "phase_preview",
 ]

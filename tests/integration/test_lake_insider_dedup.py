@@ -111,8 +111,9 @@ def test_migration_010_removes_existing_null_duplicates(tmp_path, monkeypatch):
     lk = DuckDBLake(tmp_path / "lake.duckdb")
     try:
         lk.migrate()
-        # the old schema has no known_at (DuckDB 024)
-        cols = [c for c in DuckDBLake._INSIDER_COLS if c != "known_at"]
+        # columns of later migrations (DuckDB 024 and 042)
+        later = {"known_at", "accession_number", "line", "form"}
+        cols = [c for c in DuckDBLake._INSIDER_COLS if c not in later]
         dupes = pd.DataFrame([_row(value=1.0), _row(value=2.0), _row(value=3.0), _row(shares=7.0)])[
             cols
         ]
@@ -127,7 +128,7 @@ def test_migration_010_removes_existing_null_duplicates(tmp_path, monkeypatch):
         got = lk.sql("SELECT shares, value FROM insider_transactions ORDER BY value")
         assert got["value"].tolist() == [3.0, 15000.0]
 
-        # Keys computed by the migration match keys computed by the upsert.
+        # A row stored under the key of the migration gives way to its next read.
         lk.upsert_insider_transactions(pd.DataFrame([_row(value=4.0)]))
         lk.upsert_insider_transactions(pd.DataFrame([_row(shares=7.0, value=5.0)]))
         got = lk.sql("SELECT value FROM insider_transactions ORDER BY value")

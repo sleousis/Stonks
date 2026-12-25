@@ -102,6 +102,7 @@ uv run python -m stonks.store.bars_migrate --rebuild-index   # stop stonks serve
 | 037 | `analyst_forecasts_versions`, `estimate_refreshes`, `evidence_grade` on the statement versions (P12) |
 | 038 | `earnings_calendar_versions`, `dividend_calendar_versions`, `earnings_calendar.date_status` (P12) |
 | 039 | `statement_flag_reviews` (statement flags an admin reviewed, REQ-DATA-QUAL-17) |
+| 042 | `accession_number`, `line` and `form` on `insider_transactions`, `insider_transactions_replaced` (rows that gave way to the lines of their report) |
 
 ### Statement versions
 

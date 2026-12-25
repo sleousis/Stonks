@@ -15,6 +15,7 @@ only when one of the first three names it, else the state database."""
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
 
@@ -159,8 +160,10 @@ def run(
     pulse = PulseWriter(settings.state.path, clock=lambda: datetime.now(UTC))
     try:
         with DuckDBLake(settings.lake.path) as lake:
-            # instruments (007) and the reference tables (026) the phases write
-            if not {"instruments", "treasury_rates"} <= set(lake.tables()):
+            # instruments (007), the reference tables (026) and the insider
+            # trade lines (042) the phases write
+            wanted = {"instruments", "treasury_rates", "insider_transactions_replaced"}
+            if not wanted <= set(lake.tables()):
                 err_console.print("[red]the lake is not migrated:[/red] run `stonks db init`")
                 raise typer.Exit(code=2)
             limit_duckdb(lake, cfg)
@@ -344,6 +347,43 @@ def _print_status(view: dict[str, Any]) -> None:
     console.print(
         f"about {view['calls_left']:,} calls left for listed phases, "
         f"{days} at {view['daily_budget']:,} a day"
+    )
+
+
+@app.command("preview")
+@through_app(app_writes.backfill_preview)
+def preview(
+    phase: str = typer.Argument("insider_lines", help="a phase that runs on request only"),
+    as_json: bool = JSON_FLAG,
+) -> None:
+    """What a phase that runs on request only would do: how much it reads
+    again and about how long it takes. Nothing runs. Start it with
+    `stonks ingest backfill run --phases PHASE`, or `start` in the app."""
+    from stonks.ingest.backfill.service import phase_preview
+    from stonks.store.lake import DuckDBLake
+
+    with DuckDBLake(_settings().lake.path) as lake:
+        if "insider_transactions_replaced" not in lake.tables():
+            err_console.print("[red]the lake is not migrated:[/red] run `stonks db init`")
+            raise typer.Exit(code=ExitCode.USAGE)
+        try:
+            found = phase_preview(lake, phase)
+        except ValueError as exc:
+            err_console.print(f"[red]{exc}[/red]")
+            raise typer.Exit(code=ExitCode.USAGE) from exc
+    print_preview({"phase": phase, **asdict(found)}, as_json=as_json)
+
+
+def print_preview(view: dict[str, Any], *, as_json: bool) -> None:
+    if as_json:
+        print_json(view)
+        return
+    if not view["units"]:
+        console.print(f"{view['phase']}: nothing to read again")
+        return
+    console.print(
+        f"{view['phase']}: {view['rows']:,} stored rows of {view['units']:,} tickers to read "
+        f"again, at least {view['requests']:,} requests, about {view['hours']:,} hours"
     )
 
 
