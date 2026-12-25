@@ -21,27 +21,46 @@ Per bar:
   that hit a stop-loss / take-profit, then buys the best-ranked picks into
   free slots, equal weight, never spending more than the cash on hand.
 
-Stop-loss / take-profit compare the latest close with the price seen when
-this instance decided the buy. The trailing stops (vol or ATR multiple)
-sit below the highest close since that buy and never move down; their
-width comes from the bars ``estimate_return`` read on the same bar.
+Stop-loss / take-profit compare the latest close with the price the book
+paid. The trailing stops (vol or ATR multiple) sit below the highest close
+since that buy and never move down; their width comes from the bars each
+decision could read.
 
 Company figures (value and quality, REQ-STRAT-STUDIO-22) come from the
 lake the engine or the tick hands over, a ``PointInTimeLake``: a report
 counts from the day after its filing and a restatement once Stonks saw it
 (P12). The market cap uses the bar's own close.
 
-The reference lives in memory, but a production tick loads a fresh
-instance every time (RS-13). When a held ticker has no reference, ``decide``
-rebuilds it from the bars: it replays the spec's signal (entry true, exit
-false) over the last :data:`REPLAY_BARS` bars before this one, takes the
-close where the latest signal run started as the entry price, and replays
-the high-water mark and the trailing stop from there. The replay cannot see
-sizing, so when the buy waited for a free slot the rebuilt entry is the
-start of the signal run, not the later buy. A run older than the replay
-window starts at the window's first bar. The exit *condition* is only known
-for tickers this instance evaluated on the same ``as_of``; production ticks
-evaluate the whole universe first, so held universe tickers are covered.
+Both numbers come from outside this instance, so a run that loads a new one
+every day (the production tick) and a backtest that keeps one trade the same
+(REQ-FLOW-BLOCK-18):
+
+- **The entry** is ``Portfolio.entries``: the average price of the book's own
+  open lots and the moment they opened, from its fills (``core.entries``). A
+  partial sale leaves it alone, a second buy averages it, a split divides it
+  and a dividend does not touch it.
+- **The high since the entry** and the trailing stop are read back from the
+  stored bars since that moment. What is kept in memory only saves reading
+  the same bars twice.
+
+Prices are compared in the lake's own unit (``PositionEntry.unit``), split
+adjusted and never dividend adjusted.
+
+When the book holds a ticker its fills do not explain (a position that came
+from elsewhere), ``decide`` logs ``rule_strategy.entry_unknown`` and falls
+back on the signal: it replays entry true, exit false over the last
+:data:`REPLAY_BARS` bars before this one and takes the close where the latest
+signal run started as the entry. That is a guess: the replay cannot see
+sizing, so a buy that waited for a free slot was later than its start. With
+no run in the window the position has no price stop and is held.
+
+A caller that keeps no fills (``Portfolio.entries`` is ``None``) gets the
+price this instance saw when it decided the buy, and the same replay for a
+position it did not buy.
+
+The exit *condition* is only known for tickers this instance evaluated on the
+same ``as_of``; production ticks evaluate the whole universe first, so held
+universe tickers are covered.
 """
 
 from __future__ import annotations
@@ -50,18 +69,28 @@ import json
 import math
 import weakref
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from datetime import date, timedelta
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta
 from typing import Any, ClassVar
 
+import numpy as np
+
 from stonks.core.corporate_actions import Split
+from stonks.core.entries import PositionEntry
 from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec, Params, ParamSpace
 from stonks.core.types import AssetClass, Order, Portfolio
 from stonks.features.regime_conditions import ConditionContext, build_condition
 from stonks.features.volatility import periods_per_year
+from stonks.logging import get_logger
 from stonks.store.corporate_actions import LakeCorporateActions
-from stonks.strategies._common import LakeBarCaches, as_datetime, iso, memo_scope
+from stonks.strategies._common import (
+    LakeBarCaches,
+    as_datetime,
+    current_decision_interval,
+    iso,
+    memo_scope,
+)
 from stonks.strategies._fundamentals import (
     FUNDAMENTAL_TABLES,
     MAX_PRICE_AGE_DAYS,
@@ -80,6 +109,8 @@ from stonks.strategies.rules.memo import MISSING, IndicatorMemo
 from stonks.strategies.rules.spec import RuleSpec, apply_tunables, read_path, validate_spec
 from stonks.strategies.rules.templates.sma_trend_following import TEMPLATE as RIDE_THE_TREND
 
+_log = get_logger("stonks.strategies.rule_based")
+
 RULE_STRATEGY_CLASS_PATH = "stonks.strategies.rule_based:RuleStrategy"
 
 _ALL_ASSET_CLASSES: tuple[AssetClass, ...] = ("equity", "crypto", "commodity", "bond")
@@ -97,6 +128,17 @@ class _Evaluation:
     exit: bool
     #: Trailing-stop distance below the high-water mark on this bar.
     stop_width: float | None = None
+
+
+@dataclass(frozen=True)
+class _Followed:
+    """The book entry a held ticker's stop follows."""
+
+    #: The price paid, in the lake's unit, and when the position opened.
+    price: float
+    opened_at: datetime
+    #: Bars already in the trail (``None``: none read yet).
+    seen: int | None = None
 
 
 #: The top of a rule strategy's score (P32, REQ-FLOW-BLOCK-7). A rule
@@ -206,6 +248,10 @@ class RuleStrategy(BaseStrategy):
         self._trails: dict[str, list[float]] = {}
         #: ticker -> the day the entry reference and trail are priced in
         self._ref_days: dict[str, date] = {}
+        #: ticker -> the book entry behind its reference and trail
+        self._followed: dict[str, _Followed] = {}
+        #: Held tickers already logged as having no known entry or high.
+        self._unexplained: set[str] = set()
         #: The last lake ``estimate_return`` read (``decide`` gets none).
         self._last_lake: weakref.ref | None = None
         #: REQ-STRAT-STUDIO-21: the regime gate's signs, from the registry
@@ -294,12 +340,14 @@ class RuleStrategy(BaseStrategy):
         # Forget any earlier evaluation of this ticker first, so decide()
         # never acts on one from another lake or run.
         self._remember(as_of, ticker, None)
-        if lake is None or not self._in_universe(ticker, lake):
+        if lake is None:
             return None
         try:
             self._last_lake = weakref.ref(lake)
         except TypeError:
             self._last_lake = None
+        if not self._in_universe(ticker, lake):
+            return None
         cache = self._bar_caches.for_lake(lake)
         prices = (
             MISSING
@@ -345,23 +393,31 @@ class RuleStrategy(BaseStrategy):
         evals = self._evals if self._evals_as_of == self._key(as_of) else {}
         picked = {t for _, t in my_picks}
         held = {t: q for t, q in portfolio.positions.items() if q > 0}
-        for refs in (self._entry_refs, self._trails, self._ref_days):
-            for ticker in list(refs):
-                if ticker not in held:
-                    del refs[ticker]
+        for ticker in {*self._entry_refs, *self._trails, *self._ref_days, *self._followed}:
+            if ticker not in held:
+                self._forget(ticker)
 
+        entries = portfolio.entries
         if self.spec.risk.has_price_exit:
-            self._follow_splits(as_of)
-            for ticker in held:
-                if ticker not in self._entry_refs:
-                    self._restore_entry(ticker, as_of)
+            if entries is None:
+                self._follow_splits(as_of)
+                for ticker in held:
+                    if ticker not in self._entry_refs:
+                        self._restore_entry(ticker, as_of)
+            else:
+                for ticker in held:
+                    if self._could_buy(ticker):
+                        self._take_entry(ticker, entries.get(ticker), as_of)
 
         orders: list[Order] = []
         for ticker, qty in held.items():
-            if self._should_exit(ticker, prices.get(ticker), evals.get(ticker), picked):
+            price = prices.get(ticker)
+            entry = entries.get(ticker) if entries is not None else None
+            if price and entry is not None:
+                price = float(price) / entry.unit
+            if self._should_exit(ticker, price, evals.get(ticker), picked):
                 orders.append(self._order("sell", ticker, qty, as_of))
-                self._entry_refs.pop(ticker, None)
-                self._trails.pop(ticker, None)
+                self._forget(ticker)
 
         sizing = self.spec.sizing
         remaining = len(held) - len(orders)
@@ -426,11 +482,102 @@ class RuleStrategy(BaseStrategy):
             return True
         return risk.take_profit_pct is not None and price >= ref * (1.0 + risk.take_profit_pct)
 
+    def _forget(self, ticker: str) -> None:
+        for kept in (self._entry_refs, self._trails, self._ref_days, self._followed):
+            kept.pop(ticker, None)
+
+    def _lake(self) -> Any:
+        return self._last_lake() if self._last_lake is not None else None
+
+    def _could_buy(self, ticker: str) -> bool:
+        """Whether this rule could have bought ``ticker``. In a book that
+        strategies share, its price stops leave alone what another one
+        bought outside its universe. Without a lake nobody can tell the
+        asset class, and the stop stays on."""
+        if self._tickers and ticker not in self._tickers:
+            return False
+        lake = self._lake()
+        return lake is None or self._in_universe(ticker, lake)
+
+    def _say_once(self, event: str, ticker: str, as_of: Any, **facts: Any) -> None:
+        if ticker not in self._unexplained:
+            self._unexplained.add(ticker)
+            _log.warning(event, ticker=ticker, as_of=iso(as_of), **facts)
+
+    def _take_entry(self, ticker: str, entry: PositionEntry | None, as_of: Any) -> None:
+        """Count ``ticker``'s stops from the price its book paid, and raise
+        its trail by the bars since (see the module doc)."""
+        if entry is None or entry.price is None or entry.opened_at is None:
+            # the same guess every time, whatever this instance remembers
+            self._forget(ticker)
+            self._restore_entry(ticker, as_of)
+            fallback = "signal" if ticker in self._entry_refs else "no price stop"
+            self._say_once("rule_strategy.entry_unknown", ticker, as_of, fallback=fallback)
+            return
+        paid = entry.price / entry.unit
+        followed = self._followed.get(ticker)
+        if (
+            followed is None
+            or followed.price != paid
+            or followed.opened_at != entry.opened_at
+            or ticker not in self._trails
+        ):
+            followed = _Followed(paid, entry.opened_at)
+            self._entry_refs[ticker] = paid
+            self._trails[ticker] = [paid, -math.inf]
+        self._followed[ticker] = followed
+        if self.spec.risk.has_trailing_stop:
+            self._catch_up(ticker, followed, as_of)
+
+    def _catch_up(self, ticker: str, followed: _Followed, as_of: Any) -> None:
+        """Raise the trail by every decision bar that closed since the buy
+        and is not in it yet: the high-water mark by its close, the stop by
+        the width a decision on that bar read. All of it in today's shares."""
+        lake = self._lake()
+        if lake is None:
+            # nothing to read the bars from: the trail starts at this close
+            self._say_once("rule_strategy.high_unknown", ticker, as_of)
+            return
+        cache = self._bar_caches.for_lake(lake)
+        step = current_decision_interval() or self._interval
+        count = cache.bar_count(ticker, step, as_of)
+        unread = count - (followed.seen or 0)
+        if unread <= 0:
+            return
+        stamps, columns = cache.last_n_arrays(ticker, step, as_of, unread, ("close",), basis="raw")
+        # the bar the buy filled in closed after it, so it counts
+        opened = np.datetime64(followed.opened_at - step.to_timedelta(), "us")
+        first = 0 if followed.seen else int(np.searchsorted(stamps, opened, side="right"))
+        shares = self._later_splits(lake, ticker, stamps)
+        per_year = periods_per_year(self._asset_class(ticker, lake), self._interval)  # type: ignore[arg-type]
+        trail = self._trails[ticker]
+        for i in range(first, len(stamps)):
+            trail[0] = max(trail[0], float(columns["close"][i]) / shares[i])
+            seen_then = cache.last_n_bars(ticker, self._interval, stamps[i].item(), self._window)
+            width = stop_width(self.spec.risk, seen_then, per_year)
+            if width is not None:
+                trail[1] = max(trail[1], trail[0] - width / shares[i])
+        self._followed[ticker] = replace(followed, seen=count)
+
+    @staticmethod
+    def _later_splits(lake: Any, ticker: str, stamps: np.ndarray) -> np.ndarray:
+        """For each bar of ``stamps`` the shares one of its shares became by
+        the last one, so a raw price over it is in the last bar's shares."""
+        out = np.ones(len(stamps), dtype=float)
+        if len(stamps) < 2:
+            return out  # nothing comes before the last bar
+        days = stamps.astype("datetime64[D]")
+        for event in LakeCorporateActions(lake).load([ticker]).for_ticker(ticker):
+            ex_date = np.datetime64(event.ex_date, "D")
+            if isinstance(event, Split) and ex_date <= days[-1]:
+                out[days < ex_date] *= event.ratio
+        return out
+
     def _follow_splits(self, as_of: Any) -> None:
         """Re-express each entry reference and trail in the shares of
         ``as_of``: ``decide`` gets raw prices, so a split since the
         reference was taken would read as a crash (or a jump)."""
-        lake = self._last_lake() if self._last_lake is not None else None
+        lake = self._lake()
         if lake is None or not self._ref_days:
             return
         today = as_datetime(as_of).date()
@@ -462,7 +609,7 @@ class RuleStrategy(BaseStrategy):
     def _restore_entry(self, ticker: str, as_of: Any) -> None:
         """Rebuild a held ticker's entry price, high-water mark and trailing
         stop from the bars before ``as_of`` (see the module doc)."""
-        lake = self._last_lake() if self._last_lake is not None else None
+        lake = self._lake()
         if lake is None or not self._in_universe(ticker, lake):
             return
         cache = self._bar_caches.for_lake(lake)
@@ -501,7 +648,9 @@ class RuleStrategy(BaseStrategy):
         start = j
         while start > first and on(start - 1):
             start -= 1
-        closes = bars["close"].to_numpy(dtype=float)
+        # the price a buyer paid follows splits, never dividends
+        stamps, raw = cache.last_n_arrays(ticker, self._interval, as_of, n, ("close",), basis="raw")
+        closes = raw["close"] / self._later_splits(lake, ticker, stamps)
         self._entry_refs[ticker] = float(closes[start])
         trail = [float(closes[start]), -math.inf]
         per_year = None
