@@ -26,8 +26,8 @@ The lake stores volume in the shares of the bar's own day (``as_traded``,
 :data:`~stonks.core.corporate_actions.VolumeBasis`), next to the as-traded
 close. This module is the only one that restates it: the volume factor of a
 :class:`SeriesAdjustment` from the splits, :func:`later_split_ratio` for a
-fixed later day, and :func:`volume_against_price` next to prices scaled by a
-known factor.
+fixed later day, and :func:`volume_against_price` (or its SQL form) next to
+prices scaled by a known factor.
 
 Factor sources, never mixed (mixing would double-adjust, since a vendor's
 ``adj_close`` already includes splits *and* dividends):
@@ -101,6 +101,16 @@ def volume_against_price(volume: pd.Series, price_factor: pd.Series) -> pd.Serie
     """As-traded ``volume`` next to prices multiplied by ``price_factor``: it
     moves the other way, so price times volume stays the money that traded."""
     return volume / price_factor
+
+
+def volume_against_price_sql(volume: str, close: str, adj_close: str) -> str:
+    """:func:`volume_against_price` as a SQL expression over a bar's columns,
+    next to its adjusted close. For queries that compare the volume of one day
+    with another's. Volume stays as it is where either close is missing."""
+    return (
+        f"CASE WHEN {close} > 0 AND {adj_close} > 0"
+        f" THEN {volume} * {close} / {adj_close} ELSE {volume} END"
+    )
 
 
 @dataclass(frozen=True)
