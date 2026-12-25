@@ -1681,6 +1681,87 @@
       "stamped": false,
       "type": "whole",
       "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": false,
+      "help": {
+       "el": "Συγκρατεί μόνο τις νέες αγορές. Οι πωλήσεις γίνονται πάντα.",
+       "en": "Holds back new buys only. Sells always go through."
+      },
+      "label": {
+       "el": "Αγορά μόνο όσο η αγορά είναι πάνω από τον μέσο όρο της",
+       "en": "Buy only while the market is above its average"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "market_above_average",
+      "required": false,
+      "stamped": false,
+      "type": "yes_no",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": "SPY.US",
+      "help": {
+       "el": "Ένα σύμβολο που αντιπροσωπεύει την αγορά, όπως το SPY.US.",
+       "en": "A ticker that stands for the market, such as SPY.US."
+      },
+      "label": {
+       "el": "Η αγορά",
+       "en": "The market"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "market_ticker",
+      "required": false,
+      "stamped": false,
+      "type": "text",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 200,
+      "help": null,
+      "label": {
+       "el": "Ο μέσος όρος της σε τόσες ημέρες",
+       "en": "Its average over this many days"
+      },
+      "maximum": 1000.0,
+      "minimum": 2.0,
+      "name": "market_average",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": null,
+      "help": {
+       "el": "Συγκρατεί τις νέες αγορές όσο η αγορά φοβάται. Χρειάζεται το VIX στα δεδομένα, και χωρίς αυτό οι αγορές γίνονται κανονικά.",
+       "en": "Holds back new buys while the market is frightened. It needs the VIX in the data, and without it buys go ahead."
+      },
+      "label": {
+       "el": "Αγορά μόνο όσο ο δείκτης φόβου VIX είναι το πολύ",
+       "en": "Buy only while the VIX fear index is at most"
+      },
+      "maximum": 100.0,
+      "minimum": 5.0,
+      "name": "calm_vix_at_most",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": null
      }
     ],
     "trade_name": {
@@ -2066,7 +2147,7 @@
  },
  "dip": {
   "check": {
-   "meaning": "8541649f9ede8c3d957007b67eaf5ad8",
+   "meaning": "8e06e0b797106b00389b28f860f75a0d",
    "problems": [],
    "ready": true,
    "rules": {

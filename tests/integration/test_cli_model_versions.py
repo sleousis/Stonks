@@ -78,3 +78,16 @@ def test_reject_needs_a_reason(cli_env):
     assert "rejected" in _ok(["registry", "reject", "mf", "2", "--reason", "worse fit"])
     unknown = CliRunner().invoke(app, ["registry", "versions", "nope"])
     assert unknown.exit_code == 1
+
+
+def test_rollback_and_lineage_through_the_cli(cli_env):
+    """REQ-STRAT-MODEL-16 and REQ-STRAT-MODEL-19 from the shell (an admin)."""
+    _ok(["registry", "retrain", "mf", "--as-of", "2026-03-18", "--tickers", "UP.US"])
+    _ok(["registry", "swap", "mf", "2", "--override", "--reason", LONG_REASON])
+    versions = _ok(["registry", "versions", "mf"])
+    assert "data " in versions and "code " in versions
+    short = CliRunner().invoke(app, ["registry", "rollback", "mf", "1", "--reason", "oops"])
+    assert short.exit_code == 1 and "at least 20" in short.output
+    out = _ok(["registry", "rollback", "mf", "1", "--reason", LONG_REASON])
+    assert "mf v1 is live again" in out
+    assert "rollback: " in _ok(["registry", "version-history", "mf"])

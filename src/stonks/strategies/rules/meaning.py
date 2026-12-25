@@ -59,6 +59,8 @@ FIELDS: dict[str, dict[str, bool]] = {
         "rank": True,
         "sizing": True,
         "risk": True,
+        "tunables": True,
+        "regime": True,
     },
     "UniverseFilter": {"asset_classes": True, "tickers": True},
     "RankSpec": {"by": True, "order": True},
@@ -70,6 +72,8 @@ FIELDS: dict[str, dict[str, bool]] = {
         "trailing_stop_atr_multiple": True,
         "trailing_stop_period": True,
     },
+    "Tunable": {"path": True, "low": True, "high": True},
+    "RegimeGate": {"conditions": True, "k": True},
 }
 
 #: Two names of one indicator.
@@ -105,6 +109,16 @@ def meaning_form(spec: Any) -> dict[str, Any]:
             risk.trailing_stop_period if risk.has_trailing_stop else None,
         ],
     }
+    # Later fields join only when set, so the hashes stored before them hold.
+    if rule.regime is not None:
+        form["regime"] = [
+            rule.regime.k,
+            sorted(json.dumps(c, sort_keys=True) for c in rule.regime.conditions),
+        ]
+    if rule.tunables:
+        form["tunables"] = sorted(
+            [_tunable_place(rule, t.path), float(t.low), float(t.high)] for t in rule.tunables
+        )
     return form
 
 
@@ -120,6 +134,17 @@ def _digest(form: Any) -> str:
 
 def _number(value: float | None) -> float | None:
     return None if value is None else float(value)
+
+
+def _tunable_place(rule: RuleSpec, path: str) -> str:
+    """What a tunable tunes, apart from the order of the indicators: an
+    indicator's period is named by the indicator, not by its place."""
+    head, dot, rest = path.partition("].")
+    if head.startswith("indicators[") and dot:
+        index = int(head.removeprefix("indicators["))
+        indicator = _indicator(rule.indicators[index])
+        return json.dumps([indicator, rest], sort_keys=True)
+    return path
 
 
 def _indicator(indicator: Any) -> dict[str, Any]:

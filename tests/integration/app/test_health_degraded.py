@@ -21,6 +21,9 @@ def _runner_speed_never_counts(monkeypatch):
 
 def _stall_a_lab_job(app) -> str:
     services = app.state.services
+    # The start resumes every queued job in the background. Let it finish
+    # first, or it can pick up this job and run it before the claim below.
+    assert services.drain.wait_resumed(30)
     store = services.runner.store
     job = store.create("lab_run", {})
     store.claim(job.id)

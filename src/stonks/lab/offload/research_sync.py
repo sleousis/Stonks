@@ -360,6 +360,8 @@ def _apply(
             row = dict(strategy)
             if upload is not None:
                 row["status"] = "shadow"
+                # the server names the person from the job, never the worker
+                row["created_by"] = "lab"
             stored = row.get("artifact_path")
             if stored:
                 bundle = _safe_relative(str(stored)).parts
