@@ -474,6 +474,12 @@ def test_ingest_requires_tickers_or_exchange():
         IngestRequest(kind="prices")
 
 
+def test_ingest_parts_are_for_a_metadata_run():
+    assert IngestRequest(kind="metadata", tickers=["A.US"], parts=["splits"]).parts == ["splits"]
+    with pytest.raises(ValueError, match="parts"):
+        IngestRequest(kind="prices", tickers=["A.US"], parts=["splits"])
+
+
 def test_ingest_borrow_writes_borrow_rates(services, monkeypatch):
     # roadmap 19.14: the ingest_borrow job's request on the api and
     # in_process backends. The FTP transport is replaced by a canned file.
