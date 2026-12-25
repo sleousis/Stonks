@@ -138,7 +138,8 @@ class ManualOrderRequest(BaseModel):
         default=None,
         gt=0,
         description="A protective stop for this entry: below a buy, above a short sale. "
-        "A book at a broker gets a stop order once the entry fills.",
+        "A book at a broker gets a stop order once the entry fills, where the broker can hold "
+        "one (stop_note says when it cannot).",
     )
     target_price: float | None = Field(
         default=None, gt=0, description="Where you plan to take the profit (recorded)."
@@ -303,6 +304,11 @@ class ManualOrderResult(Priced):
     )
     protective_stop: str | None = Field(
         default=None, description="The client id of the stop order placed at the broker."
+    )
+    stop_note: str | None = Field(
+        default=None,
+        description="Why this broker cannot hold the planned stop, in one sentence that names "
+        "it (eToro, Alpaca). The stop is then only recorded, and nothing sells at it.",
     )
     estimated_costs: OrderCostEstimate | None = Field(
         default=None,
@@ -848,6 +854,7 @@ class ManualOrdersService:
             target_price=result.target_price,
             reward_risk=result.reward_risk,
             protective_stop=result.protective_stop,
+            stop_note=result.stop_note,
             estimated_costs=OrderCostEstimator.from_settings(self._ctx.settings).estimate(
                 side=row.get("side") or order.side,
                 quantity=result.quantity,

@@ -2769,7 +2769,7 @@ export type BrokerCapabilityView = {
     /**
      * Name
      */
-    name: 'account' | 'what_if' | 'quotes' | 'borrow' | 'executions';
+    name: 'account' | 'what_if' | 'quotes' | 'stops' | 'borrow' | 'executions';
     /**
      * Needed For
      */
@@ -14870,6 +14870,10 @@ export type LiveRecordView = {
  */
 export type LiveRuleView = {
     /**
+     * Blocked
+     */
+    blocked?: string | null;
+    /**
      * Name
      */
     name: string;
@@ -14978,6 +14982,14 @@ export type LiveStopsView = {
      */
     accepted_at: string | null;
     /**
+     * Broker
+     */
+    broker: string | null;
+    /**
+     * Broker Holds Stops
+     */
+    broker_holds_stops: boolean | null;
+    /**
      * Live
      *
      * The book trades real money (LIVE). False: paper money (PAPER).
@@ -14997,6 +15009,10 @@ export type LiveStopsView = {
      * Real Money
      */
     real_money: boolean;
+    /**
+     * Stop Note
+     */
+    stop_note: string | null;
     /**
      * Stops On
      */
@@ -15584,7 +15600,7 @@ export type ManualOrderRequest = {
     /**
      * Stop Price
      *
-     * A protective stop for this entry: below a buy, above a short sale. A book at a broker gets a stop order once the entry fills.
+     * A protective stop for this entry: below a buy, above a short sale. A book at a broker gets a stop order once the entry fills, where the broker can hold one (stop_note says when it cannot).
      */
     stop_price?: number | null;
     /**
@@ -15733,6 +15749,12 @@ export type ManualOrderResult = {
      * Status
      */
     status: 'preview' | 'pending' | 'filled' | 'partially_filled' | 'rejected' | 'cancelled';
+    /**
+     * Stop Note
+     *
+     * Why this broker cannot hold the planned stop, in one sentence that names it (eToro, Alpaca). The stop is then only recorded, and nothing sells at it.
+     */
+    stop_note?: string | null;
     /**
      * Stop Price
      *
@@ -22722,6 +22744,12 @@ export type PortfolioSummaryView = {
      * Status
      */
     status: 'active' | 'paused' | 'archived';
+    /**
+     * Stop Note
+     *
+     * Why no stop can wait at this portfolio's broker, in one sentence that names it (eToro, Alpaca); null where one can, and for a paper portfolio.
+     */
+    stop_note?: string | null;
     /**
      * Total Return
      *
@@ -35492,7 +35520,7 @@ export type UnprotectedPositionView = {
     /**
      * Reason
      */
-    reason: 'stops_off' | 'no_stop_asked' | 'not_placed' | 'unconfirmed' | 'refused' | 'ended' | 'partial' | 'paused' | 'option' | 'outside';
+    reason: 'stops_off' | 'no_stop_asked' | 'broker_cannot' | 'not_placed' | 'unconfirmed' | 'refused' | 'ended' | 'partial' | 'paused' | 'option' | 'outside';
     /**
      * Share Of Portfolio
      *

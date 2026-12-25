@@ -1181,6 +1181,7 @@ def stop_watch_action(ctx: RunContext) -> JobOutcome:
     the broker confirmed (REQ-EXEC-DOWN-4). Reads the state store only.
     Skips while no portfolio trades real money."""
     from stonks.production.live.real_money import real_money_portfolios
+    from stonks.production.live.stop_support import portfolio_stop_support
     from stonks.production.live.unprotected import alert_missing_stops
     from stonks.store.state import SqliteState
 
@@ -1195,6 +1196,7 @@ def stop_watch_action(ctx: RunContext) -> JobOutcome:
             books,
             now=ctx.now,
             settings=ctx.settings.production.live.stop_alert,
+            support_for=lambda pid: portfolio_stop_support(state, ctx.settings, pid),
         )
     finally:
         state.close()

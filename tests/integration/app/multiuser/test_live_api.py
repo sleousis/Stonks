@@ -91,6 +91,21 @@ def test_account_profile_round_trip(app, client, settings, people):
     assert client.get(url, headers=alice).json()["jurisdiction"] == "uk"
 
 
+def _link(settings, pid: str, provider: str) -> None:
+    """The portfolio mirrors an account at ``provider``."""
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO broker_connections (id, user_id, provider, status, created_at,"
+            " updated_at) SELECT ?, owner_id, ?, 'active', 'x', 'x' FROM portfolios WHERE id = ?",
+            [f"con_{pid}", provider, pid],
+        )
+        state.execute(
+            "UPDATE portfolios SET broker_connection_id = ?, external_account_id = 'acc-1'"
+            " WHERE id = ?",
+            [f"con_{pid}", pid],
+        )
+
+
 def _rules_on(settings) -> None:
     from stonks.production.rules._account_settings import AccountRulesSettings
     from stonks.production.rules._stop_settings import ProtectiveStopSettings
@@ -505,6 +520,7 @@ def test_the_owner_chooses_stops_or_accepts_the_risk(app, client, settings, peop
     """REQ-EXEC-DOWN-2 (owner decision EXEC12)."""
     alice = people["alice"]["headers"]
     pid = _portfolio(settings, people["alice"], "Live")
+    _link(settings, pid, "ibkr")  # a broker that holds stops
     _move(settings, pid, "broker_paper")
     url = f"/api/portfolios/{pid}/live/stops"
 
