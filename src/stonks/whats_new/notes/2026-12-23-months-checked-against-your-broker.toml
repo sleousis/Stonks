@@ -1,0 +1,9 @@
+kind = "new"
+
+[title]
+en = "Each real-money month checked against your broker"
+el = "Κάθε μήνας με πραγματικά χρήματα ελέγχεται με τον χρηματιστή σας"
+
+[body]
+en = "When a month ends, Stonks compares your real-money portfolio with the broker's own statement: every trade, fee, dividend and deposit it recorded. The month then says Checked against the broker, or how many items differ. For now you see this from the command line."
+el = "Όταν τελειώνει ένας μήνας, το Stonks συγκρίνει το χαρτοφυλάκιό σας με πραγματικά χρήματα με την κατάσταση του ίδιου του χρηματιστή: κάθε συναλλαγή, προμήθεια, μέρισμα και κατάθεση που κατέγραψε. Ο μήνας λέει μετά ότι ελέγχθηκε με τον χρηματιστή ή πόσα στοιχεία διαφέρουν. Προς το παρόν το βλέπετε από τη γραμμή εντολών."

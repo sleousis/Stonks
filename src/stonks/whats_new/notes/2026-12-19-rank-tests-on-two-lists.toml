@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "Rank tests on two lists"
+el = "Δοκιμές κατάταξης σε δύο λίστες"
+
+[body]
+en = "A rank test can now run the same way on a second stock list and show both side by side. It also says how many rank tests you ran on that factor, since a good result after many tries is often luck. For now this works from the command line."
+el = "Μια δοκιμή κατάταξης τρέχει πλέον με τον ίδιο τρόπο σε δεύτερη λίστα μετοχών και δείχνει τα δύο δίπλα δίπλα. Λέει επίσης πόσες δοκιμές κάνατε σε αυτόν τον παράγοντα, γιατί ένα καλό αποτέλεσμα μετά από πολλές προσπάθειες είναι συχνά τύχη. Προς το παρόν λειτουργεί από τη γραμμή εντολών."

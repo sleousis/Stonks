@@ -119,8 +119,9 @@ def _interval(factory: Any) -> Interval:
     return Interval.parse(code)
 
 
-def _run(factory: Any, lake: DuckDBLake) -> Decisions:
-    """Run the strategy up to the last decision and record every answer."""
+def _run(factory: Any, lake: DuckDBLake, *, blocks: bool = True) -> Decisions:
+    """Run the strategy up to the last decision and record every answer,
+    whether it scores one ticker at a time or in a block."""
     interval = _interval(factory)
     strategy = factory()
     if not interval.is_intraday:  # a model is trained on the bars before the first decision
@@ -142,13 +143,25 @@ def _run(factory: Any, lake: DuckDBLake) -> Decisions:
         out.orders += [(as_of, o.ticker, o.side, o.quantity) for o in orders]
         return orders
 
+    def scored_block(tickers: Any, stamps: Any, view: Any) -> Any:
+        block = score_block(tickers, stamps, view)
+        for ticker, column in (block or {}).items():
+            for as_of, value in zip(stamps, column, strict=True):
+                out.scores[(as_of, ticker)] = None if np.isnan(value) else float(value)
+        return block
+
     strategy.estimate_return, strategy.decide = scored, decided
+    score_block = getattr(strategy, "score_block", None)
+    if score_block is not None:
+        strategy.score_block = scored_block
     start, end, names = FIRST, D, TICKERS
     if interval.is_intraday:
         start = minute_bar("A.US", SESSIONS[0], 0)
         end, names = LAST_MINUTE, MINUTE_TICKERS
     broker = SimulatedBroker(Portfolio(cash=100_000.0))
-    config = BacktestConfig(start=start, end=end, universe=names, interval=interval)
+    config = BacktestConfig(
+        start=start, end=end, universe=names, interval=interval, block_scoring=blocks
+    )
     report = Backtester([strategy], broker, lake, config).run()
     out.positions = dict(broker.fetch_portfolio().positions)
     out.equity = list(report.equity_curve)
@@ -196,28 +209,48 @@ def _lakes(request: pytest.FixtureRequest, factory: Any) -> tuple[DuckDBLake, Du
 @pytest.mark.parametrize("name", sorted(CATALOG))
 def test_planted_future_rows_change_no_decision(name: str, request) -> None:
     factory = _factory(name)
-    past, planted = (_run(factory, lake) for lake in _lakes(request, factory))
-    assert past.scores, f"{name} was never asked for a score"
-    answers = [v for v in past.scores.values() if v is not None]
-    assert answers or name in QUIET, f"{name} never answered: give it a SETUP that makes it act"
-    assert planted.scores == past.scores
-    assert planted.orders == past.orders
-    assert planted.positions == past.positions
-    assert planted.equity == past.equity
+    # a strategy that scores in blocks is also run one ticker at a time, the
+    # way the daily run asks it
+    for blocks in (True, False) if hasattr(CATALOG[name], "score_block") else (True,):
+        past, planted = (_run(factory, lake, blocks=blocks) for lake in _lakes(request, factory))
+        assert past.scores, f"{name} was never asked for a score"
+        answers = [v for v in past.scores.values() if v is not None]
+        assert answers or name in QUIET, f"{name} never answered: give it a SETUP that makes it act"
+        assert planted.scores == past.scores
+        assert planted.orders == past.orders
+        assert planted.positions == past.positions
+        assert planted.equity == past.equity
+
+
+def _whole_return(ticker: str, lake: Any) -> float | None:
+    """The return after the last decision, which no strategy may see."""
+    whole = underlying(lake).get_bars(ticker, Interval.DAY_1, DATES[0], DATES[-1])
+    if whole.empty:
+        return None
+    return float(whole["close"].iloc[-1] / whole["close"].iloc[N_PAST - 1] - 1.0)
+
+
+class _BlockCheat(Momentum):
+    """Momentum whose block reads the raw lake through the view."""
+
+    def score_block(self, tickers: Any, stamps: Any, lake: Any) -> Any:
+        after = {ticker: _whole_return(ticker, lake) for ticker in tickers}
+        return {
+            ticker: np.full(len(stamps), np.nan if value is None else value)
+            for ticker, value in after.items()
+        }
 
 
 class _Cheat(Momentum):
     """Momentum that looks through the point-in-time view at the raw lake."""
 
     def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
-        whole = underlying(lake).get_bars(ticker, Interval.DAY_1, DATES[0], DATES[-1])
-        if whole.empty:
-            return None
-        return float(whole["close"].iloc[-1] / whole["close"].iloc[N_PAST - 1] - 1.0)
+        return _whole_return(ticker, lake)
 
 
-def test_the_suite_catches_a_strategy_that_reads_the_planted_rows(daily_lakes) -> None:
-    past, planted = (_run(lambda: _Cheat({}), lake) for lake in daily_lakes)
+@pytest.mark.parametrize("cheat", [_Cheat, _BlockCheat])
+def test_the_suite_catches_a_strategy_that_reads_the_planted_rows(cheat, daily_lakes) -> None:
+    past, planted = (_run(lambda: cheat({}), lake) for lake in daily_lakes)
     assert planted.scores != past.scores
     assert planted.orders != past.orders
 

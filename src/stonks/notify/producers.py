@@ -251,6 +251,15 @@ PRODUCERS: tuple[Producer, ...] = (
         "`engine-rejected:{portfolio}:{day}:{ticker}:{side}`",
     ),
     _p(
+        "futures/paper.py",
+        "a paper futures roll did not finish",
+        "risk",
+        "error",
+        "high",
+        "owner",
+        "`futures:roll:{portfolio}:{symbol}:{day}`",
+    ),
+    _p(
         "ingest/data_plan.py",
         "a data plan ends soon",
         "system",

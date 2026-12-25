@@ -115,6 +115,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `calendars/alerts.py` | earnings, dividends and economic releases | event_alert | info | low | users | `event:{kind}:{ticker}:{date}[:{event id}]` |
 | `engine/crash_guard.py` | the intraday engine crashed too often | risk | error | default | admins | `engine-crash-limit:{minute}` |
 | `engine/order_words.py` | an intraday order was rejected | order | warning | high | owner | `engine-rejected:{portfolio}:{day}:{ticker}:{side}` |
+| `futures/paper.py` | a paper futures roll did not finish | risk | error | high | owner | `futures:roll:{portfolio}:{symbol}:{day}` |
 | `ingest/data_plan.py` | a data plan ends soon | system | warning, error | default | admins | `data_plan_end:{source}:{ends}:{mark}` |
 | `lifecycle/stale.py` | a new model fit still waits for a decision | system | warning | default | admins | `stale_candidate:{strategy}:v{version}` |
 | `notify/__main__.py` | a test sent from the shell | system | info | high, normal | users | none |
