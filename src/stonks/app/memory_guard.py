@@ -3,15 +3,20 @@
 On 2026-12-08 two API backtests grew ``stonks serve`` to 103 GB of private
 memory and the machine ran out of commit; nothing could stop them but a
 forced restart. Jobs run as threads of the app, so their memory cannot be
-told apart. The guard samples the whole process instead: when its private
-memory outside DuckDB's cache passes the limit (``[jobs] memory_limit_gb``, else
+told apart. The guard samples the whole app instead: when the private memory
+of the process outside DuckDB's cache, plus that of its worker processes,
+passes the limit (``[jobs] memory_limit_gb``, else
 ``memory_fraction`` of RAM), every running cancellable research job
 (backtests, lab runs, sweeps) is stopped at its next checkpoint and ends
 ``failed`` with a plain sentence. Ticks, ingests and backups are never
 touched.
 
 What it measures. The app's private bytes (:mod:`stonks.memory`) minus the
-memory DuckDB reports it holds (:func:`stonks.store.duck.duckdb_held_bytes`).
+memory DuckDB reports it holds (:func:`stonks.store.duck.duckdb_held_bytes`),
+plus the private bytes of the worker processes it started. Tuning and the
+robustness tests run in those (``lab/parallel.py``), so without them a run
+could fill the machine unseen. A worker's own DuckDB cache counts too: the
+app cannot ask it for that number, and it is memory all the same.
 DuckDB keeps the blocks it reads cached up to its own ``memory_limit``
 (80 percent of RAM by default), so on 2026-12-09 the lake's cache alone
 passed the guard's limit and every new job was stopped. DuckDB is capped by
@@ -41,7 +46,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from stonks.logging import get_logger
-from stonks.memory import GB, process_private_bytes
+from stonks.memory import GB, process_private_bytes, worker_private_bytes
 from stonks.store.duck import duckdb_held_bytes
 
 if TYPE_CHECKING:
@@ -60,10 +65,12 @@ def job_memory_bytes(
     *,
     private: Callable[[], int | None] = process_private_bytes,
     duckdb: Callable[[], int | None] = duckdb_held_bytes,
+    workers: Callable[[], int] = worker_private_bytes,
 ) -> int | None:
     """The memory the guard compares with its limit: private bytes minus
-    what DuckDB holds, never below zero. ``None`` when private bytes are
-    unknown. A DuckDB reading that fails or is ``None`` counts zero."""
+    what DuckDB holds, never below zero, plus the worker processes. ``None``
+    when private bytes are unknown. A DuckDB or worker reading that fails
+    counts zero."""
     used = private()
     if used is None:
         return None
@@ -72,7 +79,12 @@ def job_memory_bytes(
     except Exception as exc:  # a failed reading keeps the whole process
         _log.warning("jobs.memory_guard_duckdb_failed", error=str(exc))
         held = 0
-    return max(0, used - int(held))
+    try:
+        spread = workers()
+    except Exception as exc:  # the app's own reading still counts
+        _log.warning("jobs.memory_guard_workers_failed", error=str(exc))
+        spread = 0
+    return max(0, used - int(held)) + spread
 
 
 def memory_message(used: int, limit: int) -> str:

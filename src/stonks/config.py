@@ -1299,6 +1299,11 @@ def _overlay_env(data: dict) -> None:
     if executor is not None and executor.strip():
         lab = data.setdefault("lab", {})
         lab.setdefault("offload", {})["executor"] = executor.strip()
+    reserve = os.environ.get("STONKS_LAB_MEMORY_RESERVE_GB")
+    if reserve is not None and reserve.strip():
+        # the lab worker's container holds no app and no OS to keep memory for
+        lab = data.setdefault("lab", {})
+        lab.setdefault("parallel", {})["memory_reserve_gb"] = reserve.strip()
 
     deploy_home = os.environ.get("STONKS_DEPLOY_HOME")
     if deploy_home is not None and deploy_home.strip():

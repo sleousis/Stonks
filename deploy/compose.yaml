@@ -185,8 +185,10 @@ services:
     environment:
       STONKS_DATA_DIR: /data
       STONKS_LAB_EXECUTOR: worker
-      # One pool process per CPU the container may use.
+      # At most one pool process per CPU the container may use, and no more
+      # than fit in its memory limit (2 GB each, 1 GB kept for the worker).
       STONKS_LAB_MAX_WORKERS: ${STONKS_LAB_WORKER_CPUS:-2}
+      STONKS_LAB_MEMORY_RESERVE_GB: "1"
       # Per-run pool snapshots on the data volume, not the in-memory /tmp.
       TMPDIR: /data/lab_tmp
       # Read by the healthcheck below (python -m stonks.lab.offload alive).

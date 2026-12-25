@@ -1,4 +1,4 @@
-"""How much memory this process uses and how much the machine has.
+"""How much memory this process and its workers use and how much the machine has.
 
 The job memory guard (``app/memory_guard.py``) and DuckDB's default
 ``memory_limit`` (``store/duck.py``) read these. Standard library only:
@@ -9,12 +9,16 @@ any failure, gives ``None`` and the caller skips its check.
 
 from __future__ import annotations
 
+import multiprocessing
 import os
 import re
 import sys
 from pathlib import Path
 
 GB = 2**30
+
+#: The Windows right that reads another process's memory counters.
+_QUERY_LIMITED_INFORMATION = 0x1000
 
 #: A memory size DuckDB's ``memory_limit`` takes, like ``8GB`` or ``768MiB``.
 _SIZE = re.compile(r"^\d+(\.\d+)?\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)$", re.IGNORECASE)
@@ -48,16 +52,24 @@ def size_bytes(text: str) -> int | None:
     return int(float(found.group(1)) * _UNITS[found.group(2).lower()])
 
 
-def process_private_bytes() -> int | None:
-    """Bytes this process holds for itself (Windows private bytes, the
-    commit charge the 2026-12-08 incident ran out of; Linux anonymous
-    resident memory plus swap), or ``None``."""
+def process_private_bytes(pid: int | None = None) -> int | None:
+    """Bytes a process holds for itself (Windows private bytes, the commit
+    charge the 2026-12-08 incident ran out of; Linux anonymous resident
+    memory plus swap), or ``None``. ``pid`` ``None`` is this process."""
     try:
         if sys.platform == "win32":
-            return _windows_private()
-        return _linux_private(Path("/proc/self/status"))
+            return _windows_private(pid)
+        return _linux_private(Path(f"/proc/{pid or 'self'}/status"))
     except Exception:
         return None
+
+
+def worker_private_bytes() -> int:
+    """The private bytes of every worker process this one started and that
+    still runs (the lab's pools, ``lab/parallel.py``). One that ends while
+    it is read counts zero."""
+    children = multiprocessing.active_children()
+    return sum(process_private_bytes(p.pid) or 0 for p in children if p.pid is not None)
 
 
 def total_ram_bytes() -> int | None:
@@ -71,7 +83,7 @@ def total_ram_bytes() -> int | None:
         return None
 
 
-def _windows_private() -> int | None:
+def _windows_private(pid: int | None) -> int | None:
     import ctypes
     from ctypes import wintypes
 
@@ -94,11 +106,22 @@ def _windows_private() -> int | None:
     counters.cb = ctypes.sizeof(Counters)
     kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
     kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
     psapi = ctypes.windll.psapi  # type: ignore[attr-defined]
     psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
-    ok = psapi.GetProcessMemoryInfo(
-        kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb
-    )
+    if pid is None:
+        handle = kernel32.GetCurrentProcess()  # not a real handle: never closed
+    else:
+        handle = kernel32.OpenProcess(_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            return None
+    try:
+        ok = psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb)
+    finally:
+        if pid is not None:
+            kernel32.CloseHandle(handle)
     return int(counters.PrivateUsage) if ok else None
 
 

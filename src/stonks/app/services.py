@@ -427,10 +427,13 @@ class Services:
         )
         # REQ-LAB-PAR-6: every lab pool of this process shares the
         # [lab.parallel] cap, so concurrent lab jobs never start more
-        # worker processes than it and the tick and the API stay responsive
+        # worker processes than it and the tick and the API stay responsive.
+        # The memory guard below counts them, so they must fit its limit too
         from stonks.lab.parallel import PROCESS_BUDGET
 
-        PROCESS_BUDGET.configure(settings.lab.parallel)
+        PROCESS_BUDGET.configure(
+            settings.lab.parallel, memory_limit=settings.jobs.memory_limit_bytes()
+        )
         # P49: a lab job whose progress stops for the health check's limit
         # reads as stalled on every job read (REQ-LAB-RUN-13)
         runner.store.stall_after_seconds = lambda: (

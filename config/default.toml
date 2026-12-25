@@ -565,11 +565,13 @@ matrix = false                     # also run the train x test matrix (--wf-matr
 max_workers = 0
 # BLAS/OpenMP threads per worker (the pool is the parallelism).
 blas_threads = 1
-# Memory cap: the peak memory of one worker in GB. Above 0 a pool starts at
-# most (machine memory - memory_reserve_gb) / worker_memory_gb workers (at
-# least one). 0 turns the cap off. See docs/operations.md for measured sizes.
-worker_memory_gb = 0.0
+# Memory cap: the peak memory of one worker in GB. A pool starts at most
+# (machine memory - memory_reserve_gb) / worker_memory_gb workers (at least
+# one). In the app the workers must also fit the [jobs] memory limit, which
+# counts them. 0 turns the cap off. See docs/operations.md for measured sizes.
+worker_memory_gb = 2.0
 # Memory left for the app, the OS and the parent process, in GB.
+# Env: STONKS_LAB_MEMORY_RESERVE_GB.
 memory_reserve_gb = 8.0
 
 [lab.offload]

@@ -425,15 +425,15 @@ Turn it on:
 # deploy/.env
 COMPOSE_PROFILES=scheduler,lab-worker
 STONKS_LAB_EXECUTOR=worker
-STONKS_LAB_WORKER_CPUS=2      # CPU limit, also the size of its process pool
-STONKS_LAB_WORKER_MEMORY=3g   # memory limit
+STONKS_LAB_WORKER_CPUS=2      # CPU limit, also the most processes in its pool
+STONKS_LAB_WORKER_MEMORY=3g   # memory limit: 1 GB plus 2 GB for each process
 docker compose up -d
 ```
 
 - The worker gets a quarter of the API's CPU weight, so the API wins when both are busy.
 - A lab run that must fetch missing data first (`ensure_data`) stays in the API, because the fetch writes the lake. Run `stonks universe ensure` first to offload it.
 - Run more workers to run more jobs at once: `docker compose up -d --scale lab-worker=2`. Each runs one job at a time.
-- For a big search, resize the VM for an hour (Hetzner and DigitalOcean resize in about a minute), raise `STONKS_LAB_WORKER_CPUS`, and resize back.
+- For a big search, resize the VM for an hour (Hetzner and DigitalOcean resize in about a minute), raise `STONKS_LAB_WORKER_CPUS` and `STONKS_LAB_WORKER_MEMORY`, and resize back.
 - Watch it: `docker compose exec lab-worker python -m stonks.lab.offload status`, the `lab_queue` health check and the `stonks_lab_*` metrics ([operations.md](operations.md#lab-worker)).
 
 The `lab-worker` service shares the data folder with the API on a local disk: its queue is the SQLite state DB, and SQLite on a network file system is not safe. A worker on another machine uses the API instead.
