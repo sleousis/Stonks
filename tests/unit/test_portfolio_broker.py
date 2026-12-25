@@ -53,8 +53,8 @@ def linked(state) -> str:
 
 def _link(state: SqliteState, pid: str, user_id: str | None, provider: str) -> None:
     state.execute(
-        "INSERT INTO broker_connections (id, user_id, provider, status, created_at)"
-        " VALUES (?, ?, ?, 'active', 'x')",
+        "INSERT INTO broker_connections (id, user_id, provider, status, created_at, updated_at)"
+        " VALUES (?, ?, ?, 'active', 'x', 'x')",
         [f"con_{provider}", user_id, provider],
     )
     state.execute(

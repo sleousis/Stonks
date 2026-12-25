@@ -19,6 +19,7 @@ import tempfile
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from stonks.accounts import Scope
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
@@ -89,7 +90,7 @@ def _scratch_drill(
 ) -> DrillReport:
     from stonks.app.halts import HaltService, KillSwitchRequest
 
-    drill_broker = broker if broker is not None else SimulatedWorkingBroker()
+    drill_broker: Any = broker if broker is not None else SimulatedWorkingBroker()
     with tempfile.TemporaryDirectory(prefix="stonks-drill-", ignore_cleanup_errors=True) as tmp:
         # no broker of ``[brokers]`` either: the drill never opens a real one
         scratch = settings.model_copy(

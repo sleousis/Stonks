@@ -288,10 +288,10 @@ def test_an_account_stonks_only_reads_has_nothing_to_check(halts, people, settin
 
 
 def _sliced_parent(settings, linked: Linked) -> str:
-    """A TWAP buy of ``s1`` whose first slice waits at the broker."""
+    """A TWAP buy of ``bah_active`` whose first slice waits at the broker."""
     from stonks.production.algo_slices import child_client_id, start_parent
 
-    order = Order(client_id="p1", ticker="UP.US", side="buy", quantity=10.0, strategy_id="s1",
+    order = Order(client_id="p1", ticker="UP.US", side="buy", quantity=10.0, strategy_id="bah_active",
                   position_effect="open",
                   algo={"name": "twap", "params": {"slices": 2},
                         "window": {"start": "2026-03-17T13:30:00+00:00",
@@ -300,14 +300,14 @@ def _sliced_parent(settings, linked: Linked) -> str:
         start_parent(state, order, portfolio_id=linked.pid, ticket_id=None,
                      now=datetime(2026, 3, 17, 13, 0, tzinfo=UTC))  # fmt: skip
         state.execute("UPDATE algo_slices SET status = 'sent' WHERE seq = 1")
-    return linked.working(child_client_id("p1", 1), strategy_id="s1")
+    return linked.working(child_client_id("p1", 1), strategy_id="bah_active")
 
 
 def test_stopping_a_strategy_cancels_its_slice_at_the_linked_broker(
     halts, people, linked, settings
 ):
     child = _sliced_parent(settings, linked)
-    request = StrategyStopRequest(strategy_id="s1", portfolio_id=linked.pid, reason="done")
+    request = StrategyStopRequest(strategy_id="bah_active", portfolio_id=linked.pid, reason="done")
     halts.stop_strategy(people["trader"], request)
     assert child not in linked.book.resting
     # nothing sliced is left, so the next stop opens no broker
