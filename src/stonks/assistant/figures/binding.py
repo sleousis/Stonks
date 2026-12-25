@@ -193,6 +193,8 @@ class FigureIndex:
             -round(off, 9),
             fact.tool,
             fact.day.toordinal() if fact.day else 0,
+            # "3.4%" in words is held as 3.4 and as 0.034: name the fraction, as tools do
+            -fact.size if fact.worded else 0.0,
         )
 
     # ---- what can be wrong ---------------------------------------------------------------
