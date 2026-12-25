@@ -182,6 +182,7 @@ class FigureIndex:
         same = bool(claim.measures & fact.measures)
         on_day = any(_same_day(d, fact) for d in claim.days)
         return (
+            not (fact.measures and _is_plain_count(claim)),
             not fact.worded,
             not fact.from_file,
             shared,
@@ -354,6 +355,13 @@ def _unit(claim: Claim, fact: Fact) -> Mismatch | None:
     if claim.unit == held:
         return None
     return Mismatch("unit", claim.unit)
+
+
+def _is_plain_count(claim: Claim) -> bool:
+    """Whether a figure is only a count of something: "the first 40" rows is
+    not the profit of 40.00 in one of them."""
+    named = claim.measures or claim.subject_sure or claim.unit
+    return not named and claim.mention.decimals == 0 and claim.mention.scale == 1.0
 
 
 def _unit_said(claim: Claim) -> str:

@@ -28,7 +28,8 @@ FILE_LABEL = "Attached file"
 _PART = re.compile(
     r'<attachment trust="untrusted" name="(?P<name>[^"]*)">\n(?P<body>.*?)\n</attachment>', re.S
 )
-#: Lines a table summary puts before its rows, and the note of a cut file.
+#: Lines a table summary puts before its rows, and the note of a cut file:
+#: they give the size of the file and are no rows of it.
 _NOTE = re.compile(r"^(?:CSV table: .*|\[(?:truncated|cut): .*\])$")
 _SEPARATORS = ",;\t|"
 #: Lines read to find the header of a table.
@@ -57,13 +58,15 @@ def _content(text: str) -> Any:
         return json.loads(text)
     except ValueError:
         pass
-    rows = _table(text)
-    return rows if rows is not None else text.splitlines()
+    lines = text.splitlines()
+    rows = _table([line for line in lines if line.strip() and not _NOTE.match(line)])
+    if rows is None:
+        return lines
+    return [*(line for line in lines if _NOTE.match(line)), *rows]
 
 
-def _table(text: str) -> list[dict[str, Any]] | None:
+def _table(lines: Sequence[str]) -> list[dict[str, Any]] | None:
     """The rows of a delimited table by column header, or None."""
-    lines = [line for line in text.splitlines() if line.strip() and not _NOTE.match(line)]
     if len(lines) < 2:
         return None
     for separator in _SEPARATORS:

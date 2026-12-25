@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from stonks.assistant import tabular
 from stonks.assistant.attachments import MAX_TEXT_CHARS
 from stonks.assistant.chat_grounding import ToolData, build_grounding
 from stonks.assistant.chat_loop import GROUNDING_SECONDS
@@ -264,6 +265,22 @@ def test_a_verb_belongs_to_the_figure_right_after_it(answer: str):
     figures = say(answer, files=[("trades.csv", TRADES_CSV)])
     assert [f["status"] for f in figures] == ["verified", "verified"]
     assert [f["source"]["measure"]["id"] for f in figures] == ["price", "realised_pnl"]
+
+
+def test_the_size_of_an_attached_table_is_a_figure_of_the_file():
+    """The summary the model reads says how many rows the file has."""
+    rows = [f"T{i:03d},{10 + i * 1.37:.2f},{i * 2.5:.2f}" for i in range(1, 300)]
+    table = tabular.summarize(
+        "\n".join(["Ticker,Price,Profit", *rows]).encode(),
+        delimiter=None,
+        max_rows=40,
+        max_columns=20,
+    )
+    answer = "The file has 299 rows and I can read the first 40. T002 made a profit of 5.00."
+    size, shown, profit = say(answer, files=[("trades.csv", table.as_text())])
+    assert size["status"] == shown["status"] == profit["status"] == "verified"
+    assert "ticker" not in size["source"] and "ticker" not in shown["source"]
+    assert profit["source"]["ticker"] == "T002"
 
 
 def test_a_file_never_dates_the_answer():
