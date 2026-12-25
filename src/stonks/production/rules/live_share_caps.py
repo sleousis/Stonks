@@ -1,7 +1,8 @@
-"""The share-count cap for live books (REQ-EXEC-SAFE-11).
+"""The share-count cap (REQ-EXEC-SAFE-11, REQ-PORT-PRE-3).
 
 Next to the notional caps (``live_caps.py``), no single opening order of
-a live book may ask for more shares than its instrument's cap:
+a live or paper book may ask for more shares than its instrument's cap,
+so a bad price cannot turn a sane amount into an absurd share count:
 
 - ``max_order_shares`` (1,000 by default) is the cap of every instrument.
   It can never be turned off, so an instrument with no cap of its own
@@ -10,7 +11,8 @@ a live book may ask for more shares than its instrument's cap:
   thin stock. A value above ``max_order_shares`` never raises it.
 
 An opening order above the cap is clipped to it. Closing orders are never
-touched (P28). Acts only on live books (``ctx.live`` set). Portfolio and
+touched (P28). Acts on live and paper books (``ctx.controls`` set,
+REQ-PORT-PRE-9), never on a backtest. Portfolio and
 owner overrides can only tighten (``MERGE_RULES``).
 """
 
@@ -73,7 +75,7 @@ class LiveShareCaps(RiskRule):
         self, orders: Sequence[Order], ctx: RiskContext
     ) -> tuple[list[Order], list[RiskAdjustment]]:
         settings: LiveShareCapsSettings | None = settings_of(ctx.policy, self.name)
-        if settings is None or ctx.live is None:
+        if settings is None or ctx.controls is None:
             return list(orders), []
         kept: list[Order] = []
         adjustments: list[RiskAdjustment] = []

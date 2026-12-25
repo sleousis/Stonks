@@ -162,6 +162,9 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
     _person_action(admin, name, "Disable")
     dialog = page.get_by_role("dialog", name=f"Disable {name}?")
     expect(dialog).to_contain_text("pauses")
+    # Their open console reads again (halts at once when its stream drops)
+    # and is refused: disabling signed them out.
+    them.guard.expect_refusal(401, r"/api/", "disabling signed this browser out")
     dialog.get_by_role("button", name="Disable").click()
     answer_step_up_if_asked(admin, stack.admin, _row(admin, email).get_by_text("Disabled"))
     assert them.api("GET", "/api/auth/me").status == 401
