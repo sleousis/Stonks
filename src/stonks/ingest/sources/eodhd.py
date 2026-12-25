@@ -2205,8 +2205,9 @@ class EodhdDataSource(DataSource):
     # ---- share volume (ingest/share_volume.py) ----
 
     def _splits_since(self, ticker: str, rows: Sequence[RawPriceBar]) -> list[Split]:
-        """The ticker's splits, asked for only when ``rows`` may hold one. A failed request fails the fetch, so a volume of an
-        unknown basis is never stored. HTTP 404: the ticker has none."""
+        """The ticker's splits, asked for only when ``rows`` may hold one. A
+        failed request fails the fetch, so a volume of an unknown basis is
+        never stored. HTTP 404: the ticker has none."""
         if classify_asset_class(ticker) != "equity" or not may_hold_split(rows):
             return []
         try:

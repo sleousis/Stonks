@@ -126,9 +126,10 @@ Phases run in this order. Each is one module in `src/stonks/ingest/backfill/phas
 | Phase | Units | What it stores | Calls per unit |
 |---|---|---|---|
 | `symbols` | each exchange | `instruments`: asset class, equity kind, ISIN, delisted flag | 2 |
-| `daily` | each instrument | full daily history in `bars` | 1 |
+| `daily` | each instrument | full daily history in `bars` | 1, or 2 when the answer may hold a split |
 | `daily_topup` | each exchange and weekday, and the weekend days it trades on | recent days by one bulk call, for tickers fetched before that day. The last stored day before it is fetched too, once per exchange and ten minutes, so a split or dividend since the last fetch rescales the bars already stored and a series keeps one adjustment basis. A day that fills a hole also comes with the next stored day after it | 100, or 200 with the day before (100 more for each holiday in between, and for a hole) |
 | `actions` | each equity | `dividends`, `stock_splits` | 2 |
+| `daily_volume` | each daily series with a split whose volume basis is not known | the volume of its bars from before the last split. **Runs only when you name it**, see [Volume before splits](#volume-before-splits) | 2 |
 | `fundamentals` | each common stock, ETF and fund | profile, analysts, holders, officers, shares outstanding, ESG, statements with versions (stocks), fund holdings (ETFs, funds), market cap (active stocks), insider trades (only on `insider_exchanges`) | 10 to 30 |
 | `index_constituents` | each index on `INDX` (about 1,700) | `index_constituent_snapshots` and `index_constituent_changes`: members today and every past member with its dates, delisted names too | 10 |
 | `exchange_details` | each exchange | `exchange_details` (hours, time zone, MICs, with versions) and `exchange_holidays` (from `exchange_holidays_start` to a few years ahead, early closes too) | 1 |
@@ -205,6 +206,37 @@ uv run stonks ingest backfill retry --phases edgar --reason "DuckDB upgrade"
 ## Keeping it current
 
 The `backfill_topup` scheduler job (off by default) runs the `daily_topup` phase each day at 03:30 UTC through the running server, so prices stay current once the backfill is done. To move the app onto the backfill lake and turn the job on, follow [runbooks/switch-lake.md](runbooks/switch-lake.md).
+
+## Volume before splits
+
+EODHD restates its daily volume for every split and leaves the close as traded. Stonks turns the volume back when it fetches bars. That needs the splits, so a history with a step in its adjusted close costs one call more, and a bulk day one call for the split calendar.
+
+Bars stored before that rule can still hold restated volume. Before a ten for one split it is ten times too high, and so is every figure that multiplies price and volume. The `daily_volume` phase corrects them. It never starts by itself.
+
+1. **Look first.** Stop the app, or point `--lake` at a copy. This changes nothing. It lists the splits where the money traded per day jumps by about the split ratio, and says how many series and calls a correction takes.
+
+   ```bash
+   uv run python -m stonks.ingest.volume_repair check [--tickers AAPL.US] [--lake COPY]
+   ```
+
+2. **Correct.** Splits must be in the lake, so the `actions` phase comes first. Then name the phase, in the app or with the app stopped:
+
+   ```bash
+   uv run stonks ingest backfill start --phases daily_volume --reason "volume before splits"
+   uv run stonks ingest backfill run --phases daily_volume
+   ```
+
+   It fetches each history again and replaces only the volume of bars from before the last split that differ by more than 1%. Prices stay as they are. Weekly and longer bars built from them are built again. It pauses, resumes and keeps to the daily budget like the other phases, and a series it finished is not done twice.
+
+3. **Go back if you must.** The old volumes are saved first, in `repairs/daily_volume` next to the lake. With the app stopped:
+
+   ```bash
+   uv run python -m stonks.ingest.volume_repair restore [--tickers AAPL.US] --yes
+   ```
+
+   A bar that changed since the correction is left alone.
+
+Lab results that used the old volume no longer match their data. `stonks lab verify` reports them, and a new run gives the figure on the right volume.
 
 ## After a long stop
 

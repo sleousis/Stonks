@@ -37,9 +37,12 @@ Factor sources, never mixed (mixing would double-adjust, since a vendor's
    dividend ``D`` scales earlier prices by ``1 - D / close_prev``, with
    ``close_prev`` the raw close of the last bar before the ex-date (in
    post-split shares when a split takes effect on the same bar).
-2. Otherwise the vendor's ``adj_close / close`` ratio (volume untouched,
-   since the ratio can't separate splits from dividends). Missing ratios
-   take the next known one. A ratio that never changes is the identity.
+2. Otherwise the vendor's ``adj_close / close`` ratio. The ratio can't
+   separate splits from dividends, so volume moves against the whole of it
+   (as in :func:`volume_against_price`): a split that only the vendor's
+   adjusted close shows leaves no jump in volume, and adjusted price times
+   volume is the money that traded. Missing ratios take the next known one.
+   A ratio that never changes is the identity.
 
 An event takes effect on the first bar dated on or after its ex-date
 (intraday bars included), matching the backtest engine's accounting.
@@ -66,7 +69,7 @@ ADJUSTMENT_POLICY: dict[str, str | int] = {
     "fills": "raw",
     "method": "as_of_back_adjustment",
     "factors": "corporate_actions_else_vendor_adj_close",
-    "version": 1,
+    "version": 2,
 }
 
 #: The columns a price factor scales (volume has its own factor).
@@ -123,7 +126,8 @@ class SeriesAdjustment:
             timestamps = pd.to_datetime(frame["timestamp"]).to_numpy(dtype="datetime64[us]")
             return _from_events(timestamps, closes, events)
         if "adj_close" in frame.columns:
-            return cls(price=_from_adj_close(closes, frame["adj_close"].to_numpy(dtype=float)))
+            price = _from_adj_close(closes, frame["adj_close"].to_numpy(dtype=float))
+            return cls(price=price, volume=None if price is None else 1.0 / price)
         return cls()
 
     def closes(self, raw: np.ndarray, lo: int, hi: int) -> np.ndarray:

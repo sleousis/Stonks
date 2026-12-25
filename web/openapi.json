@@ -3345,7 +3345,7 @@
         "properties": {
           "adjusted": {
             "default": false,
-            "description": "True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded.",
+            "description": "True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13), and the volume of daily and longer bars is in today's shares. False: prices and volume as traded. adj_close is always adjusted.",
             "title": "Adjusted",
             "type": "boolean"
           },

@@ -709,6 +709,10 @@ uv run python -m stonks.store.bars_migrate --rebuild-index
 
 It reads every file once, in batches, and prints progress. On the synthetic 20,000 ticker test lake it took about a minute. If it stops part way, run it again: it starts over, and readers use the slow path until it finishes. A lake on the DuckDB table store needs no index.
 
+## Share volume before splits
+
+Daily bars stored before lake migration 036 can hold too much volume for the days before a split. `uv run python -m stonks.ingest.volume_repair check` lists what it finds and changes nothing (stop the app first, or give it a copy with `--lake`). Correcting is your decision and never starts by itself. The steps, the backup and the way back: [backfill.md](backfill.md#volume-before-splits).
+
 ## Data quality
 
 Every `ingest prices` and `ingest intraday` batch is checked before it is stored:

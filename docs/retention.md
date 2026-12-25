@@ -57,6 +57,8 @@ Three rules live elsewhere:
   are the owner's data. No rule may name them; a test enforces it.
 - **The bar revision log** (`bar_revisions`), kept for point in time
   research (P12).
+- **The old volumes of a volume correction** (`repairs/daily_volume` next to
+  the lake). Delete them by hand once you are sure of the correction.
 - Strategies, lab runs and their artifacts.
 
 ## Dormant accounts

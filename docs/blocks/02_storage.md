@@ -96,7 +96,25 @@ uv run python -m stonks.store.bars_migrate --rebuild-index   # stop stonks serve
 | 031 | `bar_series_writes`, `lake_restores`, `instrument_ids`, `instrument_id_changes` |
 | 032 | `universe_refresh_failures` |
 | 033 | `filed_fact_versions` (statement figures as filed, REQ-LEAD-HIST-8) |
-| 034 | `corporate_action_failures` (tickers whose last splits and dividends fetch failed) |
+| 035 | `corporate_action_failures` (tickers whose last splits and dividends fetch failed) |
+| 036 | `bar_series_writes.volume_basis` (in whose shares the volume of a series is) |
+
+### Share volume
+
+A bar's volume is the number of shares that traded that day, in that day's shares (**as traded**). It goes with the close as traded, so close times volume is the money that traded, and a later split never changes a stored bar (P12). It is the only basis the lake stores.
+
+| Source | What it sends | What happens |
+|---|---|---|
+| EODHD, daily and bulk | The close as traded, the volume restated for every split up to the moment of the fetch | The adapter divides the volume by the later splits the answer already holds (`ingest/share_volume.py`) |
+| EODHD, intraday | Prices and volume as traded, never restated | Stored as sent |
+| Yahoo, daily and intraday | Prices and volume both restated | The adapter turns both back |
+| Live streams | The trades themselves | Stored as sent |
+| Weekly and longer bars | Built from the stored daily bars | The sum of the daily volumes. A bucket with a split inside it mixes both share units, as its prices do |
+
+- Each row says its basis (`RawPriceBar.volume_basis`), and the ingest pipeline refuses a row that is not as traded. The ticker then fails with the reason, or the fallback source answers.
+- `bar_series_writes.volume_basis` (migration 036) keeps `as_traded` for a series all of whose bars came in that way. NULL means that the series holds bars from before the rule.
+- `features/price_adjustment.py` is the only place that restates volume when bars are read, for signals, factors, risk rules, fills and the adjusted chart.
+- Older bars are found and corrected on request: see [Volume before splits](../backfill.md#volume-before-splits).
 
 ### Statement versions
 
