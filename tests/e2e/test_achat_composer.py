@@ -189,6 +189,13 @@ def test_e2e_36_mentions(browse, stack, viewport):
     expect(picker).to_be_visible()
     option = picker.get_by_role("option", name=re.compile("AAA.US"))
     expect(option.first).to_be_visible()
+    # Another journey's strategy can hold "aaa" in its name and come first.
+    chosen = picker.locator("[role='option'][aria-selected='true']")
+    for _ in range(picker.get_by_role("option").count()):
+        if "AAA.US" in chosen.inner_text():
+            break
+        field.press("ArrowDown")
+    expect(chosen).to_contain_text("AAA.US")
     field.press("Enter")
     expect(picker).to_have_count(0)
     expect(field).to_have_value(re.compile("AAA.US"))

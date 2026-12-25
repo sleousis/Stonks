@@ -38,7 +38,8 @@ def _no_access(v: Visit, path: str) -> None:
 
 
 def _row(v: Visit, email: str):
-    return v.page.locator("main tr", has_text=email)
+    # Never the "Nothing matches ..." line of the filter, which names the email too.
+    return v.page.locator("main tr:not(.empty-row)", has_text=email)
 
 
 def _person_action(v: Visit, name: str, action: str) -> None:

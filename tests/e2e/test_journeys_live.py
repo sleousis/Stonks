@@ -21,6 +21,7 @@ from stonks.accounts import PortfolioRepository, Scope
 from stonks.accounts.users import UserRepository
 from stonks.store.state import SqliteState
 from tests.e2e.stack import Person, Stack
+from tests.e2e.test_journeys_account import answer_step_up_if_asked
 
 pytestmark = pytest.mark.e2e
 
@@ -70,6 +71,8 @@ def test_a_trader_sets_live_allocation_and_profile(browse, stack, viewport):
     page = v.page
     # The API answers 404 until the owner saves a profile; the page reads it as "Not set".
     v.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
+    # The sign-in code goes stale after 15 s on this stack, so either save may ask for one.
+    v.guard.expect_refusal(403, r"/live/(allocation|account-profile)$", "a stale code")
 
     v.go("/portfolios")
     # F3: the real-money settings link on Portfolios lands on the one Going live page.
@@ -90,13 +93,15 @@ def test_a_trader_sets_live_allocation_and_profile(browse, stack, viewport):
     dialog = page.get_by_role("dialog")
     expect(dialog).to_contain_text("2,500")
     dialog.get_by_role("button", name="Set allocation").click()
-    expect(figure).to_contain_text("2,500")
+    answer_step_up_if_asked(v, person, figure.filter(has_text="2,500"))
     expect(page.get_by_text("Why: first small slice")).to_be_visible()
 
     page.get_by_role("radio", name="UK").click()
     expect(page.get_by_text("two trading days later")).to_be_visible()
     page.get_by_role("button", name="Save profile").click()
     page.get_by_role("dialog").get_by_role("button", name="Save profile").click()
+    saved = page.get_by_role("status").filter(has_text="Saved the account profile")
+    answer_step_up_if_asked(v, person, saved)
     # The confirm sheet shows the same words, so wait for the saved line and
     # the toast: checking earlier races the save and its rising toast.
     expect(page.get_by_text("Saved: UK, cash account, retail client")).to_be_visible()
