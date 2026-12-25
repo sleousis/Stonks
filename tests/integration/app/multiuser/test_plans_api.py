@@ -10,6 +10,7 @@ from datetime import date
 import pytest
 
 from stonks.accounts import PortfolioRepository, Scope
+from stonks.accounts.users import UserRepository
 from stonks.plans.splits import SplitQuestion, _Side
 from stonks.plans.store import create_plan
 from stonks.plans.terms import PlanTerms
@@ -31,7 +32,8 @@ def real_plan(settings, people) -> str:
     """Alice's plan that buys with real money at her broker."""
     owner = people["alice"]["id"]
     with SqliteState(settings.state.path) as state:
-        pid = PortfolioRepository(state).create(Scope.for_user(owner), name="Broker").id
+        scope = Scope.for_user(UserRepository(state).get(owner))
+        pid = PortfolioRepository(state).create(scope, name="Broker").id
         state.execute("UPDATE portfolios SET kind = 'broker' WHERE id = ?", [pid])
         for stage in ("gateway_readonly", "broker_paper", "live_small"):
             change_stage(

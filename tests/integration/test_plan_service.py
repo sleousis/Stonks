@@ -64,21 +64,10 @@ def _restrict(world: PlanWorld, pid: str, ticker: str) -> None:
     """The account may not buy ``ticker``: it is on its restricted list."""
     with world.state() as state:
         set_profile(state, AccountProfile(portfolio_id=pid, jurisdiction="us"), actor="t")
-        cols = {r["name"] for r in state.sql("PRAGMA table_info(account_restricted)")}
-        row = {
-            "portfolio_id": pid,
-            "ticker": ticker,
-            "reason": "you work there",
-            "created_at": "2025-01-01T00:00:00+00:00",
-            "added_at": "2025-01-01T00:00:00+00:00",
-            "created_by": "t",
-            "added_by": "t",
-        }
-        row = {k: v for k, v in row.items() if k in cols}
         state.execute(
-            f"INSERT INTO account_restricted ({', '.join(row)})"
-            f" VALUES ({', '.join('?' for _ in row)})",
-            list(row.values()),
+            "INSERT INTO account_restricted (portfolio_id, ticker, reason, source, created_at)"
+            " VALUES (?, ?, 'you work there', 'owner', '2025-01-01T00:00:00+00:00')",
+            [pid, ticker],
         )
 
 
@@ -190,7 +179,7 @@ def test_a_strategy_is_judged_by_every_instrument_it_can_choose(world):
     pid = world.portfolio("Mine")
     _restrict(world, pid, "AAA.US")
     with world.state() as state:
-        registry = StrategyRegistry(world.settings.registry.artifacts_dir, state)
+        registry = StrategyRegistry(state, world.settings.registry.artifacts_dir)
         registry.register(
             BuyAndHold({"ticker": "AAA.US", "allocation": 0.5}), [], strategy_id="hold"
         )
@@ -587,7 +576,9 @@ def test_approving_a_ticket_after_a_split_approves_it_in_new_shares(world, monke
     morning = datetime.combine(split_day, time(9, 0), UTC)
     tickets = TicketService(world.context, clock=lambda: morning)
     [view] = tickets.approve(
-        world.owner, TicketApproval(ticket_ids=[ticket.id]), confirmation=APPROVE_PHRASE
+        world.owner,
+        TicketApproval(ticket_ids=[ticket.id], reason="the split is fine"),
+        confirmation=APPROVE_PHRASE,
     ).items
     assert (view.status, view.quantity, view.limit_price) == ("approved", 50.0, 10.0)
 
