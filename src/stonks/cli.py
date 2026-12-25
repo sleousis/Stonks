@@ -1871,7 +1871,7 @@ def users_sign_out(
         unchanged="nobody was signed out",
     )
     if typed.strip() != SIGN_OUT_ALL_PHRASE:
-        console.print("[red]the words did not match[/red]: nobody was signed out")
+        err_console.print("[red]the words did not match[/red]: nobody was signed out")
         raise typer.Exit(1)
     people, sessions = _users_call(lambda: svc.sign_out_everyone_from_shell(actor=actor))
     console.print(f"ended {counted(sessions, 'session')}, people signed out: {people}")

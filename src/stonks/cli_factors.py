@@ -177,7 +177,7 @@ def sources(
     ticker: str = typer.Option(..., "--ticker", help="one ticker, e.g. AAPL.US"),
     as_of: str = typer.Option(..., "--as-of", help="YYYY-MM-DD"),
     periods: int = typer.Option(2, "--periods", min=1, max=12, help="newest periods per frequency"),
-    as_json: bool = typer.Option(False, "--json", help="print JSON instead of a table"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Where the statement values behind one name's factor value came from:
     the SEC filing or the vendor, with the evidence grade."""
@@ -194,7 +194,7 @@ def sources(
 
     view = call(run)
     if as_json:
-        typer.echo(json.dumps(view.model_dump(mode="json"), indent=2))
+        print_json(view)
         return
     if not view.statements:
         console.print(f"{view.factor_id} reads no statements")

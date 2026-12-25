@@ -86,6 +86,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks settings reset` | `POST /api/settings/system/{key}/reset` |
 | `stonks settings set` | `PUT /api/settings/system/{key}` |
 | `stonks starter install` | `POST /api/starter/install` |
+| `stonks tax rebuild` | `POST /api/tax/year/rebuild` |
 | `stonks tax settings` | `PUT /api/tax/settings` |
 | `stonks tca edit-note` | `PUT /api/tca/notes/{note_id}` |
 | `stonks tca note` | `POST /api/tca/orders/{client_id}/notes` |
@@ -112,6 +113,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks users reset-2fa` | `DELETE /api/auth/users/{user_id}/mfa` |
 | `stonks users reset-password` | `POST /api/auth/users/{user_id}/password` |
 | `stonks users set-role` | `PATCH /api/auth/users/{user_id}` |
+| `stonks users sign-out` | `POST /api/people/{user_id}/sign-out` |
 
 ## Commands that only exist in the shell
 
@@ -125,6 +127,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks factors rank-gap` | It only counts its two runs in the ledger. The app has no job for it yet. |
 | `stonks factors ranktest` | It only counts its test in the ledger. The app has no rank test job yet. |
 | `stonks halts drill` | It works on a scratch copy and a simulated broker, so nothing real stops. |
+| `stonks ideas run` | It tests the shipped ideas on a copy of the lake. The results are files of the source code. |
 | `stonks live reconcile` | The app does it by itself before it sends orders. |
 | `stonks mcp` | It is a client of the app. |
 | `stonks reconcile settle-stop` | A rare repair from the drift runbook. A person types what they read at the broker. |
@@ -358,7 +361,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/orders/{client_id}/cancel` | `stonks orders cancel` |
 | `POST /api/orders/{client_id}/change` | `stonks orders change` |
 | `POST /api/people/{user_id}/confirmation-email` | - |
-| `POST /api/people/{user_id}/sign-out` | - |
+| `POST /api/people/{user_id}/sign-out` | `stonks users sign-out` |
 | `POST /api/people/{user_id}/test-notification` | - |
 | `POST /api/people/{user_id}/unlock` | - |
 | `POST /api/planner/confirm` | `stonks plan confirm` |
@@ -440,7 +443,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/symbol-changes` | - |
 | `PUT /api/tax/lots/picks` | - |
 | `PUT /api/tax/settings` | `stonks tax settings` |
-| `POST /api/tax/year/rebuild` | - |
+| `POST /api/tax/year/rebuild` | `stonks tax rebuild` |
 | `PUT /api/tca/notes/{note_id}` | `stonks tca edit-note` |
 | `POST /api/tca/orders/{client_id}/notes` | `stonks tca note` |
 | `DELETE /api/telegram/link` | `stonks telegram unlink` |
