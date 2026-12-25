@@ -31,7 +31,12 @@ from stonks.app.serialize import UtcDatetime
 from stonks.logging import get_logger
 from stonks.scheduling import delivery
 from stonks.scheduling.calendar import US_CALENDAR, get_calendar
-from stonks.scheduling.config import SchedulerConfig, resolve_backend, scheduler_config_from
+from stonks.scheduling.config import (
+    LIVE_ORDER_ACTIONS,
+    SchedulerConfig,
+    resolve_backend,
+    scheduler_config_from,
+)
 from stonks.scheduling.in_process import (
     IN_PROCESS_ACTIONS,
     InProcessExecutor,
@@ -65,11 +70,6 @@ RECENT_RUNS_MAX = 200
 #: What an admin types to run a job that touches real-money orders now
 #: (owner decision OPS8, REQ-OPS-SCHED-21).
 RUN_LIVE_PHRASE = "RUN LIVE JOB"
-
-#: Jobs whose run can send, change or cancel orders of a book that trades
-#: real money: the trading run, ticket submission, protective stops, algo
-#: slices and live options.
-LIVE_ORDER_ACTIONS = frozenset({"tick", "live_submit", "live_stops", "algo_slices", "options_live"})
 
 
 class LivePortfolioRef(BaseModel):

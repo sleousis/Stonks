@@ -405,6 +405,8 @@ def test_the_prices_job_note_for_each_state(tmp_path):
         assert prices_job_note(state, AS_OF) is None
         _prices_run(state, "succeeded", date(2026, 3, 19))
         assert "had not run" in (prices_job_note(state, AS_OF) or "")
+        # before the first record kept: nothing is known, so nothing is said
+        assert prices_job_note(state, date(2025, 3, 19)) is None
         _prices_run(state, "running")
         assert "still running" in (prices_job_note(state, AS_OF) or "")
         state.execute("UPDATE scheduled_runs SET status = 'succeeded' WHERE as_of = ?",

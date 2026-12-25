@@ -19,6 +19,7 @@ flowchart LR
   files --> logs[logs: 90 days]
   state --> signin[sign-in records: 90 days]
   state --> engine[engine telemetry: 365 days]
+  state --> runs[scheduler runs: 120 days, idle ones 7]
 ```
 
 ## The table
@@ -38,6 +39,7 @@ flowchart LR
 | `assistant_chats` | `assistant_conversations` with their messages, files and share links, reported answers in `assistant_cases` (state) | yes | 180 days after the last message (`[assistant] retention_days`, or the days the person chose), 7 days in Recently deleted (`deleted_retention_days`). A pinned chat stays. A temporary chat goes 5 minutes after its last answer (`reattach_window_seconds`), swept every 30 seconds by the server. A file that was never sent goes after 7 days. A reported answer goes after 180 days unless an admin made it an eval case, which holds no personal data. | the daily `assistant_purge` job on the server (04:30 UTC), which never cuts a running answer. It leaves a line with the chat id and counts, no text. |
 | `option_quotes` | end-of-day `option_quotes` rows (lake) | no | every day by default. Set `option_quote_days` to keep only that many days. | the retention job, once `option_quote_days` is set. `stonks db info` shows the rows and size per underlying. |
 | `slo_samples` | `slo_api_slots` (state): whether the API answered, per five minutes of market hours | no | 400 days (`slo_sample_days`) | the retention job |
+| `scheduled_runs` | `scheduled_runs` (state): one row for each time the scheduler started a job | no | 120 days (`scheduled_run_days`). 7 days when a job that fires all day had nothing to do (`skipped_run_days`), which is most of the about 2,500 rows a day. Kept whatever their age: every run that could send, change or cancel an order (the trading run, ticket submits, stops, sliced orders, live options, the kill switch's cancels, the engine's start and stop), a run that still runs, a run that passed on a retry (a metric counts them), and per job the newest run and the newest success. | the retention job |
 | `dormant_accounts` | `users` (state) | yes | until 24 months without a sign-in (`dormant_months`), then 30 days after a warning (`dormant_grace_days`) | the retention job: a warning first, the erasure later |
 
 Three rules live elsewhere:
@@ -90,6 +92,8 @@ sign_in_days = 90        # login attempts, ended sessions, expired API tokens
 engine_telemetry_days = 365  # intraday P&L snapshots, stopped engines
 quarantine_days = 730
 ingest_run_days = 730
+scheduled_run_days = 120     # at least 100: the service levels count a quarter
+skipped_run_days = 7         # a job that fires all day and had nothing to do
 dormant_months = 24
 dormant_grace_days = 30
 ```

@@ -48,6 +48,10 @@ DEFAULT_TRADING_ACTIONS: tuple[str, ...] = (
     "tick",
     "live_submit",
 )
+#: Jobs whose run can send, change or cancel orders of a book that trades
+#: real money: the trading run, ticket submission, protective stops, algo
+#: slices and live options.
+LIVE_ORDER_ACTIONS = frozenset({"tick", "live_submit", "live_stops", "algo_slices", "options_live"})
 ResolvedBackend = Literal["api", "in_process", "local"]
 
 
