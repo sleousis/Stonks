@@ -103,16 +103,20 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `app/briefings.py` | the briefing model is down | system | warning | default | admins | `briefing_model_down:{day}` |
 | `app/deploys.py` | automatic updates of the app | deploy | info, warning, error | default, high | admins | `deploy:{deploy id}:{kind}` |
 | `app/housekeeping.py` | an API token expires soon | system | info | default | users | `token_expiry:{token id}` |
+| `app/lab_jobs.py` | your backtest or lab run finished or stopped | system | info, warning | default | users | `lab_finished:{job}` |
 | `app/lab_stalls.py` | a lab job stalled | system | warning | default | users, admins | `lab_stall:{job id}` |
 | `app/notifications.py` | the test notification | system | info | high | users | `test_notification:{minute}` |
 | `app/pnl_agreement.py` | two P&L figures disagree | system | warning | default | admins | `pnl_agreement:{portfolio}:{day}` |
 | `app/services.py` | jobs stopped on low app memory | system | error | high | admins | none |
+| `app/strategies.py` | someone reported a strategy | system | warning | default | admins | `strategy_report:{strategy}:{user}:{day}` |
 | `app/system_settings.py` | a circuit breaker was loosened | risk | error | high | admins | none |
 | `assistant/ready_notice.py` | your assistant answer or drafted order is ready | briefing | info | default | users | `assistant-ready:{turn}` |
 | `auth/notices.py` | account security notices | system | warning | high | users | none |
 | `calendars/alerts.py` | earnings, dividends and economic releases | event_alert | info | low | users | `event:{kind}:{ticker}:{date}[:{event id}]` |
 | `engine/crash_guard.py` | the intraday engine crashed too often | risk | error | default | admins | `engine-crash-limit:{minute}` |
 | `engine/order_words.py` | an intraday order was rejected | order | warning | high | owner | `engine-rejected:{portfolio}:{day}:{ticker}:{side}` |
+| `ingest/data_plan.py` | a data plan ends soon | system | warning, error | default | admins | `data_plan_end:{source}:{ends}:{mark}` |
+| `lifecycle/stale.py` | a new model fit still waits for a decision | system | warning | default | admins | `stale_candidate:{strategy}:v{version}` |
 | `notify/__main__.py` | a test sent from the shell | system | info | high, normal | users | none |
 | `notify/bridge.py` | operations alerts (health, trading runs, jobs) | system | info, warning, error | default | admins | `ops:{key}` |
 | `notify/digest.py` | the daily summary of a category | signal, order, risk, system, price_alert, event_alert, screen_alert, briefing, fill, deploy | info | normal | users | none |
@@ -121,13 +125,16 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `options/live/notices.py` | option orders and option events | order, risk | warning | normal, high | owner | `option_ticket:{portfolio}:{key}:{status}`, `option_event:{order}` |
 | `options/live/run.py` | an options check on a live book | risk | warning, error | high | owner | `options:{key}:{portfolio}:{as of}` |
 | `platform_alerts/service.py` | platform alerts and when they clear | system | info, warning | default | admins | `platform:{alert}`, `platform:backup_late:{time}` |
-| `price_alerts/evaluate.py` | a price alert fired | price_alert | info | default | users | `price:{rule}:{ticker}:{observed at}` |
+| `price_alerts/evaluate.py` | a price alert fired, or has no recent price | price_alert | info | default | users | `price:{rule}:{ticker}:{observed at}`, `price-stale:{user}:{week}` |
+| `production/absence.py` | you have been away while real money trades | risk | warning | high | users | `trader_away:{user}:{last seen}:{week}` |
 | `production/auto_pause.py` | auto trading paused | risk | error | high | owner | `auto_paused:{portfolio}:{reason}:{as of}` |
 | `production/broker_health.py` | the broker is down, or orders fill poorly | risk | error, warning | high, normal | owner, admins | `gateway_down:{broker}:{day}:{who}`, `order_efficiency:{status}:{broker}:{day}:{who}` |
 | `production/broker_health.py` | the broker is back, or asks to sign in again | system | info | default, normal | owner, admins | `gateway_up:{broker}:{day}:{who}`, `ibkr_reauth:{week}:{who}` |
 | `production/controls_review.py` | the quarterly controls review is due | system | warning | default | admins | `controls_review:{quarter}` |
 | `production/fill_alerts.py` | an order filled on real money | fill | info | normal | owner | `fill:{client order id}` |
+| `production/halt_notices.py` | a halt ended | risk | info | default | owner, admins, users | `halt-cleared:{halt}` |
 | `production/halts.py` | trading halted | risk | error | default, high, normal | owner, users, admins | `halt:{halt id}` |
+| `production/hooks/stale_universe.py` | a trading universe is out of date | system | warning | default | admins | `universe_stale:{universe}:{as of}` |
 | `production/live/alerts.py` | a live stage moved, or trading costs run high | risk | info, warning | normal, high | owner, admins | `live_stage:{change id}`, `tca_gap:{portfolio}:{count}` |
 | `production/live/checks.py` | broker and ledger disagree | risk | error, warning | high, normal | owner | `reconcile_outage:{portfolio}:{day}`, `reconcile_warn:{portfolio}:{kind}:{day}` |
 | `production/live/gates.py` | the weekly live stage report | risk | warning | normal | owner | `live_week:{portfolio}:{week}` |
@@ -137,6 +144,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `production/new_strategy_watch.py` | a new strategy broke a watch rule | risk | warning | normal | users, admins | `watch_rule:{day}:{strategy hash}:{digest}` |
 | `production/quit_rule.py` | a strategy met its quit rule | risk | error | default | admins | `quit_rule:{strategy}` |
 | `production/risk_metrics.py` | a risk limit was breached | risk | warning | default | owner | `{kind}:{portfolio}:{strategy}:{as of}` |
+| `production/status_notices.py` | a strategy you follow changed status | risk, order | error, warning, info | default | users | `strategy_status:{strategy}:{change}` |
 | `production/submit.py` | prices gapped before the open | risk | warning | high | owner | `preopen_gap:{portfolio}:{day}` |
 | `production/tick.py` | orders rejected, waiting, unreconciled or deferred | order, system | warning | default, normal, high | owner | `rejected:{portfolio}:{tick}`, `tickets:{portfolio}:{batch}`, ... |
 | `registry/reviews.py` | a strategy review is due | system | warning | default | admins | `strategy_review:{strategy}:{date}` |
