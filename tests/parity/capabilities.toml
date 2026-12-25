@@ -1358,6 +1358,24 @@ cli = ["stonks tca note", "stonks tca edit-note"]
 mcp = ["add_journal_note", "edit_journal_note"]
 
 [[capability]]
+id = "tca.note_history"
+domain = "tca"
+title = "Earlier versions of an order note, with who saved each and when"
+routes = ["GET /api/tca/notes/{note_id}/history"]
+console = "listJournalNoteHistory"
+cli = "stonks tca note-history"
+mcp = { limited = "a note's history is a person's own writing, shown on the order page" }
+
+[[capability]]
+id = "tca.quality"
+domain = "tca"
+title = "Monthly execution quality by order type"
+routes = ["GET /api/tca/quality"]
+console = "getExecutionQuality"
+cli = "stonks tca quality"
+mcp = "get_execution_quality"
+
+[[capability]]
 id = "journal.notes"
 domain = "journal"
 title = "List and delete journal notes, including answers saved from the chat"
@@ -2051,6 +2069,15 @@ routes = ["GET /api/connections", "GET /api/connections/{connection_id}", "GET /
 console = ["listConnections", "getConnection", "listConnectionAccounts"]
 cli = ["python -m stonks.connections list", "python -m stonks.connections accounts"]
 mcp = ["list_connections", "get_connection_accounts"]
+
+[[capability]]
+id = "connections.gateways"
+domain = "connections"
+title = "Take or give up an IB Gateway for your own IBKR login"
+routes = ["GET /api/connections/gateways", "POST /api/connections/gateways", "DELETE /api/connections/gateways/{name}"]
+console = ["listConnectionGateways", "claimConnectionGateway", "releaseConnectionGateway"]
+cli = { limited = "the admin names an owner in [brokers.ibkr.gateways] instead" }
+mcp = { limited = "part of connecting, which MCP cannot do" }
 
 [[capability]]
 id = "connections.connect"

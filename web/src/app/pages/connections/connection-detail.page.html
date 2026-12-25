@@ -38,18 +38,12 @@
             <dd>
               @if (c.last_sync_at) {
                 <span [title]="c.last_sync_at | dateTime">{{ c.last_sync_at | ago }}</span>
-                @if (c.last_sync_status) {
-                  <app-status-pill
-                    [status]="c.last_sync_status"
-                    [label]="syncLabel[c.last_sync_status] | t"
-                  />
-                }
-                @if (late(c); as why) {
-                  <app-as-of [day]="c.last_sync_at" time [stale]="true" [why]="why" />
-                }
-              } @else {
-                {{ 'Not yet' | t }}
               }
+              <app-status-pill
+                data-testid="sync-state"
+                [status]="stateStatus[c.sync_state]"
+                [label]="stateLabel[c.sync_state] | t"
+              />
             </dd>
           </div>
           <div>
@@ -59,9 +53,11 @@
             </dd>
           </div>
         </dl>
-        @if (c.last_error) {
-          <p class="problem callout" data-tone="loss" role="alert">{{ c.last_error }}</p>
-        }
+        <app-broker-sync-note
+          [sync]="syncOf(c)"
+          [link]="false"
+          (synced)="connection.reload(); accounts.reload()"
+        />
       }
 
       <div class="actions">
