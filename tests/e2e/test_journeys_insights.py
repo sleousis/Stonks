@@ -1,7 +1,8 @@
 """Insights journeys (roadmap 18.7): a trader opens their own book's
 insights, sees the allocation, returns, which strategies agree with each
 holding and the snapshot history, then the Risk screen with each measure
-against its limit, then what moves together and what a basket would change. Runs on desktop and on a 375px phone.
+against its limit, then what moves together and what a basket would change.
+Runs on desktop and on a 375px phone.
 
 Each run uses its own trader with a seeded holding, so the shared trader's
 home figures stay as the other journeys expect them.

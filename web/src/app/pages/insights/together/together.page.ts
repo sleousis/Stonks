@@ -246,6 +246,14 @@ export class TogetherPage {
         ),
       );
     }
+    // With a company table the note stands under it.
+    if (!v.companies.length && v.funds_without_list.length) {
+      out.push(
+        t('Not split, no list of what they own: {funds}.', {
+          funds: v.funds_without_list.join(', '),
+        }),
+      );
+    }
     if (v.names_left) {
       out.push(
         v.names_left === 1

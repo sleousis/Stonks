@@ -174,6 +174,17 @@ describe('TogetherPage', () => {
     expect(text(el.querySelector('app-stat-tile'))).toContain('–');
   });
 
+  it('names the funds it could not split, also when no fund has a stored list', async () => {
+    const NOTE = 'Not split, no list of what they own: GLD.US.';
+    await answer();
+    expect(text(el.querySelector('app-company-risk'))).toContain(NOTE);
+    expect(text(el.querySelector('.facts'))).not.toContain(NOTE);
+    selected.set('pf_3');
+    await answer({ ...TOGETHER, companies: [], funds: [] });
+    expect(el.querySelector('app-company-risk')).toBeNull();
+    expect(text(el.querySelector('.facts'))).toContain(NOTE);
+  });
+
   it('explains an empty portfolio and still offers a basket', async () => {
     await answer({
       ...TOGETHER,
