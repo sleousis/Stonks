@@ -17,7 +17,7 @@ from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Role
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
 from stonks.app.price_currency import model_book_currencies
-from stonks.app.serialize import FiniteFloat
+from stonks.app.serialize import FiniteFloat, UtcText
 from stonks.auth.principal import Principal
 from stonks.config import GoLivePolicy
 from stonks.fx.units import quote_units
@@ -96,6 +96,21 @@ class CostComparisonView(BaseModel):
     model_gap_bps: FiniteFloat = None
 
 
+class OpenHaltView(BaseModel):
+    """A halt in force that an approval leaves in place (REQ-STRAT-XA-4).
+    Someone else's portfolio is only counted: its kind, time and name are
+    null, since they tell how that person's trading goes (API-AUTH-18)."""
+
+    kind: str | None = None
+    scope: Literal["global", "portfolio"]
+    #: ``buys`` stops new buys, ``all`` stops every order.
+    halt: Literal["buys", "all"]
+    #: The portfolio's name when it is the caller's own. Null for a global
+    #: halt, and for someone else's portfolio.
+    portfolio_name: str | None = None
+    tripped_at: UtcText | None = None
+
+
 class OtherFollowsView(BaseModel):
     """Other people's portfolios that will trade the strategy, counted by
     follow mode and stamp. Never whose they are."""
@@ -122,6 +137,10 @@ class GoLiveReport(BaseModel):
     #: Portfolios at a real-money stage that follow the strategy in approve
     #: or automatic mode: approving it sends them real orders.
     real_money_books: int = 0
+    #: Halts in force over every portfolio, or over a portfolio that follows
+    #: it (the default one too, which follows on approval). Approving shows
+    #: them and never lifts them (REQ-STRAT-XA-4).
+    open_halts: list[OpenHaltView] = []
     #: Other people's portfolios that follow the strategy in a mode that
     #: places orders, counted by mode and stamp (REQ-STRAT-GATE-12).
     other_follows: list[OtherFollowsView] = []
@@ -150,15 +169,24 @@ class GoLiveService:
         with self._ctx.state() as state:
             registry = self._ctx.registry_on(state)
             try:
-                report = evaluate_golive(state, registry, strategy_id, policy, since=since)
+                report = evaluate_golive(
+                    state,
+                    registry,
+                    strategy_id,
+                    policy,
+                    since=since,
+                    production_universe=self._ctx.settings.production.universe,
+                )
             except KeyError:
                 raise NotFoundError(f"no strategy with id {strategy_id!r}") from None
             hide = report.source == "portfolio" and not _sees_default_book(state, principal)
             real = real_money_books(state, strategy_id)
+            halts = open_halts(state, strategy_id, principal)
             others = other_follows(state, strategy_id, principal.user_id) if principal else []
             view = self._view(report, policy).model_copy(
                 update={
                     "real_money_books": real,
+                    "open_halts": halts,
                     "other_follows": [
                         OtherFollowsView(mode=o.mode, live=o.live, portfolios=o.portfolios)  # type: ignore[arg-type]
                         for o in others
@@ -204,6 +232,54 @@ class GoLiveService:
             costs=CostComparisonView.model_validate(report.costs) if report.costs else None,
             policy=policy.model_copy(deep=True),
         )
+
+
+def open_halts(
+    state: SqliteState, strategy_id: str, principal: Principal | None = None
+) -> list[OpenHaltView]:
+    """The halts an approval of ``strategy_id`` meets (REQ-STRAT-XA-4):
+    every global halt in force, and every portfolio halt on a portfolio
+    that follows it or on the default portfolio, oldest first. The name of a
+    portfolio, and the kind and time of its halt, show only to its owner (no
+    ``principal``: the shell, which sees all)."""
+    from stonks.production.halts import list_halts
+
+    followers = {
+        str(r["portfolio_id"])
+        for r in state.sql(
+            "SELECT DISTINCT portfolio_id FROM subscriptions"
+            " WHERE strategy_id = ? AND portfolio_id IS NOT NULL",
+            [strategy_id],
+        )
+    } | {DEFAULT_PORTFOLIO_ID}
+    halts = [
+        h
+        for h in list_halts(state)
+        if h.scope == "global" or (h.scope == "portfolio" and h.portfolio_id in followers)
+    ]
+    owners = {
+        str(r["id"]): (r["owner_id"], r["name"])
+        for r in state.sql("SELECT id, owner_id, name FROM portfolios")
+    }
+    mine = None if principal is None else principal.scope.user_id
+    out: list[OpenHaltView] = []
+    for h in sorted(halts, key=lambda x: x.id):
+        name = None
+        shown = h.scope == "global"
+        if h.scope == "portfolio" and h.portfolio_id in owners:
+            owner, pf_name = owners[h.portfolio_id]
+            shown = principal is None or (mine is not None and owner == mine)
+            name = pf_name if shown else None
+        out.append(
+            OpenHaltView(
+                kind=h.kind if shown else None,
+                scope=h.scope,  # type: ignore[arg-type]
+                halt=h.halt,
+                portfolio_name=name,
+                tripped_at=h.tripped_at if shown else None,
+            )
+        )
+    return out
 
 
 def _sees_default_book(state: SqliteState, principal: Principal | None) -> bool:

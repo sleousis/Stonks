@@ -22,6 +22,7 @@ export const METRIC_KEYS = [
   // Risk-adjusted
   'sharpe',
   'deflated_sharpe',
+  'haircut_sharpe',
   'probabilistic_sharpe',
   'sortino',
   'calmar',
@@ -702,6 +703,13 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
       'The chance the Sharpe ratio is real skill after allowing for how many variants were tried. Near 1 is convincing.',
     ),
     aliases: ['Deflated Sharpe', 'DSR', 'dsr'],
+  },
+  haircut_sharpe: {
+    term: msg('Sharpe after the luck cut'),
+    short: msg(
+      'The Sharpe ratio cut down for every setting tried, so a lucky find among many tries shrinks. It is never above the plain Sharpe ratio.',
+    ),
+    aliases: ['Haircut Sharpe', 'haircut Sharpe ratio'],
   },
   probabilistic_sharpe: {
     term: msg('Probabilistic Sharpe ratio'),

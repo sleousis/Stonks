@@ -277,8 +277,28 @@ def test_the_app_day_step_section_times_a_step_through_the_service():
     assert out["traced"] is True
 
 
+def test_the_swing_section_times_classic_and_playbook(tmp_path):
+    """REQ-STRAT-CAT-20. The S&P 500 size (500 names) is timed by hand,
+    here a few names show the case runs and reports its budgets."""
+    out = benchmark.bench_swing(4, repeats=1, classic_baseline=1e-6, keep=tmp_path)
+    assert out["tickers"] == 4
+    assert out["classic_seconds"] > 0 and out["playbook_seconds"] > 0
+    assert out["ratio"] == pytest.approx(out["playbook_seconds"] / out["classic_seconds"], 0.01)
+    assert out["ratio_budget"] == 1.5
+    assert out["drift_budget"] == 0.05
+    # a classic time far over the given baseline is named
+    assert any("classic" in w for w in out["over_budget"])
+
+
+def test_the_swing_section_without_a_baseline_judges_the_ratio_only(tmp_path):
+    out = benchmark.bench_swing(3, repeats=1, keep=tmp_path)
+    assert out["classic_drift"] is None
+    assert not any("baseline" in w for w in out["over_budget"])
+
+
 def test_the_parser_knows_the_throughput_sections():
     sections = (
+        "swing",
         "ingest",
         "ingest-history",
         "bars",

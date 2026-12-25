@@ -24,6 +24,7 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import BaseModel, Field
 
 from stonks.app.context import AppContext
+from stonks.app.draft_history import actor_of, record_revision
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.ownership import check_owner
 from stonks.auth.principal import Principal
@@ -411,6 +412,9 @@ class StudioFlow:
             applied = _apply(before, request.edits)
             changed = applied.state.document != before.document
             _store(state, draft_id, applied, document=changed or row["flow_json"] is not None)
+            if changed:  # a change of layout alone is not a new version
+                who = principal.actor if principal is not None else None
+                record_revision(state, draft_id, "edited", actor=actor_of(who, row["owner_id"]))
             row = _rule_row(state, draft_id, principal)
         return SavedFlow(**_draft_flow(row, self._fills()), undo=applied.undo)
 
