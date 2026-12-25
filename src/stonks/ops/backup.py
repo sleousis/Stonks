@@ -84,6 +84,7 @@ from typing import Any
 
 import duckdb
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 from stonks.core.progress import step as progress_step
 from stonks.logging import get_logger
@@ -961,7 +962,7 @@ def run_backup(
         if not staging.exists():
             staging.mkdir(parents=True)
             _owner_only(staging, 0o700)
-        planned = _new_id(staging, (now or datetime.now(UTC)).astimezone(UTC))
+        planned = _new_id(staging, (now or SYSTEM_CLOCK.now()).astimezone(UTC))
         with (
             exclusive(staging, "backup", planned, busy=BackupBusyError, now=now),
             _working_in(staging, check),
@@ -1310,7 +1311,7 @@ def _remove_tree(path: Path, cancel: Cancel | None = None) -> None:
 
 def _clock_now() -> datetime:
     """The wall clock, for the copy times in the manifest (a seam for tests)."""
-    return datetime.now(UTC)
+    return SYSTEM_CLOCK.now()
 
 
 def copy_gap(manifest: dict[str, Any]) -> float | None:

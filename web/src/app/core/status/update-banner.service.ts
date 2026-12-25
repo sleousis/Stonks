@@ -43,7 +43,7 @@ export class UpdateBannerService {
   watch(destroyRef: DestroyRef): void {
     const ref = effect(
       () => {
-        const read = this.session.canRead();
+        const read = this.mayAsk();
         untracked(() => (read ? void this.load() : this.clear()));
       },
       { injector: this.injector },
@@ -51,7 +51,7 @@ export class UpdateBannerService {
     const off = this.events.on('update', () => void this.load());
     this.events.start(destroyRef);
     const timer = setInterval(() => {
-      if (this.doc.visibilityState === 'hidden' || !this.session.canRead()) return;
+      if (this.doc.visibilityState === 'hidden' || !this.mayAsk()) return;
       if (!this.events.connected()) void this.load();
     }, UPDATE_POLL_MS);
     destroyRef.onDestroy(() => {
@@ -59,6 +59,11 @@ export class UpdateBannerService {
       off();
       clearInterval(timer);
     });
+  }
+
+  /** A deputy's one page has no frame to show it in, and may not ask (REQ-OPS-ABS-2). */
+  private mayAsk(): boolean {
+    return this.session.canRead() && this.session.me()?.role !== 'deputy';
   }
 
   private clear(): void {

@@ -4,11 +4,12 @@ backtests, ticks) run to their end while the drain waits."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from stonks.app.drain_participants._base import BaseParticipant
 from stonks.autodeploy.contract import DrainItem, DrainStatus
+from stonks.core.clock import SYSTEM_CLOCK
 
 
 def _label(kind: str) -> str:
@@ -21,7 +22,7 @@ def _eta(job: Any) -> datetime | None:
     seconds = getattr(job, "eta_seconds", None)
     if seconds is None:
         return None
-    moved = getattr(job, "updated_at", None) or datetime.now(UTC)
+    moved = getattr(job, "updated_at", None) or SYSTEM_CLOCK.now()
     return moved + timedelta(seconds=float(seconds))
 
 

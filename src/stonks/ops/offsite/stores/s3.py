@@ -16,10 +16,11 @@ copy leaves nothing hidden behind once its lock ends.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.ops.offsite.store import ObjectInfo, ObjectStore, ObjectStoreError, register_store
 
 if TYPE_CHECKING:
@@ -140,7 +141,7 @@ class S3ObjectStore(ObjectStore):
             Config=self._transfer(),
         )
         if self.lock_days:
-            until = datetime.now(UTC) + timedelta(days=self.lock_days)
+            until = SYSTEM_CLOCK.now() + timedelta(days=self.lock_days)
             try:
                 self._call(
                     "lock",

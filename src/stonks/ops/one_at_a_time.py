@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.store.filelock import FileLock
 
@@ -106,7 +107,7 @@ def exclusive(
         return
     note = root / OPS_RUNNING
     try:
-        started = (now or datetime.now(UTC)).astimezone(UTC)
+        started = (now or SYSTEM_CLOCK.now()).astimezone(UTC)
         record = {"kind": kind, "id": ident, "started_at": started.isoformat(), "pid": os.getpid()}
         with contextlib.suppress(OSError):  # only a note: never stops the work
             note.write_text(json.dumps(record), encoding="utf-8")
