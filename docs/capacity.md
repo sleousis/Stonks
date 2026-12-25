@@ -23,6 +23,7 @@ uv run python -m tools.benchmark bars                 # bar reads, alone and dur
 uv run python -m tools.benchmark risk --positions 100 # risk step, every rule on
 uv run python -m tools.benchmark construction         # orders for one book, 500 tickers, 10 strategies
 uv run python -m tools.benchmark tickets --batch 50   # ticket approval
+uv run python -m tools.benchmark options --count 200  # one expiry's IV and Greeks
 uv run python -m tools.benchmark registry --count 10000 --versions 100
 uv run python -m tools.benchmark preview --positions 100 # manual order preview, paper and at a fake broker
 uv run python -m tools.benchmark books-tick --ticks 4      # the tick beside a journal read of 50,000 fills (warns over 10%)
@@ -33,10 +34,13 @@ uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfo
 uv run python -m tools.benchmark tick-reads           # signal phase of 20 strategies on 100 tickers, with a read counter
 uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in people
 uv run python -m tools.benchmark books                # every books page's read with 5,000 fills, against 2 s (warns only)
+uv run python -m tools.benchmark books-large          # journal, tax and behaviour reads with 50,000 fills, against 5 s (warns only)
+uv run python -m tools.benchmark password             # one password hash, against 0.2 to 0.5 s (warns only)
 uv run python -m tools.benchmark actions              # kill switch, ticket approval, order preview
 uv run python -m tools.load_jobs                      # reads while lab runs work
 uv run python -m tools.benchmark_gate                 # the CI slowdown gate
 uv run python -m tools.page_reads --url URL --token TOKEN   # the options and engine pages' reads against 500 ms (warns only)
+uv run python -m tools.benchmark engine                 # every engine book's decision step per minute bar close, 500 tickers, against 5 s (warns only)
 ```
 
 - **Storage**: random-walk daily bars for N tickers over Y years, stored in the DuckDB bar table, then moved to Parquet. Bytes divided by ticker-years.
@@ -59,6 +63,16 @@ Machine: AMD Ryzen 9 9950X (16 cores, 32 threads), 31 GB RAM, Windows 11, Python
 So 5,000 tickers over 20 years (100,000 ticker-years) take about 1.2 GB in Parquet or 2.3 GB in DuckDB. Hourly bars have about 7 rows per trading day, so expect about 7 times more per ticker-year (estimate).
 
 The state DB grows by 2 to 4 KB per strategy per tick, plus about 2 KB per extra portfolio. 20 portfolios following 5 strategies added about 70 KB per tick, under 20 MB a year.
+
+### Engine decision step
+
+Every book's decision step for one minute bar close, the budget of `[engine] decision_budget_seconds` (REQ-ADV-ENGINE-13). 500 tickers on two sessions of random-walk minute bars, a minute momentum strategy that reads each ticker through the decision's point-in-time view, and 3 books that build orders through the construction pipeline. 60 bar closes timed, the lake read afresh at each one as a live run does.
+
+| Tickers | Books | p50 | p95 | Max | Budget |
+|---------|-------|-----|-----|-----|--------|
+| 500 | 3 | 1.50 s | 1.67 s | 1.75 s | 5 s |
+
+Measured on the home PC on 2026-12-15. Over the budget the section prints a warning and still exits 0.
 
 ### Tick
 
@@ -164,7 +178,9 @@ Measured on the same PC, best of several runs.
 | Risk step, every rule on | 1 book, 100 positions, 100 orders, 40 rules | 0.15 s | under 1 s (REQ-PORT-RULE-23) |
 | Building orders, every shipped rule on | 1 book, 500 tickers, 10 strategies, slowest of 4 constructors | 0.04 s | under 2 s (REQ-PORT-CON-20) |
 | Ticket approval | 50 tickets a batch, 1,000 already decided | p95 6 ms | p95 under 2 s, broker time excluded (REQ-EXEC-TKT-17) |
-| Registry reads | 500 strategies, 20 versions each | slowest read 3 ms | under 1 s at 10,000 by 100 (REQ-STRAT-LIM-10) |
+| Registry reads | 10,000 strategies, 100 versions each, 1,010,000 artifact folders | slowest read 0.15 s (a version loaded from its folder against its hash), full list 0.07 s | under 1 s (REQ-STRAT-LIM-10) |
+| Books reads, 50,000 fills | journal, tax and behaviour reads of one book | slowest 3.2 s (journal trades, cold), 2.6 s from the ledger cache, tax year 1.5 s, behaviour 0.8 s | under 5 s (REQ-BOOKS-PERF-3) |
+| Password hash | argon2id at `[auth] password_*` (t=8, 64 MiB, 1 lane) | 0.24 s (2026-12-25) | 0.2 to 0.5 s (REQ-ACCT-OPS-3) |
 | Manual preview, paper | 101 tickers in the lake, 20 previews | p95 0.06 s | p95 under 2 s (REQ-EXEC-MAN-19) |
 | Manual preview at a broker | 100 positions, a fake broker that takes 0.2 s for each answer | p95 0.88 s | p95 under 5 s (REQ-EXEC-MAN-19) |
 | Rule backtest, trend template | 10 names, 252 daily bars | 0.16 to 0.18 s, was 4.3 to 4.8 s | at least 15% faster than before (REQ-FLOW-SPEED-1) |
@@ -192,7 +208,7 @@ Measured on the same PC, best of several runs.
 - **Risk step.** The portfolio volatility rule took 1.5 s of a 1.55 s step before this change: pandas worked out the covariance of every pair at every bar. It now computes only the last one, with the same numbers. The slowest rule is now style exposure, about 0.1 s.
 - **Bar reads.** A read never waits for a writer: readers take no lock, and a writer moves whole files into place. During an ingest in the same process the p95 grows because both share the processor, and it stays under the same 0.5 s limit. `tests/integration/app/test_reads_during_writes.py` fails when either p95 passes it.
 - **Slow rules.** The risk step times every rule. A rule over 0.1 s for one book logs `risk.rule_slow` with its name and seconds, and a step over 1 s logs `risk.step_slow` with its slowest rule.
-- **Not yet measured.** The 10,000 by 100 registry on the owner PC. Run the command above to fill it in.
+- **Registry and books.** Measured on the owner PC on 2026-12-21, one run each, while other work ran. Seeding the 10,000 by 100 registry with its folders took 14 minutes. The journal read of 50,000 fills took 5.3 s before each leg's bar check moved to one pass over arrays (`Excursions.day_span`).
 
 ### Start-up
 
@@ -266,12 +282,13 @@ Measured by the slowdown gate on a GitHub Linux runner (2026-12-14), one run. Th
 | preview_live_http | p95 of 20 live previews over HTTP through a fake broker that answers at once | 1.5x baseline or over 5 s | warning (REQ-QUAL-PERF-2) |
 | reads_lab | p95 of 4 clients while a lab run works in the API | 1.5x baseline or over 100 ms | warning |
 | reads_people | p95 of 10 people beside 2 lab runs, against one person alone | 1.5 times, on a PC only | warning |
+| option_pricing | p95 of 20 solves of one expiry's IV and Greeks, 200 contracts | 1.5x baseline or over 2 s | warning (REQ-ADV-OPTPRICE-10) |
 | lab | promotion preset, 10 tickers, 500 days, 10 trials, 4 workers | 1.5x baseline or over 120 s | warning (REQ-QUAL-PERF-6) |
 | api_idle | memory of the API after its pages were read | 1.2x baseline or over 400 MB | warning (REQ-QUAL-PERF-9) |
 | api_lab | the most it holds with one lab run inside | 1.2x baseline or over 450 MB | warning (REQ-QUAL-PERF-9) |
 | sign_in, today, tick_load | the [load target](#load-target) | 1.5x baseline or over its budget | warning (REQ-OPS-PERF-11) |
 
-- **Home PC budgets.** The lab, sign-in, Today and tick load budgets are written for the owner's PC. CI compares those cases with its own baseline only.
+- **Home PC budgets.** The lab, option pricing, sign-in, Today and tick load budgets are written for the owner's PC. CI compares those cases with its own baseline only.
 - **Memory.** Megabytes are compared as they are, without the calibration. Growth under 15 MB is ignored.
 - **Calibrated.** Every time is divided by a fixed calibration run (Python, numpy, pandas and SQLite work) on the same machine. A slower runner does not read as a slower Stonks.
 - **Per machine.** The baseline keeps one entry per machine: `ci-linux` for the GitHub runner (stored from the first CI run) and `local-windows` for a PC (not stored yet). A machine without an entry passes with a notice.

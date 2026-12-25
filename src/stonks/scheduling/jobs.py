@@ -396,10 +396,12 @@ def closed_day_outcome(
 
 
 def engine_launcher() -> Any:
-    """The launcher ``engine_start`` uses (tests swap it for a fake)."""
-    from stonks.engine.control import SubprocessLauncher
+    """The launcher ``engine_start`` uses (tests swap it for a fake): the
+    app's own with ``[engine] run_in_app`` inside ``stonks serve``, else a
+    detached process."""
+    from stonks.engine.control import SubprocessLauncher, hosted_launcher
 
-    return SubprocessLauncher()
+    return hosted_launcher() or SubprocessLauncher()
 
 
 def _engine_control(ctx: RunContext) -> Any:
@@ -468,7 +470,10 @@ def engine_start_job(ctx: RunContext) -> JobOutcome:
     Skips while ``[engine]`` is off or has no books, on a closed day, and
     when an engine already runs. The engine talks to no API, so every
     backend starts it the same way (a detached ``python -m stonks.engine
-    run``)."""
+    run``), unless ``[engine] run_in_app``: then only ``stonks serve`` runs
+    it, on a thread of its own (REQ-ADV-STREAM-13), and a scheduler outside
+    the app fails the start plainly rather than open the lake a second time."""
+    from stonks.engine.control import hosted_launcher
     from stonks.engine.process import session_window
 
     cfg = ctx.settings.engine
@@ -482,6 +487,15 @@ def engine_start_job(ctx: RunContext) -> JobOutcome:
     control = _engine_control(ctx)
     if control.running():
         return JobOutcome("skipped", {"reason": "already_running"})
+    if cfg.run_in_app and hosted_launcher() is None:
+        return JobOutcome(
+            "failed",
+            {
+                "reason": "not_in_app",
+                "problem": "[engine] run_in_app is on, so only stonks serve starts the engine."
+                " Run the scheduler inside the app, or turn run_in_app off",
+            },
+        )
     crashes = _recent_engine_crashes(ctx)
     if crashes >= cfg.crash_limit:
         # REQ-ADV-PROC-9: no automatic start after the crash limit

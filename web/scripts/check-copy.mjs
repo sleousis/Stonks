@@ -103,6 +103,9 @@ export const ALLOW = {
   'src/app/pages/ops/schedule.page.ts': ['cli'],
   // Admins only: the drill command an operator copies for the controls review (PORT8).
   'src/app/pages/ops/controls-review-card.ts': ['cli'],
+  // Admins only: the one command that loads option chains, shown on an empty
+  // options page to admins and never to a trader (REQ-ADV-OPTVIEW-14).
+  'src/app/pages/options/options.page.ts': ['ingest'],
   'src/app/shell/shell-commands.ts': ['kill-switch'],
   // Admins only: the one setting that connects the Platform tab to the monitor.
   'src/app/pages/health/platform-state.ts': ['env'],

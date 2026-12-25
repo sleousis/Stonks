@@ -19,6 +19,9 @@ operator talk to it the same way:
 :class:`EngineLauncher` is the seam that starts a process.
 :class:`SubprocessLauncher` runs ``python -m stonks.engine run`` detached
 from the scheduler, so a scheduler restart does not stop the engine.
+With ``[engine] run_in_app`` the app registers its own launcher while it
+serves (:func:`set_hosted_launcher`, ``app.engine_host``): the engine then
+runs on a thread of ``stonks serve`` and holds the same lock there.
 Tests pass a fake launcher.
 """
 
@@ -190,6 +193,21 @@ class EngineLauncher(ABC):
 
     @abstractmethod
     def launch(self, control: EngineControl, session: date) -> LaunchResult: ...
+
+
+_hosted: EngineLauncher | None = None
+
+
+def set_hosted_launcher(launcher: EngineLauncher | None) -> None:
+    """The app's in-process launcher while it serves with ``[engine]
+    run_in_app`` (``None`` at its stop)."""
+    global _hosted
+    _hosted = launcher
+
+
+def hosted_launcher() -> EngineLauncher | None:
+    """The app's launcher in this process, or ``None`` outside the app."""
+    return _hosted
 
 
 def engine_command(session: date, *, python: str | None = None) -> list[str]:

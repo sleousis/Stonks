@@ -485,6 +485,7 @@ CASES: dict[str, Case] = {
     "list_survival_presets": _c("GET", "/api/lab/survival-presets"),
     "list_lab_objectives": _c("GET", "/api/lab/objectives"),
     "list_lab_tuners": _c("GET", "/api/lab/tuners"),
+    "list_forecasters": _c("GET", "/api/lab/forecasters"),
     "get_studio_capabilities": _c("GET", "/api/studio/capabilities"),
     "list_shadow_decisions": _c("GET", "/api/shadow/decisions"),
     "list_shadow_pnl": _c("GET", "/api/shadow/pnl"),
@@ -632,6 +633,7 @@ CASES: dict[str, Case] = {
     ),
     "list_event_alert_kinds": _c("GET", "/api/calendars/alert-kinds"),
     "list_screen_metrics": _c("GET", "/api/screener/metrics"),
+    "list_screen_presets": _c("GET", "/api/screener/presets"),
     "run_screen": _c("POST", "/api/screener/run", lambda i: {"screen_id": i["screen"]}),
     "list_screens": _c("GET", "/api/screener/screens"),
     "get_screen": _c(
@@ -734,6 +736,9 @@ CASES: dict[str, Case] = {
         "POST",
         "/api/options/payoff",
         lambda i: {"underlying": "UP.US", "structure": "long_call"},
+    ),
+    "get_option_volatility": _c(
+        "GET", "/api/options/volatility/{underlying}", lambda i: {"underlying": "UP.US"}
     ),
     "get_covered_call_yields": _c(
         "GET", "/api/options/covered-calls", lambda i: {"portfolio_id": i["portfolio"]}

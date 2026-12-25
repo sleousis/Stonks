@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest
 from typer.testing import CliRunner
 
+from stonks.auth.passwords import PasswordHasher
 from stonks.cli import app
 from stonks.store.state import SqliteState
 from tests.integration.auth.helpers import FAST_HASHER
@@ -29,7 +30,7 @@ def state_path(tmp_path, monkeypatch):
                 " '2026-12-01T00:00:00+00:00', 'self', ?)",
                 [uid, email, email.split("@")[0], approval],
             )
-    monkeypatch.setattr("stonks.auth.service.PasswordHasher", lambda: FAST_HASHER)
+    monkeypatch.setattr(PasswordHasher, "from_settings", lambda _settings: FAST_HASHER)
     return path
 
 
