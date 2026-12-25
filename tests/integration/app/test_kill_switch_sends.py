@@ -126,14 +126,14 @@ def test_a_send_that_ends_while_the_press_looks_is_cancelled_too(
     with SqliteState(settings.state.path) as state:
         assert locks._try_take(state, "pf_default", "the submit job", locks.LEASE)
 
-    def looked(*args, **kwargs):
-        found = look(*args, **kwargs)
-        if not late:
+    def looked(state, portfolio_id, **kwargs):
+        found = look(state, portfolio_id, **kwargs)
+        if portfolio_id == "pf_default" and not late:
             late.append("late")
             _pending_order(settings, "late")
             broker.set("late", "pending", 0.0, None)
-            with SqliteState(settings.state.path) as state:
-                locks._release(state, "pf_default", "the submit job")
+            with SqliteState(settings.state.path) as other:
+                locks._release(other, "pf_default", "the submit job")
         return found
 
     monkeypatch.setattr(cancel, "working_order_ids", looked)
