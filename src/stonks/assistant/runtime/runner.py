@@ -55,6 +55,12 @@ HOLD_FOR: dict[str, str] = {
     "stopped": "stopped",
 }
 
+#: Endings that wait for the person's answer.
+WAITING = ("awaiting_confirm", "awaiting_input")
+#: Endings a later run goes on from, for the same message: it must know what
+#: this one read (CHAT-SAFE-5) and could not check (CHAT-TOOL-17).
+GOES_ON = (*WAITING, "max_steps", "length")
+
 #: What an older client shows for a paused turn (the console has its own copy).
 PAUSED_TEXT = "Paused for an update, continues by itself"
 
@@ -536,7 +542,7 @@ class AssistantRuntime:
             else None
         )
         status = "failed" if error else ("stopped" if ending == "stopped" else "done")
-        if paused or ending in ("awaiting_confirm", "awaiting_input"):
+        if paused or ending in WAITING:
             status = "paused"
         self.store.finish_turn(
             plan.turn_id,
@@ -567,6 +573,7 @@ class AssistantRuntime:
                 "attachment_hashes": self._attachment_hashes(plan),
                 "context_truncated": state.context_truncated,
                 **({"after_update": after_update} if after_update is not None else {}),
+                **({"carried": state.carry_on()} if ending in GOES_ON else {}),
             },
         )
         self.metrics.record(
@@ -595,7 +602,7 @@ class AssistantRuntime:
             if error.retry_after_ms and not (error.code == "gpu_busy" and plan.kind == "retry"):
                 body["retryAfterMs"] = error.retry_after_ms
             run_event("error", body)
-        elif ending in ("awaiting_confirm", "awaiting_input"):
+        elif ending in WAITING:
             run_event(
                 "interrupt",
                 {
