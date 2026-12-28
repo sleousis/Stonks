@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Long questions now end with an answer"
+el = "Οι μεγάλες ερωτήσεις καταλήγουν πλέον σε απάντηση"
+
+[body]
+en = "When a question takes the assistant too long, it now stops in time to tell you what it found and what is still missing, instead of ending with an error. Tap Keep going to let it finish. It can also wait several minutes for a backtest and show you how far it is."
+el = "Όταν μια ερώτηση παίρνει πολλή ώρα, ο βοηθός σταματά πλέον εγκαίρως για να σας πει τι βρήκε και τι λείπει ακόμη, αντί να τελειώσει με σφάλμα. Πατήστε Συνεχίστε για να ολοκληρώσει. Μπορεί επίσης να περιμένει αρκετά λεπτά μια ιστορική δοκιμή (backtest) και να σας δείχνει πόσο έχει προχωρήσει."

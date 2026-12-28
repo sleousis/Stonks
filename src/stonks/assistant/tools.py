@@ -27,6 +27,7 @@ from typing import Any
 import httpx2
 
 from stonks.assistant import catalog
+from stonks.assistant.job_wait import JOB_WAITERS
 from stonks.assistant.model import ToolSpec
 from stonks.auth.principal import Principal
 
@@ -82,8 +83,6 @@ class ToolInfo:
 Progress = Callable[[dict[str, Any]], None]
 #: Seconds between job reads while a job-backed tool waits.
 JOB_POLL_SECONDS = 1.0
-#: Tools that wait on a job, and the argument naming it.
-JOB_WAITERS: dict[str, str] = {"wait_for_job": "job_id"}
 
 
 @dataclass(frozen=True)

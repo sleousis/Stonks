@@ -37,8 +37,10 @@ from stonks.connections.base import (
     RateLimit,
     RateLimited,
     mask_number,
+    readable,
 )
 from stonks.connections.registry import register_provider
+from stonks.core.finite import finite_number
 from stonks.execution.brokers.alpaca import _to_account
 from stonks.execution.brokers.alpaca_http import bound_requests
 from stonks.execution.brokers.symbols import alpaca_symbol_to_ticker
@@ -144,26 +146,28 @@ class AlpacaConnection(BrokerConnection):
         account = _to_account(self._raw_account())
         return AccountBalances(
             currency=account.currency,
-            cash=account.cash,
+            cash=readable(account.cash, "a cash balance") or 0.0,
             buying_power=account.buying_power,
-            total_value=account.equity,
+            total_value=finite_number(account.equity),
         )
 
     def positions(self, account_id: str) -> list[ExternalPosition]:
         self._check_account(account_id)
         out: list[ExternalPosition] = []
         for raw in self._call("get_all_positions", self._client.get_all_positions):
-            qty = float(raw.get("qty") or 0.0)
+            symbol = str(raw.get("symbol") or "")
+            qty = readable(raw.get("qty"), f"a quantity of {symbol}")
+            if qty is None:
+                raise ProviderError(f"alpaca get_all_positions: no quantity for {symbol}")
             if raw.get("side") == "short" and qty > 0:
                 qty = -qty
-            symbol = str(raw.get("symbol") or "")
             out.append(
                 ExternalPosition(
                     raw_symbol=symbol,
                     ticker=alpaca_symbol_to_ticker(symbol, asset_class=raw.get("asset_class")),
                     quantity=qty,
-                    price=_num(raw.get("current_price")),
-                    market_value=_num(raw.get("market_value")),
+                    price=finite_number(raw.get("current_price")),
+                    market_value=finite_number(raw.get("market_value")),
                     currency="USD",
                 )
             )
@@ -195,7 +199,7 @@ def _activity(raw: dict[str, Any], account_id: str) -> Activity | None:
     vendor = str(raw.get("activity_type") or "").upper()
     kind = _ACTIVITY_KINDS.get(vendor, "other")
     symbol = raw.get("symbol") or None
-    qty = _num(raw.get("qty"))
+    qty = finite_number(raw.get("qty"))
     if kind == "trade" and qty is not None:
         qty = -abs(qty) if str(raw.get("side") or "").lower().startswith("sell") else abs(qty)
     when = raw.get("transaction_time") or raw.get("date")
@@ -207,8 +211,8 @@ def _activity(raw: dict[str, Any], account_id: str) -> Activity | None:
         raw_symbol=symbol,
         ticker=alpaca_symbol_to_ticker(symbol) if symbol else None,
         quantity=qty,
-        price=_num(raw.get("price")),
-        amount=_num(raw.get("net_amount")),
+        price=finite_number(raw.get("price")),
+        amount=finite_number(raw.get("net_amount")),
         currency="USD",
         description=raw.get("description"),
     )
@@ -218,15 +222,6 @@ def _status(exc: APIError) -> int | None:
     try:
         return exc.status_code
     except Exception:
-        return None
-
-
-def _num(value: Any) -> float | None:
-    if value in (None, ""):
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
         return None
 
 

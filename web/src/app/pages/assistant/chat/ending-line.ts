@@ -124,7 +124,7 @@ export function endingView(
     case 'repetition_stopped':
       return muted(COPY['C-END-5'], 'retry', t('Retry'));
     case 'deadline':
-      return { ...muted(COPY['C-ERR-5'], 'retry', t('Retry')), failure: true };
+      return muted(COPY['C-END-8'], 'keep_going', t('Keep going'));
     case 'interrupted':
       return { ...muted(COPY['C-ERR-8'], 'retry', t('Retry')), failure: true };
     case 'paused_update':
