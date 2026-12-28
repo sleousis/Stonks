@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +30,7 @@ from rich.table import Table
 
 from stonks import cli_common
 from stonks.cli_common import JSON_FLAG, console, err_console, print_json
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 
 app = typer.Typer(
@@ -97,7 +98,7 @@ def route_report_cmd(
     ),
     as_json: bool = typer.Option(False, "--json", help="print JSON"),
 ) -> None:
-    """The quarterly report per live route: orders sent, orders sent twice,
+    """The quarterly report per real-money route: orders sent, orders sent twice,
     unexplained differences and the share of positions with a resting stop
     or a written acceptance. Counts only, no personal data."""
     from stonks.app.context import AppContext
@@ -105,7 +106,7 @@ def route_report_cmd(
     from stonks.production.live.route_report import route_report
 
     settings = _settings()
-    q = quarter or quarter_of(datetime.now(UTC).date())
+    q = quarter or quarter_of(SYSTEM_CLOCK.now().date())
     try:
         with AppContext(settings).state() as state:
             report = route_report(state, settings, q)
@@ -114,7 +115,7 @@ def route_report_cmd(
     if as_json:
         typer.echo(json.dumps(report.to_dict(), indent=2, default=str))
         return
-    table = Table(title=f"Live routes, {report.quarter}")
+    table = Table(title=f"Real-money routes, {report.quarter}")
     for col in ("route", "books", "sent", "sent twice", "unexplained", "protected"):
         table.add_column(col)
     for r in report.routes:

@@ -133,7 +133,9 @@ export function syncNoteWords(s: BrokerSyncView): { why: string; next: string } 
     s.state === 'stale'
       ? t('Newer broker figures are overdue.')
       : s.reason
-        ? t('The last sync did not work: {reason}', { reason: endSentence(brokerWords(s.reason) ?? '') })
+        ? t('The last sync did not work: {reason}', {
+            reason: endSentence(brokerWords(s.reason) ?? ''),
+          })
         : t('The last sync did not work.');
   const next = s.next_sync_at
     ? t('Stonks tries again at {when}.', { when: formatDateTime(s.next_sync_at) })

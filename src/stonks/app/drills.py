@@ -22,7 +22,7 @@ from __future__ import annotations
 import tempfile
 import time
 from collections.abc import Callable, Collection, Mapping
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +30,7 @@ from stonks.accounts import Scope
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.context import AppContext
 from stonks.config import BrokersConfig, Settings, StateConfig
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.execution.brokers.base import close_broker
 from stonks.execution.reconcile import StartupReconcile
 from stonks.production.drills import (
@@ -241,7 +242,7 @@ def _scratch_route_drill(
     from stonks.execution.cancel import working_order_ids
     from stonks.production.drills import _record_pending
 
-    started = datetime.now(UTC)
+    started = SYSTEM_CLOCK.now()
     timed = {name: timed_route(b) for name, b in brokers.items()}
     with tempfile.TemporaryDirectory(prefix="stonks-drill-", ignore_cleanup_errors=True) as tmp:
         scratch = settings.model_copy(
@@ -315,7 +316,7 @@ def _scratch_route_drill(
         _release(brokers)
     return RouteDrillReport(
         started_at=started,
-        finished_at=datetime.now(UTC),
+        finished_at=SYSTEM_CLOCK.now(),
         limit_seconds=limit,
         engage_seconds=engage_seconds,
         routes=tuple(lines),

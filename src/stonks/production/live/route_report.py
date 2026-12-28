@@ -29,9 +29,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.production.controls_review import quarter_bounds
 from stonks.production.live.stages import REAL_MONEY, stages_enabled
 from stonks.production.live.stops import SettingsFor
@@ -106,7 +107,7 @@ def route_report(
     portfolio's protective stop settings (default: its book's own, as the
     daily run reads them). A bad quarter raises :class:`ValueError`."""
     starts, ends = quarter_bounds(quarter)
-    today = today or datetime.now(UTC).date()
+    today = today or SYSTEM_CLOCK.now().date()
     lo, hi = starts.isoformat(), date.fromordinal(ends.toordinal() + 1).isoformat()
     windows = _live_windows(state, settings, hi)
     routes: dict[str, list[str]] = {}
@@ -128,7 +129,7 @@ def route_report(
                 positions += held
                 protected += covered
         lines.append(RouteQuarter(route, len(pids), sent, twice, unexplained, positions, protected))
-    return RouteReport(quarter, starts, ends, datetime.now(UTC), tuple(lines))
+    return RouteReport(quarter, starts, ends, SYSTEM_CLOCK.now(), tuple(lines))
 
 
 def _default_is_live(settings: Any) -> bool:
