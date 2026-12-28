@@ -10,22 +10,26 @@ lag (P12). Equities only.
 
 Each date is scored on its own (statements change a few times a year and
 the scores need whole annual reports), so a tear sheet passes its sampled
-dates rather than every bar.
+dates rather than every bar. One pass gives every metric of a strategy, so
+the factors that read the same strategy share it
+(:class:`~stonks.factors.base.ScorecardFactor`).
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
+from stonks.core.cancel import checkpoint
 from stonks.core.interval import Interval
+from stonks.core.progress import step
 from stonks.core.timeutil import day_end, day_start
-from stonks.factors.base import Factor, FactorKind, Provenance
+from stonks.factors.base import Factor, FactorKind, Provenance, ScorecardFactor, ScorecardTable
 from stonks.factors.engine import PanelRequest, member_grid, read_bars
 from stonks.store.pit import WHOLE_LAKE, PitSession, PointInTimeLake
 
@@ -48,7 +52,7 @@ def _quality_value() -> Any:
     return QualityValue({})
 
 
-class FundamentalFactor(Factor):
+class FundamentalFactor(ScorecardFactor):
     """One metric of a fundamentals strategy's ``extract_features``."""
 
     kind: FactorKind = "fundamental"
@@ -77,14 +81,26 @@ class FundamentalFactor(Factor):
         self._scorer = scorer
         self.provenance = provenance
 
-    def _values(self, scorer: Any, view: Any, tickers: Sequence[str], as_of: datetime) -> dict:
-        out: dict[str, float] = {}
-        for ticker in tickers:
-            features = scorer.extract_features(ticker, as_of, view)
-            value = features.values.get(self.metric)
-            if value is not None and math.isfinite(float(value)):
-                out[ticker] = float(value)
-        return out
+    @property
+    def scorecard(self) -> Hashable:
+        return self._scorer
+
+    def _score(
+        self, scorer: Any, view: Any, ticker: str, as_of: datetime
+    ) -> Mapping[str, float | None]:
+        """Every metric of one name at one decision."""
+        return scorer.extract_features(ticker, as_of, view).values
+
+    def _metrics(self, scorer: Any, view: Any, ticker: str, as_of: datetime) -> dict[str, float]:
+        """The finite metrics of one name. A cancel or a time limit of the
+        running job stops here: one name takes milliseconds, a panel hours."""
+        checkpoint()
+        values = self._score(scorer, view, ticker, as_of)
+        return {
+            metric: float(value)
+            for metric, value in values.items()
+            if value is not None and math.isfinite(float(value))
+        }
 
     def values_at(
         self,
@@ -95,11 +111,17 @@ class FundamentalFactor(Factor):
     ) -> dict[str, float]:
         session = PitSession(lake, listed=WHOLE_LAKE)  # scores each name on its own
         view = lake if isinstance(lake, PointInTimeLake) else session.at(as_of)
-        return self._values(self._scorer(), view, tickers, as_of)
+        scorer = self._scorer()
+        out: dict[str, float] = {}
+        for ticker in tickers:
+            value = self._metrics(scorer, view, ticker, as_of).get(self.metric)
+            if value is not None:
+                out[ticker] = value
+        return out
 
-    def panel(
+    def scorecard_table(
         self, lake: Any, request: PanelRequest, dates: pd.DatetimeIndex | None = None
-    ) -> pd.DataFrame:
+    ) -> ScorecardTable:
         if dates is None:
             bars = read_bars(
                 lake,
@@ -109,21 +131,22 @@ class FundamentalFactor(Factor):
                 day_end(request.end),
             )
             dates = pd.DatetimeIndex(sorted(pd.to_datetime(bars["timestamp"]).unique()))
-        columns = list(request.universe)
-        values = np.full((len(dates), len(columns)), np.nan)
+        columns = request.universe
+        metrics: dict[str, np.ndarray] = {}
         session = PitSession(lake, listed=WHOLE_LAKE)
         scorer = self._scorer()
         members = member_grid(request.membership, columns, dates)
-        for i, stamp in enumerate(dates):
-            at = stamp.to_pydatetime()
-            names = [t for t, member in zip(columns, members[i], strict=True) if member]
-            got = self._values(scorer, session.at(at), names, at)
-            for j, ticker in enumerate(columns):
-                if ticker in got:
-                    values[i, j] = got[ticker]
-        return pd.DataFrame(
-            values, index=pd.DatetimeIndex(dates, name="timestamp"), columns=columns
-        )
+        with step("scorecard", "Scoring the statements", total=len(dates), unit="date") as scoring:
+            for i, stamp in enumerate(dates):
+                at = stamp.to_pydatetime()
+                view = session.at(at)
+                for j in np.flatnonzero(members[i]):
+                    for metric, value in self._metrics(scorer, view, columns[j], at).items():
+                        if metric not in metrics:
+                            metrics[metric] = np.full((len(dates), len(columns)), np.nan)
+                        metrics[metric][i, j] = value
+                scoring.advance()
+        return ScorecardTable(pd.DatetimeIndex(dates, name="timestamp"), columns, metrics)
 
 
 def factors() -> list[Factor]:
