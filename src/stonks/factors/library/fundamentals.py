@@ -26,7 +26,7 @@ import pandas as pd
 from stonks.core.interval import Interval
 from stonks.core.timeutil import day_end, day_start
 from stonks.factors.base import Factor, FactorKind, Provenance
-from stonks.factors.engine import PanelRequest, membership_spans, read_bars
+from stonks.factors.engine import PanelRequest, member_grid, read_bars
 from stonks.store.pit import WHOLE_LAKE, PitSession, PointInTimeLake
 
 __all__ = ["FundamentalFactor", "factors"]
@@ -113,10 +113,10 @@ class FundamentalFactor(Factor):
         values = np.full((len(dates), len(columns)), np.nan)
         session = PitSession(lake, listed=WHOLE_LAKE)
         scorer = self._scorer()
-        members = _members(request, dates)
+        members = member_grid(request.membership, columns, dates)
         for i, stamp in enumerate(dates):
             at = stamp.to_pydatetime()
-            names = [t for t in columns if members is None or members.get((i, t), False)]
+            names = [t for t, member in zip(columns, members[i], strict=True) if member]
             got = self._values(scorer, session.at(at), names, at)
             for j, ticker in enumerate(columns):
                 if ticker in got:
@@ -124,18 +124,6 @@ class FundamentalFactor(Factor):
         return pd.DataFrame(
             values, index=pd.DatetimeIndex(dates, name="timestamp"), columns=columns
         )
-
-
-def _members(request: PanelRequest, dates: pd.DatetimeIndex) -> dict | None:
-    if request.membership is None:
-        return None
-    out: dict[tuple[int, str], bool] = {}
-    days = pd.DatetimeIndex(np.asarray(dates, dtype="datetime64[D]"))
-    for ticker, lo, hi in membership_spans(request.membership):
-        for i, day in enumerate(days):
-            if lo <= day < hi:  # end_date is exclusive
-                out[(i, ticker)] = True
-    return out
 
 
 def factors() -> list[Factor]:
