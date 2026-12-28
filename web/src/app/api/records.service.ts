@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 
-import { unwrap } from './api-call';
+import { allItems, unwrap } from './api-call';
 import {
   addRecordPublishCheck,
   getRecordPublishing,
@@ -22,7 +22,7 @@ import type { PublishBody, PublishCheckBody } from './models';
 @Injectable({ providedIn: 'root' })
 export class RecordsService {
   list(portfolioId: string) {
-    return unwrap(listRecords({ path: { portfolio_id: portfolioId } }));
+    return allItems((query) => unwrap(listRecords({ path: { portfolio_id: portfolioId }, query })));
   }
 
   setTimestamps(recordId: string, on: boolean) {

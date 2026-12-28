@@ -21034,6 +21034,28 @@ export type PageReconcileReportView = {
 };
 
 /**
+ * Page[RecordView]
+ */
+export type PageRecordView = {
+    /**
+     * Items
+     */
+    items: Array<RecordView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[ResearchSessionView]
  */
 export type PageResearchSessionView = {
@@ -66140,7 +66162,18 @@ export type ListRecordsData = {
          */
         portfolio_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
     url: '/api/portfolios/{portfolio_id}/records';
 };
 
@@ -66171,11 +66204,9 @@ export type ListRecordsError = ListRecordsErrors[keyof ListRecordsErrors];
 
 export type ListRecordsResponses = {
     /**
-     * Response Listrecords
-     *
      * Successful Response
      */
-    200: Array<RecordView>;
+    200: PageRecordView;
 };
 
 export type ListRecordsResponse = ListRecordsResponses[keyof ListRecordsResponses];

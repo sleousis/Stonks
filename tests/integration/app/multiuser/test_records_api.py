@@ -95,7 +95,7 @@ def _publish(client, record, files_hash):
 
 def test_the_owner_reads_the_record_and_nobody_else(client, people, record):
     url = f"/api/portfolios/{record.portfolio_id}/records"
-    [view] = client.get(url, headers=people["alice"]["headers"]).json()
+    [view] = client.get(url, headers=people["alice"]["headers"]).json()["items"]
     assert view["id"] == record.id and view["sessions"] == 5
     assert view["reports_after_sessions"] == [20, 60, 120, 252]
     assert view["progress"]["sessions_needed"] == 252 and view["progress"]["full"] is False

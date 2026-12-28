@@ -8,9 +8,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query
 
-from stonks.api.deps import PrincipalDep, ServicesDep, needs
+from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.app.pagination import Page, page_of
 from stonks.app.records import (
     PublicFilesView,
     PublishBody,
@@ -31,7 +32,7 @@ RecordId = Annotated[str, Path(max_length=64)]
 
 @router.get(
     "/portfolios/{portfolio_id}/records",
-    response_model=list[RecordView],
+    response_model=Page[RecordView],
     operation_id="listRecords",
     dependencies=needs(Permission.READ),
 )
@@ -39,11 +40,12 @@ def list_records(
     portfolio_id: Annotated[str, Path(max_length=64)],
     services: ServicesDep,
     principal: PrincipalDep,
-) -> list[RecordView]:
+    page: PageDep,
+) -> Page[RecordView]:
     """The declared records of your portfolio, each with its progress to a
     full year, its reports, its outside timestamps and whether it is
     public. Another person's portfolio is a 404."""
-    return services.records.of_portfolio(principal, portfolio_id)
+    return page_of(services.records.of_portfolio(principal, portfolio_id), page)
 
 
 # Declared before ``/records/{record_id}``.

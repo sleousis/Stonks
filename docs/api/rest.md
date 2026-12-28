@@ -897,7 +897,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/portfolios/{portfolio_id}/records` | List Records | `data.read` |  | list[[RecordView](#recordview)] |
+| GET | `/api/portfolios/{portfolio_id}/records` | List Records | `data.read` |  | [Page_RecordView_](#page_recordview_) |
 | GET | `/api/records/publishing` | Get Publishing | `data.read` |  | [PublishingView](#publishingview) |
 | POST | `/api/records/publishing/checks` | Add Publish Check | `settings.manage` | [PublishCheckBody](#publishcheckbody) | [PublishingView](#publishingview) |
 | PUT | `/api/records/publishing/switch` | Set Publish Switch | `settings.manage` | [PublishSwitchBody](#publishswitchbody) | [PublishingView](#publishingview) |
@@ -8880,6 +8880,15 @@ A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[ReconcileReportView](#reconcilereportview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_RecordView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[RecordView](#recordview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |

@@ -5,7 +5,7 @@ import type { PublicFilesView, PublishingView, RecordView } from '../../api/mode
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { nextRequest, tick } from '../../../testing/http';
+import { nextRequest, page, tick } from '../../../testing/http';
 import { SealedRecordsCard, readable, reportRows, reportWords } from './sealed-records-card';
 
 const REPORT: RecordView['reports'][number] = {
@@ -138,7 +138,7 @@ describe('SealedRecordsCard', () => {
     fixture.componentRef.setInput('portfolioId', 'pf_b');
     fixture.detectChanges();
     el = fixture.nativeElement as HTMLElement;
-    (await nextRequest(http, '/api/portfolios/pf_b/records')).flush(records);
+    (await nextRequest(http, '/api/portfolios/pf_b/records')).flush(page(records));
     await settle();
     if (records.length) (await nextRequest(http, '/api/records/publishing')).flush(gate);
     await settle();
@@ -232,7 +232,7 @@ describe('SealedRecordsCard', () => {
     fixture.componentRef.setInput('portfolioId', 'pf_b');
     fixture.detectChanges();
     el = fixture.nativeElement as HTMLElement;
-    (await nextRequest(http, '/api/portfolios/pf_b/records')).flush([RECORD]);
+    (await nextRequest(http, '/api/portfolios/pf_b/records')).flush(page([RECORD]));
     await settle();
     (await nextRequest(http, '/api/records/publishing')).flush(
       { type: 'about:blank', title: 'Error', status: 500, detail: 'x' },

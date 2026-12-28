@@ -206,7 +206,7 @@ def test_a_plan_never_follows_its_portfolio_to_a_broker(client, owner, settings,
     with SqliteState(settings.state.path) as state:
         state.execute("UPDATE portfolios SET kind = 'broker' WHERE id = ?", [DEFAULT_PORTFOLIO_ID])
     services.plans.run(as_of=AS_OF)
-    [day] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()
+    [day] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()["items"]
     assert (day["state"], day["book"]) == ("bought", "paper"), day
     here = "WHERE portfolio_id = ?"
     for table, rows in (("portfolio_cash_flows", 1), ("orders", 2)):

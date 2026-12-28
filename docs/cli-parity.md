@@ -311,6 +311,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/health/run` | `stonks health` |
 | `POST /api/health/sample-check/run` | - |
 | `POST /api/health/trial-reruns/run` | - |
+| `POST /api/ideas/recheck` | - |
 | `POST /api/ingest/backfill/pause` | `stonks ingest backfill pause` |
 | `POST /api/ingest/backfill/resume` | `stonks ingest backfill resume` |
 | `POST /api/ingest/backfill/retry` | `stonks ingest backfill retry` |
