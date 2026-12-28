@@ -50,8 +50,9 @@ export const API_PROBE = new InjectionToken<ApiProbe>('API_PROBE', {
  * Whether this browser is online and Stonks answers.
  *
  * Offline, the service worker still serves the app shell (never API data),
- * so the console opens; the shell then shows an offline notice and every
- * panel shows its own error state until the connection returns.
+ * so the console opens. The shell then shows an offline notice over the open
+ * page, which it keeps. The network coming back counts as Stonks answering
+ * again: what was read before is old (`restored`).
  *
  * Online, Stonks itself can still be gone. While the tab is visible and the
  * console heard nothing from it for 3 s, it asks `GET /api/health`. Two bad
@@ -75,7 +76,7 @@ export class ConnectivityService {
   readonly api = this.apiState.asReadonly();
   /** When Stonks last answered (epoch ms) while `api` is not `ok`, else null. */
   readonly lostAt = this.lostAtSignal.asReadonly();
-  /** Goes up by one each time Stonks answers again after a loss. */
+  /** Goes up by one each time Stonks or the network is back after a loss. */
   readonly restored = this.restoredSignal.asReadonly();
 
   private lastAnswer = Date.now();
@@ -85,13 +86,23 @@ export class ConnectivityService {
   private active: (() => boolean) | null = null;
 
   constructor() {
-    const set = () => this.online.set(this.win?.navigator.onLine ?? true);
-    this.win?.addEventListener('online', set);
-    this.win?.addEventListener('offline', set);
+    const look = () => this.look();
+    this.win?.addEventListener('online', look);
+    this.win?.addEventListener('offline', look);
     inject(DestroyRef).onDestroy(() => {
-      this.win?.removeEventListener('online', set);
-      this.win?.removeEventListener('offline', set);
+      this.win?.removeEventListener('online', look);
+      this.win?.removeEventListener('offline', look);
     });
+  }
+
+  /** Read again whether the browser has a network. Returns the answer. */
+  look(): boolean {
+    const online = this.win?.navigator.onLine ?? true;
+    const back = online && !this.online();
+    this.online.set(online);
+    // Stonks was gone too: `answered` counts that one, once it answers.
+    if (back && this.apiState() === 'ok') this.restoredSignal.update((n) => n + 1);
+    return online;
   }
 
   /** Watch Stonks until `destroyRef` goes (the shell's lifetime), while `active()`. */

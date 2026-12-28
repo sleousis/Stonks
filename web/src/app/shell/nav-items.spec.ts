@@ -28,7 +28,13 @@ describe('nav items', () => {
       'Model versions',
       'Assistant',
     ]);
-    expect(tabs('Portfolio')).toEqual(['Overview', 'Portfolios', 'Going live', 'Stop and resume']);
+    expect(tabs('Portfolio')).toEqual([
+      'Overview',
+      'Portfolios',
+      'Regular investing',
+      'Going live',
+      'Stop and resume',
+    ]);
     expect(tabs('System')).toEqual([
       'Dashboard',
       'Schedule',
