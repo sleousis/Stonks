@@ -12,6 +12,7 @@ quotas, read on every request, and the assistant, read on every message),
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -39,7 +40,8 @@ class EditableSetting:
     label: str
     help: str
     applies: Applies = "next_run"
-    #: Why this machine cannot take a value, in plain words, or ``None``.
+    #: Why a value is refused, in plain words, or ``None``: this machine
+    #: cannot take it, or it is outside the bounds the console allows.
     refuses: Callable[[Any], str | None] | None = None
 
 
@@ -524,8 +526,18 @@ _STUDIO: tuple[EditableSetting, ...] = (
 )
 
 
+def _disk_pct_refused(value: float) -> str | None:
+    return None if 1 <= value <= 50 else "Pick a percent from 1 to 50."
+
+
+def _disk_gb_refused(value: float) -> str | None:
+    return None if 5 <= value < math.inf else "Pick 5 GB or more."
+
+
 #: The data plan (REQ-DATA-LOSS-5, REQ-DATA-GOV-4): its end date, for the
-#: admins' reminders, and its licence class. Read on every run.
+#: admins' reminders, and its licence class. Read on every run. And the
+#: free disk floor (REQ-OPS-HLT-9, REQ-DATA-BF-15), read by every health
+#: check and before every backfill batch.
 _DATA: tuple[EditableSetting, ...] = (
     EditableSetting(
         "ensure.plan_ends.eodhd",
@@ -540,6 +552,21 @@ _DATA: tuple[EditableSetting, ...] = (
         "EODHD licence",
         "A personal plan serves your family only. A commercial plan may serve other people. "
         "Settings warn you when sign-up is open on a personal plan.",
+    ),
+    EditableSetting(
+        "production.health.min_free_disk_pct",
+        "data",
+        "Free disk to keep (%)",
+        "Below this percent of free space the health check fails and the backfill pauses. "
+        "From 1 to 50. A paused backfill waits until an admin resumes it.",
+        refuses=_disk_pct_refused,
+    ),
+    EditableSetting(
+        "production.health.min_free_disk_gb",
+        "data",
+        "Free disk to keep (GB)",
+        "The same floor in gigabytes, 5 or more. The disk must stay above both.",
+        refuses=_disk_gb_refused,
     ),
 )
 
