@@ -53,6 +53,7 @@ from stonks.accounts.models import UiLanguage, stored_role
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
 from stonks.auth import lockout
+from stonks.auth.client_key import rate_key
 from stonks.auth.credentials import (
     hash_secret,
     looks_like_api_token,
@@ -422,7 +423,7 @@ class AuthService:
             state.execute(
                 "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
                 " VALUES (NULL, ?, 'token', 0, ?)",
-                [ip, _iso(now)],
+                [rate_key(ip), _iso(now)],
             )
 
     def _reserve(
@@ -446,7 +447,7 @@ class AuthService:
                 [row] = state.execute(
                     "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
                     " VALUES (?, ?, ?, 0, ?) RETURNING id",
-                    [email, ip, stage, _iso(now)],
+                    [email, rate_key(ip), stage, _iso(now)],
                 ).fetchall()
                 attempt_id = int(row[0])
         except BaseException:
