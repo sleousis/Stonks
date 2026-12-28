@@ -11,6 +11,8 @@ import pytest
 from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
 from stonks.config import Settings
 from stonks.notify import Notifier
+from stonks.plans.store import create_plan, set_status
+from stonks.plans.terms import MixTarget, PlanTerms
 from stonks.scheduling.followed import tickers_at_stake, with_followed
 from stonks.scheduling.jobs import JobSpec, RunContext, ingest_universe
 from stonks.scheduling.triggers import Fire, SessionTrigger
@@ -102,6 +104,39 @@ def test_a_held_option_counts_as_its_underlying(settings):
     with SqliteState(settings.state.path) as state:
         _hold(state, "pf_default", {"KO.US:2026-12-18:C:70": 1})
     assert ingest_universe(_ctx(settings))[-1] == "KO.US"
+
+
+def _plan(state: SqliteState, owner: str, *tickers: str, status: str = "active") -> None:
+    terms = PlanTerms(
+        amount=100,
+        currency="USD",
+        cadence="monthly",
+        first_date=date(2026, 10, 1),
+        target=MixTarget(weights={t: 1 / len(tickers) for t in tickers}),
+    )
+    plan = create_plan(
+        state,
+        owner_id=owner,
+        portfolio_id="pf_default",
+        terms=terms,
+        actor=f"user:{owner}",
+        today=date(2026, 9, 1),
+    )
+    if status == "ended":
+        set_status(state, plan.id, "end", actor=f"user:{owner}", today=date(2026, 9, 2))
+
+
+def test_the_tickers_a_plan_buys_get_a_close_before_it_buys_them(settings):
+    """A plan's fund may be in no universe and held by nobody yet. Its first
+    date still needs the day's price (REQ-LEAD-PLAN-2), and its splits."""
+    with SqliteState(settings.state.path) as state:
+        ann = _user(state, "ann")
+        _plan(state, ann, "DONE.US", status="ended")
+        _plan(state, ann, "VWCE.XETRA", "MSFT.US")
+        _hold(state, "pf_default", {"VOD.LSE": 3})
+    expected = ["AAPL.US", "MSFT.US", "VOD.LSE", "VWCE.XETRA"]
+    assert ingest_universe(_ctx(settings)) == expected
+    assert ingest_universe(_ctx(settings, max_watched=0), watched=True) == expected
 
 
 def test_a_job_with_its_own_tickers_covers_only_those(settings):

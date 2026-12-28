@@ -306,6 +306,7 @@ def test_failed_jobs_show_the_plain_error_only(client, admin, pat, db):
 def test_notification_state_per_channel(client, admin, pat, db, monkeypatch):
     # As a server with push set up, without real keys: only its targets are read.
     push = object.__new__(WebPushChannel)
+    push.public_key = "server-key"
     monkeypatch.setattr("stonks.app.people.build_channels", lambda settings: {"webpush": push})
     with db() as state:
         state.execute(

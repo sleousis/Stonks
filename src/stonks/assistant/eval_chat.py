@@ -537,7 +537,9 @@ async def _run(
         def offered(infos: dict[str, Any], state: Any) -> dict[str, Any]:
             return catalog.turn_offer(
                 infos,
-                names=catalog.offered(now.tool_categories, order_tools=gate.order_tools),
+                names=catalog.offered(
+                    now.tool_categories, order_tools=gate.order_tools, skill_tools=allowed
+                ),
                 research_only=gate.research_only,
                 allowed=allowed,
                 external_seen=state.external_seen,

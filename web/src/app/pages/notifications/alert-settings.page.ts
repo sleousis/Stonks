@@ -8,7 +8,10 @@ import { GuardedSection } from '../../shared/ui/guarded-section';
 import { NotificationPrefs } from '../../shared/ui/notification-prefs';
 import { NotificationSettings } from '../../shared/ui/notification-settings';
 import { PageHeader } from '../../shared/ui/page-header';
+import { StrategyMutes } from '../../shared/ui/strategy-mutes';
+import { ChannelHealth } from './channel-health';
 import { DailySummary } from './daily-summary';
+import { DeliveryHistory } from './delivery-history';
 import { FailedDeliveries } from './failed-deliveries';
 import { NotificationsTabs } from './notifications-tabs';
 import { PushDevices } from './push-devices';
@@ -25,6 +28,7 @@ import { TelegramLink } from './telegram-link';
   selector: 'app-alert-settings-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ChannelHealth,
     GuardedSection,
     RouterLink,
     PageHeader,
@@ -32,9 +36,11 @@ import { TelegramLink } from './telegram-link';
     NotificationPrefs,
     BriefingPrefs,
     DailySummary,
+    DeliveryHistory,
     FailedDeliveries,
     NotificationSettings,
     PushDevices,
+    StrategyMutes,
     TelegramLink,
     TranslatePipe,
   ],
@@ -52,12 +58,15 @@ import { TelegramLink } from './telegram-link';
         <app-notification-settings />
         <app-push-devices />
         <app-notification-prefs [only]="['webhook']" />
+        <app-channel-health />
         <app-failed-deliveries />
+        <app-delivery-history />
       </section>
 
       <section *appSection class="group" aria-labelledby="what-group">
         <h2 id="what-group" class="group-title">{{ 'What reaches you, and when' | t }}</h2>
         <app-notification-prefs [only]="['channels', 'events', 'quiet']" />
+        <app-strategy-mutes />
         <app-daily-summary />
         @if (briefingsOn()) {
           <app-briefing-prefs />
@@ -69,7 +78,7 @@ import { TelegramLink } from './telegram-link';
           <div class="panel-body body">
             <p class="lead">
               {{
-                "Your own rules on a ticker's price. They check each day's closing price after the evening data update, not the prices during the day. Where they reach you follows the Price alerts row in Which alerts go where."
+                "Your own rules on a ticker's price. They check each day's closing price after the evening data update, and prices during the day only while the price stream is on. Where they reach you follows the Price alerts row in Which alerts go where."
                   | t
               }}
             </p>

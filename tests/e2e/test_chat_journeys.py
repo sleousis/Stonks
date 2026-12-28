@@ -166,7 +166,11 @@ def test_ask_and_stream(browse, stack, viewport):
     # disk on the runner can hold the turn's first writes for seconds.
     expect(answers(page).last).to_contain_text("Paragraph 1", timeout=20_000)
     first = len(answers(page).last.inner_text())
-    page.wait_for_timeout(1200)
+    # A slow runner can hold the next words for seconds.
+    for _ in range(20):
+        page.wait_for_timeout(500)
+        if len(answers(page).last.inner_text()) > first:
+            break
     assert len(answers(page).last.inner_text()) > first, "the answer did not grow while streaming"
     shot(page, "01-streaming", viewport)
     wait_idle(page)

@@ -1,4 +1,5 @@
-"""Queue one message for one person with no new feed row.
+"""Queue one message for one person with no new feed row, and drop what
+waits for a person.
 
 The router writes a feed row for every event. A daily summary and a resend
 are about rows the feed already has, so they go straight into the outbox.
@@ -81,3 +82,19 @@ def enqueue(
     ).lastrowid
     assert nid is not None
     return add_deliveries(state, nid, user_id, targets, now=now)
+
+
+def cancel_queued(state: SqliteState, user_id: str, *, reason: str, now: datetime) -> int:
+    """Cancel every delivery still queued for ``user_id`` and empty their
+    daily summary, in the caller's transaction. Called when an account is
+    disabled and again when it is enabled, so a person who comes back gets
+    no backlog (REQ-NOTIF-ROLE-6). Their feed keeps every row. Returns how
+    many deliveries were cancelled."""
+    cur = state.execute(
+        "UPDATE notification_deliveries SET status = 'cancelled', last_error = ?,"
+        " updated_at = ?, claimed_by = NULL"
+        " WHERE user_id = ? AND status IN ('pending', 'deferred', 'failed', 'sending')",
+        [reason, _iso(now), user_id],
+    )
+    state.execute("DELETE FROM notification_digest_queue WHERE user_id = ?", [user_id])
+    return cur.rowcount or 0

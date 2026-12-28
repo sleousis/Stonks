@@ -10,7 +10,10 @@ REQ-LEAD-COST-1).
 - :func:`estimate_plan_cost` gives the commission and the conversion cost of
   a date in the plan's currency and as a share of its amount, and warns above
   1%. A conversion is costed once per currency for the whole date, with the
-  conversion settings of :mod:`stonks.execution.fx_conversion`.
+  conversion settings of :mod:`stonks.execution.fx_conversion`, and the
+  smallest fee those conversions can cost is given on its own so the plan
+  page shows it first (REQ-LEAD-COST-3). The broker converts once per
+  currency for the date too (``BatchFunder.prefund``).
 
 Both are pure over what they are given: no lake, no state, no broker.
 """
@@ -127,6 +130,11 @@ class PlanCostEstimate:
     conversion: float
     #: Currencies with no rate to the plan's: their cost is not known.
     unknown_currencies: tuple[str, ...] = ()
+    #: How many conversions the date makes: one per foreign currency.
+    conversions: int = 0
+    #: The smallest fee those conversions cost, whatever the amount, in the
+    #: plan's currency (REQ-LEAD-COST-3). The plan page shows it first.
+    minimum_conversion_fee: float = 0.0
 
     @property
     def total(self) -> float:
@@ -170,9 +178,11 @@ def estimate_plan_cost(
             continue
         lines.append(PlanCostLine(line.ticker, line.fee * factor, cur))
     conversion = 0.0
+    conversions = 0
     for cur, needed in sorted(foreign.items()):
         if cur in unknown:
             continue
+        conversions += 1
         factor = rate(cur) if rate is not None else None
         assert factor is not None
         conversion += plan_conversion(
@@ -185,4 +195,6 @@ def estimate_plan_cost(
         commission=sum(line.commission for line in lines),
         conversion=conversion,
         unknown_currencies=tuple(sorted(unknown)),
+        conversions=conversions,
+        minimum_conversion_fee=conversions * settings.commission_min,
     )

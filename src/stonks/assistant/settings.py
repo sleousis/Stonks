@@ -357,6 +357,9 @@ class AssistantConfig(BaseModel):
     slow_mode_idle_factor: float = Field(default=3.0, ge=1, le=20)
     #: One turn ends within this, from its first token (CHAT-FAIL-1).
     turn_deadline_seconds: float = Field(default=300.0, gt=0, le=3600)
+    #: The end of that time kept for the answer: tools stop before it, so a
+    #: long turn still says what it found. Never more than a third of the turn.
+    answer_reserve_seconds: float = Field(default=60.0, gt=0, le=1800)
     tool_timeout_seconds: float = Field(default=30.0, gt=0, le=3600)
     #: How long a confirm card or question stays answerable in place.
     structured_wait_seconds: float = Field(default=600.0, gt=0, le=86_400)
@@ -549,12 +552,18 @@ def loaded_placement(snapshot: dict[str, Any], model: str) -> str | None:
 
 def slow_mode(config: AssistantConfig, placement: str | None) -> AssistantConfig:
     """The config for a turn while the model runs partly or wholly on the
-    processor (CHAT-FAIL-19): a longer idle timeout between chunks, as such
-    a model writes far slower. On the GPU, or when unknown, ``config``."""
+    processor (CHAT-FAIL-19): a longer idle timeout between chunks and more
+    time kept for the last answer, as such a model writes far slower. On the
+    GPU, or when unknown, ``config``."""
     if placement not in ("partial", "cpu") or config.slow_mode_idle_factor == 1:
         return config
-    idle = config.idle_timeout_seconds * config.slow_mode_idle_factor
-    return config.model_copy(update={"idle_timeout_seconds": idle})
+    factor = config.slow_mode_idle_factor
+    return config.model_copy(
+        update={
+            "idle_timeout_seconds": config.idle_timeout_seconds * factor,
+            "answer_reserve_seconds": config.answer_reserve_seconds * factor,
+        }
+    )
 
 
 class UnknownModel(ValueError):
