@@ -51,3 +51,51 @@ def test_a_viewer_still_cannot_change_preferences_or_the_webhook(client, people)
 def test_a_viewer_clears_their_own_feed(client, people):
     resp = client.post("/api/notifications/clear", headers=people["vic"]["headers"])
     assert resp.status_code == 200 and resp.json()["updated"] == 0
+
+
+def test_a_viewer_pauses_and_resumes_their_own_alerts(client, people):
+    """REQ-NOTIF-PREF-10 through the API: every role may pause its own."""
+    vic = people["vic"]["headers"]
+    paused = client.put("/api/notifications/pause", json={"pause": "8h"}, headers=vic)
+    assert paused.status_code == 200, paused.text
+    assert paused.json()["paused_until"] is not None
+    assert client.get("/api/notifications/preferences", headers=vic).json()["paused_until"]
+    bad = client.put("/api/notifications/pause", json={"pause": "forever"}, headers=vic)
+    assert bad.status_code == 422
+    resumed = client.put("/api/notifications/pause", json={"pause": None}, headers=vic)
+    assert resumed.json()["paused_until"] is None
+
+
+def test_a_viewer_skips_the_setup_card_and_sees_outside_channels(client, people):
+    """REQ-NOTIF-PREF-13 and REQ-NOTIF-PREF-14 through the API."""
+    vic = people["vic"]["headers"]
+    prefs = client.get("/api/notifications/preferences", headers=vic).json()
+    assert prefs["show_setup"] is True
+    assert [c["channel"] for c in prefs["outside_channels"]] == ["webpush", "email", "telegram"]
+    assert all(set(c) == {"channel", "available", "needs"} for c in prefs["outside_channels"])
+    skipped = client.post("/api/notifications/setup/dismiss", headers=vic)
+    assert skipped.status_code == 200 and skipped.json()["show_setup"] is False
+
+
+def test_muting_an_unknown_strategy_is_404(client, people):
+    """REQ-NOTIF-PREF-2 through the API."""
+    resp = client.put(
+        "/api/notifications/strategies/ghost/mute",
+        json={"muted": True},
+        headers=people["vic"]["headers"],
+    )
+    assert resp.status_code == 404
+
+
+def test_the_feed_filter_and_channel_health_answer_for_a_viewer(client, people):
+    """REQ-NOTIF-FEED-6 and REQ-NOTIF-OPS-4 through the API."""
+    vic = people["vic"]["headers"]
+    feed = client.get(
+        "/api/notifications", params=[("category", "order"), ("category", "fill")], headers=vic
+    )
+    assert feed.status_code == 200, feed.text
+    assert feed.json()["items"] == []
+    bad = client.get("/api/notifications", params={"category": "nope"}, headers=vic)
+    assert bad.status_code == 422
+    health = client.get("/api/notifications/channels/health", headers=vic)
+    assert health.status_code == 200 and health.json() == []
