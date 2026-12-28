@@ -232,6 +232,54 @@ class MarketOrdersOnly(Protocol):
     market_orders_only: bool
 
 
+@dataclass(frozen=True)
+class StopSupport:
+    """Whether a broker can hold a protective stop, in its own words
+    (REQ-EXEC-DOWN-10). An adapter keeps it on the class, so the going-live
+    check reads it without opening the broker."""
+
+    #: The broker's name as people read it.
+    broker: str
+    holds: bool
+    #: Why it cannot, in plain words that finish the sentence "Stonks
+    #: cannot place a protective stop at <broker>: ...". Empty when it can.
+    why_not: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.holds and not self.why_not:
+            raise ValueError(f"say why {self.broker} cannot hold a protective stop")
+
+    @property
+    def sentence(self) -> str | None:
+        """Why no stop waits at this broker (``None``: one can)."""
+        if self.holds:
+            return None
+        return f"Stonks cannot place a protective stop at {self.broker}: {self.why_not}"
+
+
+@runtime_checkable
+class ProtectiveStopHolder(Protocol):
+    """Optional capability: the broker says whether a good till cancelled
+    stop order can wait there while Stonks is off. Every broker that trades
+    a real account says it. The simulated book does not: it keeps its stops
+    in the ledger."""
+
+    stop_support: StopSupport | None
+
+
+def stop_support_of(broker: object) -> StopSupport | None:
+    """What ``broker`` says about protective stops (``None``: nothing).
+    Real money never takes silence for a yes."""
+    return broker.stop_support if isinstance(broker, ProtectiveStopHolder) else None
+
+
+def refuses_stops(broker: object) -> StopSupport | None:
+    """The broker's word when it says it cannot hold a stop, else ``None``.
+    Nothing sends it one then."""
+    said = stop_support_of(broker)
+    return None if said is None or said.holds else said
+
+
 # ---- live broker capabilities (roadmap 19.1) -------------------------------------
 
 
@@ -456,8 +504,13 @@ CAPABILITIES: tuple[tuple[str, type], ...] = (
 
 
 def broker_capabilities(broker: object) -> frozenset[str]:
-    """The optional capabilities ``broker`` implements, by name."""
-    return frozenset(name for name, proto in CAPABILITIES if isinstance(broker, proto))
+    """The optional capabilities ``broker`` implements, by name. ``stops``
+    is one it has to say yes to: every live broker answers the question."""
+    have = {name for name, proto in CAPABILITIES if isinstance(broker, proto)}
+    said = stop_support_of(broker)
+    if said is not None and said.holds:
+        have.add("stops")
+    return frozenset(have)
 
 
 def ensure_broker_ready(broker: object | None) -> None:

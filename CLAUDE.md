@@ -93,7 +93,7 @@ uv run stonks halts list [--all]
 uv run stonks halts kill --scope global|user|portfolio [--portfolio ID] [--buys-only] --reason "..."
 uv run stonks halts resume ID --reason "..."   # asks you to type RESUME TRADING when it covers real money
 uv run stonks halts clear ID --reason "..."    # circuit-breaker or operational halt
-uv run stonks reconcile list [--portfolio ID] | show ID | run --portfolio ID [--kind adhoc|sod|submit|eod]   # broker vs ledger drift
+uv run stonks reconcile list [--portfolio ID] | show ID | run --portfolio ID [--kind adhoc|sod|submit|eod] | months --portfolio ID   # broker vs ledger drift, months checked against the statement
 uv run stonks halts drill [--json-out F --portfolio ID --no-record]   # kill switch dry run: scratch state, simulated broker, run recorded for the stage gates
 uv run stonks live soak-report --portfolio ID [--days 20 --strict]   # paper soak summary
 uv run stonks record declare|list|show|seal|correct|verify|timestamps|stamp   # declared and sealed records of a portfolio, outside timestamps (docs/operations.md)
@@ -103,7 +103,7 @@ uv run stonks report [--backtest <job-or-strategy> --start ... --end ...]
 uv run stonks tca summary|quality|journal|order|note|edit-note|note-history|refresh   # transaction costs and the trade journal
 uv run stonks journal trades|show|review|calendar|breakdown|mistakes|playbooks|playbook-add|playbook-edit|labels   # round trips, R, P&L calendar (docs/journal.md)
 uv run stonks tca intraday [--by order|sleeve|...] | calibrate --interval 1m --end YYYY-MM-DD [--out F]   # intraday TCA, proposed cost block (never applied)
-uv run stonks options ingest|chain|strategies|backtest [--validate]   # options research (Phase 17), nothing trades
+uv run stonks options ingest|chain|iv-history|strategies|backtest [--validate]   # options research (Phase 17), nothing trades
 uv run stonks orders place|preview|change|cancel|list [--user E]   # manual orders through every check
 uv run stonks algos list|show|set|clear|parents | plan preview|confirm   # execution algos and the rebalancing planner (docs/execution-algos.md)
 uv run stonks tickets list|show|approve|reject [--user E]   # order tickets; approve asks you to type APPROVE TICKETS

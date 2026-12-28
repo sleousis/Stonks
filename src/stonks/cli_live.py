@@ -271,11 +271,31 @@ def register(halts_app: typer.Typer) -> None:
             table.add_row(s.name, mark, s.detail, f"{s.elapsed_ms:g}")
         console.print(table)
         console.print("[green]drill passed[/green]" if report.passed else "[red]drill failed[/red]")
+        if report.cancel_sent_seconds is not None:
+            console.print(f"cancels sent {report.cancel_sent_seconds:g}s after the request to stop")
         if record:
             scope = f"for {portfolio}" if portfolio else "for every portfolio"
             console.print(f"recorded {scope} (the live stage gates read it)")
+            _print_cancel_figure(portfolio)
         if not report.passed:
             raise typer.Exit(code=1)
+
+
+def _print_cancel_figure(portfolio: str | None) -> None:
+    """The 95th percentile of the recorded send times against 1 s
+    (REQ-EXEC-BRK-17). Over it warns and never fails the drill (EXEC11)."""
+    from stonks.app.drills import cancel_send_figure
+
+    figure = cancel_send_figure(_settings(), portfolio_id=portfolio)
+    if figure is None:
+        return
+    line = (
+        f"95th percentile of cancel send times over {counted(figure.drills, 'drill')}:"
+        f" {figure.seconds:.3f}s (target {figure.target:g}s)"
+    )
+    console.print(
+        line if figure.within_target else f"[yellow]{line}: slower than the target[/yellow]"
+    )
 
 
 _REASON = typer.Option(..., "--reason", help="why (logged with the change)")
@@ -573,3 +593,99 @@ def _body(model: Any, **values: Any) -> Any:
         return model(**values)
     except PydanticError as exc:
         raise ValidationError(str(exc.errors()[0]["msg"])) from None
+
+
+# ---- rehearsals and time off (REQ-EXEC-STAGE-7, DOWN-6, DOWN-8) -------------------
+
+rehearsal_app = typer.Typer(
+    help="Rehearsals before real money: record one after running it", no_args_is_help=True
+)
+app.add_typer(rehearsal_app, name="rehearsal")
+
+
+def _readiness() -> Any:
+    from stonks.app.live_readiness import LiveReadinessService
+
+    return cli_common.service(LiveReadinessService)[1]
+
+
+@rehearsal_app.command("record")
+def rehearsal_record(
+    portfolio: str = typer.Argument(..., help="portfolio id"),
+    kind: str = typer.Option(
+        ...,
+        "--kind",
+        help="reauth, gateway_restart, forced_disconnect, broker_outage or downtime",
+    ),
+    note: str | None = typer.Option(None, "--note", help="what you did, in a line"),
+) -> None:
+    """After you ran a rehearsal at the broker's paper account, check its
+    outcome now (the gateway answers, no drift, and for downtime the stops
+    stayed at the broker) and record it for the gate to real money. Reads
+    the broker, never sends an order. Exits 1 when it did not pass."""
+    from stonks.app.live_readiness import RehearsalBody
+
+    body = _call(lambda: _body(RehearsalBody, kind=kind, note=note))
+    rec = _call(lambda: _readiness().record_rehearsal(_operator(), portfolio, body, actor=_actor()))
+    table = Table(title=f"Rehearsal {rec.kind} of {portfolio}")
+    for col in ("check", "result", "detail"):
+        table.add_column(col)
+    for c in rec.checks:
+        table.add_row(c.name, "[green]ok[/green]" if c.ok else "[red]failed[/red]", c.detail)
+    console.print(table)
+    console.print("[green]passed[/green]" if rec.passed else "[red]not passed[/red]")
+    console.print("recorded (the gate to real money reads it)")
+    if not rec.passed:
+        raise typer.Exit(code=1)
+
+
+@rehearsal_app.command("list")
+def rehearsal_list(
+    portfolio: str = typer.Argument(..., help="portfolio id"), as_json: bool = JSON_FLAG
+) -> None:
+    """The rehearsals recorded for a portfolio, newest first."""
+    view = _call(lambda: _readiness().rehearsals(_operator(), portfolio))
+    if as_json:
+        print_json(view)
+        return
+    if not view.items:
+        console.print(f"no rehearsal recorded for {portfolio}")
+        return
+    table = Table(title=f"Rehearsals of {portfolio}")
+    for col in ("when", "kind", "result", "by", "failed checks"):
+        table.add_column(col)
+    for r in view.items:
+        failed = ", ".join(c.name for c in r.checks if not c.ok) or "-"
+        mark = "[green]passed[/green]" if r.passed else "[red]failed[/red]"
+        table.add_row(f"{r.ran_at:%Y-%m-%d %H:%M}", r.kind, mark, r.ran_by, failed)
+    console.print(table)
+
+
+@app.command("downtime")
+def downtime_list(
+    portfolio: str = typer.Argument(..., help="portfolio id"), as_json: bool = JSON_FLAG
+) -> None:
+    """Times Stonks was off for a full session while the portfolio traded
+    real money, and what changed meanwhile. The owner confirms each one in
+    the web app (Portfolios), which lets new buys go out again."""
+    view = _call(lambda: _readiness().downtime(_operator(), portfolio))
+    if as_json:
+        print_json(view)
+        return
+    if not view.holds:
+        console.print(f"{portfolio}: no time off recorded")
+        return
+    for h in view.holds:
+        state = (
+            f"confirmed by {h.confirmed_by}" if h.confirmed_at else "[yellow]new buys wait[/yellow]"
+        )
+        console.print(
+            f"#{h.id} off {h.off_from:%Y-%m-%d %H:%M} to {h.off_until:%Y-%m-%d %H:%M} UTC,"
+            f" {counted(h.sessions, 'session')} missed: {state}"
+        )
+        for c in h.changes:
+            if c.kind == "fill":
+                how = " (stop)" if c.protective else ""
+                console.print(f"  {c.side} {c.quantity:g} {c.ticker} at {c.price:g}{how}")
+            else:
+                console.print(f"  stop on {c.ticker} ended ({c.state})")

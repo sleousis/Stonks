@@ -52,7 +52,14 @@ def test_a_flex_statement_maps_to_a_broker_statement():
         currency="USD",
         symbol="AAPL",
     )
-    assert (deposit.kind, deposit.amount, deposit.symbol) == ("other", 5000.0, None)
+    assert (deposit.kind, deposit.amount, deposit.symbol) == ("deposit", 5000.0, None)
+
+
+def test_tax_withheld_from_a_dividend_is_its_own_kind():
+    text = STATEMENT.replace('type="Dividends"', 'type="Withholding Tax"')
+    assert text != STATEMENT
+    (flex,) = parse_flex_statements(text)
+    assert [c.kind for c in st.to_broker_statement(flex).cash] == ["tax", "deposit"]
 
 
 def test_a_trade_without_proceeds_uses_quantity_times_price():

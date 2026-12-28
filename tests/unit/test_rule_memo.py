@@ -180,9 +180,16 @@ def test_a_clamped_cache_never_hands_out_a_window_past_its_cutoff():
 # ---- the strategy: memo against the per-bar path ----------------------------
 
 
+class _Memo(RuleStrategy):
+    """Reads its windows from the memo: a rule whose measures all have a
+    whole-series form takes that first (``tests/unit/test_rule_series.py``)."""
+
+    use_whole_series = False
+
+
 def _pair(spec) -> tuple[RuleStrategy, RuleStrategy]:
-    memo = RuleStrategy({"spec": spec})
-    plain = RuleStrategy({"spec": spec})
+    memo = _Memo({"spec": spec})
+    plain = _Memo({"spec": spec})
     plain._memo = None
     return memo, plain
 
@@ -245,9 +252,10 @@ def test_replayed_entry_and_trail_are_identical(name):
         assert memo._trails == plain._trails
 
 
-def test_future_bars_do_not_change_a_decision():
-    """P12: the memo works out windows ahead of a decision, so a decision
-    must answer the same when every later bar is replaced."""
+@pytest.mark.parametrize("strategy_cls", [RuleStrategy, _Memo], ids=["series", "memo"])
+def test_future_bars_do_not_change_a_decision(strategy_cls):
+    """P12: the memo and the whole series work bars out ahead of a decision,
+    so a decision must answer the same when every later bar is replaced."""
     lake = _lake()
     dates = _dates(lake)
     cut = 300
@@ -260,8 +268,8 @@ def test_future_bars_do_not_change_a_decision():
     }
     other = _ActionsLake(later, lake._actions)
     for name in ("sma_trend_following", "rsi_mean_reversion"):
-        a = RuleStrategy({"spec": TEMPLATES[name].spec})
-        b = RuleStrategy({"spec": TEMPLATES[name].spec})
+        a = strategy_cls({"spec": TEMPLATES[name].spec})
+        b = strategy_cls({"spec": TEMPLATES[name].spec})
         sa, sb = PitSession(lake), PitSession(other)
         for as_of in dates[200 : cut + 1]:
             for ticker in lake.tickers:
@@ -272,7 +280,7 @@ def test_future_bars_do_not_change_a_decision():
 
 def test_memo_computes_each_window_once_per_run():
     lake = _lake()
-    strategy = RuleStrategy({"spec": TEMPLATES["rsi_mean_reversion"].spec})
+    strategy = _Memo({"spec": TEMPLATES["rsi_mean_reversion"].spec})
     calls = 0
     real = strategy._memo._compute
 
@@ -320,7 +328,7 @@ def test_memo_windows_to_a_later_anchor_match_snapshot(ticker):
 
     lake = _lake()
     dates = _dates(lake, ticker)
-    strategy = RuleStrategy({"spec": TEMPLATES["rsi_mean_reversion"].spec})
+    strategy = _Memo({"spec": TEMPLATES["rsi_mean_reversion"].spec})
     window = strategy._window
     for as_of in dates[window:]:
         strategy.estimate_return(ticker, as_of, lake)
@@ -333,3 +341,20 @@ def test_memo_windows_to_a_later_anchor_match_snapshot(ticker):
     for e, values in zip(ends, got, strict=True):
         want = snapshot(strategy.spec, long.iloc[e - window : e])
         assert values == want, (ticker, e)
+
+
+@pytest.mark.parametrize("name", ["sma_trend_following", "rsi_mean_reversion"])
+def test_a_first_decision_works_no_later_window_out(name):
+    """A rule with a whole series reads one window at a name's first
+    decision, so the trading run never pays for windows nobody asks for."""
+    lake = _lake()
+    strategy = RuleStrategy({"spec": TEMPLATES[name].spec})
+    plain = _pair(TEMPLATES[name].spec)[1]
+    asked = []
+    strategy._memo.values = lambda *args: asked.append(args)
+    at = _dates(lake)[300]
+    for ticker in lake.tickers:
+        assert _same(
+            strategy.estimate_return(ticker, at, lake), plain.estimate_return(ticker, at, lake)
+        )
+    assert asked == []

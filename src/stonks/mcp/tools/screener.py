@@ -57,6 +57,13 @@ def register(t: ToolContext) -> None:
         return items(await t.get("/api/screener/metrics"))
 
     @server.tool(annotations=READ)
+    async def list_screen_presets() -> dict[str, Any]:
+        """Named starting screens (value, momentum, quality, new 52-week
+        highs, dividend income): id, name, what each looks for and its spec,
+        ready for run_screen or create_screen."""
+        return items(await t.get("/api/screener/presets"))
+
+    @server.tool(annotations=READ)
     async def run_screen(
         spec: Spec = None, screen_id: ScreenId = None, as_of: IsoDate | None = None
     ) -> dict[str, Any]:

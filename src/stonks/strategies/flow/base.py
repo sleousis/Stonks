@@ -101,6 +101,11 @@ class RulesDraft:
     regime: dict[str, Any] | None = None
 
 
+#: The tables a block may read beside its inputs (REQ-FLOW-TIME-2). The
+#: build tests cut off and scramble every one a block declares.
+DataTable = Literal["bars", "splits", "dividends", "statements", "macro", "membership"]
+
+
 class Block(ABC):
     """One kind of block. Subclass it in a module of
     :mod:`stonks.strategies.flow.blocks`."""
@@ -135,6 +140,8 @@ class Block(ABC):
     offer_words: ClassVar[Words | None] = None
     #: Said beside the block and its results, with the date it was stamped.
     hindsight: ClassVar[Words | None] = None
+    #: The tables it reads. A block that reads only its inputs reads none.
+    reads: ClassVar[tuple[DataTable, ...]] = ()
 
     def input(self, name: str) -> Input | None:
         """The input called ``name``, declared or (for a block that takes

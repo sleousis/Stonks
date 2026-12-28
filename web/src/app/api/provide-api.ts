@@ -27,9 +27,10 @@ import { client } from './generated/client.gen';
  * out. The session interceptor comes last so it sees failures before the error
  * interceptor toasts them (a step-up that succeeds is retried, never toasted),
  * but for the server clock interceptor, which reads the server's time off every
- * answer (REQ-UX-RESIL-10), the contact interceptor, which tells the connection
- * watch whether Stonks answered, and the first screen interceptor, innermost,
- * which answers Today's first reads from their one stream. The action feedback
+ * answer (REQ-UX-RESIL-10), the first screen interceptor, which answers Today's
+ * first reads from their one stream, and the contact interceptor, innermost,
+ * which tells the connection watch whether Stonks answered: an answer kept from
+ * that stream never reaches it (REQ-QUAL-RES-12). The action feedback
  * interceptor comes first: it marks the tapped button. The form errors
  * interceptor marks the fields a refused write names. Tests use it too,
  * followed by provideHttpClientTesting().
@@ -50,8 +51,8 @@ export function provideApi(): (Provider | EnvironmentProviders)[] {
         writeOutcomeInterceptor,
         sessionInterceptor,
         serverClockInterceptor,
-        contactInterceptor,
         firstScreenInterceptor,
+        contactInterceptor,
       ]),
     ),
     provideHeyApiClient(client),

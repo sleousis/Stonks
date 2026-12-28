@@ -1,0 +1,10 @@
+kind = "better"
+link = "/notifications"
+
+[title]
+en = "See what the assistant made for you"
+el = "Δείτε τι δημιούργησε ο βοηθός για εσάς"
+
+[body]
+en = "A price alert, strategy draft, test or watchlist that the assistant made now says Created by assistant, with a link that opens the chat it came from."
+el = "Μια ειδοποίηση τιμής, ένα προσχέδιο στρατηγικής, μια δοκιμή ή μια λίστα παρακολούθησης που δημιούργησε ο βοηθός γράφει τώρα Δημιουργήθηκε από τον βοηθό, με σύνδεσμο που ανοίγει τη συνομιλία από την οποία προήλθε."
