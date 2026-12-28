@@ -70,7 +70,7 @@ const DEFAULTS: Record<string, number> = {
 /**
  * Options research: a stored chain with our implied vol and Greeks, the
  * payoff of a structure picked from it, the options strategies and a
- * backtest runner. Research only, nothing here trades options.
+ * backtest runner. What a person starts here trades on paper.
  */
 @Component({
   selector: 'app-options-page',

@@ -377,9 +377,11 @@ describe('OptionsPage', () => {
     await open();
     expect(el.textContent).toContain('No option chains stored yet');
     expect(el.querySelector('app-options-backtest')).toBeNull();
-    // OPTVIEW-14: what the page does and that it is research only, no command for a trader.
+    // OPTVIEW-14: what the page does and that it trades on paper, no command for a trader.
     expect(el.querySelector('.first-run')!.textContent).toContain('Once chains are stored');
-    expect(el.querySelector('[role="note"]')!.textContent).toContain('Research only');
+    expect(el.querySelector('[role="note"]')!.textContent).toContain(
+      'What you start on this page trades on paper.',
+    );
     expect(el.querySelector('.admin-load')).toBeNull();
   });
 

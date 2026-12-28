@@ -199,7 +199,7 @@ The build follows the sections above, with these differences.
 
 ## 10. Console and MCP (17.6)
 
-Research only: nothing here places an order or writes to the lake.
+Nothing in this section places an order or writes to the lake. The strategies that run on paper each day are in section 12.
 
 ```mermaid
 flowchart LR
