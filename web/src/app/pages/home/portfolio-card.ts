@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import {
@@ -50,6 +57,9 @@ const RANGE_DAYS: Record<Range, number | null> = {
 
 /** Moved to core/format/day-change.ts so every page names the day alike (M2). */
 export { sessionLabel } from '../../core/format/day-change';
+
+/** How many days back the first screen's rows reach (`view=overview`). */
+const OVERVIEW_DAYS = 93;
 
 /** The rows within `range` of the last day. */
 export function inRange<T extends { day: string }>(rows: readonly T[], range: Range): T[] {
@@ -163,7 +173,7 @@ export { splitMoney } from '../../core/format/format';
           @if (returnsLine(); as line) {
             <p class="returns">{{ line }}</p>
           }
-          @if (curve().length > 1) {
+          @if (longRange() || curve().length > 1) {
             <div class="curve">
               <app-segmented
                 class="range"
@@ -172,7 +182,21 @@ export { splitMoney } from '../../core/format/format';
                 [options]="ranges"
                 [(value)]="range"
               />
-              <app-equity-area [points]="curve()" [live]="live()" [summary]="curveSummary()" />
+              @if (!longRange() || store.pnlHistory.hasValue()) {
+                <app-equity-area [points]="curve()" [live]="live()" [summary]="curveSummary()" />
+              } @else {
+                <div class="curve-wait">
+                  @if (store.pnlHistory.error(); as err) {
+                    <app-error-state
+                      [title]="'Could not load the older days' | t"
+                      [error]="err"
+                      (retry)="store.pnlHistory.reload()"
+                    />
+                  } @else {
+                    <app-loading-state [label]="'Loading the older days' | t" [rows]="4" />
+                  }
+                </div>
+              }
             </div>
           } @else {
             <!-- Holds the curve's place so the page does not jump when the second day lands. -->
@@ -350,6 +374,14 @@ export { splitMoney } from '../../core/format/format';
       max-width: 36ch;
       margin: 0;
     }
+    /* The chart's own height, so the facts stay put while older days load. */
+    .curve-wait {
+      min-height: 236px;
+
+      @include bp.phone {
+        min-height: 176px;
+      }
+    }
     .range {
       justify-self: end;
       margin-bottom: var(--space-3);
@@ -420,7 +452,12 @@ export class PortfolioCard {
 
   /** The value moves during the session: every minute, and when a trading run starts (UX-12). */
   protected readonly auto = autoRefresh(
-    () => [this.store.portfolio, this.store.pnl, this.store.orders],
+    () => [
+      this.store.portfolio,
+      this.store.pnl,
+      this.store.orders,
+      ...(this.longRange() ? [this.store.pnlHistory] : []),
+    ],
     { triggers: [this.tradingDay.runsPassed] },
   );
 
@@ -534,12 +571,22 @@ export class PortfolioCard {
     firstRunText(this.tradingDay.jobs(), this.tradingDay.schedulerStopped()),
   );
 
-  protected readonly curve = computed<EquityPoint[]>(() =>
-    inRange(this.series()?.rows ?? [], this.range()).map((r) => ({
-      day: r.day,
-      value: r.total_value,
-    })),
-  );
+  /** The picked range reaches further back than the days the first screen brings. */
+  protected readonly longRange = computed(() => {
+    const s = this.series();
+    const days = RANGE_DAYS[this.range()];
+    const inHand = s?.rows[0]?.day;
+    if (!s?.first_day || !inHand || s.first_day >= inHand) return false;
+    return days === null || days > OVERVIEW_DAYS;
+  });
+  private readonly askHistory = effect(() => {
+    if (this.longRange()) this.store.need('history');
+  });
+  protected readonly curve = computed<EquityPoint[]>(() => {
+    const all = this.store.pnlHistory;
+    const rows = (this.longRange() && all.hasValue() ? all.value() : this.series())?.rows ?? [];
+    return inRange(rows, this.range()).map((r) => ({ day: r.day, value: r.total_value }));
+  });
   protected readonly curveSummary = computed(() => {
     const c = this.curve();
     if (c.length < 2) return '';
@@ -562,9 +609,7 @@ export class PortfolioCard {
     const n = this.store.openOrders();
     return n == null ? '' : formatNumber(n);
   });
-  protected readonly worstDropValue = computed(() =>
-    Math.min(0, ...(this.series()?.rows ?? []).map((r) => r.drawdown)),
-  );
+  protected readonly worstDropValue = computed(() => Math.min(0, this.series()?.max_drawdown ?? 0));
   protected readonly worstDrop = computed(() =>
     formatPercent(this.worstDropValue(), { signed: this.worstDropValue() < 0, digits: 2 }),
   );

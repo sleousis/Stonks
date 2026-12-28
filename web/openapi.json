@@ -43264,6 +43264,18 @@
               }
             ]
           },
+          "first_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Day"
+          },
           "fx_as_of": {
             "anyOf": [
               {
@@ -43306,6 +43318,17 @@
               }
             ],
             "title": "Live"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
           },
           "mwr": {
             "anyOf": [
@@ -117922,6 +117945,22 @@
             }
           },
           {
+            "description": "``overview``: the same figures with the last three months of ``rows`` only, and without ``base_rows``.",
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "full",
+              "description": "``overview``: the same figures with the last three months of ``rows`` only, and without ``base_rows``.",
+              "enum": [
+                "full",
+                "overview"
+              ],
+              "title": "View",
+              "type": "string"
+            }
+          },
+          {
             "description": "One of your portfolios (404 otherwise). Default: your own book.",
             "in": "query",
             "name": "portfolio_id",
@@ -140727,7 +140766,7 @@
     },
     "/api/ticks": {
       "get": {
-        "description": "Every tick run, newest first. Summaries keep the global outcome\nand the parts about your own portfolios only: ``orders_placed`` and\n``fills`` count your own books and are null when none took part.\nAdmins find a run's whole counts in ``/api/portfolio/totals``.",
+        "description": "Every tick run, newest first. Summaries keep the global outcome\nand the parts about your own portfolios only: ``orders_placed`` and\n``fills`` count your own books and are null when none took part.\nAdmins find a run's whole counts in ``/api/portfolio/totals``. The list\nleaves out ``risk_limits`` and ``bar_sessions``, which\n``/api/ticks/{tick_id}`` has.",
         "operationId": "listTicks",
         "parameters": [
           {

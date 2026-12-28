@@ -1,5 +1,5 @@
-"""The run list of Today's first screen fits its budget, also for books that
-follow many strategies (REQ-API-MOB-1)."""
+"""Every read of Today's first screen fits its budget, also for a book that
+is years old and follows many strategies (REQ-API-MOB-1)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from stonks.store.state import SqliteState
 
 #: No single read may take more than this part of the whole answer.
 SHARE = 0.25
-DAYS = 30
+YEARS = 3
 STRATEGIES = 20
 HOLDINGS = 40
 
@@ -56,12 +56,13 @@ def old_books(client, people, settings):
         client.post("/api/portfolios", json={"name": name}, headers=headers).json()["id"]
         for name in ("Main", "Second")
     ]
-    days = _weekdays(DAYS)
+    days = _weekdays(YEARS * 260)
     positions = json.dumps({f"T{n}.US": 10 for n in range(HOLDINGS)})
     with SqliteState(settings.state.path) as state, state.transaction():
         for book in books:
             for n, day in enumerate(days):
-                value = 100_000.0 + 137.5 * n
+                # the worst day is long gone: day 100 of three years
+                value = 60_000.0 if n == 100 else 100_000.0 + 137.5 * n
                 state.execute(
                     "INSERT INTO portfolio_snapshots (as_of, taken_at, cash, positions_json,"
                     " total_value, portfolio_id) VALUES (?, ?, 5000, ?, ?, ?)",
@@ -81,11 +82,31 @@ def old_books(client, people, settings):
     return books
 
 
-def test_the_run_list_stays_far_under_the_cap(client, people, old_books):
-    [path] = [p for p in first_screen_paths(old_books[0]) if p.startswith("/api/ticks")]
-    answer = client.get(path, headers=people["alice"]["headers"])
-    assert len(answer.json()["items"]) == 10
-    assert len(answer.content) < MAX_BYTES * SHARE
+def test_every_read_stays_far_under_the_cap(client, people, old_books):
+    headers = people["alice"]["headers"]
+    sizes = {}
+    for path in first_screen_paths(old_books[0]):
+        answer = client.get(path, headers=headers)
+        if answer.status_code == 200:
+            sizes[path] = len(answer.content)
+    assert {p: n for p, n in sizes.items() if n > MAX_BYTES * SHARE} == {}
+    assert sum(sizes.values()) < MAX_BYTES
+
+
+def test_the_overview_has_the_figures_of_the_whole_history(client, people, old_books):
+    headers = people["alice"]["headers"]
+    book = f"portfolio_id={old_books[0]}"
+    full = client.get(f"/api/pnl?{book}", headers=headers).json()
+    small = client.get(f"/api/pnl?{book}&view=overview", headers=headers).json()
+    assert len(full["rows"]) == YEARS * 260
+    assert small["rows"] == full["rows"][-len(small["rows"]) :]
+    assert 60 <= len(small["rows"]) <= 70
+    assert small["max_drawdown"] == min(r["drawdown"] for r in full["rows"]) < -0.3
+    assert small["first_day"] == full["rows"][0]["day"]
+    left_out = {"rows", "base_rows", "fx_missing", "fx_as_of", "fx_stale_day"}
+    assert {k: v for k, v in small.items() if k not in left_out} == {
+        k: v for k, v in full.items() if k not in left_out
+    }
 
 
 def test_the_list_of_runs_leaves_the_limits_to_the_run_itself(client, people, old_books):

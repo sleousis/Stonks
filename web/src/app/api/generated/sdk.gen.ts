@@ -9450,7 +9450,9 @@ export const rejectTicket = <ThrowOnError extends boolean = false>(options: Opti
  * Every tick run, newest first. Summaries keep the global outcome
  * and the parts about your own portfolios only: ``orders_placed`` and
  * ``fills`` count your own books and are null when none took part.
- * Admins find a run's whole counts in ``/api/portfolio/totals``.
+ * Admins find a run's whole counts in ``/api/portfolio/totals``. The list
+ * leaves out ``risk_limits`` and ``bar_sessions``, which
+ * ``/api/ticks/{tick_id}`` has.
  */
 export const listTicks = <ThrowOnError extends boolean = false>(options?: Options<ListTicksData, ThrowOnError>): RequestResult<ListTicksResponses, ListTicksErrors, ThrowOnError> => (options?.client ?? client).get<ListTicksResponses, ListTicksErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
