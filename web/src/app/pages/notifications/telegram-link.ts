@@ -15,13 +15,17 @@ import { TelegramService } from '../../api/telegram.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate, formatTime } from '../../core/format/format';
-import { t } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { OneTimeSecret } from '../../shared/ui/one-time-secret';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+
+const PRIVACY = msg(
+  'Telegram bot chats are not end-to-end encrypted. If you ask the bot for positions or today, your holdings and profit or loss appear in that chat.',
+);
 
 /** A t.me link to the bot, or null when the server does not know its name. */
 export function botLink(username: string | null | undefined): string | null {
@@ -86,6 +90,33 @@ export function startLink(bot: string | null, code: string | null | undefined): 
                 }}
               </p>
             }
+          } @else if (l.bot_refused) {
+            <p class="lead" data-telegram="refused">
+              {{
+                "Telegram is unavailable right now: it refused this server's bot. Nothing is sent there until an admin fixes it."
+                  | t
+              }}
+            </p>
+            @if (isAdmin()) {
+              <p class="hint">
+                {{
+                  "For admins: Telegram says the bot token is wrong or was revoked. Put a working token in the server's environment and restart the server. The Health page shows it too."
+                    | t
+                }}
+              </p>
+            }
+            @if (l.linked) {
+              <div class="actions">
+                <button
+                  type="button"
+                  class="btn btn-danger"
+                  [disabled]="busy() || !canManage()"
+                  (click)="unlink()"
+                >
+                  {{ 'Unlink Telegram' | t }}
+                </button>
+              </div>
+            }
           } @else if (l.linked) {
             <p class="lead">
               {{ 'Your notifications also go to' | t }}
@@ -101,6 +132,7 @@ export function startLink(bot: string | null, code: string | null | undefined): 
                 }}
               </p>
             }
+            <p class="hint privacy" data-telegram="privacy">{{ privacy | t }}</p>
             <div class="actions">
               <button
                 type="button"
@@ -119,6 +151,7 @@ export function startLink(bot: string | null, code: string | null | undefined): 
                   | t
               }}
             </p>
+            <p class="hint privacy" data-telegram="privacy">{{ privacy | t }}</p>
             @if (code(); as c) {
               <app-one-time-secret
                 [values]="['/link ' + c.code]"
@@ -224,6 +257,8 @@ export function startLink(bot: string | null, code: string | null | undefined): 
   `,
 })
 export class TelegramLink {
+  /** REQ-NOTIF-TG-10: what a linked chat reveals, said before and after linking. */
+  protected readonly privacy = PRIVACY;
   private readonly api = inject(TelegramService);
   private readonly session = inject(SessionService);
   private readonly confirm = inject(ConfirmService);

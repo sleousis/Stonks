@@ -41,6 +41,7 @@ PASS_THROUGHS = {
     # A chat figure's data-quality link, set by link= where each issue is made.
     ("src/stonks/assistant/chat_grounding.py", "issue.link"),
     ("src/stonks/app/notifications.py", "i.deep_link"),  # feed item to the API model
+    ("src/stonks/notify/channels.py", "message.deep_link"),  # a Message into the webhook body
     # A What's new note's page, not a notification: tools/whats_new.py checks it against the menu.
     ("src/stonks/app/whats_new.py", "n.link"),
     # An invite's one-time sign-up link, not a notification: the API hands it
