@@ -106,7 +106,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `people` | The admin people portal: discovered health checks that say what keeps Stonks from working for a person. See [people portal](people.md). |
 | `connections`, `security` | Broker account sync and trading for auto books. Encrypted credentials. |
 | `insights` | Allocation, exposure, P&L and risk of any portfolio you own, and which strategies agree with each holding. |
-| `notify`, `telegram`, `price_alerts` | Operator alerts and per-user notifications (Web Push, email, webhook, Telegram), the Telegram bot, price alerts. |
+| `notify`, `telegram`, `price_alerts` | Operator alerts and per-user notifications (Web Push, email, webhook, Telegram), the Telegram bot, price alerts. Categories, producers and delivery rules: [notifications.md](notifications.md). |
 | `assistant` | The in-app AI assistant on a local model: the agentic chat (turns on the server, event log, queue, skills, attachments, widgets, suggested orders; [design](design/assistant-chat.md)), its safety gate and the AI research loop. |
 | `terminal` | `stonks chat` and `stonks ask` ([in the terminal](assistant.md#in-the-terminal)): a client of the running app's chat routes. Reads the event stream, removes control codes, lays the answer out in lines. Only `prompt.py` knows `prompt_toolkit`. |
 | `fx`, `tax` | FX conversion over the lake's rates, and yearly tax exports. See [tax](tax.md). |
