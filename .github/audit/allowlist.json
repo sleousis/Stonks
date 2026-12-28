@@ -17,6 +17,13 @@
     },
     {
       "tool": "codeql",
+      "id": "py/clear-text-logging-sensitive-data",
+      "path": "tools/benchmark.py",
+      "reason": "The `password` section prints how many seconds one password hash takes and the cost settings it used. It hashes a made-up text. No real password is read or printed.",
+      "expires": "2027-06-13"
+    },
+    {
+      "tool": "codeql",
       "id": "py/weak-sensitive-data-hashing",
       "path": "src/stonks/auth/credentials.py",
       "reason": "hash_secret only sees random values of 32 bytes or more that the server made (session ids, CSRF and API tokens). Passwords use argon2id in src/stonks/auth/passwords.py.",

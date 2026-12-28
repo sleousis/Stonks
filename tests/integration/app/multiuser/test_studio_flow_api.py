@@ -385,6 +385,21 @@ def test_a_hostile_document_never_breaks_the_server(alice, client, depth: int):
         assert [p["code"] for p in resp.json()["problems"]] == ["too_deep"]
 
 
+def test_every_flow_says_when_it_decides_and_when_it_trades(alice, settings):
+    """REQ-FLOW-TIME-5: the words match how a test and the paper portfolios
+    fill (`production.paper_fills`, next open by default)."""
+    from stonks.strategies.flow.clock import clock_words
+
+    draft_id = alice.draft()
+    flow = alice.flow(draft_id)
+    fills = settings.production.paper_fills
+    assert flow["clock"] == clock_words("1d", fills).__dict__
+    if fills == "next_open":
+        assert flow["clock"]["en"] == "Decides after the close, trades at the next open."
+    saved = alice.edit(draft_id, {"op": "set_interval", "interval": "1h"})
+    assert saved["clock"]["en"].startswith("Decides when each candle closes")
+
+
 def test_templates_open_over_the_api(alice):
     for template in TEMPLATES.values():
         assert alice.flow(alice.draft(spec=template.spec))["check"]["ready"]

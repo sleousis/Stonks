@@ -696,6 +696,15 @@ cli = "stonks lab tuners"
 mcp = "list_lab_tuners"
 
 [[capability]]
+id = "lab.forecasters"
+domain = "lab"
+title = "Forecasting model catalog: licence, cutoff, inputs and what is installed here"
+routes = ["GET /api/lab/forecasters"]
+console = "listLabForecasters"
+cli = "stonks lab forecasters"
+mcp = "list_forecasters"
+
+[[capability]]
 id = "lab.survival_presets"
 domain = "lab"
 title = "Survival presets"
@@ -970,6 +979,33 @@ routes = ["GET /api/studio/blocks", "GET /api/studio/drafts/{draft_id}/flow", "P
 console = ["getBlockCatalogue", "getDraftFlow", "editDraftFlow"]
 cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = ["get_block_catalogue", "get_draft_flow", "edit_draft_flow"]
+
+[[capability]]
+id = "studio.flow_values"
+domain = "studio"
+title = "Block values as you edit: what each block says for one stock up to one day"
+routes = ["POST /api/studio/drafts/{draft_id}/flow/values", "POST /api/studio/drafts/{draft_id}/flow/values/fetch"]
+console = ["getFlowValues", "fetchFlowValueNames"]
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = ["get_flow_values", "fetch_flow_value_names"]
+
+[[capability]]
+id = "studio.quick_test"
+domain = "studio"
+title = "A quick test: the real backtest over up to 20 names from the lineage and 5 years"
+routes = ["POST /api/studio/drafts/{draft_id}/quick-test"]
+console = "quickTestDraft"
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = "quick_test_draft"
+
+[[capability]]
+id = "studio.test_cost"
+domain = "studio"
+title = "What a test of a draft would cost before it starts"
+routes = ["POST /api/studio/drafts/{draft_id}/estimate"]
+console = "estimateDraftTest"
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = "estimate_draft_test"
 
 [[capability]]
 id = "studio.flow_reads"
@@ -1603,6 +1639,15 @@ routes = []
 console = { limited = "operator check through the gateway, run by the scheduler" }
 cli = "stonks reconcile run"
 mcp = { limited = "operator check through the gateway, run by the scheduler" }
+
+[[capability]]
+id = "reconcile.months"
+domain = "risk"
+title = "See each ended month of a live portfolio checked against the broker's statement"
+routes = []
+console = { limited = "read from the shell until a record page shows it (REQ-LEAD-SEAL-7), the end-of-day check writes it" }
+cli = "stonks reconcile months"
+mcp = { limited = "read from the shell until a record page shows it (REQ-LEAD-SEAL-7), the end-of-day check writes it" }
 
 [[capability]]
 id = "reconcile.settle_stop"
@@ -2858,6 +2903,15 @@ cli = "stonks options surface"
 mcp = { limited = "a research check for quants, run from the CLI" }
 
 [[capability]]
+id = "options.volatility"
+domain = "options"
+title = "At-the-money term structure, expected move to each expiry, one expiry's skew, and IV rank and percentile"
+routes = ["GET /api/options/volatility/{underlying}"]
+console = "getOptionVolatility"
+cli = "stonks options iv-history"
+mcp = "get_option_volatility"
+
+[[capability]]
 id = "options.covered_calls"
 domain = "options"
 title = "Covered call yield on a portfolio's holdings"
@@ -3115,6 +3169,24 @@ domain = "assistant"
 title = "Read a chat's queue"
 routes = ["GET /api/assistant/conversations/{conversation_id}/queue"]
 console = { limited = "the console reads the queue from the conversation and the stream" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.chat.undo"
+domain = "assistant"
+title = "Undo a change the assistant made in a chat (CHAT-TOOL-9)"
+routes = ["POST /api/assistant/conversations/{conversation_id}/tool-calls/{tool_call_id}/undo"]
+console = "undoAssistantToolCall"
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant, and undoes with the inverse tool itself" }
+
+[[capability]]
+id = "assistant.created_objects"
+domain = "assistant"
+title = "See which alerts, drafts, jobs and watchlists a chat created (CHAT-TOOL-10)"
+routes = ["GET /api/assistant/created-objects"]
+console = "listAssistantCreatedObjects"
 cli = { limited = "the assistant is an in-app chat" }
 mcp = { limited = "an MCP client is already an assistant" }
 
@@ -3538,6 +3610,24 @@ cli = { limited = "the owner accepts the risk in writing in the console; stonks 
 mcp = { limited = "the choice needs a fresh second factor, done in the web app" }
 
 [[capability]]
+id = "live.downtime"
+domain = "trading"
+title = "Time off: after a full trading session with Stonks off, new buys of a real-money portfolio wait until its owner confirms what changed"
+routes = ["GET /api/portfolios/{portfolio_id}/live/downtime", "POST /api/portfolios/{portfolio_id}/live/downtime/{hold_id}/confirm"]
+console = ["getLiveDowntime", "confirmLiveDowntime"]
+cli = "stonks live downtime"
+mcp = { limited = "the owner confirms real-money buys in the web app, never through an agent" }
+
+[[capability]]
+id = "live.rehearsals"
+domain = "trading"
+title = "Rehearsals before real money: record a gateway restart, disconnect, re-authentication, outage or time-off drill after Stonks checks it"
+routes = ["GET /api/portfolios/{portfolio_id}/live/rehearsals", "POST /api/portfolios/{portfolio_id}/live/rehearsals"]
+console = { limited = "rehearsals happen at the PC and the gateway, so they are recorded from the server shell; the path to real money shows what is left" }
+cli = ["stonks live rehearsal record", "stonks live rehearsal list"]
+mcp = { limited = "rehearsals happen at the PC and the gateway, recorded from the server shell" }
+
+[[capability]]
 id = "live.stage.promote"
 domain = "trading"
 title = "Promote a live portfolio one stage up (gate report, step-up, typed confirmation)"
@@ -3639,6 +3729,15 @@ routes = ["GET /api/screener/metrics"]
 console = "listScreenMetrics"
 cli = "stonks screener metrics"
 mcp = "list_screen_metrics"
+
+[[capability]]
+id = "screener.presets"
+domain = "universes"
+title = "Named preset screens to start from"
+routes = ["GET /api/screener/presets"]
+console = "listScreenPresets"
+cli = "stonks screener presets"
+mcp = "list_screen_presets"
 
 [[capability]]
 id = "screener.run"

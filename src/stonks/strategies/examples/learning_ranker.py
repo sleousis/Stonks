@@ -475,7 +475,9 @@ class LearningRanker(BaseStrategy):
         view = lake
         if isinstance(lake, PointInTimeLake):
             view = lake.pit_session.at(
-                datetime.combine(anchor, time()), decision_interval=Interval.DAY_1
+                datetime.combine(anchor, time()),
+                decision_interval=Interval.DAY_1,
+                listed=lake.listed,
             )
         universe = self._universe(view)
         if not universe or self._model is None:

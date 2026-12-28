@@ -3,19 +3,25 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 
 import { t } from '../../../../core/i18n/translate';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 import { BlockStateMark } from '../block-state';
+import { BlockValueMark } from '../block-value';
+import { flashChanged } from '../flash';
 import { ADD_WORDS, LANE_HINTS, addChoices } from '../flow-add';
 import { FlowEditor } from '../flow-editor';
+import { FlowLive } from '../flow-live';
 import {
   type Lane,
   inputsOf,
@@ -57,12 +63,14 @@ export const ZOOMS = [0.5, 0.65, 0.8, 1] as const;
 @Component({
   selector: 'app-flow-map',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, BlockStateMark],
+  imports: [TranslatePipe, BlockStateMark, BlockValueMark],
   templateUrl: './flow-map.html',
   styleUrl: './flow-map.scss',
 })
 export class FlowMap {
   protected readonly editor = inject(FlowEditor);
+  /** Block values, when the page has them (REQ-FLOW-LIVE-1). */
+  protected readonly live = inject(FlowLive, { optional: true });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -109,6 +117,8 @@ export class FlowMap {
   /** The block a person points at or has focus on lights its wires. */
   protected readonly pointed = signal<string | null>(null);
   protected readonly lit = computed(() => this.pointed() ?? this.selected());
+  /** The blocks on the path to the decision shown, while it is lit. */
+  protected readonly path = computed(() => this.live?.path() ?? null);
 
   protected readonly zoom = signal<number>(1);
   protected readonly zoomWords = computed(() => `${Math.round(this.zoom() * 100)}%`);
@@ -126,6 +136,14 @@ export class FlowMap {
   });
 
   constructor() {
+    const injector = inject(Injector);
+    // Changed figures and their connections flash once as values settle (REQ-FLOW-MAP-7).
+    effect(() => {
+      const live = this.live;
+      if (!live?.flashes()) return;
+      const ids = untracked(() => live.changed());
+      afterNextRender(() => flashChanged(this.host.nativeElement, ids), { injector });
+    });
     afterNextRender(() => {
       const frame = this.host.nativeElement.querySelector<HTMLElement>('.frame');
       if (!frame) return;
@@ -187,8 +205,11 @@ export class FlowMap {
 
   protected wireState(wire: MapWire): 'lit' | 'dim' | null {
     const lit = this.lit();
-    if (!lit) return null;
-    return wire.from === lit || wire.to === lit ? 'lit' : 'dim';
+    if (lit) return wire.from === lit || wire.to === lit ? 'lit' : 'dim';
+    // "Why did it buy this?" lights the path to the decision (REQ-FLOW-TRACE-2).
+    const path = this.path();
+    if (!path) return null;
+    return path.has(wire.from) && path.has(wire.to) ? 'lit' : 'dim';
   }
 
   protected zoomBy(step: 1 | -1): void {

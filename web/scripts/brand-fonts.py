@@ -175,6 +175,12 @@ def main() -> None:
             TTFont(source(src, "archivo")), {"wdth": 100, "wght": 400}
         )
         fallback("archivo-text", text400, win / "arial.ttf")
+        # Semibold and up have a bold local file of their own: Archivo has no
+        # Greek, so the fallback draws every Greek word for good.
+        text600 = instancer.instantiateVariableFont(
+            TTFont(source(src, "archivo")), {"wdth": 100, "wght": 600}
+        )
+        fallback("archivo-text 600", text600, win / "arialbd.ttf")
         fallback("archivo-expanded", made["archivo-expanded"], win / "arialbd.ttf")
         fallback(
             "archivo-condensed", made["archivo-condensed"], win / "arialbd.ttf", "0123456789,."

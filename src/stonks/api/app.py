@@ -117,6 +117,10 @@ def create_app(
             # reaches a broker, a chat or a vendor.
             _log.info("api.rehearsal_mode")
             return
+        # The engine's launcher when [engine] run_in_app: the scheduler and
+        # the console then start the session on a thread of the app. Before
+        # the scheduler, whose first job may be engine_start.
+        svc.engine_host.start_hosted()
         # Hosts the scheduler loop when [scheduler].backend resolves to
         # in_process; a no-op otherwise.
         svc.schedule.start_hosted()

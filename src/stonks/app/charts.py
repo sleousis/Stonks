@@ -30,6 +30,7 @@ from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategy_names import StrategyNamed
 from stonks.production.ledger import ledger_filter
 from stonks.reporting.tearsheet import rolling_sharpe
+from stonks.store.fills import AS_TRADED
 
 #: Bars a chart asks for by default (about three years of days), and at most.
 DEFAULT_CHART_BARS = 750
@@ -165,7 +166,7 @@ class ChartService:
                 if portfolio_id is not None:
                     where, params = ledger_filter(state, "fills", portfolio_id, alias="f")
                     rows = state.sql(
-                        "SELECT f.filled_at, f.quantity, f.price, f.order_client_id,"
+                        f"SELECT f.filled_at, {AS_TRADED}, f.order_client_id,"
                         " o.side AS side, o.strategy_id AS strategy_id"
                         " FROM fills f LEFT JOIN orders o ON o.client_id = f.order_client_id"
                         " WHERE f.ticker = ? AND substr(f.filled_at, 1, 10) BETWEEN ? AND ?"

@@ -25,6 +25,18 @@ timestamps are stored as naive UTC. A daily request made during a session
 can include today's in-progress bar; the ingest pipeline drops it until
 the session has closed (``stonks.ingest.sessions``).
 
+Splits and dividends
+--------------------
+:meth:`YahooDataSource.fetch_metadata` brings both, from one request.
+Yahoo restates every dividend for the splits after it, so each amount is
+multiplied back by those ratios: ``DividendRow.amount`` is the cash one
+share paid on its own ex-date. Two kinds of answer do not say which unit
+the amount is in: markets quoted in pence or cents (London, Johannesburg,
+Tel Aviv), and a dividend paid in another currency than the quote. There
+the amount is read back out of Yahoo's own adjusted close, which is always
+in the unit the price is quoted in. Because the amounts are worked out,
+they only fill gaps in the lake (``events_fill_gaps_only``).
+
 Caveats
 -------
 - Constructing the source sets ``yf.config.debug.hide_exceptions = False``
@@ -44,6 +56,7 @@ from __future__ import annotations
 
 import math
 import time
+from bisect import bisect_left
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -56,11 +69,13 @@ from stonks.core.interval import Interval
 from stonks.core.types import AssetClass
 from stonks.ingest.metadata_bundle import MetadataBundle
 from stonks.ingest.schemas import (
+    DividendRow,
     ExchangeInfo,
     FinancialStatementsBundle,
     IntradayBar,
     MacroIndicatorRow,
     RawPriceBar,
+    StockSplitRow,
     TickerProfile,
 )
 from stonks.ingest.sources.base import DataSource, DataSourceError
@@ -126,6 +141,8 @@ _YAHOO_SUFFIX_TO_EXCHANGE: dict[str, str] = {
     suffix: code for code, suffix in _EXCHANGE_TO_YAHOO_SUFFIX.items() if suffix
 }
 _CRYPTO_EXCHANGE = "CC"
+#: Exchanges that quote prices in a minor unit (pence, cents, agorot).
+_MINOR_UNIT_EXCHANGES = frozenset({"LSE", "JSE", "TA"})
 
 #: ``(country_iso, canonical indicator) -> Yahoo symbol`` of the macro series
 #: this source serves (see the module doc).
@@ -297,17 +314,7 @@ def _unsplit(frame: pd.DataFrame, splits: pd.Series | None) -> pd.DataFrame:
     """
     if splits is None or len(splits) == 0 or frame.empty:
         return frame
-    split_days = _local_dates(pd.DatetimeIndex(splits.index))
-    # to_numeric keeps a Series a Series; its typing covers every input kind
-    ratios = cast(pd.Series, pd.to_numeric(pd.Series(splits.to_numpy()), errors="coerce")).to_numpy(
-        dtype=float
-    )
-    bar_days = _local_dates(pd.DatetimeIndex(frame.index))
-    factor = np.ones(len(frame))
-    for day, ratio in zip(split_days, ratios, strict=True):
-        if not math.isfinite(ratio) or ratio <= 0:
-            continue
-        factor = np.where(bar_days < day, factor * ratio, factor)
+    factor = _later_splits(pd.DatetimeIndex(frame.index), splits)
     if np.all(factor == 1.0):
         return frame
     out = frame.copy()
@@ -315,6 +322,53 @@ def _unsplit(frame: pd.DataFrame, splits: pd.Series | None) -> pd.DataFrame:
         out[col] = out[col] * factor
     out["Volume"] = cast(pd.Series, pd.to_numeric(out["Volume"], errors="coerce")) / factor
     return out
+
+
+def _later_splits(index: pd.DatetimeIndex, splits: pd.Series) -> np.ndarray:
+    """For each stamp of ``index`` the product of every split ratio whose
+    ex-date falls after its exchange-local date."""
+    days = _local_dates(index)
+    factor = np.ones(len(days))
+    for day, ratio in _events(splits):
+        factor = np.where(days < pd.Timestamp(day), factor * ratio, factor)
+    return factor
+
+
+def _events(series: pd.Series) -> list[tuple[date, float]]:
+    """``(exchange-local ex-date, value)`` of a Yahoo event series, without
+    the values that are no event (missing, zero or negative)."""
+    if len(series) == 0:
+        return []
+    # to_numeric keeps a Series a Series; its typing covers every input kind
+    values = cast(pd.Series, pd.to_numeric(pd.Series(series.to_numpy()), errors="coerce"))
+    days = _to_local_dates(pd.DatetimeIndex(series.index))
+    return [
+        (day, float(v))
+        for day, v in zip(days, values, strict=True)
+        if math.isfinite(float(v)) and float(v) > 0
+    ]
+
+
+def _event_series(symbol: str, what: str, answer: Any) -> pd.Series:
+    """``answer`` when it is a series. yfinance hands back ``None`` when its
+    price request failed, and that must not read as "no splits"."""
+    if not isinstance(answer, pd.Series):
+        raise YahooDataSourceError(f"{symbol}: Yahoo returned no {what} history")
+    return answer
+
+
+def _paid_from_adjustment(frame: pd.DataFrame, days: Iterable[date]) -> dict[date, float]:
+    """What was paid on each ex-date, read out of the drop Yahoo's adjusted
+    close makes there, in the unit and on the split basis of ``Close``."""
+    bar_days = _to_local_dates(pd.DatetimeIndex(frame.index))
+    close = frame["Close"].to_numpy(dtype=float)
+    adjustment = frame["Adj Close"].to_numpy(dtype=float) / close
+    paid: dict[date, float] = {}
+    for day in days:
+        i = bisect_left(bar_days, day)
+        if 0 < i < len(bar_days):
+            paid[day] = float(close[i - 1] * (1.0 - adjustment[i - 1] / adjustment[i]))
+    return paid
 
 
 def _iter_rows(frame: pd.DataFrame) -> Iterator[tuple[Any, dict[str, Any]]]:
@@ -327,10 +381,12 @@ def _iter_rows(frame: pd.DataFrame) -> Iterator[tuple[Any, dict[str, Any]]]:
 
 
 class YahooDataSource(DataSource):
-    """Prices, intraday bars and basic profiles from Yahoo Finance.
+    """Prices, intraday bars, splits, dividends and basic profiles from
+    Yahoo Finance.
 
     Supported: :meth:`fetch_prices`, :meth:`fetch_intraday_bars`,
-    :meth:`fetch_metadata` (profile only), :meth:`list_exchanges`.
+    :meth:`fetch_metadata` (profile, splits and dividends),
+    :meth:`list_exchanges`.
     Unsupported (raise :class:`YahooUnsupportedOperationError`, which the
     pipeline soft-fails): :meth:`fetch_fundamentals`, :meth:`list_tickers`.
     :meth:`fetch_macro_indicator` serves the series in :data:`MACRO_SERIES`
@@ -338,6 +394,7 @@ class YahooDataSource(DataSource):
     """
 
     source_id = "yahoo"
+    events_fill_gaps_only = True
 
     def __init__(
         self,
@@ -519,13 +576,31 @@ class YahooDataSource(DataSource):
         )
 
     def fetch_metadata(self, ticker: str) -> MetadataBundle:
+        """Splits and dividends first, then the profile. The profile page
+        fails far more often than the price history, so its failure keeps
+        the events, or the answer that there are none, and is named in
+        ``failed_parts``. For a stock Yahoo does not know the price history
+        fails first."""
         symbol = to_yahoo_symbol(ticker)
+        splits, dividends = self._splits_and_dividends(ticker, symbol)
+        try:
+            profile = self._profile(ticker, symbol)
+        except YahooDataSourceError as exc:
+            self._log.warning("yahoo.profile_unreadable", ticker=ticker, error=str(exc))
+            return MetadataBundle(splits=splits, dividends=dividends, failed_parts=("profile",))
+        return MetadataBundle(
+            profile=profile,
+            splits=splits,
+            dividends=tuple(d.model_copy(update={"currency": profile.currency}) for d in dividends),
+        )
+
+    def _profile(self, ticker: str, symbol: str) -> TickerProfile:
         info = self._call(symbol, lambda t: t.info)
         if not isinstance(info, dict) or not info.get("quoteType"):
             raise YahooDataSourceError(f"{ticker}: Yahoo returned no profile for {symbol!r}")
         asset_class = classify_asset_class(ticker)
         is_equity = asset_class == "equity"
-        profile = TickerProfile(
+        return TickerProfile(
             id=ticker,
             asset_class=asset_class,
             # Canonical exchange code from our ticker, not Yahoo's ("NMS").
@@ -536,7 +611,42 @@ class YahooDataSource(DataSource):
             industry=_str_or_none(info.get("industry")) if is_equity else None,
             security_type=_SECURITY_TYPE_MAP.get(str(info["quoteType"]).upper()),
         )
-        return MetadataBundle(profile=profile)
+
+    def _splits_and_dividends(
+        self, ticker: str, symbol: str
+    ) -> tuple[tuple[StockSplitRow, ...], tuple[DividendRow, ...]]:
+        """Every split and cash dividend of an equity, dividends per share as
+        it was on the ex-date (see the module doc). One request: yfinance
+        reads both from the same price history."""
+        if classify_asset_class(ticker) != "equity":
+            return (), ()
+        splits, paid = self._call(
+            symbol, lambda t: (t.get_splits(period="max"), t.get_dividends(period="max"))
+        )
+        splits = _event_series(symbol, "split", splits)
+        split_rows = tuple(
+            StockSplitRow(ticker=ticker, date=day, ratio=ratio) for day, ratio in _events(splits)
+        )
+        # a frame carries the currency of each payment next to its amount
+        foreign = isinstance(paid, pd.DataFrame)
+        if foreign:
+            paid = paid.get("Dividends")
+        amounts = dict(_events(_event_series(symbol, "dividend", paid)))
+        if amounts and (foreign or _split(ticker)[1] in _MINOR_UNIT_EXCHANGES):
+            frame = _clean_ohlcv(self._history(symbol, interval="1d", period="max"))
+            if frame.empty:
+                raise YahooDataSourceError(f"{symbol}: Yahoo returned no prices to read dividends")
+            amounts = _paid_from_adjustment(frame, amounts)
+        factors = _later_splits(pd.DatetimeIndex(list(amounts)), splits) if amounts else ()
+        dividends: list[DividendRow] = []
+        for (day, amount), factor in zip(amounts.items(), factors, strict=True):
+            raw = round(amount * float(factor), 6) if math.isfinite(amount) else 0.0
+            if raw > 0:
+                dividends.append(DividendRow(ticker=ticker, ex_date=day, amount=raw))
+            else:
+                # the adjusted close does not show it: asked again next time
+                self._log.warning("yahoo.dividend_unreadable", ticker=ticker, ex_date=str(day))
+        return split_rows, tuple(dividends)
 
     # ---- transport ----
 
@@ -545,8 +655,9 @@ class YahooDataSource(DataSource):
         splits, so it is skipped."""
         if classify_asset_class(ticker) != "equity":
             return pd.Series(dtype=float)
-        splits = self._call(symbol, lambda t: t.get_splits(period="max"))
-        return splits if isinstance(splits, pd.Series) else pd.Series(dtype=float)
+        return _event_series(
+            symbol, "split", self._call(symbol, lambda t: t.get_splits(period="max"))
+        )
 
     def _history(self, symbol: str, **kwargs: Any) -> pd.DataFrame:
         # auto_adjust=False keeps raw OHLC plus a separate "Adj Close", which

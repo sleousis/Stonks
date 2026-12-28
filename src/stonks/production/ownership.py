@@ -79,7 +79,7 @@ def _net_fills(
     if manual is not None and "origin" in ledger_columns(state, "orders"):
         origin = " AND o.origin = 'manual'" if manual else " AND o.origin <> 'manual'"
     rows = state.sql(
-        "SELECT f.ticker, f.quantity, f.filled_at, o.side FROM fills f"
+        "SELECT f.ticker, f.quantity, f.split_factor, f.filled_at, o.side FROM fills f"
         " JOIN orders o ON o.client_id = f.order_client_id"
         f" WHERE f.portfolio_id = ?{origin} ORDER BY f.filled_at",
         [portfolio_id],
@@ -92,7 +92,10 @@ def _net_fills(
             continue
         if until is not None and _moment(str(r["filled_at"])) > until:
             continue
-        qty = float(r["quantity"]) * _split_factor(actions, ticker, filled)
+        qty = float(r["quantity"])
+        if actions is not None:
+            # a fill may have been moved through a split with its order
+            qty *= _split_factor(actions, ticker, filled) / float(r["split_factor"])
         out[ticker] = out.get(ticker, 0.0) + (qty if r["side"] == "buy" else -qty)
     return {t: q for t, q in out.items() if abs(q) > _EPS}
 
@@ -102,10 +105,8 @@ def _moment(raw: str) -> datetime:
     return at if at.tzinfo is not None else at.replace(tzinfo=UTC)
 
 
-def _split_factor(actions: CorporateActions | None, ticker: str, filled: date) -> float:
+def _split_factor(actions: CorporateActions, ticker: str, filled: date) -> float:
     factor = 1.0
-    if actions is None:
-        return factor
     for event in actions.for_ticker(ticker):
         if isinstance(event, Split) and event.ex_date > filled:
             factor *= event.ratio

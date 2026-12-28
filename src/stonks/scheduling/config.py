@@ -204,14 +204,12 @@ def default_jobs() -> list[JobConfig]:
             trigger=SessionTriggerConfig(offset_minutes=20),
             retries=3,
         ),
-        # Splits and dividends for the tick (TO-05). The free EODHD plan
-        # has no metadata endpoint, so it reads Yahoo; set params.source
-        # to "eodhd" on a paid plan.
+        # Splits and dividends for the tick (TO-05), from EODHD on a paid
+        # plan and from Yahoo otherwise; params.source picks one by name.
         JobConfig(
             name="ingest_metadata",
             action="ingest_metadata",
             trigger=SessionTriggerConfig(offset_minutes=25),
-            params={"source": "yahoo"},
             retries=3,
             # Prices and the tick wait for it on the trading lane: it stops
             # retrying past the deadline, and a hung source lets go.

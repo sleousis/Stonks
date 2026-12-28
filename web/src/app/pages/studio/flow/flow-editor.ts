@@ -28,6 +28,14 @@ export interface ApplyOptions {
   join?: string;
 }
 
+/** A change that waits for the one before it and may still take a newer one of the same thing. */
+interface Waiting {
+  id: number;
+  join: string;
+  edits: FlowEdit[];
+  run: Promise<boolean>;
+}
+
 /** A change kept for Retry, with how it was labelled. */
 interface Kept {
   edits: FlowEdit[];
@@ -93,6 +101,8 @@ export class FlowEditor {
     (this.check()?.problems ?? []).filter((p) => p.weight !== 'warning'),
   );
 
+  /** The last change in line, while a newer one of the same thing may take its place. */
+  private waiting: Waiting | null = null;
   /** Changes wait for the one before, so each goes on the newest revision. */
   private queue: Promise<unknown> = Promise.resolve();
   /** The read of the draft on its way. It never rejects. */
@@ -129,19 +139,36 @@ export class FlowEditor {
     }
   }
 
-  /** Sends one change. Resolves true when it is saved. */
+  /**
+   * Sends one change. Resolves true when it is saved. A change that shares
+   * its `join` with the last one still in line takes its place, so a held
+   * arrow key sends its newest limit and not one change per key press.
+   */
   apply(edits: FlowEdit[], options: ApplyOptions = {}): Promise<boolean> {
     if (!edits.length) return Promise.resolve(true);
+    const last = this.waiting;
+    if (last && last.join === options.join) {
+      last.edits = edits;
+      this.pending.update((p) => p.map((x) => (x.id === last.id ? { id: last.id, edits } : x)));
+      return last.run;
+    }
     const id = this.nextPending++;
     this.pending.update((p) => [...p, { id, edits }]);
-    const run = this.queue
-      .then(() => {
-        const taken = this.takeKept(id, edits);
-        return this.send(taken.all, options, 'do', taken.kept);
-      })
-      .finally(() => this.pending.update((p) => p.filter((x) => x.id !== id)));
-    this.queue = run.catch(() => undefined);
-    return run;
+    const inLine: Waiting = {
+      id,
+      join: options.join ?? '',
+      edits,
+      run: this.queue
+        .then(() => {
+          if (this.waiting === inLine) this.waiting = null;
+          const taken = this.takeKept(id, inLine.edits);
+          return this.send(taken.all, options, 'do', taken.kept);
+        })
+        .finally(() => this.pending.update((p) => p.filter((x) => x.id !== id))),
+    };
+    this.waiting = options.join ? inLine : null;
+    this.queue = inLine.run.catch(() => undefined);
+    return inLine.run;
   }
 
   /**
@@ -159,12 +186,15 @@ export class FlowEditor {
   }
 
   undo(): Promise<boolean> {
+    // A change made after this goes after it, never into one before it.
+    this.waiting = null;
     const run = this.queue.then(() => this.step('undo'));
     this.queue = run.catch(() => undefined);
     return run;
   }
 
   redo(): Promise<boolean> {
+    this.waiting = null;
     const run = this.queue.then(() => this.step('redo'));
     this.queue = run.catch(() => undefined);
     return run;
