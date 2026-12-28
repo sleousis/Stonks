@@ -80,7 +80,7 @@ _MULTIPLE_OF = (("earnings", "pe"), ("sales", "ps"), ("book", "pb"), ("κερδ�
 #: A day that starts or ends a period is not the day of the figure.
 _PERIOD_DAY = re.compile(
     r"\b(?:since|from|between|until|through|by|after|before|to|and|as of|as at|απο|μεχρι|εωσ|μεταξυ"
-    r"|μετα|με ημερομηνια)\s+(?:(?:the|την|τισ|τη|το)\s+)?$|[-–—]\s*$"
+    r"|μετα|με ημερομηνια)\s+(?:(?:the|την|τισ|τη|το)\s+)?$|[-–\u2014]\s*$"
 )
 #: "Its", "it", "the stock": the ticker of the sentence before.
 _PRONOUN = re.compile(
