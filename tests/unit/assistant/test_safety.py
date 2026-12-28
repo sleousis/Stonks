@@ -217,6 +217,24 @@ def test_a_draft_needs_a_resolved_ticker_and_gets_a_retry_key(store):
     ]
 
 
+def test_two_drafts_of_one_chat_never_share_a_retry_key(store):
+    """Some servers number calls from zero in every answer."""
+    conv = store.create(OWNER)
+    buy = {"ticker": "AAPL.US", "side": "buy", "quantity": 1}
+    loop, _, bridge = _loop(
+        store,
+        [
+            Script(calls=(call("search_instruments", {"q": "apple"}, id="call_0"),)),
+            Script(calls=(call("draft_order", buy, id="call_0"),)),
+            Script(calls=(call("draft_order", {**buy, "quantity": 2}, id="call_0"),)),
+            Script(text="drafted"),
+        ],
+    )
+    _run(loop.send(conv.id, "draft 1 apple, then 2"))
+    keys = [a["retry_key"] for n, a in bridge.calls if n == "draft_order"]
+    assert len(keys) == 2 and len(set(keys)) == 2
+
+
 def test_tool_results_reach_the_model_as_untrusted_data(store):
     conv = store.create(OWNER)
     loop, model, _ = _loop(

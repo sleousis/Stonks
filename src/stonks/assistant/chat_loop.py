@@ -74,7 +74,13 @@ from stonks.assistant.model import (
 from stonks.assistant.privacy import arguments_hash
 from stonks.assistant.prompt import PROMPT_VERSION, chat_system_prompt
 from stonks.assistant.settings import AssistantConfig
-from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome
+from stonks.assistant.tools import (
+    SERVER_ARGUMENTS,
+    ToolBridge,
+    ToolInfo,
+    ToolOutcome,
+    draft_retry_key,
+)
 from stonks.logging import get_logger
 from stonks.store.busy import is_lock_busy
 
@@ -1531,7 +1537,7 @@ class ChatTurn:
         """Run or refuse one call; True when it waits for the person."""
         s = self.state
         name = call.name
-        arguments = {k: v for k, v in call.arguments.items() if k != "confirm"}
+        arguments = {k: v for k, v in call.arguments.items() if k not in SERVER_ARGUMENTS}
         arguments = self._with_pinned_portfolio(infos.get(name), arguments)
         if name == catalog.UPDATE_PLAN:
             self._plan(call, arguments, parent)
@@ -1604,6 +1610,7 @@ class ChatTurn:
         badge = "changes" if writes else "reads"
         if not writes and self._portfolio_unclear(info, arguments):
             return self._ask_portfolio(call, info, arguments)
+        arguments = self._with_retry_key(call, info, arguments)
         problem = _schema_problem(info.parameters, arguments)
         if problem is None and writes:
             problem = _unknown_arguments(info.parameters, arguments)
@@ -2010,6 +2017,17 @@ class ChatTurn:
             return arguments
         return {**arguments, "portfolio_id": pinned}
 
+    def _with_retry_key(
+        self, call: ToolCall, info: ToolInfo, arguments: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The server's retry key for a tool that takes one. The same call has
+        the same key when it goes on after a card or a question."""
+        if "retry_key" not in ((info.parameters or {}).get("properties") or {}):
+            return arguments
+        asked_by = self._call_parent.get(call.id) or self._caller_of(call.id)
+        key = draft_retry_key(self.input.conversation_id, asked_by, call.id)
+        return {**arguments, "retry_key": key}
+
     async def _execute(
         self, call: ToolCall, info: ToolInfo, arguments: dict[str, Any], *, writes: bool
     ) -> ToolOutcome:
@@ -2410,7 +2428,7 @@ class ChatTurn:
                 badge="changes",
             )
             return
-        arguments = dict(call.arguments)
+        arguments = self._with_retry_key(call, info, dict(call.arguments))
         if info.takes_confirm:
             arguments["confirm"] = True
         await self._execute(

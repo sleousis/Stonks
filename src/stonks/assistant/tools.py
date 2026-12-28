@@ -17,6 +17,7 @@ same permission and ownership as in the web app, and step-up routes answer
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from abc import ABC, abstractmethod
@@ -45,6 +46,18 @@ HELD_BACK_REASON = (
     "registering a strategy and fetching market data are done by a person in the Stonks web app."
 )
 
+#: Arguments the server alone sets: only the person confirms, and a draft's
+#: retry key names one call, so a key the model repeats never brings back an
+#: older draft.
+SERVER_ARGUMENTS: frozenset[str] = frozenset({"confirm", "retry_key"})
+
+
+def draft_retry_key(*parts: object) -> str:
+    """The retry key of one ``draft_order`` call. Name the message that asked
+    as well as the call: some model servers number calls from zero in every
+    answer, so a call id alone repeats."""
+    return "chat-" + hashlib.sha256(json.dumps([str(p) for p in parts]).encode()).hexdigest()[:40]
+
 
 @dataclass(frozen=True)
 class ToolInfo:
@@ -60,13 +73,13 @@ class ToolInfo:
     group: str | None = None
 
     def spec(self) -> ToolSpec:
-        """What the model sees. ``confirm`` is hidden: only the person
-        confirms. So are the arguments that register a strategy or load data
+        """What the model sees, without :data:`SERVER_ARGUMENTS`. Hidden too
+        are the arguments that register a strategy or load data
         (:data:`stonks.assistant.catalog.HELD_BACK_ARGUMENTS`)."""
         params = dict(self.parameters)
         props = dict(params.get("properties") or {})
         held_back = catalog.HELD_BACK_ARGUMENTS & set(props)
-        hidden = held_back | ({"confirm"} & set(props))
+        hidden = held_back | (SERVER_ARGUMENTS & set(props))
         if hidden:
             params["properties"] = {k: v for k, v in props.items() if k not in hidden}
             if "required" in params:
