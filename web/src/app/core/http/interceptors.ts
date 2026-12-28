@@ -9,7 +9,7 @@ import { catchError, throwError } from 'rxjs';
 
 import { AuthTokenService } from '../auth/auth-token.service';
 import { ToastService } from '../notify/toast.service';
-import { NEEDS_JOB_CODE, toApiError } from './api-error';
+import { NEEDS_JOB_CODE, UNKNOWN_OUTCOMES, toApiError } from './api-error';
 
 /**
  * Request header that stops the error interceptor from toasting a failure
@@ -18,6 +18,16 @@ import { NEEDS_JOB_CODE, toApiError } from './api-error';
  */
 export const SILENT_HEADER = 'X-Stonks-Silent';
 export const SILENT_HEADERS = { [SILENT_HEADER]: '1' } as const;
+
+/** See `MONEY_WRITE_HEADERS`. Stripped before sending. */
+const MONEY_WRITE_HEADER = 'X-Stonks-Money-Write';
+/**
+ * For a write that moves money and whose page shows its failures itself:
+ * silent, except when nobody knows whether it went through. That is said in a
+ * toast as well, because the page may be out of sight or gone by then, and the
+ * same order must not be placed twice (REQ-UX-RESIL-9).
+ */
+export const MONEY_WRITE_HEADERS = { ...SILENT_HEADERS, [MONEY_WRITE_HEADER]: '1' } as const;
 
 /**
  * Set on a call marked silent: a background call with its own fallback (a
@@ -107,28 +117,28 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 /**
  * Toasts the problem-details message of a failed mutating request, and of an
  * auth failure on reads. Read failures otherwise stay with the page, which
- * shows them inline (error state). The error still propagates to the caller.
+ * shows them inline (error state). A silent money write is toasted only when
+ * its result is not known. The error still propagates to the caller.
  */
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const toasts = inject(ToastService);
   const silent = req.headers.has(SILENT_HEADER);
+  const moneyWrite = req.headers.has(MONEY_WRITE_HEADER);
   const outgoing = silent
     ? req.clone({
-        headers: req.headers.delete(SILENT_HEADER),
+        headers: req.headers.delete(SILENT_HEADER).delete(MONEY_WRITE_HEADER),
         context: req.context.set(BACKGROUND_CALL, true),
       })
     : req;
   return next(outgoing).pipe(
     catchError((err: unknown) => {
-      if (err instanceof HttpErrorResponse && !silent && !QUIET.has(err)) {
+      if (err instanceof HttpErrorResponse && !QUIET.has(err)) {
         const apiError = toApiError(err);
-        // `needs_job` is no failure to the person: the page starts the job.
-        if (
-          apiError.code !== NEEDS_JOB_CODE &&
-          (!SAFE_METHODS.has(req.method) || apiError.isAuth)
-        ) {
-          toasts.error(apiError.message, apiError.title);
-        }
+        const say = silent
+          ? moneyWrite && UNKNOWN_OUTCOMES.has(apiError.code)
+          : // `needs_job` is no failure to the person: the page starts the job.
+            apiError.code !== NEEDS_JOB_CODE && (!SAFE_METHODS.has(req.method) || apiError.isAuth);
+        if (say) toasts.error(apiError.message, apiError.title);
       }
       return throwError(() => err);
     }),
