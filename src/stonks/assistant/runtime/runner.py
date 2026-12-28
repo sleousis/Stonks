@@ -59,7 +59,7 @@ HOLD_FOR: dict[str, str] = {
 WAITING = ("awaiting_confirm", "awaiting_input")
 #: Endings a later run goes on from, for the same message: it must know what
 #: this one read (CHAT-SAFE-5) and could not check (CHAT-TOOL-17).
-GOES_ON = (*WAITING, "max_steps", "length")
+GOES_ON = (*WAITING, "max_steps", "deadline", "length")
 
 #: What an older client shows for a paused turn (the console has its own copy).
 PAUSED_TEXT = "Paused for an update, continues by itself"

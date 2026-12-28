@@ -537,6 +537,33 @@ def test_keep_going_tells_the_model_to_finish_what_was_open(tmp_path):
     assert last.role == "user" and "still open" in last.content
 
 
+def test_keep_going_after_the_time_ran_out_keeps_the_lock_on_changes(tmp_path):
+    """CHAT-SAFE-5: a turn that read news makes no change by itself. Keep
+    going continues that turn, so it must not lift the lock."""
+
+    class NewsBridge(JobBridge):
+        async def tools(self) -> list[ToolInfo]:
+            return [*await super().tools(), ToolInfo("get_news", "news", JOB, True, False, False)]
+
+    clock = Clock()
+
+    def step(n: int, _messages: list[ChatMessage]) -> Sequence[Any]:
+        if n == 1:
+            return [ModelTurn("", tool_calls=(call("get_news", {"job_id": "x"}, id="news"),))]
+        alert = {"ticker": "AAPL.US", "above": 200}
+        return [ModelTurn("", tool_calls=(call("create_price_alert", alert, id=f"w{n}"),))]
+
+    bridge = NewsBridge(runs=1, clock=clock, read_seconds=250)
+    h = harness(tmp_path, ClockModel(clock, step), bridge=bridge, clock=clock, max_steps=2)
+    cid = h.conversation(categories=["calendars"])
+    h.store.allow_tool(cid, "create_price_alert")
+    turn = h.store.turn(_go(h, cid))
+    assert turn.outcome == "deadline" and [n for n, _ in bridge.calls] == ["get_news"]
+    carried = turn.extra["flags"].get("carried")
+    _go(h, cid, kind="keep_going", extra={"extra_steps": 2, "carried": carried})
+    assert [n for n, _ in bridge.calls] == ["get_news"]  # the alert was not made
+
+
 # ---- CHAT-FAIL-35: room kept for a last answer --------------------------------------------------
 
 
