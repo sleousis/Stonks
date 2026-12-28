@@ -220,3 +220,14 @@ def test_the_event_source_reads_the_removed_position():
         ("expiry", 1.0, 230.0, "C"),  # a long call expired
     ]
     assert events[0].time.date() == date(2026, 10, 16)
+
+
+def test_an_event_on_a_share_class_names_the_whole_underlying():
+    from stonks.execution.brokers.ibkr.contracts import ticker_for_contract
+    from stonks.execution.brokers.ibkr.flex import option_contract
+
+    text = EAE.replace('symbol="AAPL  261016P00190000"\n  underlyingSymbol="AAPL"',
+                       'symbol="BRKB  261016P00190000"\n  underlyingSymbol="BRK B"')  # fmt: skip
+    [statement] = parse_flex_statements(text)
+    contract = option_contract(statement.option_events[0])
+    assert ticker_for_contract(contract) == "BRK-B.US:2026-10-16:P:190"
