@@ -15,7 +15,7 @@ _DOWN = re.compile(
     r"\b(?:loss(?:es)?|lost|lose[sd]?|losing|down|fell|fall(?:s|en|ing)?|drop(?:s|ped|ping)?"
     r"|declin(?:e[sd]?|ing)|decreas\w+|slid|slip\w*|minus|shed|tumbl\w+|plung\w+|sank|shrank"
     r"|contract(?:ed|ion)|underperform\w*|lag(?:s|ged|ging)?|under water|took away|subtract\w*"
-    r"|detract\w*|costs? (?:you|(?:the|your) (?:portfolio|book|account))|αφαιρ\w+"
+    r"|detract\w*|costs? (?:you|(?:the|your) (?:portfolio|book|account))|σασ (?:εχ\w+ )?κοστισ\w+|αφαιρ\w+"
     r"|ζημι\w+|απωλει\w+|πτωσ\w+|επεσ\w+|πεφτ\w+|μειω\w+|υποχωρ\w+|εχασ\w+|χαν(?:ει|ουν)|χασ(?:ω|εισ?|ουμε|ετε|ουν))\b|[↓▼🔻📉]"
 )
 _UP = re.compile(

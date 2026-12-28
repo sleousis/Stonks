@@ -121,6 +121,18 @@ class FigureIndex:
             for lo, hi, _ in _ranges(claim)
         )
 
+    def denies(self, claim: Claim, bound: Binding) -> bool:
+        """Whether the data itself says otherwise, so a number the person said
+        first stays marked when the answer only agrees with it: "yes, you made
+        5.3% on KO" over a loss of 5.3%, or a P/E of Apple that is Microsoft's.
+        An amount the person chose (40 shares, a limit) is theirs to say."""
+        if bound.mismatch is None or not (claim.subjects and claim.measures):
+            return False
+        if bound.mismatch.on == "sign":
+            return bool(claim.subjects & bound.fact.entities)
+        ratio = bound.fact.unit == "ratio" and bool(bound.fact.measures)
+        return bound.mismatch.on == "ticker" and ratio and self._has_own(claim, bound.fact)
+
     def bind(self, claim: Claim) -> Binding | None:
         """The fact a figure comes from, or None when no value matches."""
         best: tuple[tuple[float, ...], Fact] | None = None

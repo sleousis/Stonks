@@ -47,7 +47,7 @@ from stonks.assistant.grounding import NumberMention
 #: The words after a figure that belong to it end here, or after this many letters.
 _AFTER_END = re.compile(
     r"[,;:|\n\[\]]|[.!?](?=\s|$)|\s[-–—]\s|→"
-    r"|\b(?:and|but|while|whereas|with|plus|versus|vs|against|compared|from|to|at|when|which|και|αλλα|ενω"
+    r"|\b(?:and|but|while|whereas|with|plus|versus|vs|than|against|compared|from|to|at|when|which|και|αλλα|ενω"
     r"|με|απο|εναντι|σε|στα|οταν)\b"
 )
 _AFTER_CHARS = 70
@@ -62,6 +62,8 @@ _RIGHT_AT = re.compile(
 _NEXT_PART = re.compile(r"\b(?:and|while|whereas|but|και|ενω|αλλα)\b")
 _AND = re.compile(r"\s*(?:(?:and|or|to|και|η|εωσ)\s|[-–])\s*[$€£]?")
 _CLOSERS = re.compile(r"[*_`)]*\s*")
+#: "(605.02) on AAPL": the bracket ends, and its name follows a small word.
+_ON_A_NAME = re.compile(r"[*_`%\s]*\)[*_`\s]*(?:on|in|of|for|at|στ\w+|σε|για|τησ|του)\s")
 #: Nothing but an opening bracket up to the next figure.
 _OPENS = re.compile(r"[*_`\s]*(?:\b(?:usd|eur|gbp)\b\s*)?\([~≈*_\s]*")
 #: "26 shares": the noun right after a count.
@@ -256,6 +258,9 @@ class _Reader:
         opened = folded.rfind("(", start, stop)
         if opened > folded.rfind(")", start, stop):
             stop = opened  # "181 each (cost basis 1,810)": of the next figure
+            closed = ")" in folded[start:at] and not _ON_A_NAME.match(folded, start)
+            if closed:  # "Apple (28.4) trails Microsoft (35.1)": each has the name before it
+                return start, start
         return start, stop
 
     def _goes_on(self, cut: re.Match[str]) -> bool:
@@ -334,12 +339,19 @@ class _Reader:
         """The tickers or rows named for the figure before, in the lines above
         or in the sentence before."""
         if said.form is not None:
+            if ";" in self._p.folded[f.since : f.mention.start] and self._named_two(f):
+                return frozenset(), False  # "391 at A and 245 at B; profits were 94 and 88"
             return said.subjects, said.sure
         scope = next((s.subjects for s in reversed(self._scopes) if s.subjects), frozenset())
         if scope:
             return scope, one_of_each(scope)
         pronoun = _PRONOUN.match(self._p.folded, f.sentence[0], f.before[1]) is not None
         return self._previous, pronoun and one_of_each(self._previous)
+
+    def _named_two(self, f: _Figure) -> bool:
+        """Whether the sentence has named two of a kind before a figure."""
+        named = together(within(self._p.subjects, (f.sentence[0], f.mention.start)))
+        return bool(named) and not one_of_each(named)
 
     def _in_order(self, inside: Sequence[int], span: Span) -> dict[int, frozenset[Entity]]:
         """ "A and B are 1 and 2": two or more names in a row and as many

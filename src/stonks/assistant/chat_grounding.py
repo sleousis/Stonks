@@ -342,7 +342,8 @@ def _figures(
         claim = claims.get(mention.start)
         if claim is not None:
             bound = index.bind(claim)
-            if (bound is None or bound.mismatch) and index.person_said(claim):
+            doubtful = bound is None or (bound.mismatch and not index.denies(claim, bound))
+            if doubtful and index.person_said(claim):
                 continue  # the person's own number
         else:
             # "the last 30 days" says how long: it is a figure only when a tool says so

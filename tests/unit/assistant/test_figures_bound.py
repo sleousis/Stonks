@@ -162,6 +162,74 @@ def test_two_tickers_before_a_figure_accept_either():
     assert [f["status"] for f in figures] == ["verified"]
 
 
+@pytest.mark.parametrize(
+    ("answer", "text"),
+    [
+        ("Microsoft is more expensive (P/E {}) than Apple ({}).", ("35.1", "28.4")),
+        ("Apple's P/E ({1}) is lower than Microsoft's ({0}).", ("35.1", "28.4")),
+        ("On P/E, Apple ({1}) trails Microsoft ({0}).", ("35.1", "28.4")),
+    ],
+)
+def test_two_names_with_a_figure_in_brackets_keep_their_own(answer: str, text: tuple[str, str]):
+    """ "Apple (28.4) is cheaper than Microsoft (35.1)": the name before the
+    second bracket belongs to the second figure."""
+    true = say(answer.format(*text), SCREEN)
+    assert [f["status"] for f in true] == ["verified", "verified"]
+    swapped = say(answer.format(*reversed(text)), SCREEN)
+    assert [f.get("mismatch", {}).get("on") for f in swapped] == ["ticker", "ticker"]
+
+
+def test_a_new_part_of_a_sentence_does_not_borrow_the_last_of_two_names():
+    data = tool(
+        "compare_fundamentals",
+        {
+            "rows": [
+                {"ticker": "AAPL.US", "revenue": 391.0e9, "net_income": 93.7e9},
+                {"ticker": "MSFT.US", "revenue": 245.1e9, "net_income": 88.1e9},
+            ]
+        },
+    )
+    figures = say(
+        "Revenue was $391 billion at AAPL and $245 billion at MSFT; profits were $93.7 billion"
+        " and $88.1 billion.",
+        data,
+    )
+    assert [f["status"] for f in figures] == ["verified"] * 4
+
+
+def test_what_a_holding_cost_the_person_is_a_loss_in_greek_too():
+    data = tool(
+        "get_portfolio",
+        {"positions": [{"ticker": "KO.US", "avg_cost": 64.2, "unrealized_pnl": -89.18}]},
+    )
+    for text in ("KO.US cost you $89.18.", "Η KO.US σας έχει κοστίσει 89,18 δολάρια."):
+        assert [f["status"] for f in say(text, data)] == ["verified"], text
+
+
+# ---- numbers the person said first ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("asked", "answer", "on"),
+    [
+        ("Is the P/E of AAPL 35.1?", "Yes, AAPL.US has a P/E of 35.1.", "ticker"),
+        ("Did I make 5.35% on KO?", "Yes, KO.US has a gain of 5.35%.", "sign"),
+    ],
+)
+def test_agreeing_with_a_wrong_number_of_the_person_is_marked(asked: str, answer: str, on: str):
+    [f] = say(answer, SCREEN, BOOK, user_texts=[asked])
+    assert f["status"] == "unverified" and f["mismatch"]["on"] == on
+
+
+def test_an_amount_the_person_chose_is_not_marked():
+    """40 shares are also what the book holds of another ticker."""
+    book = tool(
+        "get_portfolio",
+        {"positions": [{"ticker": "KO.US", "quantity": 26}, {"ticker": "NVDA.US", "quantity": 40}]},
+    )
+    assert say("Buying 40 shares of KO.US it is.", book, user_texts=["buy 40 KO"]) == []
+
+
 def test_levels_after_a_fall_are_not_read_as_losses():
     figures = say("AAPL.US fell to 247.02 on 10 December, down from 249.15.", WEEK)
     assert [f["status"] for f in figures] == ["verified", "verified"]
