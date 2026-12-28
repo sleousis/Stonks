@@ -1,0 +1,121 @@
+//@version=6
+// Strategy: Buy the dip in strong stocks
+// Exported from Stonks on 2026-12-28: draft, version 3
+//
+// Results here will differ from Stonks, because the price data and the fills differ. This
+// is a copy of the rules to study, not advice, and nothing here reaches Stonks or a
+// broker.
+//
+// To use it: open a chart of 1 day, open the Pine Editor, paste all of this and press Add
+// to chart. Each candle decides at its close and the order fills at the next open, as in
+// Stonks.
+//
+// Not in this script:
+// - Choosing between stocks. Stonks compares every name on its list each time, buys the
+//   best ones and holds up to 5. The script buys the one stock on your chart whenever the
+//   buy rule holds, also when Stonks would have picked others.
+// - The safety limits of a Stonks portfolio, such as the cap on one name, the loss limits
+//   and Stop trading.
+//
+// Different from Stonks:
+// - The prices. TradingView uses its own data, and leaves dividends out unless you turn on
+//   the ADJ button under the chart. Stonks reads prices with dividends counted in.
+// - The history. A chart loads a limited number of candles, so the first trade can come on
+//   another day.
+// - The size. Each buy uses 20% of the money, the size of one holding in Stonks. The rest
+//   stays in cash here, while Stonks would hold other names with it.
+// - The costs. The script takes a flat 0.025% of each buy and each sell, for the spread
+//   and the fee. Stonks also counts how much an order moves the price, and your broker's
+//   own fees when they are set up.
+
+strategy(
+     title = "Buy the dip in strong stocks",
+     overlay = true,
+     initial_capital = 100000,
+     default_qty_type = strategy.percent_of_equity,
+     default_qty_value = 20,
+     pyramiding = 0,
+     commission_type = strategy.commission.percent,
+     commission_value = 0.025,
+     calc_on_every_tick = false,
+     process_orders_on_close = false)
+
+// The rules only mean something on the candles they were made for.
+if barstate.isfirst and not (timeframe.isdaily and timeframe.multiplier == 1)
+    runtime.error("These rules read candles of 1 day. Change the chart to 1 day.")
+if barstate.isfirst and not chart.is_standard
+    runtime.error("Use normal candles. Heikin Ashi, Renko and similar charts show prices nobody traded at.")
+
+// An exponential average that starts at the oldest of the last `bars` candles,
+// as every decision in Stonks does. ta.ema() starts at the first candle of the
+// chart and ta.rma() at a simple average, so their early values differ.
+// Gives the value now and the value one candle ago.
+stonksSmooth(float src, float alpha, int bars) =>
+    float run = na
+    run := na(run[1]) ? src : alpha * src + (1 - alpha) * run[1]
+    float start = nz(run[bars - 1] - src[bars - 1])
+    float current = run - math.pow(1 - alpha, bars - 1) * start
+    float before = run[1] - math.pow(1 - alpha, bars - 2) * start
+    [current, before]
+
+stonksRsiOf(float up, float down, bool anyUp, bool anyDown) =>
+    anyDown and down > 0 ? 100 - 100 / (1 + up / down) : anyUp ? 100.0 : na
+
+// RSI with Wilder's smoothing. 100 when no candle of the window fell, and
+// unknown when none moved.
+stonksRsi(int period, int bars) =>
+    float move = close - close[1]
+    float up = na(move) ? na : math.max(move, 0.0)
+    float down = na(move) ? na : math.max(-move, 0.0)
+    [upNow, upBefore] = stonksSmooth(up, 1.0 / period, bars - 1)
+    [downNow, downBefore] = stonksSmooth(down, 1.0 / period, bars - 1)
+    int sinceUp = nz(ta.barssince(up > 0), 1000000)
+    int sinceDown = nz(ta.barssince(down > 0), 1000000)
+    bool upInside = sinceUp < bars - 1
+    bool downInside = sinceDown < bars - 1
+    bool upInsideBefore = nz(sinceUp[1], 1000000) < bars - 2
+    bool downInsideBefore = nz(sinceDown[1], 1000000) < bars - 2
+    float current = stonksRsiOf(upNow, downNow, upInside, downInside)
+    float before = stonksRsiOf(upBefore, downBefore, upInsideBefore, downInsideBefore)
+    [current, before]
+
+// How many candles each decision reads, this one included.
+int WINDOW = 201
+
+// The measures.
+// rsi2: RSI, 2 candles
+[now_rsi2, was_rsi2] = stonksRsi(2, WINDOW)
+// sma200: simple average of the close, 200 candles
+float now_sma200 = ta.sma(close, 200)
+// close: the close
+float now_close = close
+
+// Nothing is decided until every measure is known.
+bool ready = (
+       bar_index >= 199 and
+       not na(now_rsi2) and
+       not na(now_sma200) and
+       not na(now_close))
+
+// The rules.
+bool buyRule = (now_rsi2 < 10 and now_close > now_sma200)
+bool sellRule = now_rsi2 > 70
+bool wanted = ready and buyRule and not sellRule
+bool holding = strategy.position_size > 0
+
+// The stops compare the close with the price paid, as Stonks does.
+bool lossStop = close <= strategy.position_avg_price * (1 - 0.08)
+bool stopped = holding and lossStop
+
+// The orders. A market order made at the close fills at the next open.
+if stopped
+    strategy.close("Long", comment = "Stop")
+else if holding and ready and sellRule
+    strategy.close("Long", comment = "Sell rule")
+if not holding and wanted
+    strategy.entry("Long", strategy.long)
+
+// Averages and channels are drawn on the chart. Every measure is in the Data Window,
+// so you can compare it with the value Stonks shows for the same day.
+plot(now_rsi2, "rsi2", display = display.data_window)
+plot(now_sma200, "sma200", color = color.blue)

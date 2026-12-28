@@ -104,6 +104,7 @@ import {
   utcTime,
 } from './strategy-format';
 import { curveSeries, curveSummary, resultTiles } from './tearsheet-data';
+import { TradingViewScriptPanel } from '../studio/tradingview-script';
 
 /**
  * The strategy page's tabs (F27): one place to judge a strategy.
@@ -330,6 +331,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
   selector: 'app-strategy-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TradingViewScriptPanel,
     GuardedSection,
     DataUpdates,
     TranslatePipe,

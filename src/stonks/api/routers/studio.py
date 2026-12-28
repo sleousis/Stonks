@@ -59,6 +59,7 @@ from stonks.app.studio_flow import (
     SavedFlow,
     StrategyFlow,
 )
+from stonks.app.studio_tradingview import TradingViewScript
 from stonks.app.studio_values import FlowValues, FlowValuesRequest
 from stonks.auth import Permission, Principal, require
 
@@ -169,6 +170,34 @@ def strategy_flow(strategy_id: str, services: ServicesDep) -> StrategyFlow:
     """The rules of a registered strategy as blocks, to read only. A strategy
     that is not made of rules answers 422."""
     return _call(services, lambda s: s.flow.of_strategy(strategy_id))
+
+
+@router.get(
+    "/strategies/{strategy_id}/tradingview",
+    response_model=TradingViewScript,
+    operation_id="getStrategyTradingView",
+)
+def strategy_tradingview(strategy_id: str, services: ServicesDep) -> TradingViewScript:
+    """The rules of a registered strategy as a TradingView script (Pine), with
+    what the script leaves out. `script` is null and `refused` says why when
+    the rules have no honest form there. Nothing is sent to TradingView. A
+    strategy written in Python answers 422."""
+    return _call(services, lambda s: s.tradingview.of_strategy(strategy_id))
+
+
+@router.get(
+    "/drafts/{draft_id}/tradingview",
+    response_model=TradingViewScript,
+    operation_id="getDraftTradingView",
+)
+def draft_tradingview(
+    draft_id: str, services: ServicesDep, principal: OptionalPrincipalDep
+) -> TradingViewScript:
+    """Your draft, as it is saved, as a TradingView script (Pine), with what
+    the script leaves out. `script` is null and `refused` says why when the
+    rules have no honest form there. Nothing is sent to TradingView. A draft
+    that is not finished, or is written in Python, answers 422."""
+    return _call(services, lambda s: s.tradingview.of_draft(draft_id, principal))
 
 
 @router.get("/drafts", response_model=Page[Draft], operation_id="listDrafts")

@@ -53289,6 +53289,24 @@
         "title": "ScreenUniverseView",
         "type": "object"
       },
+      "ScriptNote": {
+        "properties": {
+          "id": {
+            "description": "A stable name for the note, such as `ranking`.",
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "$ref": "#/components/schemas/Text"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "ScriptNote",
+        "type": "object"
+      },
       "SearchHitView": {
         "properties": {
           "conversationId": {
@@ -65298,6 +65316,82 @@
           "markets"
         ],
         "title": "TradingScopeView",
+        "type": "object"
+      },
+      "TradingViewScript": {
+        "description": "The rules as a Pine Script file, or the reasons there is none.",
+        "properties": {
+          "different": {
+            "description": "What the script does in another way than Stonks. Also in the file.",
+            "items": {
+              "$ref": "#/components/schemas/ScriptNote"
+            },
+            "title": "Different",
+            "type": "array"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "made_on": {
+            "format": "date",
+            "title": "Made On",
+            "type": "string"
+          },
+          "missing": {
+            "description": "What Stonks does that the script does not. Also in the file.",
+            "items": {
+              "$ref": "#/components/schemas/ScriptNote"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pine_version": {
+            "title": "Pine Version",
+            "type": "integer"
+          },
+          "refused": {
+            "description": "Why there is no script. Empty when there is.",
+            "items": {
+              "$ref": "#/components/schemas/ScriptNote"
+            },
+            "title": "Refused",
+            "type": "array"
+          },
+          "script": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The whole file. Null when `refused` has a reason.",
+            "title": "Script"
+          },
+          "version": {
+            "description": "Which rules these are, as the script's header says it: `draft, version 3`, or `strategy` and its id.",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "made_on",
+          "pine_version",
+          "filename",
+          "script",
+          "refused",
+          "missing",
+          "different"
+        ],
+        "title": "TradingViewScript",
         "type": "object"
       },
       "TrialCheckView": {
@@ -132260,6 +132354,104 @@
         "x-permission": "lab.run"
       }
     },
+    "/api/studio/drafts/{draft_id}/tradingview": {
+      "get": {
+        "description": "Your draft, as it is saved, as a TradingView script (Pine), with what\nthe script leaves out. `script` is null and `refused` says why when the\nrules have no honest form there. Nothing is sent to TradingView. A draft\nthat is not finished, or is written in Python, answers 422.",
+        "operationId": "getDraftTradingView",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingViewScript"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Draft Tradingview",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
     "/api/studio/drafts/{draft_id}/trial-check": {
       "get": {
         "description": "How many of the draft's names the daily trading run does not trade, to\nread before it goes on trial: those test well and then never trade.",
@@ -133030,6 +133222,104 @@
           }
         ],
         "summary": "Strategy Flow",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
+    "/api/studio/strategies/{strategy_id}/tradingview": {
+      "get": {
+        "description": "The rules of a registered strategy as a TradingView script (Pine), with\nwhat the script leaves out. `script` is null and `refused` says why when\nthe rules have no honest form there. Nothing is sent to TradingView. A\nstrategy written in Python answers 422.",
+        "operationId": "getStrategyTradingView",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingViewScript"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Strategy Tradingview",
         "tags": [
           "studio"
         ]

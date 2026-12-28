@@ -40,6 +40,7 @@ import { FlowWhy } from './flow/flow-why';
 import { shortName } from './flow/flow-model';
 import { type RuleSpecDoc, toDoc } from './rule-spec';
 import { SpecJson } from './spec-json';
+import { TradingViewScriptPanel } from './tradingview-script';
 
 export type DraftTab = 'build' | 'test' | 'ship';
 /** Edits save on their own once typing pauses this long. */
@@ -60,6 +61,7 @@ function isMoved(err: unknown): boolean {
   selector: 'app-draft-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TradingViewScriptPanel,
     AssistantOrigin,
     GuardedSection,
     RouterLink,
