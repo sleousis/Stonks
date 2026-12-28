@@ -2902,7 +2902,8 @@ export const syncConnection = <ThrowOnError extends boolean = false>(options: Op
  * Server-sent events that tell an open console what to read again.
  *
  * Events: ``ready`` first (every topic's version), then ``change`` with a
- * ``topic`` (``halts``, ``tickets``, ``drafts`` or ``update``, the
+ * ``topic`` (``halts``, ``tickets``, ``drafts``, ``follows``, your own
+ * follows and the status of the strategies in them, or ``update``, the
  * "Stonks is updating" banner) each time that topic
  * moves, whoever moved it (this API, another tab, Telegram, the CLI, a
  * breaker). ``beat`` every 3 s while nothing moves, so silence means the
@@ -2911,7 +2912,8 @@ export const syncConnection = <ThrowOnError extends boolean = false>(options: Op
  * its ``ready`` versions with the last ones seen.
  * An event never carries a row: read the topic again with your own
  * credential. One console shares one stream across its tabs; while the
- * stream is down it polls instead: halts every 8 s, the rest every 30 s.
+ * stream is down it polls instead: halts every 8 s, the rest every 20 to
+ * 30 s.
  */
 export const streamConsoleEvents = <ThrowOnError extends boolean = false>(options?: Options<StreamConsoleEventsData, ThrowOnError, unknown>): Promise<ServerSentEventsResult<StreamConsoleEventsResponses>> => (options?.client ?? client).sse.get<StreamConsoleEventsResponses, StreamConsoleEventsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

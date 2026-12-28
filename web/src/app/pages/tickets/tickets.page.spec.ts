@@ -17,6 +17,7 @@ import { TicketCountService } from '../../core/tickets/ticket-count.service';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { provideFakeTax } from '../../../testing/fake-tax';
 import { book } from '../../../testing/portfolio-fixtures';
+import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { APPROVED_AS_SUGGESTED } from './ticket-actions';
 import { TicketsPage } from './tickets.page';
@@ -547,5 +548,26 @@ describe('TicketsPage', () => {
     const el = await render([ticket()]);
     expect(el.textContent).toContain('No access');
     expect(el.textContent).not.toContain('AAPL.US');
+  });
+
+  it('an order decided elsewhere leaves the list within seconds (REQ-QUAL-LIFT-5)', async () => {
+    const el = await render([ticket(), MSFT]);
+    expect(el.querySelectorAll('article.ticket').length).toBe(2);
+    serverSaysMoved('tickets');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/tickets')).flush(
+      page([ticket({ status: 'approved' }), MSFT]),
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('article.ticket').length).toBe(1);
+
+    // A suggested order is its own read: only that one is asked for.
+    serverSaysMoved('drafts');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/orders/drafts')).flush(page([draft()]));
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('AAA.US');
   });
 });
