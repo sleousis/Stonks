@@ -57,6 +57,7 @@ from stonks.fx.units import money_units
 from stonks.insights.realised import Realised, tax_realised
 from stonks.options.live.events import settled_fills
 from stonks.store.bars import prices_relation
+from stonks.store.fills import AS_TRADED
 from stonks.store.state import SqliteState
 from stonks.tax import (
     DividendEvent,
@@ -1122,7 +1123,7 @@ class TaxService:
         with self._ctx.state() as state:
             view = view or _settings_view(state, portfolio_id)
             raw = state.sql(
-                "SELECT f.id, f.ticker, f.quantity, f.price, f.fee, f.fee_currency, f.filled_at,"
+                f"SELECT f.id, f.ticker, {AS_TRADED}, f.fee, f.fee_currency, f.filled_at,"
                 " o.side"
                 " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
                 " WHERE f.portfolio_id = ? ORDER BY f.filled_at, f.id",
@@ -1325,19 +1326,35 @@ class TaxService:
                 " AND ex_date >= ? AND ex_date <= ? ORDER BY ex_date, ticker",
                 [portfolio_id, f"{year}-01-01", f"{year}-12-31"],
             )
+            revised = state.sql(
+                "SELECT ticker, ex_date, quantity_before, cash_delta, replaced_at"
+                " FROM corporate_action_revisions WHERE portfolio_id = ? AND kind = 'dividend'"
+                " AND ex_date >= ? AND ex_date <= ? ORDER BY id DESC",
+                [portfolio_id, f"{year}-01-01", f"{year}-12-31"],
+            )
             imported = _imported_dividends(state, portfolio_id)
+        # what a row said at known_at, the oldest it was replaced with since
+        then = {
+            (r["ticker"], r["ex_date"]): (r["quantity_before"], r["cash_delta"])
+            for r in revised
+            if not _known(r["replaced_at"], known_at)
+        }
+        paid = [
+            (r, *then.get((r["ticker"], r["ex_date"]), (r["quantity_before"], r["cash_delta"])))
+            for r in rows
+        ]
         currencies = self._currencies(sorted({r["ticker"] for r in rows}))
         events = [
             DividendEvent(
                 ticker=r["ticker"],
                 ex_date=date.fromisoformat(str(r["ex_date"])[:10]),
                 per_share=float(r["value"]),
-                quantity=float(r["quantity_before"]),
-                net=float(r["cash_delta"]),
+                quantity=float(quantity),
+                net=float(net),
                 currency=currencies.get(r["ticker"]),
             )
-            for r in rows
-            if abs(float(r["quantity_before"])) > _EPS and _known(r["applied_at"], known_at)
+            for r, quantity, net in paid
+            if abs(float(quantity)) > _EPS and _known(r["applied_at"], known_at)
         ]
         events.extend(imported)
         countries = self._payer_countries(sorted({e.ticker for e in events}))
@@ -1656,7 +1673,7 @@ def _utc(value: str) -> datetime:
 
 def _fill(state: SqliteState, portfolio_id: str, fill_id: int) -> Any:
     rows = state.sql(
-        "SELECT f.id, f.ticker, f.quantity, f.filled_at, o.side FROM fills f"
+        f"SELECT f.id, f.ticker, {AS_TRADED}, f.filled_at, o.side FROM fills f"
         " JOIN orders o ON o.client_id = f.order_client_id"
         " WHERE f.id = ? AND f.portfolio_id = ?",
         [fill_id, portfolio_id],

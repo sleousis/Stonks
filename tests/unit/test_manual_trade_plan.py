@@ -11,6 +11,7 @@ import pytest
 
 from stonks.config import RiskPolicy
 from stonks.core.types import Order
+from stonks.execution.brokers.base import StopSupport
 from stonks.production.live.stops import load_working_stops
 from stonks.production.manual import ManualOrderRefused, place_manual_order
 from stonks.production.manual_history import manual_context
@@ -130,6 +131,66 @@ def test_filled_entry_at_a_broker_gets_a_manual_protective_stop(
         now=NOW,
     )
     assert broker.last.oca_group == stop["oca_group"]
+
+
+class NoStopsBroker(FillingBroker):
+    """Fills entries and says it cannot hold a stop, as eToro does."""
+
+    stop_support = StopSupport("eToro", holds=False, why_not="it takes market orders only")
+
+
+def test_a_broker_that_holds_no_stop_keeps_the_plan_and_says_so(
+    state, lake, tick, portfolio_id, owner
+):
+    """REQ-EXEC-DOWN-10: the stop price stays as the plan (its risk and
+    journal use it), nothing is sent, and the ticket names the broker."""
+    broker = NoStopsBroker()
+    book = _book(portfolio_id, owner, broker=broker)
+    order = _order(portfolio_id, owner, stop_price=94.0, client_key="e1")
+    note = "Stonks cannot place a protective stop at eToro: it takes market orders only"
+    preview = place_manual_order(state, lake, order, book, tick, now=NOW, preview=True)
+    assert preview.stop_note == note
+    out = place_manual_order(state, lake, order, book, tick, now=NOW)
+    assert (out.status, out.protective_stop, out.stop_note) == ("filled", None, note)
+    assert _ctx_json(state, out.client_id)["stop_price"] == 94.0
+    assert sync_manual_stops(state, broker, portfolio_id) == []
+    assert state.sql("SELECT client_id FROM orders WHERE protective = 1") == []
+    plain = _order(portfolio_id, owner, client_key="e2")
+    assert place_manual_order(state, lake, plain, book, tick, now=NOW).stop_note is None
+
+
+@pytest.mark.parametrize("kind", ["stop", "stop_limit"])
+def test_a_stop_order_is_refused_before_it_is_sent_there(
+    state, lake, tick, portfolio_id, owner, kind
+):
+    broker = NoStopsBroker()
+    limit = {"limit_price": 90.0} if kind == "stop_limit" else {}
+    order = _order(portfolio_id, owner, order_type=kind, trigger_price=95.0, side="sell", **limit)
+    with pytest.raises(
+        ManualOrderRefused, match="Stonks cannot place a stop order at eToro"
+    ) as refused:
+        place_manual_order(state, lake, order, _book(portfolio_id, owner, broker=broker), tick,
+                           now=NOW)  # fmt: skip
+    assert refused.value.field == "order_type"
+    assert state.sql("SELECT client_id FROM orders") == []
+
+
+def test_a_rule_that_asks_for_a_stop_is_not_met_where_none_can_wait(
+    state, lake, tick, portfolio_id, owner
+):
+    """``require_stop_live`` wants a stop that waits at the broker. A price
+    on the ticket is none at eToro, and the refusal says so."""
+    asked = ManualDisciplineSettings(enabled=True, require_stop_live=True)
+    risk = RiskPolicy().model_copy(update={"rules": RuleSettings(manual_discipline=asked)})
+
+    def place(broker, key):
+        book = replace(_book(portfolio_id, owner, broker=broker), risk=risk, live=True)
+        order = _order(portfolio_id, owner, stop_price=94.0, client_key=key)
+        return place_manual_order(state, lake, order, book, tick, now=NOW)
+
+    with pytest.raises(ManualOrderRefused, match="Stonks cannot place a protective stop at eToro"):
+        place(NoStopsBroker(), "e1")
+    assert place(FillingBroker(), "e2").status == "filled"
 
 
 def test_entry_that_fills_later_gets_its_stop_at_the_next_sync(

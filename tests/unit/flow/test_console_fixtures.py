@@ -13,6 +13,7 @@ from typing import Any
 
 from stonks.app.studio_flow import FlowCheck, FlowNote, StudioFlow, Text
 from stonks.strategies.flow.checking import check
+from stonks.strategies.flow.clock import clock_words
 from stonks.strategies.flow.notes import notes_of
 from stonks.strategies.flow.rules_v1 import open_rules
 from tests.unit.flow.kit import DIP_RULES
@@ -31,6 +32,7 @@ def fixtures() -> dict[str, Any]:
         "left_out": [],
         "document": document.as_json(),
         "check": FlowCheck.of(check(document.as_json())).model_dump(mode="json"),
+        "clock": Text.of(clock_words(document.decides.interval)).model_dump(mode="json"),
         "notes": [
             FlowNote(block=n.block, text=Text.of(n.text), made_on=n.made_on).model_dump(mode="json")
             for n in notes_of(document)

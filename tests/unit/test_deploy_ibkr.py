@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -49,9 +50,9 @@ def test_each_gateway_sits_behind_its_own_profile(name):
     profile, mode, port = GATEWAYS[name]
     gateway = _compose()["services"][name]
     assert gateway["profiles"] == [profile]
-    assert gateway["image"].startswith("ghcr.io/gnzsnz/ib-gateway:")
-    tag = gateway["image"].rsplit(":", 1)[1]
-    assert tag not in {"latest", "stable"}, "pin the gateway image to a version"
+    # A version tag plus a digest: "latest" and "stable" move under you.
+    pin = r"ghcr\.io/gnzsnz/ib-gateway:\d+\.\d+\.\d+[a-z]@sha256:[0-9a-f]{64}"
+    assert re.fullmatch(pin, gateway["image"]), gateway["image"]
     env = gateway["environment"]
     assert env["TRADING_MODE"] == mode
     assert port in [str(p) for p in gateway["expose"]]

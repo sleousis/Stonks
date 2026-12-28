@@ -95,6 +95,7 @@ def manual_context(
     *,
     live: bool,
     has_stop: bool,
+    cannot_hold_stop: str | None = None,
 ) -> ManualContext:
     """What the manual discipline rule sees for one new manual order."""
     held, entries, exits = _replay(state, portfolio_id, now)
@@ -118,6 +119,7 @@ def manual_context(
         now=now,
         live=live,
         has_stop=has_stop,
+        cannot_hold_stop=cannot_hold_stop,
         entries_today=len(filled_today) + len(working),
         pnl_today=sum(e.pnl for e in exits if e.filled_at.date() == today),
         last_losing_exit_at=max(losing) if losing else None,

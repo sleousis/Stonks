@@ -12,7 +12,7 @@ src/stonks/ingest/
 │   ├── base.py          # DataSource ABC and DataSourceError
 │   ├── registry.py      # source id -> configured DataSource (--source)
 │   ├── eodhd.py         # EODHD: prices, intraday, statements, metadata, macro, exchanges
-│   ├── yahoo.py         # Yahoo Finance (wraps yfinance): prices, intraday, basic profiles
+│   ├── yahoo.py         # Yahoo Finance (wraps yfinance): prices, intraday, splits, dividends, basic profiles
 │   └── defillama.py     # DefiLlama: DeFi TVL per chain (no key)
 ├── backfill/            # resumable full backfill: phases, budget, runner (docs/backfill.md)
 ├── pipeline.py          # IngestPipeline: fetch, validate, upsert, record the run
@@ -103,7 +103,7 @@ Details and triage: [runbooks/data-stale.md](../runbooks/data-stale.md).
 | Source | Serves | Key |
 |--------|--------|-----|
 | `eodhd` (default) | Daily and intraday bars, statements, metadata, macro, exchange lists | `EODHD_API_KEY` |
-| `yahoo` | Daily and intraday bars, basic profiles. Equities and crypto only. | none |
+| `yahoo` | Daily and intraday bars, splits, dividends, basic profiles. Equities and crypto only. | none |
 | `defillama` | DeFi TVL per chain | none |
 
 EODHD free tier: daily prices only, one year back. Paid endpoints return HTTP 403, which the client raises as `EodhdFreeTierError` (no retries).

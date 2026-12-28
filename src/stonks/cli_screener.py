@@ -76,6 +76,23 @@ def metrics(as_json: bool = JSON_FLAG) -> None:
     console.print(table)
 
 
+@app.command("presets")
+def presets(as_json: bool = JSON_FLAG) -> None:
+    """Named starting screens. Pass a spec to run or save with --spec."""
+    from stonks.app.screener import ScreenerService
+
+    found = ScreenerService.presets()
+    if as_json:
+        print_json([p.model_dump(mode="json", exclude_none=True) for p in found])
+        return
+    table = Table(title="preset screens")
+    for col in ("id", "name", "what it looks for"):
+        table.add_column(col)
+    for p in found:
+        table.add_row(p.id, p.name, p.description)
+    console.print(table)
+
+
 @app.command("run")
 def run(
     spec: str | None = _SPEC,

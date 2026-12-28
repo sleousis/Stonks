@@ -28,6 +28,7 @@ CATALOGS = {
     "/api/studio/templates",
     "/api/calendars/alert-kinds",
     "/api/screener/metrics",
+    "/api/screener/presets",
     "/api/options/strategies",
     "/api/options/structures",
     "/api/statement-imports/presets",
@@ -42,6 +43,9 @@ CATALOGS = {
     # few seconds (CHAT-GENUI-19). Bounded by that chat, whose detail route
     # also answers its messages whole.
     "/api/assistant/conversations/{conversation_id}/suggested-orders",
+    # A lookup the alerts, drafts, jobs and watchlists pages read whole to
+    # mark what a chat created (CHAT-TOOL-10). The service caps it at 1000.
+    "/api/assistant/created-objects",
     # The person's saved memories, capped per person (CHAT-MEM-12).
     "/api/assistant/memories",
     # One row per quota kind and per notice: set by the code, not by use.
@@ -50,6 +54,7 @@ CATALOGS = {
     # One row per push provider and per forecaster module: set by the code.
     "/api/calendars/push",
     "/api/charts/forecast-models",
+    "/api/lab/forecasters",
     # The calendars the person can write to at Google: a short list Google
     # returns whole, never paged.
     "/api/calendars/push/calendars",

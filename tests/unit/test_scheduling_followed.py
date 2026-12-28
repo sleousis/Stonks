@@ -8,10 +8,10 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from stonks.accounts import Role, UserRepository
+from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
 from stonks.config import Settings
 from stonks.notify import Notifier
-from stonks.scheduling.followed import with_followed
+from stonks.scheduling.followed import tickers_at_stake, with_followed
 from stonks.scheduling.jobs import JobSpec, RunContext, ingest_universe
 from stonks.scheduling.triggers import Fire, SessionTrigger
 from stonks.store.state import SqliteState
@@ -149,3 +149,62 @@ def test_an_unreadable_state_database_leaves_the_universe(tmp_path):
     broken = tmp_path / "broken.sqlite"
     broken.write_bytes(b"not a database, only some bytes" * 50)
     assert with_followed(["A.US"], broken, DAY, limit=9, max_watched=5) == ["A.US"]
+
+
+# ---- whose splits must not be missed -------------------------------------------------
+
+
+def test_a_split_counts_for_what_is_held_or_on_order(settings):
+    """Portfolios, waiting orders and model books. A watchlist loses nothing."""
+    with SqliteState(settings.state.path) as state:
+        owner = _user(state, "ann")
+        _hold(state, "pf_default", {"HELD.US": 3.0, "SOLD.US": 0.0})
+        _watch(state, owner, "w", ["WATCHED.US"])
+        for client_id, ticker, status in (
+            ("o1", "WAITING.US", "pending"),
+            ("o2", "DONE.US", "filled"),
+        ):
+            state.execute(
+                "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
+                " created_at, updated_at) VALUES (?, ?, 'buy', 1, 'market', ?, 'x', 'x')",
+                [client_id, ticker, status],
+            )
+        state.execute(
+            "INSERT INTO strategies (id, class_path, params_json, status, created_at, updated_at)"
+            " VALUES ('s1', 'm:S', '{}', 'shadow', 'x', 'x')"
+        )
+        state.execute(
+            "INSERT INTO shadow_portfolio_snapshots (tick_id, strategy_id, as_of, taken_at, cash,"
+            " positions_json, total_value)"
+            " VALUES ('t_pf_default', 's1', '2026-09-24', 'x', 0, '{\"MODEL.US\": 2}', 0)"
+        )
+    assert tickers_at_stake(settings.state.path) == {"HELD.US", "WAITING.US", "MODEL.US"}
+
+
+def test_of_a_broker_account_only_what_stonks_bought_counts(settings):
+    """The rest of the account, or of an imported statement, arrives in new
+    shares by itself, and its ticker may be one no source knows."""
+    with SqliteState(settings.state.path) as state:
+        owner = _user(state, "ann")
+        account = PortfolioRepository(state).create(
+            Scope(owner, Role.TRADER), name="account", kind="broker"
+        )
+        _hold(state, account.id, {"OURS.US": 5.0, "THEIRS.XX": 9.0})
+        state.execute(
+            "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
+            " portfolio_id, created_at, updated_at)"
+            " VALUES ('o1', 'OURS.US', 'buy', 5, 'market', 'filled', ?, 'x', 'x')",
+            [account.id],
+        )
+        state.execute(
+            "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
+            " portfolio_id) VALUES ('o1', 'OURS.US', 5, 10, 0, '2026-09-23T14:00:00+00:00', ?)",
+            [account.id],
+        )
+    assert tickers_at_stake(settings.state.path) == {"OURS.US"}
+
+
+def test_holdings_that_cannot_be_read_are_not_taken_for_none(settings, tmp_path):
+    settings.state.path.write_bytes(b"not a database, not a database, not a database")
+    assert tickers_at_stake(settings.state.path) is None
+    assert tickers_at_stake(tmp_path / "elsewhere.sqlite") is None

@@ -102,13 +102,17 @@ def test_lab_run_job_reports_its_stages_and_trials_while_it_runs(services, monke
         with services.context.state() as state:
             runs = state.sql("SELECT id FROM lab_runs WHERE job_id = ?", [job.id])
             assert len(runs) == 1
-            n = state.sql("SELECT COUNT(*) AS n FROM lab_trials WHERE run_id = ?", [runs[0]["id"]])[
-                0
-            ]["n"]
-        assert n == 2
+            run_id = runs[0]["id"]
+
+            def stored() -> bool:
+                # a trial is counted first and stored right after
+                count = "SELECT COUNT(*) AS n FROM lab_trials WHERE run_id = ?"
+                return state.sql(count, [run_id])[0]["n"] == 2
+
+            assert _until(stored, job, services)
         # the trials so far, as the console reads them
         live = lab_run_trials(services.context, services.jobs.get(job.id))
-        assert live.run_id == runs[0]["id"]
+        assert live.run_id == run_id
         assert len(live.trials) == 2
     finally:
         gate.set()
