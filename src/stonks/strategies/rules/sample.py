@@ -46,6 +46,9 @@ class SampleLake:
     def tickers(self) -> list[str]:
         return sorted(self._frames)
 
+    def bar_tickers(self, interval: Any) -> list[str]:
+        return self.tickers
+
     def get_bars(self, ticker: str, interval: Any, start: Any, end: Any) -> pd.DataFrame:
         frame = self._frames.get(ticker)
         if frame is None:

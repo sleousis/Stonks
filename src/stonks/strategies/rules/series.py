@@ -49,7 +49,7 @@ from stonks.strategies.rules.indicators import (
 )
 from stonks.strategies.rules.interpreter import read_indicators, used_indicators, window_size
 from stonks.strategies.rules.longer import period_ids
-from stonks.strategies.rules.score import aligned, score_panel
+from stonks.strategies.rules.score import ScoreHow, aligned, score_panel
 from stonks.strategies.rules.spec import (
     AllCondition,
     AnyCondition,
@@ -623,16 +623,25 @@ def score_series(
     wanted = [s for s in spec.scores if s.id in read]
     if not wanted or not names:
         return out
+    for ind in wanted:
+        for t, pair in score_pairs(ind.how, stamps, bases[ind.of]).items():
+            out[t][ind.id] = pair
+    return out
+
+
+def score_pairs(
+    how: ScoreHow, stamps: Mapping[str, np.ndarray], base: Mapping[str, Pair]
+) -> dict[str, Pair]:
+    """One score of every name of ``stamps`` at the bars of each name."""
+    names = list(stamps)
+    if not names:
+        return {}
     days = np.unique(np.concatenate([stamps[t] for t in names]))
     at = [stamps[t] for t in names]
-    for ind in wanted:
-        base = bases[ind.of]
-        now = score_panel(aligned(at, [base[t].current for t in names], days), ind.how)
-        before = score_panel(aligned(at, [base[t].previous for t in names], days), ind.how)
-        for j, t in enumerate(names):
-            row = np.searchsorted(days, stamps[t])
-            out[t][ind.id] = Pair(before[row, j], now[row, j])
-    return out
+    now = score_panel(aligned(at, [base[t].current for t in names], days), how)
+    before = score_panel(aligned(at, [base[t].previous for t in names], days), how)
+    rows = {t: np.searchsorted(days, stamps[t]) for t in names}
+    return {t: Pair(before[rows[t], j], now[rows[t], j]) for j, t in enumerate(names)}
 
 
 def finite(value: float) -> float | None:

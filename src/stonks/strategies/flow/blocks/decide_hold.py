@@ -134,6 +134,7 @@ class DecideHold(Block):
             "number",
             Words("Best by", "Καλύτεροι κατά"),
             Words("The ranking", "Η κατάταξη"),
+            likely=("measure.roc", "measure.score", "measure.earnings_yield"),
         ),
         Input(
             "market",

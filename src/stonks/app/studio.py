@@ -93,7 +93,14 @@ from stonks.app.plain_errors import plain_code_errors, strategy_failure
 from stonks.app.serialize import UtcDatetime, UtcText, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyStatus, change_status
 from stonks.app.strategy_access import record_author, require_manager
-from stonks.app.studio_flow import DraftFormat, FlowError, StudioFlow, Text, is_blocks
+from stonks.app.studio_flow import (
+    DraftFormat,
+    FlowError,
+    StudioFlow,
+    Text,
+    is_blocks,
+    off_names,
+)
 from stonks.app.studio_values import (
     RunNames,
     StudioValues,
@@ -120,6 +127,7 @@ from stonks.sandbox.boundary import code_strategies_blocked, code_strategies_on
 from stonks.sandbox.limits import deadline_passed, run_deadline
 from stonks.sandbox.strategy import SandboxedStrategy
 from stonks.store.pit import PitSession
+from stonks.strategies.flow.checking import SLOWER, slower_than_tested
 from stonks.strategies.flow.values import TradeBook
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES, RuleSpecError, rule_spec_json_schema, validate_spec
@@ -678,7 +686,7 @@ class StudioService:
             "owner_id": owner_id,
         }
         if body.flow is not None:
-            row |= self.flow.new(body.flow, name=body.name)
+            row |= self.flow.new(body.flow, name=body.name, owner_id=owner_id)
         if blocks is not None:
             row |= {"flow_json": blocks[0], "view_json": blocks[1]}
         with self._ctx.state() as state, state.transaction():
@@ -1313,6 +1321,12 @@ class StudioService:
         """Which names of the draft the daily trading run would not trade."""
         draft = self.get_draft(draft_id, principal)
         universe = draft.spec.get("universe") if draft.kind == "rule" else None
+        off: list[Text] = []
+        slower: Text | None = None
+        if draft.kind == "rule":
+            _, flow = self.flow.document(draft_id, principal)
+            off = off_names(b.kind for b in flow.blocks if b.off)
+            slower = Text.of(SLOWER) if slower_than_tested(flow.decides.interval) else None
         own_list = universe.get("universe_id") if isinstance(universe, dict) else None
         if isinstance(own_list, str):
             # the daily trading run scores it over its own list (FLOW20)
@@ -1327,6 +1341,8 @@ class StudioService:
                 untraded=[],
                 n_traded_daily=len(members),
                 own_list=own_list,
+                off=off,
+                slower=slower,
             )
         names = (universe.get("tickers") if isinstance(universe, dict) else None) or []
         if not names:
@@ -1350,6 +1366,8 @@ class StudioService:
             n_untraded=len(untraded),
             untraded=untraded[:5],
             n_traded_daily=len(daily),
+            off=off,
+            slower=slower,
         )
 
     def latest_jobs(self, draft_id: str, principal: Principal | None = None) -> DraftJobs:

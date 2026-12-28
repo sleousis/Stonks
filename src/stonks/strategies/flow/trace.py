@@ -27,8 +27,9 @@ from typing import Any, Literal
 import numpy as np
 
 from stonks.strategies.flow import conditions
-from stonks.strategies.flow.base import Node
+from stonks.strategies.flow.base import Node, RulesDraft
 from stonks.strategies.flow.blocks.decide_hold import sign_words
+from stonks.strategies.flow.blocks.decide_schedule import RHYTHM_WORDS
 from stonks.strategies.flow.words import Words, listed
 
 Decision = Literal["bought", "held", "sold", "waiting", "not_bought", "no_price", "not_member"]
@@ -38,9 +39,9 @@ Said = Literal["yes", "no", "unknown", "value"]
 SoldWhy = Literal["rule", "entry_false", "stop_loss", "take_profit", "trail"]
 
 #: Why a name whose buy rule said yes was no candidate: the sell rule said yes
-#: too, the number the candidates are ranked by had no value, or the market
-#: filter held back new buys.
-Blocked = Literal["sell_rule", "no_rank", "market"]
+#: too, the number the candidates are ranked by had no value, the market
+#: filter held back new buys, or the rules did not decide that day.
+Blocked = Literal["sell_rule", "no_rank", "market", "schedule"]
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,8 @@ class Day:
     blocked: Blocked | None = None
     #: The signs of the market filter that held back new buys on the day.
     signs: Sequence[Mapping[str, Any]] = ()
+    #: How many names said yes, and how many could say, when too few did.
+    share: tuple[int, int] | None = None
     #: A test bought it, but on today's prices and reports the rule says no.
     data_changed: bool = False
 
@@ -377,8 +380,14 @@ class Tracer:
             lead = ([names.id] if names is not None else []) + before
         else:
             lead = self._ancestors(hold.inputs.get("buy"))
-            if day.decision in ("bought", "waiting") or day.blocked in ("no_rank", "market"):
+            if day.decision in ("bought", "waiting") or day.blocked in (
+                "no_rank",
+                "market",
+                "schedule",
+            ):
                 lead += self._ancestors(hold.inputs.get("rank"))
+                lead += self._ancestors(hold.inputs.get("market"))
+                lead += self._ancestors(hold.inputs.get("days"))
             if day.blocked == "sell_rule":
                 lead += self._ancestors(hold.inputs.get("sell"))
             names = hold.inputs.get("names")
@@ -463,6 +472,14 @@ class Tracer:
                 ". ".join(p.en for p in parts) + ". ", ". ".join(p.el for p in parts) + ". "
             )
             return Words(text.en + said.en, text.el + said.el)
+        if "market" in outputs:
+            return self._market_words(block_id, day)
+        if "days" in outputs:
+            when = RHYTHM_WORDS[node.settings.every]
+            return Words(
+                "The rules decide at {w}, and stops act on every candle.",
+                "Οι κανόνες αποφασίζουν {w}, και τα stop ενεργούν σε κάθε κερί.",
+            ).fill(w=when)
         if "picks" in outputs:
             return self._hold_words(day)
         if "targets" in outputs:
@@ -477,6 +494,28 @@ class Tracer:
         if not outputs:
             return self._held_words()
         return node.block.name
+
+    def _market_words(self, block_id: str, day: Day) -> Words:
+        """What a check of the whole market said, with its own numbers."""
+        value = self.values.get(block_id, {})
+        said = _SAID.get(self._said(block_id), _SAID["unknown"])
+        count = value.get("count")
+        if count:
+            known = int(count["of"]) - int(count.get("unknown", 0))
+            return Words(
+                "{y} of {n} stocks said yes. {s}", "{y} από τις {n} μετοχές είπαν ναι. {s}"
+            ).fill(y=int(count["yes"]), n=known, s=said)
+        signs = self._signs_of(block_id, day)
+        if signs:
+            why = listed([sign_words(s) for s in signs]).first_upper()
+            return Words("{w}. {s}", "{w}. {s}").fill(w=why, s=said)
+        return said
+
+    def _signs_of(self, block_id: str, day: Day) -> list[Mapping[str, Any]]:
+        node, draft = self.nodes[block_id], RulesDraft()
+        node.block.into_rules(node, draft)
+        mine = (draft.regime or {}).get("conditions", [])
+        return [s for s in day.signs if s in mine]
 
     def _held_words(self) -> Words:
         """The end of the path: is the name held on the day, and how full the places are."""
@@ -528,6 +567,11 @@ class Tracer:
                 "The market filter held back new buys on this day. Sells still go through.",
                 "Το φίλτρο της αγοράς συγκράτησε τις νέες αγορές αυτή την ημέρα. Οι πωλήσεις "
                 "γίνονται κανονικά.",
+            )
+        if day.blocked == "schedule":
+            return Words(
+                "It said buy on a day the rules do not decide.",
+                "Είπε αγορά σε ημέρα που οι κανόνες δεν αποφασίζουν.",
             )
         if day.decision == "no_price":
             return Words(
@@ -638,16 +682,49 @@ class Tracer:
                 "Δεν αγοράστηκε: είπε αγορά, αλλά δεν είχε τιμή αυτή την ημέρα.",
             )
         if day.blocked is not None:
-            return self._blocked_words(day.blocked, day.signs)
+            return self._blocked_words(day.blocked, day)
         return self._not_bought(first_no)
 
-    def _blocker(self, blocked: Blocked) -> Node | None:
+    def _blocker(self, blocked: Blocked, day: Day | None = None) -> Node | None:
         """The block that kept a name out although the buy rule said yes."""
-        if self.hold is None or blocked == "market":
-            return self.hold  # its own setting
+        if self.hold is None:
+            return None
+        if blocked == "market":
+            return self._market_blocker(day) or self.hold  # its own setting
+        if blocked == "schedule":
+            return self.hold.inputs.get("days")
         return self.hold.inputs.get("sell" if blocked == "sell_rule" else "rank")
 
-    def _blocked_words(self, blocked: Blocked, signs: Sequence[Mapping[str, Any]]) -> Words:
+    def _market_blocker(self, day: Day | None) -> Node | None:
+        """The market check that said no. Without a day, the first one."""
+        assert self.hold is not None
+        found = [
+            self.nodes[i]
+            for i in self._ancestors(self.hold.inputs.get("market"))
+            if "market" in self.nodes[i].block.outputs
+        ]
+        if day is None:
+            return found[0] if found else None
+        if day.share is not None:
+            return next((n for n in found if "says" in n.inputs), None)
+        return next((n for n in found if self._signs_of(n.id, day)), None)
+
+    def _blocked_words(self, blocked: Blocked, day: Day) -> Words:
+        signs = day.signs
+        if blocked == "schedule":
+            node = self._blocker(blocked)
+            when = RHYTHM_WORDS[node.settings.every if node is not None else "day"]
+            return Words(
+                "Not bought: the buy rule said yes, but the rules decide only at {w}.",
+                "Δεν αγοράστηκε: ο κανόνας αγοράς είπε ναι, αλλά οι κανόνες αποφασίζουν μόνο {w}.",
+            ).fill(w=when)
+        if blocked == "market" and day.share is not None:
+            return Words(
+                "Not bought: the buy rule said yes, but only {y} of {n} stocks passed the market "
+                "check, too few for new buys.",
+                "Δεν αγοράστηκε: ο κανόνας αγοράς είπε ναι, αλλά μόνο {y} από τις {n} μετοχές "
+                "πέρασαν τον έλεγχο της αγοράς, πολύ λίγες για νέες αγορές.",
+            ).fill(y=day.share[0], n=day.share[1])
         if blocked == "market":
             held_back = Words(
                 "Not bought: the buy rule said yes, but the market filter held back new buys",
@@ -716,7 +793,7 @@ class Tracer:
             names = self.hold.inputs.get("names")
             first_no = names.id if names is not None else None
         elif day.blocked is not None:
-            blocker = self._blocker(day.blocked)
+            blocker = self._blocker(day.blocked, day)
             first_no = blocker.id if blocker is not None else None
         steps = [
             {
@@ -724,7 +801,7 @@ class Tracer:
                 "name": self.nodes[block_id].block.name.__dict__,
                 "said": "no"
                 if block_id == first_no
-                and (day.decision == "not_member" or day.blocked == "market")
+                and (day.decision == "not_member" or day.blocked in ("market", "schedule"))
                 else self._said(block_id),
                 "text": self._step(block_id, day).__dict__,
             }
@@ -776,7 +853,7 @@ class Tracer:
                 "{shown}, the market filter held back every new buy.",
                 "{shown}, το φίλτρο της αγοράς συγκράτησε κάθε νέα αγορά.",
             ).fill(shown=shown)
-            return {"id": hold.id, "text": text.__dict__}
+            return {"id": (self._market_blocker(None) or hold).id, "text": text.__dict__}
         return None
 
     def _never_row(self, node: Node, measures: Mapping[str, Mapping[str, Any]]) -> Words | None:

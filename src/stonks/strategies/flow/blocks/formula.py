@@ -46,6 +46,8 @@ class Formula(Measure):
     )
     subject = Words("This formula", "Αυτός ο τύπος")
 
+    start: ClassVar[Mapping[str, Any]] = {"expression": "$close / Mean($close, 20) - 1"}
+
     class Settings(PriceSettings):
         factor: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
         expression: str = Field(default="", max_length=4000)

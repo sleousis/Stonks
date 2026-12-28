@@ -32,6 +32,7 @@ class Score(Block):
             "number",
             Words("Compares", "Συγκρίνει"),
             Words("The score", "Η βαθμολογία"),
+            likely=("measure.roc", "measure.earnings_yield", "measure.formula"),
         ),
     )
     #: Who is compared on each day.

@@ -90,7 +90,8 @@ def check(raw: Any) -> Check:
     _check_pace(document, graph, found)
     unused = graph.unused if graph.holdings else ()
     items = [p.lighter() if p.blocks and p.blocks[0] in unused else p for p in found.items]
-    items += [_unused_problem(graph, i) for i in unused]
+    if not any(p.code == "off_but_needed" for p in items):
+        items += [_unused_problem(graph, i) for i in unused]
     if any(p.weight == "unfinished" for p in items):
         return Check(document, tuple(items), unused=unused, off=off, optional=optional)
     rules, problems, left_out = compile_rules(

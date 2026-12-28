@@ -62,6 +62,8 @@ class Input:
     label: Words
     subject: Words
     required: bool = True
+    #: Kinds people most often connect here, first the likeliest.
+    likely: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -146,6 +148,10 @@ class Block(ABC):
     hindsight: ClassVar[Words | None] = None
     #: The tables it reads. A block that reads only its inputs reads none.
     reads: ClassVar[tuple[DataTable, ...]] = ()
+    #: Settings a new block starts with, when its defaults say nothing yet.
+    start: ClassVar[Mapping[str, Any]] = {}
+    #: The kinds :attr:`named_inputs` most often take.
+    likely: ClassVar[tuple[str, ...]] = ()
 
     def input(self, name: str) -> Input | None:
         """The input called ``name``, declared or (for a block that takes
@@ -153,7 +159,9 @@ class Block(ABC):
         declared = next((i for i in self.inputs if i.name == name), None)
         if declared is not None or self.named_inputs is None:
             return declared
-        return Input(name, self.named_inputs, self.name, self.subject, required=False)
+        return Input(
+            name, self.named_inputs, self.name, self.subject, required=False, likely=self.likely
+        )
 
     @property
     def offer(self) -> Words:
