@@ -1,0 +1,10 @@
+kind = "better"
+link = "/notifications"
+
+[title]
+en = "Calmer alerts, and a list of what reached you"
+el = "Πιο ήρεμες ειδοποιήσεις και λίστα με ό,τι σας έφτασε"
+
+[body]
+en = "When many alerts of one kind come in a few minutes, you get the first few and then one short summary. Urgent ones still come first. Alert settings now list every alert sent to your phone, email or Telegram in the last 30 days, and whether it arrived."
+el = "Όταν έρχονται πολλές ειδοποιήσεις του ίδιου είδους σε λίγα λεπτά, παίρνετε τις πρώτες και μετά μία σύντομη σύνοψη. Οι επείγουσες έρχονται πάντα πρώτες. Οι ρυθμίσεις ειδοποιήσεων δείχνουν πλέον κάθε ειδοποίηση των τελευταίων 30 ημερών στο κινητό, στο email ή στο Telegram, και αν έφτασε."

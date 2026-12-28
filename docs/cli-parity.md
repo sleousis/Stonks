@@ -339,10 +339,13 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/notifications/clear` | - |
 | `PUT /api/notifications/digest` | - |
 | `POST /api/notifications/failed/{delivery_id}/resend` | - |
+| `PUT /api/notifications/pause` | - |
 | `PUT /api/notifications/preferences` | - |
 | `PUT /api/notifications/privacy` | - |
 | `PUT /api/notifications/quiet-hours` | - |
 | `POST /api/notifications/read` | - |
+| `POST /api/notifications/setup/dismiss` | - |
+| `PUT /api/notifications/strategies/{strategy_id}/mute` | - |
 | `POST /api/notifications/test` | - |
 | `POST /api/notifications/unsubscribe` | - |
 | `PUT /api/notifications/webhook` | - |
@@ -400,6 +403,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `PATCH /api/price-alerts/{alert_id}` | - |
 | `DELETE /api/push/subscriptions` | - |
 | `POST /api/push/subscriptions` | - |
+| `POST /api/push/subscriptions/status` | - |
 | `DELETE /api/push/subscriptions/{device_id}` | - |
 | `POST /api/raw-trades/fetch` | `stonks raw-trades fetch` |
 | `POST /api/raw-trades/plan` | - |

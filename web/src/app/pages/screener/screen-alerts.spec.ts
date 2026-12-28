@@ -97,6 +97,22 @@ describe('ScreenAlerts', () => {
     expect(select.labels?.[0]?.textContent).toContain(`When ${SAVED.name} alerts`);
   });
 
+  it('shows the last run time and why a paused alert does not run', async () => {
+    const fixture = await render([
+      {
+        ...ALERT,
+        last_run_at: '2026-09-25T22:00:00Z',
+        last_error: 'the universe was deleted',
+        failures: 3,
+        paused: 'This alert does not run, because your role can no longer manage alerts.',
+      },
+    ]);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('Last run');
+    expect(root.textContent).toContain('your role can no longer manage alerts');
+    expect(root.textContent).toContain('The last run failed: the universe was deleted');
+  });
+
   it('turns an alert on from the When select', async () => {
     const fixture = await render([]);
     const root = fixture.nativeElement as HTMLElement;
