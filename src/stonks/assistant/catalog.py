@@ -739,6 +739,7 @@ LABELS: dict[str, str] = {
     "list_portfolios": "List your portfolios",
     "get_pnl": "Read your profit and loss",
     "get_insights": "Read portfolio insights",
+    "get_value_change": "Read why the value changed",
     "list_portfolio_snapshots": "Read portfolio history",
     "get_strategy_agreement": "Check which strategies agree",
     "list_trading_modes": "Read trading modes",

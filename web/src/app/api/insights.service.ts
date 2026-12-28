@@ -10,8 +10,9 @@ import {
   getLookThrough,
   getPeriodReport,
   getStrategyAgreement,
+  getValueChange,
 } from './generated/sdk.gen';
-import type { GetInsightsData } from './models';
+import type { GetInsightsData, ValueChangeView } from './models';
 
 /**
  * Portfolio insights for the picked portfolio (a synced broker account too):
@@ -25,6 +26,12 @@ export class InsightsService {
 
   get(query?: GetInsightsData['query']) {
     return unwrap(getInsights({ query: { ...this.ctx.query(), ...query } }));
+  }
+
+  /** Why the value changed over a period: price, currency, trades, costs and
+   * the rest per holding, with deposits apart and what is left over. */
+  valueChange(period: ValueChangeView['period']) {
+    return unwrap(getValueChange({ query: { ...this.ctx.query(), period } }));
   }
 
   agreement() {

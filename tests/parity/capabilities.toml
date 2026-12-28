@@ -1329,6 +1329,15 @@ cli = { limited = "a trader reads it through the API and MCP" }
 mcp = "get_strategy_returns"
 
 [[capability]]
+id = "insights.value_change"
+domain = "insights"
+title = "Why a portfolio's value changed over a period, by cause and by holding"
+routes = ["GET /api/insights/value-change"]
+console = "getValueChange"
+cli = { limited = "trader reads live in the console and MCP" }
+mcp = "get_value_change"
+
+[[capability]]
 id = "insights.period_report"
 domain = "insights"
 title = "Period report of a portfolio: a month, a quarter or a year"

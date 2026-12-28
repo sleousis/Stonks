@@ -13,7 +13,14 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatDate } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, tick } from '../../../testing/http';
-import { AGREEMENT, INSIGHTS, LOOK_THROUGH, SNAPSHOTS, TOTALS } from './insights.fixtures';
+import {
+  AGREEMENT,
+  INSIGHTS,
+  LOOK_THROUGH,
+  SNAPSHOTS,
+  TOTALS,
+  VALUE_CHANGE,
+} from './insights.fixtures';
 import { InsightsPage, agreementLine } from './insights.page';
 
 describe('InsightsPage', () => {
@@ -103,6 +110,8 @@ describe('InsightsPage', () => {
         return req.flush(AGREEMENT);
       case '/api/insights/look-through':
         return req.flush(LOOK_THROUGH);
+      case '/api/insights/value-change':
+        return req.flush(VALUE_CHANGE);
       case '/api/insights/totals':
         return req.flush(totalsBody);
       case '/api/portfolio/snapshots':
@@ -436,19 +445,15 @@ describe('InsightsPage', () => {
       '2 agree, 0 disagree',
     );
   });
-  it('splits the change into market moves, fees, financing and slippage (REQ-PORT-PNL-15)', async () => {
+  it('says why the value changed for the shown portfolio (REQ-PORT-PNL-22)', async () => {
+    selected.set('pf_2');
     setup();
     await flushAll();
-    const split = el.querySelector('section[aria-labelledby="costs-title"]')!;
-    expect(split).not.toBeNull();
-    const text = split.textContent ?? '';
-    expect(text).toContain('Market moves');
-    expect(text).toContain('+$1,020.00');
-    expect(text).toContain('-$12.00');
-    expect(text).toContain('-$3.00');
-    expect(text).toContain('-$5.00');
-    expect(text).toContain('+$1,000.00');
-    expect(text).not.toContain('Corrected days');
+    const why = el.querySelector('app-value-change')!;
+    expect(why.textContent).toContain('Why the value changed');
+    expect(why.textContent).toContain('+$1,000.00');
+    expect(seen).toContain('/api/insights/value-change?portfolio_id=pf_2&period=inception');
+    expect(el.textContent).not.toContain('Corrected days');
   });
 
   it('lists corrected days with what changed and who changed it (REQ-PORT-PNL-19)', async () => {
@@ -551,13 +556,13 @@ describe('InsightsPage', () => {
     const failed = [...el.querySelectorAll<HTMLElement>('app-error-state')];
     expect(failed).toHaveLength(3);
     failed
-      .find((f) => f.textContent?.includes('Could not load what moved the value'))!
+      .find((f) => f.textContent?.includes('Could not load the corrected days'))!
       .querySelector('button')!
       .click();
     (await nextRequest(http, '/api/pnl')).flush(pnlBody);
     await tick(5);
     fixture.detectChanges();
     expect(el.querySelectorAll('app-error-state')).toHaveLength(2);
-    expect(el.querySelector('.cost-split')).not.toBeNull();
+    expect(el.querySelector('app-value-change .statement')).not.toBeNull();
   });
 });

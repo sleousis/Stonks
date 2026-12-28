@@ -7,6 +7,7 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
+from stonks.insights.models import Period
 from stonks.insights.period_report import PERIOD_PATTERN
 from stonks.mcp.tools.common import READ, PortfolioId, RouteRead, ToolContext, register_route_reads
 
@@ -63,6 +64,22 @@ def register(t: ToolContext) -> None:
         realised and unrealised P&L, fees, dividends, largest drawdown."""
         query = {"portfolio_id": portfolio_id, "period": period, "benchmark": benchmark}
         return await t.get("/api/insights/period-report", query)
+
+    @server.tool(annotations=READ)
+    async def get_value_change(
+        period: Annotated[
+            Period, Field(description="the same periods as get_insights; default since the start")
+        ] = "inception",
+        portfolio_id: PortfolioId = None,
+    ) -> dict[str, Any]:
+        """Why the value of one of your portfolios changed: price moves,
+        currency, trades, dividends, costs, other cash, deposits and what is
+        ``unexplained``, in total and per holding. ``parts`` add up to
+        ``change``. ``gain`` leaves deposits and withdrawals out: quote it
+        when asked what was earned, and never call a deposit a gain. Say so
+        when ``unexplained`` is not small."""
+        query = {"portfolio_id": portfolio_id, "period": period}
+        return await t.get("/api/insights/value-change", query)
 
     @server.tool(annotations=READ)
     async def get_strategy_returns(portfolio_id: PortfolioId = None) -> dict[str, Any]:
