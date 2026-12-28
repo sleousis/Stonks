@@ -431,7 +431,7 @@ The document, types, edits, undo, layout and step list are ours. A library only 
 | Part | Choice | Why | If it fails |
 |---|---|---|---|
 | Map (stage 1) | Our own SVG with Angular signals, laid out by us, Add button, limit line | Small, accessible, and enough to build any strategy. It stays as the phone map | The step list |
-| Drag and connect (stage 3) | Pointer gestures on our own map. Foblex Flow 19.5 was tried and not taken, see the trial below | One ordered list for a screen reader, one theme, 17.5 kB for the whole map where the library alone is about 79 kB | The Add button and the block's settings, which make every connection too |
+| Drag and connect (stage 3) | Pointer gestures on our own map. Foblex Flow 19.5 was tried and not taken, see the trial below | One ordered list for a screen reader, one theme, 17.6 kB for the whole map where the library alone is about 79 kB | The Add button and the block's settings, which make every connection too |
 | Layout | Columns by depth in our lanes. `@dagrejs/dagre` behind `GraphLayout` if that is not tidy enough | Lanes already fix most of the order | Columns by depth |
 | Preview | On the server, in its own process, per block cache | One answer, point in time data, honest counting | Full re-run |
 | Undo | Our own list of typed edits for this session, saved revisions beyond it | Shared by map and steps | Saved revisions |
