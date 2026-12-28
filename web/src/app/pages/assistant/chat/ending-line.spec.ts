@@ -43,6 +43,17 @@ describe('ending line', () => {
     expect([v.action, v.actionLabel]).toEqual(['keep_going', 'Keep going']);
   });
 
+  it('CHAT-FAIL-1: an answer at the time limit is an answer, not a failure, and offers Keep going', () => {
+    const v = endingView('deadline', null, null, 8, false)!;
+    expect(v.text).toBe('Stopped: the time for this answer ran out.');
+    expect([v.action, v.actionLabel, v.failure]).toEqual(['keep_going', 'Keep going', false]);
+  });
+
+  it('CHAT-FAIL-1: a turn stored as failed at the deadline by an earlier version still offers Retry', () => {
+    const v = endingView('deadline', { code: 'turn_deadline', message: 'x' }, null, 8, false)!;
+    expect([v.text, v.action, v.failure]).toEqual([COPY['C-ERR-5'], 'retry', true]);
+  });
+
   it('CHAT-QUEUE-4: Retry is a button that emits', () => {
     const f = TestBed.createComponent(EndingLine);
     f.componentRef.setInput('ending', 'stopped');
