@@ -19,7 +19,7 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Literal, Self
+from typing import Any, Literal, Self, cast
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
@@ -439,14 +439,16 @@ class TogetherService:
         if shared.returns.empty:
             return _Prices(shared, pd.DataFrame(), no_rate, [], 252.0)
         assert shared.first_day is not None
-        begins = pd.Timestamp(shared.first_day)
+        begins = cast(pd.Timestamp, pd.Timestamp(shared.first_day))
         days = shared.returns.index.insert(0, begins)
         others = [t for t in largest if t not in shared.returns.columns]
         within = adjusted_closes(lake, others, shared.first_day, as_of)
         if not within.empty:
             within, _ = closes_in_base(within.reindex(days), units, currency, fx)
             within = daily_returns(within.where(within > 0).dropna(axis=1))
-        held = shared.returns[[t for t in largest if t in shared.returns.columns]]
+        held = cast(
+            pd.DataFrame, shared.returns[[t for t in largest if t in shared.returns.columns]]
+        )
         return _Prices(
             shared=shared,
             inside=pd.concat([held, within], axis=1) if not within.empty else held,
@@ -478,7 +480,7 @@ class TogetherService:
         out = _left_out(money, bought, prices, total)
         blind_net, blind_gross = money.split_off({*prices.missing_rates, *shared.left_out})
         held = [t for t in shared.returns.columns if money.values.get(t)]
-        returns = shared.returns[held]
+        returns = cast(pd.DataFrame, shared.returns[held])
         split = split_risk(
             returns,
             money.values,

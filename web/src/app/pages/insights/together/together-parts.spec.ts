@@ -264,7 +264,7 @@ describe('BasketTry', () => {
     // only the basket's own names, not what is held already
     const bought = [...el.querySelectorAll('.bought li')].map(text);
     expect(bought).toHaveLength(1);
-    expect(bought[0]).toContain('DUK.US 5.0% of the money, 3.0% of the risk');
+    expect(bought[0]).toMatch(/^DUK\.US ?5\.0% of the money, 3\.0% of the risk/);
     expect(bought[0]).toContain('Moves most like XEL.US (0.74)');
     expect(bought[0]).toContain('0.4% of your money is already in it through SPY.US');
     // the days can be fewer than the page's own, so they stand with the figures

@@ -25,7 +25,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 import pandas as pd
@@ -156,7 +156,7 @@ def likeness_range(alike: float, days: int) -> tuple[float, float]:
 def likeness_table(returns: pd.DataFrame) -> pd.DataFrame:
     """Correlation of every pair of columns. A column that never moves has no
     likeness to anything and is left out. Empty with fewer than two others."""
-    moving = [c for c in returns.columns if float(returns[c].std(ddof=1)) > 1e-12]
+    moving = [c for c in returns.columns if float(cast(Any, returns[c]).std(ddof=1)) > 1e-12]
     if len(moving) < 2:
         return pd.DataFrame(dtype=float)
     table = np.clip(np.corrcoef(returns[moving].to_numpy(dtype=float), rowvar=False), -1.0, 1.0)
@@ -279,7 +279,7 @@ def split_risk(
     measured = gross / (gross + abs(unmeasured)) if gross else 0.0
     if not names:
         return RiskSplit({}, {}, _nothing(measured))
-    cov = get_estimator("sample").estimate(returns[names])
+    cov = get_estimator("sample").estimate(cast(pd.DataFrame, returns[names]))
     shares = dict(zip(names, risk_contributions(money, cov).tolist(), strict=True))
     swings = {
         t: float(s) for t, s in zip(names, np.sqrt(np.diag(cov) * per_year).tolist(), strict=True)

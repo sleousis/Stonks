@@ -300,7 +300,10 @@ def test_a_viewer_reads_every_books_page_and_can_write_none(browse, stack, viewp
     for path in (*BOOKS_PAGES, IMPORT_PAGE):
         page = _open(v, path)
         v.check_page(f"books viewer {path}")
-        names = page.locator("main button, main a.btn").all_inner_texts()
+        # The ticker field's own buttons pick names for a read, they save nothing.
+        names = page.locator(
+            "main button:not(app-ticker-input button), main a.btn"
+        ).all_inner_texts()
         found += [f"{path}: {n}" for n in names if WRITES.match(n.strip())]
         if page.locator("main textarea, main input[type=file]").count():
             found.append(f"{path}: a field to write in")

@@ -28,7 +28,7 @@ import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 import pandas as pd
@@ -178,7 +178,8 @@ def shared_returns(
     the middle of the period, or a last price over ten days behind the rest.
     If the others still share too few days, the name that costs the most
     shared days goes next."""
-    frame = closes.where(closes > 0).dropna(how="all") if not closes.empty else closes
+    # Any: the pandas stubs type every column pick as a frame or a series
+    frame = cast(Any, closes.where(closes > 0).dropna(how="all") if not closes.empty else closes)
     out = {
         str(name): LeftOut("no_prices", needed=min_days)
         for name in (asked if asked is not None else closes.columns)
@@ -223,7 +224,7 @@ def shared_returns(
 
 
 def _left_out(series: pd.Series, reason: LeftOutReason, needed: int) -> LeftOut:
-    days = series.dropna().index
+    days = cast(Any, series.dropna().index)
     return LeftOut(reason, len(days) - 1, needed, days[0].date(), days[-1].date())
 
 

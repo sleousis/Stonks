@@ -97,7 +97,7 @@ interface Line {
             }
             @for (r of block.rows; track r.key) {
               <tr>
-                <th scope="row" class="who">
+                <th scope="row" class="who card-money">
                   @if (r.ticker) {
                     <a
                       class="ticker ticker-link"
@@ -362,6 +362,18 @@ interface Line {
       }
       .group tr:not(.sum) .who {
         padding-left: 0;
+      }
+      /* The money stands on the first line, across from the name. */
+      tbody .who {
+        position: relative;
+        max-width: none;
+      }
+      .value {
+        position: absolute;
+        top: 0;
+        right: 0;
+        color: var(--ink);
+        font-size: var(--text-md);
       }
       .ticker-link {
         display: inline-flex;

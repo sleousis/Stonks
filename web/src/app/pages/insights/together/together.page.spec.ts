@@ -215,8 +215,10 @@ describe('TogetherPage', () => {
       { detail: 'busy' },
       { status: 500, statusText: 'Server Error' },
     );
-    await tick(5);
-    fixture.detectChanges();
-    expect(text(el)).toContain('Could not compare these');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const data = fixture.componentInstance['data'];
+      expect(`${data.status()} ${text(el)}`).toContain('Could not compare these');
+    });
   });
 });
