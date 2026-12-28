@@ -37,6 +37,10 @@ export const LEVEL_URGENCY: Record<HealthLevel, string> = {
 };
 
 const FRESHNESS_PREFIX = 'freshness:';
+/** A coin a real-money portfolio holds: fresh on weekends too (REQ-LEAD-COIN-4). */
+const COIN_FRESHNESS_PREFIX = 'coin_freshness:';
+const isFreshness = (name: string) =>
+  name.startsWith(FRESHNESS_PREFIX) || name.startsWith(COIN_FRESHNESS_PREFIX);
 /** A scheduled data job's last success (REQ-DATA-FRESH-9). */
 const DATA_JOB_PREFIX = 'data_job:';
 /** One check per broker gateway; the broker gateways panel shows them. */
@@ -64,7 +68,7 @@ export function isNoDataYet(check: HealthCheckView): boolean {
 export function checkLevel(check: HealthCheckView): HealthLevel {
   if (check.ok || isNoDataYet(check)) return 'good';
   if (check.detail.startsWith('check error')) return 'critical';
-  if (check.name.startsWith(FRESHNESS_PREFIX)) {
+  if (isFreshness(check.name)) {
     const missed = MISSED_RE.exec(check.detail);
     if (missed) {
       return Number(missed[1]) - Number(missed[2]) > CRITICAL_MISSED ? 'critical' : 'warning';
@@ -222,6 +226,10 @@ export function checkThreshold(name: string, cfg: HealthConfig | null | undefine
       const v = n(cfg.delivery_waiting_minutes, 'min');
       return v && t('Late after {limit}', { limit: v });
     }
+    case 'notification_stalled': {
+      const v = n(cfg.delivery_stalled_minutes, 'min');
+      return v && t('Stalled after {limit} with nothing sent', { limit: v });
+    }
     case 'freshness': {
       // Sessions of each ticker's own exchange (REQ-DATA-FRESH-4).
       const missed = cfg.max_missed_sessions;
@@ -231,8 +239,15 @@ export function checkThreshold(name: string, cfg: HealthConfig | null | undefine
         ? t('At most 1 trading day missing')
         : t('At most {n} trading days missing', { n: missed });
     }
+    case 'coin_freshness': {
+      const days = cfg.max_coin_bar_age_days;
+      if (days == null) return null;
+      return days === 1
+        ? t('Latest price at most {n} day old', { n: days })
+        : t('Latest price at most {n} days old', { n: days });
+    }
     default:
-      return name.startsWith(FRESHNESS_PREFIX) ? checkThreshold('freshness', cfg) : null;
+      return isFreshness(name) ? checkThreshold(name.split(':')[0], cfg) : null;
   }
 }
 
@@ -252,6 +267,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
     title: msg('Price data is up to date'),
     meaning: msg(
       'Each traded ticker has a recent daily price, so trading runs decide on current data.',
+    ),
+  },
+  coin_freshness: {
+    title: msg('Coin prices are up to date'),
+    meaning: msg(
+      'Each coin held with real money has a recent daily price. Coins trade every day, so this counts weekends too.',
     ),
   },
   stuck_ticks: {
@@ -390,6 +411,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
     title: msg('Notification sender'),
     meaning: msg('Something is running that sends alerts to push, email, Telegram and webhooks.'),
   },
+  notification_stalled: {
+    title: msg('Notifications stalled'),
+    meaning: msg(
+      'Whether alerts still go out. When none went out for a while and some wait, every admin is told.',
+    ),
+  },
   clock: {
     title: msg('Server clock'),
     meaning: msg(
@@ -399,6 +426,24 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
   notification_dead: {
     title: msg('Notifications given up'),
     meaning: msg('Alerts that could not be delivered in the last 24 hours, by channel.'),
+  },
+  notification_channel_push: {
+    title: msg('Push notifications'),
+    meaning: msg('Whether this server can send alerts to browsers and installed apps.'),
+  },
+  notification_channel_email: {
+    title: msg('Alert email'),
+    meaning: msg('Whether this server can send alerts by email.'),
+  },
+  notification_channel_telegram: {
+    title: msg('Telegram'),
+    meaning: msg('Whether this server can send alerts to Telegram, and Telegram accepts its bot.'),
+  },
+  notification_push_old_key: {
+    title: msg('Devices on an old push key'),
+    meaning: msg(
+      'Devices that signed up for push before the server key changed. Each moves to the new key the next time it opens Stonks.',
+    ),
   },
 };
 
@@ -410,8 +455,8 @@ export const CHECK_TITLES: Record<string, string> = Object.fromEntries(
 /** "Stuck trading runs", "Freshness of AAPL.US"; never the raw id. */
 export function checkTitle(name: string): string {
   if (CHECKS[name]) return t(CHECKS[name].title);
-  if (name.startsWith(FRESHNESS_PREFIX)) {
-    return t('Freshness of {ticker}', { ticker: name.slice(FRESHNESS_PREFIX.length) });
+  if (isFreshness(name)) {
+    return t('Freshness of {ticker}', { ticker: name.slice(name.indexOf(':') + 1) });
   }
   if (name.startsWith(BROKER_PREFIX)) {
     return t('Broker gateway {name}', { name: name.slice(BROKER_PREFIX.length) });
@@ -439,8 +484,8 @@ export const CHECK_ACTIONS: Readonly<Record<string, { label: string; link: strin
 
 /** One line on what the check watches, or null for a check we do not know. */
 export function checkMeaning(name: string): string | null {
-  const base = name.startsWith(FRESHNESS_PREFIX)
-    ? 'freshness'
+  const base = isFreshness(name)
+    ? name.split(':')[0]
     : name.startsWith(DATA_JOB_PREFIX)
       ? 'data_job'
       : name;
@@ -498,7 +543,7 @@ export function plainDetail(check: HealthCheckView): string {
     return t('The check could not run: {why}.', { why: reason });
   }
   let m: RegExpExecArray | null;
-  if (check.name.startsWith(FRESHNESS_PREFIX) || check.name === 'freshness') {
+  if (isFreshness(check.name) || check.name === 'freshness') {
     if (d === 'no daily bars') return t('No daily prices stored yet.');
     if (d.startsWith(NO_DATA_YET)) return t('No data yet. Next step: run the first data update.');
     if ((m = /^latest bar (\S+) \((\d+) sessions? missed/.exec(d))) {
@@ -651,6 +696,32 @@ export function plainDetail(check: HealthCheckView): string {
       if (d === 'no delivery worker has run here yet') return t('It has not run here yet.');
       if ((m = /^a delivery worker last ran at (.*)$/.exec(d))) {
         return t('It last ran at {when}.', { when: m[1] });
+      }
+      break;
+    case 'notification_channel_push':
+    case 'notification_channel_email':
+    case 'notification_channel_telegram':
+      if (d === 'keys set' || d === 'mail server set' || d === 'bot token set') return t('Ready.');
+      break;
+    case 'notification_push_old_key':
+      if (d === 'none') return t('None.');
+      if ((m = /^(\d+) devices? on an old push key/.exec(d))) {
+        return plural(
+          Number(m[1]),
+          '{n} device moves to the new key on its next visit.',
+          '{n} devices move to the new key on their next visit.',
+        );
+      }
+      break;
+    case 'notification_stalled':
+      if (d === 'deliveries go out') return t('Alerts go out.');
+      if ((m = /^nothing delivered for (\d+) min while (\d+) notifications? waited$/.exec(d))) {
+        return plural(
+          Number(m[2]),
+          'Nothing went out for {min} minutes while {n} notification waited.',
+          'Nothing went out for {min} minutes while {n} notifications waited.',
+          { min: m[1] },
+        );
       }
       break;
     case 'notification_dead':

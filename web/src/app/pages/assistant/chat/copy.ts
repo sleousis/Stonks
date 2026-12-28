@@ -69,6 +69,9 @@ const EN = {
   'C-STAT-10': (reason: string) => t('Waiting: {reason}. Starts when it clears.', { reason }),
   'C-STAT-11': msg('Thinking took too long. Answering without it.'),
   'C-STAT-12': msg('Not sent: offline for 5 minutes. Your message is back in the box.'),
+  'C-STAT-not-sent-elsewhere': msg(
+    'Not sent: a message in another chat. It is back in the message box there.',
+  ),
   'C-STAT-sending': msg('Sending'),
   'C-STAT-start': msg('Starting the answer'),
   'C-STAT-loading': (estimateSeconds: number | null, slow: boolean) =>

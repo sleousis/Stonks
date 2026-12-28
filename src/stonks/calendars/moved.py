@@ -20,11 +20,11 @@ from dataclasses import dataclass
 from datetime import date
 
 from stonks.calendars.alert_kinds.base import when
+from stonks.calendars.alert_kinds.earnings_upcoming import report_words
 from stonks.calendars.store import CalendarStore
 
 #: The alert kind a moved report belongs to.
 EARNINGS_KIND = "earnings_upcoming"
-_TIMING = {"before": "before the open", "after": "after the close", "during": "during the session"}
 
 
 @dataclass(frozen=True)
@@ -46,14 +46,20 @@ class MovedReport:
                 return day
         return None
 
-    def title(self) -> str:
-        return f"{self.ticker}: earnings moved to {self.report_date.isoformat()}"
+    def title(self, zone: str) -> str:
+        return f"{self.ticker}: earnings moved to {self._words(zone)[0].isoformat()}"
 
-    def body(self, old: date, today: date) -> str:
-        timing = _TIMING.get(self.before_after_market or "")
-        text = f"{self.name or self.ticker} now reports {when(self.report_date, today)}"
+    def body(self, old: date, today: date, zone: str) -> str:
+        """The new day and the ``old`` one, both in the person's ``zone``
+        (REQ-NOTIF-EVENT-4)."""
+        day, timing = self._words(zone)
+        text = f"{self.name or self.ticker} now reports {when(day, today)}"
         text += f", {timing}," if timing else ","
-        return f"{text} not on {old.isoformat()}."
+        was = old + (day - self.report_date)
+        return f"{text} not on {was.isoformat()}."
+
+    def _words(self, zone: str) -> tuple[date, str]:
+        return report_words(self.ticker, self.report_date, self.before_after_market, zone)
 
 
 def moved_reports(

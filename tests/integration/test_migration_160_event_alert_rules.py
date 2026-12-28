@@ -1,4 +1,4 @@
-"""Migration 154: event conditions on price alerts (a table rebuild) and
+"""Migration 160: event conditions on price alerts (a table rebuild) and
 drop-out alerts on screens. Nothing stored is lost, whatever number the
 migration has when it runs."""
 
@@ -47,12 +47,16 @@ def test_the_rebuild_keeps_every_column_row_and_counter(before):
     state, go_on = before
     state.execute(
         "INSERT INTO price_alert_rules (id, owner_id, target_kind, ticker, condition, level,"
-        " created_at, updated_at, trigger_mode, cooldown_hours, expires_on)"
+        " created_at, updated_at, trigger_mode, cooldown_hours, expires_on, rearm_pct,"
+        " no_price_runs, no_price_tickers_json)"
         " VALUES ('pal_1', 'usr_owner', 'ticker', 'UP.US', 'crosses_above', 150, ?, ?, 'every',"
-        " 12, '2027-01-01')",
+        " 12, '2027-01-01', 2.5, 3, '[\"UP.US\"]')",
         [NOW, NOW],
     )
-    state.execute("INSERT INTO price_alert_state VALUES ('pal_1', 'UP.US', 151, '2026-12-01')")
+    state.execute(
+        "INSERT INTO price_alert_state (rule_id, ticker, last_price, last_observed_at, armed)"
+        " VALUES ('pal_1', 'UP.US', 151, '2026-12-01', 0)"
+    )
     for eid in (7, 9):
         state.execute(
             "INSERT INTO price_alert_events (id, rule_id, owner_id, ticker, observed_at, price,"

@@ -7,7 +7,7 @@
 --    cascade into price_alert_state and price_alert_events, so those two are
 --    copied out and rebuilt with it. Every row, id and counter stays.
 --    A LATER MIGRATION OR A RENUMBER: this rebuild must name every column the
---    tables have when it runs (test_migration_154 checks none is lost).
+--    tables have when it runs (test_migration_160 checks none is lost).
 -- 2. price_alert_events.price may be NULL (an event has no price), and
 --    event_date is the day the alert named. A moved date is told from it.
 -- 3. screen_alerts.notify_dropped: also tell the owner about names that left
@@ -17,11 +17,11 @@
 -- one-way: the version before cannot read a rule with a new condition. Its
 -- price alert check and page would fail on one.
 
-CREATE TEMP TABLE _seq_154 AS
+CREATE TEMP TABLE _seq_160 AS
     SELECT name, seq FROM sqlite_sequence WHERE name = 'price_alert_events';
-CREATE TEMP TABLE _state_154 AS SELECT * FROM price_alert_state;
-CREATE TEMP TABLE _events_154 AS SELECT * FROM price_alert_events;
-CREATE TEMP TABLE _rules_154 AS SELECT * FROM price_alert_rules;
+CREATE TEMP TABLE _state_160 AS SELECT * FROM price_alert_state;
+CREATE TEMP TABLE _events_160 AS SELECT * FROM price_alert_events;
+CREATE TEMP TABLE _rules_160 AS SELECT * FROM price_alert_rules;
 
 DROP TABLE price_alert_state;
 DROP TABLE price_alert_events;
@@ -46,6 +46,11 @@ CREATE TABLE price_alert_rules (
     trigger_mode   TEXT NOT NULL DEFAULT 'once' CHECK (trigger_mode IN ('once', 'every')),
     cooldown_hours INTEGER CHECK (cooldown_hours IS NULL OR cooldown_hours >= 0),
     expires_on     TEXT,                            -- ISO date, last day checked
+    -- From migration 156: the band that re-arms a crossing, and the daily
+    -- runs in a row without a close, with those tickers (a JSON list).
+    rearm_pct      REAL CHECK (rearm_pct IS NULL OR rearm_pct >= 0),
+    no_price_runs  INTEGER NOT NULL DEFAULT 0,
+    no_price_tickers_json TEXT,
     -- Event conditions: how many calendar days ahead to look.
     days_ahead     INTEGER CHECK (days_ahead IS NULL OR days_ahead BETWEEN 1 AND 30),
     CHECK ((target_kind = 'ticker' AND ticker IS NOT NULL AND watchlist_id IS NULL)
@@ -57,10 +62,11 @@ CREATE TABLE price_alert_rules (
 
 INSERT INTO price_alert_rules (id, owner_id, name, target_kind, ticker, watchlist_id, condition,
     level, pct, window_days, enabled, created_at, updated_at, trigger_mode, cooldown_hours,
-    expires_on)
+    expires_on, rearm_pct, no_price_runs, no_price_tickers_json)
 SELECT id, owner_id, name, target_kind, ticker, watchlist_id, condition, level, pct, window_days,
-    enabled, created_at, updated_at, trigger_mode, cooldown_hours, expires_on
-FROM _rules_154 ORDER BY rowid;
+    enabled, created_at, updated_at, trigger_mode, cooldown_hours, expires_on,
+    rearm_pct, no_price_runs, no_price_tickers_json
+FROM _rules_160 ORDER BY rowid;
 
 CREATE INDEX IF NOT EXISTS idx_price_alert_rules_owner ON price_alert_rules(owner_id);
 
@@ -69,11 +75,13 @@ CREATE TABLE price_alert_state (
     ticker           TEXT NOT NULL,
     last_price       REAL NOT NULL,
     last_observed_at TEXT NOT NULL,                 -- ISO date or timestamp
+    -- 0 from a firing until the price moved back past its band.
+    armed            INTEGER NOT NULL DEFAULT 1 CHECK (armed IN (0, 1)),
     PRIMARY KEY (rule_id, ticker)
 );
 
-INSERT INTO price_alert_state (rule_id, ticker, last_price, last_observed_at)
-SELECT rule_id, ticker, last_price, last_observed_at FROM _state_154;
+INSERT INTO price_alert_state (rule_id, ticker, last_price, last_observed_at, armed)
+SELECT rule_id, ticker, last_price, last_observed_at, armed FROM _state_160;
 
 CREATE TABLE price_alert_events (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -90,21 +98,21 @@ CREATE TABLE price_alert_events (
 
 INSERT INTO price_alert_events (id, rule_id, owner_id, ticker, observed_at, price, detail,
     created_at)
-SELECT id, rule_id, owner_id, ticker, observed_at, price, detail, created_at FROM _events_154;
+SELECT id, rule_id, owner_id, ticker, observed_at, price, detail, created_at FROM _events_160;
 
 CREATE INDEX IF NOT EXISTS idx_price_alert_events_owner ON price_alert_events(owner_id, id);
 
 UPDATE sqlite_sequence
-   SET seq = max(seq, (SELECT seq FROM _seq_154))
- WHERE name = 'price_alert_events' AND EXISTS (SELECT 1 FROM _seq_154);
+   SET seq = max(seq, (SELECT seq FROM _seq_160))
+ WHERE name = 'price_alert_events' AND EXISTS (SELECT 1 FROM _seq_160);
 INSERT INTO sqlite_sequence (name, seq)
-SELECT name, seq FROM _seq_154
+SELECT name, seq FROM _seq_160
  WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'price_alert_events');
 
-DROP TABLE _seq_154;
-DROP TABLE _state_154;
-DROP TABLE _events_154;
-DROP TABLE _rules_154;
+DROP TABLE _seq_160;
+DROP TABLE _state_160;
+DROP TABLE _events_160;
+DROP TABLE _rules_160;
 
 ALTER TABLE screen_alerts ADD COLUMN notify_dropped INTEGER NOT NULL DEFAULT 0
     CHECK (notify_dropped IN (0, 1));

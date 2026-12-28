@@ -18,7 +18,7 @@ import type {
 import { ScreenerService } from '../../api/screener.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatDate } from '../../core/format/format';
+import { formatDate, formatDateTime } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -107,9 +107,17 @@ export function alertBody(when: string): ScreenAlertSet {
                       {{ 'No alert.' | t }}
                     }
                   </span>
+                  @if (a?.last_run_at; as at) {
+                    <span class="hint"
+                      >{{ 'Last run' | t }} <span class="num">{{ moment(at) }}</span>.</span
+                    >
+                  }
+                  @if (a?.paused; as p) {
+                    <span class="paused" role="status">{{ p | t }}</span>
+                  }
                   @if (a?.last_error; as e) {
                     <span class="error">{{
-                      'The last run failed: {error}' | t: { error: e }
+                      'The last run failed: {error}' | t: { error: (e | t) }
                     }}</span>
                   }
                   @if (a) {
@@ -243,6 +251,11 @@ export function alertBody(when: string): ScreenAlertSet {
       color: var(--down);
       font-size: var(--text-sm);
     }
+    /* Paused is a warning, not a failure: orange (DESIGN.md warning rule). */
+    .paused {
+      color: var(--warn);
+      font-size: var(--text-sm);
+    }
     .alert-actions {
       display: flex;
       align-items: center;
@@ -334,6 +347,15 @@ export class ScreenAlerts {
 
   protected day(value: string): string {
     return formatDate(value);
+  }
+
+  protected moment(value: string): string {
+    return formatDateTime(value);
+  }
+
+  /** Whether the saved screen has an alert, so deleting it can say so. */
+  hasAlert(screenId: string): boolean {
+    return this.byScreen().has(screenId);
   }
 
   protected async setWhen(screen: SavedScreenView, select: HTMLSelectElement): Promise<void> {

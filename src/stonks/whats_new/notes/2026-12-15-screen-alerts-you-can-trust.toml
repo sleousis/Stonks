@@ -1,0 +1,10 @@
+kind = "better"
+link = "/screener"
+
+[title]
+en = "Screen alerts that keep you in the loop"
+el = "Ειδοποιήσεις φίλτρων που σας κρατούν ενήμερους"
+
+[body]
+en = "A weekly screen alert whose day falls on a market holiday now runs on the next trading day of that week. If an alert fails three times in a row, you get one note saying why, and each alert shows when it last ran. Deleting a saved screen now tells you its alert goes too."
+el = "Μια εβδομαδιαία ειδοποίηση φίλτρου που πέφτει σε αργία της αγοράς τρέχει πλέον την επόμενη μέρα συναλλαγών της ίδιας εβδομάδας. Αν μια ειδοποίηση αποτύχει τρεις φορές στη σειρά, λαμβάνετε ένα μήνυμα που εξηγεί το γιατί, και κάθε ειδοποίηση δείχνει πότε έτρεξε τελευταία φορά. Όταν διαγράφετε ένα αποθηκευμένο φίλτρο, σας λέμε πλέον ότι φεύγει και η ειδοποίησή του."

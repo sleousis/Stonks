@@ -19,6 +19,10 @@ more is sent about it.
 The price alert editor offers these kinds as rules on any ticker with a lead
 time of the person's choice (REQ-NOTIF-EVENT-3): :mod:`stonks.price_alerts.events`
 evaluates them through :func:`event_hits`.
+
+One person's failure (a bad zone, a router error) is logged and counted
+in ``failed``, and the rest still hear (REQ-UNIV-CAL-22). The fan-out for
+1,000 people is measured in the tests to stay well under 5 minutes.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ from stonks.calendars.moved import EARNINGS_KIND, MovedReport, moved_reports
 from stonks.calendars.store import CalendarStore
 from stonks.calendars.tracking import active_people, tracked_tickers
 from stonks.core.discovery import discover_instances
+from stonks.core.zones import DEFAULT_ZONE
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
 from stonks.notify.prefs import EconomicAlertPrefStore, EventAlertPrefStore
@@ -61,15 +66,20 @@ def event_hits(
     tickers: Sequence[str],
     today: date,
     days_ahead: int | None = None,
+    *,
+    time_zone: str = DEFAULT_ZONE,
 ) -> list[EventHit]:
-    """The hits of one kind (``KeyError`` for an unknown kind)."""
+    """The hits of one kind (``KeyError`` for an unknown kind), with days and
+    times said in ``time_zone``."""
     try:
         k = _kinds()[kind]
     except KeyError:
         raise KeyError(
             f"unknown event alert kind {kind!r}; choose one of {sorted(_kinds())}"
         ) from None
-    return k.hits(store, tickers, today, k.default_days_ahead if days_ahead is None else days_ahead)
+    days = k.default_days_ahead if days_ahead is None else days_ahead
+    audience = AlertAudience(tickers=tuple(tickers), time_zone=time_zone)
+    return k.hits_for(store, audience, today, days)
 
 
 @dataclass
@@ -85,6 +95,8 @@ class EventAlertReport:
     #: Updates about an earnings date that moved.
     moved: int = 0
     by_kind: dict[str, int] = field(default_factory=dict)
+    #: People whose check or sending failed. The others still heard.
+    failed: int = 0
 
 
 def _event(user_id: str, hit: EventHit) -> Event:
@@ -119,7 +131,7 @@ def moved_hits(
     state: SqliteState,
     user_id: str,
     moved: Mapping[str, Sequence[MovedReport]],
-    tickers: Sequence[str],
+    audience: AlertAudience,
     today: date,
     days_ahead: int,
 ) -> list[EventHit]:
@@ -127,7 +139,7 @@ def moved_hits(
     it. Inside the look-ahead it carries the usual alert's dedupe key, so
     that alert does not follow. Later than that, the usual alert still comes
     when the new date is near."""
-    reports = [r for t in tickers for r in moved.get(t, ())]
+    reports = [r for t in audience.tickers for r in moved.get(t, ())]
     if not reports:
         return []
     told = _told(state, user_id)
@@ -141,8 +153,8 @@ def moved_hits(
             kind=EARNINGS_KIND,
             ticker=report.ticker,
             event_date=report.report_date,
-            title=report.title(),
-            body=report.body(old, today),
+            title=report.title(audience.time_zone),
+            body=report.body(old, today, audience.time_zone),
         )
         near = report.report_date <= today + timedelta(days=days_ahead)
         if not near or hit.dedupe_key in keys:
@@ -167,37 +179,14 @@ def check_event_alerts(
     economic = EconomicAlertPrefStore(router.state)
     moved = moved_reports(store, today)
     for user_id in active_people(router.state):
-        choices = economic.get(user_id)
-        audience = AlertAudience(
-            tickers=tuple(tracked_tickers(router.state, user_id)),
-            countries=choices.countries,
-            min_importance=choices.min_importance,
-            time_zone=user_zone_name(router.state, user_id),
-        )
-        wanted = switches.switches(user_id)
-        heard = False
-        for kind in alert_kinds():
-            days = overrides.get(kind.kind, kind.default_days_ahead)
-            if days <= 0:
-                continue
-            hits = kind.hits_for(store, audience, today, days)
-            if kind.kind == EARNINGS_KIND:
-                updates = moved_hits(router.state, user_id, moved, audience.tickers, today, days)
-                report.moved += len(updates)
-                named = {(u.ticker, u.event_date) for u in updates}
-                hits = [*updates, *(h for h in hits if (h.ticker, h.event_date) not in named)]
-            for hit in hits:
-                heard = True
-                report.hits += 1
-                if not wanted.get(kind.topic, True):
-                    report.muted += 1
-                    continue
-                result = router.publish(_event(user_id, hit))
-                if result.notification_ids:
-                    report.sent += 1
-                    report.by_kind[kind.kind] = report.by_kind.get(kind.kind, 0) + 1
-                else:
-                    report.repeats += 1
+        try:
+            heard = _check_person(
+                store, router, report, overrides, switches, economic, user_id, today, moved
+            )
+        except Exception as exc:  # one person's failure never blocks the rest
+            report.failed += 1
+            _log.warning("calendars.event_alerts_failed", user_id=user_id, error=str(exc))
+            continue
         report.people += int(heard)
     _log.info(
         "calendars.event_alerts",
@@ -207,5 +196,52 @@ def check_event_alerts(
         repeats=report.repeats,
         muted=report.muted,
         moved=report.moved,
+        failed=report.failed,
     )
     return report
+
+
+def _check_person(
+    store: CalendarStore,
+    router: NotificationRouter,
+    report: EventAlertReport,
+    overrides: Mapping[str, int],
+    switches: EventAlertPrefStore,
+    economic: EconomicAlertPrefStore,
+    user_id: str,
+    today: date,
+    moved: Mapping[str, Sequence[MovedReport]],
+) -> bool:
+    """Send one person's hits. True when they had any event."""
+    choices = economic.get(user_id)
+    audience = AlertAudience(
+        tickers=tuple(tracked_tickers(router.state, user_id)),
+        countries=choices.countries,
+        min_importance=choices.min_importance,
+        time_zone=user_zone_name(router.state, user_id),
+    )
+    wanted = switches.switches(user_id)
+    heard = False
+    for kind in alert_kinds():
+        days = overrides.get(kind.kind, kind.default_days_ahead)
+        if days <= 0:
+            continue
+        hits = kind.hits_for(store, audience, today, days)
+        if kind.kind == EARNINGS_KIND:
+            updates = moved_hits(router.state, user_id, moved, audience, today, days)
+            report.moved += len(updates)
+            named = {(u.ticker, u.event_date) for u in updates}
+            hits = [*updates, *(h for h in hits if (h.ticker, h.event_date) not in named)]
+        for hit in hits:
+            heard = True
+            report.hits += 1
+            if not wanted.get(kind.topic, True):
+                report.muted += 1
+                continue
+            result = router.publish(_event(user_id, hit))
+            if result.notification_ids:
+                report.sent += 1
+                report.by_kind[kind.kind] = report.by_kind.get(kind.kind, 0) + 1
+            else:
+                report.repeats += 1
+    return heard

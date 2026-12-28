@@ -16,6 +16,7 @@ import {
 
 import { t } from '../../core/i18n/translate';
 import { FocusReturn } from './focus-return';
+import { KeptPage } from './kept-page';
 
 /**
  * The modal sheet every confirmation uses: a `<dialog>` that is a centred
@@ -166,6 +167,11 @@ export class Sheet {
   /** Bumped when the browser closes the dialog on its own. */
   private readonly nativeCloses = signal(0);
   private readonly focusReturn = inject(FocusReturn);
+  /** The page this sheet belongs to; none for the shell's own sheets. */
+  private readonly page = inject(KeptPage, { optional: true });
+  private readonly away = computed(() => this.page?.away() ?? false);
+  /** Closed only because its page is out of sight: the host still wants it open. */
+  private parked = false;
   /** The control focused before the sheet opened; it gets focus back on close. */
   private opener: HTMLElement | null = null;
 
@@ -173,12 +179,23 @@ export class Sheet {
     effect(() => {
       const el = this.dialog().nativeElement;
       this.nativeCloses();
-      if (this.open()) {
+      const open = this.open();
+      if (open && this.away()) {
+        // An open modal dialog makes the rest of the screen inert, even while
+        // its page is hidden: Stop trading and the menu must keep working.
+        if (el.open) el.close();
+        this.parked = true;
+      } else if (open) {
         if (!el.open) {
-          this.opener = untracked(this.returnTo) ?? this.focusReturn.opener(el) ?? this.opener;
+          if (!this.parked) {
+            this.opener = untracked(this.returnTo) ?? this.focusReturn.opener(el) ?? this.opener;
+          }
           el.showModal?.();
         }
-      } else if (el.open) {
+        this.parked = false;
+      } else {
+        this.parked = false;
+        if (!el.open) return;
         el.close();
         this.focusReturn.restore(this.opener);
         this.opener = null;
@@ -219,7 +236,7 @@ export class Sheet {
    * the next open is not a no-op.
    */
   protected onNativeClose(): void {
-    if (!this.open()) return;
+    if (!this.open() || this.away()) return;
     if (!this.dialog().nativeElement.open) {
       this.dismiss.emit();
       this.nativeCloses.update((n) => n + 1);

@@ -158,3 +158,35 @@ def test_a_one_time_rule_its_owner_switched_off_later_hears_no_update(state, lak
     store.upsert_earnings([_report(date(2026, 11, 5))], source="fake")
     _run(state, lake, 23, sent)
     assert len(sent) == 1
+
+
+def test_a_rule_and_its_update_say_the_day_in_the_owners_zone(state, lake, owner, store):
+    """REQ-NOTIF-EVENT-4: after the close in New York is the next day in Tokyo."""
+    UserRepository(state).set_timezone(owner, "Asia/Tokyo", actor="test")
+
+    def report(day: date) -> EarningsEventRow:
+        return _report(day).model_copy(update={"before_after_market": "after"})
+
+    store.upsert_earnings([report(date(2026, 10, 29))], source="fake")
+    _rule(state, owner)
+    sent: list[Event] = []
+    _run(state, lake, 22, sent)
+    store.upsert_earnings([report(date(2026, 11, 5))], source="fake")
+    _run(state, lake, 23, sent)
+    assert [e.title for e in sent] == [
+        "AAPL.US: earnings on 2026-10-30",
+        "AAPL.US: earnings moved to 2026-11-06",
+    ]
+    assert "Tokyo time" in sent[1].body and sent[1].body.endswith("not on 2026-10-30.")
+    # The rows keep the exchange's own date.
+    rows = state.sql("SELECT event_date FROM price_alert_events ORDER BY id")
+    assert [r["event_date"] for r in rows] == ["2026-10-29", "2026-11-05"]
+
+
+def test_a_minute_run_leaves_the_event_rules_alone(state, lake, owner, store):
+    _rule(state, owner)
+    sent: list[Event] = []
+    out = run_price_alerts(
+        state, lake, as_of=date(2026, 10, 22), publish=sent.append, now=NOW, intraday=True
+    )
+    assert (out.rules, sent) == (0, [])

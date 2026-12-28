@@ -16,7 +16,9 @@ from stonks.core.entries import replay_fills
 from stonks.journal.trips import load_ledger
 from stonks.production.corporate_actions import adjust_orders_for_splits
 from stonks.production.entries import ledger_entry_fills
+from stonks.production.live.broker_month import load_ledger as load_month_ledger
 from stonks.production.live.checks import _booked_fills
+from stonks.production.live.downtime import changes_while_off
 from stonks.production.ownership import manual_positions, owned_positions
 from stonks.records.ledger import _fills as recorded_fills
 
@@ -123,6 +125,19 @@ def test_the_statement_check_reads_the_shares_traded(crossed):
     crossed.execute("UPDATE fills SET broker_exec_id = 'e1' WHERE order_client_id = ?", [ORDER])
     [booked] = _booked_fills(crossed, [PF])
     assert (booked.exec_id, booked.quantity) == ("e1", 4.0)
+
+
+def test_the_monthly_statement_check_reads_the_shares_traded(crossed):
+    assert _of_ticker(load_month_ledger(crossed, PF).fills) == [(4.0, 100.0)]
+
+
+def test_the_time_off_list_shows_the_trade_as_it_was_made(crossed):
+    changes = changes_while_off(crossed, PF, datetime(2026, 3, 17, tzinfo=UTC))
+    assert [
+        (c["quantity"], c["price"])
+        for c in changes
+        if c["kind"] == "fill" and c["ticker"] == TICKER
+    ] == [(4.0, 100.0)]
 
 
 def test_a_sealed_day_keeps_the_trade_as_it_was_made(crossed):

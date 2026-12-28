@@ -108,7 +108,7 @@ def test_load_skill_is_a_meta_tool_every_chat_carries():
     assert catalog.LOAD_SKILL in {s.name for s in catalog.meta_specs()}
 
 
-# ---- CHAT-SKILL-7: skill text never widens the tools --------------------------------
+# ---- CHAT-SKILL-2, CHAT-SKILL-7: what a picked skill may offer ------------------------
 
 
 class _Info:
@@ -129,14 +129,14 @@ def _tools(categories=("alerts",), **kw):
     return set(catalog.turn_tools(INFOS, categories, **(base | kw)))
 
 
-def test_a_skill_cannot_unlock_order_tools_a_category_or_writes_in_research_only():
+def test_a_skill_brings_its_tools_but_no_order_tools_and_no_writes_in_research_only():
     everything = list(INFOS)
+    # every category is off: the skill brings the tools it names (CHAT-SKILL-15)
+    assert _tools((), allowed=everything) == {"get_portfolio", "create_price_alert", "get_coverage"}
     assert "draft_order" not in _tools(allowed=everything)  # order tools off
-    assert "get_coverage" not in _tools(allowed=everything)  # market category off
-    assert "create_price_alert" not in _tools((), allowed=everything)  # alerts off
-    assert _tools(allowed=everything, research_only=True) == {"get_portfolio"}
+    assert _tools(allowed=everything, research_only=True) == {"get_portfolio", "get_coverage"}
     assert _tools(allowed=["get_portfolio"]) == {"get_portfolio"}
-    assert _tools(allowed=everything, reads_only=True) == {"get_portfolio"}
+    assert _tools(allowed=everything, reads_only=True) == {"get_portfolio", "get_coverage"}
 
 
 def test_without_a_skill_the_rule_is_the_chat_and_the_gate():

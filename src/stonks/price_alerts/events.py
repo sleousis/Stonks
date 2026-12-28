@@ -14,15 +14,23 @@ person's choice and any ticker, held or not.
   (REQ-NOTIF-EVENT-5). A cancelled event is no longer listed, so it sends
   nothing more.
 
+Like the price rules, a run reads the lake first and closes it before it
+writes: :func:`read_events` reads, :func:`run_event_rules` decides and sends.
+Days are said in the owner's time zone (REQ-NOTIF-EVENT-4), and the rows keep
+the exchange's date.
+
 A firing is a ``price_alert_events`` row with no price and the day it named
 in ``event_date``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
+from stonks.accounts.timezones import user_zone_name
+from stonks.calendars.alert_kinds.base import EventHit
 from stonks.calendars.alerts import event_hits
 from stonks.calendars.moved import moved_reports
 from stonks.calendars.store import CalendarStore
@@ -34,10 +42,32 @@ from stonks.store.state import SqliteState
 Deliver = Callable[[Firing], tuple[bool, bool]]
 
 
+@dataclass(frozen=True)
+class EventInputs:
+    """What the event rules read from the lake."""
+
+    #: The nearest event of each ticker inside its rule's lead time, by rule.
+    nearest: Mapping[str, Sequence[EventHit]]
+    #: Updates about reports that moved after a rule told about them.
+    moved: Sequence[Firing]
+
+
+def read_events(
+    state: SqliteState, lake: DuckDBLake, rules: Sequence[AlertRule], *, as_of: date
+) -> EventInputs:
+    """The calendar events of ``rules`` on ``as_of``. Writes nothing."""
+    store = CalendarStore(lake)
+    zones = {owner: user_zone_name(state, owner) for owner in {r.owner_id for r in rules}}
+    return EventInputs(
+        nearest={r.id: _next_events(store, r, as_of, zones[r.owner_id]) for r in rules},
+        moved=_moved(state, store, as_of),
+    )
+
+
 def run_event_rules(
     state: SqliteState,
-    lake: DuckDBLake,
     rules: Sequence[AlertRule],
+    events: EventInputs,
     *,
     as_of: date,
     now: datetime,
@@ -45,7 +75,6 @@ def run_event_rules(
     switch_off: Callable[[SqliteState, str, datetime], None],
 ) -> tuple[int, list[Firing], int]:
     """Check the event rules on ``as_of``: ``(checked, firings, sent)``."""
-    store = CalendarStore(lake)
     firings: list[Firing] = []
     sent = 0
 
@@ -56,27 +85,26 @@ def run_event_rules(
             firings.append(firing)
             sent += int(published)
 
-    for firing in _moved(state, store, as_of):
+    for firing in events.moved:
         fire(firing)
     checked = 0
     for rule in rules:
-        days = rule.days_ahead or 1
-        told = _told(state, rule, days)
+        told = _told(state, rule, _lead(rule))
         before = len(firings)
         checked += len(rule.tickers)
-        for ticker, name, day, title, body in _next_events(store, rule, as_of, days):
-            if (ticker, day) in told:
+        for hit in events.nearest.get(rule.id, ()):
+            if (hit.ticker, hit.event_date) in told:
                 continue
             fire(
                 Firing(
                     rule_id=rule.id,
                     owner_id=rule.owner_id,
-                    ticker=ticker,
+                    ticker=hit.ticker,
                     observed_at=as_of.isoformat(),
                     price=None,
-                    title=title,
-                    detail=_named(name, body),
-                    event_date=day.isoformat(),
+                    title=hit.title,
+                    detail=_named(rule.name, hit.body),
+                    event_date=hit.event_date.isoformat(),
                 )
             )
         if rule.trigger == "once" and len(firings) > before:
@@ -88,15 +116,18 @@ def _named(name: str | None, body: str) -> str:
     return f"{name}: {body}" if name else body
 
 
-def _next_events(
-    store: CalendarStore, rule: AlertRule, as_of: date, days: int
-) -> list[tuple[str, str | None, date, str, str]]:
+def _lead(rule: AlertRule) -> int:
+    return rule.days_ahead or 1
+
+
+def _next_events(store: CalendarStore, rule: AlertRule, as_of: date, zone: str) -> list[EventHit]:
     """The nearest event of each ticker inside the rule's lead time."""
-    hits = event_hits(EVENT_KINDS[rule.condition], store, rule.tickers, as_of, days)
-    nearest = {}
+    kind = EVENT_KINDS[rule.condition]
+    hits = event_hits(kind, store, rule.tickers, as_of, _lead(rule), time_zone=zone)
+    nearest: dict[str, EventHit] = {}
     for hit in sorted(hits, key=lambda h: (h.event_date, h.ticker)):
         nearest.setdefault(hit.ticker, hit)
-    return [(h.ticker, rule.name, h.event_date, h.title, h.body) for h in nearest.values()]
+    return list(nearest.values())
 
 
 def _told(state: SqliteState, rule: AlertRule, days: int) -> set[tuple[str, date]]:
@@ -139,8 +170,10 @@ def _moved(state: SqliteState, store: CalendarStore, as_of: date) -> list[Firing
     if not about:
         return []
     moved = moved_reports(store, as_of, sorted({ticker for _, ticker in about}))
+    zones = {owner: user_zone_name(state, owner) for owner in {r["owner_id"] for r in rows}}
     out = []
     for (rule_id, ticker), r in about.items():
+        zone = zones[r["owner_id"]]
         for report in moved.get(ticker, []):
             old = report.last_told(told[(rule_id, ticker)])
             if old is None or old == report.report_date:
@@ -152,8 +185,8 @@ def _moved(state: SqliteState, store: CalendarStore, as_of: date) -> list[Firing
                     ticker=ticker,
                     observed_at=as_of.isoformat(),
                     price=None,
-                    title=report.title(),
-                    detail=_named(r["name"], report.body(old, as_of)),
+                    title=report.title(zone),
+                    detail=_named(r["name"], report.body(old, as_of, zone)),
                     event_date=report.report_date.isoformat(),
                 )
             )

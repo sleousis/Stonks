@@ -36,6 +36,8 @@ class AlertRule:
     trigger: TriggerMode = "once"
     #: ``every`` only: hours a ticker waits after a firing before it fires again.
     cooldown_hours: int | None = None
+    #: Percent past the level that re-arms a crossing; ``None`` is the default.
+    rearm_pct: float | None = None
     #: Event conditions: calendar days ahead to look.
     days_ahead: int | None = None
 

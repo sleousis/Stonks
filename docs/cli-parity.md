@@ -302,6 +302,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/health/price-check/run` | - |
 | `POST /api/health/run` | `stonks health` |
 | `POST /api/health/sample-check/run` | - |
+| `POST /api/ideas/recheck` | - |
 | `POST /api/ingest/backfill/pause` | `stonks ingest backfill pause` |
 | `POST /api/ingest/backfill/resume` | `stonks ingest backfill resume` |
 | `POST /api/ingest/backfill/retry` | `stonks ingest backfill retry` |
@@ -338,10 +339,13 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/notifications/clear` | - |
 | `PUT /api/notifications/digest` | - |
 | `POST /api/notifications/failed/{delivery_id}/resend` | - |
+| `PUT /api/notifications/pause` | - |
 | `PUT /api/notifications/preferences` | - |
 | `PUT /api/notifications/privacy` | - |
 | `PUT /api/notifications/quiet-hours` | - |
 | `POST /api/notifications/read` | - |
+| `POST /api/notifications/setup/dismiss` | - |
+| `PUT /api/notifications/strategies/{strategy_id}/mute` | - |
 | `POST /api/notifications/test` | - |
 | `POST /api/notifications/unsubscribe` | - |
 | `PUT /api/notifications/webhook` | - |
@@ -372,6 +376,12 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/people/{user_id}/unlock` | - |
 | `POST /api/planner/confirm` | `stonks plan confirm` |
 | `POST /api/planner/plan` | - |
+| `POST /api/plans` | - |
+| `POST /api/plans/run` | - |
+| `PUT /api/plans/{plan_id}` | - |
+| `POST /api/plans/{plan_id}/actions` | - |
+| `POST /api/plans/{plan_id}/dates/{due_date}/catch-up` | - |
+| `POST /api/plans/{plan_id}/dates/{due_date}/lines/{ticker}` | - |
 | `POST /api/portfolios` | - |
 | `PATCH /api/portfolios/{portfolio_id}` | - |
 | `POST /api/portfolios/{portfolio_id}/cash-flows` | `stonks cash-flows record` |
@@ -399,6 +409,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `PATCH /api/price-alerts/{alert_id}` | - |
 | `DELETE /api/push/subscriptions` | - |
 | `POST /api/push/subscriptions` | - |
+| `POST /api/push/subscriptions/status` | - |
 | `DELETE /api/push/subscriptions/{device_id}` | - |
 | `POST /api/retirement-choices/{choice_id}/answer` | - |
 | `PUT /api/risk/limits` | - |
