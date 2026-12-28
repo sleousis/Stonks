@@ -167,6 +167,7 @@
             [focusQuery]="focusQuery()"
             [temporary]="temporaryNew()"
             (conversationCreated)="onCreated($event)"
+            (conversationStored)="onStored($event)"
             (titleChanged)="onTitle($event)"
             (settingsChanged)="onSettings($event)"
           >

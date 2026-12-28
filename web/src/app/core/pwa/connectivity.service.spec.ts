@@ -19,6 +19,18 @@ describe('ConnectivityService', () => {
     onLine.mockRestore();
   });
 
+  it('the network coming back counts as answering again, once (REQ-UX-RESIL-1)', () => {
+    const svc = TestBed.inject(ConnectivityService);
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    window.dispatchEvent(new Event('offline'));
+    expect(svc.restored()).toBe(0);
+    onLine.mockReturnValue(true);
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('online'));
+    expect(svc.restored()).toBe(1);
+    onLine.mockRestore();
+  });
+
   describe('watching Stonks (REQ-QUAL-RES-12)', () => {
     let answer: ApiState;
     let takes: number;

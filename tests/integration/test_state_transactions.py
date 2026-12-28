@@ -3,10 +3,14 @@ their ``schema_migrations`` row, and ``transaction()`` nests safely."""
 
 from __future__ import annotations
 
+import sqlite3
+import threading
+import time
+
 import pytest
 
 from stonks.store import state as state_mod
-from stonks.store.state import SqliteState
+from stonks.store.state import SqliteState, StateLockTimeout
 
 
 def test_failed_migration_leaves_no_partial_schema(tmp_path, monkeypatch):
@@ -191,3 +195,34 @@ def test_lake_migrations_are_read_as_utf8(tmp_path, monkeypatch):
         assert lake.con.execute("SELECT x FROM t").fetchone()[0] == "café €"
     finally:
         lake.close()
+
+
+@pytest.fixture
+def new_file_held(tmp_path):
+    """A new state file, not in WAL yet, with another connection's write open."""
+    path = tmp_path / "state.sqlite"
+    holder = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+    holder.execute("CREATE TABLE t (x INTEGER)")
+    holder.execute("BEGIN IMMEDIATE")
+    yield path, holder
+    holder.close()
+
+
+def test_the_first_open_of_a_file_waits_for_the_connection_that_holds_it(new_file_held):
+    path, holder = new_file_held
+    done = threading.Timer(0.3, lambda: holder.execute("COMMIT"))
+    done.start()
+    try:
+        with SqliteState(path) as s:
+            assert s.sql("PRAGMA journal_mode")[0]["journal_mode"] == "wal"
+    finally:
+        done.join()
+
+
+def test_the_first_open_gives_up_after_the_busy_timeout(new_file_held, monkeypatch):
+    path, _ = new_file_held
+    monkeypatch.setattr(state_mod, "BUSY_TIMEOUT_SECONDS", 0.2)
+    started = time.perf_counter()
+    with pytest.raises(StateLockTimeout):
+        SqliteState(path)
+    assert 0.2 <= time.perf_counter() - started < 5
