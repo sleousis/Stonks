@@ -2762,11 +2762,20 @@ mcp = ["change_plan", "set_plan_state"]
 [[capability]]
 id = "plans.dates"
 domain = "portfolio"
-title = "Say yes or no to a plan's list, buy a missed date and mark what you bought by hand"
-routes = ["POST /api/plans/{plan_id}/dates/{due_date}/answer", "POST /api/plans/{plan_id}/dates/{due_date}/catch-up", "POST /api/plans/{plan_id}/dates/{due_date}/lines/{ticker}"]
-console = ["answerPlanDate", "catchUpPlanDate", "markPlanLine"]
+title = "Say yes or no to a plan's list, buy a missed date, choose what late money does and mark what you bought by hand"
+routes = ["POST /api/plans/{plan_id}/dates/{due_date}/answer", "POST /api/plans/{plan_id}/dates/{due_date}/catch-up", "POST /api/plans/{plan_id}/dates/{due_date}/money", "POST /api/plans/{plan_id}/dates/{due_date}/lines/{ticker}"]
+console = ["answerPlanDate", "catchUpPlanDate", "choosePlanMoney", "markPlanLine"]
 cli = { limited = "a yes to a purchase and a person's own record are given in the console" }
 mcp = { limited = "a yes to a purchase is the person's own, never an assistant's" }
+
+[[capability]]
+id = "plans.whole_fund"
+domain = "portfolio"
+title = "Let one broad fund be the whole of a fixed mix plan, or take that back"
+routes = ["POST /api/plans/{plan_id}/whole-fund"]
+console = "setPlanWholeFund"
+cli = { limited = "it lifts a limit, so the person says yes in the console" }
+mcp = { limited = "it lifts a limit, so it is the person's own yes, never an assistant's" }
 
 [[capability]]
 id = "plans.rebalance"

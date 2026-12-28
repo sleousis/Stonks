@@ -500,6 +500,26 @@ class BatchFunder(Protocol):
     def prefund(self, orders: Sequence[Order], group_id: str) -> None: ...
 
 
+@dataclass(frozen=True)
+class PlanInstrument:
+    """What a plan may do with one instrument (REQ-LEAD-BUY-8)."""
+
+    allowed: bool
+    #: True only where the client owns part of the real share.
+    fractional_share: bool
+    #: Why it is refused, in plain words (``None`` when allowed).
+    reason: str | None
+
+
+@runtime_checkable
+class PlanInstrumentSource(Protocol):
+    """Optional capability: which instruments a plan may hold here. A
+    broker that also sells derivatives on a share answers it, so a plan
+    never holds one."""
+
+    def plan_instruments(self, tickers: Sequence[str]) -> Mapping[str, PlanInstrument]: ...
+
+
 #: Capability name per protocol, for logs, health and the console.
 CAPABILITIES: tuple[tuple[str, type], ...] = (
     ("order_state", OrderStateSource),
@@ -512,6 +532,7 @@ CAPABILITIES: tuple[tuple[str, type], ...] = (
     ("open_orders", OpenOrderSource),
     ("borrow", BorrowLocator),
     ("prefund", BatchFunder),
+    ("plan_instruments", PlanInstrumentSource),
 )
 
 

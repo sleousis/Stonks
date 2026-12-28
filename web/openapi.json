@@ -23232,6 +23232,14 @@
             "description": "Cash (kept in the base currency) plus every priced holding converted to the base currency at the latest FX rate; null when a held currency has no rate.",
             "title": "Total Value Base"
           },
+          "unconfirmed_inflows": {
+            "description": "Cash that went up at the broker and is not confirmed as a deposit. It is left out of every return, and the returns over its dates are not final (REQ-LEAD-CASH-5).",
+            "items": {
+              "$ref": "#/components/schemas/UnconfirmedInflow"
+            },
+            "title": "Unconfirmed Inflows",
+            "type": "array"
+          },
           "uncovered": {
             "description": "Broker symbols no ticker maps to.",
             "items": {
@@ -33057,6 +33065,12 @@
             "title": "Month",
             "type": "string"
           },
+          "not_final": {
+            "default": false,
+            "description": "The month holds cash not confirmed as a deposit.",
+            "title": "Not Final",
+            "type": "boolean"
+          },
           "start_day": {
             "anyOf": [
               {
@@ -39863,6 +39877,12 @@
             "title": "Net Flows",
             "type": "number"
           },
+          "not_final": {
+            "default": false,
+            "description": "The return can still change: the period holds unconfirmed_flows.",
+            "title": "Not Final",
+            "type": "boolean"
+          },
           "period": {
             "enum": [
               "1d",
@@ -39923,6 +39943,12 @@
             ],
             "description": "What twr is and the dates it covers: 'TWR 2026-03-30 to 2026-03-31' (REQ-BOOKS-PNL-10).",
             "title": "Twr Label"
+          },
+          "unconfirmed_flows": {
+            "default": 0.0,
+            "description": "Cash that went up at the broker inside the period and is not confirmed as a deposit (REQ-LEAD-CASH-5). In change, never in net_flows or twr.",
+            "title": "Unconfirmed Flows",
+            "type": "number"
           }
         },
         "required": [
@@ -40711,6 +40737,12 @@
             ],
             "title": "Filled Shares"
           },
+          "from_broker_sync": {
+            "default": false,
+            "description": "Your broker's own plan bought it, and its synced trade filled in the line.",
+            "title": "From Broker Sync",
+            "type": "boolean"
+          },
           "held_back": {
             "default": 0.0,
             "description": "Money of this date kept for the ticker, which cannot be bought.",
@@ -40992,6 +41024,95 @@
         "title": "PlanConfirmResult",
         "type": "object"
       },
+      "PlanCostDateView": {
+        "properties": {
+          "conversion_unknown": {
+            "default": false,
+            "description": "Your broker did not report what changing money cost.",
+            "title": "Conversion Unknown",
+            "type": "boolean"
+          },
+          "due_date": {
+            "format": "date",
+            "title": "Due Date",
+            "type": "string"
+          },
+          "planned": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the date was expected to cost.",
+            "title": "Planned"
+          },
+          "real": {
+            "description": "Its commissions and what changing money cost.",
+            "title": "Real",
+            "type": "number"
+          }
+        },
+        "required": [
+          "due_date",
+          "planned",
+          "real"
+        ],
+        "title": "PlanCostDateView",
+        "type": "object"
+      },
+      "PlanCostView": {
+        "description": "What the plan has really cost so far, beside what was expected.",
+        "properties": {
+          "conversion_unknown": {
+            "default": false,
+            "title": "Conversion Unknown",
+            "type": "boolean"
+          },
+          "cost": {
+            "title": "Cost",
+            "type": "number"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "dates": {
+            "items": {
+              "$ref": "#/components/schemas/PlanCostDateView"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "put_in": {
+            "title": "Put In",
+            "type": "number"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "cost over all money put in, as a fraction.",
+            "title": "Share"
+          }
+        },
+        "required": [
+          "currency",
+          "dates",
+          "cost",
+          "put_in",
+          "share"
+        ],
+        "title": "PlanCostView",
+        "type": "object"
+      },
       "PlanCreate": {
         "additionalProperties": false,
         "description": "A new plan: its terms and the portfolio it puts money into.",
@@ -41023,6 +41144,12 @@
             ],
             "title": "Book",
             "type": "string"
+          },
+          "broker_plan": {
+            "default": false,
+            "description": "The broker's own recurring plan does the buying, set up there by hand. Stonks lists what it should buy, matches the synced buys to the list and never sends an order. Only for remind and a fixed mix.",
+            "title": "Broker Plan",
+            "type": "boolean"
           },
           "cadence": {
             "enum": [
@@ -41175,6 +41302,24 @@
             },
             "title": "Lines",
             "type": "array"
+          },
+          "money_choice": {
+            "anyOf": [
+              {
+                "enum": [
+                  "asked",
+                  "skip",
+                  "invest_what_arrived",
+                  "wait"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The money never reached your broker: asked, or what you chose. No answer is the same as skip.",
+            "title": "Money Choice"
           },
           "reason": {
             "anyOf": [
@@ -41608,6 +41753,24 @@
         "title": "PlanLineView",
         "type": "object"
       },
+      "PlanMoneyChoice": {
+        "additionalProperties": false,
+        "description": "What to do with a date missed because its money never came.",
+        "properties": {
+          "choice": {
+            "default": "skip",
+            "enum": [
+              "skip",
+              "invest_what_arrived",
+              "wait"
+            ],
+            "title": "Choice",
+            "type": "string"
+          }
+        },
+        "title": "PlanMoneyChoice",
+        "type": "object"
+      },
       "PlanNextView": {
         "description": "What the next date will do, worked out with today's prices.",
         "properties": {
@@ -41619,6 +41782,30 @@
             "description": "Money earlier dates carry into it.",
             "title": "Carried",
             "type": "number"
+          },
+          "conversion_charged": {
+            "default": true,
+            "description": "False on paper, where changing money costs nothing.",
+            "title": "Conversion Charged",
+            "type": "boolean"
+          },
+          "conversion_fee": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What changing money for the listed buys should cost.",
+            "title": "Conversion Fee"
+          },
+          "conversions": {
+            "default": 0,
+            "description": "Currencies the date changes money into.",
+            "title": "Conversions",
+            "type": "integer"
           },
           "currency": {
             "description": "The currency of every money figure here, the plan's.",
@@ -41652,12 +41839,12 @@
                 "type": "null"
               }
             ],
-            "description": "estimated_fees over the amount.",
+            "description": "Every cost of the date over the amount.",
             "title": "Fee Share"
           },
           "fee_warning": {
             "default": false,
-            "description": "The fees are above 1% of the amount.",
+            "description": "The cost is above 1% of the amount.",
             "title": "Fee Warning",
             "type": "boolean"
           },
@@ -41668,16 +41855,49 @@
             "title": "Lines",
             "type": "array"
           },
+          "minimum_conversion_fee": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The least those conversions cost, whatever the amount.",
+            "title": "Minimum Conversion Fee"
+          },
           "skipped": {
             "description": "You chose to skip this date.",
             "title": "Skipped",
             "type": "boolean"
+          },
+          "standing_order_by": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest day the money should leave your bank. Stonks never moves it. Null while the plan is on paper.",
+            "title": "Standing Order By"
           },
           "trade_date": {
             "description": "The day it is worked: the next open day of the tickers.",
             "format": "date",
             "title": "Trade Date",
             "type": "string"
+          },
+          "unknown_currencies": {
+            "description": "No exchange rate, so their cost is not known.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown Currencies",
+            "type": "array"
           }
         },
         "required": [
@@ -41752,6 +41972,112 @@
         "title": "PlanOutcomeView",
         "type": "object"
       },
+      "PlanOwnPlanLine": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "below_minimum": {
+            "description": "Less than the broker's plan takes.",
+            "title": "Below Minimum",
+            "type": "boolean"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "amount",
+          "below_minimum"
+        ],
+        "title": "PlanOwnPlanLine",
+        "type": "object"
+      },
+      "PlanOwnPlanView": {
+        "description": "The broker's own recurring plan, which you set up there by hand. It\nbuys parts of a share. Stonks sends no order for it.",
+        "properties": {
+          "better": {
+            "description": "A few tickers, and a large part of each amount would wait for a whole share.",
+            "title": "Better",
+            "type": "boolean"
+          },
+          "broker": {
+            "title": "Broker",
+            "type": "string"
+          },
+          "cadence": {
+            "enum": [
+              "weekly",
+              "monthly",
+              "quarterly"
+            ],
+            "title": "Cadence",
+            "type": "string"
+          },
+          "clients_of": {
+            "title": "Clients Of",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "first_date": {
+            "format": "date",
+            "title": "First Date",
+            "type": "string"
+          },
+          "idle_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The part of a date's money whole shares would leave waiting.",
+            "title": "Idle Share"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PlanOwnPlanLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "min_amount": {
+            "title": "Min Amount",
+            "type": "number"
+          },
+          "min_currency": {
+            "title": "Min Currency",
+            "type": "string"
+          },
+          "running": {
+            "description": "This plan already lists what the broker's plan buys.",
+            "title": "Running",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "broker",
+          "better",
+          "min_amount",
+          "min_currency",
+          "clients_of",
+          "currency",
+          "cadence",
+          "first_date",
+          "lines",
+          "running"
+        ],
+        "title": "PlanOwnPlanView",
+        "type": "object"
+      },
       "PlanPreviewAsk": {
         "additionalProperties": false,
         "description": "Terms to try before they are saved.",
@@ -41783,6 +42109,12 @@
             ],
             "title": "Book",
             "type": "string"
+          },
+          "broker_plan": {
+            "default": false,
+            "description": "The broker's own recurring plan does the buying, set up there by hand. Stonks lists what it should buy, matches the synced buys to the list and never sends an order. Only for remind and a fixed mix.",
+            "title": "Broker Plan",
+            "type": "boolean"
           },
           "cadence": {
             "enum": [
@@ -41905,6 +42237,16 @@
               }
             ]
           },
+          "own_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanOwnPlanView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "problems": {
             "description": "Why these terms cannot be saved. Empty when they can.",
             "items": {
@@ -41919,6 +42261,16 @@
             },
             "title": "Saving",
             "type": "array"
+          },
+          "whole_fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanWholeFundView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "PlanPreviewView",
@@ -42375,6 +42727,12 @@
             "title": "Book",
             "type": "string"
           },
+          "broker_plan": {
+            "default": false,
+            "description": "The broker's own recurring plan does the buying, set up there by hand. Stonks lists what it should buy, matches the synced buys to the list and never sends an order. Only for remind and a fixed mix.",
+            "title": "Broker Plan",
+            "type": "boolean"
+          },
           "cadence": {
             "enum": [
               "weekly",
@@ -42445,6 +42803,85 @@
         "title": "PlanTerms",
         "type": "object"
       },
+      "PlanTicketCost": {
+        "description": "What a plan's buy should cost, in the plan's currency, worked out when\nthe ticket was written.",
+        "properties": {
+          "commission": {
+            "title": "Commission",
+            "type": "number"
+          },
+          "conversion": {
+            "description": "Its part of the date's one currency conversion, by its money.",
+            "title": "Conversion",
+            "type": "number"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "share": {
+            "description": "Both over the money of the buy, as a fraction.",
+            "title": "Share",
+            "type": "number"
+          },
+          "warn": {
+            "description": "The cost is above 1% of the money.",
+            "title": "Warn",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "currency",
+          "commission",
+          "conversion",
+          "share",
+          "warn"
+        ],
+        "title": "PlanTicketCost",
+        "type": "object"
+      },
+      "PlanTotalsView": {
+        "description": "The plan's money so far. ``deposited`` is always invested + fees +\nwaiting + carried.",
+        "properties": {
+          "carried": {
+            "description": "What is left for the next date.",
+            "title": "Carried",
+            "type": "number"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "deposited": {
+            "description": "All money put in by finished dates.",
+            "title": "Deposited",
+            "type": "number"
+          },
+          "fees": {
+            "title": "Fees",
+            "type": "number"
+          },
+          "invested": {
+            "title": "Invested",
+            "type": "number"
+          },
+          "waiting": {
+            "description": "Money of lines that wait for you or for an order.",
+            "title": "Waiting",
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "deposited",
+          "invested",
+          "fees",
+          "waiting",
+          "carried"
+        ],
+        "title": "PlanTotalsView",
+        "type": "object"
+      },
       "PlanView": {
         "properties": {
           "broker": {
@@ -42462,6 +42899,16 @@
             "description": "What the plan carries into its next date.",
             "title": "Carried",
             "type": "number"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanCostView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "created_at": {
             "format": "date-time",
@@ -42536,6 +42983,17 @@
             "title": "Next Book",
             "type": "string"
           },
+          "own_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanOwnPlanView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only on a portfolio at a broker that has one."
+          },
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
@@ -42582,6 +43040,16 @@
           "terms": {
             "$ref": "#/components/schemas/PlanTerms"
           },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanTotalsView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -42590,6 +43058,17 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "whole_fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanWholeFundView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for a fixed mix of one ticker that Stonks buys."
           }
         },
         "required": [
@@ -42628,6 +43107,97 @@
           "now"
         ],
         "title": "PlanWeightView",
+        "type": "object"
+      },
+      "PlanWholeFundAnswer": {
+        "additionalProperties": false,
+        "description": "Whether this one fund may be the whole of the plan.",
+        "properties": {
+          "ticker": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Ticker",
+            "type": "string"
+          },
+          "yes": {
+            "title": "Yes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ticker",
+          "yes"
+        ],
+        "title": "PlanWholeFundAnswer",
+        "type": "object"
+      },
+      "PlanWholeFundView": {
+        "description": "A plan of one fund: whether it may be the whole of the portfolio.",
+        "properties": {
+          "cap": {
+            "description": "The portfolio's limit for one ticker.",
+            "title": "Cap",
+            "type": "number"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When you said the fund may be the whole mix.",
+            "title": "Confirmed At"
+          },
+          "largest": {
+            "description": "Its largest part, as a fraction of the fund.",
+            "title": "Largest",
+            "type": "number"
+          },
+          "list_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List As Of"
+          },
+          "names": {
+            "description": "Holdings of the fund that Stonks can see.",
+            "title": "Names",
+            "type": "integer"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the fund is not broad enough. Null when it is.",
+            "title": "Problem"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "names",
+          "largest",
+          "cap"
+        ],
+        "title": "PlanWholeFundView",
         "type": "object"
       },
       "PlateauOverlayView": {
@@ -44055,6 +44625,14 @@
               }
             ],
             "title": "Twr"
+          },
+          "unconfirmed_inflows": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/UnconfirmedInflow"
+            },
+            "title": "Unconfirmed Inflows",
+            "type": "array"
           }
         },
         "required": [
@@ -44789,6 +45367,12 @@
             "description": "What total_return is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02' (REQ-BOOKS-PNL-10).",
             "title": "Total Return Label"
           },
+          "total_return_not_final": {
+            "default": false,
+            "description": "total_return can still change: cash went up at the broker and is not confirmed as a deposit (REQ-LEAD-CASH-5).",
+            "title": "Total Return Not Final",
+            "type": "boolean"
+          },
           "trading": {
             "enum": [
               "paper",
@@ -45277,6 +45861,18 @@
           "quantity": {
             "title": "Quantity",
             "type": "number"
+          },
+          "sell_at_broker": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The part below one share that Stonks cannot sell, because the broker's API takes whole shares only. Sell it at the broker (REQ-LEAD-BUY-10). Null: none.",
+            "title": "Sell At Broker"
           },
           "ticker": {
             "title": "Ticker",
@@ -65858,6 +66454,17 @@
             "title": "Order Type",
             "type": "string"
           },
+          "plan_cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanTicketCost"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only on a regular investing plan's buy (REQ-LEAD-COST-1)."
+          },
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
@@ -68199,6 +68806,27 @@
           "reason"
         ],
         "title": "UnbuyableName",
+        "type": "object"
+      },
+      "UnconfirmedInflow": {
+        "description": "Cash that went up at the broker with no listed reason. Only the\nbroker's own sync or a statement file from the broker makes it a deposit\n(REQ-LEAD-CASH-5).",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "day": {
+            "description": "The day of the sync that saw it.",
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "amount"
+        ],
+        "title": "UnconfirmedInflow",
         "type": "object"
       },
       "UnderlyingGreeksView": {
@@ -118201,6 +118829,116 @@
         "x-permission": "portfolio.manage"
       }
     },
+    "/api/plans/{plan_id}/dates/{due_date}/money": {
+      "post": {
+        "description": "Answer for a date that was missed because its money never reached your\nbroker: skip it (also what no answer does), invest what arrived, or wait\n5 more trading days. Never more than the plan's amount.",
+        "operationId": "choosePlanMoney",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "due_date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Due Date",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanMoneyChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Choose Plan Money",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
     "/api/plans/{plan_id}/drafts": {
       "post": {
         "description": "Propose a change to a plan. It does nothing until you apply it. The\nonly way an API token, MCP or the assistant changes a real-money plan.",
@@ -118728,6 +119466,106 @@
         "tags": [
           "plans"
         ]
+      }
+    },
+    "/api/plans/{plan_id}/whole-fund": {
+      "post": {
+        "description": "Say once that one broad fund may be the whole of this plan, or take it\nback. Only for a mix of one fund whose holdings Stonks can see and that\nhas no part above your limit for one name. Only this plan's own buys pass\nthat limit. Not from an API token, and a fresh second factor when the\nplan trades real money.",
+        "operationId": "setPlanWholeFund",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanWholeFundAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Plan Whole Fund",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
       }
     },
     "/api/platform": {

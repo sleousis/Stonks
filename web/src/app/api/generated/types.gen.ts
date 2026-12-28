@@ -12766,6 +12766,12 @@ export type InsightsView = {
      */
     total_value_base?: number | null;
     /**
+     * Unconfirmed Inflows
+     *
+     * Cash that went up at the broker and is not confirmed as a deposit. It is left out of every return, and the returns over its dates are not final (REQ-LEAD-CASH-5).
+     */
+    unconfirmed_inflows?: Array<UnconfirmedInflow>;
+    /**
      * Uncovered
      *
      * Broker symbols no ticker maps to.
@@ -17976,6 +17982,12 @@ export type MonthlyReturn = {
      */
     month: string;
     /**
+     * Not Final
+     *
+     * The month holds cash not confirmed as a deposit.
+     */
+    not_final?: boolean;
+    /**
      * Start Day
      *
      * The first date the return covers; null without a return.
@@ -22156,6 +22168,12 @@ export type PeriodPnl = {
      */
     net_flows?: number;
     /**
+     * Not Final
+     *
+     * The return can still change: the period holds unconfirmed_flows.
+     */
+    not_final?: boolean;
+    /**
      * Period
      */
     period: '1d' | '1w' | '1m' | '3m' | 'ytd' | '1y' | 'inception';
@@ -22181,6 +22199,12 @@ export type PeriodPnl = {
      * What twr is and the dates it covers: 'TWR 2026-03-30 to 2026-03-31' (REQ-BOOKS-PNL-10).
      */
     twr_label?: string | null;
+    /**
+     * Unconfirmed Flows
+     *
+     * Cash that went up at the broker inside the period and is not confirmed as a deposit (REQ-LEAD-CASH-5). In change, never in net_flows or twr.
+     */
+    unconfirmed_flows?: number;
 };
 
 /**
@@ -22616,6 +22640,12 @@ export type PlanBuyLineView = {
      */
     filled_shares?: number | null;
     /**
+     * From Broker Sync
+     *
+     * Your broker's own plan bought it, and its synced trade filled in the line.
+     */
+    from_broker_sync?: boolean;
+    /**
      * Held Back
      *
      * Money of this date kept for the ticker, which cannot be bought.
@@ -22767,6 +22797,68 @@ export type PlanConfirmResult = {
 };
 
 /**
+ * PlanCostDateView
+ */
+export type PlanCostDateView = {
+    /**
+     * Conversion Unknown
+     *
+     * Your broker did not report what changing money cost.
+     */
+    conversion_unknown?: boolean;
+    /**
+     * Due Date
+     */
+    due_date: string;
+    /**
+     * Planned
+     *
+     * What the date was expected to cost.
+     */
+    planned: number | null;
+    /**
+     * Real
+     *
+     * Its commissions and what changing money cost.
+     */
+    real: number;
+};
+
+/**
+ * PlanCostView
+ *
+ * What the plan has really cost so far, beside what was expected.
+ */
+export type PlanCostView = {
+    /**
+     * Conversion Unknown
+     */
+    conversion_unknown?: boolean;
+    /**
+     * Cost
+     */
+    cost: number;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Dates
+     */
+    dates: Array<PlanCostDateView>;
+    /**
+     * Put In
+     */
+    put_in: number;
+    /**
+     * Share
+     *
+     * cost over all money put in, as a fraction.
+     */
+    share: number | null;
+};
+
+/**
  * PlanCreate
  *
  * A new plan: its terms and the portfolio it puts money into.
@@ -22790,6 +22882,12 @@ export type PlanCreate = {
      * Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks.
      */
     book?: 'paper' | 'broker';
+    /**
+     * Broker Plan
+     *
+     * The broker's own recurring plan does the buying, set up there by hand. Stonks lists what it should buy, matches the synced buys to the list and never sends an order. Only for remind and a fixed mix.
+     */
+    broker_plan?: boolean;
     /**
      * Cadence
      */
@@ -22882,6 +22980,12 @@ export type PlanDateView = {
      * Lines
      */
     lines?: Array<PlanBuyLineView>;
+    /**
+     * Money Choice
+     *
+     * The money never reached your broker: asked, or what you chose. No answer is the same as skip.
+     */
+    money_choice?: 'asked' | 'skip' | 'invest_what_arrived' | 'wait' | null;
     /**
      * Reason
      */
@@ -23113,6 +23217,18 @@ export type PlanLineView = {
 };
 
 /**
+ * PlanMoneyChoice
+ *
+ * What to do with a date missed because its money never came.
+ */
+export type PlanMoneyChoice = {
+    /**
+     * Choice
+     */
+    choice?: 'skip' | 'invest_what_arrived' | 'wait';
+};
+
+/**
  * PlanNextView
  *
  * What the next date will do, worked out with today's prices.
@@ -23128,6 +23244,24 @@ export type PlanNextView = {
      * Money earlier dates carry into it.
      */
     carried: number;
+    /**
+     * Conversion Charged
+     *
+     * False on paper, where changing money costs nothing.
+     */
+    conversion_charged?: boolean;
+    /**
+     * Conversion Fee
+     *
+     * What changing money for the listed buys should cost.
+     */
+    conversion_fee?: number | null;
+    /**
+     * Conversions
+     *
+     * Currencies the date changes money into.
+     */
+    conversions?: number;
     /**
      * Currency
      *
@@ -23149,13 +23283,13 @@ export type PlanNextView = {
     /**
      * Fee Share
      *
-     * estimated_fees over the amount.
+     * Every cost of the date over the amount.
      */
     fee_share?: number | null;
     /**
      * Fee Warning
      *
-     * The fees are above 1% of the amount.
+     * The cost is above 1% of the amount.
      */
     fee_warning?: boolean;
     /**
@@ -23163,17 +23297,35 @@ export type PlanNextView = {
      */
     lines?: Array<PlanBuyLineView>;
     /**
+     * Minimum Conversion Fee
+     *
+     * The least those conversions cost, whatever the amount.
+     */
+    minimum_conversion_fee?: number | null;
+    /**
      * Skipped
      *
      * You chose to skip this date.
      */
     skipped: boolean;
     /**
+     * Standing Order By
+     *
+     * The latest day the money should leave your bank. Stonks never moves it. Null while the plan is on paper.
+     */
+    standing_order_by?: string | null;
+    /**
      * Trade Date
      *
      * The day it is worked: the next open day of the tickers.
      */
     trade_date: string;
+    /**
+     * Unknown Currencies
+     *
+     * No exchange rate, so their cost is not known.
+     */
+    unknown_currencies?: Array<string>;
 };
 
 /**
@@ -23211,6 +23363,85 @@ export type PlanOutcomeView = {
 };
 
 /**
+ * PlanOwnPlanLine
+ */
+export type PlanOwnPlanLine = {
+    /**
+     * Amount
+     */
+    amount: number;
+    /**
+     * Below Minimum
+     *
+     * Less than the broker's plan takes.
+     */
+    below_minimum: boolean;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * PlanOwnPlanView
+ *
+ * The broker's own recurring plan, which you set up there by hand. It
+ * buys parts of a share. Stonks sends no order for it.
+ */
+export type PlanOwnPlanView = {
+    /**
+     * Better
+     *
+     * A few tickers, and a large part of each amount would wait for a whole share.
+     */
+    better: boolean;
+    /**
+     * Broker
+     */
+    broker: string;
+    /**
+     * Cadence
+     */
+    cadence: 'weekly' | 'monthly' | 'quarterly';
+    /**
+     * Clients Of
+     */
+    clients_of: string;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * First Date
+     */
+    first_date: string;
+    /**
+     * Idle Share
+     *
+     * The part of a date's money whole shares would leave waiting.
+     */
+    idle_share?: number | null;
+    /**
+     * Lines
+     */
+    lines: Array<PlanOwnPlanLine>;
+    /**
+     * Min Amount
+     */
+    min_amount: number;
+    /**
+     * Min Currency
+     */
+    min_currency: string;
+    /**
+     * Running
+     *
+     * This plan already lists what the broker's plan buys.
+     */
+    running: boolean;
+};
+
+/**
  * PlanPreviewAsk
  *
  * Terms to try before they are saved.
@@ -23234,6 +23465,12 @@ export type PlanPreviewAsk = {
      * Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks.
      */
     book?: 'paper' | 'broker';
+    /**
+     * Broker Plan
+     *
+     * The broker's own recurring plan does the buying, set up there by hand. Stonks lists what it should buy, matches the synced buys to the list and never sends an order. Only for remind and a fixed mix.
+     */
+    broker_plan?: boolean;
     /**
      * Cadence
      */
@@ -23294,6 +23531,7 @@ export type PlanPreviewView = {
      */
     limits?: Array<PlanLimitCutView>;
     next?: PlanNextView | null;
+    own_plan?: PlanOwnPlanView | null;
     /**
      * Problems
      *
@@ -23304,6 +23542,7 @@ export type PlanPreviewView = {
      * Saving
      */
     saving?: Array<PlanSavingView>;
+    whole_fund?: PlanWholeFundView | null;
 };
 
 /**
@@ -23603,6 +23842,12 @@ export type PlanTerms = {
      */
     book?: 'paper' | 'broker';
     /**
+     * Broker Plan
+     *
+     * The broker's own recurring plan does the buying, set up there by hand. Stonks lists what it should buy, matches the synced buys to the list and never sends an order. Only for remind and a fixed mix.
+     */
+    broker_plan?: boolean;
+    /**
      * Cadence
      */
     cadence: 'weekly' | 'monthly' | 'quarterly';
@@ -23639,6 +23884,80 @@ export type PlanTerms = {
 };
 
 /**
+ * PlanTicketCost
+ *
+ * What a plan's buy should cost, in the plan's currency, worked out when
+ * the ticket was written.
+ */
+export type PlanTicketCost = {
+    /**
+     * Commission
+     */
+    commission: number;
+    /**
+     * Conversion
+     *
+     * Its part of the date's one currency conversion, by its money.
+     */
+    conversion: number;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Share
+     *
+     * Both over the money of the buy, as a fraction.
+     */
+    share: number;
+    /**
+     * Warn
+     *
+     * The cost is above 1% of the money.
+     */
+    warn: boolean;
+};
+
+/**
+ * PlanTotalsView
+ *
+ * The plan's money so far. ``deposited`` is always invested + fees +
+ * waiting + carried.
+ */
+export type PlanTotalsView = {
+    /**
+     * Carried
+     *
+     * What is left for the next date.
+     */
+    carried: number;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Deposited
+     *
+     * All money put in by finished dates.
+     */
+    deposited: number;
+    /**
+     * Fees
+     */
+    fees: number;
+    /**
+     * Invested
+     */
+    invested: number;
+    /**
+     * Waiting
+     *
+     * Money of lines that wait for you or for an order.
+     */
+    waiting: number;
+};
+
+/**
  * PlanView
  */
 export type PlanView = {
@@ -23652,6 +23971,7 @@ export type PlanView = {
      * What the plan carries into its next date.
      */
     carried: number;
+    cost?: PlanCostView | null;
     /**
      * Created At
      */
@@ -23695,6 +24015,10 @@ export type PlanView = {
      */
     next_book: 'own' | 'paper' | 'broker_paper' | 'real';
     /**
+     * Only on a portfolio at a broker that has one.
+     */
+    own_plan?: PlanOwnPlanView | null;
+    /**
      * Portfolio Id
      */
     portfolio_id: string;
@@ -23715,6 +24039,7 @@ export type PlanView = {
      */
     stops?: Array<PlanStopView>;
     terms: PlanTerms;
+    totals?: PlanTotalsView | null;
     /**
      * Updated At
      */
@@ -23723,6 +24048,10 @@ export type PlanView = {
      * Version
      */
     version: number;
+    /**
+     * Only for a fixed mix of one ticker that Stonks buys.
+     */
+    whole_fund?: PlanWholeFundView | null;
 };
 
 /**
@@ -23737,6 +24066,68 @@ export type PlanWeightView = {
      * Target
      */
     target: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * PlanWholeFundAnswer
+ *
+ * Whether this one fund may be the whole of the plan.
+ */
+export type PlanWholeFundAnswer = {
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Yes
+     */
+    yes: boolean;
+};
+
+/**
+ * PlanWholeFundView
+ *
+ * A plan of one fund: whether it may be the whole of the portfolio.
+ */
+export type PlanWholeFundView = {
+    /**
+     * Cap
+     *
+     * The portfolio's limit for one ticker.
+     */
+    cap: number;
+    /**
+     * Confirmed At
+     *
+     * When you said the fund may be the whole mix.
+     */
+    confirmed_at?: string | null;
+    /**
+     * Largest
+     *
+     * Its largest part, as a fraction of the fund.
+     */
+    largest: number;
+    /**
+     * List As Of
+     */
+    list_as_of?: string | null;
+    /**
+     * Names
+     *
+     * Holdings of the fund that Stonks can see.
+     */
+    names: number;
+    /**
+     * Problem
+     *
+     * Why the fund is not broad enough. Null when it is.
+     */
+    problem?: string | null;
     /**
      * Ticker
      */
@@ -24434,6 +24825,10 @@ export type PnlSeries = {
      * Twr
      */
     twr?: number | null;
+    /**
+     * Unconfirmed Inflows
+     */
+    unconfirmed_inflows?: Array<UnconfirmedInflow>;
 };
 
 /**
@@ -24910,6 +25305,12 @@ export type PortfolioSummaryView = {
      */
     total_return_label?: string | null;
     /**
+     * Total Return Not Final
+     *
+     * total_return can still change: cash went up at the broker and is not confirmed as a deposit (REQ-LEAD-CASH-5).
+     */
+    total_return_not_final?: boolean;
+    /**
      * Trading
      */
     trading: 'paper' | 'live';
@@ -25189,6 +25590,12 @@ export type PositionView = {
      * Quantity
      */
     quantity: number;
+    /**
+     * Sell At Broker
+     *
+     * The part below one share that Stonks cannot sell, because the broker's API takes whole shares only. Sell it at the broker (REQ-LEAD-BUY-10). Null: none.
+     */
+    sell_at_broker?: number | null;
     /**
      * Ticker
      */
@@ -36404,6 +36811,10 @@ export type TicketView = {
      */
     order_type: string;
     /**
+     * Only on a regular investing plan's buy (REQ-LEAD-COST-1).
+     */
+    plan_cost?: PlanTicketCost | null;
+    /**
      * Portfolio Id
      */
     portfolio_id: string;
@@ -37791,6 +38202,26 @@ export type UnbuyableName = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * UnconfirmedInflow
+ *
+ * Cash that went up at the broker with no listed reason. Only the
+ * broker's own sync or a statement file from the broker makes it a deposit
+ * (REQ-LEAD-CASH-5).
+ */
+export type UnconfirmedInflow = {
+    /**
+     * Amount
+     */
+    amount: number;
+    /**
+     * Day
+     *
+     * The day of the sync that saw it.
+     */
+    day: string;
 };
 
 /**
@@ -40145,6 +40576,12 @@ export type InsightsViewWritable = {
      * Cash (kept in the base currency) plus every priced holding converted to the base currency at the latest FX rate; null when a held currency has no rate.
      */
     total_value_base?: number | null;
+    /**
+     * Unconfirmed Inflows
+     *
+     * Cash that went up at the broker and is not confirmed as a deposit. It is left out of every return, and the returns over its dates are not final (REQ-LEAD-CASH-5).
+     */
+    unconfirmed_inflows?: Array<UnconfirmedInflow>;
     /**
      * Uncovered
      *
@@ -62713,6 +63150,56 @@ export type MarkPlanLineResponses = {
 
 export type MarkPlanLineResponse = MarkPlanLineResponses[keyof MarkPlanLineResponses];
 
+export type ChoosePlanMoneyData = {
+    body: PlanMoneyChoice;
+    path: {
+        /**
+         * Plan Id
+         */
+        plan_id: string;
+        /**
+         * Due Date
+         */
+        due_date: string;
+    };
+    query?: never;
+    url: '/api/plans/{plan_id}/dates/{due_date}/money';
+};
+
+export type ChoosePlanMoneyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ChoosePlanMoneyError = ChoosePlanMoneyErrors[keyof ChoosePlanMoneyErrors];
+
+export type ChoosePlanMoneyResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanDateView;
+};
+
+export type ChoosePlanMoneyResponse = ChoosePlanMoneyResponses[keyof ChoosePlanMoneyResponses];
+
 export type DraftPlanChangeData = {
     body: PlanDraftCreate;
     path: {
@@ -62963,6 +63450,52 @@ export type ReplayPlanResponses = {
 };
 
 export type ReplayPlanResponse = ReplayPlanResponses[keyof ReplayPlanResponses];
+
+export type SetPlanWholeFundData = {
+    body: PlanWholeFundAnswer;
+    path: {
+        /**
+         * Plan Id
+         */
+        plan_id: string;
+    };
+    query?: never;
+    url: '/api/plans/{plan_id}/whole-fund';
+};
+
+export type SetPlanWholeFundErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetPlanWholeFundError = SetPlanWholeFundErrors[keyof SetPlanWholeFundErrors];
+
+export type SetPlanWholeFundResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanView;
+};
+
+export type SetPlanWholeFundResponse = SetPlanWholeFundResponses[keyof SetPlanWholeFundResponses];
 
 export type GetPlatformData = {
     body?: never;

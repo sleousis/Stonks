@@ -42,6 +42,7 @@ from stonks.connections.base import (
     Credentials,
     ExternalAccount,
     ExternalPosition,
+    OwnPlan,
     ProviderAuthError,
     ProviderContext,
     ProviderError,
@@ -136,6 +137,8 @@ class IbkrConnection(BrokerConnection):
         }
     )
     stop_support = IbkrBroker.stop_support
+    own_plan = OwnPlan(min_amount=10.0, currency="EUR", clients_of="Interactive Brokers Ireland")
+    whole_shares_only = IbkrBroker.whole_shares_only
     #: The gateway paces itself (``session.py``). These buckets keep a burst
     #: of syncs from crowding the tick.
     rate_limit: ClassVar[RateLimit] = RateLimit(per_minute=600, per_connection_per_minute=120)

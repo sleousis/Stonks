@@ -29,11 +29,13 @@ def shape(tool: str, arguments: dict[str, Any], result: Any, rows: int) -> Shape
     value = _num(last.get("total_value"))
     start = _num(first.get("total_value"))
     flows = _num(result.get("net_flows")) or 0.0
+    moves = result.get("unconfirmed_inflows") or []
+    open_money = sum(_num(m.get("amount")) or 0.0 for m in moves if isinstance(m, dict))
     costs = result.get("costs")
     # The server's change with deposits and withdrawals taken out, when it has one.
     change = _num(costs.get("total")) if isinstance(costs, dict) else None
     if change is None and value is not None and start is not None:
-        change = round(value - start - flows, 2)
+        change = round(value - start - flows - open_money, 2)
     items: list[dict[str, Any]] = [
         {"label": "Value", "value": value},
         {"label": "Day change", "value": _num(last.get("daily_change"))},
@@ -41,6 +43,10 @@ def shape(tool: str, arguments: dict[str, Any], result: Any, rows: int) -> Shape
     ]
     if flows:
         items.append({"label": "Deposits less withdrawals", "value": flows})
+    if open_money:
+        items.append(
+            {"label": "Cash went up, not confirmed as a deposit (not final)", "value": open_money}
+        )
     if isinstance(costs, dict):
         for key, label in (("fees", "Fees"), ("financing", "Financing"), ("slippage", "Slippage")):
             cost = _num(costs.get(key))

@@ -456,6 +456,9 @@
                       @if (p.twr !== null && p.twr !== undefined) {
                         <span class="twr">{{ twrText(p) }}</span>
                       }
+                      @if (p.not_final) {
+                        <span class="twr not-final">{{ 'Not final' | t }}</span>
+                      }
                       @if (benchmarkText(iv, p); as bench) {
                         <span class="twr bench">{{ bench }}</span>
                       }
@@ -484,6 +487,10 @@
                   <dd class="num">{{ signedMoney(iv.net_flows ?? 0) }}</dd>
                 </div>
               </dl>
+              <app-unconfirmed-cash
+                [moves]="iv.unconfirmed_inflows ?? []"
+                [currency]="iv.currency"
+              />
               <p class="hint">
                 {{
                   'Each change counts deposits and withdrawals. The percent beside it leaves them out.'

@@ -180,6 +180,128 @@ describe('PlanPage', () => {
     expect(next.querySelector('app-mode-stamp')!.textContent).toContain('LIVE');
   });
 
+  it('says the standing order, and the least it costs to change money before the rest', async () => {
+    const next = {
+      ...plan().next!,
+      standing_order_by: '2026-05-27',
+      minimum_conversion_fee: 1.75,
+      conversion_fee: 2.1,
+      conversions: 1,
+      conversion_charged: true,
+      fee_share: 0.023,
+    };
+    const el = await render(plan({ next }));
+    const text = el.querySelector('app-plan-next')!.textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('Your standing order');
+    expect(text).toContain('to leave by 2026-05-27 at the latest');
+    expect(text).toContain('Stonks never moves money from your bank or card');
+    expect(text.indexOf('at least')).toBeGreaterThan(0);
+    expect(text.indexOf('at least')).toBeLessThan(text.indexOf('in fees'));
+    expect(text).toContain('Together 2.30% of the amount');
+    expect(text).toContain('Costs are above 1% of the amount');
+    expect(text).not.toContain('Paper does not charge');
+  });
+
+  it('adds up the money and puts the real cost beside the planned one (REQ-LEAD-COST-4)', async () => {
+    const dates = Array.from({ length: 8 }, (_, i) => ({
+      due_date: `2026-0${i + 1}-15`,
+      planned: i ? 1.5 : null,
+      real: 1.75,
+      conversion_unknown: i === 7,
+    }));
+    const el = await render(
+      plan({
+        totals: {
+          currency: 'EUR',
+          deposited: 1600,
+          invested: 1500,
+          fees: 14,
+          waiting: 0,
+          carried: 86,
+        },
+        cost: {
+          currency: 'EUR',
+          dates,
+          cost: 14,
+          put_in: 1600,
+          share: 0.00875,
+          conversion_unknown: true,
+        },
+      }),
+    );
+    const money = el.querySelector('app-plan-money')!;
+    expect(money.textContent).toContain('1,600.00');
+    expect(money.textContent).toContain('0.88% of all money put in');
+    expect(money.textContent).toContain('the real cost is higher');
+    expect(money.textContent).not.toContain('Waits for a buy');
+    const rows = () => [...money.querySelectorAll('tbody tr')];
+    expect(rows().length).toBe(6);
+    expect(rows()[0].textContent).toContain('2026-08-15');
+    button(el, 'Show all 8 dates').click();
+    fixture.detectChanges();
+    expect(rows().length).toBe(8);
+    expect(rows()[7].textContent).toContain('Not kept');
+  });
+
+  const FUND = {
+    ticker: 'AAA.XETRA',
+    names: 1600,
+    largest: 0.051,
+    list_as_of: '2026-04-30',
+    cap: 0.25,
+    problem: null,
+    confirmed_at: null,
+  };
+
+  it('lets one broad fund be the whole plan after one yes, and takes it back (REQ-PORT-RULE-5)', async () => {
+    const el = await render(plan({ whole_fund: FUND }));
+    const fund = el.querySelector('app-plan-fund')!;
+    expect(fund.textContent).toContain('Names Stonks sees in AAA.XETRA: 1,600');
+    expect(fund.textContent).toContain('Your limit for one ticker is 25%');
+    button(el, 'Let this fund be the whole plan').click();
+    const yes = await nextRequest(http, '/api/plans/pln_1/whole-fund', 'POST');
+    expect(yes.request.body).toEqual({ ticker: 'AAA.XETRA', yes: true });
+    yes.flush(plan({ whole_fund: { ...FUND, confirmed_at: '2026-05-02T10:00:00Z' } }));
+    (await nextRequest(http, '/api/plans/pln_1/dates')).flush(page([]));
+    await settle();
+    expect(el.querySelector('app-plan-fund')!.textContent).toContain('You said yes on 2026-05-02');
+    button(el, 'Take it back').click();
+    const no = await nextRequest(http, '/api/plans/pln_1/whole-fund', 'POST');
+    expect(no.request.body).toEqual({ ticker: 'AAA.XETRA', yes: false });
+    no.flush(plan({ whole_fund: FUND }));
+    (await nextRequest(http, '/api/plans/pln_1/dates')).flush(page([]));
+    await settle();
+  });
+
+  it('offers no yes for a fund that is not broad enough, and says why', async () => {
+    const problem = 'it holds 30 names that Stonks can see, fewer than 50';
+    const el = await render(plan({ whole_fund: { ...FUND, names: 30, problem } }));
+    const fund = el.querySelector('app-plan-fund')!;
+    expect(fund.textContent).toContain(problem);
+    expect(fund.querySelector('button')).toBeNull();
+  });
+
+  it('asks what a date without its money does, with nothing as the default (REQ-LEAD-CASH-4)', async () => {
+    const missed = day({ state: 'missed', book: 'real', money_choice: 'asked', lines: [] });
+    const el = await render(plan(), [missed]);
+    expect(el.textContent).toContain('Without an answer it is skipped.');
+    expect(el.textContent).not.toContain('Buy this date after all');
+    button(el, 'Wait 5 more trading days').click();
+    const req = await nextRequest(http, '/api/plans/pln_1/dates/2026-04-30/money', 'POST');
+    expect(req.request.body).toEqual({ choice: 'wait' });
+    req.flush(day({ state: 'working', money_choice: 'wait' }));
+    (await nextRequest(http, '/api/plans/pln_1')).flush(plan());
+    (await nextRequest(http, '/api/plans/pln_1/dates')).flush(page([]));
+    await settle();
+  });
+
+  it('says which lines came from the broker, not from the person', async () => {
+    const [done] = day().lines!;
+    const el = await render(plan(), [day({ lines: [{ ...done, from_broker_sync: true }] })]);
+    expect(el.textContent).toContain('From your broker');
+    expect(el.textContent).not.toContain('Entered by you');
+  });
+
   it('stamps a simulated plan as paper', async () => {
     const el = await render(plan({ next_book: 'paper', money: 'paper' }));
     const next = el.querySelector<HTMLElement>('section[aria-labelledby="next-title"]')!;
@@ -457,7 +579,7 @@ describe('PlanPage', () => {
     expect(el.textContent).toContain('Not possible yet: not here');
     button(el, 'Save the change').click();
     const req = await nextRequest(http, '/api/plans/pln_1', 'PUT');
-    expect(req.request.body).toEqual({ ...plan().terms, acts: 'ask' });
+    expect(req.request.body).toEqual({ ...plan().terms, acts: 'ask', broker_plan: false });
     req.flush(
       { status: 409, title: 'Conflict', detail: 'use a portfolio of its own' },
       { status: 409, statusText: 'Conflict' },

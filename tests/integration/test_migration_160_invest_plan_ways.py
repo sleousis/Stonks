@@ -35,7 +35,7 @@ LINE = (
 @pytest.fixture
 def old(tmp_path, monkeypatch):
     """A state file with one plan on paper and one that reminds, as
-    migration 143 left them."""
+    migration 158 left them."""
     path = tmp_path / "old.sqlite"
     real = state_module.migration_files
     monkeypatch.setattr(

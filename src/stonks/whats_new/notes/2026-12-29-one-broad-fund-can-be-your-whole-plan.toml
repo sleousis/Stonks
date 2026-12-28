@@ -1,0 +1,10 @@
+kind = "new"
+link = "/plans"
+
+[title]
+en = "One broad fund can be your whole plan"
+el = "Ένα ευρύ fund μπορεί να είναι όλο το πλάνο σας"
+
+[body]
+en = "If a fund holds many companies, you can let it be all of a plan with one yes. Stonks looks inside the fund first and before every buy. If your broker has its own regular plan that buys parts of a share, Stonks tells you when that fits better and what to type there."
+el = "Αν ένα fund περιέχει πολλές εταιρείες, μπορείτε με ένα ναι να το αφήσετε να είναι όλο το πλάνο. Το Stonks κοιτά πρώτα μέσα στο fund, και ξανά πριν από κάθε αγορά. Αν ο χρηματιστής σας έχει δικό του τακτικό πλάνο που αγοράζει κομμάτια μετοχών, το Stonks σάς λέει πότε ταιριάζει καλύτερα και τι να γράψετε εκεί."

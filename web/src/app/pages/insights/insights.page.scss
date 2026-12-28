@@ -285,6 +285,10 @@
   font-weight: var(--weight-medium);
 }
 
+.returns .not-final {
+  color: var(--warn);
+}
+
 .explain {
   margin: 0 0 var(--space-4);
   font-size: var(--text-sm);

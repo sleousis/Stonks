@@ -55,6 +55,7 @@ import {
   deciderWords,
   holdWords,
   inRange,
+  planCostText,
   ruleLines,
   ticketStatusDetail,
   ticketStatusLook,
@@ -263,6 +264,9 @@ type Group = TicketRun;
                                 >
                               }
                             </p>
+                            @if (planCost(t); as cost) {
+                              <p class="plan-cost" [class.warn]="t.plan_cost?.warn">{{ cost }}</p>
+                            }
                             @if (hold(t); as why) {
                               @if (t.hold === 'runaway') {
                                 <p class="hold alarm callout" data-tone="warn">{{ why }}</p>
@@ -586,6 +590,14 @@ type Group = TicketRun;
     .cell-label {
       display: none;
     }
+    .plan-cost {
+      max-width: 68ch;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
+    .plan-cost.warn {
+      color: var(--warn);
+    }
     .hold {
       max-width: 68ch;
       color: var(--ink-2);
@@ -883,6 +895,7 @@ export class TicketsPage {
   protected readonly key = (t: TicketView) => t.id;
   protected readonly look = ticketStatusLook;
   /** An approved ticket an active halt holds back (REQ-EXEC-TKT-15). */
+  protected readonly planCost = planCostText;
   protected readonly held = (t: TicketView) =>
     t.status === 'approved' && !!haltHolding(this.halts.active(), t, this.meId());
   private readonly meId = () => this.session.me()?.user_id ?? null;

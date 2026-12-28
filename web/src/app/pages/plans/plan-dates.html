@@ -8,7 +8,7 @@
 } @else {
   <ol class="dates" role="list">
     @for (d of list.value(); track d.due_date) {
-      <li class="date" [attr.data-state]="d.state" [class.asks]="asks(d)">
+      <li class="date" [attr.data-state]="d.state" [class.asks]="asks(d) || asksMoney(d)">
         <div class="date-head">
           <span class="num date-day">{{ date(d.due_date) }}</span>
           <span class="date-state">{{ stateWord(d) }}</span>
@@ -32,7 +32,9 @@
               <li class="line">
                 <span class="ticker">{{ line.ticker }}</span>
                 <span class="num-text what">{{ lineText(line) }}</span>
-                @if (line.entered_by_you) {
+                @if (line.from_broker_sync) {
+                  <span class="entered">{{ 'From your broker' | t }}</span>
+                } @else if (line.entered_by_you) {
                   <span class="entered">{{ 'Entered by you' | t }}</span>
                 }
                 @if (line.ticket_id && !line.filled_shares && line.status !== 'refused') {
@@ -203,7 +205,36 @@
             }}</span>
           </div>
         }
-        @if (d.state === 'missed' && plan().status !== 'ended') {
+        @if (asksMoney(d)) {
+          <p class="ask">{{ 'What should happen with this date?' | t }}</p>
+          <div class="actions">
+            <button
+              type="button"
+              class="btn"
+              [disabled]="busy() || !canManage()"
+              (click)="chooseMoney(d, 'skip')"
+            >
+              {{ 'Skip it' | t }}
+            </button>
+            <button
+              type="button"
+              class="btn"
+              [disabled]="busy() || !canManage()"
+              (click)="chooseMoney(d, 'invest_what_arrived')"
+            >
+              {{ 'Invest what arrived' | t }}
+            </button>
+            <button
+              type="button"
+              class="btn"
+              [disabled]="busy() || !canManage()"
+              (click)="chooseMoney(d, 'wait')"
+            >
+              {{ 'Wait 5 more trading days' | t }}
+            </button>
+            <span class="muted small">{{ 'Without an answer it is skipped.' | t }}</span>
+          </div>
+        } @else if (d.state === 'missed' && plan().status !== 'ended') {
           <div class="actions">
             <button
               type="button"

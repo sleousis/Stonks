@@ -24,7 +24,7 @@ the account may hold positions Stonks does not own. Cancels still work.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from stonks.core.types import Order
@@ -110,6 +110,15 @@ def guard_live_stage[B](broker: B, lookup: StageLookup | None) -> B:
         return send(order, *args, **kwargs)
 
     setattr(broker, "place_order", place_order)  # noqa: B010 - an instance attribute
+    fund: Callable[..., Any] | None = getattr(broker, "prefund", None)
+    if fund is not None:  # changing money for buys that may not go out
+
+        def prefund(orders: Sequence[Order], group_id: str) -> Any:
+            for order in orders:
+                ensure_stage_allows(order, lookup, real_money=trades_real_money(broker))
+            return fund(orders, group_id)
+
+        setattr(broker, "prefund", prefund)  # noqa: B010 - an instance attribute
     setattr(broker, _GUARDED, True)
     return broker
 

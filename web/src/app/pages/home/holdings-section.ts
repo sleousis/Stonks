@@ -7,6 +7,7 @@ import {
   formatMoney,
   formatNumber,
   formatPercent,
+  formatQuantity,
   toneClass,
   formatPrice,
 } from '../../core/format/format';
@@ -60,7 +61,14 @@ const TOP_HOLDINGS = 8;
           <ul class="holdings" [attr.aria-label]="'Holdings' | t">
             @for (h of holdings(); track h.ticker) {
               <li class="grid">
-                <span class="ticker">{{ h.ticker }}</span>
+                <span class="ticker"
+                  >{{ h.ticker }}
+                  @if (h.part) {
+                    <span class="part">{{
+                      'Sell this part at your broker: {n}' | t: { n: h.part }
+                    }}</span>
+                  }
+                </span>
                 <span class="qty num r">{{ h.quantity }}</span>
                 <span class="num r wide">{{ h.price }}</span>
                 <span class="value num r"><app-value [text]="h.value" /></span>
@@ -123,6 +131,13 @@ const TOP_HOLDINGS = 8;
     .ticker {
       font-weight: var(--weight-bold);
       overflow-wrap: anywhere;
+    }
+    /* A part below one share the broker's API does not sell (REQ-LEAD-BUY-10). */
+    .part {
+      display: block;
+      color: var(--ink-2);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-regular);
     }
     .weight {
       display: flex;
@@ -219,7 +234,9 @@ export class HoldingsSection {
       .slice(0, TOP_HOLDINGS)
       .map((p) => ({
         ticker: p.ticker,
-        quantity: `${formatNumber(p.quantity)} shares`,
+        // Paper rounds to two decimals (NB-14). A part to sell elsewhere needs the exact number.
+        quantity: `${p.sell_at_broker ? formatQuantity(p.quantity) : formatNumber(p.quantity)} shares`,
+        part: p.sell_at_broker ? formatQuantity(p.sell_at_broker) : null,
         price: p.price == null ? '' : formatPrice(p.price, p.currency ?? currency),
         value:
           p.market_value == null

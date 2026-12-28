@@ -11,7 +11,7 @@ import {
 import { RouterLink } from '@angular/router';
 
 import type { PlanBuyLineView, PlanDateView, PlanLineMark, PlanView } from '../../api/models';
-import { PlansService } from '../../api/plans.service';
+import { type MoneyChoice, PlansService } from '../../api/plans.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate, formatMoney, formatPrice, formatQuantity } from '../../core/format/format';
@@ -46,7 +46,8 @@ interface SplitQuestion {
  * Every date a plan worked, newest first, each with its list. A reminder's
  * lines are marked done, changed or skipped (REQ-LEAD-MSG-1, -2), a paper
  * list that asked first takes a yes or a no (REQ-LEAD-PLAN-3), a missed date
- * can be bought after all, and numbers that look like shares from before a
+ * can be bought after all, or asks what to do when its money never came
+ * (REQ-LEAD-CASH-4), and numbers that look like shares from before a
  * split are asked about before they are stored (REQ-LEAD-PLAN-12).
  */
 @Component({
@@ -88,6 +89,10 @@ export class PlanDates {
     d.answer === 'waiting' && this.plan().status !== 'ended';
   protected readonly stateWord = (d: PlanDateView) =>
     this.asks(d) ? t('Waits for your yes') : t(STATE_WORDS[d.state]);
+
+  /** The money never reached the broker, and nobody said what to do yet. */
+  protected readonly asksMoney = (d: PlanDateView) =>
+    d.state === 'missed' && d.money_choice === 'asked' && this.plan().status !== 'ended';
 
   protected lineText(line: PlanBuyLineView): string {
     if (line.entered_by_you) {
@@ -170,6 +175,24 @@ export class PlanDates {
     return now.state === 'bought'
       ? t('Bought on paper.')
       : t('Nothing could be bought. The money goes to the next date.');
+  }
+
+  /** Skip, buy with what is there, or wait (REQ-LEAD-CASH-4). Buying asks first. */
+  async chooseMoney(d: PlanDateView, choice: MoneyChoice): Promise<void> {
+    if (choice === 'invest_what_arrived') {
+      const yes = await this.confirm.confirm({
+        title: t('Invest what arrived?'),
+        message: t(
+          "It is worked once with the money that is at your broker now and today's prices, never more than the plan's amount plus what it carried over.",
+        ),
+        confirmLabel: t('Invest what arrived'),
+      });
+      if (!yes) return;
+    }
+    await this.run(async () => {
+      await this.api.chooseMoney(this.plan().id, d.due_date, choice);
+      this.changed.emit();
+    });
   }
 
   async catchUp(d: PlanDateView): Promise<void> {

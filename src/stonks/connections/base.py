@@ -263,6 +263,19 @@ class ProviderContext:
 # ---- the seam -------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class OwnPlan:
+    """The broker's own recurring plan, which a person sets up at the broker
+    (REQ-LEAD-BUY-9). It buys parts of a share the broker's API does not
+    sell. Stonks never sends an order for it."""
+
+    #: The smallest amount per instrument and date, in ``currency``.
+    min_amount: float
+    currency: str
+    #: Which clients may use it, as the broker says.
+    clients_of: str
+
+
 class BrokerConnection(ABC):
     provider: ClassVar[str]
     display_name: ClassVar[str]
@@ -280,6 +293,12 @@ class BrokerConnection(ABC):
     #: provider with :attr:`Capability.TRADE` sets it, so the going-live
     #: check can ask without opening the account.
     stop_support: ClassVar[StopSupport | None] = None
+    #: The broker's own recurring plan, when it buys parts of a share that
+    #: its API does not sell (REQ-LEAD-BUY-9).
+    own_plan: ClassVar[OwnPlan | None] = None
+    #: The broker's API sells whole shares only, so only the person can sell
+    #: a part below one share, at the broker (REQ-LEAD-BUY-10).
+    whole_shares_only: ClassVar[bool] = False
 
     @classmethod
     @abstractmethod

@@ -24,7 +24,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
@@ -98,6 +98,19 @@ def _scope(who: Who) -> Scope:
     return who.scope if isinstance(who, Principal) else who
 
 
+class PlanTicketCost(BaseModel):
+    """What a plan's buy should cost, in the plan's currency, worked out when
+    the ticket was written."""
+
+    currency: str
+    commission: float
+    conversion: float = Field(
+        description="Its part of the date's one currency conversion, by its money."
+    )
+    share: float = Field(description="Both over the money of the buy, as a fraction.")
+    warn: bool = Field(description="The cost is above 1% of the money.")
+
+
 class TicketView(StrategyNamed, BookStamped, Priced):
     """One order ticket: the order a live book decided, why, and what
     became of it."""
@@ -146,6 +159,9 @@ class TicketView(StrategyNamed, BookStamped, Priced):
     estimated_costs: OrderCostEstimate | None = Field(
         default=None,
         description="The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).",
+    )
+    plan_cost: PlanTicketCost | None = Field(
+        default=None, description="Only on a regular investing plan's buy (REQ-LEAD-COST-1)."
     )
     exchange_time_zone: str | None = Field(
         default=None,
@@ -265,9 +281,15 @@ def _view(
         )
         if costs is not None
         else None,
+        plan_cost=_plan_cost(reason),
         exchange_time_zone=exchange_zone(t.ticker),
         **stamps.get(t.portfolio_id, t.strategy_id).fields(),
     )
+
+
+def _plan_cost(reason: Mapping[str, Any]) -> PlanTicketCost | None:
+    found = reason.get("plan_cost")
+    return PlanTicketCost.model_validate(found) if isinstance(found, dict) else None
 
 
 def _confirmed(state: SqliteState, tickets: Sequence[Ticket]) -> dict[str, DecidedWith]:

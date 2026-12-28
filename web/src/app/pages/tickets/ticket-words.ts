@@ -1,6 +1,11 @@
 import type { HaltView } from '../../api/models';
 import type { TicketStatus, TicketView } from '../../api/tickets.service';
-import { formatDateTime, marketDateTime } from '../../core/format/format';
+import {
+  formatDateTime,
+  formatMoney,
+  formatPercent,
+  marketDateTime,
+} from '../../core/format/format';
 import { haltHolding, haltKindText } from '../../core/halts/halt-view';
 import { msg, t } from '../../core/i18n/translate';
 import { type RuleNumbers, ruleNumbersText } from '../../shared/rule-numbers';
@@ -34,6 +39,28 @@ export function ticketStatusLook(status: string, held = false): TicketStatusLook
   return look
     ? { ...look, label: t(look.label) }
     : { label: status, tone: 'neutral', form: 'lamp' };
+}
+
+/**
+ * What a plan's ticket costs, in the plan's currency and as a share of the
+ * buy (REQ-LEAD-COST-1). Null for a ticket no plan made.
+ */
+export function planCostText(ticket: Pick<TicketView, 'plan_cost'>): string | null {
+  const c = ticket.plan_cost;
+  if (!c) return null;
+  const cash = (v: number) => formatMoney(v, { currency: c.currency });
+  const figures = {
+    total: cash(c.commission + c.conversion),
+    share: formatPercent(c.share),
+    conversion: cash(c.conversion),
+  };
+  const line = c.conversion
+    ? t(
+        'Costs about {total}, {share} of this buy. {conversion} of it is for changing money.',
+        figures,
+      )
+    : t('Costs about {total}, {share} of this buy.', figures);
+  return c.warn ? `${line} ${t('That is above 1%.')}` : line;
 }
 
 /** Why a ticket waits for a person, in one plain sentence. */
