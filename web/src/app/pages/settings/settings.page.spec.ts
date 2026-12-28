@@ -14,6 +14,7 @@ import type {
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { FeatureFlagsService } from '../../core/features/feature-flags.service';
+import { activeLanguage } from '../../core/i18n/language';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { SettingsPage } from './settings.page';
@@ -38,9 +39,12 @@ const SOURCES: DataSourceInfo[] = [
 const COSTS: CostModelPreset[] = [
   {
     name: 'realistic',
-    description: 'Fees and spreads per asset class.',
+    description:
+      "Fees and spreads like a retail broker's, by asset class. An order of shares or bonds pays " +
+      "at least 1 in the price's currency, never more than 1% of the order. Large orders also " +
+      'move the price.',
     settings: {
-      default: { fee_bps: 1, half_spread_bps: 2, fee_flat: 0 },
+      default: { fee_bps: 1, half_spread_bps: 2, fee_flat: 0, fee_min: 1 },
       asset_classes: { crypto: { fee_bps: 10, half_spread_bps: 5, fee_flat: 0 } },
       impact_bps: 5,
       max_impact_bps: 100,
@@ -124,6 +128,7 @@ describe('SettingsPage', () => {
   });
 
   afterEach(() => {
+    activeLanguage.set('en');
     vi.restoreAllMocks();
     sessionStorage.clear();
   });
@@ -248,6 +253,7 @@ describe('SettingsPage', () => {
       'Fee bps',
       'Half spread bps',
       "Flat fee in the price's currency",
+      'Least fee per order',
     ]);
     const crypto = [...table.querySelectorAll('tbody tr')].find((tr) =>
       tr.textContent?.includes('Crypto'),
@@ -256,6 +262,40 @@ describe('SettingsPage', () => {
       '10',
       '5',
       '0.00',
+      '0.00',
+    ]);
+    const first = table.querySelector('tbody tr')!;
+    expect([...first.querySelectorAll('td')].at(-1)?.textContent?.trim()).toBe('1.00');
+  });
+
+  it("explains a cost preset in the reader's language", async () => {
+    await setup();
+    await open('System');
+    const words = () => el.querySelector('.presets p.muted')?.textContent;
+    expect(words()).toBe(COSTS[0].description);
+    activeLanguage.set('el');
+    fixture.detectChanges();
+    expect(words()).toContain('Προμήθειες και spreads όπως σε έναν χρηματιστή');
+  });
+
+  it('shows the minimum of a broker schedule as the least fee', async () => {
+    await setup();
+    await open('System');
+    const page = fixture.componentInstance as unknown as {
+      costRows(p: CostModelPreset): { scope: string; least: string }[];
+    };
+    const ibkr: CostModelPreset = {
+      name: 'ibkr_tiered',
+      description: 'IBKR Pro Tiered commissions.',
+      settings: {
+        default: { fee_bps: 0.5, half_spread_bps: 2, fee_min: 1 },
+        asset_classes: { equity: { half_spread_bps: 2, commission: 'ibkr_tiered' } },
+        commissions: { ibkr_tiered: { minimum: 0.35 }, ibkr_fixed: { minimum: 1 } },
+      },
+    };
+    expect(page.costRows(ibkr).map((r) => [r.scope, r.least])).toEqual([
+      ['Default', '1.00'],
+      ['Equity', '0.35'],
     ]);
   });
 
