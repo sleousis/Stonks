@@ -11,20 +11,20 @@
   ],
   "adapters": {
     "alpaca": {
-      "source_hash": "72788dffab2139459e9be51c8ad34f46ce96c6024d430e5d8e4782ce84b20b7b",
-      "passed_on": "2026-12-23"
+      "source_hash": "bf1cd1ea08d785009f11d8edbcee5ede121a9dfb7f3a6ebd4e410681b7cf9d54",
+      "passed_on": "2026-12-28"
     },
     "etoro": {
-      "source_hash": "637db7a522b8532a134b3e5652c0bc34b1f48b38e933aa6192a1d753deb3ca43",
-      "passed_on": "2026-12-23"
+      "source_hash": "c88c2e37a846ce69d6b1bad8f89b1e8632477ad811a035950f8744c5a8963ca3",
+      "passed_on": "2026-12-28"
     },
     "ibkr": {
-      "source_hash": "cb0a3627d678591952cf5b55f65eb17972958f625b03bc82a5093d7a8e33afeb",
-      "passed_on": "2026-12-23"
+      "source_hash": "0a3762ad99dbd44163918bdaf150a60d8af139689f3e193617f43969ea3895e0",
+      "passed_on": "2026-12-28"
     },
     "simulated": {
       "source_hash": "181c98a5ca6a16ea0f2b721a86ee2f89c291f1eeacb2832e21a660529e947c15",
-      "passed_on": "2026-12-23"
+      "passed_on": "2026-12-28"
     }
   }
 }

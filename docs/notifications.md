@@ -109,12 +109,14 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `app/pnl_agreement.py` | two P&L figures disagree | system | warning | default | admins | `pnl_agreement:{portfolio}:{day}` |
 | `app/services.py` | jobs stopped on low app memory | system | error | high | admins | none |
 | `app/strategies.py` | someone reported a strategy | system | warning | default | admins | `strategy_report:{strategy}:{user}:{day}` |
+| `app/stream_host.py` | prices are end of day, no real-time prices with this data key | system | info | default | users | `live-prices:{reason}` |
 | `app/system_settings.py` | a circuit breaker was loosened | risk | error | high | admins | none |
 | `assistant/ready_notice.py` | your assistant answer or drafted order is ready | briefing | info | default | users | `assistant-ready:{turn}` |
 | `auth/notices.py` | account security notices | system | warning | high | users | none |
 | `calendars/alerts.py` | earnings, dividends and economic releases | event_alert | info | low | users | `event:{kind}:{ticker}:{date}[:{event id}]` |
 | `engine/crash_guard.py` | the intraday engine crashed too often | risk | error | default | admins | `engine-crash-limit:{minute}` |
 | `engine/order_words.py` | an intraday order was rejected | order | warning | high | owner | `engine-rejected:{portfolio}:{day}:{ticker}:{side}` |
+| `engine/parity.py` | the replay of an intraday day decided something else | risk | warning | default | owner | `intraday-parity:{portfolio}:{day}` |
 | `futures/paper.py` | a paper futures roll did not finish | risk | error | high | owner | `futures:roll:{portfolio}:{symbol}:{day}` |
 | `ingest/data_plan.py` | a data plan ends soon | system | warning, error | default | admins | `data_plan_end:{source}:{ends}:{mark}` |
 | `lifecycle/stale.py` | a new model fit still waits for a decision | system | warning | default | admins | `stale_candidate:{strategy}:v{version}` |
@@ -140,7 +142,9 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `production/live/checks.py` | broker and ledger disagree | risk | error, warning | high, normal | owner | `reconcile_outage:{portfolio}:{day}`, `reconcile_warn:{portfolio}:{kind}:{day}` |
 | `production/live/downtime.py` | new buys wait after Stonks was off | risk | warning | high | owner | `downtime:{hold}` |
 | `production/live/gates.py` | the weekly live stage report | risk | warning | normal | owner | `live_week:{portfolio}:{week}` |
+| `production/live/holdings_watch.py` | a holding no longer trades, or trades again | risk | info, warning | normal, high | owner | `not_trading:{portfolio}:{ticker}:{reason}:{last price day}`, `trades_again:{portfolio}:{ticker}:{day}` |
 | `production/live/margin.py` | margin is low | risk | warning, error | normal, high | owner | `margin:{portfolio}:{level}:{day}` |
+| `production/live/return_gap_alert.py` | the real result differs from its replayed test | risk | warning | normal | owner | `return_gap:{portfolio}:{first day}` |
 | `production/live/unprotected.py` | a position at a broker has no confirmed stop | risk | warning | high | owner | `stop_missing:{hash of portfolio, entry and stop}` |
 | `production/new_strategy_watch.py` | a new strategy's first fill | fill | info | normal | users, admins | `fill:{client order id}` |
 | `production/new_strategy_watch.py` | a new strategy broke a watch rule | risk | warning | normal | users, admins | `watch_rule:{day}:{strategy hash}:{digest}` |
