@@ -183,10 +183,15 @@ def check_feature_drift(
     instances: Mapping[str, Any],
     universe: Sequence[str],
     settings: FeatureDriftSettings | None = None,
+    *,
+    views: Mapping[str, Any] | None = None,
 ) -> list[DriftFinding]:
     """Record today's live rows of every model strategy in ``instances``
     and score the ones with a full window (see the module doc). A strategy
-    that raises becomes an ``error`` finding; the others still run."""
+    that raises becomes an ``error`` finding; the others still run.
+    ``views`` are the views the strategies scored through, read instead of
+    ``lake``: a row ranked in another set of names is not the row the model
+    saw."""
     cfg = settings or FeatureDriftSettings()
     if not cfg.enabled:
         return []
@@ -196,7 +201,8 @@ def check_feature_drift(
             profile = _profile_of(strategy)
             if profile is None:
                 continue
-            finding = _check_one(state, lake, as_of, strategy_id, strategy, profile, universe, cfg)
+            view = (views or {}).get(strategy_id, lake)
+            finding = _check_one(state, view, as_of, strategy_id, strategy, profile, universe, cfg)
         except Exception as exc:
             finding = DriftFinding(strategy_id, "error", detail=f"{type(exc).__name__}: {exc}")
         if finding is None:

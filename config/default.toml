@@ -339,6 +339,8 @@ min_live_fills = 30                # gate 3: filled live orders
 max_reject_rate = 0.02             # a clean session rejects under 2%
 week_sessions = 5
 drill_max_age_days = 30            # gates 2 and 3: a passing kill switch drill this recent
+rehearsal_max_age_days = 90        # gate 2: each rehearsal (re-auth, restart, disconnect, outage) this recent
+downtime_drill_max_age_days = 365  # gates 2 and 3: a passing time-off drill this recent
 min_window_uptime = 0.95           # gates past the read-only stage: share of submit windows with the gateway up
 warn_yearly_cost_share = 0.01      # before live_small: warn when the amount's yearly costs pass 1%
 warn_zero_share_orders = 0.10      # ... or when 10% of broker-paper orders round to zero shares
@@ -361,6 +363,13 @@ cash_tolerance_fraction = 0.0001   # of net liquidation, the larger wins
 cash_is_drift = false              # true: a cash difference halts buys
 compare_statement = true           # IBKR Flex, when configured
 commission_tolerance = 0.01
+# Each ended month checked against the statement (REQ-LEAD-SEAL-7).
+monthly_check = true
+monthly_lookback_months = 3
+price_tolerance = 0.0001           # of the fill price
+amount_tolerance = 0.01            # dividends and cash flows
+dividend_lag_days = 45             # ex-date to payment
+flow_lag_days = 5
 
 [production.options]
 # Live options at IBKR (roadmap 17.8). Off. An option order opens only
@@ -642,6 +651,32 @@ cache = "parquet"
 values_job_tickers = 1000
 request_seconds = 2
 
+[studio.values]
+# Block values as you edit a strategy (docs/design/visual-studio.md section
+# 10). They run in one worker process beside the app with its own memory cap,
+# pause while a trading run works or free memory is low, and never fetch data.
+memory_mb = 1536                   # the worker's memory cap
+start_seconds = 60                 # the worker may take this long to start
+hard_limit_seconds = 10            # every preview ends by then
+cancel_seconds = 1                 # a replaced preview stops by then
+wait_seconds = 3                   # then the editor says values are waiting
+min_free_memory_gb = 2             # pause below this much free memory
+shown_bars = 500                   # bars shown and replayed per name
+sample_names = 20                  # names Stonks picks for the counts
+own_names = 5                      # names a trader may add
+trace_names = 60                   # names of a test "Why did it buy this?" reads
+
+[studio.tests]
+# What a Studio test may cost (REQ-FLOW-LIMIT-2). A test estimated above
+# max_seconds does not start: Stonks offers fewer names or a lab job. The
+# rates come from `uv run python -m tools.benchmark rules`. 0 turns it off.
+max_seconds = 120
+seconds_per_name_bar = 0.0004
+seconds_per_block = 0.00004
+seconds_per_window_bar = 0.000001
+quick_names = 20                   # a quick test: names, picked from the lineage
+quick_years = 5                    # and years up to the practice end
+
 [deploy]
 # Automatic deploys of main on the home PC (docs/deploy.md, "Automatic deploys
 # on the home PC"). home is the deployer's folder, for example
@@ -748,6 +783,7 @@ retain_days = 30          # remove day folders older than this (0 keeps all)
 # the engine is turned on and when it starts.
 # The switch is also an admin setting in the console (Intraday and options).
 enabled = false
+run_in_app = false                 # run inside `stonks serve`: reads the lake through the app, writes bars through the lake_write lane
 halt_feed = true                   # live books read exchange halts from the broker (ADV8)
 interval = "1m"
 calendar = "XNYS"
@@ -1063,6 +1099,12 @@ passkey_origins = []              # empty: the request's own origin on that site
 # The shared STONKS_API_TOKEN works up to this version and stops after it
 # (owner decision ACCT3). Use a personal API token (stk_...) instead.
 legacy_token_last_version = "1.0.0"
+# argon2id cost of a password hash (REQ-ACCT-OPS-3): one hash takes 0.2 to
+# 0.5 s on the reference PC. Stored hashes are rehashed at the next sign-in.
+# `uv run python -m tools.benchmark password` times it on this machine.
+password_time_cost = 8
+password_memory_kib = 65536       # 64 MiB per sign-in in flight
+password_parallelism = 1          # one core per sign-in, so many at once do not queue
 
 [accounts]
 # Admin totals convert every book to this currency and show paper and

@@ -93,6 +93,12 @@ def test_every_preset_checks_for_look_ahead():
         assert options["n_cuts"] <= 4 and options["fitted_cuts"] <= 2
 
 
+def test_promotion_includes_the_pool_correlation_test():
+    """REQ-STRAT-GATE-15 (P17): a strategy that adds no breadth to the
+    active pool fails the promotion suite unless overridden."""
+    assert "pool_correlation" in registry.resolve_preset("promotion")
+
+
 def test_integration_2_preset_contents():
     assert registry.resolve_preset("quick") == ["oos", "lookahead", "period_stability"]
     assert registry.resolve_preset("standard") == [

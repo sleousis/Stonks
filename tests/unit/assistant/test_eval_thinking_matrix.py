@@ -8,6 +8,7 @@ from typing import Any
 
 import anyio
 
+from stonks.assistant.eval_chat import CHAT_CASES
 from stonks.assistant.evals import (
     ALL_CASES,
     EvalRun,
@@ -49,7 +50,7 @@ def test_the_matrix_runs_every_case_for_both_models_on_and_off() -> None:
         (spec.id, thinking, case.name)
         for spec in config.models
         for thinking in (False, True)
-        for case in ALL_CASES
+        for case in (*ALL_CASES, *CHAT_CASES)
     }
     assert seen == expected
     failed = [(o.model, o.thinking, o.name, o.reason) for o in outcomes if not o.passed]

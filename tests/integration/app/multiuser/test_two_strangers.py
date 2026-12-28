@@ -97,6 +97,7 @@ CASES: dict[str, Case] = {
     "ensureUniverseData": Case("POST", "/api/universes/{universe}/ensure", WINDOW, status=404),
     # screener
     "listScreenMetrics": _get("/api/screener/metrics", 200),
+    "listScreenPresets": _get("/api/screener/presets", 200),
     "runScreen": Case("POST", "/api/screener/run", {"screen_id": "{screen}"}, status=404),
     "sizeScreen": Case("POST", "/api/screener/size", {"screen_id": "{screen}"}, status=404),
     "submitScreenJob": Case("POST", "/api/screener/jobs", {"screen_id": "{screen}"}, status=404),

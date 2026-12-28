@@ -106,7 +106,10 @@ def test_one_failing_underlying_leaves_the_others_loaded(lake, error, monkeypatc
     src = _OneBadUnderlying({"A.US": closes(1), "C.US": closes(1)}, spec)
     src.error = error
     capture = structlog.testing.LogCapture()
-    logger = structlog.wrap_logger(structlog.PrintLogger(), processors=[capture])
+    # its own wrapper: an earlier test may have set the process to errors only
+    logger = structlog.wrap_logger(
+        structlog.PrintLogger(), processors=[capture], wrapper_class=structlog.BoundLogger
+    )
     monkeypatch.setattr("stonks.options.ingest._log", logger)
     result = ingest_option_quotes(src, lake, ["A.US", "BAD.US", "C.US"])
     logs = capture.entries

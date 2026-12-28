@@ -13,6 +13,9 @@ import {
   paramLabel,
   phoneColumnTerms,
   payoffGeometry,
+  expectedMoveText,
+  skewGeometry,
+  volText,
   sortChainRows,
   splitTickers,
   structureLabel,
@@ -122,6 +125,55 @@ describe('options view helpers', () => {
       'USD',
     )!;
     expect(flat.line).toContain('L');
+  });
+
+  it('draws the value before expiry on the same scale, the range taking it in', () => {
+    const today = PAYOFF.points.map((p) => ({ spot: p.spot, profit: p.profit + 900 }));
+    const g = payoffGeometry(PAYOFF.points, 100, 'USD', undefined, [today])!;
+    expect(g.others).toHaveLength(1);
+    expect(g.others[0].split('L')).toHaveLength(PAYOFF.points.length);
+    // 1700 is now the top of the range, so the expiry line's top sits lower.
+    const top = Math.min(...g.yTicks.map((t) => t.y));
+    expect(top).toBeGreaterThanOrEqual(12);
+    expect(payoffGeometry(PAYOFF.points, 100, 'USD')!.others).toEqual([]);
+  });
+
+  it('writes the expected move and a vol, with a dash for none', () => {
+    expect(expectedMoveText(4.2, 0.0415, 'USD')).toBe('±$4.20 (±4.2%)');
+    expect(expectedMoveText(4.2, null, 'USD')).toBe('±$4.20');
+    expect(expectedMoveText(null, null, 'USD')).toBe('–');
+    expect(volText(0.2534)).toBe('25.3%');
+    expect(volText(null)).toBe('–');
+  });
+
+  it('scales a skew, puts and calls as their own lines', () => {
+    const g = skewGeometry(
+      [
+        { strike: 80, iv: 0.35, right: 'put' },
+        { strike: 90, iv: 0.3, right: 'put' },
+        { strike: 100, iv: 0.25, right: 'call' },
+        { strike: 110, iv: 0.24, right: 'call' },
+      ],
+      95,
+    )!;
+    expect(g.puts.startsWith('M52.0,')).toBe(true);
+    expect(g.puts.split('L')).toHaveLength(2);
+    expect(g.calls.split('L')).toHaveLength(2);
+    expect(g.dots.map((d) => d.right)).toEqual(['put', 'put', 'call', 'call']);
+    // The put wing is higher on screen (a smaller y) than the call wing.
+    expect(g.dots[0].y).toBeLessThan(g.dots[3].y);
+    expect(g.spotX).toBeCloseTo(52 + (15 / 30) * 572, 5);
+    expect(g.yTicks.every((t) => t.label.endsWith('%'))).toBe(true);
+    expect(skewGeometry([{ strike: 1, iv: 0.2, right: 'call' }], 1)).toBeNull();
+    expect(
+      skewGeometry(
+        [
+          { strike: 1, iv: 0.2, right: 'call' },
+          { strike: 2, iv: 0.2, right: 'call' },
+        ],
+        9,
+      )!.spotX,
+    ).toBeNull();
   });
 
   it('checks the backtest form in words and builds the request', () => {

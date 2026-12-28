@@ -97,7 +97,18 @@ The family install is reachable only over Tailscale, so the sign-up limits, the 
 - The sign-up answer is the same whether or not the email has an account. An existing address gets an email that says so instead.
 - Limits per IP (`per_ip_per_hour`, `per_ip_per_day`): off (empty) by default. When set, over the limit is 429 with `Retry-After`. An IPv6 client counts as its whole /64 network. Behind a reverse proxy, list the proxy in `api.trusted_proxies`, or every client shares the proxy's limit; health warns when sign-up traffic seems to come from an untrusted private address.
 - Limits per address (`emails_per_address_per_hour`, `..._per_day`): off by default. When set, past them the answer is the same but no email goes out, so nobody can block someone else's reset with a 429.
-- `alert_per_day` (default 50): past this many new self-service accounts in any 24 hours, admins get one high alert that day. It only warns: nobody waits. Empty turns it off. New sign-ups also shows where each account signed up from (Tailscale, Home network, Internet). There is no geo-IP database, so it never names a country.
+- `alert_per_day` (default 50): past this many new self-service accounts in any 24 hours, admins get one high alert that day. It only warns: nobody waits. Empty turns it off. New sign-ups also shows where each account signed up from (Tailscale, Home network, Internet), and the country of the sign-up address when the server has a country list (below).
+
+### The country of a sign-up
+
+Stonks ships no geo-IP data. To see countries, download a free IP to country range file and point `[accounts] geoip_country_file` at it, for example in `config/local.toml`:
+
+```toml
+[accounts]
+geoip_country_file = "data/geoip/dbip-country-lite.csv.gz"
+```
+
+The file is a CSV of ranges, one per line: `first_ip,last_ip,country_code`, plain or gzipped. DB-IP's "IP to Country Lite" (https://db-ip.com/db/download/ip-to-country-lite, CC BY 4.0, no account) has that shape. It is read once, and again when the file changes, into about 12 MB of memory. Private, Tailscale and unknown addresses show no country. Without the file, or when it cannot be read, the list shows the words alone (REQ-ACCT-REG-14).
 - `max_new_accounts_per_day`: off by default. When set, past it new accounts still get a confirmation link and also wait for an admin; admins get one alert that day. The answer is the same as below the cap.
 - A second sign-up on an address that was never confirmed takes over that account's name and password and sends a new link (nobody proved the mailbox yet, so the newest sign-up wins).
 - Disposable email domains: allowed by default (`disposable_email = "allow"`); `"block"` refuses them. `blocked_domains` and `allowed_domains` add your own rules.

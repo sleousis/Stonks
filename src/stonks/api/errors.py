@@ -67,6 +67,9 @@ class ProblemDetails(BaseModel):
     next_step: str | None = None
     #: 409 ``auto_blocked``: every auto checklist item that fails.
     blockers: list[str] | None = None
+    #: ``detail`` in each console language (``en``, ``el``), when the refusal
+    #: is written in both.
+    said: dict[str, str] | None = None
     #: Field-level errors for 422 responses.
     errors: list[dict[str, Any]] | None = None
     #: A refused promotion (409): the go-live checks that failed.
