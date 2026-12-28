@@ -191,7 +191,7 @@ describe('ConnectionDetailPage', () => {
     const last_error =
       'The broker did not accept these login details. Check them, then connect the broker again.';
     await setUp(true, false, last_error);
-    expect(el.querySelector('.problem')?.textContent).toBe(
+    expect(el.querySelector('.callout.note')?.textContent).toContain(
       'Ο χρηματιστής δεν δέχτηκε αυτά τα στοιχεία σύνδεσης. Ελέγξτε τα και μετά συνδέστε ξανά τον χρηματιστή.',
     );
   });
