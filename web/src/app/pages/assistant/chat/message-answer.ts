@@ -9,6 +9,7 @@ import {
   input,
   output,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 
 import type { Figure, SuggestedOrder } from '../../../api/assistant-events';
@@ -318,6 +319,7 @@ export class MessageAnswer {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly actions = viewChild(MessageActions);
+  private readonly groups = viewChildren(ToolGroup);
 
   /** A long press on the answer opens its actions sheet (CHAT-PHONE-8). */
   protected openActions(): void {
@@ -385,6 +387,11 @@ export class MessageAnswer {
           { onCompute: (f) => this.compute.emit(f), onLink: (link) => this.openLink.emit(link) },
         );
     });
+  }
+
+  /** Unfold the card of a tool call when it is one of this answer. */
+  reveal(toolCallId: string): void {
+    for (const group of this.groups()) group.reveal(toolCallId);
   }
 
   protected rowsOf(ids: readonly string[]): ToolRow[] {
