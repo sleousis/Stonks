@@ -30,10 +30,13 @@ broker, so it stays protected while Stonks or the gateway is down:
   ``stop_cooldown`` and ``stop_guard`` protections count it as a stop-out.
 
 At a real broker :func:`send_stop_plan` sends the plan through the broker
-(cancel first, then place). A simulated book keeps its stops in the ledger:
-:func:`record_paper_plan` writes them as working orders and
-:func:`sweep_paper_stops` fills them from the bar ranges since they were
-placed, through the simulated broker's resting stops.
+(cancel first, then place). A broker that says it cannot hold a stop
+(``ProtectiveStopHolder``, eToro and Alpaca) is sent none: each position is
+reported ``unprotected`` with the reason (REQ-EXEC-DOWN-10). A simulated
+book keeps its stops in the ledger: :func:`record_paper_plan` writes them
+as working orders and :func:`sweep_paper_stops` fills them from the bar
+ranges since they were placed, through the simulated broker's resting
+stops.
 
 Stops only reduce risk. A stop fills at the market after a gap, so it
 limits how long a loss can run while nobody watches, not the size of an
@@ -61,6 +64,7 @@ from stonks.execution.brokers.base import (
     OrderRejectedError,
     OrderStateSource,
     close_broker,
+    refuses_stops,
 )
 from stonks.execution.order_state import (
     TERMINAL,
@@ -611,7 +615,8 @@ def send_stop_plan(
     """Send ``plan`` through ``broker``: cancels first, then new stops.
     Every order goes through the state machine and is synced by client id
     right after. A failure leaves the row for reconciliation and never
-    raises."""
+    raises. A broker that cannot hold a stop gets no new one, so the ledger
+    keeps no order it was always going to refuse."""
     from stonks.production.tick import _record_order
 
     cancelled: list[str] = []
@@ -622,7 +627,11 @@ def send_stop_plan(
             cancelled.append(c.stop.client_id)
         else:
             failed.append(c.stop.client_id)
-    for order in plan.place:
+    refused = refuses_stops(broker)
+    unprotected = list(plan.unprotected)
+    if refused is not None:
+        unprotected += [(o.ticker, str(refused.sentence)) for o in plan.place]
+    for order in plan.place if refused is None else ():
         cid = order.client_id
         existing = current_state(state, cid)
         if existing is not None and existing not in ("rejected", "cancelled"):
@@ -653,7 +662,7 @@ def send_stop_plan(
         cancelled=tuple(cancelled),
         kept=len(plan.keep),
         failed=tuple(failed),
-        unprotected=plan.unprotected,
+        unprotected=tuple(unprotected),
     )
     _log.info("stops.synced", portfolio_id=portfolio_id, **sync.as_dict())
     return sync

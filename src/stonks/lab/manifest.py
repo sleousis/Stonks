@@ -33,6 +33,9 @@ manifest is stored in ``lab_runs.manifest_json`` and in the artifact's
   (REQ-UNIV-SET-19), so ``lab verify`` sees a refresh that changed a span
   even when the ticker list stayed the same;
 - ``seeds``: the tuner's and every seeded survival test's;
+- ``forecasters``: per model the strategy runs, its name, weights id and
+  weights revision on this machine (REQ-ADV-FCAST-16), so ``lab verify``
+  reruns with the same weights; only for strategies that name models;
 - ``recipe``: what the search was (the suite with its options, the tuner
   with its seed and options, the objective, the budget, the heatmap and the
   pinned params), when the runner passes it.
@@ -122,9 +125,38 @@ def build_manifest(
         **_lots(dataset),
         **_backtest(dataset),
     }
+    if strategy is not None:
+        models = forecaster_identities(strategy, params)
+        if models:
+            manifest["forecasters"] = models
     if recipe is not None:
         manifest["recipe"] = _jsonable(dict(recipe))
     return manifest
+
+
+def forecaster_identities(
+    strategy: Any, params: Mapping[str, Any] | None
+) -> dict[str, dict[str, Any]]:
+    """``model name -> weights identity`` for every forecaster the strategy
+    runs with ``params`` (empty when it names none). Reads the local weights
+    cache only, never the network; a model that cannot be described is
+    recorded with no revision rather than blocking the run."""
+    from stonks.features.forecasters.cutoff import strategy_forecast_models
+    from stonks.features.forecasters.registry import build_forecaster
+
+    out: dict[str, dict[str, Any]] = {}
+    try:
+        names = strategy_forecast_models(strategy, dict(params or {}))
+    except Exception as exc:  # never block a lab run on the manifest
+        _log.warning("lab.manifest.forecasters_failed", error=str(exc))
+        return out
+    for name in names:
+        try:
+            out[name] = _jsonable(build_forecaster(name).weights_identity())
+        except Exception as exc:
+            _log.warning("lab.manifest.forecaster_identity_failed", model=name, error=str(exc))
+            out[name] = {"model": name, "model_id": None, "revision": None}
+    return out
 
 
 def _lake_restore(dataset: Any) -> dict[str, Any] | None:
@@ -554,6 +586,16 @@ def backtest_fingerprint(
     except Exception as exc:
         _log.warning("lab.backtest_fingerprint_failed", error=str(exc))
         return None
+
+
+def tickers_fingerprint(
+    lake: Any, tickers: Iterable[str], start: Any, end: Any, interval: str = "1d"
+) -> dict[str, Any]:
+    """The fingerprint of plain tickers over a window, for a run that reads
+    no :class:`LabDataset` (an options backtest's underlyings): every bar
+    from the first stored one to ``end`` and the corporate actions, in the
+    shape :func:`refingerprint` recomputes."""
+    return _fingerprint(lake, sorted(set(tickers)), [], interval, start, end, warmup_days=None)
 
 
 def panel_fingerprint(

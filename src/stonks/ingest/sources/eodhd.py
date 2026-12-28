@@ -76,7 +76,12 @@ from stonks.core.types import AssetClass
 from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
 from stonks.ingest.ensure_settings import EodhdCallCosts
 from stonks.ingest.key_refusals import key_fingerprint
-from stonks.ingest.metadata_bundle import CompanyData, CompanyPart, MetadataBundle
+from stonks.ingest.metadata_bundle import (
+    METADATA_PARTS,
+    CompanyData,
+    CompanyPart,
+    MetadataBundle,
+)
 from stonks.ingest.option_schemas import OptionQuoteRow
 from stonks.ingest.redact import format_exception, redact_exception, redact_secrets
 from stonks.ingest.reference_schemas import (
@@ -2016,6 +2021,16 @@ def _profile_parts(ticker: str, fundamentals: Any) -> dict[str, Any]:
 
 # Equity ``fetch_metadata`` fans out to seven endpoints concurrently.
 _METADATA_WORKERS = 7
+#: The part each of those endpoints fills.
+_METADATA_ENDPOINTS: dict[str, CompanyPart] = {
+    "fundamentals": "profile",
+    "dividends": "dividends",
+    "splits": "splits",
+    "market_cap": "market_cap",
+    "news": "news",
+    "insider": "insiders",
+    "sentiments": "sentiment",
+}
 
 
 class EodhdDataSource(DataSource):
@@ -2360,8 +2375,12 @@ class EodhdDataSource(DataSource):
         )
 
     def fetch_metadata(self, ticker: str) -> MetadataBundle:
-        """Assemble the full metadata bundle by hitting seven EODHD endpoints
-        in parallel (``requests.Session`` is thread-safe for concurrent GETs).
+        return self.fetch_metadata_parts(ticker, METADATA_PARTS)
+
+    def fetch_metadata_parts(self, ticker: str, parts: Collection[CompanyPart]) -> MetadataBundle:
+        """Assemble the metadata bundle by hitting one EODHD endpoint per
+        part asked for (seven for all of them) in parallel
+        (``requests.Session`` is thread-safe for concurrent GETs).
 
         Each sub-fetch is wrapped in free-tier / network error tolerance:
         a subscription-blocked or transport error on one endpoint leaves the
@@ -2370,7 +2389,10 @@ class EodhdDataSource(DataSource):
         decode), the whole fetch raises ``EodhdAllEndpointsFailedError``
         rather than returning an empty bundle that looks like a successful
         free-tier user — that's the difference between "vendor said no
-        data" and "we couldn't reach the vendor at all."
+        data" and "we couldn't reach the vendor at all." Splits or dividends
+        that could not be read, for any reason, are named in
+        ``failed_parts``: a held position waits for them, so it must not
+        read as "there are none".
 
         The single ``/fundamentals`` payload contributes the lion's share —
         profile, ticker_snapshot, holders, earnings_announcements,
@@ -2384,6 +2406,8 @@ class EodhdDataSource(DataSource):
         skipped — they don't apply.
         """
         if classify_asset_class(ticker) != "equity":
+            if "profile" not in parts:
+                return MetadataBundle()
             return self._fetch_metadata_non_equity(ticker)
         jobs = {
             "fundamentals": lambda: self._get_json(f"/fundamentals/{ticker}"),
@@ -2400,6 +2424,9 @@ class EodhdDataSource(DataSource):
             ),
             "sentiments": lambda: self._get_json("/sentiments", {"fmt": "json", "s": ticker}),
         }
+        jobs = {name: fn for name, fn in jobs.items() if _METADATA_ENDPOINTS[name] in parts}
+        if not jobs:
+            return MetadataBundle()
 
         # Concurrent dict writes from worker threads — Python's GIL makes
         # ``dict[str] = str`` atomic, and each worker writes a unique key,
@@ -2410,7 +2437,8 @@ class EodhdDataSource(DataSource):
             name: pool.submit(self._try, fn, endpoint=name, ticker=ticker, errors=errors)
             for name, fn in jobs.items()
         }
-        results = {name: fut.result() for name, fut in futures.items()}
+        results: dict[str, Any] = dict.fromkeys(_METADATA_ENDPOINTS)
+        results.update({name: fut.result() for name, fut in futures.items()})
 
         transport_failures = sum(1 for kind in errors.values() if kind == "transport")
         if transport_failures == len(jobs):
@@ -2421,7 +2449,9 @@ class EodhdDataSource(DataSource):
                 f"all {len(jobs)} metadata endpoints failed for {ticker} with transport errors"
             )
 
-        bundle_parts: dict[str, Any] = {}
+        bundle_parts: dict[str, Any] = {
+            "failed_parts": tuple(p for p in ("dividends", "splits") if p in errors)
+        }
         fundamentals = results["fundamentals"]
         if fundamentals is not None:
             bundle_parts.update(_profile_parts(ticker, fundamentals))

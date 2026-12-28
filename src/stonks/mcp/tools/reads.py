@@ -61,6 +61,13 @@ ROUTE_READS: tuple[RouteRead, ...] = (
         "the options schema of each.",
     ),
     RouteRead(
+        "list_forecasters",
+        "/api/lab/forecasters",
+        "Every forecasting model a lab run can name in model: licence, cutoff, inputs "
+        "(closes or OHLCV), whether it is installed on this server and whether its weights "
+        "are in the local cache.",
+    ),
+    RouteRead(
         "list_survival_presets",
         "/api/lab/survival-presets",
         "The named survival suites (`quick`, `standard`, `promotion`) and the tests in each.",

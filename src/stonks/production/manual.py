@@ -68,7 +68,12 @@ from stonks.config import RiskPolicy
 from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.core.types import Fill, Order, OrderSide, OrderStatus, Portfolio
-from stonks.execution.brokers.base import OrderCanceller, OrderRejectedError, OrderStateSource
+from stonks.execution.brokers.base import (
+    OrderCanceller,
+    OrderRejectedError,
+    OrderStateSource,
+    refuses_stops,
+)
 from stonks.execution.order_state import mark_unknown, unknown_orders, write_state
 from stonks.execution.orders import classify_all
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order, reconcile_orders
@@ -88,6 +93,7 @@ from stonks.production.fat_finger import (
 from stonks.production.financing import short_account
 from stonks.production.hooks import GateContext, run_gates
 from stonks.production.live.context import LiveContext
+from stonks.production.live.downtime import real_money_hold
 from stonks.production.live.paper_controls import paper_controls
 from stonks.production.manual_history import manual_context
 from stonks.production.manual_stops import sync_manual_stops, working_manual_stop
@@ -276,6 +282,9 @@ class ManualResult:
     reward_risk: float | None = None
     #: The protective stop placed at the broker for this entry, if any.
     protective_stop: str | None = None
+    #: Why the broker cannot hold the planned stop (REQ-EXEC-DOWN-10): the
+    #: plan is only recorded then, as in a simulated book.
+    stop_note: str | None = None
     #: Set when the order is large and needs its amount typed (PRE-14).
     large_order: LargeOrder | None = None
     #: A preview only: the order as it would be sent, and what the live
@@ -333,6 +342,13 @@ def place_manual_order(
         raise ManualOrderRefused(
             "a stop order rests at a broker until it triggers, and a simulated book fills at "
             "once or not at all, so place a market or limit order here",
+            field="order_type",
+        )
+    refused = refuses_stops(book.broker)
+    if order.order_type in _STOPS and refused is not None:
+        raise ManualOrderRefused(
+            f"Stonks cannot place a stop order at {refused.broker}: {refused.why_not}. Choose another"
+            " order type",
             field="order_type",
         )
     marker = 0
@@ -412,6 +428,13 @@ def place_manual_order(
         # the leg's id may carry a side token (``#short``): it names the order
         client_id = proposed.client_id
 
+    if not preview:
+        # the gates below write nothing, so time off is put on record here:
+        # its owner can then confirm it at once, not only after the daily run
+        try:
+            real_money_hold(state, book.portfolio_id)
+        except Exception as exc:  # the gate below still holds new entries
+            _log.error("manual.downtime_unread", portfolio_id=book.portfolio_id, error=str(exc))
     verdict = run_gates(
         GateContext(
             state=state,
@@ -469,7 +492,8 @@ def place_manual_order(
                 book.portfolio_id,
                 now,
                 live=book.live,
-                has_stop=order.stop_price is not None,
+                has_stop=order.stop_price is not None and refused is None,
+                cannot_hold_stop=None if refused is None else refused.sentence,
             ),
         )
     risk = apply_book_risk(
@@ -537,6 +561,7 @@ def place_manual_order(
         stop_price=order.stop_price,
         target_price=order.target_price,
         reward_risk=plan.get("reward_risk"),
+        stop_note=refused.sentence if refused is not None and order.stop_price else None,
         large_order=large,
     )
     if preview:

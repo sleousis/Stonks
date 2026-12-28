@@ -339,6 +339,8 @@ def test_calls_the_turn_has_no_time_for_are_not_run_and_named(tmp_path):
     assert _statuses(h, cid) == {"a": "done", "b": "not_run"}
     assert "ran out" in _tool_rows(h, cid)[1]["error"]
     assert "Read your portfolio" in model.requests[-1][0][-1].content
+    row = _tool_rows(h, cid)[1]
+    assert "never present the rest as complete" in row["hint"]
     assert _last(h, cid)["result"]["ending"] == "deadline"
 
 

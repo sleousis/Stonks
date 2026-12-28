@@ -37,7 +37,6 @@ NOT_A_LIST = {
     "report": "writes an HTML file",
     "lab ic": "writes JSON to a file with --json FILE",
     "lab importance": "writes JSON to a file with --json FILE",
-    "options backtest": "one calculation",
     "factors tearsheet": "writes JSON to a file with --json FILE",
     "factors dataset": "writes a data file",
     "tax pack": "writes a ZIP",
