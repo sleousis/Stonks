@@ -30,6 +30,7 @@ import { haltBlockedText } from '../../core/halts/halt-view';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { brokerClause } from '../../shared/broker-words';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { SideTag } from '../../shared/ui/side-tag';
 import { StatusChangeDialog } from '../../shared/ui/status-change-dialog';
@@ -519,7 +520,9 @@ export class SuggestedOrders {
         // Approved, but the order did not trade (cash, a broker rejection).
         this.setProblem(
           d.id,
-          t('Not placed: {reason}.', { reason: order.reason ?? t('the order was rejected') }),
+          t('Not placed: {reason}.', {
+            reason: brokerClause(order.reason) ?? t('the order was rejected'),
+          }),
         );
         return;
       }

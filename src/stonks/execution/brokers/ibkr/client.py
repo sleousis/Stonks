@@ -152,6 +152,8 @@ class IbTrade:
     account: str | None = None
     #: The last error IBKR sent for this order (a rejection's reason).
     reason: str | None = None
+    #: The IBKR code of ``reason``.
+    reason_code: int | None = None
     #: Who cancelled it, when IBKR says (roadmap 19.16).
     cancel_origin: CancelOrigin | None = None
     #: The API client id that placed the order (0 for TWS, ``None`` when

@@ -1488,6 +1488,18 @@ uv run stonks tickets approve tkt_0123abcd tkt_4567ef01 --reason "checked"   # a
 uv run stonks tickets reject tkt_0123abcd --reason "price moved"
 ```
 
+### When a broker refuses
+
+A refusal reads as one plain sentence, in English and Greek, on Orders, Approvals, Trades, Portfolios and Broker connections (REQ-LEAD-BRK-9).
+
+- `orders.status_reason` holds the English sentence, for example "The account does not have enough money for this order." The console translates it. The sentences and the reasons are in `src/stonks/execution/refusals.py`.
+- Interactive Brokers sends a code, and `REFUSAL_REASONS` in `src/stonks/execution/brokers/ibkr/errors.py` gives each refusal code its reason. eToro publishes no list of its codes and Alpaca sends text, so Stonks reads their words.
+- Words Stonks does not know are quoted without codes or account numbers: 'The reason given was: "..."'. No words at all reads "The broker gave no reason."
+- A refused login, a key that only reads and a broker that does not answer have their own sentences in `src/stonks/connections/words.py`.
+- The broker's own text stays in the log, and for a connection in the audit log too. Search the log for the order's `client_id` or its ticker.
+
+To add a sentence, add it to `SENTENCES` and give it Greek in `web/src/app/core/i18n/el.json`. `tests/unit/test_broker_refusals.py` fails on a reason or an IBKR code without one.
+
 ### Reconciliation and drift
 
 The broker is the source of truth. `live_sod_check` and `live_eod_check` reconcile every portfolio listed on a gateway, and a submit window waits for the same check (`submit`). Each check books the fills first, then compares the broker with the ledger and stores a report.
@@ -1703,13 +1715,16 @@ uv run stonks halts drill [--price 100] [--timeout 10] [--json-out drill.json] [
 uv run stonks live rehearsal record <portfolio> --kind reauth|gateway_restart|forced_disconnect|broker_outage|downtime [--note "..."]
 uv run stonks live rehearsal list <portfolio>
 uv run stonks live downtime <portfolio>
+uv run stonks halts drill --routes 3 [--silent-route]   # several routes, each timed
+uv run stonks live route-report [--quarter 2026-Q4] [--json]
 ```
 
 - `live soak-report` reads the state DB only. Per portfolio it shows orders by outcome and the top rejection reasons, slippage against the decision price, fills against the model book (the portfolio's paper twin, or `--model`), gateway outage days and recoveries, `broker_drift` halts, and `reconcile_reports` rows when that table exists. It lists findings (too few days, unknown orders, over 5% rejects, mean slippage over 50 bps, fills that differ from the model book, an outage not recovered, drift). A soak with no finding is clean. `--strict` exits 1 when it is not.
-- `halts drill` is the kill switch dry run. It uses a scratch state DB and the simulated broker, never production data and never a real order. It places a far limit, engages the global kill switch through the halt service, and checks that the gates stop new orders and the working order is cancelled within the timeout. It exits 1 when a step fails. Each run is then recorded in `kill_switch_drills` in the real state DB, for every portfolio or for `--portfolio`. The `live_small` and `live_scale` stage gates need the latest drill to have passed within `drill_max_age_days` (30) under `[production.live.stages]`. A failed drill after a pass blocks the gates again. `--portfolio` must name a portfolio that exists. See [runbooks/kill-switch-drill.md](runbooks/kill-switch-drill.md) for the paper drill.
+- `halts drill` is the kill switch dry run. It uses a scratch state DB and the simulated broker, never production data and never a real order. It places a far limit, engages the global kill switch through the halt service, and checks that the gates stop new orders and the working order is cancelled within the timeout. It exits 1 when a step fails. Each run is then recorded in `kill_switch_drills` in the real state DB, for every portfolio or for `--portfolio`. The `live_small` and `live_scale` stage gates need the latest drill to have passed within `drill_max_age_days` (30) under `[production.live.stages]`. A failed drill after a pass blocks the gates again. `--portfolio` must name a portfolio that exists. See [runbooks/kill-switch-drill.md](runbooks/kill-switch-drill.md) for the paper drill. `--routes N` (3 or more) runs it over N simulated routes at once and records each route's cancel time, and `--silent-route` adds one that never answers to prove the 30 second limit (REQ-LEAD-BRK-8). It only times cancels, so a passed run does not open a live stage gate. A failed one closes it.
 - Each drill also records how long the cancels took to go out after the request to stop. `halts drill` prints the 95th percentile over the newest 20 drills against 1 s and warns when it is slower. It never fails on it (REQ-EXEC-BRK-17). The live contract test `test_live_cancel_send_time_through_the_gateway` measures the same through the IBKR gateway.
 - `live rehearsal record` comes after a rehearsal you ran at the broker's paper account: the weekly re-authentication, a gateway restart in a session, a forced disconnect, the broker outage drill, or the time-off drill (the PC off for a full session with open positions). Stonks then checks the outcome itself: the gateway logged in on the right account, the reconcile finds no order unknown or lost and no drift halt, and for `downtime` every position kept a stop the broker confirms. Passed or not, the run is recorded in `live_rehearsals`, and it exits 1 when it did not pass. The `live_small` gate needs each of the first four within `rehearsal_max_age_days` (90). The `live_small` and `live_scale` gates need a time-off drill on any of the owner's portfolios within `downtime_drill_max_age_days` (365) (REQ-EXEC-STAGE-7, REQ-EXEC-DOWN-8).
 - `live downtime` lists the times Stonks was off for a whole trading session while the portfolio traded real money. The first run after such a restart holds new buys of a `live_small` or `live_scale` portfolio (sales go out) and tells its owner what changed meanwhile. The owner confirms on the Portfolios page (REQ-EXEC-DOWN-6). Time off is read from the scheduler's start and heartbeat record, so a PC that slept without a restart is not seen here.
+- `live route-report` is the quarterly report per live route (REQ-LEAD-BRK-13): orders sent, orders the same decision sent twice (target 0), unexplained reconcile differences (target 0) and the share of positions held today with a confirmed resting stop or a written acceptance (target 100%). It names routes and counts only, never a person, portfolio, account or ticker.
 - Live contract tests: `tests/integration/live/test_ibkr_live.py` with `STONKS_RUN_LIVE_TESTS=1`, `STONKS_IBKR_HOST`, `STONKS_IBKR_PORT` and a `DU` `STONKS_IBKR_ACCOUNT`. They check login and account, contracts, what-if, a far limit placed and cancelled, executions, a reconnect and quotes. They stop at once if the gateway manages any account that is not paper. No credential is read: the gateway holds the login.
 
 ### Account rules

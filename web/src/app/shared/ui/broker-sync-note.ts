@@ -16,6 +16,7 @@ import { formatDateTime } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { brokerWords } from '../broker-words';
 import { PermissionNote } from './permission-note';
 import { AsOf } from './states';
 
@@ -115,7 +116,7 @@ export class BrokerSyncNote {
     try {
       const result = await this.api.sync(s.connection_id);
       if (result.status === 'ok') this.toasts.success(t('The broker figures are up to date.'));
-      else this.toasts.error(result.error ? t(result.error) : t('The broker did not answer.'));
+      else this.toasts.error(brokerWords(result.error) ?? t('The broker did not answer.'));
       this.synced.emit();
     } catch {
       // The error interceptor already showed the API's message.
@@ -132,7 +133,7 @@ export function syncNoteWords(s: BrokerSyncView): { why: string; next: string } 
     s.state === 'stale'
       ? t('Newer broker figures are overdue.')
       : s.reason
-        ? t('The last sync did not work: {reason}', { reason: endSentence(t(s.reason)) })
+        ? t('The last sync did not work: {reason}', { reason: endSentence(brokerWords(s.reason) ?? '') })
         : t('The last sync did not work.');
   const next = s.next_sync_at
     ? t('Stonks tries again at {when}.', { when: formatDateTime(s.next_sync_at) })

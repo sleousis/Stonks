@@ -107,6 +107,8 @@ export const ALLOW = {
   // options page to admins and never to a trader (REQ-ADV-OPTVIEW-14).
   'src/app/pages/options/options.page.ts': ['ingest'],
   'src/app/shell/shell-commands.ts': ['kill-switch'],
+  // The code the server stores on a cancelled order, matched to show plain words instead.
+  'src/app/shared/broker-words.ts': ['kill-switch'],
   // Admins only: the one setting that connects the Platform tab to the monitor.
   'src/app/pages/health/platform-state.ts': ['env'],
   // Names people gave: a universe, a factor, an engine or an engine book.

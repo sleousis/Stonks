@@ -4,8 +4,8 @@ FastAPI app (TestClient behind an httpx2 MockTransport) and the
 
 from __future__ import annotations
 
-from dataclasses import replace
 import time
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import httpx2
@@ -13,10 +13,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stonks.api import create_app
-from stonks.ingest.metadata_bundle import MetadataBundle
-from stonks.ingest.schemas import StockSplitRow
 from stonks.app.reruns import RerunService, TrialRerunsView
 from stonks.core.clock import FixedClock
+from stonks.ingest.metadata_bundle import MetadataBundle
+from stonks.ingest.schemas import StockSplitRow
 from stonks.notify import Notification, Notifier
 from stonks.production.trial_rerun import latest_rerun
 from stonks.registry.store import StrategyRegistry

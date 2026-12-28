@@ -48,6 +48,7 @@ from stonks.connections.base import (
     ProviderNotConfigured,
     ProviderUnavailable,
     RateLimit,
+    UnknownGateway,
     mask_number,
 )
 from stonks.connections.gateway_claims import usable_gateways
@@ -172,7 +173,7 @@ class IbkrConnection(BrokerConnection):
         gateway that is not theirs reads like one that does not exist."""
         name = credentials["gateway"].strip()
         if name not in usable_gateways(config.ibkr, user_id):
-            raise ProviderError(f"you have no IB Gateway named {name!r}", status=404)
+            raise UnknownGateway(f"you have no IB Gateway named {name!r}")
 
     @classmethod
     def open(cls, credentials: Credentials, context: ProviderContext) -> Self:
@@ -181,7 +182,7 @@ class IbkrConnection(BrokerConnection):
         try:
             _, gw = pick_gateway(config, gateway=name)
         except BrokerError as exc:
-            raise ProviderError(str(exc), status=404) from None
+            raise UnknownGateway(str(exc)) from None
         flex = context.extra.get("flex")
         if flex is None:
             flex = FlexClient.from_env(config.flex)

@@ -1,6 +1,8 @@
 import type { HaltView } from '../../api/models';
 import type { TicketView } from '../../api/tickets.service';
 import { activeFormat, browserFormat } from '../../core/format/format';
+import { activeLanguage } from '../../core/i18n/language';
+import { loadGreek } from '../../core/i18n/translate';
 import { holdWords, ticketStatusDetail, ticketStatusLook } from './ticket-words';
 
 describe('holdWords', () => {
@@ -94,5 +96,15 @@ describe('ticket status in words (REQ-EXEC-TKT-15)', () => {
     expect(
       ticketStatusDetail(ticket({ status: 'failed', status_reason: 'Insufficient margin' })),
     ).toBe('Refused by the broker: Insufficient margin');
+  });
+
+  it('gives the broker reason in the console language (REQ-LEAD-BRK-9)', async () => {
+    await loadGreek();
+    activeLanguage.set('el');
+    const status_reason = 'The broker does not offer this.';
+    expect(ticketStatusDetail(ticket({ status: 'failed', status_reason }))).toBe(
+      'Ο χρηματιστής την αρνήθηκε: Ο χρηματιστής δεν το προσφέρει.',
+    );
+    activeLanguage.set('en');
   });
 });

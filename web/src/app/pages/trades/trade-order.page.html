@@ -45,7 +45,7 @@
         </span>
       </header>
       @if (e.status_reason) {
-        <p class="reason callout" data-tone="neutral">{{ e.status_reason }}</p>
+        <p class="reason callout" data-tone="neutral">{{ words(e.status_reason) }}</p>
       }
 
       <dl class="prices">

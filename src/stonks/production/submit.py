@@ -78,6 +78,7 @@ from stonks.execution.order_state import (
     write_state,
 )
 from stonks.execution.reconcile import never_arrived, reconcile_order, revive_never_arrived
+from stonks.execution.refusals import rejection_words
 from stonks.logging import get_logger
 from stonks.production.halts import active_halts
 from stonks.production.live.checks import CheckResult, Publish, submit_gate
@@ -712,8 +713,9 @@ def _send(
         _log.warning("submit.rejected", client_id=cid, error=str(exc))
         with state.transaction():
             revive_never_arrived(state, cid, clock.now())
-            write_state(state, cid, "rejected", reason=str(exc)[:500], clock=clock)
-            set_ticket_status(state, ticket.id, "failed", now=clock.now(), reason=str(exc))
+            why = rejection_words(exc)
+            write_state(state, cid, "rejected", reason=why, clock=clock)
+            set_ticket_status(state, ticket.id, "failed", now=clock.now(), reason=why)
         return "failed"
     except Exception as exc:
         # it may or may not have reached the broker: nothing is sent for it

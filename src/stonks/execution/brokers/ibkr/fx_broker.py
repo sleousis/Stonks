@@ -74,7 +74,8 @@ def fund_buy(broker: IbkrBroker, order: Order, currency: str, account: str) -> N
     price = order.limit_price or order.decision_price
     if price is None:
         raise OrderRejectedError(
-            f"the buy of {order.ticker} has no price to size the {base} to {foreign} conversion"
+            f"the buy of {order.ticker} has no price to size the {base} to {foreign} conversion",
+            reason="no_price",
         )
     need = order.quantity * price
     held = broker.fx_cash.get(foreign)
@@ -86,7 +87,8 @@ def fund_buy(broker: IbkrBroker, order: Order, currency: str, account: str) -> N
         if earlier is not None:
             if earlier.status != "Filled":
                 raise OrderRejectedError(
-                    f"the {base} to {foreign} conversion for {order.ticker} did not fill earlier"
+                    f"the {base} to {foreign} conversion for {order.ticker} did not fill earlier",
+                    reason="currency",
                 )
             _log.info("ibkr.fx.already_converted", client_id=order.client_id)
             held = need
@@ -112,7 +114,7 @@ def _convert(
     quote = _pair_price(broker, funding, contract, first, second)
     if quote is None:
         raise OrderRejectedError(
-            f"no {first}.{second} rate to size the conversion for {order.ticker}"
+            f"no {first}.{second} rate to size the conversion for {order.ticker}", reason="currency"
         )
     rate = quote if first == foreign else 1.0 / quote  # base per unit of foreign
     plan = plan_conversion(
@@ -148,7 +150,8 @@ def _convert(
     except (IbApiError, ConnectionError, TimeoutError) as exc:
         _record(funding, facts, "refused", str(exc))
         raise OrderRejectedError(
-            f"the {base} to {foreign} conversion for {order.ticker} was not placed: {exc}"
+            f"the {base} to {foreign} conversion for {order.ticker} was not placed: {exc}",
+            reason="currency",
         ) from exc
     trade = _await_fill(broker, ref, funding.settings.fill_wait_seconds)
     if trade is None or trade.status != "Filled":
@@ -156,7 +159,8 @@ def _convert(
         _record(funding, facts, "unfilled", trade.status if trade is not None else "not found")
         raise OrderRejectedError(
             f"the {base} to {foreign} conversion for {order.ticker} did not fill; "
-            "the buy is not sent"
+            "the buy is not sent",
+            reason="currency",
         )
     _record(funding, facts, "filled", None)
     _log.info(
@@ -174,10 +178,12 @@ def _pair_contract(broker: IbkrBroker, first: str, second: str) -> IbContract:
     try:
         found = broker.guarded("FX pair", lambda: broker.client.contract_details(query))
     except Exception as exc:
-        raise OrderRejectedError(f"IBKR has no {first}.{second} pair: {exc}") from exc
+        raise OrderRejectedError(
+            f"IBKR has no {first}.{second} pair: {exc}", reason="currency"
+        ) from exc
     pairs = [d.contract for d in found if d.contract.sec_type == CASH]
     if not pairs:
-        raise OrderRejectedError(f"IBKR has no {first}.{second} pair")
+        raise OrderRejectedError(f"IBKR has no {first}.{second} pair", reason="currency")
     return pairs[0]
 
 

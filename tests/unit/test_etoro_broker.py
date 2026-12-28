@@ -22,6 +22,7 @@ from stonks.execution.brokers.etoro.broker import EtoroBroker, request_id
 from stonks.execution.brokers.etoro.client import EtoroClient
 from stonks.execution.brokers.etoro.instruments import InstrumentCatalog
 from stonks.execution.brokers.etoro.settings import EtoroConfig
+from stonks.execution.refusals import SENTENCES, refusal_sentence
 from tests.fakes.etoro_server import API_KEY, USER_KEY, FakeEtoro
 
 
@@ -110,6 +111,18 @@ def test_partial_and_rejected_opens():
     b.place_order(buy(cid="c-2"))
     state = b.get_order_state("c-2")
     assert state is not None and state.state == "rejected" and state.filled_quantity == 0
+    assert refusal_sentence(state.reason, state.refusal) == SENTENCES["not_enough_money"]
+
+
+def test_a_rejected_close_brings_etoros_words():
+    """REQ-LEAD-BRK-9."""
+    fake = FakeEtoro(fill_mode="reject")
+    fake.add_position(1001, 2, 150.0)
+    b = broker(fake)
+    b.place_order(sell())
+    state = b.get_order_state("c-sell")
+    assert state is not None and state.state == "rejected"
+    assert refusal_sentence(state.reason, state.refusal) == SENTENCES["closed"]
 
 
 def test_cancel_a_waiting_open():
