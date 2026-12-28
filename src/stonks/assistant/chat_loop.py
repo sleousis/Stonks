@@ -2241,7 +2241,9 @@ class ChatTurn:
             with anyio.fail_after(limit):
                 return await self._bridge_call(name, arguments, progress)
         except TimeoutError:
-            return ToolOutcome(ok=False, error=TIMED_OUT.format(seconds=limit), content="timed_out")
+            return ToolOutcome(
+                ok=False, error=TIMED_OUT.format(seconds=round(limit, 1)), content="timed_out"
+            )
         except Exception as exc:  # a tool crashed: report, never raise into the turn
             if is_lock_busy(exc):  # a raw lock error is busy, not broken (CHAT-FAIL-21)
                 return ToolOutcome(ok=False, error="database is locked")
