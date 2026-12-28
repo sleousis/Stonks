@@ -141,6 +141,21 @@ def test_ctrl_c_stops_the_answer_and_hands_back_what_waited() -> None:
     assert len(d.app.chats) == 1
 
 
+def test_a_stop_that_did_not_get_through_can_be_tried_again() -> None:
+    @desk(Turn([*said("Half")[:1], finished()], asyncio.Event()))
+    async def d(d: Desk) -> None:
+        await d.chat.enter("Go")
+        await d.until(lambda: d.chat.running)
+        path = f"POST /api/assistant/turns/{d.app.chats['cnv_1'].running}/stop"
+        d.app.refuse[path] = (503, {"detail": "Stonks is busy."})
+        assert await d.chat.stop()
+        assert "Stonks is busy." in d.text
+        assert not any("Stopping" in plain(row) for row in d.chat.rows())
+        del d.app.refuse[path]
+        assert await d.chat.stop()
+        await d.until("Stopped. Nothing changed.")
+
+
 def test_a_change_can_be_turned_down_here_and_never_confirmed() -> None:
     @desk(Turn([*said("I can."), CONFIRM]))
     async def d(d: Desk) -> None:

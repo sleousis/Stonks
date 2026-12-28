@@ -459,7 +459,10 @@ class Chat:
         if not self._stopping:
             self._stopping = True
             self._progress.set("Stopping")
-            await self._guard(lambda: self._api.stop(turn))
+            if not await self._guard(lambda: self._api.stop(turn)):
+                self._stopping = False  # it still runs, so the next Ctrl+C tries again
+                self._progress.set(self._reader.status)
+                self._screen.refresh()
         return True
 
     async def _take_back(self) -> None:
