@@ -50,6 +50,8 @@ def settings(tmp_path) -> Settings:
     s.engine = EngineSettings.model_validate(
         {
             "enabled": True,
+            # this process starts it, no app serves
+            "run_in_app": False,
             "universe": ["AAA.US"],
             "books": [{"id": "b", "portfolio_id": "pf_default", "strategies": ["momentum"]}],
             "stop_timeout_seconds": 0.2,

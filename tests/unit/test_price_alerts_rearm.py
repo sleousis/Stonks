@@ -21,6 +21,7 @@ from stonks.price_alerts.evaluate import (
     run_price_alerts_from,
 )
 from stonks.store.lake import DuckDBLake
+from stonks.streaming.access import key_holder
 from tests.unit.test_price_alerts import _add_rule, _bars, _user
 
 NOW = datetime(2026, 4, 2, 22, 0, tzinfo=UTC)
@@ -182,15 +183,14 @@ def _minute_bars(lake, ticker: str, bars: list[tuple[str, float]]) -> None:
 
 def _holder(state) -> str:
     """The person whose data key the stream uses (LEAD7)."""
-    uid = _user(state, "alice")
-    state.execute("UPDATE users SET role = 'admin' WHERE id = ?", [uid])
+    uid = key_holder(state)
+    assert uid is not None
     return uid
 
 
 def test_an_intraday_run_checks_only_the_holder_of_the_data_key(state, lake):
     """The vendor's prices during the day are for that person only
     (LEAD7). The daily close is for everyone."""
-    _holder(state)
     bob = _user(state, "bob")
     _bars(lake, "UP.US", [("2026-04-01", 99.0)])
     _add_rule(state, "pal_b", bob, "crosses_above", ticker="UP.US", level=100.0)

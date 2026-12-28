@@ -26,6 +26,7 @@ def settings(tmp_path) -> Settings:
         state.migrate()
     s.engine = EngineSettings.model_validate(
         {
+            "run_in_app": False,
             "universe": list(TICKERS),
             "books": [{"id": "mm", "portfolio_id": "pf_default", "strategies": ["mm"]}],
         }

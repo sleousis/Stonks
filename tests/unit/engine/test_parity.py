@@ -86,10 +86,10 @@ def test_the_replay_lists_the_names_the_engine_listed(lake, state, recording, tm
     """A strategy that ranks sees the benchmark too, so the replay must."""
 
     class Names(MinuteMomentum):
-        seen: ClassVar[set] = set()
+        names: ClassVar[set] = set()
 
         def estimate_return(self, ticker, as_of, lake):
-            self.seen.add(lake.listed)
+            self.names.add(lake.listed)
             return super().estimate_return(ticker, as_of, lake)
 
     path = tmp_path / "sessions" / f"{DAY.isoformat()}.jsonl"
@@ -102,7 +102,7 @@ def test_the_replay_lists_the_names_the_engine_listed(lake, state, recording, tm
     [run] = read_log(path)
     assert run.listed == [*universe, "SPY.US"]
     replay_run(run, lake, {"0": Names({"lookback": 10})}, DAY)
-    assert Names.seen == {(*universe, "SPY.US")}
+    assert Names.names == {(*universe, "SPY.US")}
 
 
 def test_a_changed_decision_is_told_to_the_owner(log, lake, state):

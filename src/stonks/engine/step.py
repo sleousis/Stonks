@@ -106,7 +106,7 @@ class StepDecision:
     #: Tickers closed in full by the flatten window.
     flattened: list[str] = field(default_factory=list)
     result: PipelineResult | None = None
-    #: What the book held when it decided.
+    #: What the book held when it decided, and what each position cost.
     portfolio: Portfolio | None = None
     #: The strategy that owned the holdings' exit when it decided.
     exit_owner: str | None = None
@@ -374,7 +374,7 @@ class DecisionStep:
         flattened: list[str] = []
         if book.sessions is not None:
             orders, dropped, flattened = self._gate(book, book.sessions, orders, portfolio, at)
-        held = Portfolio(cash=portfolio.cash, positions=dict(portfolio.positions))
+        held = replace(portfolio, positions=dict(portfolio.positions))
         owner = self._exit_owner(book.id, held.positions)
         return StepDecision(book.id, at, as_of, orders, dropped, flattened, result, held, owner)
 
