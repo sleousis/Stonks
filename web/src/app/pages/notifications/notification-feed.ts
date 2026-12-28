@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { Router, RouterLink, type UrlTree } from '@angular/router';
 
-import type { FeedItemView } from '../../api/models';
+import type { FeedItemView, ListNotificationsData } from '../../api/models';
 import { NotificationsService } from '../../api/notifications.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
@@ -44,6 +44,35 @@ const CATEGORY_LABELS: Record<string, string> = {
   system: msg('System'),
   deploy: msg('Update'),
 };
+
+type FeedQuery = NonNullable<ListNotificationsData['query']>;
+type FeedCategory = NonNullable<FeedQuery['category']>[number];
+
+/**
+ * The feed's kinds filter (REQ-NOTIF-FEED-6): each choice and the
+ * categories it shows. Fills sit with orders, briefings and updates with
+ * system news.
+ */
+export const KIND_FILTERS: readonly {
+  value: string;
+  label: string;
+  categories: readonly FeedCategory[];
+}[] = [
+  { value: 'all', label: msg('All kinds'), categories: [] },
+  { value: 'signal', label: msg('Signals'), categories: ['signal'] },
+  { value: 'order', label: msg('Orders and fills'), categories: ['order', 'fill'] },
+  { value: 'risk', label: msg('Risk alerts'), categories: ['risk'] },
+  { value: 'system', label: msg('System'), categories: ['system', 'briefing', 'deploy'] },
+  { value: 'price', label: msg('Price alerts'), categories: ['price_alert'] },
+  { value: 'event', label: msg('Upcoming events'), categories: ['event_alert'] },
+  { value: 'screen', label: msg('Screen alerts'), categories: ['screen_alert'] },
+];
+
+/** The categories one kinds choice asks the API for; undefined for all. */
+export function kindCategories(kind: string): FeedCategory[] | undefined {
+  const found = KIND_FILTERS.find((k) => k.value === kind);
+  return found && found.categories.length ? [...found.categories] : undefined;
+}
 
 /** "Signal", "Order", or the category itself with a capital. */
 export function categoryLabel(category: string | null): string {
@@ -91,6 +120,21 @@ export function categoryLabel(category: string | null): string {
               [value]="show()"
               (valueChange)="setShow($event)"
             />
+            <label class="kind-field">
+              <span class="visually-hidden">{{ 'Kind of notification' | t }}</span>
+              <select
+                class="input kind-select"
+                data-testid="feed-kind"
+                [value]="kind()"
+                (change)="setKind($any($event.target).value)"
+              >
+                @for (k of kinds; track k.value) {
+                  <option [value]="k.value" [selected]="k.value === kind()">
+                    {{ k.label | t }}
+                  </option>
+                }
+              </select>
+            </label>
             <button
               type="button"
               class="btn"
@@ -122,7 +166,18 @@ export function categoryLabel(category: string | null): string {
         </div>
       } @else if (items().length === 0) {
         <div class="section-body">
-          @if (unreadOnly()) {
+          @if (kind() !== 'all') {
+            <app-empty-state
+              [title]="'None of this kind' | t"
+              [message]="
+                'Nothing of this kind is in your Inbox. Choose All kinds to see the rest.' | t
+              "
+            >
+              <button type="button" class="btn" (click)="setKind('all')">
+                {{ 'Show all kinds' | t }}
+              </button>
+            </app-empty-state>
+          } @else if (unreadOnly()) {
             <app-empty-state
               tone="good"
               [title]="'Nothing unread' | t"
@@ -213,7 +268,12 @@ export function categoryLabel(category: string | null): string {
     .tools {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       gap: var(--space-2);
+    }
+    .kind-select {
+      min-height: var(--touch-min);
+      width: auto;
     }
     .feed {
       margin: 0;
@@ -356,10 +416,17 @@ export class NotificationFeed {
   ];
   protected readonly show = signal<'all' | 'unread'>('all');
   protected readonly unreadOnly = computed(() => this.show() === 'unread');
+  protected readonly kinds = KIND_FILTERS;
+  /** The kinds filter (REQ-NOTIF-FEED-6): all, or one group of categories. */
+  protected readonly kind = signal('all');
   /** Bumped when the filter changes, so an older page from the last filter is dropped (UX-33). */
   private filterEpoch = 0;
   protected readonly feed = resource({
-    params: () => ({ unread_only: this.unreadOnly(), limit: FEED_PAGE }),
+    params: (): FeedQuery => ({
+      unread_only: this.unreadOnly(),
+      limit: FEED_PAGE,
+      category: kindCategories(this.kind()),
+    }),
     loader: ({ params }) => this.api.feed(params),
   });
   /** The first page plus any older pages loaded since. */
@@ -375,7 +442,11 @@ export class NotificationFeed {
   /** The filter and Mark all read only once there is something to filter or mark. */
   protected readonly showTools = computed(
     () =>
-      this.unreadOnly() || this.unread() > 0 || !this.feed.hasValue() || this.items().length > 0,
+      this.unreadOnly() ||
+      this.kind() !== 'all' ||
+      this.unread() > 0 ||
+      !this.feed.hasValue() ||
+      this.items().length > 0,
   );
   protected readonly busy = signal(false);
   protected readonly loadingMore = signal(false);
@@ -403,6 +474,12 @@ export class NotificationFeed {
     this.show.set(value);
   }
 
+  protected setKind(value: string): void {
+    if (value === this.kind()) return;
+    this.filterEpoch += 1;
+    this.kind.set(value);
+  }
+
   protected link(n: FeedItemView): UrlTree | null {
     const link = appLink(n.deep_link);
     // parsed: as plain text the router would escape the ? and the # in it
@@ -427,6 +504,7 @@ export class NotificationFeed {
         unread_only: this.unreadOnly(),
         limit: FEED_PAGE,
         before_id: last.id,
+        category: kindCategories(this.kind()),
       });
       if (epoch !== this.filterEpoch) return;
       this.items.update((items) => [...items, ...page.items]);
