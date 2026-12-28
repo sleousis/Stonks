@@ -37,6 +37,7 @@ import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { WatchlistFilter } from '../../shared/ui/watchlist-filter';
 import { AlertCallout } from './alert-callout';
 import { ForecastFan } from './forecast-fan';
+import { CompanyFigures } from './company-figures';
 import { InstrumentFacts } from './instrument-facts';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ValueText } from '../../shared/ui/value-text';
@@ -100,6 +101,7 @@ const SIGNAL_WORDS: Record<string, { word: string; tone: PillTone }> = {
     HelpTip,
     ValueText,
     InstrumentFacts,
+    CompanyFigures,
     ForecastFan,
     TranslatePipe,
   ],

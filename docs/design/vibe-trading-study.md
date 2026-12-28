@@ -229,7 +229,7 @@ These stay on the list until a wave ends early or the owner asks for one: the te
 
 ### Candidate requirement rows
 
-Not added yet: price and volume basis, market taxes and fee schedules in backtests, company figures and holders, instrument check on tool calls, named sums, value change by cause, risk share and basket check, factor bench in the console, trades and holdings of a backtest, a person's own tasks, asking about a chart period, unfilled orders in a result, reason and review date, general holdings import, paper from a copy, filing text, your own price files.
+Not added yet: price and volume basis, market taxes and fee schedules in backtests, instrument check on tool calls, named sums, value change by cause, risk share and basket check, factor bench in the console, trades and holdings of a backtest, a person's own tasks, asking about a chart period, unfilled orders in a result, reason and review date, general holdings import, paper from a copy, filing text, your own price files.
 
 ## Licences and origin
 

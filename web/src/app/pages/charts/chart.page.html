@@ -331,6 +331,7 @@
   </div>
 
   <app-instrument-facts [ticker]="symbol()" />
+  <app-company-figures [ticker]="symbol()" />
   @if (session.canTrade()) {
     <app-forecast-fan [ticker]="symbol()" />
   }

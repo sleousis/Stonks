@@ -25,6 +25,7 @@ from stonks.app.calendar_feeds import CalendarFeedService
 from stonks.app.calendar_push import CalendarPushService
 from stonks.app.calendars import CalendarService
 from stonks.app.catalog import CatalogService, LabCatalogSource, StrategySource
+from stonks.app.company import CompanyService
 from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
 from stonks.app.degraded import DegradedService
@@ -359,6 +360,8 @@ class Services:
     calendar_push: CalendarPushService
     #: The instrument page's facts next to the chart (REQ-UNIV-MKT-9).
     instrument: InstrumentService
+    #: A company's accounts, insider trades, analysts and holders (REQ-UNIV-MKT-14).
+    company: CompanyService
     screener: ScreenerService
     #: Saved screens that run on a schedule and notify their owner.
     screen_alerts: ScreenAlertService
@@ -562,6 +565,7 @@ class Services:
             calendar_feeds=calendar_feeds,
             calendar_push=calendar_push,
             instrument=InstrumentService(context, universe_filter=universes.access.visible_ids),
+            company=CompanyService(context),
             screener=ScreenerService(context, universes, runner),
             screen_alerts=ScreenAlertService(context, runner),
             backfill_topup=BackfillTopupService(context, runner),

@@ -2836,6 +2836,20 @@ cli = { limited = "research reads live in the console and MCP" }
 mcp = { limited = "get_chart and get_calendar already give an agent these facts" }
 
 [[capability]]
+id = "market.company"
+domain = "data"
+title = "A company's accounts, insider trades, analysts and holders, now or as known on a day (REQ-UNIV-MKT-14)"
+routes = [
+  "GET /api/market/instruments/{ticker}/statements",
+  "GET /api/market/instruments/{ticker}/insiders",
+  "GET /api/market/instruments/{ticker}/analysts",
+  "GET /api/market/instruments/{ticker}/holders",
+]
+console = ["getCompanyStatements", "getCompanyInsiders", "getCompanyAnalysts", "getCompanyHolders"]
+cli = { limited = "research reads live in the console and MCP" }
+mcp = ["get_company_statements", "get_company_insiders", "get_company_analysts", "get_company_holders"]
+
+[[capability]]
 id = "charts.forecast_fan"
 domain = "data"
 title = "A model's forecast fan on a ticker page, traders only (REQ-ADV-FCAST-13)"

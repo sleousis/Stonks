@@ -162,6 +162,8 @@ def test_derived_categories_add_no_write(index):
         ("get_factor_values", "factors"),
         ("get_calendar", "calendars"),
         ("get_news", "calendars"),
+        ("get_company_statements", "company"),
+        ("get_company_holders", "company"),
         ("get_covered_call_yields", "options"),
         ("get_health_report", "system"),
         ("get_round_trip", "journal"),

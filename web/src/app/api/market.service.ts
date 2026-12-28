@@ -5,6 +5,10 @@ import { t } from '../core/i18n/translate';
 import { unwrap, withTimeout } from './api-call';
 import {
   getBars,
+  getCompanyAnalysts,
+  getCompanyHolders,
+  getCompanyInsiders,
+  getCompanyStatements,
   getDataCoverage,
   getHistoryCoverage,
   getIndexMembers,
@@ -17,6 +21,11 @@ import {
   listInstruments,
   startIndexFetch,
 } from './generated/sdk.gen';
+import type {
+  GetCompanyHoldersData,
+  GetCompanyInsidersData,
+  GetCompanyStatementsData,
+} from './generated/types.gen';
 import type {
   GetBarsData,
   IndexMembersView,
@@ -119,5 +128,25 @@ export class MarketService {
   /** The instrument page's facts next to the chart (REQ-UNIV-MKT-9). */
   instrumentOverview(ticker: string) {
     return unwrap(getInstrumentOverview({ path: { ticker } }));
+  }
+
+  /**
+   * What Stonks holds about the company behind a ticker, now or as known on
+   * `as_of` (REQ-UNIV-MKT-14). Silent: the panel shows its own errors.
+   */
+  companyStatements(ticker: string, query: GetCompanyStatementsData['query']) {
+    return unwrap(getCompanyStatements({ path: { ticker }, query, headers: SILENT_HEADERS }));
+  }
+
+  companyInsiders(ticker: string, query: GetCompanyInsidersData['query']) {
+    return unwrap(getCompanyInsiders({ path: { ticker }, query, headers: SILENT_HEADERS }));
+  }
+
+  companyAnalysts(ticker: string, query: { as_of?: string }) {
+    return unwrap(getCompanyAnalysts({ path: { ticker }, query, headers: SILENT_HEADERS }));
+  }
+
+  companyHolders(ticker: string, query: GetCompanyHoldersData['query']) {
+    return unwrap(getCompanyHolders({ path: { ticker }, query, headers: SILENT_HEADERS }));
   }
 }
