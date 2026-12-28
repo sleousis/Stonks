@@ -11,6 +11,13 @@ contract identified by its ``conId``. :class:`ContractResolver`:
    else refuses the ticker (``UnsupportedTickerError``). Ambiguity is never
    guessed.
 
+IBKR lists the funds of some markets apart from the shares: a London ETF is
+at ``LSEETF`` and a share at ``LSE``, on Xetra ``IBIS2`` and ``IBIS``. Both
+are the same market here. The query then names no primary exchange, and the
+answer must be listed on one of the market's own. :func:`suffix_for_exchange`
+is the one table from IBKR's exchange codes to our suffixes, for contracts
+and for statements.
+
 The answer is a :class:`ResolvedContract`. ``spec()`` gives the shared
 ``InstrumentSpec`` (tick size, currency, exchange and the ``ibkr`` broker
 id), so no IBKR type leaves this package. The cache is SQLite
@@ -57,26 +64,26 @@ class Market:
     """How one EODHD exchange suffix trades at IBKR."""
 
     currency: str
-    #: IBKR's primary exchange (``None`` for the US, where it comes from the
-    #: instrument's own listing).
-    primary_exchange: str | None
+    #: The primary exchanges IBKR lists its shares and its funds on. Empty
+    #: for the US, where it comes from the instrument's own listing.
+    exchanges: tuple[str, ...] = ()
     #: How a share class separator in our symbol is written at IBKR.
     class_separator: str = " "
 
 
 #: EODHD suffix -> IBKR market. Stocks and ETFs only in this phase.
 MARKETS: dict[str, Market] = {
-    "US": Market("USD", None, " "),
-    "LSE": Market("GBP", "LSE", "."),
-    "XETRA": Market("EUR", "IBIS"),
-    "F": Market("EUR", "FWB"),
-    "PA": Market("EUR", "SBF"),
-    "AS": Market("EUR", "AEB"),
-    "BR": Market("EUR", "ENEXT.BE"),
-    "MC": Market("EUR", "BM"),
-    "MI": Market("EUR", "BVME"),
-    "SW": Market("CHF", "EBS"),
-    "TO": Market("CAD", "TSE"),
+    "US": Market("USD"),
+    "LSE": Market("GBP", ("LSE", "LSEETF"), "."),
+    "XETRA": Market("EUR", ("IBIS", "IBIS2")),
+    "F": Market("EUR", ("FWB",)),
+    "PA": Market("EUR", ("SBF",)),
+    "AS": Market("EUR", ("AEB",)),
+    "BR": Market("EUR", ("ENEXT.BE",)),
+    "MC": Market("EUR", ("BM",)),
+    "MI": Market("EUR", ("BVME", "BVME.ETF")),
+    "SW": Market("CHF", ("EBS",)),
+    "TO": Market("CAD", ("TSE",)),
 }
 
 #: A US listing as the lake names it -> IBKR's primary exchange.
@@ -88,6 +95,9 @@ US_PRIMARY: dict[str, str] = {
     "AMEX": "AMEX",
     "BATS": "BATS",
 }
+#: Every code IBKR writes for a US listing: the ones above, Arca's name in
+#: statements and stocks traded over the counter.
+_US_EXCHANGES = frozenset({*US_PRIMARY.values(), "NYSEARCA", "PINK"})
 
 
 @dataclass(frozen=True)
@@ -280,6 +290,15 @@ def ticker_for_symbol(symbol: str, suffix: str) -> str | None:
     return f"{base}.{suffix.upper()}"
 
 
+def suffix_for_exchange(exchange: str | None) -> str | None:
+    """Our ticker suffix for an exchange IBKR lists a contract on (``LSEETF``
+    is ``LSE``). ``None`` when it is not a market we trade there."""
+    code = (exchange or "").strip().upper()
+    if code in _US_EXCHANGES:
+        return "US"
+    return next((s for s, market in MARKETS.items() if code in market.exchanges), None)
+
+
 def ticker_for_contract(contract: IbContract) -> str | None:
     """Our ticker for a stock contract IBKR reports (a position of a manual
     trade, say), from its primary exchange and currency. ``None`` when it
@@ -290,13 +309,22 @@ def ticker_for_contract(contract: IbContract) -> str | None:
         return option_id_for_contract(contract)
     if contract.sec_type != "STK":
         return None
-    venue = (contract.primary_exchange or "").upper()
-    if venue in US_PRIMARY.values() or (not venue and contract.currency == "USD"):
+    if not contract.primary_exchange and contract.currency == "USD":
         return ticker_for_symbol(contract.symbol, "US")
-    for suffix, market in MARKETS.items():
-        if market.primary_exchange is not None and market.primary_exchange == venue:
-            return ticker_for_symbol(contract.symbol, suffix)
-    return None
+    suffix = suffix_for_exchange(contract.primary_exchange)
+    return ticker_for_symbol(contract.symbol, suffix) if suffix is not None else None
+
+
+def listing_exchanges(ticker: str, profile: InstrumentProfile | None) -> tuple[str, ...]:
+    """The primary exchanges IBKR may list ``ticker`` on. Empty when it is
+    not known (a US ticker whose listing the lake does not name)."""
+    market = MARKETS.get(split_ticker(ticker)[1])
+    if market is None:
+        return ()
+    if market.exchanges:
+        return market.exchanges
+    listed = US_PRIMARY.get(profile.exchange.upper()) if profile and profile.exchange else None
+    return (listed,) if listed is not None else ()
 
 
 def build_query(
@@ -306,9 +334,7 @@ def build_query(
     market = MARKETS.get(suffix)
     if market is None:
         raise UnsupportedTickerError(f"{ticker}: exchange {suffix} does not trade through IBKR")
-    primary = market.primary_exchange
-    if primary is None and profile is not None and profile.exchange:
-        primary = US_PRIMARY.get(profile.exchange.upper())
+    exchanges = listing_exchanges(ticker, profile)
     currency = market.currency
     if profile is not None and profile.currency and profile.currency.upper() != "GBX":
         currency = profile.currency.upper()
@@ -316,7 +342,8 @@ def build_query(
     return IbContractQuery(
         symbol=ib_symbol(base, market),
         currency=currency,
-        primary_exchange=primary,
+        # one code asks for exactly that listing, several would hide one of them
+        primary_exchange=exchanges[0] if len(exchanges) == 1 else None,
         isin=isin,
     )
 
@@ -369,11 +396,12 @@ class ContractResolver:
             return self._look_up_option(ticker)
         profile = self.lookup(ticker) if self.lookup is not None else None
         symbol_query = build_query(ticker, profile, by_isin=False)
+        exchanges = listing_exchanges(ticker, profile)
         matches: list[IbContractDetails] = []
         if profile is not None and profile.isin:
-            matches = self._matches(build_query(ticker, profile, by_isin=True), symbol_query)
+            matches = self._matches(build_query(ticker, profile, by_isin=True), exchanges)
         if not matches:
-            matches = self._matches(symbol_query, symbol_query)
+            matches = self._matches(symbol_query, exchanges)
         if len(matches) != 1:
             why = "no IBKR contract" if not matches else f"{len(matches)} IBKR contracts"
             _log.warning("ibkr.contract.refused", ticker=ticker, matches=len(matches))
@@ -412,20 +440,18 @@ class ContractResolver:
         )
 
     def _matches(
-        self, query: IbContractQuery, expected: IbContractQuery
+        self, query: IbContractQuery, exchanges: tuple[str, ...]
     ) -> list[IbContractDetails]:
-        """Stocks in the expected currency (and primary exchange, when known)."""
+        """Stocks in the query's currency, listed on one of ``exchanges``
+        (when known). A contract that names no primary exchange counts as
+        listed where the query asked, and is left out when it asked nowhere."""
         details = self._details(query)
         keep: list[IbContractDetails] = []
         for d in details:
             c = d.contract
-            if c.sec_type != "STK" or c.currency != expected.currency:
+            if c.sec_type != "STK" or c.currency != query.currency:
                 continue
-            if (
-                expected.primary_exchange is not None
-                and c.primary_exchange is not None
-                and c.primary_exchange != expected.primary_exchange
-            ):
+            if exchanges and (c.primary_exchange or query.primary_exchange) not in exchanges:
                 continue
             keep.append(d)
         # one listing reached by several routes is still one contract
