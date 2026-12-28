@@ -386,6 +386,20 @@ Values on the map must equal what the backtest and the trading run use. Indicato
 - Results are cached per block by its settings, inputs, names, window, code version and data fingerprint. Access is checked before every cache read, and values fed by private data are cached per owner. Nothing that depends on what is held is cached.
 - A preview never buys vendor data.
 
+### How it is built (stage 2)
+
+- `src/stonks/strategies/rules/series.py` holds the whole-series form of every measure. It puts every window a backtest would read side by side and works all of them out in one pass, so each value is the backtest's own to the last bit. `company.py` beside it does the same for company figures: at each bar it reads only the reports known on that day. The backtest uses the same forms, so `RuleStrategy` scores a name from one pass instead of one pass per bar.
+- `src/stonks/strategies/flow/values.py` works out every block for the chosen stock and day and counts the names shown. A block that fails says "error" and the rest keep their values. Holdings are a day by day replay among the names shown, and say so.
+- `src/stonks/values/worker.py` is the warm worker process with its fair queue, and `src/stonks/app/studio_values.py` picks the names, reads their bars and asks it. Settings live in `[studio.values]`.
+- `src/stonks/strategies/rules/cost.py` estimates a test before it starts with the rates in `[studio.tests]`. Over the limit the Studio offers fewer names or a lab run.
+- The console asks again after each edit (`web/src/app/pages/studio/flow/flow-live.ts`), keeps only the newest answer and greys the values while a newer one is on its way. A limit row is a line on its measure's chart in the block form (`limit-line.ts`), with a minus and a plus that stay in view in a phone's sheet, above the keyboard. The controls stay in use while the values update, and changes to one limit that wait in line join, so a held arrow key sends its newest limit only (`flow-editor.ts`).
+- The Build page reads top to bottom as the control row, the values strip with what happened to the stock, the strategy, then the day view with the reason. See why goes from the strip to the reason, and "Why did it buy this?" goes there on its own.
+- When values settle, the blocks whose value changed flash once in opacity (`flash.ts`), and a screen reader hears one summary of the change.
+- In words (`flow-words.ts`) reads the flow as sentences. The view a person picks is kept per device size and person, and the phone map is for reading.
+- A value with no number says one of five reasons (`DATA_REASONS` in `values.py`): warming up, not published yet, stale, missing or not a member. Company figures have a value, a chart and a count like any other measure, each day with the reports known on that day.
+- Every flow carries its clock (`src/stonks/strategies/flow/clock.py`), worked out from its interval and how paper portfolios fill.
+- Every block declares the tables it reads (`Block.reads`), and `tests/unit/flow/test_flow_time.py` cuts off and scrambles later data for each one.
+
 ## 11. Why did it buy this?
 
 Pick a stock and a day, or tap a trade in a test. The map lights the path that led to the decision and dims the rest. The same path stands beside it as an ordered list, which is also what the phone and a screen reader get. One sentence says it with the real numbers of that run: "Bought because RSI was 27.4, under your limit of 30, and the price was above its 50-day average. It was first of 3 candidates for 2 free places."
@@ -393,6 +407,17 @@ Pick a stock and a day, or tap a trade in a test. The map lights the path that l
 "Why did it not buy this?" names the first block that said no or unknown, or the limit that was full. A test with no trades marks the block that stopped every name.
 
 In the day view every line stops at the chosen day. "Show what happened next" reveals later prices, up to the practice end and for free. Any other chart shows them too, so charging a look would only punish curiosity.
+
+### How it is built (stage 2)
+
+- **Quick test.** `StudioService.quick_test` runs the same backtest job as Test, over up to 20 names and the 5 years up to the practice end (`[studio.tests] quick_names`, `quick_years`). The names are drawn with the lineage as the seed, from the names the strategy could choose on the practice end, so a copy draws the same ones. Names a trader adds replace some of them and are marked. The job carries a `quick` mark, counts as one look and is never a lab run, a trial or a go-live check.
+- **The day.** The app hands the worker each name's bars up to the practice end, and the worker cuts them at the chosen day. A measure is kept in pieces of 256 bars (`CHUNK`), worked out on the longer bars: a value never reads a later bar, so it is the value at the day, and a step to the next day reads the kept pieces. `tests/unit/flow/test_flow_trace.py` proves the values equal those of bars cut at the day.
+- **Why.** `src/stonks/strategies/flow/trace.py` reads the values of one preview. The path runs from the names through every block that feeds Buy (and the ranking for a buy), then Hold and what comes after it. Each block gets one sentence with its number, and the decision one sentence: bought, held, sold (by the rule, a stop or the buy rule ending), waiting for a full book, not bought, or no price. "Why not" names the first block on the path that said no or did not know. A block that said yes for no name on any day shown is the one that stopped every name.
+- **Only what decided is a reason.** `deciding_rows` in `conditions.py` finds the rows that gave a condition its answer. A row of "any" that said no beside one that said yes stopped nothing, and a row under "not" is a reason in the other direction, so neither is ever blamed by mistake.
+- **A trade of a test.** `test` and `bought` in the values request read the test's own names (up to `[studio.values] trace_names`) and show the decision of the day before the fill. The test is the fact and the day view never contradicts it. Each trade a test lists keeps what was held when it was decided (`book` on `FlowTrade`), so the free places are the ones the test had and not the ones of a replay that starts with nothing held. The rank is said when the values read every name of the test. Past `trace_names` they read a sample, so the sentence says the free places and no rank. An older test has no book, and its reason names no places.
+- **Rules that changed since.** The reason still comes from the rules the test ran, opened as blocks with the ids they have in the draft, while the values on the blocks follow the rules as they are now. The answer says so. A step that is gone from the strategy keeps its name in the list and does not open. On any other day of that test the reason is of the rules as they are now, and says that. When prices or reports were corrected since and the rule now says no, the sentence says that too.
+- **What happened next.** `later` adds the closes after the day up to the practice end, and a trade of a test has them from the start. `previous_signal` and `next_signal` are the days the stock said buy before and after the day.
+- **In the console.** `flow-day.ts` draws the price line that stops at the day, the slider, the signal buttons and the path as an ordered list. "Light the path on the map" lights the same blocks on the map and the steps and dims the rest, and the first block that said no wears the warning tone. The Test tab's Quick test and every trade's "Why did it buy this?" hand the trade to the Build tab through `flow-why.ts`.
 
 ## 12. Technology
 

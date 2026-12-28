@@ -23,6 +23,7 @@ import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-origin';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
@@ -91,6 +92,7 @@ export const LIST_MAX = 5000;
   selector: 'app-watchlists-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AssistantOrigin,
     GuardedSection,
     TranslatePipe,
     RouterLink,
@@ -118,6 +120,10 @@ export class WatchlistsPage {
   protected readonly session = inject(SessionService);
 
   protected readonly lists = resource({ loader: () => this.api.list() });
+  /** Lists a chat made, for their Created by assistant line (CHAT-TOOL-10). */
+  protected readonly origins = assistantOrigins('watchlist', () =>
+    this.lists.hasValue() ? this.lists.value() : null,
+  );
   protected readonly canEdit = computed(() => this.session.can('portfolio.manage'));
 
   /** The list shown: the one picked, else the first. */

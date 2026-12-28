@@ -81,6 +81,7 @@ from stonks.store.bars import BarBackend
 from stonks.streaming.settings import StreamingSettings
 from stonks.tax.settings import TaxConfig
 from stonks.telegram.settings import TelegramConfig
+from stonks.values.settings import StudioSettings
 
 #: The shipped config, relative to the working folder. Callers that need the
 #: file itself use :func:`resolve_default_config_path`.
@@ -879,6 +880,15 @@ class AuthConfig(BaseModel):
     #: (owner decision ACCT3, REQ-ACCT-TOK-10). A later version refuses it,
     #: so the next release ends it. People and clients use personal tokens.
     legacy_token_last_version: str = Field(default="1.0.0", pattern=r"^\d+\.\d+\.\d+$")
+    #: argon2id cost of a password hash (REQ-ACCT-OPS-3): one hash takes
+    #: 0.2 to 0.5 s on the reference PC, costly to guess and never a stall.
+    #: Stored hashes with other costs are rehashed at the next sign-in.
+    password_time_cost: int = Field(default=8, ge=1, le=64)
+    #: Memory per hash in KiB (64 MiB). Every sign-in in flight holds it.
+    password_memory_kib: int = Field(default=65536, ge=8192, le=1048576)
+    #: One lane: a hash then holds one core. With 4 lanes the same wait took
+    #: 3.5 times the processor time, and sign-ins at the same moment queued.
+    password_parallelism: int = Field(default=1, ge=1, le=16)
 
 
 class AccountsConfig(BaseModel):
@@ -893,6 +903,11 @@ class AccountsConfig(BaseModel):
     people: PeopleSettings = Field(default_factory=PeopleSettings)
     #: The currency admin totals convert every book to (REQ-ACCT-TEN-6).
     totals_currency: str = Field(default="EUR", pattern=r"^[A-Z]{3}$")
+    #: An IP to country range file (``first_ip,last_ip,country_code`` CSV,
+    #: plain or gzipped, e.g. DB-IP's free "IP to Country Lite"). Set, the
+    #: sign-ups list names the country of each sign-up IP
+    #: (REQ-ACCT-REG-14). Unset: no country, Stonks ships no geo-IP data.
+    geoip_country_file: Path | None = None
 
 
 class McpConfig(BaseModel):
@@ -1081,6 +1096,9 @@ class Settings(BaseSettings):
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     # ``[factors]``: the factor panel cache (roadmap 22.2).
     factors: FactorSettings = FactorSettings()
+    #: ``[studio]``: block values as you edit and what a test may cost
+    #: (docs/design/visual-studio.md section 10).
+    studio: StudioSettings = StudioSettings()
     # ``[forecast]``: device and per-batch time budget of forecasting models (ADV6).
     forecast: ForecastRuntimeSettings = Field(default_factory=ForecastRuntimeSettings)
     # ``[streaming]``: live price streams (roadmap 21.1). Off by default.

@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 from stonks.core.types import Order, Portfolio
-from stonks.execution.brokers.base import BrokerOrderState, OrderRejectedError
+from stonks.execution.brokers.base import BrokerOrderState, OrderRejectedError, StopSupport
 from stonks.execution.order_state import current_state, mark_unknown, write_state
 from stonks.production.live import stops
 from stonks.production.live.stops import (
@@ -182,6 +182,35 @@ def test_a_rejected_stop_is_rejected_and_reported_failed(state):
                           StopPlan(place=(order,)), portfolio_id=PF)  # fmt: skip
     assert sync.failed == ("e1:stop",) and sync.placed == ()
     assert current_state(state, "e1:stop") == "rejected"
+
+
+class RefusingBroker(LookupBroker):
+    """Says it cannot hold a stop, as eToro and Alpaca do."""
+
+    stop_support = StopSupport("eToro", holds=False, why_not="it takes market orders only")
+
+
+def test_a_broker_that_holds_no_stop_is_never_sent_one(state):
+    """REQ-EXEC-DOWN-10: no order it was always going to refuse, so no
+    rejected row each day, and the position is reported with the reason."""
+    broker = RefusingBroker()
+    plan = StopPlan(place=(stop_order(),), unprotected=(("B.US", "no bars"),))
+    for _ in range(2):  # every daily run
+        sync = send_stop_plan(state, broker, plan, portfolio_id=PF)
+        assert (sync.placed, sync.failed) == ((), ())
+        assert sync.unprotected == (
+            ("B.US", "no bars"),
+            ("A.US", "Stonks cannot place a protective stop at eToro: it takes market orders only"),
+        )
+    assert broker.placed == []
+    assert state.sql("SELECT client_id FROM orders WHERE protective = 1") == []
+
+
+def test_a_stop_already_working_there_can_still_be_cancelled(state):
+    order = paper_stop(state)
+    broker = RefusingBroker()
+    send_stop_plan(state, broker, cancel_plan(working(order.client_id)), portfolio_id=PF)
+    assert broker.cancelled == [order.client_id]
 
 
 def test_a_stop_with_no_answer_is_unknown_until_reconciled(state):

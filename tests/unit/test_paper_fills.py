@@ -132,3 +132,24 @@ def test_a_hold_cancels_a_working_order_before_it_fills():
     ]
     assert outs[0].reason == "held by a halt (buys)"
     assert broker.fetch_portfolio().positions == {}
+
+
+def test_the_days_events_come_before_the_days_fills():
+    """After a gap the orders of several days fill in one sweep: each day's
+    splits and dividends reach the shares held before it."""
+    seen: list[tuple[date, float]] = []
+    broker = _broker()
+    bars = {
+        TUE: {"A.US": OpenBar(open=100.0)},
+        WED: {"A.US": OpenBar(open=50.0), "B.US": OpenBar(open=10.0)},
+    }
+    fill_at_next_open(
+        broker,
+        [_working(_buy()), _working(_buy(cid="b2", ticker="B.US"))],
+        bars,
+        as_of=WED,
+        before_day=lambda day: seen.append(
+            (day, broker.fetch_portfolio().positions.get("A.US", 0.0))
+        ),
+    )
+    assert seen == [(TUE, 0.0), (WED, 10.0)]

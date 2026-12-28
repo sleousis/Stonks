@@ -215,7 +215,7 @@ Roles used below: viewer (sees, changes nothing), trader (own portfolios, follow
 
 | ID | Requirement | Priority | Status | Evidence or gap | Source |
 |---|---|---|---|---|---|
-| REQ-UX-DS-1 | Pages read tokens only: no raw hex, pixel font sizes, shadows or z-index values. | must | existing | `web/scripts/check-tokens.mjs` in `npm run lint` fails on raw hex, pixel font sizes, shadows and z-index values outside `web/src/styles/_tokens.scss`, in styles, templates and canvas options. Tests: `web/scripts/check-tokens.test.mjs` | DESIGN.md |
+| REQ-UX-DS-1 | Pages read tokens only: no raw hex, pixel font sizes, shadows or z-index values. | must | existing | `web/scripts/check-tokens.mjs` in `npm run lint` fails on raw hex, pixel font sizes, shadows and z-index values outside `web/src/styles/_tokens.scss`, in styles, templates and canvas options, and on the condensed face outside the headline figure. Tests: `web/scripts/check-tokens.test.mjs` | DESIGN.md |
 | REQ-UX-DS-2 | Every price, quantity, percent, time and countdown is Martian Mono with tabular digits; only the headline figure uses Archivo Condensed. | must | existing | DESIGN.md Typography; `.num`, `.ticker`, `shared/ui/flap-figure.ts` | DESIGN.md Mono Figure Rule |
 | REQ-UX-DS-3 | Buy and sell use the shared side tag (solid B, outlined S) with "Buy" or "Sell" for screen readers, on every surface. | must | existing | `shared/ui/side-tag.ts`, `shared/ui/side-tag.spec.ts` | DESIGN.md Side Tag |
 | REQ-UX-DS-4 | Light theme by default, dark under the OS preference or a forced choice. | should | existing | `core/theme/theme.service.ts:10-33` | DESIGN.md Overview |

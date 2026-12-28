@@ -17,7 +17,7 @@ from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
 
-from stonks.calendars.tracking import held_tickers
+from stonks.calendars.tracking import held_by_portfolio, held_tickers
 from stonks.core.options import is_option_id, parse_contract_id
 from stonks.logging import get_logger
 from stonks.price_alerts.evaluate import load_rules
@@ -46,6 +46,55 @@ def held(state: SqliteState) -> list[str]:
     """Every ticker held in a portfolio that is not archived."""
     books = state.sql("SELECT id FROM portfolios WHERE status != 'archived' ORDER BY id")
     return _priced(held_tickers(state, [r["id"] for r in books]))
+
+
+def tickers_at_stake(state_path: str | Path) -> set[str] | None:
+    """The tickers whose shares Stonks counts itself, so a split it misses
+    goes wrong: held in a simulated portfolio or a model book, bought by
+    Stonks in a broker account, or on an order that still works. What else a
+    broker account or an imported statement holds arrives in new shares by
+    itself. ``None`` when that cannot be read, which must not pass for
+    "nothing is held"."""
+    from stonks.execution.reconcile import NON_TERMINAL_STATUSES
+    from stonks.production.shadow import held_in_latest, shadow_held_tickers
+
+    if not Path(state_path).exists():
+        return None
+    marks = ",".join("?" for _ in NON_TERMINAL_STATUSES)
+    try:
+        with SqliteState(state_path) as state:
+            kinds = {
+                r["id"]: r["kind"]
+                for r in state.sql("SELECT id, kind FROM portfolios WHERE status != 'archived'")
+            }
+            traded = {
+                (r["portfolio_id"], r["ticker"])
+                for r in state.sql("SELECT DISTINCT portfolio_id, ticker FROM fills")
+            }
+            waiting = state.sql(
+                f"SELECT DISTINCT ticker FROM orders WHERE status IN ({marks})",
+                list(NON_TERMINAL_STATUSES),
+            )
+            return set(
+                _priced(
+                    [
+                        *(
+                            ticker
+                            for book, tickers in held_by_portfolio(state, list(kinds)).items()
+                            for ticker in tickers
+                            if kinds[book] != "broker" or (book, ticker) in traded
+                        ),
+                        *(r["ticker"] for r in waiting),
+                        *shadow_held_tickers(state),
+                        *held_in_latest(
+                            state, "model_version_snapshots", ("strategy_id", "version")
+                        ),
+                    ]
+                )
+            )
+    except Exception as exc:
+        _log.warning("ingest.holdings_unreadable", error=f"{type(exc).__name__}: {exc}")
+        return None
 
 
 def watched(state: SqliteState, as_of: date) -> list[str]:

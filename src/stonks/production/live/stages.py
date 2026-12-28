@@ -164,6 +164,15 @@ def stage_history(state: SqliteState, portfolio_id: str, limit: int = 100) -> li
     return [_change(r) for r in rows]
 
 
+def real_money_start(state: SqliteState, portfolio_id: str) -> datetime | None:
+    """When the portfolio last moved from paper to real money, or ``None``
+    when no such change is on record."""
+    for change in stage_history(state, portfolio_id, 10_000):  # newest first
+        if trades_real_money(change.to_stage) and not trades_real_money(change.from_stage):
+            return _moment(change.created_at)
+    return None
+
+
 def stage_timeline(state: SqliteState, portfolio_id: str) -> Callable[[datetime], LiveStage]:
     """The stage the portfolio stood on at a moment, from its logged
     changes. A change counts from its own second on."""

@@ -445,9 +445,11 @@ class StatementExecution:
 @dataclass(frozen=True)
 class StatementCash:
     """One cash movement in the statement. ``kind`` is ``dividend`` for
-    dividends and payments in lieu, else ``other``."""
+    dividends and payments in lieu, ``tax`` for tax withheld from them
+    (negative, a refund is positive), ``deposit`` for the owner's deposits
+    and withdrawals (signed), else ``other``."""
 
-    kind: Literal["dividend", "other"]
+    kind: Literal["dividend", "tax", "deposit", "other"]
     amount: float
     date: date | None
     settle_date: date | None = None

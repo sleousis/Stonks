@@ -6,7 +6,7 @@ from typing import Any, ClassVar
 
 from pydantic import Field
 
-from stonks.strategies.flow.base import Block, BlockSettings, Input, Lane, Setting
+from stonks.strategies.flow.base import Block, BlockSettings, DataTable, Input, Lane, Setting
 from stonks.strategies.flow.questions import COMPANY
 from stonks.strategies.flow.types import FlowType
 from stonks.strategies.flow.words import Words
@@ -45,6 +45,8 @@ class Measure(Block):
     lane: ClassVar[Lane] = "measure"
     inputs: ClassVar[tuple[Input, ...]] = (PRICES,)
     outputs: ClassVar[tuple[FlowType, ...]] = ("number",)
+    #: Prices, adjusted for splits and dividends as of each bar.
+    reads: ClassVar[tuple[DataTable, ...]] = ("bars", "splits", "dividends")
 
     def indicator(self, settings: Any) -> dict[str, Any] | None:
         return {"kind": self.kind.removeprefix("measure."), **settings.model_dump()}
@@ -63,3 +65,5 @@ class CompanyFigure(Measure):
 
     question = COMPANY
     only_for: ClassVar[str | None] = "equity"
+    #: The reports as known on the day, and the close for the market cap.
+    reads: ClassVar[tuple[DataTable, ...]] = ("statements", "bars", "splits")

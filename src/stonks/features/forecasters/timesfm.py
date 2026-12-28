@@ -54,7 +54,7 @@ class TimesFm25Forecaster(PretrainedForecaster):
         import timesfm  # pyright: ignore[reportMissingImports]
 
         model = timesfm.TimesFM_2p5_200M_torch.from_pretrained(
-            self.model_id, local_files_only=self.local_files_only
+            self.model_id, **self._hub_options(self.model_id)
         )
         model.compile(
             timesfm.ForecastConfig(
