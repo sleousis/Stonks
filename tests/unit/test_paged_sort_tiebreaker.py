@@ -125,6 +125,7 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
         "auth/service.py",
         "ORDER BY last_seen_at DESC, created_at DESC, id_hash",
     ),
+    "services.notifications.deliveries": ("notify/history.py", "ORDER BY d.id DESC"),
     "services.backups.list": ("ops/backup.py", "key=lambda r: (r.created_at, r.id)"),
     "_service(services).list@cash_flows": ("insights/flows.py", "ORDER BY c.flow_date, c.id"),
     "services.connections.list": ("connections/service.py", "ORDER BY c.created_at, c.id"),
@@ -161,6 +162,12 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
         "production/order_drafts.py",
         "ORDER BY created_at DESC, id DESC",
     ),
+    "services.plans.list": (
+        "app/plans.py",
+        "ORDER BY status = 'ended', created_at, id",
+    ),
+    # One plan per read: PRIMARY KEY (plan_id, due_date).
+    "services.plans.dates": ("app/plans.py", "ORDER BY due_date DESC"),
     "services.portfolio.list_mine": ("accounts/portfolios.py", "ORDER BY p.created_at, p.id"),
     "services.portfolio_access.shares": ("accounts/shares.py", "ORDER BY created_at, id"),
     "services.portfolio.trading_modes": ("accounts/portfolios.py", "ORDER BY p.created_at, p.id"),

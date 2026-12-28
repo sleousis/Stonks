@@ -1,9 +1,12 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 
+import { KeptPage } from './kept-page';
 import { Sheet, TypedConfirm, typedMatches } from './sheet';
 
 @Component({
+  selector: 'app-host',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Sheet, TypedConfirm],
   template: `
@@ -198,5 +201,46 @@ describe('typedMatches', () => {
     expect(typedMatches('override', ' override ')).toBe(true);
     expect(typedMatches('override', 'Override')).toBe(false);
     expect(typedMatches(undefined, '')).toBe(true);
+  });
+});
+
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [KeptPage, Host],
+  template: `<div [appKeptPage]="away()"><app-host /></div>`,
+})
+class PageWithSheet {
+  readonly away = signal(false);
+}
+
+describe('Sheet on a page that is out of sight (REQ-UX-RESIL-1)', () => {
+  it('leaves the screen free while offline, and comes back open with what was typed', async () => {
+    const fixture = TestBed.createComponent(PageWithSheet);
+    await fixture.whenStable();
+    const host = fixture.debugElement.query(By.directive(Host)).componentInstance as Host;
+    const dialog = (fixture.nativeElement as HTMLElement).querySelector('dialog')!;
+    // As a browser does it: closing reports itself a task later.
+    const close = vi.fn(() => {
+      dialog.removeAttribute('open');
+      setTimeout(() => dialog.dispatchEvent(new Event('close')));
+    });
+    Object.assign(dialog, { showModal: vi.fn(() => dialog.setAttribute('open', '')), close });
+    host.open.set(true);
+    host.typed.set('overr');
+    await fixture.whenStable();
+    expect(dialog.hasAttribute('open')).toBe(true);
+
+    // An open modal dialog would block Stop trading and the menu under a hidden page.
+    fixture.componentInstance.away.set(true);
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(dialog.hasAttribute('open')).toBe(false);
+    expect(host.dismissed).toBe(0);
+
+    fixture.componentInstance.away.set(false);
+    await fixture.whenStable();
+    expect(dialog.hasAttribute('open')).toBe(true);
+    expect(dialog.querySelector<HTMLInputElement>('#typed')!.value).toBe('overr');
+    expect(host.dismissed).toBe(0);
   });
 });

@@ -6,6 +6,7 @@ import { NotificationFeedService } from '../../core/notify/notification-feed.ser
 import { PageHeader } from '../../shared/ui/page-header';
 import { NotificationFeed } from './notification-feed';
 import { NotificationsTabs } from './notifications-tabs';
+import { NotificationSetupCard } from './setup-card';
 
 /** "3 unread. Everything lands here, even when push is off." */
 export function inboxStandfirst(unread: number | null): string {
@@ -18,14 +19,18 @@ export function inboxStandfirst(unread: number | null): string {
   return `${lead} ${t('It all lands here, even when push is off.')}`;
 }
 
-/** The inbox. Where alerts reach you lives on the Settings tab. */
+/**
+ * The inbox, with the one-time setup card above it for someone no outside
+ * channel reaches yet. Where alerts reach you lives on the Settings tab.
+ */
 @Component({
   selector: 'app-notifications-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, NotificationsTabs, NotificationFeed, TranslatePipe],
+  imports: [PageHeader, NotificationsTabs, NotificationSetupCard, NotificationFeed, TranslatePipe],
   template: `
     <app-page-header [title]="'Notifications' | t" [description]="standfirst()" />
     <app-notifications-tabs />
+    <app-notification-setup-card />
     <app-notification-feed />
   `,
   styles: `

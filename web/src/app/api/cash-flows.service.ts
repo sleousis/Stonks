@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 
-import { SILENT_HEADERS } from '../core/http/interceptors';
+import { MONEY_WRITE_HEADERS } from '../core/http/interceptors';
 
 import { allItems, unwrap } from './api-call';
 import {
@@ -24,10 +24,10 @@ export class CashFlowsService {
     );
   }
 
-  // The writes are silent: the page shows the message itself (REQ-BOOKS-ST-5).
+  // The page shows the message itself (REQ-BOOKS-ST-5). An unknown result is a toast too.
   record(portfolioId: string, body: CashFlowCreate) {
     return unwrap(
-      recordCashFlow({ path: { portfolio_id: portfolioId }, body, headers: SILENT_HEADERS }),
+      recordCashFlow({ path: { portfolio_id: portfolioId }, body, headers: MONEY_WRITE_HEADERS }),
     );
   }
 
@@ -37,7 +37,7 @@ export class CashFlowsService {
       reverseCashFlow({
         path: { portfolio_id: portfolioId, flow_id: flowId },
         body: { note },
-        headers: SILENT_HEADERS,
+        headers: MONEY_WRITE_HEADERS,
       }),
     );
   }
