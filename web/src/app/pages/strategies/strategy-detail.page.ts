@@ -93,6 +93,7 @@ import { GoliveCheckList } from './golive-check-list';
 import { MANAGERS_ONLY, ModelVersionsPanel } from './model-versions-panel';
 import { StageBar } from './stage-bar';
 import {
+  ALPHA_FAMILY_LABELS,
   builtByAnotherMember,
   changeActor,
   formatParam,
@@ -193,19 +194,6 @@ export function paperPerformance(rows: readonly PnlRowView[]): PaperPerformance 
 }
 
 /** Research-card labels for the metadata enums. */
-export const ALPHA_FAMILY_LABELS: Record<StrategyMetadataView['alpha_family'], string> = {
-  trend: msg('Trend'),
-  reversion: msg('Mean reversion'),
-  carry: msg('Carry'),
-  value: msg('Value'),
-  quality: msg('Quality'),
-  growth: msg('Growth'),
-  sentiment: msg('Sentiment'),
-  data_driven: msg('Data-driven'),
-  benchmark: msg('Benchmark'),
-  other: msg('Other'),
-};
-
 const PREMISE_LABELS: Record<StrategyMetadataView['premise'], string> = {
   trend: msg('Trends persist'),
   mean_reversion: msg('Prices return to a mean'),

@@ -331,10 +331,11 @@ def test_the_leaderboard_ranks_by_verdict_first(client, settings, people):
         out = client.get("/api/strategies/leaderboard", params={"sort": sort}, headers=vic).json()
         return out["sort"], [r["strategy_id"] for r in out["rows"]]
 
-    assert ranked("sharpe") == ("sharpe", ["bah_shadow", "bah_active"])
     assert ranked("drawdown") == ("drawdown", ["bah_shadow", "bah_active"])
-    # A return alone never ranks (REQ-STRAT-INV-8): older clients get the verdict order.
+    # No return and no ratio ranks (REQ-STRAT-INV-8, REQ-LEAD-LIB-3): older
+    # clients that ask for one get the verdict order.
     assert ranked("return") == ("verdict", ["bah_active", "bah_shadow"])
+    assert ranked("sharpe") == ("verdict", ["bah_active", "bah_shadow"])
 
 
 def test_every_return_carries_its_source_period_and_trials(client, settings, people):

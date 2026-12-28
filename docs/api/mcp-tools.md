@@ -862,7 +862,8 @@ Adds: `preview`, `book`, `outside_text`, `truncated`.
 
 ### `get_leaderboard`
 
-Every strategy ranked by its verdict, with its paper result: total
+Every strategy ranked by its verdict, never by a return or a Sharpe
+ratio, with its evidence ``level`` and its paper result: total
 return, CAGR, Sharpe, Sortino, worst drawdown, trades in the test
 book and in real books, survival tests passed and the approval
 check's verdict. ``figures`` gives the source, period and lab trials
@@ -877,7 +878,7 @@ Adds: `preview`, `outside_text`, `truncated`.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `sort` | "verdict" \| "sharpe" \| "drawdown" \| "trades" | no | `"verdict"` | rank by verdict, paper Sharpe, drawdown or trades |
+| `sort` | "verdict" \| "drawdown" \| "trades" | no | `"verdict"` | rank by verdict, worst drawdown or trades |
 | `include_retired` | boolean | no | `false` |  |
 
 ### `get_ledger_run`

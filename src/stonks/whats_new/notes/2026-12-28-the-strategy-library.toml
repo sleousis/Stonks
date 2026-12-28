@@ -1,0 +1,10 @@
+kind = "new"
+link = "/strategies"
+
+[title]
+en = "See how far each strategy was checked"
+el = "Δείτε πόσο έχει ελεγχθεί κάθε στρατηγική"
+
+[body]
+en = "Strategies has a new Library tab with every strategy tried here and the built-in ideas. They are ordered by how far each one was checked, never by its return, and one that did worse than its test says so. You can search, filter and copy the rules of another member's strategy into a private draft of your own."
+el = "Οι Στρατηγικές έχουν νέα καρτέλα Βιβλιοθήκη με κάθε στρατηγική που δοκιμάστηκε εδώ και τις ενσωματωμένες ιδέες. Η σειρά δείχνει πόσο έχει ελεγχθεί η καθεμία, ποτέ την απόδοσή της, και όποια πήγε χειρότερα από τη δοκιμή της το λέει. Μπορείτε να ψάξετε, να φιλτράρετε και να αντιγράψετε τους κανόνες της στρατηγικής άλλου μέλους σε δικό σας ιδιωτικό πρόχειρο."

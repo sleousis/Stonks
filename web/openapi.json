@@ -17952,6 +17952,12 @@
             "title": "N Checks",
             "type": "integer"
           },
+          "n_checks_before": {
+            "default": 0,
+            "description": "Results already seen of the strategy this one was copied from, when it was copied. 0 for a strategy that is no copy of somebody else's.",
+            "title": "N Checks Before",
+            "type": "integer"
+          },
           "n_checks_person": {
             "description": "Results its maker saw in the last 12 months, over all strategies.",
             "title": "N Checks Person",
@@ -27131,6 +27137,18 @@
             ],
             "title": "Golive Passed"
           },
+          "level": {
+            "default": "idea",
+            "enum": [
+              "idea",
+              "tested",
+              "robust",
+              "lockbox",
+              "paper"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
           "live_since": {
             "anyOf": [
               {
@@ -27229,8 +27247,6 @@
           "sort": {
             "enum": [
               "verdict",
-              "sharpe",
-              "return",
               "drawdown",
               "trades"
             ],
@@ -28080,6 +28096,257 @@
           "risk"
         ],
         "title": "LegalVersionsView",
+        "type": "object"
+      },
+      "LibraryEntry": {
+        "properties": {
+          "asset_classes": {
+            "items": {
+              "enum": [
+                "equity",
+                "crypto",
+                "commodity",
+                "bond"
+              ],
+              "type": "string"
+            },
+            "title": "Asset Classes",
+            "type": "array"
+          },
+          "author": {
+            "enum": [
+              "you",
+              "member",
+              "stonks",
+              "unknown"
+            ],
+            "title": "Author",
+            "type": "string"
+          },
+          "copying": {
+            "enum": [
+              "rules",
+              "built_in",
+              "private_code"
+            ],
+            "title": "Copying",
+            "type": "string"
+          },
+          "days_on_paper": {
+            "default": 0,
+            "title": "Days On Paper",
+            "type": "integer"
+          },
+          "failed_tests": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failed Tests",
+            "type": "array"
+          },
+          "family": {
+            "default": "other",
+            "enum": [
+              "trend",
+              "reversion",
+              "carry",
+              "value",
+              "quality",
+              "growth",
+              "sentiment",
+              "data_driven",
+              "benchmark",
+              "other"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
+          "fell_short_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while its result reads below what its test suggested: since this day.",
+            "title": "Fell Short On"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "idea": {
+            "default": "",
+            "title": "Idea",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "strategy",
+              "idea"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lab_strategy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Strategy"
+          },
+          "level": {
+            "enum": [
+              "idea",
+              "tested",
+              "robust",
+              "lockbox",
+              "paper"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "level_words": {
+            "title": "Level Words",
+            "type": "string"
+          },
+          "n_tickers": {
+            "default": 0,
+            "title": "N Tickers",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rhythm": {
+            "anyOf": [
+              {
+                "enum": [
+                  "intraday",
+                  "daily",
+                  "weekly",
+                  "monthly",
+                  "quarterly",
+                  "half_yearly",
+                  "yearly",
+                  "once"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How often it decides. Null when its code is private.",
+            "title": "Rhythm"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "summary": {
+            "default": "",
+            "title": "Summary",
+            "type": "string"
+          },
+          "tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tickers",
+            "type": "array"
+          },
+          "unavailable": {
+            "default": false,
+            "title": "Unavailable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "author",
+          "level",
+          "level_words",
+          "copying"
+        ],
+        "title": "LibraryEntry",
+        "type": "object"
+      },
+      "LibraryLevel": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "level": {
+            "enum": [
+              "idea",
+              "tested",
+              "robust",
+              "lockbox",
+              "paper"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "words",
+          "count"
+        ],
+        "title": "LibraryLevel",
+        "type": "object"
+      },
+      "LibraryView": {
+        "description": "In library order, best evidence first.",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "levels": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryLevel"
+            },
+            "title": "Levels",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entries",
+          "levels",
+          "total"
+        ],
+        "title": "LibraryView",
         "type": "object"
       },
       "LimitLineView": {
@@ -126900,17 +127167,15 @@
         "operationId": "getLeaderboard",
         "parameters": [
           {
-            "description": "rank by verdict, paper Sharpe, drawdown or trades (return is accepted from older clients and ranks by verdict)",
+            "description": "rank by verdict, worst drawdown or trades",
             "in": "query",
             "name": "sort",
             "required": false,
             "schema": {
               "default": "verdict",
-              "description": "rank by verdict, paper Sharpe, drawdown or trades (return is accepted from older clients and ranks by verdict)",
+              "description": "rank by verdict, worst drawdown or trades",
               "enum": [
                 "verdict",
-                "sharpe",
-                "return",
                 "drawdown",
                 "trades"
               ],
@@ -126999,6 +127264,235 @@
           }
         ],
         "summary": "Get Leaderboard",
+        "tags": [
+          "strategies"
+        ]
+      }
+    },
+    "/api/strategies/library": {
+      "get": {
+        "description": "Every strategy put on trial here, stopped ones included, and the\nbuilt-in ideas, by evidence level, then days held up on paper, then name.\nThere is no other order. An entry says how far the strategy got and never\nwho follows it, in which portfolio or with what money.",
+        "operationId": "getStrategyLibrary",
+        "parameters": [
+          {
+            "description": "words of a name, a ticker or an idea",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "words of a name, a ticker or an idea",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "the family of ideas",
+            "in": "query",
+            "name": "family",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "trend",
+                    "reversion",
+                    "carry",
+                    "value",
+                    "quality",
+                    "growth",
+                    "sentiment",
+                    "data_driven",
+                    "benchmark",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the family of ideas",
+              "title": "Family"
+            }
+          },
+          {
+            "description": "what it trades",
+            "in": "query",
+            "name": "asset_class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "equity",
+                    "crypto",
+                    "commodity",
+                    "bond"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "what it trades",
+              "title": "Asset Class"
+            }
+          },
+          {
+            "description": "how often it decides",
+            "in": "query",
+            "name": "rhythm",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "intraday",
+                    "daily",
+                    "weekly",
+                    "monthly",
+                    "quarterly",
+                    "half_yearly",
+                    "yearly",
+                    "once"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "how often it decides",
+              "title": "Rhythm"
+            }
+          },
+          {
+            "description": "you, member (somebody else here), stonks or unknown",
+            "in": "query",
+            "name": "author",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "you",
+                    "member",
+                    "stonks",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "you, member (somebody else here), stonks or unknown",
+              "title": "Author"
+            }
+          },
+          {
+            "description": "one evidence level",
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "idea",
+                    "tested",
+                    "robust",
+                    "lockbox",
+                    "paper"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "one evidence level",
+              "title": "Level"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Strategy Library",
         "tags": [
           "strategies"
         ]

@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Query, Response
+from pydantic import BeforeValidator
 
 from stonks.api.deps import (
     OptionalPrincipalDep,
@@ -15,7 +16,14 @@ from stonks.api.deps import (
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
-from stonks.app.leaderboard import LeaderboardService, LeaderboardView, SortKey, TearSheetView
+from stonks.app.leaderboard import (
+    LeaderboardService,
+    LeaderboardView,
+    SortKey,
+    TearSheetView,
+    current_sort,
+)
+from stonks.app.library import LibraryAuthor, LibraryService, LibraryView
 from stonks.app.pagination import Page, page_of
 from stonks.app.strategies import (
     ReviewRequest,
@@ -30,6 +38,9 @@ from stonks.app.strategies import (
 )
 from stonks.app.strategy_exports import HistoryFormat, StrategyExportService
 from stonks.auth import Permission, Principal
+from stonks.core.types import AssetClass
+from stonks.production.evidence_level import EvidenceKey
+from stonks.strategies.base import AlphaFamily, TradingRhythm
 
 router = APIRouter(
     route_class=SafeJSONRoute,
@@ -119,16 +130,45 @@ def strategy_summary(services: ServicesDep, response: Response) -> StrategyStatu
     )
 
 
+@router.get("/library", response_model=LibraryView, operation_id="getStrategyLibrary")
+def get_strategy_library(
+    services: ServicesDep,
+    principal: OptionalPrincipalDep,
+    q: Annotated[
+        str | None, Query(max_length=200, description="words of a name, a ticker or an idea")
+    ] = None,
+    family: Annotated[AlphaFamily | None, Query(description="the family of ideas")] = None,
+    asset_class: Annotated[AssetClass | None, Query(description="what it trades")] = None,
+    rhythm: Annotated[TradingRhythm | None, Query(description="how often it decides")] = None,
+    author: Annotated[
+        LibraryAuthor | None,
+        Query(description="you, member (somebody else here), stonks or unknown"),
+    ] = None,
+    level: Annotated[EvidenceKey | None, Query(description="one evidence level")] = None,
+) -> LibraryView:
+    """Every strategy put on trial here, stopped ones included, and the
+    built-in ideas, by evidence level, then days held up on paper, then name.
+    There is no other order. An entry says how far the strategy got and never
+    who follows it, in which portfolio or with what money."""
+    return LibraryService(services.context).library(
+        q=q,
+        family=family,
+        asset_class=asset_class,
+        rhythm=rhythm,
+        author=author,
+        level=level,
+        principal=principal,
+    )
+
+
 @router.get("/leaderboard", response_model=LeaderboardView, operation_id="getLeaderboard")
 def get_leaderboard(
     services: ServicesDep,
     principal: OptionalPrincipalDep,
     sort: Annotated[
         SortKey,
-        Query(
-            description="rank by verdict, paper Sharpe, drawdown or trades "
-            "(return is accepted from older clients and ranks by verdict)"
-        ),
+        BeforeValidator(current_sort),
+        Query(description="rank by verdict, worst drawdown or trades"),
     ] = "verdict",
     include_retired: Annotated[bool, Query(description="also list stopped strategies")] = False,
 ) -> LeaderboardView:

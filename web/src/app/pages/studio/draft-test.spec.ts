@@ -736,8 +736,16 @@ describe('DraftTest', () => {
       expect(note).toContain('Checks of all your strategies in the last 12 months: 8.');
       expect(note).toContain('one number changed');
       expect(note).not.toContain('Already looked');
+      expect(note).not.toContain('Checks its maker did');
       expect(el.textContent).toContain(`Tests of this strategy end on ${END}`);
       expect(el.textContent).not.toContain('Lab runs end on');
+    });
+
+    it("keeps the maker's checks of a copied strategy in view (REQ-LEAD-LIB-6)", async () => {
+      await checks({ n_checks: 0, n_checks_before: 14 });
+      const note = el.querySelector('app-practice-note')!.textContent!;
+      expect(note).toContain('Checks of this strategy so far: 0.');
+      expect(note).toContain('Checks its maker did before you copied it: 14.');
     });
 
     it('says which months an older test already saw (REQ-FLOW-MIG-5)', async () => {

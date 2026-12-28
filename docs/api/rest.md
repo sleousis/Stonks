@@ -999,6 +999,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/strategies` | List Strategies | sign-in |  | [Page_StrategySummary_](#page_strategysummary_) |
 | GET | `/api/strategies/inventory/export` | Strategy inventory as CSV | `audit.read` |  | `text/csv` |
 | GET | `/api/strategies/leaderboard` | Get Leaderboard | sign-in |  | [LeaderboardView](#leaderboardview) |
+| GET | `/api/strategies/library` | Get Strategy Library | sign-in |  | [LibraryView](#libraryview) |
 | GET | `/api/strategies/summary` | Strategy Summary | sign-in |  | [StrategyStatusCounts](#strategystatuscounts) |
 | GET | `/api/strategies/{strategy_id}` | Get Strategy | sign-in |  | [StrategyDetail](#strategydetail) |
 | GET | `/api/strategies/{strategy_id}/golive` | Get Golive | sign-in |  | [GoLiveReport](#golivereport) |
@@ -4941,6 +4942,7 @@ How often a strategy was checked and which months are kept back.
 | `clean_from` | date \| null | yes | With seen_until: from this day on there are enough new months for a final check. |
 | `moves` | list[[PracticeMoveView](#practicemoveview)] | no | Every move of the practice end, oldest first. |
 | `n_checks` | integer | yes | Results of this strategy seen so far, with its copies. |
+| `n_checks_before` | integer | no | Results already seen of the strategy this one was copied from, when it was copied. 0 for a strategy that is no copy of somebody else's. |
 | `n_checks_person` | integer | yes | Results its maker saw in the last 12 months, over all strategies. |
 | `practice_end` | date \| null | yes | The last day its tests may read. Null when no months are kept back. |
 | `practice_end_latest` | date \| null | yes | The latest day the practice end can move to, null when it cannot move. |
@@ -6563,6 +6565,7 @@ The closes of the stock shown after the day, up to the practice end.
 | `class_path` | string | yes |  |
 | `figures` | [StrategyFigures](#strategyfigures) | yes |  |
 | `golive_passed` | boolean \| null | yes |  |
+| `level` | "idea" \| "tested" \| "robust" \| "lockbox" \| "paper" | no |  |
 | `live_since` | date-time \| null | yes |  |
 | `n_trials` | integer | no |  |
 | `paper` | [PaperFigures](#paperfigures) | yes |  |
@@ -6580,7 +6583,7 @@ The closes of the stock shown after the day, up to the practice end.
 |-------|------|----------|-------------|
 | `as_of` | date \| null | yes |  |
 | `rows` | list[[LeaderboardRow](#leaderboardrow)] | yes |  |
-| `sort` | "verdict" \| "sharpe" \| "return" \| "drawdown" \| "trades" | yes |  |
+| `sort` | "verdict" \| "drawdown" \| "trades" | yes |  |
 
 ### LedgerRunDetail
 
@@ -6689,6 +6692,49 @@ One recorded lab run: what was tested, why, and how it came out.
 | `privacy` | integer | yes |  |
 | `risk` | integer | yes |  |
 | `terms` | integer | yes |  |
+
+### LibraryEntry
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_classes` | list["equity" \| "crypto" \| "commodity" \| "bond"] | no |  |
+| `author` | "you" \| "member" \| "stonks" \| "unknown" | yes |  |
+| `copying` | "rules" \| "built_in" \| "private_code" | yes |  |
+| `days_on_paper` | integer | no |  |
+| `failed_tests` | list[string] | no |  |
+| `family` | "trend" \| "reversion" \| "carry" \| "value" \| "quality" \| "growth" \| "sentiment" \| "data_driven" \| "benchmark" \| "other" | no |  |
+| `fell_short_on` | date \| null | no | Set while its result reads below what its test suggested: since this day. |
+| `id` | string | yes |  |
+| `idea` | string | no |  |
+| `kind` | "strategy" \| "idea" | yes |  |
+| `lab_strategy` | string \| null | no |  |
+| `level` | "idea" \| "tested" \| "robust" \| "lockbox" \| "paper" | yes |  |
+| `level_words` | string | yes |  |
+| `n_tickers` | integer | no |  |
+| `name` | string | yes |  |
+| `rhythm` | "intraday" \| "daily" \| "weekly" \| "monthly" \| "quarterly" \| "half_yearly" \| "yearly" \| "once" \| null | no | How often it decides. Null when its code is private. |
+| `status` | string \| null | no |  |
+| `summary` | string | no |  |
+| `tickers` | list[string] | no |  |
+| `unavailable` | boolean | no |  |
+
+### LibraryLevel
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `count` | integer | yes |  |
+| `level` | "idea" \| "tested" \| "robust" \| "lockbox" \| "paper" | yes |  |
+| `words` | string | yes |  |
+
+### LibraryView
+
+In library order, best evidence first.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `entries` | list[[LibraryEntry](#libraryentry)] | yes |  |
+| `levels` | list[[LibraryLevel](#librarylevel)] | yes |  |
+| `total` | integer | yes |  |
 
 ### LimitLineView
 

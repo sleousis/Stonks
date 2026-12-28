@@ -126,6 +126,11 @@ class FlowChecksView(BaseModel):
     """How often a strategy was checked and which months are kept back."""
 
     n_checks: int = Field(description="Results of this strategy seen so far, with its copies.")
+    n_checks_before: int = Field(
+        default=0,
+        description="Results already seen of the strategy this one was copied from, when it was "
+        "copied. 0 for a strategy that is no copy of somebody else's.",
+    )
     n_checks_person: int = Field(
         description="Results its maker saw in the last 12 months, over all strategies."
     )
@@ -225,7 +230,7 @@ class FairTests:
         if own is None and same is None:
             same = self._of_own_strategy(owner, strategy_id)
         if own is None:
-            own = same or self._start(owner, strategy_id)
+            own = self._after_author(same or self._start(owner, strategy_id), strategy_id)
         elif same is not None and same.id != own.id:
             older, newer = sorted((own, same), key=lambda x: (x.created_at, x.id))
             own = self._store.join(newer, older)
@@ -300,6 +305,32 @@ class FairTests:
                 end = min(end, date.fromisoformat(rows[0][0]))
         return self._store.start(owner, practice_end=end)
 
+    def _after_author(self, lineage: Lineage, strategy_id: str | None) -> Lineage:
+        """``lineage`` with what was already seen of ``strategy_id``, when
+        somebody else made it (REQ-LEAD-LIB-6): the best of many tries stays
+        the best of many tries, whoever tests it next."""
+        if strategy_id is None:
+            return lineage
+        rows = self._state.sql(
+            "SELECT lineage_id FROM strategy_drafts WHERE registered_strategy_id = ?"
+            " AND kind = 'rule' AND lineage_id IS NOT NULL ORDER BY created_at, id LIMIT 1",
+            [strategy_id],
+        )
+        if not rows:
+            return lineage
+        try:
+            author = self._store.get(str(rows[0][0]))
+        except KeyError:  # gone with an erased person
+            return lineage
+        if author.id == lineage.id or author.owner_id == lineage.owner_id:
+            return lineage
+        self._store.keep_copied(
+            lineage.id,
+            looks=self._store.n_looks(author.id) + author.copied_looks,
+            tries=self._store.evidence(author.id).n_before,
+        )
+        return self._store.get(lineage.id)
+
     def _with_practice_end(self, lineage: Lineage) -> Lineage:
         """Fix the practice end at the first use after an upgrade, or after
         the lockbox is turned on."""
@@ -339,6 +370,7 @@ class FairTests:
             if same is None:
                 same = self._of_own_strategy(owner, strategy_id)
             lineage = self._with_practice_end(same or self._start(owner, strategy_id))
+            self._after_author(lineage, strategy_id)
             if meaning is not None:
                 self._store.add_meaning(lineage.id, meaning)
             self._state.execute(
@@ -367,6 +399,7 @@ class FairTests:
         months = int(self._settings.lab.lockbox.months)
         return FlowChecksView(
             n_checks=self._store.n_looks(lineage.id),
+            n_checks_before=lineage.copied_looks,
             n_checks_person=self._store.n_looks_of(
                 lineage.owner_id, since=datetime.now(UTC).date() - PERSON_WINDOW
             ),
@@ -408,6 +441,10 @@ class FairTests:
             )
         self._store.move_practice_end(lineage.id, day, moved_by=moved_by)
         _log.info("flow.practice_end_moved", lineage_id=lineage.id, to_day=str(day))
+
+    def lockbox_start(self) -> date | None:
+        """The first day the lab keeps back, ``None`` when it keeps none."""
+        return self._lockbox.start()
 
     # ---- where the window ends ---------------------------------------------------
 

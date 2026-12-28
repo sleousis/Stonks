@@ -29,8 +29,8 @@ WatchlistTickers = Annotated[
     list[str], Field(max_length=500, description="instrument ids, kept once and in order")
 ]
 SortKey = Annotated[
-    Literal["verdict", "sharpe", "drawdown", "trades"],
-    Field(description="rank by verdict, paper Sharpe, drawdown or trades"),
+    Literal["verdict", "drawdown", "trades"],
+    Field(description="rank by verdict, worst drawdown or trades"),
 ]
 
 
@@ -97,7 +97,8 @@ def register(t: ToolContext) -> None:
     async def get_leaderboard(
         sort: SortKey = "verdict", include_retired: bool = False
     ) -> dict[str, Any]:
-        """Every strategy ranked by its verdict, with its paper result: total
+        """Every strategy ranked by its verdict, never by a return or a Sharpe
+        ratio, with its evidence ``level`` and its paper result: total
         return, CAGR, Sharpe, Sortino, worst drawdown, trades in the test
         book and in real books, survival tests passed and the approval
         check's verdict. ``figures`` gives the source, period and lab trials
