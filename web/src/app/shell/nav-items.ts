@@ -185,6 +185,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     keywords: ['books', 'new portfolio', 'rename', 'paper portfolio'],
   },
   {
+    // A set amount on a schedule (Gap 2 of docs/requirements/lead.md).
+    path: '/plans',
+    label: msg('Regular investing'),
+    workspace: 'Portfolio',
+    keywords: ['plan', 'monthly', 'savings plan', 'deposit', 'reminder'],
+  },
+  {
     // Broker connections and real-money settings fold into it (F3).
     path: '/going-live',
     label: msg('Going live'),
