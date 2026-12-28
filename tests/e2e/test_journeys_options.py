@@ -17,6 +17,7 @@ from playwright.sync_api import expect
 
 from tests.e2e.conftest import Visit
 from tests.e2e.test_journeys import enrol
+from tests.e2e.ticker_field import add_tickers, ticker_field
 
 pytestmark = pytest.mark.e2e
 
@@ -87,15 +88,14 @@ def test_a_trader_runs_an_options_strategy_on_paper(browse, stack, viewport):
     runs = page.locator("app-option-runs")
     expect(runs.get_by_role("heading", name="Strategies that run each day")).to_be_visible()
     runs.get_by_label("Strategy", exact=True).select_option("vertical_spread")
-    tickers = runs.get_by_role("combobox", name="Underlyings")
-    tickers.fill("AAA.US")
-    tickers.press("Enter")
+    add_tickers(ticker_field(runs, "Underlyings"), ["AAA.US"])
     runs.get_by_role("button", name="Start on paper").click()
 
     run = runs.locator("app-option-run").first
     expect(run.get_by_role("heading", name=re.compile("^Vertical spread"))).to_be_visible()
     expect(run).to_contain_text("PAPER")
     expect(run).to_contain_text("AAA.US")
+    expect(run.get_by_role("link", name="Vertical spread on paper")).to_be_visible()
     v.check_page("options-paper-run")
 
     run.get_by_role("button", name="Stop", exact=True).click()

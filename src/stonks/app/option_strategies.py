@@ -243,7 +243,7 @@ class OptionStrategyService:
             if body.portfolio_id is None:
                 book = books.create(
                     principal.scope,
-                    name=(body.name or "").strip() or f"{body.strategy} on paper",
+                    name=(body.name or "").strip() or f"{_words(body.strategy)} on paper",
                     base_currency="USD",
                     initial_cash=body.cash,
                 )
@@ -410,6 +410,11 @@ class OptionStrategyService:
             evidence=_steps(evidence),
             ready_for_real_money=paper and evidence.complete,
         )
+
+
+def _words(strategy: str) -> str:
+    """``vertical_spread`` as people read it: Vertical spread."""
+    return strategy.replace("_", " ").strip().capitalize()
 
 
 def refuse_strategy_book(state: SqliteState, portfolio_id: str) -> None:
