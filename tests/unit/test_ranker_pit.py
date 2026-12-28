@@ -76,7 +76,9 @@ def test_strategies_get_a_point_in_time_view_of_the_tick_date():
     assert view.as_of == datetime(2026, 3, 2)
     assert view.decision_interval == Interval.DAY_1
     # the view lives as long as the signals (wrappers recall it in decide)
-    assert signals.lake_view is view
+    assert signals.lake_view is view and signals.views == {"s": view}
+    # and a strategy that ranks sees the run's names, not the whole lake
+    assert view.listed == ("A.US", "B.US", "C.US")
 
 
 def test_a_stored_universe_drops_names_that_are_not_members_on_the_tick_date():
@@ -115,6 +117,35 @@ def test_rankers_of_one_tick_share_the_session_they_are_given():
     _ranker(session.lake, second, session=session).score(AS_OF)
     assert first.seen[0][1].pit_session is session
     assert second.seen[0][1].pit_session is session
+
+
+def test_each_strategy_sees_the_tickers_it_declares_and_no_other_ones():
+    class Reads(_Recorder):
+        def data_tickers(self) -> tuple[str, ...]:
+            return ("REF.US",)
+
+    reads, plain = Reads(), _Recorder()
+    signals = Ranker(
+        registry=_Registry({"reads": reads, "plain": plain}),  # type: ignore[arg-type]
+        lake=_Lake(),  # type: ignore[arg-type]
+        universe=["A.US"],
+    ).score(AS_OF)
+    assert signals.views["reads"].listed == ("A.US", "REF.US")
+    assert signals.views["plain"].listed == ("A.US",)
+    assert signals.views["plain"] is signals.lake_view
+    # still one session, so one bar cache
+    assert signals.views["reads"].pit_session is signals.lake_view.pit_session
+    merged = _ranker(_Lake(), _Recorder()).score(AS_OF).merged(signals)
+    assert set(merged.views) == {"s", "reads", "plain"}
+
+
+def test_a_strategy_that_cannot_say_what_it_reads_is_not_scored():
+    class Broken(_Recorder):
+        def data_tickers(self) -> tuple[str, ...]:
+            raise RuntimeError("no params")
+
+    signals = _ranker(_Lake(), Broken()).score(AS_OF)
+    assert signals.scores == {} and signals.unscored["s"].whole
 
 
 def test_twenty_strategies_read_each_ticker_once(tmp_path):

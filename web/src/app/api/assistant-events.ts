@@ -88,6 +88,8 @@ export interface QuestionPayload {
     options?: string[];
     required: boolean;
   }[];
+  /** The question is which listing of this company is meant (CHAT-TOOL-21). */
+  listing?: { company?: string };
 }
 
 /** What a turn used, summed by the server (RUN_FINISHED, RUN_ERROR, runningTurn). */
@@ -241,7 +243,7 @@ export interface ToolMeta {
   durationMs?: number;
   trimmed?: { shownChars: number; totalChars: number };
   external?: boolean;
-  change?: { summary: string; link?: string; undo?: boolean };
+  change?: { summary: string; link?: string; undo?: boolean; undone?: boolean };
   jobId?: string;
   /** running: server epoch ms the tool started. */
   startedAt?: number;
@@ -480,7 +482,13 @@ export interface Notice {
 
 export interface Outcome {
   runId: RunId;
-  changes: { summary: string; toolCallId: string; link?: string; undo: boolean }[];
+  changes: {
+    summary: string;
+    toolCallId: string;
+    link?: string;
+    undo: boolean;
+    undone?: boolean;
+  }[];
   suggestedOrders: number;
   ordersPlaced: 0;
 }

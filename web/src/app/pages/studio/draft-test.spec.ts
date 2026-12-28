@@ -24,6 +24,7 @@ import { RSI_TEMPLATE_SPEC, makeDraft } from '../../../testing/studio-fixtures';
 import { defaultLabWindow, defaultWindow } from '../lab/lab-requests';
 import { dayBefore, fallbackLockboxStart } from '../lab/lockbox';
 import { DraftTest } from './draft-test';
+import { FlowWhy } from './flow/flow-why';
 import { toDoc } from './rule-spec';
 
 const PRESETS: CostModelPreset[] = [
@@ -126,6 +127,7 @@ describe('DraftTest', () => {
         provideFakeChart(chart),
         provideRouter([]),
         { provide: JobsService, useValue: { track } },
+        FlowWhy,
       ],
     });
     controller = TestBed.inject(HttpTestingController);
@@ -218,6 +220,80 @@ describe('DraftTest', () => {
     expect(series.map((s) => s.id)).toEqual(['equity', 'drawdown']);
     expect(series[0].points[0]).toEqual({ time: '2026-01-02', value: 10_000 });
     expect(series[1].points[2].value).toBeCloseTo(-0.1);
+  });
+
+  it('runs a quick test, follows it at once and says what it covered (REQ-FLOW-TEST-1)', async () => {
+    const ensureSaved = vi.fn().mockResolvedValue(true);
+    fixture.componentRef.setInput('ensureSaved', ensureSaved);
+    buttonNamed('Run a quick test').click();
+    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/quick-test', 'POST');
+    expect(ensureSaved).toHaveBeenCalled();
+    expect(req.request.body).toEqual({});
+    req.flush({
+      ...job('job_q', null),
+      status: 'queued',
+      progress: 0,
+      params: { quick: { names: 20, own: ['AAPL.US'], years: 5 } },
+    });
+    await tick(5);
+    // The progress line shows as soon as the server took the test.
+    expect(track).toHaveBeenCalledWith('job_q', expect.anything());
+    (await nextRequest(controller, '/api/jobs/job_q')).flush(job('job_q', RESULT));
+    await settle();
+    const text = el.textContent ?? '';
+    expect(text).toContain('Quick test of 20 stocks over 5 years.');
+    expect(text).toContain('You chose AAPL.US.');
+    expect(text).toContain('it never counts as a lab run or a trial');
+  });
+
+  it('never shows the quick test of the draft opened before', async () => {
+    buttonNamed('Run a quick test').click();
+    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/quick-test', 'POST');
+    req.flush({
+      ...job('job_q', null),
+      status: 'queued',
+      progress: 0,
+      params: { quick: { names: 20, own: [], years: 5 } },
+    });
+    await tick(5);
+    (await nextRequest(controller, '/api/jobs/job_q')).flush(job('job_q', RESULT));
+    await settle();
+    expect(el.textContent).toContain('Quick test of 20 stocks');
+    fixture.componentRef.setInput('draft', { ...fixture.componentInstance.draft(), id: 'other' });
+    await settle();
+    expect(el.textContent).not.toContain('Quick test of 20 stocks');
+    for (const left of controller.match((r) => r.url.includes('/drafts/other/'))) {
+      left.flush(null, { status: 404, statusText: 'Not Found' });
+    }
+    await settle();
+  });
+
+  it('explains the trades of a test from before the last change too (REQ-FLOW-TRACE-2)', async () => {
+    fixture.componentRef.setInput('spec', toDoc(RSI_TEMPLATE_SPEC));
+    fixture.detectChanges();
+    buttonNamed('Run a quick test').click();
+    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/quick-test', 'POST');
+    req.flush({ ...job('job_q', null), status: 'queued', progress: 0 });
+    await tick(5);
+    (await nextRequest(controller, '/api/jobs/job_q')).flush(
+      job('job_q', { ...RESULT, trade_count: 43, summary: flowSummary() }),
+    );
+    await settle();
+    fixture.componentRef.setInput('spec', {
+      ...toDoc(RSI_TEMPLATE_SPEC),
+      exit_when_entry_false: true,
+    });
+    await settle();
+    expect(el.textContent).toContain('This result is about the rules before your last change.');
+    let tab = '';
+    fixture.componentInstance.goTo.subscribe((to) => (tab = to));
+    el.querySelector<HTMLButtonElement>('.trades .why')!.click();
+    expect(TestBed.inject(FlowWhy).asked()).toEqual({
+      test: 'job_q',
+      ticker: 'T0.US',
+      bought: flowSummary().trades[0].bought,
+    });
+    expect(tab).toBe('build');
   });
 
   it('says why in words when the backtest made no trades (NB-07)', async () => {

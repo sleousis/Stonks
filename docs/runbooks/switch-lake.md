@@ -144,7 +144,7 @@ A run that stopped at the budget or the call cap counts as a success: the next o
 
 To change when it runs, `stonks settings set scheduler.jobs.backfill_topup.trigger.at 04:00 --reason "..."`. To turn it off, set `enabled` back to `false`.
 
-The universe jobs keep working as before. `universes_refresh`, `ingest_prices`, `ingest_metadata` and `calendars_refresh` keep the trading universe, its splits and dividends, and the event calendars current. On the All-in-one plan, set `ingest_metadata`'s source to `eodhd` in your config for splits and dividends from the same vendor.
+The universe jobs keep working as before. `universes_refresh`, `ingest_prices`, `ingest_metadata` and `calendars_refresh` keep the trading universe, its splits and dividends, and the event calendars current. With a paid plan set in `[ensure.plans]`, `ingest_metadata` reads EODHD by itself, so splits and dividends come from the same vendor.
 
 ## 6. Verify
 

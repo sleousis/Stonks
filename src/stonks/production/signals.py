@@ -17,6 +17,10 @@ not a trading run later when the order fills. A strategy without one signals cha
 its scored set against its last recorded day: a new ticker is an entry, a
 dropped one an exit.
 
+A ticker the strategy could not score today (``unscored``) has not left the
+set: without a model book it gives no exit, and its row (no score, no model
+weight) carries it to the next day, when a real exit is still signalled.
+
 **Reasons.** A strategy may define ``explain(ticker, as_of, lake) ->
 Mapping[str, Any]``; its keys are merged over the default reason (score,
 rank, model weights, a one-line ``text``). A failing ``explain`` keeps the
@@ -41,6 +45,7 @@ from stonks.logging import get_logger
 from stonks.production.prices import load_prices
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
+from stonks.strategies.soft_fail import ScoreFailure
 
 _log = get_logger("stonks.production.signals")
 
@@ -78,9 +83,11 @@ def record_signals(
     tick_id: str,
     as_of: date,
     max_price_staleness_days: int = 7,
+    unscored: Mapping[str, ScoreFailure] | None = None,
 ) -> dict[str, list[SignalEvent]]:
     """Record the day's signals and events of every strategy in ``scores``
-    not recorded yet for ``as_of``. Returns the new events per strategy."""
+    not recorded yet for ``as_of``. Returns the new events per strategy.
+    ``unscored`` is what each strategy could not score today."""
     day = as_of.isoformat()
     done = {
         r["strategy_id"]
@@ -111,6 +118,7 @@ def record_signals(
                 tick_id=tick_id,
                 as_of=as_of,
                 now=now,
+                failure=(unscored or {}).get(sid),
             )
             out[sid] = events
     _log.info("tick.signals_recorded", tick_id=tick_id, strategies=len(todo),
@@ -226,6 +234,7 @@ def _record_one(
     tick_id: str,
     as_of: date,
     now: str,
+    failure: ScoreFailure | None = None,
 ) -> list[SignalEvent]:
     day = as_of.isoformat()
     ranked = sorted(scores, key=lambda t: scores[t], reverse=True)
@@ -251,18 +260,18 @@ def _record_one(
         tickers = list(dict.fromkeys([*scores, *today]))
     else:
         prev = state.sql(
-            "SELECT ticker FROM signals WHERE strategy_id = ? AND score IS NOT NULL"
-            " AND ticker != '' AND as_of ="
+            "SELECT ticker FROM signals WHERE strategy_id = ?"
+            " AND (score IS NOT NULL OR model_weight IS NULL) AND ticker != '' AND as_of ="
             " (SELECT MAX(as_of) FROM signals WHERE strategy_id = ? AND as_of < ?)",
             [sid, sid, day],
         )
         previous = {r["ticker"] for r in prev}
+        gone = sorted(previous - set(scores))
+        carried = [t for t in gone if failure is not None and failure.covers(t)]
         entries: list[tuple[str, EventKind]] = [(t, "entry") for t in scores if t not in previous]
-        exits: list[tuple[str, EventKind]] = [
-            (t, "exit") for t in sorted(previous) if t not in scores
-        ]
+        exits: list[tuple[str, EventKind]] = [(t, "exit") for t in gone if t not in carried]
         changes = entries + exits
-        tickers = list(scores)
+        tickers = [*scores, *carried]
     if not tickers:
         # the marker of a scored day with no picks (BE-17)
         state.execute(

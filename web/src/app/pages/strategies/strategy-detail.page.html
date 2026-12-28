@@ -551,6 +551,24 @@
               </section>
             }
 
+            <section *appSection class="page-section" aria-labelledby="limits-title">
+              <header class="section-head">
+                <h2 id="limits-title">{{ 'Known limits' | t }}</h2>
+              </header>
+              @if (limits().length) {
+                <dl class="fact-list">
+                  @for (l of limits(); track l.label) {
+                    <div>
+                      <dt>{{ l.label }}</dt>
+                      <dd [class.text]="!l.figure">{{ l.text }}</dd>
+                    </div>
+                  }
+                </dl>
+              } @else {
+                <p class="quiet section-body">{{ 'No limits recorded' | t }}</p>
+              }
+            </section>
+
             <section *appSection class="page-section" aria-labelledby="lab-title">
               <header class="section-head">
                 <h2 id="lab-title">{{ 'Where it came from' | t }}</h2>

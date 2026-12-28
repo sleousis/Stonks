@@ -36,6 +36,7 @@ from stonks.backtest.options_engine import (
 )
 from stonks.core.params import Params
 from stonks.core.protocols import SurvivalReport
+from stonks.options.data.evidence import MIN_REAL_QUOTE_DAYS
 from stonks.options.strategy import OptionStrategy
 from stonks.stats.sharpe import dsr, psr, return_moments, sharpe_variance
 
@@ -49,6 +50,9 @@ class OptionValidationSettings:
     stress_spread_fraction: float = 1.5
     drop_share: float = 0.2
     fee_multiple: float = 2.0
+    #: Days of real chains each underlying needs before a result is called
+    #: evidence (REQ-ADV-OPTDATA-12, ``options.data.evidence``).
+    min_real_quote_days: int = MIN_REAL_QUOTE_DAYS
 
 
 def _returns(result: OptionsBacktestResult) -> np.ndarray:

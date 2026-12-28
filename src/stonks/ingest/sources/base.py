@@ -275,6 +275,9 @@ class DataSource(ABC):
     :func:`read_json_capped` with :attr:`answer_guard`'s byte cap."""
 
     source_id: str  # unique id, e.g. "eodhd", "yahoo"
+    #: The source works its splits and dividends out of adjusted data, so
+    #: they fill gaps and never replace an event already stored.
+    events_fill_gaps_only: bool = False
     _answer_guard: AnswerGuardConfig = AnswerGuardConfig()
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
@@ -336,6 +339,11 @@ class DataSource(ABC):
     def fetch_metadata(self, ticker: str) -> MetadataBundle:
         return MetadataBundle()
 
+    def fetch_metadata_parts(self, ticker: str, parts: Collection[CompanyPart]) -> MetadataBundle:
+        """:meth:`fetch_metadata` with only ``parts`` in it. A source that
+        pays per part overrides it to ask for no more than those."""
+        return _keep_parts(self.fetch_metadata(ticker), set(parts))
+
     def fetch_company_data(self, ticker: str, parts: Collection[CompanyPart]) -> CompanyData:
         """Only the ``parts`` of one company's data a caller asks for.
 
@@ -349,7 +357,7 @@ class DataSource(ABC):
         holdings = tuple(self.fetch_fund_holdings(ticker)) if "fund_holdings" in wanted else ()
         metadata = MetadataBundle()
         if wanted & METADATA_PARTS:
-            metadata = _keep_parts(self.fetch_metadata(ticker), wanted)
+            metadata = self.fetch_metadata_parts(ticker, wanted)
         return CompanyData(metadata=metadata, statements=statements, fund_holdings=holdings)
 
     def intraday_span_days(self, interval: Interval) -> int | None:
@@ -619,6 +627,7 @@ def _keep_parts(bundle: MetadataBundle, wanted: set[CompanyPart]) -> MetadataBun
     """``bundle`` with the parts not in ``wanted`` cleared. Every field no
     other part names belongs to ``profile``."""
     cleared: dict[str, object] = {}
+    failed = tuple(p for p in bundle.failed_parts if p in wanted)
     for part, fields in _PART_FIELDS.items():
         if part not in wanted:
             cleared.update(dict.fromkeys(fields, ()))
@@ -627,4 +636,4 @@ def _keep_parts(bundle: MetadataBundle, wanted: set[CompanyPart]) -> MetadataBun
         for name, value in vars(bundle).items():
             if name not in owned:
                 cleared[name] = () if isinstance(value, tuple) else None
-    return replace(bundle, **cleared)  # type: ignore[arg-type]
+    return replace(bundle, **{**cleared, "failed_parts": failed})  # type: ignore[arg-type]
