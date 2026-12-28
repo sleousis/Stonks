@@ -669,16 +669,21 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/notifications` | List Notifications | sign-in |  | [FeedView](#feedview) |
 | PUT | `/api/notifications/alert-email` | Set Alert Email | `notifications.self` | [AlertEmailUpdate](#alertemailupdate) | [PreferencesView](#preferencesview) |
 | DELETE | `/api/notifications/alert-email` | Clear Alert Email | `notifications.self` |  | [PreferencesView](#preferencesview) |
+| GET | `/api/notifications/channels/health` | Channel Health | sign-in |  | list[[ChannelHealthView](#channelhealthview)] |
 | POST | `/api/notifications/clear` | Clear Notifications | `data.read` |  | [MarkReadView](#markreadview) |
+| GET | `/api/notifications/deliveries` | List Deliveries | sign-in |  | [Page_DeliveryView_](#page_deliveryview_) |
 | GET | `/api/notifications/digest` | Get Digest | sign-in |  | [DigestView](#digestview) |
 | PUT | `/api/notifications/digest` | Set Digest | `notifications.self` | [DigestUpdate](#digestupdate) | [DigestView](#digestview) |
 | GET | `/api/notifications/failed` | List Failed | sign-in |  | [Page_FailedDeliveryView_](#page_faileddeliveryview_) |
 | POST | `/api/notifications/failed/{delivery_id}/resend` | Resend Failed | `data.read` |  | [ResendView](#resendview) |
+| PUT | `/api/notifications/pause` | Set Pause | `notifications.self` | [PauseUpdate](#pauseupdate) | [PreferencesView](#preferencesview) |
 | GET | `/api/notifications/preferences` | Get Preferences | sign-in |  | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/preferences` | Update Preferences | `notifications.manage` | [PreferencesUpdate](#preferencesupdate) | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/privacy` | Set Notification Privacy | `notifications.self` | [PrivacyUpdate](#privacyupdate) | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/quiet-hours` | Set Quiet Hours | `notifications.self` | [QuietHoursUpdate](#quiethoursupdate) | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/read` | Mark Read | `data.read` | [MarkReadRequest](#markreadrequest) | [MarkReadView](#markreadview) |
+| POST | `/api/notifications/setup/dismiss` | Dismiss Setup | `notifications.self` |  | [PreferencesView](#preferencesview) |
+| PUT | `/api/notifications/strategies/{strategy_id}/mute` | Set Strategy Mute | `notifications.self` | [StrategyMuteUpdate](#strategymuteupdate) | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/test` | Send Test | `data.read` |  | [TestNotificationView](#testnotificationview) |
 | POST | `/api/notifications/unsubscribe` | Unsubscribe Email | `public` |  |  |
 | PUT | `/api/notifications/webhook` | Set Webhook | `notifications.manage` | [WebhookUpdate](#webhookupdate) | [PreferencesView](#preferencesview) |
@@ -826,6 +831,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/price-alerts` | Create Price Alert | `notifications.manage` | [PriceAlertCreate](#pricealertcreate) | [PriceAlertView](#pricealertview) |
 | POST | `/api/price-alerts/evaluate` | Evaluate Price Alerts | `operations.run` | [PriceAlertRunRequest](#pricealertrunrequest) \| null | [PriceAlertRunView](#pricealertrunview) |
 | GET | `/api/price-alerts/events` | List Price Alert Events | sign-in |  | [Page_PriceAlertEventView_](#page_pricealerteventview_) |
+| GET | `/api/price-alerts/quote` | Get Price Alert Quote | sign-in |  | [PriceAlertQuote](#pricealertquote) |
 | GET | `/api/price-alerts/{alert_id}` | Get Price Alert | sign-in |  | [PriceAlertView](#pricealertview) |
 | PATCH | `/api/price-alerts/{alert_id}` | Update Price Alert | `notifications.manage` | [PriceAlertUpdate](#pricealertupdate) | [PriceAlertView](#pricealertview) |
 | DELETE | `/api/price-alerts/{alert_id}` | Delete Price Alert | `notifications.manage` |  |  |
@@ -839,6 +845,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/push/subscriptions` | List Push Subscriptions | sign-in |  | [Page_PushDeviceView_](#page_pushdeviceview_) |
 | POST | `/api/push/subscriptions` | Create Push Subscription | `notifications.self` | [PushSubscriptionRequest](#pushsubscriptionrequest) | [PushDeviceView](#pushdeviceview) |
 | DELETE | `/api/push/subscriptions` | Delete Push Subscription | `notifications.self` | [PushUnsubscribeRequest](#pushunsubscriberequest) |  |
+| POST | `/api/push/subscriptions/status` | Push Subscription Status | `data.read` | [PushUnsubscribeRequest](#pushunsubscriberequest) | [PushStatusView](#pushstatusview) |
 | DELETE | `/api/push/subscriptions/{device_id}` | Delete Push Device | `notifications.self` |  |  |
 | GET | `/api/push/vapid-key` | Vapid Key | sign-in |  | [VapidKeyView](#vapidkeyview) |
 
@@ -2313,6 +2320,7 @@ One value of an entry.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
+| `closed` | integer | no |  |
 | `failed` | integer | no |  |
 | `kind` | "pre_open" \| "post_close" | yes |  |
 | `people` | integer | no |  |
@@ -2694,6 +2702,17 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 | `channel` | string | yes |  |
 | `default_enabled` | boolean | yes |  |
 | `fallback` | boolean | yes |  |
+
+### ChannelHealthView
+
+The last delivery that went and the last that failed on one channel, with a plain reason (REQ-NOTIF-OPS-4).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `channel` | string | yes |  |
+| `last_failed_at` | date-time \| null | yes |  |
+| `last_failed_reason` | string \| null | yes |  |
+| `last_sent_at` | date-time \| null | yes |  |
 
 ### ChannelStateView
 
@@ -3517,6 +3536,23 @@ US stocks delisted in one year (REQ-LEAD-HIST-11).
 | `loaded` | integer | yes |  |
 | `matched` | integer | yes |  |
 | `year` | integer | yes |  |
+
+### DeliveryView
+
+One message to one channel, and what became of it (REQ-NOTIF-DELIV-14).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `attempts` | integer | yes |  |
+| `category` | string | yes |  |
+| `channel` | string | yes |  |
+| `created_at` | date-time | yes |  |
+| `ended_at` | date-time \| null | yes |  |
+| `id` | integer | yes |  |
+| `reason` | string \| null | yes |  |
+| `sent_at` | date-time \| null | yes |  |
+| `status` | string | yes |  |
+| `title` | string | yes |  |
 
 ### DemoPointView
 
@@ -4792,6 +4828,7 @@ One go-live check that failed (``GoLiveCheck`` without ``passed``).
 | `portfolio_id` | string \| null | no | The portfolio the notification is about, if any. |
 | `read_at` | date-time \| null | yes |  |
 | `title` | string | yes |  |
+| `urgent` | boolean | no | High urgency: the console announces a new one to screen readers. |
 
 ### FeedView
 
@@ -5405,6 +5442,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `clock_server` | string | no |  |
+| `delivery_stalled_minutes` | integer | no |  |
 | `delivery_waiting_minutes` | integer | no |  |
 | `deputy_sign_in_days` | integer | no |  |
 | `expect_power_backup` | boolean | no |  |
@@ -7605,6 +7643,13 @@ The admin's model block (CHAT-MODEL-33).
 | `start_day` | date \| null | no | The first date the return covers; null without a return. |
 | `value` | number \| null | yes |  |
 
+### MutedStrategyView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `strategy_id` | string | yes |  |
+| `until` | date-time | yes |  |
+
 ### NetExposureSettings
 
 | Field | Type | Required | Description |
@@ -8235,6 +8280,16 @@ What is down now that a signed-in person should know about.
 | `checked_at` | date-time | yes |  |
 | `outages` | list[[OutageView](#outageview)] | yes |  |
 
+### OutsideChannelView
+
+Whether this server can send on one outside channel, and what an admin must set when it cannot (REQ-NOTIF-PREF-14). Names settings, never their values.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `available` | boolean | yes |  |
+| `channel` | string | yes |  |
+| `needs` | string | yes |  |
+
 ### OvertradingView
 
 | Field | Type | Required | Description |
@@ -8360,6 +8415,15 @@ A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[CoverageRow](#coveragerow)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_DeliveryView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[DeliveryView](#deliveryview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -9066,6 +9130,14 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `at` | date-time | yes |  |
 | `by` | string | yes |  |
 | `reason` | string | yes |  |
+
+### PauseUpdate
+
+Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an hour, eight hours, until the next market open after today, or until you resume. ``null`` resumes now.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `pause` | "1h" \| "8h" \| "next_open" \| "until_resumed" \| null | no |  |
 
 ### PausedBookView
 
@@ -9841,9 +9913,13 @@ Only what is given changes.
 | `economic_alerts` | [EconomicAlertsView](#economicalertsview) \| null | no |  |
 | `event_alerts` | list[[EventAlertSwitchView](#eventalertswitchview)] | no |  |
 | `hide_amounts` | boolean | no |  |
+| `muted_strategies` | list[[MutedStrategyView](#mutedstrategyview)] | no |  |
+| `outside_channels` | list[[OutsideChannelView](#outsidechannelview)] | no |  |
+| `paused_until` | date-time \| null | no |  |
 | `preferences` | list[[PreferenceItem](#preferenceitem)] | yes |  |
 | `quiet_end` | string \| null | yes |  |
 | `quiet_start` | string \| null | yes |  |
+| `show_setup` | boolean | no |  |
 | `timezone` | string | yes |  |
 | `webhook` | string \| null | yes |  |
 | `webhook_signed` | boolean | no |  |
@@ -9957,9 +10033,11 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 | `cooldown_hours` | integer \| null | no | Hours an `every` alert waits after firing before it fires again. |
 | `enabled` | boolean | no |  |
 | `expires_on` | date \| null | no | The last day the alert is checked; null for no end. |
+| `if_no_prices` | "refuse" \| "fetch" \| "save" | no | When the ticker has no daily closes in Stonks yet: refuse (the default), fetch them in a job and save, or save anyway. |
 | `level` | number \| null | no | The price to watch (crossings). |
 | `name` | string \| null | no |  |
 | `pct` | number \| null | no | Percent move, either way (moves_pct). |
+| `rearm_pct` | number \| null | no | Percent the price must move back past the level before a crossing fires again; null for the default 0.5. |
 | `ticker` | string \| null | no |  |
 | `trigger_mode` | "once" \| "every" | no | once (the default) turns the alert off after it fires; every fires on each crossing after a cooldown. |
 | `watchlist_id` | string \| null | no |  |
@@ -9978,11 +10056,25 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 | `rule_id` | string | yes |  |
 | `ticker` | string | yes |  |
 
+### PriceAlertQuote
+
+The last daily close of a ticker, shown next to an alert's level.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string \| null | no |  |
+| `has_prices` | boolean | yes |  |
+| `known` | boolean | no |  |
+| `last_close` | number \| null | no |  |
+| `last_close_on` | date \| null | no |  |
+| `ticker` | string | yes |  |
+
 ### PriceAlertRunRequest
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date \| null | no |  |
+| `intraday` | boolean | no |  |
 
 ### PriceAlertRunView
 
@@ -9993,8 +10085,12 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 | `cooled_down` | integer | no |  |
 | `expired` | integer | no |  |
 | `fired` | integer | yes |  |
+| `flagged_no_price` | integer | no |  |
+| `intraday` | boolean | no |  |
+| `no_price_tickers` | list[string] | no |  |
 | `published` | integer | yes |  |
 | `rules` | integer | yes |  |
+| `skipped` | string \| null | no |  |
 | `skipped_no_price` | integer | yes |  |
 
 ### PriceAlertUpdate
@@ -10009,6 +10105,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `level` | number \| null | no | The price to watch (crossings). |
 | `name` | string \| null | no |  |
 | `pct` | number \| null | no | Percent move, either way (moves_pct). |
+| `rearm_pct` | number \| null | no | Percent the price must move back past the level before a crossing fires again; null for the default 0.5. |
 | `trigger_mode` | "once" \| "every" \| null | no |  |
 | `window_days` | integer \| null | no | Calendar days the move is measured over. |
 
@@ -10023,12 +10120,17 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `currency` | string \| null | no |  |
 | `enabled` | boolean | yes |  |
 | `expires_on` | date \| null | no |  |
+| `fetch_job_id` | string \| null | no |  |
 | `id` | string | yes |  |
 | `last_fired_at` | date-time \| null | no |  |
 | `last_seen` | dict[str, object] | no |  |
 | `level` | number \| null | yes |  |
+| `missing_prices` | boolean | no |  |
 | `name` | string \| null | yes |  |
+| `no_price_runs` | integer | no |  |
+| `no_price_tickers` | list[string] | no |  |
 | `pct` | number \| null | yes |  |
+| `rearm_pct` | number | no |  |
 | `target_kind` | "ticker" \| "watchlist" | yes |  |
 | `ticker` | string \| null | yes |  |
 | `times_fired` | integer | no |  |
@@ -10337,6 +10439,16 @@ A registered browser or installed app: no endpoint, no keys.
 | `auth` | string | yes |  |
 | `p256dh` | string | yes |  |
 
+### PushStatusView
+
+Where this browser's subscription stands (REQ-NOTIF-PUSH-11).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string \| null | no | Why it was turned off: user, gone, failures or replaced. |
+| `resubscribe` | boolean | yes | The server turned it off (gone or failures), so offer a one-tap re-subscribe. |
+| `state` | "live" \| "revoked" \| "unknown" | yes | live: push reaches this browser. revoked: turned off. unknown: not on file for you. |
+
 ### PushSubscriptionRequest
 
 The browser's ``PushSubscription.toJSON()`` plus its user agent.
@@ -10346,6 +10458,7 @@ The browser's ``PushSubscription.toJSON()`` plus its user agent.
 | `endpoint` | string | yes |  |
 | `expirationTime` | number \| null | no |  |
 | `keys` | [PushKeys](#pushkeys) | yes |  |
+| `replaces_endpoint` | string \| null | no | This browser's earlier subscription, made with an older server key. It is retired (REQ-NOTIF-PUSH-13). |
 | `user_agent` | string \| null | no |  |
 
 ### PushUnsubscribeRequest
@@ -11539,7 +11652,7 @@ Rename, replace the spec, or both. Unset fields stay.
 | `name` | string | yes |  |
 | `next_as_of` | date \| null | yes |  |
 | `next_run_at` | date-time \| null | yes |  |
-| `off_reason` | "engine_off" \| "options_off" \| "no_gateway" \| "no_live_portfolio" \| "no_connections" \| "no_learning_strategies" \| "offsite_off" \| null | no |  |
+| `off_reason` | "engine_off" \| "streaming_off" \| "options_off" \| "no_gateway" \| "no_live_portfolio" \| "no_connections" \| "no_learning_strategies" \| "offsite_off" \| null | no |  |
 | `trigger` | string | yes |  |
 | `trigger_text` | string | no |  |
 
@@ -11612,9 +11725,12 @@ Turn an alert on for one of your saved screens, or change it.
 | `cadence` | "daily" \| "weekly" | yes |  |
 | `created_at` | date-time | yes |  |
 | `enabled` | boolean | yes |  |
+| `failures` | integer | no |  |
 | `last_as_of` | date \| null | yes |  |
 | `last_error` | string \| null | yes |  |
+| `last_run_at` | date-time \| null | no |  |
 | `matched` | integer | yes |  |
+| `paused` | string \| null | no |  |
 | `screen_id` | string | yes |  |
 | `screen_name` | string | yes |  |
 | `updated_at` | date-time | yes |  |
@@ -12715,6 +12831,14 @@ The strategy's hypothesis card and capability hooks (BL-26).
 | `premise` | "trend" \| "mean_reversion" \| "none" | yes |  |
 | `required_history_bars` | integer | yes |  |
 
+### StrategyMuteUpdate
+
+Mute or unmute one strategy's alerts on push, Telegram, email and the webhook (REQ-NOTIF-PREF-2). The Inbox still gets them.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `muted` | boolean | yes |  |
+
 ### StrategyProvenance
 
 Where a strategy came from: the lab run that registered it. Every field is null when nothing is on record.
@@ -13583,6 +13707,7 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 |-------|------|----------|-------------|
 | `bot_configured` | boolean | yes | The server has a bot token, so it can send. |
 | `bot_enabled` | boolean | yes | The server answers commands ([telegram].enabled). |
+| `bot_refused` | boolean | no | Telegram refused the server's bot token, so nothing is sent until an admin sets a working one (REQ-NOTIF-TG-14). |
 | `bot_username` | string \| null | no |  |
 | `linked` | boolean | yes |  |
 | `linked_at` | date-time \| null | no |  |

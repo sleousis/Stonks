@@ -60,6 +60,7 @@ import { BottomNav } from './bottom-nav';
 import { IdleWarning } from './idle-warning';
 import { RunningJobs } from './running-jobs';
 import { registerShellCommands } from './shell-commands';
+import { PushRevoked } from './push-revoked';
 import { OpenedNotice } from './opened-notice-strip';
 import { ShellNotices } from './shell-notices';
 import { WorkingLine } from './working-line';
@@ -99,6 +100,7 @@ import { LEGAL_LINKS } from '../pages/legal/legal-links';
     ShortcutHelp,
     OfflinePage,
     SectionError,
+    PushRevoked,
     OpenedNotice,
     ShellNotices,
     WorkingLine,
