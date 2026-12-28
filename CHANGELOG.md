@@ -66,6 +66,7 @@ Response fields that gained a value since 1.0.0. Clients show a value they do no
 - Scheduled job `off_reason`: `offsite_off`.
 - System setting `group`: `accounts`, `assistant`, `data`, `intraday`, `studio`.
 - Account `role`: `deputy`.
+- Go-live check `name`: `crisis_window`, `short_borrow_costs`. Go-live report `source`: `sleeve`.
 
 ### Operations
 
