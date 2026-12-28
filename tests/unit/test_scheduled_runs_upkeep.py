@@ -241,6 +241,7 @@ def test_each_job_keeps_its_newest_run_and_its_newest_success(db, runs):
         "algo_slices",
         "options_live",
         "halt_cancels",
+        "plans",
         "engine_start",
         "engine_stop",
     ],

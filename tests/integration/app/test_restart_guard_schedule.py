@@ -57,8 +57,21 @@ def test_a_broker_portfolio_leaves_the_weekend_free_for_a_restart(at_a_broker):
 
 def test_the_next_trading_job_is_a_real_one(at_a_broker):
     job, due = at_a_broker.schedule.next_trading_fire(FRIDAY_NIGHT)
-    assert job != "algo_slices"
-    assert due > MONDAY  # the deployer sees a whole weekend ahead
+    # coin tickets go out just after midnight UTC, weekends included
+    assert (job, due) == ("crypto_live_submit", datetime(2026, 12, 12, 0, 10, tzinfo=UTC))
+
+
+def test_a_weekend_day_has_room_for_the_longest_update(at_a_broker):
+    """After the coin tickets of the night nothing trades until the next one,
+    so a release that copies the whole lake first still fits."""
+    from stonks.autodeploy.settings import DeploySettings
+
+    s = DeploySettings()
+    backup = timedelta(seconds=s.backup_timeout_seconds + s.backup_verify_timeout_seconds)
+    saturday = datetime(2026, 12, 12, 2, 0, tzinfo=UTC)
+    _, due = at_a_broker.schedule.next_trading_fire(saturday)
+    assert due == datetime(2026, 12, 13, 0, 10, tzinfo=UTC)
+    assert due - saturday > backup + timedelta(hours=1)
 
 
 def test_a_restart_still_keeps_clear_of_the_jobs_of_a_session(at_a_broker):

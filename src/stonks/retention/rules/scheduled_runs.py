@@ -24,8 +24,14 @@ from stonks.scheduling.config import LIVE_ORDER_ACTIONS
 from stonks.scheduling.runs import MANUAL_PREFIX, RECOVERED_SQL
 
 #: Jobs whose runs are part of the trading history: the ones that send or
-#: change orders, the kill switch's cancels and the intraday engine.
-TRADING_HISTORY_ACTIONS = LIVE_ORDER_ACTIONS | {"halt_cancels", "engine_start", "engine_stop"}
+#: change orders, the kill switch's cancels, the regular investing plans and
+#: the intraday engine.
+TRADING_HISTORY_ACTIONS = LIVE_ORDER_ACTIONS | {
+    "halt_cancels",
+    "plans",
+    "engine_start",
+    "engine_stop",
+}
 
 #: Rows removed per statement. Each one is its own short write, so a first
 #: run over a long history never holds the state file.
