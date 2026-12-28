@@ -97,7 +97,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `portfolio` | Constructors and optimisers that turn signals into a target book, covariance and factor risk models, and the shared construction pipeline. |
 | `lab`, `stats` | Tuning (grid, random, Optuna), survival tests, trial ledger, parallel pool, parameter heatmaps, signal research, statistics. |
 | `lifecycle` | Model versions: scheduled retraining into candidates and governed swaps. See [model lifecycle](model-lifecycle.md). |
-| `backtest` | Engine, simulated broker, fills, costs, trade ledger, metrics, benchmark, corporate actions, the intraday backtest, cost calibration. |
+| `backtest` | Engine, simulated broker, fills, costs, trade ledger, metrics, benchmark, corporate actions, the intraday backtest, cost calibration. A strategy with `score_block` (`strategies/block.py`) is scored once per run instead of once per ticker and bar. |
 | `registry` | Strategy status, artifacts on disk, the governance audit. |
 | `production` | The tick, ranker, model books, risk rules, hooks, go-live gate, P&L, health, manual orders, and the live path (`live/`: tickets, submit window, reconcile checks, stages and gates, protective stops). |
 | `execution` | Client ids, the simulated, Alpaca and IBKR brokers, reconciliation, drift, margin and borrow. |
@@ -111,6 +111,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `terminal` | `stonks chat` and `stonks ask` ([in the terminal](assistant.md#in-the-terminal)): a client of the running app's chat routes. Reads the event stream, removes control codes, lays the answer out in lines. Only `prompt.py` knows `prompt_toolkit`. |
 | `fx`, `tax` | FX conversion over the lake's rates, and yearly tax exports. See [tax](tax.md). |
 | `options` | Options research: pricing, chains, structures, strategies and risk. Off by default, never in the tick. See [options](design/options.md). |
+| `futures` | Futures for research and paper: a continuous series built forward, fills and rolls on dated contracts, sizing by full contract value with a 20% gap check. Nothing goes to a broker. See [futures](futures.md). |
 | `scheduling`, `ops` | Built-in scheduler, metrics, dead-man checks; backup and restore. |
 | `reporting` | Static HTML reports, tear sheets, factor tear sheets and factor attribution. |
 | `app`, `api`, `mcp`, `web/` | Service layer, FastAPI server, MCP server, Angular console. |
@@ -283,6 +284,6 @@ Switch: set `[lake.bars] backend = "parquet"`, stop `stonks serve`, run `uv run 
 
 - [Platform requirements](requirements/README.md): every numbered requirement per area, with priority, status and evidence, and the [open questions](requirements/open-questions.md)
 - [Operations](operations.md), [deploy](deploy.md), [capacity](capacity.md), [runbooks](runbooks/)
-- [Principles](principles.md), [strategies](strategies/README.md), [web console](ui.md), [universes and on-demand data](universes.md), [calendars and news](calendars.md), [factors](factors.md), [model lifecycle](model-lifecycle.md), [ML toolkit](ml-toolkit.md), [tax](tax.md), [security](security.md), [sign-up and accounts](signup.md), [people portal](people.md)
+- [Principles](principles.md), [strategies](strategies/README.md), [web console](ui.md), [universes and on-demand data](universes.md), [calendars and news](calendars.md), [factors](factors.md), [futures](futures.md), [model lifecycle](model-lifecycle.md), [ML toolkit](ml-toolkit.md), [tax](tax.md), [security](security.md), [sign-up and accounts](signup.md), [people portal](people.md)
 - Designs: [accounts and modes](design/accounts-and-modes.md), [live trading](design/live-trading.md), [intraday](design/intraday.md), [short selling](design/shorting.md), [options](design/options.md), [whole shares and fees](design/whole-shares-and-fees.md), [DEGIRO](design/degiro.md), [visual strategy building](design/visual-studio.md) (planned), [better than the competitors](design/beyond-competitors.md) (planned), [a study of Vibe-Trading](design/vibe-trading-study.md)
 - Block notes (history and details): [ingestion](blocks/01_ingestion.md), [storage](blocks/02_storage.md), [lab](blocks/03_strategy_lab.md), [registry](blocks/04_strategy_store.md), [tick](blocks/05_production_tick.md)

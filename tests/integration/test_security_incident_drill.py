@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 
 from stonks.accounts import Role
 from stonks.auth.errors import NotAuthenticated
+from stonks.auth.passwords import PasswordHasher
 from stonks.cli import RESET_ALL_PHRASE, app
 from stonks.store.state import SqliteState
 from tests.integration.auth.helpers import (
@@ -56,7 +57,7 @@ def install(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("STONKS_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("STONKS_AUTH_PASSWORD", NEW_PASSWORD)
-    monkeypatch.setattr("stonks.auth.service.PasswordHasher", lambda: FAST_HASHER)
+    monkeypatch.setattr(PasswordHasher, "from_settings", lambda _settings: FAST_HASHER)
     monkeypatch.setattr("stonks.cli_common.interactive", lambda: True)
     (tmp_path / "data").mkdir()
     path = tmp_path / "data" / "state.sqlite"

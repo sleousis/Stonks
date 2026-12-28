@@ -48,8 +48,10 @@ __all__ = [
     "PeriodStats",
     "RankTestOptions",
     "RankTestResult",
+    "SideBySideRow",
     "bucket_targets",
     "rank_test",
+    "side_by_side",
 ]
 
 #: The bucket counts a rank test offers (REQ-LEAD-RANK-7).
@@ -127,6 +129,13 @@ class RankTestResult:
     spread: dict[str, float] = field(default_factory=dict)
     #: The money at which the top bucket's yearly cost doubles.
     capacity: Capacity | None = None
+    #: Rank tests of this factor in the trial ledger, this one included when
+    #: it was recorded (REQ-LEAD-RANK-8). ``None`` when the ledger was not read.
+    trials: int | None = None
+    #: The lockbox's first day when the window was cut to end before it.
+    lockbox_start: str | None = None
+    #: The stored universe the test ran on, when it ran on one.
+    universe_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return _clean(asdict(self))
@@ -281,3 +290,54 @@ def rank_test(
         capacity=capacity,
         **base,
     )
+
+
+@dataclass(frozen=True)
+class SideBySideRow:
+    """One bucket (or ``universe``) of two rank tests of the same factor,
+    window and settings on two universes, for one period (REQ-LEAD-RANK-9)."""
+
+    period: Period
+    bucket: str
+    yearly_a: float
+    yearly_b: float
+    excess_universe_a: float
+    excess_universe_b: float
+    names_a: float
+    names_b: float
+
+
+def side_by_side(a: RankTestResult, b: RankTestResult) -> list[SideBySideRow]:
+    """The rows of ``a`` and ``b`` next to each other, bucket by bucket and
+    period by period, then the equal-weight universe. A bucket one result
+    lacks reads NaN on that side."""
+    if a.n_buckets != b.n_buckets:
+        raise ValueError("both rank tests need the same number of buckets")
+    nan = float("nan")
+
+    def by_period(stats: list[PeriodStats]) -> dict[str, PeriodStats]:
+        return {p.period: p for p in stats}
+
+    sides: list[tuple[str, dict[str, PeriodStats], dict[str, PeriodStats]]] = []
+    a_buckets = {x.bucket: by_period(x.periods) for x in a.buckets}
+    b_buckets = {x.bucket: by_period(x.periods) for x in b.buckets}
+    for j in range(1, a.n_buckets + 1):
+        sides.append((str(j), a_buckets.get(j, {}), b_buckets.get(j, {})))
+    sides.append(("universe", by_period(a.universe), by_period(b.universe)))
+    rows: list[SideBySideRow] = []
+    for period in _PERIODS:
+        for label, left, right in sides:
+            pa, pb = left.get(period), right.get(period)
+            rows.append(
+                SideBySideRow(
+                    period=period,
+                    bucket=label,
+                    yearly_a=pa.yearly_return if pa else nan,
+                    yearly_b=pb.yearly_return if pb else nan,
+                    excess_universe_a=pa.excess_universe if pa else nan,
+                    excess_universe_b=pb.excess_universe if pb else nan,
+                    names_a=pa.names if pa else nan,
+                    names_b=pb.names if pb else nan,
+                )
+            )
+    return rows

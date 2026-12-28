@@ -554,6 +554,24 @@ def test_the_sign_ups_list_says_where_each_came_from(svc, db):
     admin = session_principal(add_user(db, "admin@example.com", Role.ADMIN), Role.ADMIN)
     [row] = svc.list_signups(admin)
     assert row.signup_place == "Tailscale"
+    assert row.signup_country is None
+
+
+def test_the_sign_ups_list_names_the_country_from_a_geo_ip_file(svc, db, tmp_path, monkeypatch):
+    """REQ-ACCT-REG-14: with ``[accounts] geoip_country_file`` set, each
+    sign-up shows the country of its IP next to the words."""
+    from stonks.auth.geoip import country_lookup
+
+    ranges = tmp_path / "ranges.csv"
+    ranges.write_text("5.54.0.0,5.55.255.255,GR\n", encoding="utf-8")
+    monkeypatch.setattr(svc, "_country", lambda: country_lookup(ranges))
+    _sign_up(svc, ip="5.55.1.2")
+    _sign_up(svc, email="lan@example.com", ip="10.0.0.9")
+    admin = session_principal(add_user(db, "admin@example.com", Role.ADMIN), Role.ADMIN)
+    rows = {r.user.email: r for r in svc.list_signups(admin)}
+    assert rows[EMAIL].signup_place == "Internet"
+    assert rows[EMAIL].signup_country == "GR"
+    assert rows["lan@example.com"].signup_country is None
 
 
 # ---- time zone (REQ-ACCT-ID-9) ---------------------------------------------------

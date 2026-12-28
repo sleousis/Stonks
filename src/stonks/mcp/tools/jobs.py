@@ -517,6 +517,21 @@ def register(t: ToolContext) -> None:
             str | None,
             Field(description="for intraday, e.g. 5m; for aggregate the stored interval"),
         ] = None,
+        parts: Annotated[
+            list[
+                Literal[
+                    "profile",
+                    "dividends",
+                    "splits",
+                    "market_cap",
+                    "news",
+                    "sentiment",
+                    "insiders",
+                ]
+            ]
+            | None,
+            Field(description="for metadata: only these parts; every part when left out"),
+        ] = None,
         markets: Annotated[
             list[str] | None,
             Field(description="for borrow: IBKR short stock markets, e.g. usa"),
@@ -560,6 +575,7 @@ def register(t: ToolContext) -> None:
                 "since": iso(since),
                 "until": iso(until),
                 "interval": interval,
+                "parts": parts,
                 "markets": markets,
                 "countries": countries,
                 "indicators": indicators,

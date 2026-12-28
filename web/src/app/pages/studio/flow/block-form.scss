@@ -133,7 +133,7 @@ fieldset.group {
 
   .input {
     max-width: 9rem;
-    font-family: var(--font-figure);
+    font-family: var(--font-mono);
   }
 }
 
@@ -145,13 +145,13 @@ fieldset.group {
 .texts {
   min-height: 5rem;
   padding: var(--space-2) var(--space-3);
-  font-family: var(--font-figure);
+  font-family: var(--font-mono);
   resize: vertical;
 }
 
 .stamped {
   color: var(--ink-2);
-  font-family: var(--font-figure);
+  font-family: var(--font-mono);
 }
 
 .hint {
@@ -166,4 +166,44 @@ fieldset.group {
 
 .danger {
   color: var(--down);
+}
+
+// What the block says on the day shown, in figures, under its sentence.
+.value-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.value-day {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.value-date {
+  margin-left: 0.25em;
+  font-family: var(--font-mono);
+  font-size: var(--mono-scale);
+  font-variant-numeric: tabular-nums;
+}
+
+.scope {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+// In a phone's sheet the limit of the condition in use stays in view, with its
+// chart, its buttons and its count, while the rows scroll or take typing
+// (REQ-FLOW-PHONE-4). The pin sits on the line's own element, so it travels
+// the whole list of conditions.
+:host-context(app-sheet) app-limit-line.pinned {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-raised);
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-2) var(--space-1);
+  background: var(--raise);
+  box-shadow: 0 1px 0 var(--rule);
 }

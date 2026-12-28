@@ -37,7 +37,7 @@
     [style.width.px]="m.width"
     [style.height.px]="m.height"
     [style.zoom]="down() ? null : zoom()"
-    [class.has-lit]="!!lit()"
+    [class.has-lit]="!!lit() || !!path()"
     [class.dense]="m.wires.length > 40"
   >
     <svg
@@ -57,7 +57,12 @@
         }
       }
       @for (w of m.wires; track w.to + ':' + w.input) {
-        <path class="wire" [attr.d]="w.d" [attr.data-state]="wireState(w)" />
+        <path
+          class="wire"
+          [attr.d]="w.d"
+          [attr.data-state]="wireState(w)"
+          [attr.data-wire-to]="w.to"
+        />
       }
       @for (w of m.wires; track w.to + ':' + w.input) {
         <circle
@@ -107,6 +112,9 @@
                     [attr.data-state]="st"
                     [class.selected]="selected() === n.id"
                     [class.lit]="lit() === n.id"
+                    [class.on-path]="!!path()?.has(n.id)"
+                    [class.off-path]="!!path() && !path()?.has(n.id)"
+                    [class.said-no]="live?.firstNo() === n.id"
                     [attr.aria-current]="selected() === n.id ? 'true' : null"
                     (click)="opened.emit(n.id)"
                     (mouseenter)="pointed.set(n.id)"
@@ -116,7 +124,17 @@
                   >
                     <span class="block-name">{{ name(n) }}</span>
                     <span class="block-sentence">{{ sentence(n) }}</span>
-                    <app-block-state class="block-state" [state]="st" [label]="stateWords(n)" />
+                    <span class="block-foot">
+                      <app-block-state [state]="st" [label]="stateWords(n)" />
+                      @if (live?.byId()?.get(n.id); as v) {
+                        <app-block-value
+                          class="block-value"
+                          [value]="v"
+                          [showCount]="false"
+                          [stale]="live?.stale() ?? false"
+                        />
+                      }
+                    </span>
                     <span class="visually-hidden">{{ reads(n) }}</span>
                     @for (note of notes().get(n.id) ?? []; track $index) {
                       <span class="visually-hidden">{{ note }}</span>
