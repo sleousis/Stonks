@@ -1,6 +1,7 @@
 """CSV downloads (roadmap 13.12). Each route answers ``text/csv`` as an
 attachment. Portfolio files are about one of your portfolios (404
-otherwise); lab trials need ``lab.run``. A person runs at most ``[api]
+otherwise); lab trials need ``lab.run``; universe files are about one you
+may see (404 otherwise). A person runs at most ``[api]
 exports_at_once_per_person`` at once (429 over it)."""
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ router = APIRouter(
     # Each download holds one of the person's export slots (REQ-BOOKS-LIM-2).
     dependencies=[busy_slot("export")],
 )
+
+UniverseQuery = Annotated[str, Query(max_length=64, description="the universe's id")]
 
 _CSV: dict[int | str, dict[str, Any]] = {
     200: {
@@ -200,3 +203,39 @@ def export_lab_trials(
     status, newest run first."""
     export = _service(services).lab_trials(principal, run_id)
     return _csv(export, "lab-trials", run_id or "all")
+
+
+@router.get(
+    "/universe-members",
+    operation_id="exportUniverseMembers",
+    response_class=Response,
+    responses=_CSV,
+    summary="A universe's members on a date as CSV",
+)
+def export_universe_members(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    universe_id: UniverseQuery,
+    as_of: date | None = None,
+) -> Response:
+    """The members of a universe on ``as_of`` (default today in UTC), point
+    in time, with their names and exchanges."""
+    export, day = _service(services).universe_members(
+        principal, services.universes, universe_id, as_of
+    )
+    return _csv(export, "universe-members", f"{universe_id}-on-{day.isoformat()}")
+
+
+@router.get(
+    "/universe-history",
+    operation_id="exportUniverseHistory",
+    response_class=Response,
+    responses=_CSV,
+    summary="A universe's membership spans as CSV",
+)
+def export_universe_history(
+    services: ServicesDep, principal: PrincipalDep, universe_id: UniverseQuery
+) -> Response:
+    """Who joined and left the universe, when, latest change first."""
+    export = _service(services).universe_history(principal, services.universes, universe_id)
+    return _csv(export, "universe-history", universe_id)

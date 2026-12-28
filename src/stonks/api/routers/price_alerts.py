@@ -57,8 +57,9 @@ def list_price_alerts(
 def create_price_alert(
     body: PriceAlertCreate, services: ServicesDep, principal: PrincipalDep
 ) -> PriceAlertView:
-    """A new rule: crosses_above or crosses_below a level, or moves_pct by a
-    percent over window_days, on a ticker or on one of your watchlists."""
+    """A new rule: crosses_above or crosses_below a level, moves_pct by a
+    percent over window_days, or earnings_within or ex_dividend_within
+    days_ahead, on a ticker or on one of your watchlists."""
     return services.price_alerts.create(principal, body)
 
 

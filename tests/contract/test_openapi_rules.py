@@ -45,7 +45,10 @@ STANDARD_NAMES: dict[tuple[str, str], str] = {
 
 #: Reads that take ``as_of`` and answer a file, not JSON: the file name
 #: carries the day.
-AS_OF_IN_FILE_NAME = {("get", "/api/tax/exports/lots")}
+AS_OF_IN_FILE_NAME = {
+    ("get", "/api/tax/exports/lots"),
+    ("get", "/api/exports/universe-members"),
+}
 
 BASELINE = Path(__file__).with_name("money_without_currency.json")
 _MONEY = re.compile(

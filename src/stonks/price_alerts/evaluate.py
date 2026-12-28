@@ -10,6 +10,8 @@ watchlists, for one condition:
 - ``moves_pct``: the price moved by at least ``pct`` percent, up or down,
   over the last ``window_days`` calendar days. It fires when that becomes
   true, not on every check while it stays true.
+- ``earnings_within`` / ``ex_dividend_within``: the ticker reports, or goes
+  ex-dividend, within ``days_ahead`` days (:mod:`stonks.price_alerts.events`).
 
 :func:`check` is pure: one rule, one ticker, one new observation. Today the
 observations are the latest daily closes in the lake, checked by the
@@ -40,7 +42,7 @@ import json
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Literal
+from typing import Any
 from urllib.parse import quote
 
 import pandas as pd
@@ -48,15 +50,26 @@ import pandas as pd
 from stonks.core.corporate_actions import Split
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
+from stonks.price_alerts.events import run_event_rules
+from stonks.price_alerts.model import EVENT_KINDS, AlertRule, Condition, Firing, TriggerMode
 from stonks.store.bars import prices_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
+__all__ = [
+    "AlertRule",
+    "Condition",
+    "Firing",
+    "Observation",
+    "RunSummary",
+    "TriggerMode",
+    "check",
+    "run_price_alerts",
+]
+
 _log = get_logger("stonks.price_alerts")
 
-Condition = Literal["crosses_above", "crosses_below", "moves_pct"]
-TriggerMode = Literal["once", "every"]
 #: Extra calendar days of history loaded beyond the longest window.
 _HISTORY_PAD_DAYS = 10
 #: A latest close older than this many calendar days is stale, like the
@@ -67,38 +80,12 @@ _STALE_NAMED = 5
 
 
 @dataclass(frozen=True)
-class AlertRule:
-    id: str
-    owner_id: str
-    condition: Condition
-    tickers: tuple[str, ...]
-    level: float | None = None
-    pct: float | None = None
-    window_days: int | None = None
-    name: str | None = None
-    trigger: TriggerMode = "once"
-    #: ``every`` only: hours a ticker waits after a firing before it fires again.
-    cooldown_hours: int | None = None
-
-
-@dataclass(frozen=True)
 class Observation:
     """A price seen for a ticker at a time (a daily close today, a quote later)."""
 
     ticker: str
     observed_at: str  # ISO date or timestamp
     price: float
-
-
-@dataclass(frozen=True)
-class Firing:
-    rule_id: str
-    owner_id: str
-    ticker: str
-    observed_at: str
-    price: float
-    title: str
-    detail: str
 
 
 @dataclass(frozen=True)
@@ -244,6 +231,7 @@ def load_rules(state: SqliteState, as_of: date | None = None) -> list[AlertRule]
                 name=r["name"],
                 trigger=r["trigger_mode"],
                 cooldown_hours=r["cooldown_hours"],
+                days_ahead=r["days_ahead"],
             )
         )
     return rules
@@ -292,7 +280,8 @@ def run_price_alerts(
     now = now or datetime.now(UTC)
     with state.transaction():
         expired = expire_rules(state, as_of, now)
-    rules = load_rules(state, as_of)
+    everything = load_rules(state, as_of)
+    rules = [r for r in everything if r.condition not in EVENT_KINDS]
     tickers = sorted({t for r in rules for t in r.tickers})
     longest = max((r.window_days or 0 for r in rules), default=0)
     history = load_history(lake, tickers, as_of, longest + _HISTORY_PAD_DAYS)
@@ -336,10 +325,32 @@ def run_price_alerts(
                     if _publish(publish, firing_event(firing, event_id), rule_id=firing.rule_id):
                         published += 1
                 _remember(state, rule.id, observation)
+
+    def deliver(firing: Firing) -> tuple[bool, bool]:
+        with state.transaction():
+            event_id = _record(state, firing, now)
+        if event_id is None:
+            return False, False
+        event = firing_event(firing, event_id)
+        return True, _publish(publish, event, rule_id=firing.rule_id)
+
+    event_checked, event_firings, event_sent = run_event_rules(
+        state,
+        lake,
+        [r for r in everything if r.condition in EVENT_KINDS],
+        as_of=as_of,
+        now=now,
+        deliver=deliver,
+        switch_off=_switch_off,
+    )
+    checked += event_checked
+    fired += len(event_firings)
+    published += event_sent
+    firings.extend(event_firings)
     for owner_id, names in stale.items():
         _publish(publish, stale_event(owner_id, names, as_of), owner_id=owner_id)
     summary = RunSummary(
-        rules=len(rules),
+        rules=len(everything),
         checked=checked,
         fired=fired,
         published=published,
@@ -410,7 +421,7 @@ def _record(state: SqliteState, firing: Firing, now: datetime) -> int | None:
     already recorded."""
     cur = state.execute(
         "INSERT OR IGNORE INTO price_alert_events (rule_id, owner_id, ticker, observed_at,"
-        " price, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        " price, detail, created_at, event_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         [
             firing.rule_id,
             firing.owner_id,
@@ -419,6 +430,7 @@ def _record(state: SqliteState, firing: Firing, now: datetime) -> int | None:
             firing.price,
             f"{firing.title}. {firing.detail}",
             now.isoformat(timespec="seconds"),
+            firing.event_date,
         ],
     )
     return int(cur.lastrowid or 0) if cur.rowcount else None

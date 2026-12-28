@@ -56,11 +56,17 @@ def _target(rule: Any) -> str:
 def _threshold(rule: Any) -> str:
     if rule.condition == "moves_pct":
         return f"{rule.pct:g}% in {rule.window_days}d"
+    if rule.days_ahead is not None:
+        return f"within {rule.days_ahead}d"
     return f"{rule.level:g}"
 
 
+def _every(rule: Any) -> str:
+    return "every" if rule.days_ahead is not None else f"every ({rule.cooldown_hours or 0} h)"
+
+
 def _fires(rule: Any) -> str:
-    out = "once" if rule.trigger_mode == "once" else f"every ({rule.cooldown_hours or 0} h)"
+    out = "once" if rule.trigger_mode == "once" else _every(rule)
     return out + (f", ends {rule.expires_on}" if rule.expires_on else "")
 
 
@@ -107,13 +113,18 @@ def list_rules(user: str = _USER, as_json: bool = JSON_FLAG) -> None:
 @app.command("create")
 def create(
     condition: str = typer.Option(
-        ..., "--condition", help="crosses_above | crosses_below | moves_pct"
+        ...,
+        "--condition",
+        help="crosses_above | crosses_below | moves_pct | earnings_within | ex_dividend_within",
     ),
     ticker: str | None = typer.Option(None, "--ticker", help="one instrument id"),
     watchlist: str | None = typer.Option(None, "--watchlist", help="or one of the watchlist ids"),
     level: float | None = typer.Option(None, "--level", help="the price (crossings)"),
     pct: float | None = typer.Option(None, "--pct", help="percent move (moves_pct)"),
     window_days: int | None = typer.Option(None, "--window-days", help="days (moves_pct)"),
+    days_ahead: int | None = typer.Option(
+        None, "--days-ahead", help="days before the event (earnings_within, ex_dividend_within)"
+    ),
     name: str | None = typer.Option(None, "--name"),
     trigger: str = typer.Option(
         "once", "--trigger", help="once (turns off after it fires) | every (with a cooldown)"
@@ -138,6 +149,7 @@ def create(
             level=level,
             pct=pct,
             window_days=window_days,
+            days_ahead=days_ahead,
             name=name,
             trigger_mode=trigger,  # type: ignore[arg-type]
             cooldown_hours=cooldown_hours,
@@ -176,7 +188,8 @@ def events(
         console.print("no price alert has fired yet")
         return
     for e in page.items:
-        console.print(f"{e.observed_at} {e.ticker} {e.price:g}: {e.detail} ({e.rule_id})")
+        price = "" if e.price is None else f" {e.price:g}"
+        console.print(f"{e.observed_at} {e.ticker}{price}: {e.detail} ({e.rule_id})")
 
 
 @app.command("run")

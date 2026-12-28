@@ -788,3 +788,44 @@ class ScreenData:
             [self.tickers, self.as_of, self.as_of - timedelta(days=365)],
         ).fetchall()
         return finite(dict(rows))
+
+    # ---- calendar events (REQ-UNIV-SCR-8) ------------------------------------------------
+
+    @cached_property
+    def days_to_earnings(self) -> dict[str, float]:
+        """Calendar days to each ticker's next earnings report."""
+        return self._days_to_event("earnings", "earnings_calendar_versions", "period_end")
+
+    @cached_property
+    def days_to_ex_dividend(self) -> dict[str, float]:
+        """Calendar days to each ticker's next ex-dividend date."""
+        return self._days_to_event("dividends", "dividend_calendar_versions", "ex_date")
+
+    def _days_to_event(self, calendar: str, table: str, key: str) -> dict[str, float]:
+        """Days from the date to the first event on or after it, as known by
+        the end of it (P12): the newest version of each event seen by then,
+        without the events its source had stopped listing by then."""
+        if not self.tickers:
+            return {}
+        day = {"earnings": "report_date", "dividends": "ex_date"}[calendar]
+        end = datetime.combine(self.as_of + timedelta(days=1), time())
+        rows = self.lake.con.execute(
+            f"""WITH known AS (
+                    SELECT ticker, {key} AS event_key, {day} AS event_day
+                      FROM {table}
+                     WHERE ticker = ANY($tickers) AND known_at < $end
+                   QUALIFY row_number() OVER (
+                               PARTITION BY ticker, {key} ORDER BY known_at DESC) = 1
+                )
+                SELECT k.ticker, date_diff('day', CAST($day AS DATE), min(k.event_day))
+                  FROM known k
+                 WHERE k.event_day >= $day
+                   AND NOT EXISTS (
+                        SELECT 1 FROM calendar_withdrawals w
+                         WHERE w.calendar = $calendar AND w.ticker = k.ticker
+                           AND w.event_key = k.event_key AND w.withdrawn_at < $end
+                           AND (w.relisted_at IS NULL OR w.relisted_at >= $end))
+                 GROUP BY k.ticker""",
+            {"tickers": self.tickers, "end": end, "day": self.as_of, "calendar": calendar},
+        ).fetchall()
+        return finite(dict(rows))

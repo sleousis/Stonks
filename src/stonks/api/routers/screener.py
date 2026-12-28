@@ -17,6 +17,7 @@ from stonks.app.jobs import Job
 from stonks.app.pagination import Page, page_of
 from stonks.app.screener import (
     SCREEN_RUN_JOB,
+    MetricRangesRequest,
     MetricView,
     SavedScreenCreate,
     SavedScreenUpdate,
@@ -28,6 +29,7 @@ from stonks.app.screener import (
 )
 from stonks.auth import Permission
 from stonks.screener import ScreenResult
+from stonks.screener.engine import MetricRanges
 
 router = APIRouter(
     route_class=SafeJSONRoute,
@@ -72,6 +74,20 @@ def size_screen(
     """Count a screen's candidates before running it (no metric is read):
     over the cap it would fail, above the job threshold run it as a job."""
     return services.screener.size(principal, body, bounded=True)
+
+
+@router.post(
+    "/ranges",
+    response_model=MetricRanges,
+    operation_id="getScreenMetricRanges",
+    dependencies=needs(Permission.READ),
+)
+def screen_metric_ranges(
+    body: MetricRangesRequest, services: ServicesDep, principal: PrincipalDep
+) -> MetricRanges:
+    """The lowest and highest value of each metric among a screen's
+    candidates, before its metric filters: a hint next to each filter."""
+    return services.screener.ranges(principal, body, bounded=True)
 
 
 @router.post(

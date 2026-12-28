@@ -17,7 +17,8 @@ MAX_FILTERS = 20
 MAX_LIMIT = 5000
 
 
-def _known(metric: str) -> str:
+def known_metric(metric: str) -> str:
+    """``metric``, or ``ValueError`` when no screen metric has that id."""
     from stonks.screener.registry import is_known, metric_ids
 
     if not is_known(metric):
@@ -41,7 +42,7 @@ class MetricFilter(BaseModel):
     @field_validator("metric")
     @classmethod
     def _metric(cls, v: str) -> str:
-        return _known(v)
+        return known_metric(v)
 
     @model_validator(mode="after")
     def _bounds(self) -> Self:
@@ -91,12 +92,12 @@ class ScreenSpec(BaseModel):
     @field_validator("sort_by")
     @classmethod
     def _sort(cls, v: str | None) -> str | None:
-        return None if v is None else _known(v)
+        return None if v is None else known_metric(v)
 
     @field_validator("columns")
     @classmethod
     def _columns(cls, v: list[str]) -> list[str]:
-        return [_known(c) for c in dict.fromkeys(v)]
+        return [known_metric(c) for c in dict.fromkeys(v)]
 
     def rule(self, *, money: bool = True) -> UniverseRule:
         """The universe rule of these fields. ``money=False`` leaves out

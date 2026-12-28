@@ -178,3 +178,30 @@ def test_only_operators_read_a_run(client, people):
     path = "/api/screener/alerts/runs/nope/result"
     assert client.get(path, headers=people["alice"]["headers"]).status_code == 403
     assert client.get(path, headers=people["ada"]["headers"]).status_code == 404
+
+
+def test_an_alert_reports_drop_outs_when_asked(client, people, settings):
+    """REQ-UNIV-SALRT-6: off for a new alert, kept when only the cadence
+    changes, and the names that left come with the event and the notice."""
+    alice = people["alice"]
+    sid = _screen(client, alice)
+    url = f"/api/screener/screens/{sid}/alert"
+    assert client.put(url, json={}, headers=alice["headers"]).json()["notify_dropped"] is False
+    on = client.put(url, json={"notify_dropped": True}, headers=alice["headers"])
+    assert on.json()["notify_dropped"] is True
+    kept = client.put(url, json={"cadence": "daily"}, headers=alice["headers"])
+    assert kept.json()["notify_dropped"] is True
+
+    first = _evaluate(client, people["ada"], "2024-12-30")
+    assert first["fired"] == 0
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute("UPDATE bars SET close = 1, adj_close = 1 WHERE ticker = 'BBB.US'")
+    assert _evaluate(client, people["ada"], "2024-12-31")["fired"] == 1
+    [event] = client.get("/api/screener/alerts/events", headers=alice["headers"]).json()["items"]
+    assert (event["tickers"], event["dropped"]) == ([], ["BBB.US"])
+    [notice] = client.get("/api/notifications", headers=alice["headers"]).json()["items"]
+    assert notice["title"] == "1 name left Pricey"
+    ref = notice["deep_link"].partition("?alert=")[2]
+    trigger = client.get(f"/api/alert-triggers/{ref}", headers=alice["headers"]).json()
+    assert (trigger["ticker"], trigger["title"]) == ("BBB.US", notice["title"])
+    assert trigger["detail"].startswith("BBB.US no longer matches.")

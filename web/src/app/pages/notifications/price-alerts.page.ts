@@ -28,6 +28,7 @@ import {
   checkTimeText,
   conditionText,
   distanceToLevel,
+  isEventAlert,
   frequencyText,
   lastPrice,
   levelText,
@@ -62,7 +63,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
     <app-page-header
       [title]="'Price alerts' | t"
       [description]="
-        'Get told when a price crosses a level or moves fast. Alerts read daily closing prices, not the prices during the day.'
+        'Get told when a price crosses a level or moves fast, or before earnings and ex-dividend dates. Alerts read daily closing prices, not the prices during the day.'
           | t
       "
     />
@@ -286,7 +287,7 @@ export class PriceAlertsPage {
     {
       key: 'level',
       label: msg('Level'),
-      value: (a) => (a.condition === 'moves_pct' ? a.pct : a.level),
+      value: (a) => a.level ?? a.pct ?? a.days_ahead ?? null,
       display: (a) => levelText(a),
       format: 'number',
       align: 'end',
@@ -300,7 +301,7 @@ export class PriceAlertsPage {
       currency: (a) => a.currency,
       mobile: 'figure',
       help: false,
-      missing: t('No price yet'),
+      missing: (a) => (isEventAlert(a) ? null : t('No price yet')),
     },
     {
       key: 'distance',

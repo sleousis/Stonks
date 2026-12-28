@@ -34,6 +34,10 @@ Window = Annotated[
     int | None, Field(ge=1, le=365, description="calendar days the move is measured over")
 ]
 
+DaysAhead = Annotated[
+    int | None,
+    Field(ge=1, le=30, description="event conditions: calendar days before the event"),
+]
 
 Trigger = Annotated[
     Literal["once", "every"] | None,
@@ -64,8 +68,17 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=WRITE)
     async def create_price_alert(
         condition: Annotated[
-            Literal["crosses_above", "crosses_below", "moves_pct"],
-            Field(description="crosses_above or crosses_below a level, or moves_pct"),
+            Literal[
+                "crosses_above",
+                "crosses_below",
+                "moves_pct",
+                "earnings_within",
+                "ex_dividend_within",
+            ],
+            Field(
+                description="crosses_above or crosses_below a level, moves_pct, or"
+                " earnings_within or ex_dividend_within days_ahead days"
+            ),
         ],
         ticker: Annotated[str | None, Field(description="one instrument id, e.g. AAPL.US")] = None,
         watchlist_id: Annotated[
@@ -74,6 +87,7 @@ def register(t: ToolContext) -> None:
         level: Level = None,
         pct: Pct = None,
         window_days: Window = None,
+        days_ahead: DaysAhead = None,
         name: Annotated[str | None, Field(max_length=80)] = None,
         trigger_mode: Trigger = None,
         cooldown_hours: Cooldown = None,
@@ -83,7 +97,8 @@ def register(t: ToolContext) -> None:
         checked on daily closes, not real-time prices, once the close is
         stored (check_minutes_after_close in the answer), and sent through
         your notification channels (push, email, Telegram) with your quiet hours. It fires
-        once and turns itself off unless trigger_mode is every."""
+        once and turns itself off unless trigger_mode is every. An event
+        condition reads the earnings and dividend calendars instead."""
         body = drop_none(
             {
                 "condition": condition,
@@ -92,6 +107,7 @@ def register(t: ToolContext) -> None:
                 "level": level,
                 "pct": pct,
                 "window_days": window_days,
+                "days_ahead": days_ahead,
                 "name": name,
                 "trigger_mode": trigger_mode,
                 "cooldown_hours": cooldown_hours,
@@ -106,6 +122,7 @@ def register(t: ToolContext) -> None:
         level: Level = None,
         pct: Pct = None,
         window_days: Window = None,
+        days_ahead: DaysAhead = None,
         name: Annotated[str | None, Field(max_length=80)] = None,
         enabled: bool | None = None,
         trigger_mode: Trigger = None,
@@ -119,6 +136,7 @@ def register(t: ToolContext) -> None:
                 "level": level,
                 "pct": pct,
                 "window_days": window_days,
+                "days_ahead": days_ahead,
                 "name": name,
                 "enabled": enabled,
                 "trigger_mode": trigger_mode,

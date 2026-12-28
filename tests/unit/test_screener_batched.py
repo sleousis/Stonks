@@ -362,10 +362,10 @@ def test_batched_metrics_match_the_per_ticker_reference(random_lake):
         want = _reference(data, lake, names)
         # the chart setups (roadmap 23.13) are factor reads, tested on their
         # own, and ATR and beta read highs, lows and a benchmark this lake
-        # lacks (tests/unit/test_screener_should.py)
-        batched = [
-            m for m in metric_ids() if not m.startswith("setup_") and m not in ("atr_pct", "beta")
-        ]
+        # lacks (tests/unit/test_screener_should.py), nor has it a calendar
+        # (tests/integration/test_screener_calendar.py)
+        apart = {"atr_pct", "beta", "days_to_earnings", "days_to_ex_dividend"}
+        batched = [m for m in metric_ids() if not m.startswith("setup_") and m not in apart]
         assert set(want) == set(batched)
         for metric in batched:
             _assert_same(data.metric(metric), want[metric], metric)

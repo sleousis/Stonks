@@ -571,7 +571,9 @@
                 "enum": [
                   "crosses_above",
                   "crosses_below",
-                  "moves_pct"
+                  "moves_pct",
+                  "earnings_within",
+                  "ex_dividend_within"
                 ],
                 "type": "string"
               },
@@ -592,6 +594,17 @@
             ],
             "description": "The currency of ``level`` and both prices, as the lake quotes the ticker (``GBX`` for pence). Null when unknown.",
             "title": "Currency"
+          },
+          "days_ahead": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Ahead"
           },
           "detail": {
             "description": "The alert's text, as it was sent to you.",
@@ -749,7 +762,7 @@
             "type": "string"
           },
           "tickers": {
-            "description": "Every name a screen alert found, this one included.",
+            "description": "Every name a screen alert found or lost, this one included.",
             "items": {
               "type": "string"
             },
@@ -30448,6 +30461,120 @@
         "title": "MetricFilter",
         "type": "object"
       },
+      "MetricRange": {
+        "description": "The lowest and highest value of one metric among the candidates,\nbefore any metric filter (REQ-UNIV-SCR-20).",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          }
+        },
+        "required": [
+          "metric",
+          "count"
+        ],
+        "title": "MetricRange",
+        "type": "object"
+      },
+      "MetricRanges": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "base_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Currency"
+          },
+          "candidates": {
+            "title": "Candidates",
+            "type": "integer"
+          },
+          "ranges": {
+            "items": {
+              "$ref": "#/components/schemas/MetricRange"
+            },
+            "title": "Ranges",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "candidates",
+          "ranges"
+        ],
+        "title": "MetricRanges",
+        "type": "object"
+      },
+      "MetricRangesRequest": {
+        "additionalProperties": false,
+        "description": "Which metrics to measure over the candidates of ``spec``.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "metrics": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Metrics",
+            "type": "array"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/ScreenSpec"
+          }
+        },
+        "required": [
+          "metrics"
+        ],
+        "title": "MetricRangesRequest",
+        "type": "object"
+      },
       "MetricView": {
         "properties": {
           "description": {
@@ -30457,7 +30584,8 @@
           "group": {
             "enum": [
               "price",
-              "fundamental"
+              "fundamental",
+              "calendar"
             ],
             "title": "Group",
             "type": "string"
@@ -30474,7 +30602,8 @@
             "enum": [
               "ratio",
               "percent",
-              "money"
+              "money",
+              "days"
             ],
             "title": "Unit",
             "type": "string"
@@ -42197,7 +42326,9 @@
             "enum": [
               "crosses_above",
               "crosses_below",
-              "moves_pct"
+              "moves_pct",
+              "earnings_within",
+              "ex_dividend_within"
             ],
             "title": "Condition",
             "type": "string"
@@ -42215,6 +42346,20 @@
             ],
             "description": "Hours an `every` alert waits after firing before it fires again.",
             "title": "Cooldown Hours"
+          },
+          "days_ahead": {
+            "anyOf": [
+              {
+                "maximum": 30.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Calendar days before the event the alert may fire (earnings_within, ex_dividend_within).",
+            "title": "Days Ahead"
           },
           "enabled": {
             "default": true,
@@ -42349,6 +42494,18 @@
             "title": "Detail",
             "type": "string"
           },
+          "event_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Date"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -42358,8 +42515,15 @@
             "type": "string"
           },
           "price": {
-            "title": "Price",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
           },
           "rule_id": {
             "title": "Rule Id",
@@ -42467,6 +42631,20 @@
             ],
             "description": "Hours an `every` alert waits after firing before it fires again.",
             "title": "Cooldown Hours"
+          },
+          "days_ahead": {
+            "anyOf": [
+              {
+                "maximum": 30.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Calendar days before the event the alert may fire (earnings_within, ex_dividend_within).",
+            "title": "Days Ahead"
           },
           "enabled": {
             "anyOf": [
@@ -42581,7 +42759,9 @@
             "enum": [
               "crosses_above",
               "crosses_below",
-              "moves_pct"
+              "moves_pct",
+              "earnings_within",
+              "ex_dividend_within"
             ],
             "title": "Condition",
             "type": "string"
@@ -42612,6 +42792,17 @@
               }
             ],
             "title": "Currency"
+          },
+          "days_ahead": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Ahead"
           },
           "enabled": {
             "title": "Enabled",
@@ -50029,6 +50220,14 @@
             "title": "Created At",
             "type": "string"
           },
+          "dropped": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -50153,6 +50352,18 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "notify_dropped": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Also tell you about names that drop out of the screen. Left out: a new alert starts with it off, an existing one keeps its setting.",
+            "title": "Notify Dropped"
+          },
           "weekday": {
             "anyOf": [
               {
@@ -50216,6 +50427,11 @@
           "matched": {
             "title": "Matched",
             "type": "integer"
+          },
+          "notify_dropped": {
+            "default": false,
+            "title": "Notify Dropped",
+            "type": "boolean"
           },
           "screen_id": {
             "title": "Screen Id",
@@ -50371,6 +50587,14 @@
           "matched": {
             "title": "Matched",
             "type": "integer"
+          },
+          "metric_ranges": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MetricRange"
+            },
+            "title": "Metric Ranges",
+            "type": "array"
           },
           "metrics": {
             "items": {
@@ -91783,6 +92007,207 @@
         ]
       }
     },
+    "/api/exports/universe-history": {
+      "get": {
+        "description": "Who joined and left the universe, when, latest change first.",
+        "operationId": "exportUniverseHistory",
+        "parameters": [
+          {
+            "description": "the universe's id",
+            "in": "query",
+            "name": "universe_id",
+            "required": true,
+            "schema": {
+              "description": "the universe's id",
+              "maxLength": 64,
+              "title": "Universe Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A CSV file with a header row"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "A universe's membership spans as CSV",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/exports/universe-members": {
+      "get": {
+        "description": "The members of a universe on ``as_of`` (default today in UTC), point\nin time, with their names and exchanges.",
+        "operationId": "exportUniverseMembers",
+        "parameters": [
+          {
+            "description": "the universe's id",
+            "in": "query",
+            "name": "universe_id",
+            "required": true,
+            "schema": {
+              "description": "the universe's id",
+              "maxLength": 64,
+              "title": "Universe Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A CSV file with a header row"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "A universe's members on a date as CSV",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
     "/api/factors": {
       "get": {
         "description": "The factor library (Alpha158, classic price factors, fundamentals\nscores), optionally one family, set or kind, with the sets and families.",
@@ -115584,7 +116009,7 @@
         ]
       },
       "post": {
-        "description": "A new rule: crosses_above or crosses_below a level, or moves_pct by a\npercent over window_days, on a ticker or on one of your watchlists.",
+        "description": "A new rule: crosses_above or crosses_below a level, moves_pct by a\npercent over window_days, or earnings_within or ex_dividend_within\ndays_ahead, on a ticker or on one of your watchlists.",
         "operationId": "createPriceAlert",
         "requestBody": {
           "content": {
@@ -118463,7 +118888,7 @@
     },
     "/api/screener/alerts/events": {
       "get": {
-        "description": "When your screens found new names, newest first.",
+        "description": "When your screens found new names, or names dropped out of one that\nreports it, newest first.",
         "operationId": "listScreenAlertEvents",
         "parameters": [
           {
@@ -118934,6 +119359,94 @@
         "tags": [
           "screener"
         ]
+      }
+    },
+    "/api/screener/ranges": {
+      "post": {
+        "description": "The lowest and highest value of each metric among a screen's\ncandidates, before its metric filters: a hint next to each filter.",
+        "operationId": "getScreenMetricRanges",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetricRangesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricRanges"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Screen Metric Ranges",
+        "tags": [
+          "screener"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/screener/run": {

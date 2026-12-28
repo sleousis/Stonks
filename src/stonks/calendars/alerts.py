@@ -10,22 +10,28 @@ follow at the importance they chose, roadmap 20.9), and sends one notification p
 ``topic``) gets none of that kind. The dedupe key holds the kind, ticker
 and date, so a second refresh the same day sends nothing new.
 
-Hook for the price alert engine (roadmap 20.2): :func:`alert_kinds` lists
-the kinds and :func:`event_hits` evaluates one for any tickers, so a rule
-store can offer "earnings coming up" and "ex-dividend coming up" next to
-price rules and route the hits through its own delivery.
+An earnings date that moved after a person heard about it sends them one
+update that names the new date and the old one (REQ-NOTIF-EVENT-5,
+:mod:`stonks.calendars.moved`). Inside the look-ahead the update takes the
+place of the usual alert. A cancelled event is no longer listed, so nothing
+more is sent about it.
+
+The price alert editor offers these kinds as rules on any ticker with a lead
+time of the person's choice (REQ-NOTIF-EVENT-3): :mod:`stonks.price_alerts.events`
+evaluates them through :func:`event_hits`.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
-from datetime import date
+from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
 from functools import cache
 
 from stonks.accounts.timezones import user_zone_name
 from stonks.calendars import alert_kinds as _package
 from stonks.calendars.alert_kinds.base import AlertAudience, EventAlertKind, EventHit
+from stonks.calendars.moved import EARNINGS_KIND, MovedReport, moved_reports
 from stonks.calendars.store import CalendarStore
 from stonks.calendars.tracking import active_people, tracked_tickers
 from stonks.core.discovery import discover_instances
@@ -34,6 +40,7 @@ from stonks.notify.events import Audience, Event
 from stonks.notify.prefs import EconomicAlertPrefStore, EventAlertPrefStore
 from stonks.notify.router import NotificationRouter
 from stonks.store.lake import DuckDBLake
+from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.calendars.alerts")
 
@@ -75,6 +82,8 @@ class EventAlertReport:
     repeats: int = 0
     #: Hits not sent because the person turned that kind off.
     muted: int = 0
+    #: Updates about an earnings date that moved.
+    moved: int = 0
     by_kind: dict[str, int] = field(default_factory=dict)
 
 
@@ -88,6 +97,58 @@ def _event(user_id: str, hit: EventHit) -> Event:
         dedupe_key=hit.dedupe_key,
         deep_link=hit.deep_link,
     )
+
+
+def _told(state: SqliteState, user_id: str) -> list[tuple[str, date, str]]:
+    """What the person was already told about earnings dates, oldest first:
+    ``(ticker, date, dedupe key)``."""
+    prefix = f"event:{EARNINGS_KIND}:"
+    rows = state.sql(
+        "SELECT dedupe_key FROM notification_outbox WHERE user_id = ?"
+        " AND category = 'event_alert' AND substr(dedupe_key, 1, ?) = ? ORDER BY id",
+        [user_id, len(prefix), prefix],
+    )
+    out = []
+    for r in rows:
+        ticker, _, rest = str(r["dedupe_key"])[len(prefix) :].partition(":")
+        out.append((ticker, date.fromisoformat(rest[:10]), str(r["dedupe_key"])))
+    return out
+
+
+def moved_hits(
+    state: SqliteState,
+    user_id: str,
+    moved: Mapping[str, Sequence[MovedReport]],
+    tickers: Sequence[str],
+    today: date,
+    days_ahead: int,
+) -> list[EventHit]:
+    """One update per report whose date moved since the person last heard of
+    it. Inside the look-ahead it carries the usual alert's dedupe key, so
+    that alert does not follow. Later than that, the usual alert still comes
+    when the new date is near."""
+    reports = [r for t in tickers for r in moved.get(t, ())]
+    if not reports:
+        return []
+    told = _told(state, user_id)
+    keys = {key for _, _, key in told}
+    out = []
+    for report in reports:
+        old = report.last_told([day for ticker, day, _ in told if ticker == report.ticker])
+        if old is None or old == report.report_date:
+            continue
+        hit = EventHit(
+            kind=EARNINGS_KIND,
+            ticker=report.ticker,
+            event_date=report.report_date,
+            title=report.title(),
+            body=report.body(old, today),
+        )
+        near = report.report_date <= today + timedelta(days=days_ahead)
+        if not near or hit.dedupe_key in keys:
+            hit = replace(hit, event_id=f"moved-from-{old.isoformat()}")
+        out.append(hit)
+    return out
 
 
 def check_event_alerts(
@@ -104,6 +165,7 @@ def check_event_alerts(
     overrides = dict(days_ahead or {})
     switches = EventAlertPrefStore(router.state)
     economic = EconomicAlertPrefStore(router.state)
+    moved = moved_reports(store, today)
     for user_id in active_people(router.state):
         choices = economic.get(user_id)
         audience = AlertAudience(
@@ -118,7 +180,13 @@ def check_event_alerts(
             days = overrides.get(kind.kind, kind.default_days_ahead)
             if days <= 0:
                 continue
-            for hit in kind.hits_for(store, audience, today, days):
+            hits = kind.hits_for(store, audience, today, days)
+            if kind.kind == EARNINGS_KIND:
+                updates = moved_hits(router.state, user_id, moved, audience.tickers, today, days)
+                report.moved += len(updates)
+                named = {(u.ticker, u.event_date) for u in updates}
+                hits = [*updates, *(h for h in hits if (h.ticker, h.event_date) not in named)]
+            for hit in hits:
                 heard = True
                 report.hits += 1
                 if not wanted.get(kind.topic, True):
@@ -138,5 +206,6 @@ def check_event_alerts(
         sent=report.sent,
         repeats=report.repeats,
         muted=report.muted,
+        moved=report.moved,
     )
     return report

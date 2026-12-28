@@ -2784,7 +2784,7 @@ mcp = { limited = "risk limits stay with a person" }
 [[capability]]
 id = "exports.csv"
 domain = "portfolio"
-title = "CSV downloads: orders, fills, journal, round trips, snapshots, P&L, positions, cash flows and lab trials"
+title = "CSV downloads: orders, fills, journal, round trips, snapshots, P&L, positions, cash flows, lab trials, and a universe's members and spans"
 routes = [
   "GET /api/exports/orders",
   "GET /api/exports/fills",
@@ -2796,8 +2796,10 @@ routes = [
   "GET /api/exports/positions",
   "GET /api/exports/cash-flows",
   "GET /api/exports/lab-trials",
+  "GET /api/exports/universe-members",
+  "GET /api/exports/universe-history",
 ]
-console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportPositions", "exportCashFlows", "exportPeriodReport", "exportLabTrials"]
+console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportPositions", "exportCashFlows", "exportPeriodReport", "exportLabTrials", "exportUniverseMembers", "exportUniverseHistory"]
 cli = { limited = "files download in the console, the CLI prints the same rows" }
 mcp = { limited = "CSV files are downloads, the list tools return the same rows" }
 
@@ -3639,6 +3641,15 @@ routes = ["POST /api/screener/run"]
 console = "runScreen"
 cli = "stonks screener run"
 mcp = "run_screen"
+
+[[capability]]
+id = "screener.ranges"
+domain = "universes"
+title = "The lowest and highest value of a metric among a screen's candidates, as a filter hint"
+routes = ["POST /api/screener/ranges"]
+console = "getScreenMetricRanges"
+cli = { limited = "screener run --json gives the ranges of the metrics it filters on" }
+mcp = { limited = "run_screen gives the ranges of the metrics it filters on" }
 
 [[capability]]
 id = "screener.jobs"

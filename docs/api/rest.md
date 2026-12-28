@@ -403,6 +403,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/exports/positions` | Positions as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/round-trips` | Journal round trips as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/snapshots` | Portfolio snapshots as CSV | sign-in |  | `text/csv` |
+| GET | `/api/exports/universe-history` | A universe's membership spans as CSV | sign-in |  | `text/csv` |
+| GET | `/api/exports/universe-members` | A universe's members on a date as CSV | sign-in |  | `text/csv` |
 
 ## factors endpoints
 
@@ -898,6 +900,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/screener/jobs` | Submit Screen Job | `data.read` | [ScreenRunRequest](#screenrunrequest) | [Job](#job) |
 | GET | `/api/screener/jobs/{job_id}/result` | Get Screen Job Result | `data.read` |  | [ScreenResult](#screenresult) |
 | GET | `/api/screener/metrics` | List Metrics | sign-in |  | list[[MetricView](#metricview)] |
+| POST | `/api/screener/ranges` | Screen Metric Ranges | `data.read` | [MetricRangesRequest](#metricrangesrequest) | [MetricRanges](#metricranges) |
 | POST | `/api/screener/run` | Run Screen | `data.read` | [ScreenRunRequest](#screenrunrequest) | [ScreenResult](#screenresult) |
 | GET | `/api/screener/screens` | List Screens | sign-in |  | [Page_SavedScreenView_](#page_savedscreenview_) |
 | POST | `/api/screener/screens` | Create Screen | `portfolio.manage` | [SavedScreenCreate](#savedscreencreate) | [SavedScreenView](#savedscreenview) |
@@ -1453,8 +1456,9 @@ What triggered one alert, for the ticker page and the order ticket.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" \| null | no |  |
+| `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" \| "earnings_within" \| "ex_dividend_within" \| null | no |  |
 | `currency` | string \| null | no | The currency of ``level`` and both prices, as the lake quotes the ticker (``GBX`` for pence). Null when unknown. |
+| `days_ahead` | integer \| null | no |  |
 | `detail` | string | yes | The alert's text, as it was sent to you. |
 | `fired_at` | date-time | yes |  |
 | `kind` | "price" \| "screen" \| "signal" | yes |  |
@@ -1471,7 +1475,7 @@ What triggered one alert, for the ticker page and the order ticket.
 | `screen_id` | string \| null | no |  |
 | `strategy_id` | string \| null | no |  |
 | `ticker` | string | yes |  |
-| `tickers` | list[string] | no | Every name a screen alert found, this one included. |
+| `tickers` | list[string] | no | Every name a screen alert found or lost, this one included. |
 | `title` | string | yes | The alert's title, as it was sent to you. |
 | `window_days` | integer \| null | no |  |
 
@@ -7171,15 +7175,45 @@ Keep a ticker when ``min <= value <= max``. A ticker with no value for the metri
 | `metric` | string | yes |  |
 | `min` | number \| null | no |  |
 
+### MetricRange
+
+The lowest and highest value of one metric among the candidates, before any metric filter (REQ-UNIV-SCR-20).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `count` | integer | yes |  |
+| `max` | number \| null | no |  |
+| `metric` | string | yes |  |
+| `min` | number \| null | no |  |
+
+### MetricRanges
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `base_currency` | string \| null | no |  |
+| `candidates` | integer | yes |  |
+| `ranges` | list[[MetricRange](#metricrange)] | yes |  |
+
+### MetricRangesRequest
+
+Which metrics to measure over the candidates of ``spec``.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | no |  |
+| `metrics` | list[string] | yes |  |
+| `spec` | [ScreenSpec](#screenspec) | no |  |
+
 ### MetricView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `description` | string | yes |  |
-| `group` | "price" \| "fundamental" | yes |  |
+| `group` | "price" \| "fundamental" \| "calendar" | yes |  |
 | `id` | string | yes |  |
 | `label` | string | yes |  |
-| `unit` | "ratio" \| "percent" \| "money" | yes |  |
+| `unit` | "ratio" \| "percent" \| "money" \| "days" | yes |  |
 
 ### MetricsRowView
 
@@ -9656,8 +9690,9 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" | yes |  |
+| `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" \| "earnings_within" \| "ex_dividend_within" | yes |  |
 | `cooldown_hours` | integer \| null | no | Hours an `every` alert waits after firing before it fires again. |
+| `days_ahead` | integer \| null | no | Calendar days before the event the alert may fire (earnings_within, ex_dividend_within). |
 | `enabled` | boolean | no |  |
 | `expires_on` | date \| null | no | The last day the alert is checked; null for no end. |
 | `level` | number \| null | no | The price to watch (crossings). |
@@ -9675,9 +9710,10 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 | `created_at` | date-time | yes |  |
 | `currency` | string \| null | no |  |
 | `detail` | string | yes |  |
+| `event_date` | date \| null | no |  |
 | `id` | integer | yes |  |
 | `observed_at` | string | yes |  |
-| `price` | number | yes |  |
+| `price` | number \| null | yes |  |
 | `rule_id` | string | yes |  |
 | `ticker` | string | yes |  |
 
@@ -9707,6 +9743,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `cooldown_hours` | integer \| null | no | Hours an `every` alert waits after firing before it fires again. |
+| `days_ahead` | integer \| null | no | Calendar days before the event the alert may fire (earnings_within, ex_dividend_within). |
 | `enabled` | boolean \| null | no |  |
 | `expires_on` | date \| null | no | The last day the alert is checked; null for no end. |
 | `level` | number \| null | no | The price to watch (crossings). |
@@ -9720,10 +9757,11 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `check_minutes_after_close` | integer \| null | no |  |
-| `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" | yes |  |
+| `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" \| "earnings_within" \| "ex_dividend_within" | yes |  |
 | `cooldown_hours` | integer \| null | no |  |
 | `created_at` | date-time | yes |  |
 | `currency` | string \| null | no |  |
+| `days_ahead` | integer \| null | no |  |
 | `enabled` | boolean | yes |  |
 | `expires_on` | date \| null | no |  |
 | `id` | string | yes |  |
@@ -11219,6 +11257,7 @@ Rename, replace the spec, or both. Unset fields stay.
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
 | `created_at` | date-time | yes |  |
+| `dropped` | list[string] | no |  |
 | `id` | integer | yes |  |
 | `matched` | integer | yes |  |
 | `screen_id` | string | yes |  |
@@ -11251,6 +11290,7 @@ Turn an alert on for one of your saved screens, or change it.
 |-------|------|----------|-------------|
 | `cadence` | "daily" \| "weekly" | no |  |
 | `enabled` | boolean | no |  |
+| `notify_dropped` | boolean \| null | no | Also tell you about names that drop out of the screen. Left out: a new alert starts with it off, an existing one keeps its setting. |
 | `weekday` | integer \| null | no | Weekly: the day it runs, 0 = Monday. |
 
 ### ScreenAlertView
@@ -11263,6 +11303,7 @@ Turn an alert on for one of your saved screens, or change it.
 | `last_as_of` | date \| null | yes |  |
 | `last_error` | string \| null | yes |  |
 | `matched` | integer | yes |  |
+| `notify_dropped` | boolean | no |  |
 | `screen_id` | string | yes |  |
 | `screen_name` | string | yes |  |
 | `updated_at` | date-time | yes |  |
@@ -11291,6 +11332,7 @@ Turn an alert on for one of your saved screens, or change it.
 | `last_session` | date \| null | no |  |
 | `last_statement_date` | date \| null | no |  |
 | `matched` | integer | yes |  |
+| `metric_ranges` | list[[MetricRange](#metricrange)] | no |  |
 | `metrics` | list[string] | yes |  |
 | `rows` | list[[ScreenRow](#screenrow)] | yes |  |
 | `stale` | list["bars" \| "statements"] | no |  |

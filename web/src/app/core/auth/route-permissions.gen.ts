@@ -404,6 +404,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/schedule/{job}/run-now': 'operations.run',
   'POST /api/screener/alerts/evaluate': 'operations.run',
   'POST /api/screener/jobs': 'data.read',
+  'POST /api/screener/ranges': 'data.read',
   'POST /api/screener/run': 'data.read',
   'POST /api/screener/screens': 'portfolio.manage',
   'POST /api/screener/size': 'data.read',

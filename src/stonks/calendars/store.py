@@ -5,8 +5,10 @@ Writes are idempotent upserts keyed as in the migration. Earnings and
 dividend rows also keep every change in their ``_versions`` twin
 (migration 038) with ``known_at``, the time Stonks first saw it, so a
 backtest reads the calendar as it was known at its decision (P12,
-REQ-UNIV-CAL-4). Reads take a date
-window and an optional ticker list; an empty list reads nothing (a scope
+REQ-UNIV-CAL-4). An event its source stopped listing (cancelled, or moved
+past the days a refresh covers) is noted in ``calendar_withdrawals`` and no
+read returns it until it is listed again (REQ-NOTIF-EVENT-5). Reads take a
+date window and an optional ticker list; an empty list reads nothing (a scope
 with no tickers has no events), ``None`` reads everything.
 """
 
@@ -14,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import pandas as pd
 
@@ -28,9 +30,23 @@ from stonks.calendars.models import (
     SentimentDay,
 )
 from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
+from stonks.logging import get_logger
 
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.store.lake import DuckDBLake
+
+_log = get_logger("stonks.calendars.store")
+
+#: A calendar whose events can be withdrawn: table, date column, key column.
+WithdrawableCalendar = Literal["earnings", "dividends"]
+_WITHDRAWABLE: dict[str, tuple[str, str, str]] = {
+    "earnings": ("earnings_calendar", "report_date", "period_end"),
+    "dividends": ("dividend_calendar", "ex_date", "ex_date"),
+}
+#: A refresh that lost more events than this, and more than this share of
+#: them, is taken for a cut answer: nothing is withdrawn.
+WITHDRAW_MAX_ROWS = 20
+WITHDRAW_MAX_SHARE = 0.2
 
 _EARNINGS_COLS = (
     "ticker",
@@ -120,6 +136,16 @@ def _ticker_clause(tickers: Sequence[str] | None, column: str) -> tuple[str, lis
     return f" AND {column} = ANY(?)", [list(tickers)]
 
 
+def _listed_now(calendar: WithdrawableCalendar, alias: str) -> str:
+    """SQL: the event in ``alias`` is still listed by its source."""
+    key = _WITHDRAWABLE[calendar][2]
+    return (
+        f"NOT EXISTS (SELECT 1 FROM calendar_withdrawals w WHERE w.calendar = '{calendar}'"
+        f" AND w.ticker = {alias}.ticker AND w.event_key = {alias}.{key}"
+        " AND w.relisted_at IS NULL)"
+    )
+
+
 class CalendarStore:
     """Reads and writes the calendars on an open lake."""
 
@@ -148,6 +174,7 @@ class CalendarStore:
                 df, table="earnings_calendar", cols=_EARNINGS_COLS, pk=_EARNINGS_PK
             )
             self._record_versions(df, "earnings_calendar", _EARNINGS_COLS, _EARNINGS_PK, stamp)
+            self._relist(df, "earnings", stamp)
         return count
 
     def upsert_dividends(
@@ -169,6 +196,7 @@ class CalendarStore:
                 df, table="dividend_calendar", cols=_DIVIDEND_COLS, pk=_DIVIDEND_PK
             )
             self._record_versions(df, "dividend_calendar", _DIVIDEND_COLS, _DIVIDEND_PK, stamp)
+            self._relist(df, "dividends", stamp)
         return count
 
     def _record_versions(
@@ -209,6 +237,73 @@ class CalendarStore:
                 [known_at],
             )
 
+    def _relist(self, df: pd.DataFrame, calendar: WithdrawableCalendar, known_at: datetime) -> None:
+        """Close the withdrawal of every event ``df`` lists again."""
+        key = _WITHDRAWABLE[calendar][2]
+        keys = pd.DataFrame(df[["ticker", key]]).drop_duplicates()
+        with self._lake._registered(keys, "_cal_listed"):
+            self._lake.con.execute(
+                f"""UPDATE calendar_withdrawals AS w SET relisted_at = CAST(? AS TIMESTAMP)
+                     WHERE w.calendar = ? AND w.relisted_at IS NULL
+                       AND EXISTS (SELECT 1 FROM _cal_listed k
+                                    WHERE k.ticker = w.ticker
+                                      AND CAST(k.{key} AS DATE) = w.event_key)""",
+                [known_at, calendar],
+            )
+
+    def withdraw_unlisted(
+        self,
+        calendar: WithdrawableCalendar,
+        rows: Sequence[EarningsEventRow] | Sequence[DividendEventRow],
+        start: date,
+        end: date,
+        *,
+        source: str,
+        known_at: datetime | None = None,
+    ) -> int:
+        """Note the future events of ``source`` dated ``start`` to ``end``
+        that a whole-market answer ``rows`` over those days no longer lists.
+        An empty answer, or one that lost far too many, withdraws nothing:
+        a vendor outage is no cancellation. Returns how many were noted."""
+        if not rows:
+            return 0
+        stamp = known_at or _now()
+        table, day_col, key = _WITHDRAWABLE[calendar]
+        listed = pd.DataFrame(
+            [(r.ticker, getattr(r, key)) for r in rows], columns=["ticker", "event_key"]
+        ).drop_duplicates()
+        first = max(start, stamp.date())
+        con = self._lake.con
+        with self._lake.transaction(), self._lake._registered(listed, "_cal_listed"):
+            found = con.execute(
+                f"""SELECT t.ticker, t.{key},
+                           EXISTS (SELECT 1 FROM _cal_listed k WHERE k.ticker = t.ticker
+                                      AND CAST(k.event_key AS DATE) = t.{key}) AS still
+                      FROM {table} t
+                     WHERE t.source = ? AND t.{day_col} BETWEEN ? AND ?
+                       AND {_listed_now(calendar, "t")}""",
+                [source, first, end],
+            ).fetchall()
+            gone = [(t, k) for t, k, still in found if not still]
+            if len(gone) > max(WITHDRAW_MAX_ROWS, WITHDRAW_MAX_SHARE * len(found)):
+                _log.warning(
+                    "calendars.answer_looks_cut",
+                    calendar=calendar,
+                    source=source,
+                    missing=len(gone),
+                    stored=len(found),
+                )
+                return 0
+            for ticker, event_key in gone:
+                con.execute(
+                    "INSERT INTO calendar_withdrawals (calendar, ticker, event_key, withdrawn_at)"
+                    " VALUES (?, ?, ?, CAST(? AS TIMESTAMP)) ON CONFLICT DO NOTHING",
+                    [calendar, ticker, event_key, stamp],
+                )
+        if gone:
+            _log.info("calendars.withdrawn", calendar=calendar, source=source, events=len(gone))
+        return len(gone)
+
     def upsert_economic(self, rows: Iterable[EconomicEventRow], *, source: str) -> int:
         df = _frame(rows, source, _ECONOMIC_COLS)
         if not df.empty:
@@ -237,6 +332,7 @@ class CalendarStore:
                    e.surprise_percent
               FROM earnings_calendar e LEFT JOIN instruments i ON i.id = e.ticker
              WHERE e.report_date BETWEEN ? AND ?{clause}
+               AND {_listed_now("earnings", "e")}
              ORDER BY e.report_date, e.ticker
             """,
             [start, end, *params],
@@ -247,6 +343,34 @@ class CalendarStore:
             r["report_date"] = _as_date(r["report_date"])
             out.append(EarningsEvent(**r))
         return out
+
+    def moved_earnings(
+        self, start: date, *, tickers: Sequence[str] | None = None
+    ) -> list[dict[str, Any]]:
+        """Reports dated ``start`` or later that once had another date, with
+        those dates in ``earlier`` (:mod:`stonks.calendars.moved`)."""
+        if tickers is not None and not tickers:
+            return []
+        clause, params = _ticker_clause(tickers, "e.ticker")
+        rows = self._lake.con.execute(
+            f"""
+            SELECT e.ticker, any_value(i.name) AS name, e.period_end, e.report_date,
+                   any_value(e.before_after_market) AS before_after_market,
+                   list(DISTINCT v.report_date) AS earlier
+              FROM earnings_calendar e
+              JOIN earnings_calendar_versions v
+                ON v.ticker = e.ticker AND v.period_end = e.period_end
+               AND v.report_date <> e.report_date
+              LEFT JOIN instruments i ON i.id = e.ticker
+             WHERE e.report_date >= ?{clause}
+               AND {_listed_now("earnings", "e")}
+             GROUP BY e.ticker, e.period_end, e.report_date
+             ORDER BY e.report_date, e.ticker
+            """,
+            [start, *params],
+        ).fetchall()
+        names = ("ticker", "name", "period_end", "report_date", "before_after_market", "earlier")
+        return [dict(zip(names, r, strict=True)) for r in rows]
 
     def filings(
         self, start: date, end: date, *, tickers: Sequence[str] | None = None
@@ -297,6 +421,7 @@ class CalendarStore:
               LEFT JOIN dividends d ON d.ticker = c.ticker AND d.ex_date = c.ex_date
               LEFT JOIN instruments i ON i.id = c.ticker
              WHERE c.ex_date BETWEEN ? AND ?{clause}
+               AND {_listed_now("dividends", "c")}
              ORDER BY c.ex_date, c.ticker
             """,
             [start, end, *params],

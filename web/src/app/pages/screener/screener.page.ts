@@ -47,6 +47,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { SaveUniverseSheet } from './save-universe-sheet';
+import { FilterRanges, startingRules } from './filter-ranges';
 import { screenCsv, screenFileName } from './screen-export';
 import { ScreenAlerts } from './screen-alerts';
 import { ScreenFilters } from './screen-filters';
@@ -78,8 +79,8 @@ interface OpenScreen {
 }
 
 /**
- * The screener: filter instruments on price and fundamental metrics, on
- * the data as it was on a date, then keep the screen, or store it as a
+ * The screener: filter instruments on price, fundamental and calendar
+ * metrics, on the data as it was on a date, then keep the screen, or store it as a
  * universe for the lab.
  */
 @Component({
@@ -195,8 +196,23 @@ export class ScreenerPage {
   protected readonly fundamentalMetrics = computed(() =>
     this.metricList().filter((m) => m.group === 'fundamental'),
   );
+  protected readonly calendarMetrics = computed(() =>
+    this.metricList().filter((m) => m.group === 'calendar'),
+  );
 
   protected readonly checked = computed(() => toSpec(this.form(), this.metricList()));
+  /** The range of each picked metric, next to its bounds (REQ-UNIV-SCR-20). */
+  protected readonly ranges = new FilterRanges(() => ({
+    spec: startingRules(this.checked().spec),
+    asOf: this.asOf(),
+    metrics: [
+      ...new Set(
+        this.form()
+          .filters.map((f) => f.metric)
+          .filter(Boolean),
+      ),
+    ],
+  }));
   protected readonly errors = computed(() => (this.tried() ? this.checked().errors : []));
   /** The open screen is unchanged since it was saved or opened. */
   protected readonly unchanged = computed(() => {
@@ -433,13 +449,18 @@ export class ScreenerPage {
       } else if (size.use_job) {
         await this.runAsJob(body);
       } else {
-        this.result.set(await this.api.run(body));
+        this.show(body, await this.api.run(body));
       }
     } catch (err) {
       // Few candidates, but slow to answer: the same screen as a job.
       if (!(err instanceof ApiError) || err.code !== NEEDS_JOB_CODE) throw err;
       await this.runAsJob(body);
     }
+  }
+
+  private show(body: ScreenRunRequest, result: ScreenResult): void {
+    this.result.set(result);
+    this.ranges.fromRun({ spec: startingRules(body.spec ?? {}), asOf: body.as_of ?? '' }, result);
   }
 
   private async runAsJob(body: ScreenRunRequest): Promise<void> {
@@ -451,7 +472,7 @@ export class ScreenerPage {
     const last = await handle.finished;
     if (last?.status !== 'succeeded') return;
     const result = await this.jobRead.load(() => this.api.jobResult(queued.id));
-    if (result) this.result.set(result);
+    if (result) this.show(body, result);
   }
 
   protected async cancelJob(handle: JobHandle): Promise<void> {

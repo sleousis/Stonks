@@ -9,7 +9,12 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import type { SavedScreenView, ScreenAlertSet, ScreenAlertView } from '../../api/models';
+import type {
+  SavedScreenView,
+  ScreenAlertEventView,
+  ScreenAlertSet,
+  ScreenAlertView,
+} from '../../api/models';
 import { ScreenerService } from '../../api/screener.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
@@ -50,9 +55,10 @@ export function alertBody(when: string): ScreenAlertSet {
 
 /**
  * Screen alerts (roadmap 23.17): a saved screen runs after each data
- * refresh and notifies you about names that newly match, through your
- * notification channels. Notify only: nothing trades. Shown under your
- * saved screens on the screener page.
+ * refresh and notifies you about names that newly match, and about names
+ * that drop out when you ask for it, through your notification channels.
+ * Notify only: nothing trades. Shown under your saved screens on the
+ * screener page.
  */
 @Component({
   selector: 'app-screen-alerts',
@@ -106,6 +112,20 @@ export function alertBody(when: string): ScreenAlertSet {
                       'The last run failed: {error}' | t: { error: e }
                     }}</span>
                   }
+                  @if (a) {
+                    <label class="check">
+                      <input
+                        type="checkbox"
+                        [checked]="a.notify_dropped"
+                        [disabled]="!canEdit() || busy() === s.id"
+                        (change)="setDropped(s, a, $any($event.target))"
+                      />
+                      <span
+                        >{{ 'Also tell me when names drop out' | t
+                        }}<span class="visually-hidden"> ({{ s.name }})</span></span
+                      >
+                    </label>
+                  }
                 </div>
                 <div class="alert-actions">
                   <label class="visually-hidden" [for]="'alert-when-' + s.id">{{
@@ -151,19 +171,22 @@ export function alertBody(when: string): ScreenAlertSet {
         <app-permission-note permission="notifications.manage" />
 
         @if (events.hasValue() && events.value().items.length) {
-          <h3 class="events-title">{{ 'New names found' | t }}</h3>
+          <h3 class="events-title">{{ 'What your alerts found' | t }}</h3>
           <ul class="events">
             @for (e of events.value().items; track e.id) {
               <li>
                 <span class="num when">{{ day(e.as_of) }}</span>
                 <span class="event-text"
                   ><strong>{{ e.screen_name || ('A deleted screen' | t) }}</strong>
-                  <span class="tickers">
-                    @for (t of e.tickers; track t) {
-                      <span class="ticker-tag">{{ t }}</span>
-                    }
-                  </span></span
-                >
+                  @for (group of names(e); track group.label) {
+                    <span class="tickers">
+                      <span class="group">{{ group.label | t }}</span>
+                      @for (ticker of group.tickers; track ticker) {
+                        <span class="ticker-tag">{{ ticker }}</span>
+                      }
+                    </span>
+                  }
+                </span>
               </li>
             }
           </ul>
@@ -254,7 +277,14 @@ export function alertBody(when: string): ScreenAlertSet {
     .tickers {
       display: flex;
       flex-wrap: wrap;
+      align-items: baseline;
       gap: var(--space-1);
+    }
+    /* New or Dropped out, in one narrow column so the tickers line up. */
+    .group {
+      min-width: 6.5rem;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
     }
     @include bp.phone {
       .alert {
@@ -280,7 +310,7 @@ export class ScreenAlerts {
 
   protected readonly weekdays = WEEKDAYS;
   protected readonly intro = msg(
-    "A saved screen can tell you when new names start to match. It runs after each data refresh. The first run only notes today's matches. Choose where alerts go in",
+    "A saved screen can tell you when new names start to match, and when names drop out. It runs after each data refresh. The first run only notes today's matches. Choose where alerts go in",
   );
   protected readonly busy = signal<string | null>(null);
   protected readonly alerts = resource({ loader: () => this.api.alerts() });
@@ -292,6 +322,14 @@ export class ScreenAlerts {
 
   protected label(a: ScreenAlertView): string {
     return cadenceLabel(a);
+  }
+
+  /** The names an alert reported, new ones first, then the ones that left. */
+  protected names(e: ScreenAlertEventView): { label: string; tickers: readonly string[] }[] {
+    return [
+      { label: msg('New'), tickers: e.tickers },
+      { label: msg('Dropped out'), tickers: e.dropped ?? [] },
+    ].filter((group) => group.tickers.length > 0);
   }
 
   protected day(value: string): string {
@@ -315,6 +353,34 @@ export class ScreenAlerts {
       // The error interceptor already showed the API's message. Put the
       // select back: its option bindings did not change, so nothing else will.
       select.value = whenValue(this.byScreen().get(screen.id));
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  protected async setDropped(
+    screen: SavedScreenView,
+    alert: ScreenAlertView,
+    box: HTMLInputElement,
+  ): Promise<void> {
+    const on = box.checked;
+    this.busy.set(screen.id);
+    try {
+      await this.api.setAlert(screen.id, {
+        cadence: alert.cadence,
+        weekday: alert.weekday,
+        enabled: alert.enabled,
+        notify_dropped: on,
+      });
+      this.toasts.success(
+        on
+          ? t('{name} also tells you about names that drop out.', { name: screen.name })
+          : t('{name} tells you about new names only.', { name: screen.name }),
+      );
+      this.alerts.reload();
+    } catch {
+      // The error interceptor already showed the API's message. Put the box back.
+      box.checked = !on;
     } finally {
       this.busy.set(null);
     }
