@@ -48,7 +48,7 @@ def test_a_trader_starts_and_stops_one_on_paper(client, settings, people):
     alice = people["alice"]
     run = start(client, alice, cash=25_000)
     assert run["paper"] and run["status"] == "running" and run["currency"] == "USD"
-    assert run["portfolio_name"] == "Covered call on paper"  # words, not the id
+    assert run["portfolio_name"] == "Vertical spread on paper"  # words, not the id
     assert run["underlyings"] == ["AAPL.US"] and run["starting_cash"] == 25_000
     assert run["params"]["dte"] == 21 and "lookback" in run["params"]  # the defaults filled in
     codes = {s["id"]: (s["done"], s["code"]) for s in run["evidence"]}
