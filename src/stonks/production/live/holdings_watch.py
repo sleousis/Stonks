@@ -69,8 +69,11 @@ def watch_holdings(
 ) -> dict[str, list[str]]:
     """Check, record and alert (module doc). Returns the held names that no
     longer trade per portfolio."""
+    watched = _watched_portfolios(state)
+    if not watched:
+        return {}
     held = held_by_portfolio(state)
-    books = {pid: held.get(pid, []) for pid in _watched_portfolios(state)}
+    books = {pid: held.get(pid, []) for pid in watched}
     recorded = {pid: recorded_not_trading(state, pid) for pid in books}
     # a suspended name the broker has taken away since may turn out delisted
     left = {
@@ -150,9 +153,12 @@ def explain_gone_holdings(
 
 
 def _watched_portfolios(state: SqliteState) -> list[str]:
-    """The active portfolios with real money and the linked broker accounts."""
+    """The active portfolios with real money and the linked broker accounts.
+    A state file from before accounts has none."""
     from stonks.notify.router import portfolio_is_real_money
 
+    if not state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'portfolios'"):
+        return []
     rows = state.sql("SELECT id, kind FROM portfolios WHERE status = 'active' ORDER BY id")
     return [
         str(r["id"])
