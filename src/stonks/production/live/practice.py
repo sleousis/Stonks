@@ -131,14 +131,20 @@ def trader_without_test_account(
     """The broker a portfolio trades with at an exchange that has no test
     account. At the practice stage it is a :class:`PracticeBroker` that
     starts with the allocation. Anywhere else it is ``trader`` with its
-    first real orders held to the smallest size. Raises :class:`ValueError`
-    when practice has no cash to start from."""
+    first real orders held to the smallest size. The stage guard is on the
+    real one either way, and it speaks first: at a stage that sends no order
+    the size does not matter. Raises :class:`ValueError` when practice has
+    no cash to start from."""
     from stonks.execution.brokers.practice import PracticeBroker, open_practice_book
     from stonks.production.live.allocation import get_allocation
     from stonks.production.live.first_orders import first_orders_left, hold_first_orders
+    from stonks.production.live.stage_guard import guard_live_stage, portfolio_stage_lookup
+
+    stage = portfolio_stage_lookup(state, portfolio_id)
 
     if get_stage(state, portfolio_id) != PRACTICE:
-        return hold_first_orders(trader, lambda: first_orders_left(state, portfolio_id))
+        held = hold_first_orders(trader, lambda: first_orders_left(state, portfolio_id))
+        return guard_live_stage(held, stage)
     found = get_allocation(state, portfolio_id)
     currency = str(trader.currency)
     if found is None or found.amount <= 0 or found.currency.upper() != currency.upper():
@@ -146,4 +152,5 @@ def trader_without_test_account(
     book = open_practice_book(
         state, portfolio_id, cash=found.amount, currency=currency, clock=clock
     )
-    return PracticeBroker(trader, state, portfolio_id=portfolio_id, book_id=book, clock=clock)
+    guarded = guard_live_stage(trader, stage)
+    return PracticeBroker(guarded, state, portfolio_id=portfolio_id, book_id=book, clock=clock)

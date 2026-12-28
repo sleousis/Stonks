@@ -11,6 +11,7 @@ import pytest
 
 from stonks.connections.base import ConnectionsError
 from stonks.connections.settings import ConnectionsConfig
+from stonks.core.clock import FixedClock
 from stonks.core.types import Order
 from stonks.execution.brokers.base import (
     AccountReader,
@@ -39,7 +40,7 @@ def no_waiting(monkeypatch):
     monkeypatch.setattr("stonks.connections.service.limiter_for", lambda *_: None)
 
 
-def climb(state, portfolio, target) -> None:
+def climb(state, portfolio, target, clock) -> None:
     from stonks.production.live.stages import get_stage, stage_index
 
     for stage in stage_path(test_account=False)[1:]:
@@ -47,6 +48,7 @@ def climb(state, portfolio, target) -> None:
             change_stage(
                 state, portfolio, stage, actor="u", reason="r", test_account=False,
                 gate_report={"target": stage, "passed": True, "checks": []},
+                clock=FixedClock(clock()),
             )  # fmt: skip
 
 
@@ -54,7 +56,7 @@ def opened(state, box, clock, alice, stage, *, fake=None, cash=1_000.0):
     fake = fake or FakeKraken()
     svc, record, portfolio = connected(state, box, clock, alice, fake)
     set_allocation(state, portfolio, cash, currency="EUR", actor="u", reason="r")
-    climb(state, portfolio, stage)
+    climb(state, portfolio, stage, clock)
     return svc, record, portfolio, fake
 
 
@@ -235,7 +237,7 @@ def test_a_practice_session_reconciles_and_never_mixes_with_real_coins(state, bo
     svc.sync(alice, record.id)
     assert state.sql("SELECT COUNT(*) FROM portfolio_snapshots WHERE source = 'sync'")[0][0] == 0
 
-    climb(state, portfolio, "live_small")
+    climb(state, portfolio, "live_small", clock)
     assert owned_positions(state, portfolio) == {}  # those coins were never bought
     clock.now += timedelta(days=1)
     real = svc.open_trader(alice, portfolio)
@@ -336,7 +338,7 @@ def test_a_sell_is_never_held_and_practice_orders_do_not_count(state, box, clock
     book(state, portfolio, order("p1"))
     practice.place_order(order("p1"))
     run_check(state, practice, portfolio, "eod", clock=clock_of(clock))
-    climb(state, portfolio, "live_small")
+    climb(state, portfolio, "live_small", clock)
     assert first_orders_left(state, portfolio) == FIRST_ORDERS
     broker = svc.open_trader(alice, portfolio)
     broker.place_order(order("s", "sell", quantity=0.4))

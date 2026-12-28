@@ -999,16 +999,15 @@ class ConnectionService:
         # every provider's trader and every order path.
         from stonks.production.live.stage_guard import guard_live_stage, portfolio_stage_lookup
 
-        guarded = guard_live_stage(trader, portfolio_stage_lookup(self._state, portfolio_id))
         if cls.test_account:
-            return guarded
+            return guard_live_stage(trader, portfolio_stage_lookup(self._state, portfolio_id))
         # REQ-LEAD-COIN-18: no test account, so orders at the practice stage
         # fill inside Stonks and the first real ones stay small
         from stonks.production.live.practice import trader_without_test_account
 
         try:
             return trader_without_test_account(
-                guarded, self._state, portfolio_id, FixedClock(self._clock())
+                trader, self._state, portfolio_id, FixedClock(self._clock())
             )
         except ValueError as exc:
             conn.close()
