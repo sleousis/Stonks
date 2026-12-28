@@ -142,3 +142,72 @@ def test_a_person_can_turn_a_kind_off_for_themselves(state, lake, people, events
         (people["alice"].id, "AAPL.US: earnings tomorrow"),
         (people["bob"].id, "KO.US: ex-dividend tomorrow"),
     }
+
+
+# ---- the person's own time zone (REQ-NOTIF-EVENT-4) -----------------------------------
+
+
+def test_earnings_say_the_day_and_the_market_edge_in_the_persons_zone(state, lake, people, events):
+    repo = UserRepository(state)
+    repo.set_timezone(people["alice"].id, "Asia/Tokyo", actor="test")
+    repo.set_timezone(people["bob"].id, "Europe/Berlin", actor="test")
+    router = NotificationRouter(state, channels={})
+    check_event_alerts(lake, router, TODAY)
+    rows = state.sql(
+        "SELECT user_id, title, body FROM notification_outbox WHERE category = 'event_alert'"
+    )
+    earnings = {r["user_id"]: (r["title"], r["body"]) for r in rows if "earnings" in r["title"]}
+    # 16:00 in New York on Oct 29 is 05:00 on Oct 30 in Tokyo.
+    assert earnings[people["alice"].id] == (
+        "AAPL.US: earnings on 2026-10-30",
+        "AAPL.US reports on 2026-10-30, after the close (the market closes at 05:00 Tokyo time).",
+    )
+    assert earnings[people["bob"].id] == (
+        "AAPL.US: earnings tomorrow",
+        "AAPL.US reports tomorrow, after the close (the market closes at 21:00 Berlin time).",
+    )
+
+
+# ---- the fan-out at scale (REQ-UNIV-CAL-22) --------------------------------------------
+
+
+def test_one_persons_failure_never_blocks_the_rest(state, lake, people, events, monkeypatch):
+    router = NotificationRouter(state, channels={})
+    real = router.publish
+
+    def publish(event):
+        if event.audience.user_ids == (people["alice"].id,):
+            raise RuntimeError("the outbox is locked")
+        return real(event)
+
+    monkeypatch.setattr(router, "publish", publish)
+    report = check_event_alerts(lake, router, TODAY)
+    assert report.failed == 1
+    rows = state.sql("SELECT DISTINCT user_id FROM notification_outbox")
+    assert {r["user_id"] for r in rows} == {people["bob"].id}
+
+
+@pytest.mark.slow
+def test_the_fan_out_for_a_thousand_people_ends_well_inside_five_minutes(state, lake, events):
+    import time
+
+    now = "2026-10-01T00:00:00+00:00"
+    with state.transaction():
+        for i in range(1000):
+            state.execute(
+                "INSERT INTO users (id, display_name, role, kind, status, created_at)"
+                " VALUES (?, ?, 'trader', 'human', 'active', ?)",
+                [f"usr_{i:04d}", f"P{i}", now],
+            )
+            state.execute(
+                "INSERT INTO watchlists (id, owner_id, name, tickers_json, created_at, updated_at)"
+                " VALUES (?, ?, 'W', ?, ?, ?)",
+                [f"wl_{i:04d}", f"usr_{i:04d}", json.dumps(["AAPL.US", "KO.US"]), now, now],
+            )
+    router = NotificationRouter(state, channels={})
+    began = time.monotonic()
+    report = check_event_alerts(lake, router, TODAY)
+    took = time.monotonic() - began
+    assert report.people == 1000 and report.sent == 2000 and report.failed == 0
+    # The bound is 5 minutes. A tenth of it leaves room for a slow runner.
+    assert took < 30, f"the fan-out took {took:.0f} s"

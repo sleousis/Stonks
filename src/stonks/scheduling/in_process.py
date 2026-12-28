@@ -401,8 +401,21 @@ def in_process_backup(ctx: RunContext) -> JobOutcome:
 
 @IN_PROCESS_ACTIONS.register("price_alerts")
 def in_process_price_alerts(ctx: RunContext) -> JobOutcome:
-    """Every person's price alert rules against the latest closes."""
-    out = _executor(ctx).services.price_alerts.evaluate(as_of=ctx.fire.as_of)
+    """Every person's price alert rules against the latest closes, or the
+    latest 1m bars (``intraday``, skipped while streaming is off)."""
+    from stonks.app.price_alerts import STREAMING_OFF, streaming_on
+
+    intraday = bool(ctx.params.get("intraday"))
+    if intraday and not streaming_on(ctx.settings):
+        return JobOutcome("skipped", {"reason": STREAMING_OFF})
+    out = _executor(ctx).services.price_alerts.evaluate(as_of=ctx.fire.as_of, intraday=intraday)
+    return JobOutcome("succeeded", out.as_dict())
+
+
+@IN_PROCESS_ACTIONS.register("plans")
+def in_process_plans(ctx: RunContext) -> JobOutcome:
+    """Every due plan date of every person (REQ-LEAD-PLAN-2)."""
+    out = _executor(ctx).services.plans.run(as_of=ctx.fire.as_of)
     return JobOutcome("succeeded", out.as_dict())
 
 
@@ -521,6 +534,20 @@ def in_process_lab_verify(ctx: RunContext) -> JobOutcome:
     if status != "succeeded" or result is None:
         return JobOutcome("failed", {"job_id": job_id, "error": error})
     return verify_outcome(result, job_id)
+
+
+@IN_PROCESS_ACTIONS.register("ideas_recheck")
+def in_process_ideas_recheck(ctx: RunContext) -> JobOutcome:
+    """Check the due built-in ideas on the server's JobRunner (REQ-LEAD-IDEA-3)."""
+    from stonks.app.ideas_recheck import RECHECK_JOB, RecheckRequest, RecheckResultView
+    from stonks.scheduling.jobs import recheck_body, recheck_outcome
+
+    ex = _executor(ctx)
+    job = ex.services.ideas_recheck.submit(RecheckRequest.model_validate(recheck_body(ctx)))
+    status, error, result, job_id = ex.run_job(job, RECHECK_JOB, RecheckResultView)
+    if status != "succeeded" or result is None:
+        return JobOutcome("failed", {"job_id": job_id, "error": error})
+    return recheck_outcome(result, job_id)
 
 
 @IN_PROCESS_ACTIONS.register("connections_sync")

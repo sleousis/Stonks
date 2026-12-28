@@ -255,6 +255,9 @@ class TurnInput:
     #: The picked skill's fixed read steps (CHAT-SKILL-9): code runs them in
     #: order before the first model call, then the model writes only the summary.
     skill_steps: tuple[str, ...] = ()
+    #: The tools the picked skill names, or None (CHAT-SKILL-15). Only the
+    #: words of a refusal need them: ``offered`` decides what a step may see.
+    skill_tools: tuple[str, ...] | None = None
     #: The person's portfolios as ``(id, name)`` when the chat is not pinned:
     #: with more than one, a call that names none asks which (CHAT-TOOL-7).
     portfolio_choices: tuple[tuple[str, str], ...] = ()
@@ -1324,6 +1327,7 @@ class ChatTurn:
             known=hidden is not None,
             read_only=hidden is None or hidden.read_only,
             arguments=self._with_run_id(arguments or {}),
+            skill_tools=self.input.skill_tools,
         )
         return NOT_RUN + why
 
@@ -1452,6 +1456,7 @@ class ChatTurn:
                 str(args.get("query", "")),
                 conv.tool_categories,
                 offered_now=self._offered_names,
+                skill_tools=self.input.skill_tools,
             )
             return ToolOutcome(ok=True, content=found)
         enabled = set(

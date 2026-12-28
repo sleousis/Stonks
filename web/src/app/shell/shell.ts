@@ -48,6 +48,7 @@ import { NotificationBell } from '../shared/ui/notification-bell';
 import { CommandPalette } from '../shared/ui/command-palette/command-palette';
 import { ConfirmDialog } from '../shared/ui/confirm-dialog';
 import { Disclaimer } from '../shared/ui/disclaimer';
+import { KeptPage } from '../shared/ui/kept-page';
 import { OfflinePage } from '../shared/ui/offline-page';
 import { SectionError } from '../shared/ui/section-error';
 import { SessionStrip } from '../shared/ui/session-strip';
@@ -60,6 +61,7 @@ import { BottomNav } from './bottom-nav';
 import { IdleWarning } from './idle-warning';
 import { RunningJobs } from './running-jobs';
 import { registerShellCommands } from './shell-commands';
+import { PushRevoked } from './push-revoked';
 import { OpenedNotice } from './opened-notice-strip';
 import { ShellNotices } from './shell-notices';
 import { WorkingLine } from './working-line';
@@ -97,8 +99,10 @@ import { LEGAL_LINKS } from '../pages/legal/legal-links';
     ToastOutlet,
     CommandPalette,
     ShortcutHelp,
+    KeptPage,
     OfflinePage,
     SectionError,
+    PushRevoked,
     OpenedNotice,
     ShellNotices,
     WorkingLine,
@@ -133,6 +137,7 @@ export class Shell {
   private readonly main = viewChild<ElementRef<HTMLElement>>('main');
   private readonly chrome = viewChild<ElementRef<HTMLElement>>('chrome');
   private readonly chromeBar = viewChild<ElementRef<HTMLElement>>('bar');
+  private readonly page = viewChild(KeptPage);
 
   /** The route says `data: { bare: true }` (sign-in). */
   private readonly bareRoute = signal(false);
@@ -146,11 +151,12 @@ export class Shell {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly app = inject(ApplicationRef);
   /**
-   * Pages with `data: { worksOffline: true }` (the assistant) stay mounted
-   * offline and show their own offline state; every other page swaps for the
-   * offline notice, since its reads would only fail.
+   * Pages with `data: { worksOffline: true }` (the assistant) stay in sight
+   * offline and show their own offline state. Every other page waits, hidden,
+   * behind the offline notice, since its reads would only fail.
    */
-  protected readonly worksOffline = signal(false);
+  private readonly worksOffline = signal(false);
+  protected readonly offline = computed(() => !this.connectivity.online() && !this.worksOffline());
   /**
    * The not-advice line under the page (REQ-QUAL-COMP-1). On unless the route
    * says `data: { disclaimer: false }`, so a new page has it without asking.
@@ -160,7 +166,7 @@ export class Shell {
   protected readonly legalLinks = LEGAL_LINKS;
   /** The page is being built anew, so every figure on it is read again. */
   protected readonly remounting = signal(false);
-  /** Stonks came back, but the page was left as it is: someone was typing. */
+  /** Stonks came back, but the page was left as it is: someone worked on it. */
   protected readonly staleFigures = signal(false);
   protected readonly modKey = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
     ? '⌘'
@@ -234,10 +240,10 @@ export class Shell {
   }
 
   /**
-   * Stonks answers again after a loss: build the page anew, so no figure
-   * from before stays on it. A page someone types in is left alone and says
-   * that its figures may be old, until the next page. The assistant keeps
-   * its own state.
+   * Stonks or the network is back after a loss: build the page anew, so no
+   * figure from before stays on it. A page someone typed, picked or pressed
+   * something on is left alone, wherever the focus is now, and says that its
+   * figures may be old, until the next page. The assistant keeps its own state.
    */
   private refreshAfterLoss(): void {
     const doc = inject(DOCUMENT);
@@ -248,7 +254,7 @@ export class Shell {
       seen = restored;
       untracked(() => {
         if (this.worksOffline() || this.bare()) return;
-        if (isEditing(doc) || doc.querySelector('dialog[open]')) {
+        if (this.page()?.hasWork() || isEditing(doc) || doc.querySelector('dialog[open]')) {
           this.staleFigures.set(true);
           return;
         }
@@ -321,6 +327,7 @@ export class Shell {
    * (REQ-UX-PAGE-8). A microtask still runs before the paint.
    */
   protected renderPage(): void {
+    this.page()?.opened();
     queueMicrotask(() => {
       if (!this.app.destroyed) this.app.tick();
     });

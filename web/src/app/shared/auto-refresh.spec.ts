@@ -63,6 +63,18 @@ describe('autoRefresh', () => {
     auto = runInInjectionContext(injector, () => autoRefresh(() => [res], options));
   }
 
+  it('waits while there is no network, then reads at once (REQ-UX-RESIL-1)', () => {
+    const connectivity = TestBed.inject(ConnectivityService);
+    create();
+    TestBed.tick();
+    connectivity.online.set(false);
+    vi.advanceTimersByTime(180_000);
+    expect(res.reloads).toBe(0);
+    window.dispatchEvent(new Event('online'));
+    TestBed.tick();
+    expect(res.reloads).toBe(1);
+  });
+
   it('reloads every minute while the tab is visible', () => {
     create();
     vi.advanceTimersByTime(59_000);
