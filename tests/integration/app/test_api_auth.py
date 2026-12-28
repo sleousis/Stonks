@@ -655,7 +655,9 @@ def test_no_get_route_shows_another_users_data(app, settings, auth, pair):
     """Seed Bob's private rows and walk every GET route as Alice, with Bob's
     ids in the path and in ``portfolio_id``. None of Bob's markers may come
     back."""
-    settings.api.rate_ceiling_per_minute = 0  # a 429 would hide the routes after it
+    # Two requests per route pass the safety ceiling as routes are added. The
+    # ceiling has its own tests (test_api_hardening.py).
+    settings.api.rate_ceiling_per_minute = 0
     path = settings.state.path
     alice_id, bob_id = pair
     alice = _alice_headers(auth, alice_id)

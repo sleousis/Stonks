@@ -3,10 +3,12 @@ answers over one connection, each read with the caller's own credential."""
 
 from __future__ import annotations
 
+import functools
 import json
 
 import httpx2
 
+from stonks.api.routers import first_screen
 from stonks.api.slow_reads import AGE_HEADER
 from stonks.app.console_events import TOPICS
 
@@ -31,7 +33,13 @@ def _book(client, headers) -> str:
     return made.json()["id"]
 
 
-def test_each_read_is_the_ordinary_route_for_that_person(client, people):
+def test_each_read_is_the_ordinary_route_for_that_person(client, people, monkeypatch):
+    # A cold, busy runner can take the 4 s a read gets, and a late read is
+    # skipped. That limit has its own tests, this one compares the answers.
+    monkeypatch.setattr(first_screen, "READ_SECONDS", 60.0)
+    monkeypatch.setattr(
+        first_screen, "answers", functools.partial(first_screen.answers, read_seconds=60.0)
+    )
     for who in ("alice", "bob"):
         headers = people[who]["headers"]
         _book(client, headers)

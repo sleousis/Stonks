@@ -724,3 +724,33 @@ def test_fetch_data_refuses_a_ticker_without_its_market(client, people):
     jobs = client.get("/api/jobs", headers=people["alice"]["headers"]).json()
     items = jobs["items"] if isinstance(jobs, dict) else jobs
     assert not [j for j in items if j["kind"] == "chart_fetch"]
+
+
+def test_a_strategy_with_the_same_rules_folds_under_the_one_above_it(client, settings, people):
+    """REQ-LEAD-LIB-8 and REQ-LEAD-LIB-9 on the board every member reads."""
+    from stonks.registry.store import StrategyRegistry
+    from stonks.strategies.examples.buy_and_hold import BuyAndHold
+
+    with SqliteState(settings.state.path) as state:
+        registry = StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
+        registry.register(
+            BuyAndHold({"ticker": "DOWN.US", "allocation": 1.0}),
+            reports=[],
+            strategy_id="bah_copy",
+        )
+    vic = people["vic"]["headers"]
+    board = client.get("/api/strategies/leaderboard", headers=vic).json()
+    rows = {r["strategy_id"]: r for r in board["rows"]}
+    order = [r["strategy_id"] for r in board["rows"]]
+    lead, copy = sorted(("bah_shadow", "bah_copy"), key=order.index)
+    assert rows[copy]["almost_same_as"] == {
+        "strategy_id": lead,
+        "reason": "same_rules",
+        "correlation": None,
+        "shared_days": None,
+    }
+    assert rows[lead]["almost_same_as"] is None
+    assert rows["bah_active"]["almost_same_as"] is None
+    record = board["track_record"]
+    assert record["min_shown"] == 10 and record["shown"] is False
+    assert record["held_up"] is None and record["finished"] >= 0

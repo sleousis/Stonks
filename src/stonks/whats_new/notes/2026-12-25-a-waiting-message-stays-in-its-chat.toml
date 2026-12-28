@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/assistant"
+
+[title]
+en = "A waiting message stays in its chat"
+el = "Ένα μήνυμα που περιμένει μένει στη συνομιλία του"
+
+[body]
+en = "A message to the assistant can wait for a moment, while the assistant starts, a file uploads or the network is away. It now always goes to the chat you wrote it in, even when you open another one meanwhile."
+el = "Ένα μήνυμα προς τον βοηθό μπορεί να περιμένει λίγο, όσο ξεκινά ο βοηθός, ανεβαίνει ένα αρχείο ή λείπει το δίκτυο. Τώρα πηγαίνει πάντα στη συνομιλία όπου το γράψατε, ακόμα κι αν στο μεταξύ ανοίξετε άλλη."

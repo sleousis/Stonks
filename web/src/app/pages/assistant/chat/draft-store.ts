@@ -31,24 +31,39 @@ const DRAFT = jsonCodec<Draft>((v) => {
 export class DraftStore {
   private readonly session = inject(SessionService, { optional: true });
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Drafts whose save still waits for its pause, by storage key. */
+  private readonly unsaved = new Map<string, Draft>();
 
   private key(conversationKey: string): string {
     const user = this.session?.me()?.user_id ?? 'me';
     return `stonks.assistant.draft.${user}.${conversationKey}`;
   }
 
+  /**
+   * Where this tab keeps a person's messages that wait to be sent
+   * (CHAT-CONV-24). Null until Stonks said who is there: a message must never
+   * go out as somebody else's.
+   */
+  heldKey(): string | null {
+    const user = this.session?.me()?.user_id;
+    return user ? `stonks.assistant.held.${user}` : null;
+  }
+
   load(conversationKey: string): Draft {
-    return readStored(this.key(conversationKey), DRAFT, { text: '', attachmentIds: [] });
+    const key = this.key(conversationKey);
+    return this.unsaved.get(key) ?? readStored(key, DRAFT, { text: '', attachmentIds: [] });
   }
 
   save(conversationKey: string, draft: Draft): void {
     const key = this.key(conversationKey);
     const old = this.timers.get(key);
     if (old) clearTimeout(old);
+    this.unsaved.set(key, draft);
     this.timers.set(
       key,
       setTimeout(() => {
         this.timers.delete(key);
+        this.unsaved.delete(key);
         this.write(key, draft);
       }, DRAFT_DEBOUNCE_MS),
     );
@@ -60,11 +75,21 @@ export class DraftStore {
     const old = this.timers.get(key);
     if (old) clearTimeout(old);
     this.timers.delete(key);
+    this.unsaved.delete(key);
     this.write(key, draft);
   }
 
   clear(conversationKey: string): void {
     this.saveNow(conversationKey, { text: '', attachmentIds: [] });
+  }
+
+  /** A message of a chat that is not open was not sent: its text goes above the draft there. */
+  giveBack(conversationKey: string, unsent: Draft): void {
+    const d = this.load(conversationKey);
+    this.saveNow(conversationKey, {
+      text: [unsent.text, d.text].filter(Boolean).join('\n\n'),
+      attachmentIds: [...new Set([...unsent.attachmentIds, ...d.attachmentIds])],
+    });
   }
 
   /** A new chat got its id: carry the `new` draft over. */
