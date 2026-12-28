@@ -10,7 +10,9 @@ the candidate's own class and params is the candidate itself and is left
 out.
 
 The pool is the registry's active list: the ``registry`` handed to the
-constructor, else the one ``load_settings()`` points at. Each member is
+constructor or to :meth:`PoolCorrelationTest.bind_registry` (the lab binds
+its own), else the one ``load_settings()`` points at. The test is in the
+``promotion`` preset (REQ-STRAT-GATE-15). Each member is
 backtested on its own universe (the one its lab run recorded in the
 artifact's manifest), else the candidate's. An empty pool passes: there is
 nothing to be redundant with. A member that fails to load or backtest, or
@@ -156,6 +158,15 @@ class PoolCorrelationTest:
         self.min_bars = int(min_bars)
         self._pool = None if pool is None else list(pool)
         self._registry = registry
+
+    def bind_registry(self, registry: Any) -> None:
+        """Use ``registry``'s active list as the pool, unless a pool or a
+        registry was given up front. The lab calls this with the registry
+        of its own state (the test is in the ``promotion`` preset,
+        REQ-STRAT-GATE-15). The pool is read now, so the run never touches
+        that state again, whichever thread it runs on."""
+        if self._pool is None and self._registry is None:
+            self._pool = _registry_pool(registry)
 
     def _members(self) -> list[Member]:
         if self._pool is not None:

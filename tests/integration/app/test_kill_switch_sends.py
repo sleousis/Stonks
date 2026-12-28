@@ -15,6 +15,8 @@ from stonks.app.halts import HaltService, KillSwitchRequest
 from stonks.execution import cancel
 from stonks.execution.brokers.base import BrokerUnavailableError
 from stonks.production import send_lock as locks
+from stonks.production.halt_cancels import cancel_outcomes
+from stonks.production.halts import list_halts
 from stonks.store.state import SqliteState
 from tests.integration.app.test_halts import _audit, _order_status, _pending_order, make_people
 from tests.integration.test_cancel_working_orders import CancellingBroker
@@ -63,6 +65,11 @@ def test_a_send_in_flight_during_the_press_is_cancelled_after_it_ends(
     sender.join()
     assert broker.cancelled == ["inflight"]
     assert _order_status(settings, "inflight") == "cancelled"
+    # the Stop and resume page says so too: the second sweep keeps the trail
+    with SqliteState(settings.state.path) as state:
+        [halt] = list_halts(state)
+        [outcome] = cancel_outcomes(state, halt)
+    assert (outcome.client_id, outcome.status) == ("inflight", "confirmed")
 
 
 def test_a_send_that_outlasts_the_wait_is_queued_for_the_retry_job(

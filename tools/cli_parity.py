@@ -133,6 +133,7 @@ ROUTES: dict[str, tuple[str, ...]] = {
     "imports map": ("POST /api/statement-imports/symbols",),
     "live stage promote": ("POST /api/portfolios/{portfolio_id}/live/stage/promote",),
     "live stage demote": ("POST /api/portfolios/{portfolio_id}/live/stage/demote",),
+    "live rehearsal record": ("POST /api/portfolios/{portfolio_id}/live/rehearsals",),
     "settings set": ("PUT /api/settings/system/{key}",),
     "settings reset": ("POST /api/settings/system/{key}/reset",),
     "starter install": ("POST /api/starter/install",),
@@ -195,7 +196,8 @@ READS: frozenset[str] = frozenset({
     "price-alerts list", "price-alerts events", "telegram status", "tax gains", "tax dividends",
     "tax lots", "tax pack", "tax files", "cash-flows list", "imports preview", "imports presets",
     "imports list", "imports mappings", "live soak-report", "live journal", "live preview",
-    "live stage show", "live stage report", "live stage path", "settings list", "starter list",
+    "live stage show", "live stage report", "live stage path", "live rehearsal list",
+    "live downtime", "settings list", "starter list",
     "ops away", "ops status", "retention show", "data quarantine list",
 })  # fmt: skip
 

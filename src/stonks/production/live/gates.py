@@ -793,6 +793,7 @@ def _gate_live_small(g: GateInput) -> list[GateCheck]:
         ),
         _protective_stops(g),
         _drill(g.state, g.portfolio_id, g.today, settings.drill_max_age_days),
+        *rehearsal_checks(g.state, g.portfolio_id, g.today, settings),
         _uptime(metrics, settings),
         _tracking(metrics, settings),
         *amount_checks(
@@ -803,6 +804,76 @@ def _gate_live_small(g: GateInput) -> list[GateCheck]:
             settings=settings,
         ),
     ]
+
+
+def _downtime_drill(g: GateInput) -> GateCheck:
+    return rehearsal_checks(g.state, g.portfolio_id, g.today, g.settings)[-1]
+
+
+def rehearsal_checks(
+    state: SqliteState, portfolio_id: str, today: date, settings: StageGateSettings
+) -> list[GateCheck]:
+    """Each rehearsal of design section 1 passed at the broker within
+    ``rehearsal_max_age_days`` (REQ-EXEC-STAGE-7), then the time-off drill
+    on any of the owner's portfolios within ``downtime_drill_max_age_days``
+    (REQ-EXEC-DOWN-8), last."""
+    from stonks.production.live.rehearsals import GATE_REHEARSALS, owner_portfolios
+
+    checks = [
+        _rehearsal(
+            state, portfolio_id, [portfolio_id], kind, today, settings.rehearsal_max_age_days
+        )
+        for kind in GATE_REHEARSALS
+    ]
+    checks.append(
+        _rehearsal(
+            state,
+            portfolio_id,
+            owner_portfolios(state, portfolio_id),
+            "downtime",
+            today,
+            settings.downtime_drill_max_age_days,
+        )
+    )
+    return checks
+
+
+def _rehearsal(
+    state: SqliteState,
+    portfolio_id: str,
+    portfolio_ids: list[str],
+    kind: str,
+    today: date,
+    max_age_days: int,
+) -> GateCheck:
+    from stonks.production.live.rehearsals import KIND_TITLES, latest_rehearsal
+
+    name = f"rehearsal_{kind}"
+    title = KIND_TITLES[kind]
+    run = f"rehearse it, then run `stonks live rehearsal record {portfolio_id} --kind {kind}`"
+    latest = latest_rehearsal(state, portfolio_ids, kind)
+    if latest is None:
+        return GateCheck(name, False, f"no {title} yet: {run}", required=max_age_days)
+    age = (today - latest.ran_at.astimezone(UTC).date()).days
+    if not latest.passed:
+        failed = ", ".join(c.name for c in latest.checks if not c.ok) or "no check"
+        return GateCheck(
+            name,
+            False,
+            f"last {title} failed {counted(age, 'day')} ago ({failed}): fix it and {run}",
+            value=age,
+            required=max_age_days,
+        )
+    ok = age <= max_age_days
+    return GateCheck(
+        name,
+        ok,
+        f"last {title} passed {counted(age, 'day')} ago"
+        if ok
+        else f"last {title} passed {counted(age, 'day')} ago, older than {max_age_days} days: {run}",
+        value=age,
+        required=max_age_days,
+    )
 
 
 def _protective_stops(g: GateInput) -> GateCheck:
@@ -876,6 +947,7 @@ def _gate_live_scale(g: GateInput) -> list[GateCheck]:
         ),
         _protective_stops(g),
         _drill(g.state, g.portfolio_id, g.today, settings.drill_max_age_days),
+        _downtime_drill(g),
         _uptime(metrics, settings),
         _tracking(metrics, settings),
     ]
