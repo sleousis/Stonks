@@ -664,14 +664,22 @@ export function suggestedEdits(
 /**
  * The edits that write a rule's conditions and keep its connections in step
  * with them: an input each side reads is connected, and one nothing reads
- * any more is taken off.
+ * any more is taken off. An input takes the name of the block it reads,
+ * unless `blocks` names another. A connection that was pulled off stays off
+ * until a person picks a measure for it.
  */
-export function ruleEdits(rule: FlowBlock, form: 'all' | 'any' | 'not', rows: Part[]): FlowEdit[] {
+export function ruleEdits(
+  rule: FlowBlock,
+  form: 'all' | 'any' | 'not',
+  rows: Part[],
+  blocks: ReadonlyMap<string, string> = new Map(),
+): FlowEdit[] {
   const read = namesRead(rows);
+  const open = namesRead(rulePart(rule.set).rows);
   const edits: FlowEdit[] = [{ op: 'set_fields', id: rule.id, set: ruleSettings(form, rows) }];
   for (const name of read) {
-    // A side names a block by its id: the input takes the same name.
-    if (!source(rule, name)) edits.push({ op: 'connect', to: rule.id, input: name, from: name });
+    if (source(rule, name) || open.has(name)) continue;
+    edits.push({ op: 'connect', to: rule.id, input: name, from: blocks.get(name) ?? name });
   }
   for (const [name] of inputsOf(rule)) {
     if (!read.has(name)) edits.push({ op: 'disconnect', to: rule.id, input: name });

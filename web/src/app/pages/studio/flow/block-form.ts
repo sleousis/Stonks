@@ -27,7 +27,9 @@ import {
   type Part,
   givers,
   kinds,
+  inputsOf,
   nameOf,
+  namesRead,
   problemsOf,
   roleOf,
   ruleEdits,
@@ -124,14 +126,27 @@ export class BlockForm {
   protected readonly sides = computed<SideOption[]>(() => {
     const block = this.block();
     if (!block) return [];
-    const options = givers(this.doc(), this.catalogue(), 'number', block.id).map((b) => {
-      const named = Object.entries(block.in ?? {}).find(([, from]) => from === b.id)?.[0];
-      return { side: named ?? b.id, label: shortName(this.doc(), this.catalogue(), b.id) };
-    });
+    // A name a condition reads with nothing connected, such as a connection
+    // pulled off on the map. It shows as open, and its block under a new name.
+    const read = namesRead(this.rule().rows);
+    const open = [...read].filter((name) => !source(block, name));
+    const free = (id: string): string => {
+      let name = id;
+      for (let n = 2; read.has(name) || source(block, name); n++) name = `${id}_${n}`;
+      return name;
+    };
+    const options: SideOption[] = givers(this.doc(), this.catalogue(), 'number', block.id).map(
+      (b) => {
+        const named = inputsOf(block).find(([, from]) => from === b.id)?.[0];
+        const label = shortName(this.doc(), this.catalogue(), b.id);
+        return { side: named ?? free(b.id), from: b.id, label };
+      },
+    );
     // An input the rule reads that no longer reaches a block still shows.
-    for (const name of Object.keys(block.in ?? {})) {
+    for (const name of [...Object.keys(block.in ?? {}), ...open]) {
       if (!options.some((o) => o.side === name)) {
-        options.push({ side: name, label: t('{name} (not connected)', { name }) });
+        const known = shortName(this.doc(), this.catalogue(), name);
+        options.push({ side: name, label: t('{name} (not connected)', { name: known }) });
       }
     }
     return options;
@@ -287,7 +302,12 @@ export class BlockForm {
     const block = this.block();
     if (!block) return;
     this.apply(
-      ruleEdits(block, this.rule().form, rows),
+      ruleEdits(
+        block,
+        this.rule().form,
+        rows,
+        new Map(this.sides().flatMap((o) => (o.from ? [[o.side, o.from] as const] : []))),
+      ),
       t('the conditions of {name}', {
         name: this.name(),
       }),

@@ -431,23 +431,37 @@ The document, types, edits, undo, layout and step list are ours. A library only 
 | Part | Choice | Why | If it fails |
 |---|---|---|---|
 | Map (stage 1) | Our own SVG with Angular signals, laid out by us, Add button, limit line | Small, accessible, and enough to build any strategy. It stays as the phone map | The step list |
-| Drag and connect (stage 3) | Foblex Flow 19.5, MIT, exact version pinned, behind one adapter. Only if it wins the trial | Blocks are Angular templates, keyboard connecting exists, works without zone.js by its own account | Pointer gestures on our own map, or ngx-vflow |
+| Drag and connect (stage 3) | Pointer gestures on our own map. Foblex Flow 19.5 was tried and not taken, see the trial below | One ordered list for a screen reader, one theme, 17.5 kB for the whole map where the library alone is about 79 kB | The Add button and the block's settings, which make every connection too |
 | Layout | Columns by depth in our lanes. `@dagrejs/dagre` behind `GraphLayout` if that is not tidy enough | Lanes already fix most of the order | Columns by depth |
 | Preview | On the server, in its own process, per block cache | One answer, point in time data, honest counting | Full re-run |
 | Undo | Our own list of typed edits for this session, saved revisions beyond it | Shared by map and steps | Saved revisions |
 
-**The seam.** One adapter component, `FlowCanvas`, takes blocks, connections and positions, and gives back typed edits. No library type leaves it.
+**The seam.** `map/flow-map.ts` takes the blocks, their connections and their places, and gives back typed edits. What fits where is worked out once, in `connect.ts`, for the pointer, the keyboard and the list. `map/connecting.ts` holds the connection being made and `map/camera.ts` the size and the part in view. A drawing library could still replace `map/` alone.
 
-**Why the library waits.** The Add button and the limit line carry the first two stages, and the trading value is in the answers, not in the dragging. The owner did ask for visual programming, so drag and connect is the first work of stage 3 and a must there. It can move earlier if the owner wants it sooner.
+**The library trial (28 December 2026).** The plan was to take Foblex Flow for drag and connect only if it passed every line below. We built one page with Foblex Flow 19.5.0 and one with our own SVG, with 60 and 100 blocks and the same data, on Angular 22.3 without zone.js, served with our content policy to Chromium on the development PC. The "tablet" is the same browser with a CPU four times slower.
 
-**Stage 3 starts with a two day trial** with 60 and 100 blocks. Use the fallback if any line fails:
+| Line | Foblex Flow | Result |
+|---|---|---|
+| Production build, no console errors, no policy violations | None seen | Pass |
+| At most 150 kB gzipped | 79 kB for the page with the library, 1.6 kB for our own trial page | Pass |
+| Smooth dragging | 60 frames a second at p75 for connecting, moving and zooming, at both speeds, which is as fast as that screen draws | Pass, on a slowed PC and not on a real tablet |
+| Pan, pinch and connect by touch | A pinch and a pulled line work with touch events | Pass, on simulated touch |
+| Built by keyboard | C, the arrow keys and Enter connect two blocks, and it says "target 1 of 8". The default key goes by the letter, so a Greek keyboard does nothing until that is set up | Pass after set up |
+| Read by a screen reader | By its code and the page it makes, the drawing is by default one `application` with a loose group per block, and blocks are direct children of its canvas, so the ordered list of lanes and blocks that REQ-FLOW-A11Y-3 asks for has no place in it | **Fail** |
+| Greek labels and reduced motion | Greek labels fit | Pass for the labels. Reduced motion was not checked |
 
-- Production build without zone.js, no console errors, no content policy violations.
-- At most 150 kB gzipped, as one named part that the service worker does not fetch in advance.
-- Smooth dragging on a mid-range tablet.
-- Pan, pinch and connect by touch.
-- A strategy built by keyboard and read by NVDA and VoiceOver.
-- Greek labels and reduced motion.
+One line fails, so the fallback is used, as decided. It is a close call and not a verdict on the library: it is fast, well made and does what it says. Our map already had the list, the lanes, the theme and the layout, and what was missing was the gestures. The trial took an evening and not two days. NVDA, VoiceOver and a real tablet were not part of it, so the screen reader line rests on the page's structure and not on a person listening.
+
+**What the map does now:**
+
+- Pull a line from the dot at a block's right edge. Blocks that take it turn into their places, the rest steps back, and a place says what it reads today when it would be replaced.
+- Pull a connection off at its left end and let go on empty ground, or on another place to move it. Letting go where it came from changes nothing.
+- Drag a block over from the list into its lane, or onto a place to add and connect it in one undo step.
+- Press the dot, or C on a block, for the same places one by one. The arrow keys move, Enter connects, Escape cancels, and the count is said aloud. The key goes by its position, so it works on a Greek keyboard.
+- A connection the server refuses changes nothing, says why, and offers the server's fix as a button.
+- Find goes to a block by name or by what it does. The overview, the size buttons, Ctrl with the wheel and two fingers do the rest.
+
+A drag writes to the page once a frame and changes no Angular state. Connections step back by their ink, because 100 see-through lines cost a zoom half its frames. While a wheel or two fingers change the size, one transform moves the finished picture, and the scroll place and the crisp text follow when the hand rests. `docs/capacity.md` has the frame rates.
 
 **Not chosen:**
 
@@ -561,7 +575,7 @@ Groups, sleeves, several own-sized strategies in one portfolio, code blocks, opt
 
 **Not checked:**
 
-- Foblex Flow on our Angular version, its touch quality and its real size.
+- The map on a real tablet, and connecting with NVDA and VoiceOver. We measured with a slowed CPU, simulated touch and the names a screen reader is given.
 - Preview and quick test speed on the real lake, or during a backfill.
 - Whether a look counter changes how people behave. We found no study. REQ-FLOW-GOAL-3 tests it.
 - The numbers 30 trades, 100 blocks, 10 assistant looks and the speed targets are our starting values.
@@ -573,4 +587,4 @@ Groups, sleeves, several own-sized strategies in one portfolio, code blocks, opt
 3. **The sizing seam** touches the shared order pipeline. It needs parity tests for the trading run, the backtest and the engine before any sizing block ships.
 4. **The practice end** takes the latest year away from Studio tests. Some people will dislike it. The page must say why in one sentence.
 5. **Honesty fatigue.** If the counting annoys people, they will test elsewhere. Keep it to one calm sentence and watch the usability test.
-6. **One maintainer behind the canvas library.** The adapter and our own map are the answer.
+6. **Our own gestures are ours to keep working.** Each one has a browser journey with a mouse, touch and the keyboard, and every change can also be made without them.
