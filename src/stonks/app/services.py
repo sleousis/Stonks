@@ -506,7 +506,7 @@ class Services:
             order_drafts=OrderDraftService(context, manual_orders),
             tickets=TicketService(context),
             execution=ExecutionService(context),
-            price_alerts=PriceAlertService(context),
+            price_alerts=PriceAlertService(context, runner=runner),
             plans=PlanService(context),
             retirement_choices=RetirementChoiceService(context),
             ingest=IngestService(context, runner, after_prices=market.refresh_breadth),

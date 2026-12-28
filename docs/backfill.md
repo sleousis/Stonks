@@ -111,7 +111,7 @@ Pause and stop come between batches, never inside a write, so no unit is left ma
 
 ### It pauses itself when the disk fills up
 
-Before each batch the backfill checks the disk that holds the lake. When free space falls below the floor of the `disk_space` health check (`[production.health] min_free_disk_pct`, 15, and `min_free_disk_gb`, 20), it stores the batch in flight and stops. Inside the app it is then `paused`, `last_stop` is `disk`, and `detail` says how much is free and how much it needs. The audit log has a `backfill.pause` row from `service:backfill`.
+Before each batch the backfill checks the disk that holds the lake. When free space falls below the floor of the `disk_space` health check (`[production.health] min_free_disk_pct`, 15, and `min_free_disk_gb`, 20, both editable [while it runs](runbooks/disk-full.md#change-the-floor)), it stores the batch in flight and stops. Inside the app it is then `paused`, `last_stop` is `disk`, and `detail` says how much is free and how much it needs. The audit log has a `backfill.pause` row from `service:backfill`.
 
 It stays paused until an admin resumes it, over restarts and with `auto_start` on. Start and resume refuse while the disk is still too full. Free space with [runbooks/disk-full.md](runbooks/disk-full.md). The standalone `run` stops the same way and exits with code 1. The short `backfill_topup` job has no such guard: it adds one day of prices, and `disk_space` fails long before that fills a disk.
 

@@ -58,6 +58,8 @@ CATALOGS = {
     # The calendars the person can write to at Google: a short list Google
     # returns whole, never paged.
     "/api/calendars/push/calendars",
+    # One row per channel that sent the person something: set by the code.
+    "/api/notifications/channels/health",
     # One row per scheduled job that fills the lake: set by the config.
     "/api/data/jobs",
     # One row per retention rule: set by the code (docs/retention.md).
