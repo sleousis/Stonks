@@ -46,11 +46,12 @@ MAX_TABS = 16
 
 
 def notice_kind(ending: str, drafts: int) -> NoticeKind | None:
-    """Which notice a turn's ending earns. A stopped, failed or timed-out
-    turn sends none: there is nothing new to read."""
+    """Which notice a turn's ending earns. A stopped or failed turn sends
+    none: there is nothing new to read. A turn that ran out of time has an
+    answer (CHAT-FAIL-1), and it is the one a person most likely left."""
     if drafts > 0 or ending == "awaiting_confirm":
         return "draft"
-    if ending in ("answered", "awaiting_input"):
+    if ending in ("answered", "awaiting_input", "deadline"):
         return "answer"
     return None
 
