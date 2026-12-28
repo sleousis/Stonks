@@ -209,8 +209,8 @@ def test_the_answer_the_code_writes_holds_no_figure():
 
 
 def test_a_greek_question_gets_the_codes_answer_in_greek():
-    """The step names are translated on the page only, so the Greek text
-    points at the steps instead of naming them in English."""
+    """The step names are English, so the Greek text points at the steps
+    instead of naming them."""
     job = f"the lab run {last_answer.STILL_RUNNING}"
     text = last_answer.by_code(
         "deadline", ["Read prices"], ["Read your portfolio", job], greek=True

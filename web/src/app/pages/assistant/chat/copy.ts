@@ -138,7 +138,7 @@ const EN = {
       summary,
     }),
   'C-END-7': msg('Paused for an update, continues by itself'),
-  'C-END-8': msg('Stopped: the time for this answer ran out. Here is what was found.'),
+  'C-END-8': msg('Stopped: the time for this answer ran out.'),
   'C-ERR-1': msg('Cannot reach the model.'),
   'C-ERR-1-admin': msg('Check that Ollama is running.'),
   'C-ERR-2': msg('The model did not answer in 3 s.'),

@@ -45,7 +45,7 @@ describe('ending line', () => {
 
   it('CHAT-FAIL-1: an answer at the time limit is an answer, not a failure, and offers Keep going', () => {
     const v = endingView('deadline', null, null, 8, false)!;
-    expect(v.text).toBe('Stopped: the time for this answer ran out. Here is what was found.');
+    expect(v.text).toBe('Stopped: the time for this answer ran out.');
     expect([v.action, v.actionLabel, v.failure]).toEqual(['keep_going', 'Keep going', false]);
   });
 

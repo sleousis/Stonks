@@ -107,8 +107,8 @@ def by_code(
 
 
 def _by_code_greek(ending: str, read: Sequence[str], steps_open: bool, job_open: bool) -> str:
-    """The same answer in Greek. The step names have Greek words only on the
-    page, so this points at the steps above instead of naming them."""
+    """The same answer in Greek. The step names are English, so this points
+    at the steps above instead of naming them."""
     lines = [
         "Δεν έμεινε χρόνος για μια πλήρη απάντηση."
         if ending == DEADLINE
@@ -119,7 +119,7 @@ def _by_code_greek(ending: str, read: Sequence[str], steps_open: bool, job_open:
         else "- Δεν έχει διαβαστεί τίποτα ακόμη.",
     ]
     if steps_open:
-        lines.append("- Κάποια βήματα δεν ολοκληρώθηκαν. Θα τα δείτε και αυτά παραπάνω.")
+        lines.append("- Κάποια βήματα δεν ολοκληρώθηκαν. Φαίνονται παραπάνω.")
     if job_open:
         lines.append(
             "- Μια εργασία συνεχίζεται μόνη της. Το αποτέλεσμά της θα είναι στη σελίδα Εργασίες."

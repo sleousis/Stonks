@@ -1,7 +1,7 @@
 """Every turn ends with an answer (CHAT-FAIL-1, CHAT-FAIL-34, CHAT-FAIL-35):
 time and room are kept for a last answer, and a wait on a job runs in short
 steps. Fake models and a fake bridge, no network. A shared fake clock moves
-the turn's time, so only two tests really wait."""
+the turn's time, so only three tests really wait."""
 
 from __future__ import annotations
 
@@ -340,6 +340,22 @@ def test_calls_the_turn_has_no_time_for_are_not_run_and_named(tmp_path):
     assert "ran out" in _tool_rows(h, cid)[1]["error"]
     assert "Read your portfolio" in model.requests[-1][0][-1].content
     assert _last(h, cid)["result"]["ending"] == "deadline"
+
+
+def test_a_slow_read_stops_when_the_time_for_work_does(tmp_path):
+    """240 s of the turn are for work: a read asked for near the end gets
+    what is left, and its error names the time in a readable way."""
+    clock = Clock()
+
+    def late(n: int, messages: list[ChatMessage]) -> Sequence[Any]:
+        return [ReasoningDelta("hm "), 239.2188, *_reads(n, messages)]
+
+    model = ClockModel(clock, late)
+    h = harness(tmp_path, model, bridge=FakeBridge(delay=5), clock=clock)
+    cid = h.conversation()
+    _go(h, cid)
+    assert _statuses(h, cid)["c1"] == "timed_out"
+    assert _tool_rows(h, cid)[0]["error"] == "The tool did not answer within 0.8 s."
 
 
 def test_a_message_sent_when_the_time_is_over_waits_for_its_own_turn(tmp_path):
