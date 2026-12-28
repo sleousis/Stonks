@@ -116,13 +116,17 @@ def _told(state: SqliteState, rule: AlertRule, days: int) -> set[tuple[str, date
 
 
 def _moved(state: SqliteState, store: CalendarStore, as_of: date) -> list[Firing]:
-    """The update for each earnings rule whose last named report moved."""
+    """The update for each earnings rule whose last named report moved. A
+    ``once`` rule that turned itself off still hears it. One its owner
+    changed or switched off after that (``updated_at``) does not."""
     rows = state.sql(
         "SELECT e.rule_id, e.owner_id, e.ticker, e.event_date, r.name"
         " FROM price_alert_events e JOIN price_alert_rules r ON r.id = e.rule_id"
         " JOIN users u ON u.id = r.owner_id"
         " WHERE r.condition = 'earnings_within' AND e.event_date IS NOT NULL"
-        " AND u.status = 'active' AND (r.enabled = 1 OR r.trigger_mode = 'once')"
+        " AND u.status = 'active' AND (r.enabled = 1 OR (r.trigger_mode = 'once'"
+        " AND r.updated_at <= (SELECT max(x.created_at) FROM price_alert_events x"
+        " WHERE x.rule_id = r.id)))"
         " AND (r.expires_on IS NULL OR r.expires_on >= ?) ORDER BY e.id",
         [as_of.isoformat()],
     )

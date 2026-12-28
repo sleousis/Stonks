@@ -145,3 +145,16 @@ def test_a_rule_switched_off_by_hand_hears_no_update(state, lake, owner, store):
     store.upsert_earnings([_report(date(2026, 11, 5))], source="fake")
     _run(state, lake, 23, sent)
     assert len(sent) == 1
+
+
+def test_a_one_time_rule_its_owner_switched_off_later_hears_no_update(state, lake, owner, store):
+    _rule(state, owner)
+    sent: list[Event] = []
+    _run(state, lake, 22, sent)  # it told, and turned itself off
+    # The owner turned it on again, then off.
+    state.execute(
+        "UPDATE price_alert_rules SET enabled = 0, updated_at = '2026-10-21T09:00:00+00:00'"
+    )
+    store.upsert_earnings([_report(date(2026, 11, 5))], source="fake")
+    _run(state, lake, 23, sent)
+    assert len(sent) == 1
