@@ -1,0 +1,10 @@
+kind = "better"
+link = "/studio"
+
+[title]
+en = "Stepping through days in the Studio is quicker"
+el = "Η μετάβαση από μέρα σε μέρα στο Studio είναι πιο γρήγορη"
+
+[body]
+en = "When you go to the day before, the day after or the next buy signal, the values of your blocks now show for the new day in about a quarter of a second. Holding an arrow key on the slider still asks once, for the day you stop on."
+el = "Όταν πηγαίνετε στην προηγούμενη μέρα, στην επόμενη ή στο επόμενο σήμα αγοράς, οι τιμές των μπλοκ σας εμφανίζονται πλέον για τη νέα μέρα σε περίπου ένα τέταρτο του δευτερολέπτου. Αν κρατάτε πατημένο ένα βέλος στον ολισθητή, ζητείται και πάλι μόνο η μέρα όπου σταματάτε."

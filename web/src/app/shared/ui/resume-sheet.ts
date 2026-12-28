@@ -60,6 +60,7 @@ const CHECK_LABEL: Record<string, string> = {
   last_reconcile_clean: msg('Last reconcile clean'),
   account_readable: msg('Account readable'),
   equity_cover: msg('Equity covers the largest position'),
+  other_portfolios: msg("Other people's portfolios"),
 };
 
 /**

@@ -12,36 +12,58 @@ Per bar:
 - ``estimate_return(ticker)`` reads the last bars with ``timestamp <=
   as_of`` (through the shared, look-ahead-safe :class:`BarCache`),
   evaluates entry and exit, and returns a positive, rank-preserving score
-  when entry holds and exit doesn't (``None`` otherwise). The price
-  indicators come from an :class:`~stonks.strategies.rules.memo.IndicatorMemo`
-  kept per run, which works out many bars' windows at once and answers bit
-  for bit what working out this bar's window alone would.
+  when entry holds and exit doesn't (``None`` otherwise). A run reads the
+  rule from its whole series (:mod:`stonks.strategies.rules.series`), worked
+  out once per ticker. The replay of a held position, and a rule with an
+  indicator that has no whole series, read an
+  :class:`~stonks.strategies.rules.memo.IndicatorMemo`, which works out many
+  bars' windows at once. Both answer bit for bit what working out this
+  bar's window alone would.
 - ``decide`` first sells held tickers whose exit condition was true on
   this bar, that no longer pass entry (when ``exit_when_entry_false``) or
   that hit a stop-loss / take-profit, then buys the best-ranked picks into
   free slots, equal weight, never spending more than the cash on hand.
 
-Stop-loss / take-profit compare the latest close with the price seen when
-this instance decided the buy. The trailing stops (vol or ATR multiple)
-sit below the highest close since that buy and never move down; their
-width comes from the bars ``estimate_return`` read on the same bar.
+Stop-loss / take-profit compare the latest close with the price the book
+paid. The trailing stops (vol or ATR multiple) sit below the highest close
+since that buy and never move down; their width comes from the bars each
+decision could read.
 
 Company figures (value and quality, REQ-STRAT-STUDIO-22) come from the
 lake the engine or the tick hands over, a ``PointInTimeLake``: a report
 counts from the day after its filing and a restatement once Stonks saw it
 (P12). The market cap uses the bar's own close.
 
-The reference lives in memory, but a production tick loads a fresh
-instance every time (RS-13). When a held ticker has no reference, ``decide``
-rebuilds it from the bars: it replays the spec's signal (entry true, exit
-false) over the last :data:`REPLAY_BARS` bars before this one, takes the
-close where the latest signal run started as the entry price, and replays
-the high-water mark and the trailing stop from there. The replay cannot see
-sizing, so when the buy waited for a free slot the rebuilt entry is the
-start of the signal run, not the later buy. A run older than the replay
-window starts at the window's first bar. The exit *condition* is only known
-for tickers this instance evaluated on the same ``as_of``; production ticks
-evaluate the whole universe first, so held universe tickers are covered.
+Both numbers come from outside this instance, so a run that loads a new one
+every day (the production tick) and a backtest that keeps one trade the same
+(REQ-FLOW-BLOCK-18):
+
+- **The entry** is ``Portfolio.entries``: the average price of the book's own
+  open lots and the moment they opened, from its fills (``core.entries``). A
+  partial sale leaves it alone, a second buy averages it, a split divides it
+  and a dividend does not touch it.
+- **The high since the entry** and the trailing stop are read back from the
+  stored bars since that moment. What is kept in memory only saves reading
+  the same bars twice.
+
+Prices are compared in the lake's own unit (``PositionEntry.unit``), split
+adjusted and never dividend adjusted.
+
+When the book holds a ticker its fills do not explain (a position that came
+from elsewhere), ``decide`` logs ``rule_strategy.entry_unknown`` and falls
+back on the signal: it replays entry true, exit false over the last
+:data:`REPLAY_BARS` bars before this one and takes the close where the latest
+signal run started as the entry. That is a guess: the replay cannot see
+sizing, so a buy that waited for a free slot was later than its start. With
+no run in the window the position has no price stop and is held.
+
+A caller that keeps no fills (``Portfolio.entries`` is ``None``) gets the
+price this instance saw when it decided the buy, and the same replay for a
+position it did not buy.
+
+The exit *condition* is only known for tickers this instance evaluated on the
+same ``as_of``; production ticks evaluate the whole universe first, so held
+universe tickers are covered.
 """
 
 from __future__ import annotations
@@ -50,23 +72,37 @@ import json
 import math
 import weakref
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from datetime import date, timedelta
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta
 from typing import Any, ClassVar
 
+import numpy as np
+
 from stonks.core.corporate_actions import Split
+from stonks.core.entries import PositionEntry
 from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec, Params, ParamSpace
 from stonks.core.types import AssetClass, Order, Portfolio
+from stonks.features.regime_conditions import ConditionContext, build_condition
 from stonks.features.volatility import periods_per_year
+from stonks.logging import get_logger
 from stonks.store.corporate_actions import LakeCorporateActions
-from stonks.strategies._common import LakeBarCaches, as_datetime, iso, memo_scope
+from stonks.store.pit import PointInTimeLake
+from stonks.strategies._common import (
+    LakeBarCaches,
+    as_datetime,
+    current_decision_interval,
+    iso,
+    memo_scope,
+)
 from stonks.strategies._fundamentals import (
     FUNDAMENTAL_TABLES,
     MAX_PRICE_AGE_DAYS,
     FundamentalsReader,
 )
 from stonks.strategies.base import BaseStrategy
+from stonks.strategies.rules.company import CompanyFigures, CompanyReports
+from stonks.strategies.rules.gate import showing
 from stonks.strategies.rules.interpreter import (
     FundamentalLookup,
     evaluate,
@@ -76,8 +112,12 @@ from stonks.strategies.rules.interpreter import (
     window_size,
 )
 from stonks.strategies.rules.memo import MISSING, IndicatorMemo
-from stonks.strategies.rules.spec import RuleSpec, validate_spec
-from stonks.strategies.rules.templates import RIDE_THE_TREND
+from stonks.strategies.rules.series import NameBars, RuleSeries, has_whole_series, rule_series
+from stonks.strategies.rules.spec import RuleSpec, apply_tunables, read_path, validate_spec
+from stonks.strategies.rules.templates.sma_trend_following import TEMPLATE as RIDE_THE_TREND
+from stonks.strategies.soft_fail import PRICE_EXIT
+
+_log = get_logger("stonks.strategies.rule_based")
 
 RULE_STRATEGY_CLASS_PATH = "stonks.strategies.rule_based:RuleStrategy"
 
@@ -85,6 +125,9 @@ _ALL_ASSET_CLASSES: tuple[AssetClass, ...] = ("equity", "crypto", "commodity", "
 
 #: Bars replayed to rebuild a held position's entry and trailing stop.
 REPLAY_BARS = 252
+
+#: Regime conditions that read prices; any other kind reads macro data.
+_PRICE_REGIME_KINDS = frozenset({"price_trend", "realized_vol", "higher_timeframe"})
 
 
 @dataclass(frozen=True)
@@ -95,12 +138,48 @@ class _Evaluation:
     stop_width: float | None = None
 
 
+@dataclass(frozen=True)
+class _Followed:
+    """The book entry a held ticker's stop follows."""
+
+    #: The price paid, in the lake's unit, and when the position opened.
+    price: float
+    opened_at: datetime
+    #: Bars already in the trail (``None``: none read yet).
+    seen: int | None = None
+
+
 #: The top of a rule strategy's score (P32, REQ-FLOW-BLOCK-7). A rule
 #: forecasts no return: its score only says which names it prefers. Kept
 #: under 1%, the low end of a forecasting strategy's expected return, a raw
 #: price, volume or ratio can never take a shared ``single_winner`` book by
 #: its size alone.
 RULE_SCORE_CAP = 0.01
+
+
+def _tunable_params(spec: Any) -> list[ParameterSpec]:
+    """The lab parameters of a spec's tunables (none for an invalid spec)."""
+    try:
+        parsed = validate_spec(spec)
+    except ValueError:
+        return []
+    data = parsed.model_dump(mode="json")
+    out: list[ParameterSpec] = []
+    for tunable in parsed.tunables:
+        value = read_path(data, tunable.path)
+        whole = isinstance(value, int)
+        out.append(
+            ParameterSpec(
+                name=tunable.param_name,
+                kind="int" if whole else "float",
+                default=value,
+                bounds=(int(tunable.low), int(tunable.high))
+                if whole
+                else (float(tunable.low), float(tunable.high)),
+                description=f"Tuned value of {tunable.path} in the rules.",
+            )
+        )
+    return out
 
 
 def _rank_score(value: float, order: str) -> float:
@@ -124,23 +203,41 @@ class RuleStrategy(BaseStrategy):
     applicable_asset_classes: ClassVar[tuple[AssetClass, ...]] = _ALL_ASSET_CLASSES
     #: Spec used when ``params`` has none; :meth:`bind` overrides it.
     default_spec: ClassVar[Mapping[str, Any]] = RIDE_THE_TREND.spec
+    #: Read indicators from their whole-series forms, worked out once per
+    #: ticker and run (REQ-FLOW-SPEED-3). They equal the bar by bar values
+    #: bit for bit (``tests/unit/test_rule_series.py``), so this only changes
+    #: speed. Off: the windows come from the indicator memo.
+    use_whole_series: ClassVar[bool] = True
 
     @classmethod
     def parameter_spec(cls) -> ParamSpace:
+        default = json.loads(json.dumps(cls.default_spec))
         return [
             ParameterSpec(
                 name="spec",
                 kind="categorical",
-                default=json.loads(json.dumps(cls.default_spec)),
+                default=default,
                 bounds=None,
                 tunable=False,
                 description="Rule spec (JSON object, version 1): indicators, entry / exit "
                 "conditions, ranking, sizing and risk exits.",
-            )
+            ),
+            *_tunable_params(default),
         ]
 
     def __init__(self, params: Params) -> None:
+        # REQ-STRAT-STUDIO-20: a value the lab tuned is written into the spec,
+        # so the instance (and the registry, which saves ``spec``) holds the
+        # tuned rules and a plain RuleStrategy reloads them unchanged.
+        params = dict(params)
+        raw = params.get("spec")
+        names = {p.name for p in _tunable_params(raw if raw is not None else self.default_spec)}
+        tuned = {name: params.pop(name) for name in list(params) if name in names}
+        if tuned:
+            params["spec"] = apply_tunables(raw if raw is not None else self.default_spec, tuned)
         super().__init__(params)
+        for name in names:
+            self.params.pop(name, None)
         self.spec: RuleSpec = validate_spec(self.params["spec"])
         self.params["spec"] = self.spec.model_dump(mode="json")
         self.hypothesis = self.spec.hypothesis.strip()  # type: ignore[misc]
@@ -164,8 +261,34 @@ class RuleStrategy(BaseStrategy):
         self._trails: dict[str, list[float]] = {}
         #: ticker -> the day the entry reference and trail are priced in
         self._ref_days: dict[str, date] = {}
+        #: ticker -> the book entry behind its reference and trail
+        self._followed: dict[str, _Followed] = {}
+        #: Held tickers already logged as having no known entry or high.
+        self._unexplained: set[str] = set()
         #: The last lake ``estimate_return`` read (``decide`` gets none).
         self._last_lake: weakref.ref | None = None
+        self._whole_series = self.use_whole_series and all(
+            has_whole_series(ind) for ind in self.spec.indicators
+        )
+        #: bar cache of a run -> ticker -> the rule at every bar from the
+        #: run's second decision on it, or the bar of its first decision
+        self._series: weakref.WeakKeyDictionary[Any, dict[str, RuleSeries | int]] = (
+            weakref.WeakKeyDictionary()
+        )
+        #: REQ-STRAT-STUDIO-21: the regime gate's signs, from the registry
+        #: the regime wrappers use.
+        self._regime = (
+            [build_condition(c) for c in self.spec.regime.conditions] if self.spec.regime else []
+        )
+        self._regime_ctx: weakref.WeakKeyDictionary[Any, ConditionContext] = (
+            weakref.WeakKeyDictionary()
+        )
+
+    def param_metadata(self) -> dict[str, int]:
+        """The bars the rules need before they can act: the longest
+        indicator window (REQ-STRAT-CAT-16), so the lab preflight and the
+        Studio warn on a window with too little history."""
+        return {"required_history_bars": window_size(validate_spec(self.params["spec"]))}
 
     @classmethod
     def bind(cls, spec: Any) -> type[RuleStrategy]:
@@ -184,9 +307,48 @@ class RuleStrategy(BaseStrategy):
 
     @classmethod
     def data_tables_for(cls, params: Mapping[str, Any]) -> tuple[str, ...]:
-        """The statement tables when the spec reads company figures."""
+        """The statement tables when the spec reads company figures, and
+        the macro table when its regime gate reads macro data."""
         spec = validate_spec(params.get("spec") or cls.default_spec)
-        return FUNDAMENTAL_TABLES if spec.uses_fundamentals else ()
+        tables = FUNDAMENTAL_TABLES if spec.uses_fundamentals else ()
+        if spec.regime and any(
+            c.get("kind") not in _PRICE_REGIME_KINDS for c in spec.regime.conditions
+        ):
+            tables = (*tables, "macro_indicators")
+        return tables
+
+    def data_tickers(self) -> tuple[str, ...]:
+        """Tickers the regime gate reads (any field ending in ``ticker``)."""
+        return tuple(
+            dict.fromkeys(
+                value
+                for cond in self._regime
+                for name, value in cond.spec().items()
+                if name.endswith("ticker") and isinstance(value, str) and value
+            )
+        )
+
+    def regime_shut(self, as_of: Any) -> bool:
+        """True when the regime gate holds back new buys on ``as_of``: at
+        least ``k`` of its signs triggered. A sign that cannot be judged (no
+        data, too little history) does not count, so the gate stays open."""
+        if not self._regime or self.spec.regime is None:
+            return False
+        lake = self._last_lake() if self._last_lake is not None else None
+        if lake is None:
+            return False
+        try:
+            ctx = self._regime_ctx.get(lake)
+            if ctx is None:
+                ctx = ConditionContext(lake, bars=self._bar_caches.for_lake(lake))
+                self._regime_ctx[lake] = ctx
+        except TypeError:
+            ctx = ConditionContext(lake, bars=self._bar_caches.for_lake(lake))
+        # one answer per lake and day, kept with the lake it was read from
+        key = ("regime_shut", self._key(as_of))
+        if key not in ctx.memo:
+            ctx.memo[key] = len(showing(self._regime, as_of, ctx)) >= self.spec.regime.k
+        return ctx.memo[key]
 
     @classmethod
     def _class_path(cls) -> str:
@@ -198,25 +360,31 @@ class RuleStrategy(BaseStrategy):
         # Forget any earlier evaluation of this ticker first, so decide()
         # never acts on one from another lake or run.
         self._remember(as_of, ticker, None)
-        if lake is None or not self._in_universe(ticker, lake):
+        if lake is None:
             return None
         try:
             self._last_lake = weakref.ref(lake)
         except TypeError:
             self._last_lake = None
+        if not self._in_universe(ticker, lake):
+            return None
         cache = self._bar_caches.for_lake(lake)
+        if self._whole_series:
+            found = self._series_at(cache, ticker, as_of, lake)
+            if found is not None:
+                return self._estimate_from_series(ticker, as_of, lake, cache, *found)
+        # A rule with a whole series reads a window here only for a name's
+        # first decision or a day the series does not cover, so the memo,
+        # which works the next windows out as well, would do it for nothing.
         prices = (
             MISSING
-            if self._memo is None
+            if self._memo is None or self._whole_series
             else self._memo.values(cache, lake, ticker, self._interval, as_of)
         )
         bars: Any = None
         if prices is MISSING or self.spec.risk.has_trailing_stop or self.spec.uses_fundamentals:
             bars = cache.last_n_bars(ticker, self._interval, as_of, self._window)
-        width = None
-        if self.spec.risk.has_trailing_stop:
-            per_year = periods_per_year(self._asset_class(ticker, lake), self._interval)  # type: ignore[arg-type]
-            width = stop_width(self.spec.risk, bars, per_year)
+        width = self._stop_width(ticker, lake, bars)
         if isinstance(prices, dict):
             figures = self._figures(ticker, as_of, lake, bars)
             values = {**prices, **figure_values(self.spec, self._window, figures)}
@@ -249,27 +417,40 @@ class RuleStrategy(BaseStrategy):
         evals = self._evals if self._evals_as_of == self._key(as_of) else {}
         picked = {t for _, t in my_picks}
         held = {t: q for t, q in portfolio.positions.items() if q > 0}
-        for refs in (self._entry_refs, self._trails, self._ref_days):
-            for ticker in list(refs):
-                if ticker not in held:
-                    del refs[ticker]
+        for ticker in {*self._entry_refs, *self._trails, *self._ref_days, *self._followed}:
+            if ticker not in held:
+                self._forget(ticker)
 
+        entries = portfolio.entries
         if self.spec.risk.has_price_exit:
-            self._follow_splits(as_of)
-            for ticker in held:
-                if ticker not in self._entry_refs:
-                    self._restore_entry(ticker, as_of)
+            if entries is None:
+                self._follow_splits(as_of)
+                for ticker in held:
+                    if ticker not in self._entry_refs:
+                        self._restore_entry(ticker, as_of)
+            else:
+                for ticker in held:
+                    if self._could_buy(ticker):
+                        self._take_entry(ticker, entries.get(ticker), as_of)
 
         orders: list[Order] = []
         for ticker, qty in held.items():
-            if self._should_exit(ticker, prices.get(ticker), evals.get(ticker), picked):
-                orders.append(self._order("sell", ticker, qty, as_of))
-                self._entry_refs.pop(ticker, None)
-                self._trails.pop(ticker, None)
+            price = prices.get(ticker)
+            entry = entries.get(ticker) if entries is not None else None
+            if price and entry is not None:
+                price = float(price) / entry.unit
+            ev = evals.get(ticker)
+            stopped = self._price_exit(ticker, price, ev)
+            if stopped or self._signal_exit(ticker, ev, picked):
+                order = self._order("sell", ticker, qty, as_of)
+                orders.append(replace(order, decision_context=PRICE_EXIT) if stopped else order)
+                self._forget(ticker)
 
         sizing = self.spec.sizing
         remaining = len(held) - len(orders)
         slots = max(0, sizing.max_positions - remaining)
+        if self.regime_shut(as_of):
+            slots = 0  # the regime gate holds back new buys, sells pass
         if sizing.top_k is not None:
             slots = min(slots, sizing.top_k)
         equity = portfolio.cash + sum(q * float(prices.get(t) or 0.0) for t, q in held.items())
@@ -294,6 +475,83 @@ class RuleStrategy(BaseStrategy):
 
     # ---- internals ---------------------------------------------------------
 
+    def _stop_width(self, ticker: str, lake: Any, bars: Any) -> float | None:
+        if not self.spec.risk.has_trailing_stop:
+            return None
+        per_year = periods_per_year(self._asset_class(ticker, lake), self._interval)  # type: ignore[arg-type]
+        return stop_width(self.spec.risk, bars, per_year)
+
+    def _estimate_from_series(
+        self, ticker: str, as_of: Any, lake: Any, cache: Any, series: RuleSeries, i: int
+    ) -> float | None:
+        """:meth:`estimate_return` read from the whole-series form at its
+        position ``i``: the same values, worked out once per ticker and run."""
+        width = None
+        if self.spec.risk.has_trailing_stop:
+            bars = cache.last_n_bars(ticker, self._interval, as_of, self._window)
+            width = self._stop_width(ticker, lake, bars)
+        if not series.ready[i]:
+            if width is not None:
+                self._remember(as_of, ticker, _Evaluation(False, False, width))
+            return None
+        ev = _Evaluation(
+            entry=bool(series.entry[i] == 1.0),
+            exit=series.exit is not None and bool(series.exit[i] == 1.0),
+            stop_width=width,
+        )
+        self._remember(as_of, ticker, ev)
+        rank = float(series.values[self.spec.rank.by].current[i])
+        if not ev.entry or ev.exit or math.isnan(rank):
+            return None
+        return _rank_score(rank, self.spec.rank.order)
+
+    def _series_at(
+        self, cache: Any, ticker: str, as_of: Any, lake: Any
+    ) -> tuple[RuleSeries, int] | None:
+        """The whole series of ``ticker`` and the position of the last bar a
+        decision on ``as_of`` reads, or ``None`` to read the window instead.
+
+        The first decision on a name in a run reads its window: the trading
+        run decides once per name, and working out every bar for one would
+        cost hundreds of times more. The second builds the series from the
+        first decision's bar to the end of the history, so a backtest never
+        works out the bars before it starts. A day before that bar reads
+        its window too. Both ways give the same values bit for bit.
+
+        Company figures need the reports as known at each decision, so a
+        rule that reads them asks a point-in-time view, and only on a bar of
+        its own: on a day without one the reports may be newer than the bar."""
+        n = cache.bar_count(ticker, self._interval, as_of)
+        if n == 0:
+            return None
+        figures = self.spec.uses_fundamentals
+        if figures:
+            stamp = cache.unclamped.history(ticker, self._interval)[0]["timestamp"].iloc[n - 1]
+            if not isinstance(lake, PointInTimeLake) or as_datetime(stamp) != as_datetime(as_of):
+                return None
+        root = cache.unclamped
+        try:
+            memo = self._series.setdefault(root, {})
+        except TypeError:
+            return None
+        found = memo.get(ticker)
+        if found is None:
+            memo[ticker] = n - 1
+            return None
+        if isinstance(found, int):
+            frame, adjustment = root.history(ticker, self._interval)
+            bars = NameBars.of_parts(ticker, frame, adjustment)
+            company = None
+            if figures:
+                reports = CompanyReports.read(lake.pit_session.lake, ticker)
+                company = CompanyFigures(reports, lake.decision_interval)
+            found = rule_series(self.spec, bars, start=min(found, n - 1), company=company)
+            memo[ticker] = found
+        i = n - 1 - found.start
+        if i < 0 or i >= len(found.ready):
+            return None
+        return found, i
+
     @staticmethod
     def _key(as_of: Any) -> str:
         return iso(as_datetime(as_of))
@@ -307,17 +565,14 @@ class RuleStrategy(BaseStrategy):
         else:
             self._evals[ticker] = ev
 
-    def _should_exit(
-        self,
-        ticker: str,
-        price: float | None,
-        ev: _Evaluation | None,
-        picked: set[str],
-    ) -> bool:
+    def _signal_exit(self, ticker: str, ev: _Evaluation | None, picked: set[str]) -> bool:
         if ev is not None and ev.exit:
             return True
-        if self.spec.exit_when_entry_false and ticker not in picked:
-            return True
+        return self.spec.exit_when_entry_false and ticker not in picked
+
+    def _price_exit(self, ticker: str, price: float | None, ev: _Evaluation | None) -> bool:
+        """Whether the stop-loss, the trailing stop or the take-profit sells
+        it: from the price and what was paid, with no score."""
         ref = self._entry_refs.get(ticker)
         if ref is None or not price or price <= 0:
             return False
@@ -328,11 +583,102 @@ class RuleStrategy(BaseStrategy):
             return True
         return risk.take_profit_pct is not None and price >= ref * (1.0 + risk.take_profit_pct)
 
+    def _forget(self, ticker: str) -> None:
+        for kept in (self._entry_refs, self._trails, self._ref_days, self._followed):
+            kept.pop(ticker, None)
+
+    def _lake(self) -> Any:
+        return self._last_lake() if self._last_lake is not None else None
+
+    def _could_buy(self, ticker: str) -> bool:
+        """Whether this rule could have bought ``ticker``. In a book that
+        strategies share, its price stops leave alone what another one
+        bought outside its universe. Without a lake nobody can tell the
+        asset class, and the stop stays on."""
+        if self._tickers and ticker not in self._tickers:
+            return False
+        lake = self._lake()
+        return lake is None or self._in_universe(ticker, lake)
+
+    def _say_once(self, event: str, ticker: str, as_of: Any, **facts: Any) -> None:
+        if ticker not in self._unexplained:
+            self._unexplained.add(ticker)
+            _log.warning(event, ticker=ticker, as_of=iso(as_of), **facts)
+
+    def _take_entry(self, ticker: str, entry: PositionEntry | None, as_of: Any) -> None:
+        """Count ``ticker``'s stops from the price its book paid, and raise
+        its trail by the bars since (see the module doc)."""
+        if entry is None or entry.price is None or entry.opened_at is None:
+            # the same guess every time, whatever this instance remembers
+            self._forget(ticker)
+            self._restore_entry(ticker, as_of)
+            fallback = "signal" if ticker in self._entry_refs else "no price stop"
+            self._say_once("rule_strategy.entry_unknown", ticker, as_of, fallback=fallback)
+            return
+        paid = entry.price / entry.unit
+        followed = self._followed.get(ticker)
+        if (
+            followed is None
+            or followed.price != paid
+            or followed.opened_at != entry.opened_at
+            or ticker not in self._trails
+        ):
+            followed = _Followed(paid, entry.opened_at)
+            self._entry_refs[ticker] = paid
+            self._trails[ticker] = [paid, -math.inf]
+        self._followed[ticker] = followed
+        if self.spec.risk.has_trailing_stop:
+            self._catch_up(ticker, followed, as_of)
+
+    def _catch_up(self, ticker: str, followed: _Followed, as_of: Any) -> None:
+        """Raise the trail by every decision bar that closed since the buy
+        and is not in it yet: the high-water mark by its close, the stop by
+        the width a decision on that bar read. All of it in today's shares."""
+        lake = self._lake()
+        if lake is None:
+            # nothing to read the bars from: the trail starts at this close
+            self._say_once("rule_strategy.high_unknown", ticker, as_of)
+            return
+        cache = self._bar_caches.for_lake(lake)
+        step = current_decision_interval() or self._interval
+        count = cache.bar_count(ticker, step, as_of)
+        unread = count - (followed.seen or 0)
+        if unread <= 0:
+            return
+        stamps, columns = cache.last_n_arrays(ticker, step, as_of, unread, ("close",), basis="raw")
+        # the bar the buy filled in closed after it, so it counts
+        opened = np.datetime64(followed.opened_at - step.to_timedelta(), "us")
+        first = 0 if followed.seen else int(np.searchsorted(stamps, opened, side="right"))
+        shares = self._later_splits(lake, ticker, stamps)
+        per_year = periods_per_year(self._asset_class(ticker, lake), self._interval)  # type: ignore[arg-type]
+        trail = self._trails[ticker]
+        for i in range(first, len(stamps)):
+            trail[0] = max(trail[0], float(columns["close"][i]) / shares[i])
+            seen_then = cache.last_n_bars(ticker, self._interval, stamps[i].item(), self._window)
+            width = stop_width(self.spec.risk, seen_then, per_year)
+            if width is not None:
+                trail[1] = max(trail[1], trail[0] - width / shares[i])
+        self._followed[ticker] = replace(followed, seen=count)
+
+    @staticmethod
+    def _later_splits(lake: Any, ticker: str, stamps: np.ndarray) -> np.ndarray:
+        """For each bar of ``stamps`` the shares one of its shares became by
+        the last one, so a raw price over it is in the last bar's shares."""
+        out = np.ones(len(stamps), dtype=float)
+        if len(stamps) < 2:
+            return out  # nothing comes before the last bar
+        days = stamps.astype("datetime64[D]")
+        for event in LakeCorporateActions(lake).load([ticker]).for_ticker(ticker):
+            ex_date = np.datetime64(event.ex_date, "D")
+            if isinstance(event, Split) and ex_date <= days[-1]:
+                out[days < ex_date] *= event.ratio
+        return out
+
     def _follow_splits(self, as_of: Any) -> None:
         """Re-express each entry reference and trail in the shares of
         ``as_of``: ``decide`` gets raw prices, so a split since the
         reference was taken would read as a crash (or a jump)."""
-        lake = self._last_lake() if self._last_lake is not None else None
+        lake = self._lake()
         if lake is None or not self._ref_days:
             return
         today = as_datetime(as_of).date()
@@ -364,7 +710,7 @@ class RuleStrategy(BaseStrategy):
     def _restore_entry(self, ticker: str, as_of: Any) -> None:
         """Rebuild a held ticker's entry price, high-water mark and trailing
         stop from the bars before ``as_of`` (see the module doc)."""
-        lake = self._last_lake() if self._last_lake is not None else None
+        lake = self._lake()
         if lake is None or not self._in_universe(ticker, lake):
             return
         cache = self._bar_caches.for_lake(lake)
@@ -403,7 +749,9 @@ class RuleStrategy(BaseStrategy):
         start = j
         while start > first and on(start - 1):
             start -= 1
-        closes = bars["close"].to_numpy(dtype=float)
+        # the price a buyer paid follows splits, never dividends
+        stamps, raw = cache.last_n_arrays(ticker, self._interval, as_of, n, ("close",), basis="raw")
+        closes = raw["close"] / self._later_splits(lake, ticker, stamps)
         self._entry_refs[ticker] = float(closes[start])
         trail = [float(closes[start]), -math.inf]
         per_year = None

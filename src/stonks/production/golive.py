@@ -11,15 +11,21 @@ Evaluates a strategy's paper-trading period against ``GoLivePolicy``:
   ``cagr_oos`` over the period's calendar span;
 - ``min_trades``: filled trades during the period;
 - ``survival``: every stored survival report passed (when required).
+- ``crisis_window`` (incubation grade, REQ-STRAT-GATE-16, P35): the
+  backtest was seen through at least one named crisis window (the
+  ``crisis`` report's covered windows). Data that reaches no crisis passes
+  and says so ("where data allows"); no crisis report fails.
 
 The paper period is the strategy's virtual shadow P&L while it is
-``shadow``, and the real (simulated or paper-broker) portfolio P&L once it
-is ``active`` (the default portfolio's ledger only). The real portfolio is shared by all active strategies, so for
-an active strategy the P&L checks describe the combined book; trades are
-still counted per strategy. P&L is read only through
-``stonks.production.pnl`` so its day grouping stays in one place, and the
-real portfolio's curve has its deposits and withdrawals taken out
-(``stonks.production.risk_curve``) so moved money is never a gain or a loss.
+``shadow``, and its own sleeve of the default portfolio once it is
+``active`` (REQ-STRAT-GATE-17): the daily returns the ``risk_monitor`` hook
+writes to ``risk_snapshots`` for the positions ``position_attribution``
+gives the strategy, compounded from the sleeve's first value. Another
+strategy's gains or losses in the shared book never count, and neither do
+deposits or withdrawals (a sleeve return is its positions' price moves).
+No sleeve row means no paper record, never the shared book. Trades are
+counted per strategy in the default portfolio. P&L rows are built only
+through ``stonks.production.pnl`` so its day grouping stays in one place.
 
 Missing data never passes: no snapshots fails ``min_days``,
 ``max_drawdown`` and ``max_drift``; no backtest expectation fails
@@ -40,7 +46,10 @@ Its defaults are 63 days and 20 trades, and it adds:
   max drawdown (``max_drawdown_oos``), or the Monte Carlo 95th percentile
   when that is tighter;
 - the promotion checklist: ``promotion_preset`` (every registered test of
-  the preset has a stored report), ``nonzero_costs`` (the lab manifest
+  the preset has a stored report that matches what trades: a report
+  older than the strategy's live model version, or a lab run on another
+  universe or interval than a subscribed book trades, does not count,
+  REQ-LAB-SURV-17), ``nonzero_costs`` (the lab manifest
   recorded a non-zero cost model), ``hypothesis_recorded`` and
   ``backtest_min_trades`` (the ``oos`` or ``mc_trades`` trade count).
 
@@ -69,7 +78,7 @@ import json
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -86,7 +95,9 @@ from stonks.registry.store import StrategyRegistry
 from stonks.stats.sharpe import min_trl
 from stonks.store.state import SqliteState
 
-PaperSource = Literal["shadow", "portfolio", "none"]
+#: ``portfolio`` (the whole shared book) is what an approved strategy was
+#: measured on before REQ-STRAT-GATE-17; it stays readable in stored reports.
+PaperSource = Literal["shadow", "sleeve", "portfolio", "none"]
 
 _DAYS_PER_YEAR = 365.25  # matches BacktestReport's CAGR annualization
 #: Cost-model inputs of which at least one must be non-zero
@@ -134,6 +145,22 @@ def incubation_policy(policy: Any) -> IncubationPolicy | None:
     return IncubationPolicy(**fields)
 
 
+#: The bar interval the daily tick trades on.
+TICK_INTERVAL = "1d"
+
+
+@dataclass(frozen=True)
+class TradedScope:
+    """What one subscribed book trades the strategy on: a stored universe
+    (``universe_id``) or a ticker list (``tickers``), at ``interval``.
+    Both ``None``: not known (the book follows a universe nobody set)."""
+
+    portfolio_id: str
+    universe_id: str | None = None
+    tickers: tuple[str, ...] | None = None
+    interval: str = TICK_INTERVAL
+
+
 @dataclass(frozen=True)
 class PaperPeriod:
     strategy_id: str
@@ -150,6 +177,13 @@ class PaperPeriod:
     strategy_hypothesis: str = ""
     #: The artifact's ``params.json``; ``{}`` when missing.
     params: dict[str, Any] = field(default_factory=dict)
+    #: When each test's latest report was stored (ISO), by test id.
+    report_times: dict[str, str] = field(default_factory=dict)
+    #: The live model version when it is a refit (version 2 and up) and
+    #: when it was fitted: reports stored before it describe an older model.
+    live_version: tuple[int, str] | None = None
+    #: What the subscribed books trade (REQ-LAB-SURV-17).
+    traded: list[TradedScope] = field(default_factory=list)
 
     @property
     def shorts(self) -> bool:
@@ -256,31 +290,31 @@ def load_paper_period(
     registry: StrategyRegistry,
     strategy_id: str,
     since: date | None = None,
+    *,
+    production_universe: Sequence[str] | str | None = None,
 ) -> PaperPeriod:
-    """The strategy's paper period. Raises ``KeyError`` for an unknown id."""
+    """The strategy's paper period. Raises ``KeyError`` for an unknown id.
+    ``production_universe`` (``[production].universe``) is what a book
+    without its own universe trades."""
     handle = next((h for h in registry.list_all() if h.id == strategy_id), None)
     if handle is None:
         raise KeyError(strategy_id)
     reports = registry.get_reports(strategy_id)
 
     source: PaperSource
+    points: list[tuple[date, float]]
     if handle.status == "shadow":
         source = "shadow"
-        raw = load_pnl(state, since=since, strategy_id=strategy_id)
+        points = [
+            (r.day, r.total_value) for r in load_pnl(state, since=since, strategy_id=strategy_id)
+        ]
         trades = _shadow_trades(state, strategy_id, since)
     elif handle.status == "active":
-        source = "portfolio"
-        raw = load_pnl(state, since=since, portfolio_id=DEFAULT_PORTFOLIO_ID)
+        source = "sleeve"
+        points = _sleeve_curve(state, strategy_id, since)
         trades = _real_trades(state, strategy_id, since)
     else:
-        source, raw, trades = "none", [], 0
-
-    points = [(r.day, r.total_value) for r in raw]
-    if source == "portfolio":
-        from stonks.production.risk_curve import adjusted_curve
-
-        # a deposit or withdrawal on the shared book is not a gain or a loss
-        points = adjusted_curve(state, DEFAULT_PORTFOLIO_ID, points)
+        source, points, trades = "none", [], 0
     rows = daily_pnl(points)
     return PaperPeriod(
         strategy_id=strategy_id,
@@ -292,7 +326,100 @@ def load_paper_period(
         meta=_artifact_meta(handle.artifact_path),
         strategy_hypothesis=_strategy_hypothesis(handle.class_path, handle.params),
         params=_artifact_json(handle.artifact_path, "params.json"),
+        report_times=_report_times(state, strategy_id),
+        live_version=_live_refit(state, strategy_id),
+        traded=_traded_scopes(state, strategy_id, production_universe),
     )
+
+
+def _has_table(state: SqliteState, name: str) -> bool:
+    return bool(state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [name]))
+
+
+def _report_times(state: SqliteState, strategy_id: str) -> dict[str, str]:
+    rows = state.sql(
+        "SELECT test_id, MAX(created_at) AS at FROM survival_reports"
+        " WHERE strategy_id = ? GROUP BY test_id",
+        [strategy_id],
+    )
+    return {str(r["test_id"]): str(r["at"]) for r in rows if r["at"]}
+
+
+def _live_refit(state: SqliteState, strategy_id: str) -> tuple[int, str] | None:
+    """The live model version and its fit time, when it is a refit."""
+    if not _has_table(state, "model_versions"):  # a database from before versions
+        return None
+    rows = state.sql(
+        "SELECT version, created_at FROM model_versions"
+        " WHERE strategy_id = ? AND status = 'live' AND version > 1",
+        [strategy_id],
+    )
+    return (int(rows[0]["version"]), str(rows[0]["created_at"])) if rows else None
+
+
+def _traded_scopes(
+    state: SqliteState, strategy_id: str, production_universe: Sequence[str] | str | None
+) -> list[TradedScope]:
+    """What each enabled book that holds the strategy (paper, approve or
+    auto) trades. A book without its own universe trades
+    ``production_universe``.
+
+    Only the default book and the books of the person who made the strategy
+    count. Anybody may follow a strategy, and somebody else's choice of a
+    universe must not block its approval."""
+    if not _has_table(state, "subscriptions"):  # a database from before accounts
+        return []
+    rows = state.sql(
+        "SELECT DISTINCT p.id, p.universe FROM subscriptions s"
+        " JOIN portfolios p ON p.id = s.portfolio_id"
+        " JOIN strategies g ON g.id = s.strategy_id"
+        " WHERE s.strategy_id = ? AND s.enabled = 1 AND s.mode IN ('paper', 'approve', 'auto')"
+        " AND (p.id = ? OR p.owner_id = g.created_by)"
+        " ORDER BY p.id",
+        [strategy_id, DEFAULT_PORTFOLIO_ID],
+    )
+    scopes: list[TradedScope] = []
+    for row in rows:
+        own = json.loads(row["universe"]) if row["universe"] is not None else None
+        universe: Any = own if own is not None else production_universe
+        if isinstance(universe, str):
+            scopes.append(TradedScope(str(row["id"]), universe_id=universe))
+        elif universe:
+            scopes.append(TradedScope(str(row["id"]), tickers=tuple(str(t) for t in universe)))
+        else:
+            scopes.append(TradedScope(str(row["id"])))
+    return scopes
+
+
+def scope_problems(period: PaperPeriod) -> list[str]:
+    """Why the lab run behind the reports does not describe what trades
+    (REQ-LAB-SURV-17): another interval, or another universe, than a
+    subscribed book trades. Unknown on either side is not a problem.
+
+    Everybody who may see the strategy reads these sentences, so they never
+    name a portfolio, a universe or a ticker."""
+    manifest = period.meta.get("manifest")
+    dataset = manifest.get("dataset") if isinstance(manifest, dict) else None
+    if not isinstance(dataset, dict):
+        return []
+    tested_id = dataset.get("universe_id")
+    tested = {str(t) for t in dataset.get("universe") or []}
+    interval = str(dataset.get("interval") or "")
+    problems: list[str] = []
+    for scope in period.traded:
+        default = scope.portfolio_id == DEFAULT_PORTFOLIO_ID
+        book = "the default book" if default else "a book of the person who made it"
+        if interval and interval != scope.interval:
+            problems.append(f"the lab run used {interval} bars and {book} trades {scope.interval}")
+        if scope.universe_id is not None and isinstance(tested_id, str):
+            if scope.universe_id != tested_id:
+                problems.append(f"{book} trades another universe than the lab run tested")
+        elif scope.tickers is not None and tested and tested_id is None:
+            extra = len(set(scope.tickers) - tested)
+            if extra:
+                names = "1 ticker" if extra == 1 else f"{extra} tickers"
+                problems.append(f"{book} trades {names} the lab run never tested")
+    return list(dict.fromkeys(problems))
 
 
 def evaluate_golive(
@@ -301,8 +428,12 @@ def evaluate_golive(
     strategy_id: str,
     policy: GoLivePolicy,
     since: date | None = None,
+    *,
+    production_universe: Sequence[str] | str | None = None,
 ) -> GoLiveReport:
-    period = load_paper_period(state, registry, strategy_id, since=since)
+    period = load_paper_period(
+        state, registry, strategy_id, since=since, production_universe=production_universe
+    )
     checks = gate_checks(period, policy)
     need = next((c.limit for c in checks if c.name == "min_days"), None)
     return GoLiveReport(
@@ -315,7 +446,7 @@ def evaluate_golive(
         ),
         costs=(
             cost_comparison(state, strategy_id, DEFAULT_PORTFOLIO_ID, since=since)
-            if period.source == "portfolio"
+            if period.source == "sleeve"
             else {}
         ),
     )
@@ -343,6 +474,7 @@ def gate_checks(period: PaperPeriod, policy: GoLivePolicy) -> list[GoLiveCheck]:
             _nonzero_costs_check(period),
             _hypothesis_check(period, inc),
             _backtest_trades_check(period, inc),
+            _crisis_window_check(period),
         ]
     return checks
 
@@ -595,22 +727,98 @@ def _promotion_preset_check(period: PaperPeriod, inc: IncubationPolicy) -> GoLiv
     except ValueError as exc:
         return GoLiveCheck(name=name, passed=False, value=None, limit=None, detail=str(exc))
     stored = {r.test_id for r in period.reports}
+    # a report from before the live refit describes an older model (REQ-LAB-SURV-17)
+    older = (
+        [
+            t
+            for t in required
+            if t in stored and _before(period.report_times.get(t), period.live_version[1])
+        ]
+        if period.live_version is not None
+        else []
+    )
     missing = [t for t in required if t not in stored]
-    covered = len(required) - len(missing)
+    covered = len(required) - len(missing) - len(older)
     suite = _suite_name(inc.promotion_preset)
+    problems = scope_problems(period)
     if not required:
         detail = f"The {suite} has no tests"
     else:
         detail = f"{covered} of {len(required)} tests of the {suite} on record"
         if missing:
             detail += f", missing: {', '.join(_test_name(t) for t in missing)}"
+        if older and period.live_version is not None:
+            detail += (
+                f", older than model version {period.live_version[0]}:"
+                f" {', '.join(_test_name(t) for t in older)}"
+            )
+        if problems:
+            detail += f". They do not count: {'; '.join(problems)}"
     return GoLiveCheck(
         name=name,
-        passed=bool(required) and not missing,
-        value=covered,
+        passed=bool(required) and not missing and not older and not problems,
+        value=covered if not problems else 0,
         limit=len(required),
         detail=detail,
     )
+
+
+def _crisis_window_check(period: PaperPeriod) -> GoLiveCheck:
+    """REQ-STRAT-GATE-16 (P35): the backtest went through at least one named
+    crisis window. When the data reaches none the check passes and says so,
+    because P35 asks for a crisis only where data allows."""
+    name = "crisis_window"
+    report = period.report("crisis")
+    if report is None:
+        return GoLiveCheck(
+            name=name,
+            passed=False,
+            value=None,
+            limit=1,
+            detail="No crisis test on record, so it is not known whether "
+            "the backtest went through a market crisis",
+        )
+    covered = sorted(
+        (k.removeprefix("in_sample_") for k in report.metrics if k.startswith("in_sample_")),
+        key=_crisis_order,
+    )
+    if not covered:
+        return GoLiveCheck(
+            name=name,
+            passed=True,
+            value=0,
+            limit=1,
+            detail="Not seen through a market crisis: the price history does not reach "
+            "any of the crisis periods, so this cannot be checked yet",
+        )
+    words = [_CRISIS_WORDS.get(w, w.replace("_", " ")) for w in covered]
+    return GoLiveCheck(
+        name=name,
+        passed=True,
+        value=len(covered),
+        limit=1,
+        detail=f"Seen through {_count(len(covered), 'market crisis period')} "
+        f"in its backtest: {_and_join(words)}",
+    )
+
+
+def _crisis_order(window: str) -> tuple[int, str]:
+    order = list(_CRISIS_WORDS)
+    return (order.index(window) if window in order else len(order), window)
+
+
+def _before(when: str | None, limit: str) -> bool:
+    """``when`` is earlier than ``limit`` (ISO times, a missing one is
+    earlier). Naive times are UTC."""
+    if not when:
+        return True
+    try:
+        a, b = (datetime.fromisoformat(x.replace("Z", "+00:00")) for x in (when, limit))
+    except ValueError:
+        return when < limit
+    a = a if a.tzinfo else a.replace(tzinfo=UTC)
+    b = b if b.tzinfo else b.replace(tzinfo=UTC)
+    return a < b
 
 
 def _nonzero_costs_check(period: PaperPeriod) -> GoLiveCheck:
@@ -719,8 +927,18 @@ def _short_borrow_check(period: PaperPeriod, policy: GoLivePolicy) -> GoLiveChec
 _STATUS_WORDS = {"shadow": "Paper trading", "active": "Live", "retired": "Stopped"}
 _SOURCE_WORDS: dict[PaperSource, str] = {
     "shadow": "its paper trading results",
+    "sleeve": "its own part of the main portfolio",
     "portfolio": "the main portfolio's results",
     "none": "nothing",
+}
+#: The named windows of ``lab/survival/crisis.py``, oldest first.
+_CRISIS_WORDS = {
+    "gfc": "the 2008 financial crisis",
+    "euro_2011": "the 2011 euro debt crisis",
+    "q4_2018": "the late 2018 sell-off",
+    "covid": "the 2020 COVID crash",
+    "h1_2022": "the 2022 rate shock",
+    "crypto_2022": "the 2022 crypto collapse",
 }
 _TEST_WORDS = {"oos": "out-of-sample test", "mc_trades": "Monte Carlo test"}
 _COST_WORDS = {
@@ -894,6 +1112,35 @@ def _strategy_hypothesis(class_path: str, params: Mapping[str, Any]) -> str:
         except Exception:  # params this version can't build
             return ""
     return text if isinstance(text, str) else ""
+
+
+def _sleeve_curve(
+    state: SqliteState, strategy_id: str, since: date | None
+) -> list[tuple[date, float]]:
+    """The strategy's sleeve of the default portfolio as ``(day, value)``:
+    its daily ``risk_snapshots`` returns compounded from the first day's
+    sleeve value. The first day's own return is before the period starts,
+    so it is left out. Empty without a sleeve row, and in a state file from
+    before the table."""
+    if not state.sql(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'risk_snapshots'"
+    ):
+        return []
+    rows = state.sql(
+        "SELECT as_of, value, realized_return FROM risk_snapshots"
+        " WHERE portfolio_id = ? AND strategy_id = ? AND as_of >= ? ORDER BY as_of",
+        [DEFAULT_PORTFOLIO_ID, strategy_id, since.isoformat() if since else ""],
+    )
+    points: list[tuple[date, float]] = []
+    for row in rows:
+        day = date.fromisoformat(str(row["as_of"])[:10])
+        if not points:
+            start = _finite(row["value"])
+            points.append((day, start if start is not None and start > 0 else 1.0))
+            continue
+        step = _finite(row["realized_return"])
+        points.append((day, points[-1][1] * (1.0 + (step or 0.0))))
+    return points
 
 
 def _shadow_trades(state: SqliteState, strategy_id: str, since: date | None) -> int:

@@ -1,0 +1,11 @@
+kind = "better"
+link = "/admin/users"
+audience = "admins"
+
+[title]
+en = "See which country a sign-up came from"
+el = "Δείτε από ποια χώρα έγινε μια εγγραφή"
+
+[body]
+en = "The new sign-ups list can now name the country each account signed up from. It needs a free country list file that an admin adds to the settings once."
+el = "Η λίστα με τις νέες εγγραφές μπορεί πλέον να δείχνει τη χώρα από την οποία έγινε κάθε εγγραφή. Χρειάζεται ένα δωρεάν αρχείο με λίστα χωρών, που ένας διαχειριστής προσθέτει μία φορά στις ρυθμίσεις."

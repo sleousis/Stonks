@@ -28,16 +28,20 @@ from stonks.app.pagination import Page
 from stonks.app.strategies import StatusChangeRequest
 from stonks.app.studio import (
     CodeStrategiesDisabledError,
+    CostEstimate,
     Draft,
     DraftBacktestRequest,
     DraftBacktests,
     DraftCreate,
     DraftJobs,
     DraftLabRunRequest,
+    DraftRevisions,
     DraftUpdate,
     DraftValidation,
+    FetchNamesRequest,
     FirstVisit,
     PracticeEndUpdate,
+    QuickTestRequest,
     RuleTemplateView,
     SpecValidateRequest,
     StudioCapabilities,
@@ -55,6 +59,7 @@ from stonks.app.studio_flow import (
     SavedFlow,
     StrategyFlow,
 )
+from stonks.app.studio_values import FlowValues, FlowValuesRequest
 from stonks.auth import Permission, Principal, require
 
 router = APIRouter(
@@ -187,7 +192,30 @@ def list_drafts(
 def create_draft(body: DraftCreate, services: ServicesDep, principal: PrincipalDep) -> Draft:
     if body.kind == "code":
         require(principal, Permission.CODE_STRATEGIES)
-    return _call(services, lambda s: s.create_draft(body, owner_id=principal.user_id))
+    return _call(
+        services,
+        lambda s: s.create_draft(body, owner_id=principal.user_id, actor=principal.actor),
+    )
+
+
+@router.post(
+    "/drafts/from-strategy/{strategy_id}",
+    response_model=Draft,
+    status_code=201,
+    operation_id="createDraftFromStrategy",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def create_draft_from_strategy(
+    strategy_id: str, services: ServicesDep, principal: PrincipalDep
+) -> Draft:
+    """A new draft of yours from a registered rule strategy's rules, named
+    "Copy of ...". A code strategy is a 422."""
+    return _call(
+        services,
+        lambda s: s.draft_from_strategy(
+            strategy_id, owner_id=principal.user_id, actor=principal.actor
+        ),
+    )
 
 
 @router.get("/drafts/{draft_id}", response_model=Draft, operation_id="getDraft")
@@ -218,7 +246,60 @@ def update_draft(
     started from: when the draft moved on since, nothing is saved and the
     answer is a 409 with the code ``draft_moved``."""
     _guard_code(services, principal, draft_id)
-    return _call(services, lambda s: s.update_draft(draft_id, body))
+    return _call(services, lambda s: s.update_draft(draft_id, body, actor=principal.actor))
+
+
+@router.post(
+    "/drafts/{draft_id}/duplicate",
+    response_model=Draft,
+    status_code=201,
+    operation_id="duplicateDraft",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def duplicate_draft(draft_id: str, services: ServicesDep, principal: PrincipalDep) -> Draft:
+    """A copy of one of your drafts, named "Copy of ...", with its own
+    history and no tries yet."""
+    _guard_code(services, principal, draft_id)
+    return _call(
+        services,
+        lambda s: s.duplicate_draft(
+            draft_id, principal=principal, owner_id=principal.user_id, actor=principal.actor
+        ),
+    )
+
+
+@router.get(
+    "/drafts/{draft_id}/revisions",
+    response_model=DraftRevisions,
+    operation_id="listDraftRevisions",
+)
+def list_draft_revisions(
+    draft_id: str, services: ServicesDep, principal: OptionalPrincipalDep, page: PageDep
+) -> DraftRevisions:
+    """The draft's saved revisions, newest first. Edits within 10 minutes
+    join one revision."""
+    return _call(
+        services,
+        lambda s: s.revisions(draft_id, limit=page.limit, offset=page.offset, principal=principal),
+    )
+
+
+@router.post(
+    "/drafts/{draft_id}/revisions/{number}/restore",
+    response_model=Draft,
+    operation_id="restoreDraftRevision",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def restore_draft_revision(
+    draft_id: str, number: int, services: ServicesDep, principal: PrincipalDep
+) -> Draft:
+    """Put an earlier revision back into the draft. The restore is saved as
+    a new revision, so nothing is lost."""
+    _guard_code(services, principal, draft_id)
+    return _call(
+        services,
+        lambda s: s.restore_revision(draft_id, number, principal=principal, actor=principal.actor),
+    )
 
 
 @router.get("/drafts/{draft_id}/flow", response_model=DraftFlow, operation_id="getDraftFlow")
@@ -246,6 +327,71 @@ def edit_draft_flow(
     return _call(services, lambda s: s.flow.edit(draft_id, body, principal))
 
 
+@router.post(
+    "/drafts/{draft_id}/flow/values",
+    response_model=FlowValues,
+    operation_id="getFlowValues",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def flow_values(
+    draft_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    body: FlowValuesRequest | None = None,
+) -> FlowValues:
+    """What every block of a rule draft says for one stock up to one day,
+    and how many of the names shown say yes. Signals, counts and holdings
+    only, never a performance figure, so it is free and never a check. The
+    day stops at the practice end, nothing is fetched, and `missing` names
+    the stocks with no bars. `waiting` means the server is busy: ask again
+    with the same body."""
+    return _call(
+        services, lambda s: s.values.values(draft_id, body or FlowValuesRequest(), principal)
+    )
+
+
+@router.post(
+    "/drafts/{draft_id}/flow/values/fetch",
+    **JOB_CREATED,
+    operation_id="fetchFlowValueNames",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def fetch_flow_value_names(
+    draft_id: str,
+    body: FetchNamesRequest,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    response: Response,
+) -> Job:
+    """Fetch the bars the block values lack, as the lab's data job (the
+    values never fetch on their own). Ask for the values again when the
+    job has succeeded."""
+    return accepted(
+        _call(
+            services,
+            lambda s: s.fetch_names(
+                draft_id, body, owner_id=principal.user_id, principal=principal
+            ),
+        ),
+        response,
+    )
+
+
+@router.post(
+    "/drafts/{draft_id}/estimate",
+    response_model=CostEstimate,
+    operation_id="estimateDraftTest",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def estimate_draft_test(
+    draft_id: str, body: DraftBacktestRequest, services: ServicesDep, principal: PrincipalDep
+) -> CostEstimate:
+    """What a backtest of a rule draft with this body would cost before it
+    starts. Over the limit the backtest is refused with the same message:
+    test fewer names or run a lab job. Nothing runs and nothing counts."""
+    return _call(services, lambda s: s.estimate_test(draft_id, body, principal))
+
+
 @router.delete(
     "/drafts/{draft_id}",
     response_model=Draft,
@@ -255,7 +401,7 @@ def edit_draft_flow(
 def delete_draft(draft_id: str, services: ServicesDep, principal: PrincipalDep) -> Draft:
     """Delete a draft (returns it); a strategy registered from it stays."""
     _guard_code(services, principal, draft_id)
-    return _call(services, lambda s: s.delete_draft(draft_id))
+    return _call(services, lambda s: s.delete_draft(draft_id, actor=principal.actor))
 
 
 @router.post(
@@ -295,6 +441,38 @@ def start_backtest(
     _guard_code(services, principal, draft_id)
     return accepted(
         _call(services, lambda s: s.submit_backtest(draft_id, body, owner_id=principal.user_id)),
+        response,
+    )
+
+
+@router.post(
+    "/drafts/{draft_id}/quick-test",
+    **JOB_CREATED,
+    operation_id="quickTestDraft",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def quick_test_draft(
+    draft_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    response: Response,
+    body: QuickTestRequest | None = None,
+) -> Job:
+    """A quick test of a rule draft: the real backtest over up to 20 names
+    and 5 years ending at the practice end. Stonks picks the names from the
+    strategy's lineage, so a copy gets the same ones, and `own` adds yours,
+    marked as yours. It counts as one check and never stands for a lab run,
+    a trial or a go-live check. The job result is a ``BacktestResult``."""
+    return accepted(
+        _call(
+            services,
+            lambda s: s.quick_test(
+                draft_id,
+                body or QuickTestRequest(),
+                owner_id=principal.user_id,
+                principal=principal,
+            ),
+        ),
         response,
     )
 
@@ -397,7 +575,7 @@ def register_draft(draft_id: str, services: ServicesDep, principal: PrincipalDep
     """Put the draft's strategy On trial (``shadow``). Only the draft's owner
     (or an admin) may: another user's draft is a 404."""
     _guard_code(services, principal, draft_id)
-    return _call(services, lambda s: s.register_draft(draft_id))
+    return _call(services, lambda s: s.register_draft(draft_id, actor=principal.actor))
 
 
 @router.post(

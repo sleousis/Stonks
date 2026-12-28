@@ -46,7 +46,7 @@ Enforced: `LabDataset.embargo_bars` skips that many trading bars between the tra
 
 **P10. Walk-forward is the default evidence for promotion.**
 Why: optimising over one split is close to worthless. Only the stitched out-of-sample segments count (Davey; Kaufman).
-Enforced: the `promotion` preset, the default suite of every registering lab run (API, MCP and CLI), runs `walk_forward`. It requires walk-forward efficiency ≥ 0.5 (`[lab.walk_forward] min_wfe`) and hands its stitched out-of-sample segments to `mc_trades` (BL-20). The go-live gate's `promotion_preset` check wants a stored report for every test of that preset. A walk-forward run with no finite fold score fails.
+Enforced: the `promotion` preset, the default suite of every registering lab run (API, MCP and CLI), runs `walk_forward`. It requires walk-forward efficiency ≥ 0.5 (`[lab.walk_forward] min_wfe`) and hands its stitched out-of-sample segments to `mc_trades` (BL-20). The go-live gate's `promotion_preset` check wants a stored report for every test of that preset. A report from before the strategy's live model refit, or from a lab run on another universe or bar interval than the default book or a book of the strategy's maker trades, does not count (REQ-LAB-SURV-17). A walk-forward run with no finite fold score fails.
 
 **P11. Judge strategies on trades, not bars.**
 Why: trade-level win rate, payoff, expectancy and the order of trades decide survival. A profit factor computed from per-bar returns is a different number (Davey; Ehlers and Way).
@@ -76,7 +76,7 @@ Enforced: BL-22 adds a `benchmark_relative` survival test that reports beta, alp
 
 **P17. A new strategy must bring something the pool lacks.**
 Why: many weak, uncorrelated streams beat one strong one. A candidate that correlates at 0.7 or more with an existing strategy adds cost and no breadth (Tulchinsky; Meucci; Dalio, via Schwager).
-Enforced: the `pool_correlation` survival test (`lab/survival/pool_correlation.py`, BL-47) fails a candidate above 0.7 correlation with an active strategy unless its IR is 10% better. Each member is backtested on its own recorded universe, and the test fails when the pool is not empty but no member could be compared. It is opt in, not in a preset yet. BL-12 attributes P&L per strategy, and the `risk_monitor` hook scores each strategy sleeve daily.
+Enforced: the `pool_correlation` survival test (`lab/survival/pool_correlation.py`, BL-47) fails a candidate above 0.7 correlation with an active strategy unless its IR is 10% better. Each member is backtested on its own recorded universe, and the test fails when the pool is not empty but no member could be compared. It is in the `promotion` preset (REQ-STRAT-GATE-15), and the lab hands it the run's own registry. BL-12 attributes P&L per strategy, and the `risk_monitor` hook scores each strategy sleeve daily.
 
 ## 4. Costs and execution realism
 
@@ -156,7 +156,7 @@ Enforced: today `MacroRegimeFilter` and `FeatureRegimeFilter` (`strategies/macro
 
 **P35. Every strategy must be seen through at least one crisis before promotion, where data allows.**
 Why: a backtest that skips a crash is lying, and risk models fail exactly when they're needed (Kindleberger; Danielsson).
-Enforced: the `crisis` test (in the `promotion` preset) compares the drawdown in each named crisis window with the benchmark's and reports `crisis_coverage`. A covered window with no benchmark bars fails, and a window the tuner saw is reported as in sample (`crisis_coverage_oos` counts only the others). The `stress` test replays 200 simulated validation windows (BL-48). The EODHD free tier's one-year limit makes this a data requirement (BL-37 preflight).
+Enforced: the `crisis` test (in the `promotion` preset) compares the drawdown in each named crisis window with the benchmark's and reports `crisis_coverage`. A covered window with no benchmark bars fails, and a window the tuner saw is reported as in sample (`crisis_coverage_oos` counts only the others). The go-live check's `crisis_window` row names the crisis windows the backtest went through, and says so when the data reaches none (REQ-STRAT-GATE-16). The `stress` test replays 200 simulated validation windows (BL-48). The EODHD free tier's one-year limit makes this a data requirement (BL-37 preflight).
 
 **P36. Diversification is not a crash hedge: correlations go to one in panics.**
 Why: contagion (Kindleberger; Harris on liquidity vanishing).

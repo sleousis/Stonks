@@ -54,6 +54,9 @@ def test_the_limits_match_the_requirements():
     assert by_name["reads_lab"].budget == 0.1  # REQ-OPS-PERF-3
     assert by_name["reads_people"].budget == 1.5  # REQ-API-OPS-7
     assert not by_name["reads_lab"].blocks and not by_name["reads_people"].blocks
+    # REQ-ADV-OPTPRICE-10, owner decision ADV12: warns on the home PC, never blocks.
+    pricing = by_name["option_pricing"]
+    assert pricing.budget == 2.0 and not pricing.blocks and pricing.home_budget
 
 
 def test_the_latency_and_tick_targets_are_cases():
@@ -276,6 +279,18 @@ def test_the_capacity_cases_carry_the_written_budgets_and_only_warn():
     assert by_name["tick_load"].budget == 5.0
     for name in ("lab", "api_idle", "api_lab", "sign_in", "today", "tick_load"):
         assert not by_name[name].blocks  # QUAL11: warn, never block
+
+
+def test_the_lab_speed_targets_warn_and_never_block():
+    """REQ-LAB-PERF-2 (owner LAB7): a quick run with budget 20 on 10 tickers
+    and 2 years of bars under 2 minutes, a promotion run on the same basket
+    under 30 minutes, measured on the owner's PC."""
+    by_name = {c.name: c for c in gate.CASES}
+    quick, promotion = by_name["lab_quick"], by_name["lab"]
+    assert quick.budget == 120.0 and promotion.budget is not None and promotion.budget <= 1800.0
+    assert gate.QUICK_LAB_DAYS >= 2 * 250
+    for case in (quick, promotion):
+        assert not case.blocks and case.home_budget and case.limit == 1.5
 
 
 def test_memory_is_compared_without_the_calibration():

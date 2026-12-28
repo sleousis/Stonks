@@ -35,6 +35,11 @@ export default [
     loadComponent: () => import('./ledger-run.page').then((m) => m.LedgerRunPage),
   },
   {
+    path: 'verify',
+    title: msg('Check a lab result again'),
+    loadComponent: () => import('./verify/verify.page').then((m) => m.LabVerifyPage),
+  },
+  {
     path: 'factors',
     title: msg('Lab factors'),
     loadComponent: () => import('./factors/factors.page').then((m) => m.FactorsPage),
@@ -43,6 +48,11 @@ export default [
     path: 'factors/:factorId',
     title: msg('Lab factor'),
     loadComponent: () => import('./factors/factor-detail.page').then((m) => m.FactorDetailPage),
+  },
+  {
+    path: 'forecasters',
+    title: msg('Lab forecasting models'),
+    loadComponent: () => import('./forecasters.page').then((m) => m.ForecastersPage),
   },
   {
     path: 'research',

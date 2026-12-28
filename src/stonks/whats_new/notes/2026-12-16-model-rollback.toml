@@ -1,0 +1,10 @@
+kind = "new"
+link = "/strategies"
+
+[title]
+en = "Put back the earlier model, and see what made each one"
+el = "Επαναφέρετε το προηγούμενο μοντέλο και δείτε από τι φτιάχτηκε το καθένα"
+
+[body]
+en = "If a strategy's new model does not work out, an admin can now put the earlier one back from the Model versions tab, with a reason that stays in the log. Each model also shows the data and the code it was built from. Admins get one reminder when a new model waits 60 days without a decision."
+el = "Αν το νέο μοντέλο μιας στρατηγικής δεν αποδώσει, ένας διαχειριστής μπορεί πλέον να επαναφέρει το προηγούμενο από την καρτέλα Εκδόσεις μοντέλων, με έναν λόγο που μένει στο αρχείο. Κάθε μοντέλο δείχνει επίσης τα δεδομένα και τον κώδικα από τα οποία φτιάχτηκε. Οι διαχειριστές λαμβάνουν μία υπενθύμιση όταν ένα νέο μοντέλο περιμένει 60 ημέρες χωρίς απόφαση."

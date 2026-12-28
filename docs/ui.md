@@ -696,9 +696,11 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   and pages do not know about it. A read the stream skips (an error, over
   4 s, or past 200 KB in all) goes to its own route as before. Answers are
   dropped 5 s after the stream ends, on any write, and when the event stream
-  says something moved. To add a read to Today, add its path to
-  `_READS` in `src/stonks/app/first_screen.py`. The paper records of the
-  followed strategies load when that section comes near the window.
+  says something moved. What arrives on the stream counts as a sign that
+  Stonks answers, a kept answer does not (REQ-QUAL-RES-12). To add a read to
+  Today, add its path to `_READS` in `src/stonks/app/first_screen.py`. The
+  paper records of the followed strategies load when that section comes near
+  the window.
 - **One Stop trading pattern (M7).** The kill switch is called "Stop
   trading" everywhere. The strip's button, the command palette and the
   Halts page's "Stop trading…" button all open the one `<app-kill-sheet>`
@@ -1068,6 +1070,28 @@ flowchart LR
   also when it was switched off while the go-live check loaded.
 - **No trades.** A backtest whose buy rule was never true says why, and
   its next step is to loosen the strictest buy rule.
+- **Versions.** Each saved change of a draft is kept as a version, a block
+  change as well as a rename or a code save, and changes by one person
+  within 10 minutes join one version (Versions, below the steps). Moving a
+  block alone is not a version. Go back puts an earlier version's name,
+  rules and blocks into the draft as a new version, so nothing is lost
+  (`GET /api/studio/drafts/{id}/revisions`).
+- **Copies.** Duplicate copies a draft as "Copy of ...", on the list and on
+  the draft, with its blocks. A copy of your own draft counts as the same
+  strategy for the checks count. A strategy built from Studio rules offers
+  Copy into a new draft on its page.
+- **Tunable values.** Version 1 rules can mark up to 3 numbers as tunable
+  (`RuleSpec.tunables`, STRAT6), and a lab run of the draft tunes them and
+  counts every try (P2). Blocks have no tunable mark yet, so a draft opened
+  as blocks lists its tunables as left out.
+- **Market filter.** The Hold step can buy only while the market (`SPY.US`
+  by default) is above its average, or while the VIX is at or below a
+  level. The filter holds back new buys and never sells (`RuleSpec.regime`,
+  conditions from `features/regime_conditions.py`). A sign without data
+  keeps it open.
+- **Two yardsticks.** A backtest result against a ticker benchmark (a code
+  draft, the Lab page) also shows the equal-weight universe, bought on the
+  first day and held (P15). A rule draft's result shows both already.
 - **Ship.** The owner of a draft puts it on trial (`strategy.trial`, paper
   only), after a confirm that says three things: later edits do not change the
   strategy, everyone on this install will see its name, rules and results, and

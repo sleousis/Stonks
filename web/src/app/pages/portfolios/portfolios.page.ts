@@ -7,6 +7,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { ConstructionPanel } from './construction-panel';
 import { EngineBooksPanel } from './engine-books-panel';
 import { PortfoliosPanel } from './portfolios-panel';
+import { DowntimePanel } from './downtime-panel';
 import { UnprotectedPanel } from './unprotected-panel';
 
 /**
@@ -25,6 +26,7 @@ import { UnprotectedPanel } from './unprotected-panel';
     PortfoliosPanel,
     ConstructionPanel,
     EngineBooksPanel,
+    DowntimePanel,
     UnprotectedPanel,
     ChangeHistory,
   ],
@@ -36,6 +38,7 @@ import { UnprotectedPanel } from './unprotected-panel';
       "
     />
     <app-portfolios-panel />
+    <app-downtime-panel />
     <app-unprotected-panel />
     <app-construction-panel />
     <app-engine-books-panel />

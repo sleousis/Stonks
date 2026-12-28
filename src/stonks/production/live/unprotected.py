@@ -12,10 +12,14 @@ yet. Three holders can share a ticker, each with its own line:
 - ``outside``: what the account holds that never went through Stonks. Its
   stops, if any, cannot be seen from here.
 
+A broker that cannot hold a stop (REQ-EXEC-DOWN-10) is the reason for every
+position that asked for one: no later check places it.
+
 :func:`alert_missing_stops` is the ``stop_watch`` job: with stops on, a
 filled entry that still has no confirmed stop ``after_minutes`` after its
-fill sends its owner one high alert that names the ticker. It reads the
-ledger only and never sends an order.
+fill sends its owner one high alert that names the ticker. An owner who
+accepted in writing that a broker holds no stops is not told again. It
+reads the ledger only and never sends an order.
 """
 
 from __future__ import annotations
@@ -28,10 +32,11 @@ from typing import Any, Literal
 
 from stonks.core.corporate_actions import CorporateActions
 from stonks.core.options import is_option_id
+from stonks.execution.brokers.base import StopSupport
 from stonks.logging import get_logger
 from stonks.production.halts import active_halts
 from stonks.production.live.settings import StopAlertSettings
-from stonks.production.live.stop_choice import stop_settings_for
+from stonks.production.live.stop_choice import stop_risk_acceptance, stop_settings_for
 from stonks.production.live.stops import (
     SettingsFor,
     holdings_from_fills,
@@ -46,7 +51,8 @@ _log = get_logger("stonks.production.live.unprotected")
 Holder = Literal["strategy", "by_hand", "outside"]
 #: Why a position has no confirmed stop:
 #: ``stops_off`` protective stops are off for it; ``no_stop_asked`` bought by
-#: hand with no stop price; ``not_placed`` the next check places it;
+#: hand with no stop price; ``broker_cannot`` the broker cannot hold a stop
+#: (``detail`` says why); ``not_placed`` the next check places it;
 #: ``unconfirmed`` sent, the broker did not confirm it; ``refused`` the
 #: broker refused it; ``ended`` it was cancelled or expired; ``partial`` a
 #: stop covers only part; ``paused`` a halt holds new orders, stops too;
@@ -55,6 +61,7 @@ Holder = Literal["strategy", "by_hand", "outside"]
 StopGapReason = Literal[
     "stops_off",
     "no_stop_asked",
+    "broker_cannot",
     "not_placed",
     "unconfirmed",
     "refused",
@@ -71,6 +78,8 @@ _ENDED = frozenset({"cancelled", "expired"})
 _EPS = 1e-9
 
 Publish = Callable[[Any], Any]
+#: What the broker of a portfolio says about holding a stop.
+SupportFor = Callable[[str], StopSupport | None]
 
 
 @dataclass(frozen=True)
@@ -82,7 +91,7 @@ class UnprotectedPosition:
     #: How much of it a confirmed stop covers (always positive).
     covered: float
     reason: StopGapReason
-    #: The broker's words for a refused stop.
+    #: The broker's words for a refused stop, or why it cannot hold one.
     detail: str | None = None
     #: The order that opened or last grew the position (``None``: outside).
     entry_client_id: str | None = None
@@ -119,10 +128,12 @@ def unprotected_positions(
     on: date,
     outside: Mapping[str, float] | None = None,
     actions: CorporateActions | None = None,
+    support: StopSupport | None = None,
 ) -> list[UnprotectedPosition]:
     """Every position of the portfolio no confirmed stop covers in full, by
     ticker. ``outside``: what its account holds that Stonks' ledger does not
-    explain. ``on``: the day the halts are read for."""
+    explain. ``on``: the day the halts are read for. ``support``: whether
+    its broker can hold a stop (``None``: not known, so a stop may come)."""
     stops = {by_hand: _stops(state, portfolio_id, by_hand=by_hand) for by_hand in (False, True)}
     owner = state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [portfolio_id])
     paused = any(
@@ -159,6 +170,7 @@ def unprotected_positions(
                 by_hand=by_hand,
                 paused=paused,
                 newest=own[-1] if own else None,
+                cannot=None if support is None else support.sentence,
             )
             first = _first_fill(state, entry)
             since = max((s.changed_at for s in ended), default=first)
@@ -191,6 +203,7 @@ def _why(
     by_hand: bool,
     paused: bool,
     newest: _Stop | None,
+    cannot: str | None,
 ) -> tuple[StopGapReason, str | None]:
     if is_option_id(ticker):
         return "option", None
@@ -198,6 +211,8 @@ def _why(
         return "partial", None
     if not wanted:
         return ("no_stop_asked" if by_hand else "stops_off"), None
+    if cannot is not None:
+        return "broker_cannot", cannot
     if newest is not None and newest.state in _UNCONFIRMED:
         return "unconfirmed", None
     if paused:
@@ -310,10 +325,13 @@ def alert_missing_stops(
     now: datetime,
     settings: StopAlertSettings | None = None,
     publish: Publish | None = None,
+    support_for: SupportFor | None = None,
 ) -> StopWatch:
     """Tell the owner of each late entry, once per entry and once more when
-    a later stop of it ended too. One portfolio's failure never stops the
-    others."""
+    a later stop of it ended too. ``support_for`` says whether a
+    portfolio's broker can hold a stop: where it cannot and the owner
+    accepted that in writing, there is nothing new to tell. One portfolio's
+    failure never stops the others."""
     settings = settings or StopAlertSettings()
     if not settings.enabled:
         return StopWatch()
@@ -323,12 +341,17 @@ def alert_missing_stops(
     for portfolio_id in portfolio_ids:
         count += 1
         try:
+            support = support_for(portfolio_id) if support_for is not None else None
+            told = support is not None and not support.holds
+            if told and stop_risk_acceptance(state, portfolio_id) is not None:
+                continue
             found = late_entries(
                 unprotected_positions(
                     state,
                     portfolio_id,
                     settings_for=stop_settings_for(state, risk, portfolio_id),
                     on=now.date(),
+                    support=support,
                 ),
                 now,
                 settings,
@@ -355,6 +378,7 @@ def _alert(
 
     _log.warning("stop_watch.late", portfolio_id=portfolio_id, ticker=p.ticker, reason=p.reason)
     part = "Part of " if p.covered > _EPS else ""
+    why = f"{p.detail}." if p.reason == "broker_cannot" else "Open Portfolios to see why."
     event = Event(
         category="risk",
         level="warning",
@@ -362,8 +386,7 @@ def _alert(
         title="A position has no stop",
         body=(
             f"{part}{p.ticker} in {portfolio_name(state, portfolio_id)} has had no confirmed stop"
-            f" at the broker for {settings.after_minutes} minutes or more. Open Portfolios to see"
-            " why."
+            f" at the broker for {settings.after_minutes} minutes or more. {why}"
         ),
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=(

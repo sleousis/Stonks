@@ -175,6 +175,20 @@ def test_the_risk_section_runs_every_rule_without_a_failure():
     assert out["seconds"] > 0
 
 
+def test_the_option_pricing_section_solves_one_expiry():
+    """REQ-ADV-OPTPRICE-10: IV and Greeks for one expiry of about 200
+    contracts, timed over several samples."""
+    out = benchmark.bench_option_pricing(200, samples=3)
+    assert out["contracts"] == 200
+    # Far wings without a bid, and quotes the quality checks set aside, have
+    # no vol by design.
+    assert out["solved"] >= 130
+    assert out["samples"] == 3
+    assert 0 < out["p50_seconds"] <= out["p95_seconds"]
+    assert out["budget_seconds"] == 2.0
+    assert out["over_budget"] == (out["p95_seconds"] > 2.0)
+
+
 def test_the_ingest_section_stores_one_bar_per_ticker_and_day(tmp_path):
     out = benchmark.bench_ingest(4, history_days=30, runs=2, keep=tmp_path)
     assert out["bars_stored"] == 8
@@ -226,9 +240,13 @@ def test_the_registry_section_reads_the_right_rows(tmp_path):
         "versions",
         "version",
         "version_history",
+        "artifact",
         "candidates",
     }
     assert out["seconds"] == max(out["reads"].values())
+    # A folder per strategy and one per version, each loaded against its hash.
+    assert out["artifact_folders"] == 30 * 5
+    assert len(list((tmp_path / "artifacts" / "bench_00007" / "versions").iterdir())) == 4
 
 
 def test_the_preview_section_times_a_paper_and_a_broker_book(tmp_path):
@@ -246,8 +264,59 @@ def test_the_rules_section_times_each_template(tmp_path):
     assert out["sma_trend_following"] > 0
 
 
+@pytest.mark.parametrize("as_filed", [False, True])
+def test_the_company_figures_section_times_an_open_and_a_day_step(as_filed):
+    """REQ-FLOW-LIVE-13: figures from stored reports, as the worker gets them,
+    alone and under the figures as filed with the SEC."""
+    out = benchmark.bench_flow_figures(2, quarters=12, shown=60, steps=2, as_filed=as_filed)
+    assert out["first_open_s"] > 0 and out["day_step_p95_s"] > 0
+    assert out["read_reports_s"] > 0 and out["known"] is True
+
+
+@pytest.mark.slow
+def test_the_flow_load_section_times_ticks_and_health_with_and_without_previews():
+    """REQ-FLOW-LIVE-7: the numbers in docs/capacity.md come from this section."""
+    out = benchmark.bench_flow_load(n_tickers=4, ticks=1, health_calls=5, people=1)
+    assert out["tick_s_alone"] > 0 and out["tick_s_with_previews"] > 0
+    assert out["health_p95_ms_alone"] > 0 and out["health_p95_ms_with_previews"] > 0
+    # the previews really ran while the ticks and health checks were timed
+    assert out["previews"]["ready"] >= 1
+    assert out["previews"]["failed"] == 0
+
+
+@pytest.mark.slow
+def test_the_app_day_step_section_times_a_step_through_the_service():
+    """REQ-FLOW-TRACE-4: a day step in the app, lake read and worker included."""
+    out = benchmark.bench_flow_day_step_app(n_tickers=6, years=2, steps=3)
+    assert out["steps"] == 3
+    assert 0 < out["day_step_p50_s"] <= out["day_step_p95_s"]
+    assert out["first_open_s"] > 0
+    assert out["answers"] == {"ready": 4}
+    assert out["traced"] is True
+
+
+def test_the_swing_section_times_classic_and_playbook(tmp_path):
+    """REQ-STRAT-CAT-20. The S&P 500 size (500 names) is timed by hand,
+    here a few names show the case runs and reports its budgets."""
+    out = benchmark.bench_swing(4, repeats=1, classic_baseline=1e-6, keep=tmp_path)
+    assert out["tickers"] == 4
+    assert out["classic_seconds"] > 0 and out["playbook_seconds"] > 0
+    assert out["ratio"] == pytest.approx(out["playbook_seconds"] / out["classic_seconds"], 0.01)
+    assert out["ratio_budget"] == 1.5
+    assert out["drift_budget"] == 0.05
+    # a classic time far over the given baseline is named
+    assert any("classic" in w for w in out["over_budget"])
+
+
+def test_the_swing_section_without_a_baseline_judges_the_ratio_only(tmp_path):
+    out = benchmark.bench_swing(3, repeats=1, keep=tmp_path)
+    assert out["classic_drift"] is None
+    assert not any("baseline" in w for w in out["over_budget"])
+
+
 def test_the_parser_knows_the_throughput_sections():
     sections = (
+        "swing",
         "ingest",
         "ingest-history",
         "bars",
@@ -257,6 +326,8 @@ def test_the_parser_knows_the_throughput_sections():
         "registry",
         "imports",
         "books",
+        "books-large",
+        "password",
         "preview",
         "tick-full",
         "reads",
@@ -320,6 +391,35 @@ def test_the_books_section_warns_over_budget_and_never_fails(monkeypatch, capsys
     monkeypatch.setattr(benchmark, "BOOKS_READ_BUDGET", 0.0)
     assert benchmark.main(["books", "--count", "200"]) == 0
     assert "warning: insights took" in capsys.readouterr().err
+
+
+def test_the_large_books_section_times_the_journal_tax_and_behaviour_reads(tmp_path):
+    """REQ-BOOKS-PERF-3. The full 50,000 fills are timed by hand (docs/capacity.md),
+    here the section runs small: the second journal read comes from the ledger
+    cache, so one ledger is built for the whole run."""
+    out = benchmark.bench_books(
+        300, keep=tmp_path, budget=benchmark.BOOKS_LARGE_BUDGET, only=benchmark.BOOKS_LARGE_READS
+    )
+    assert list(out["seconds"]) == list(benchmark.BOOKS_LARGE_READS)
+    assert out["budget_seconds"] == 5.0 and out["over_budget"] == []
+    assert out["ledgers_built"] == 1
+    assert out["trades_closed"] > 0
+    assert benchmark.BOOKS_LARGE_FILLS == 50_000
+
+
+def test_the_password_section_times_one_hash_at_the_shipped_costs(monkeypatch):
+    """REQ-ACCT-OPS-3: floor 0.2 s, cap 0.5 s, outside warns."""
+    from stonks.config import load_settings
+
+    cheap = load_settings()
+    cheap.auth = cheap.auth.model_copy(
+        update={"password_time_cost": 1, "password_memory_kib": 8192, "password_parallelism": 1}
+    )
+    monkeypatch.setattr("stonks.config.load_settings", lambda: cheap)
+    out = benchmark.bench_password(samples=2)
+    assert (out["time_cost"], out["memory_kib"], out["parallelism"]) == (1, 8192, 1)
+    assert (out["floor_seconds"], out["cap_seconds"]) == (0.2, 0.5)
+    assert out["seconds"] < 0.2 and "under the 0.2 s floor" in out["over_budget"][0]
 
 
 # ---- the load target (REQ-OPS-PERF-11) and memory (REQ-QUAL-PERF-9) -----------------------

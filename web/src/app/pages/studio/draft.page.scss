@@ -51,8 +51,19 @@
 }
 
 // Phones: Rename and Save share one row of the header actions grid, even
-// when Save turns primary.
+// when Save turns primary. Duplicate stays on the drafts list there, so the
+// steps and the test bar still open on the first screen.
 @include bp.phone {
+  .duplicate-btn {
+    display: none;
+  }
+
+  // The shared grid still counts the hidden Duplicate and would give Rename
+  // a row of its own.
+  #draft-rename-button {
+    grid-column: auto;
+  }
+
   .btn.save-btn.btn-primary {
     grid-column: auto;
   }
@@ -278,6 +289,13 @@
   font-size: var(--text-sm);
 }
 
+.warning {
+  margin: 0;
+  color: var(--warn);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 .error {
   color: var(--down);
   font-size: var(--text-sm);
@@ -388,10 +406,21 @@
     stroke-linejoin: round;
   }
 
-  // Phones keep the arrows: the words are in each button's name.
+  // Phones keep the arrows: the words are in each button's name. The two
+  // arrows share the cell side by side, and the save state goes under them,
+  // where a long word such as the Greek one has the whole cell.
   @include bp.phone {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
     .undo-word {
       display: none;
+    }
+
+    .save-state {
+      grid-column: 1 / -1;
+      margin-left: 0;
+      text-align: center;
     }
   }
 }
@@ -433,6 +462,13 @@
   .btn {
     flex: none;
     min-height: var(--touch-min);
+  }
+}
+
+// The bottom nav steps aside while a person types, so the bar takes its place.
+:host-context(html[data-assistant-typing]) .test-bar {
+  @include bp.phone {
+    bottom: 0;
   }
 }
 

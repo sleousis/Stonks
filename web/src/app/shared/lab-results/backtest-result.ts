@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
-import type { BacktestResult, FlowNext } from '../../api/models';
+import type { BacktestResult, FlowNext, FlowTrade } from '../../api/models';
 import {
   formatDate,
   formatMoney,
@@ -82,6 +82,8 @@ export function chartTime(timestamp: string, interval: string): string {
         [checks]="r.checks"
         [actions]="actions()"
         (act)="act.emit($event)"
+        [explains]="explains()"
+        (why)="why.emit($event)"
       >
         @if (noTrades(); as why) {
           <p lead>{{ why }}</p>
@@ -196,6 +198,17 @@ export function chartTime(timestamp: string, interval: string): string {
           </p>
         }
       </section>
+
+      @if (r.equal_weight; as ew) {
+        <!-- REQ-STRAT-STUDIO-24: the universe bought equally on day one and held. -->
+        <section aria-labelledby="bt-ew-title">
+          <h3 id="bt-ew-title">{{ 'Against the equal-weight universe' | t }}</h3>
+          <p class="muted bench-name">
+            {{ ewLabel() }} · <span class="num">{{ ew.n_obs }}</span> {{ 'bars compared' | t }}
+          </p>
+          <app-figure-grid [label]="'Equal-weight figures' | t" [figures]="ewFigures()" />
+        </section>
+      }
     }
   `,
   styles: `
@@ -250,6 +263,9 @@ export class BacktestResultView {
   /** Next steps of a rule strategy's result the page can do, and the tapped one. */
   readonly actions = input<readonly FlowNext['code'][]>([]);
   readonly act = output<FlowNext['code']>();
+  /** A rule strategy's trades offer "Why did it buy this?" (REQ-FLOW-TRACE-2). */
+  readonly explains = input(false);
+  readonly why = output<FlowTrade>();
   protected readonly strategyName = (id: string) => strategyDisplayName(id);
 
   /** The API's trade count (older results carry none). */
@@ -291,6 +307,15 @@ export class BacktestResultView {
   });
   protected readonly bench = computed(() => {
     const b = this.result().benchmark;
+    return b ? benchmarkFigures(b) : [];
+  });
+
+  protected readonly ewLabel = computed(() => {
+    const b = this.result().equal_weight;
+    return b ? benchmarkName(b) : t('Equal-weight universe');
+  });
+  protected readonly ewFigures = computed(() => {
+    const b = this.result().equal_weight;
     return b ? benchmarkFigures(b) : [];
   });
 

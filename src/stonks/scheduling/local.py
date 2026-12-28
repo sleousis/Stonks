@@ -77,6 +77,8 @@ from stonks.scheduling.jobs import (
     ingest_universe,
     job_is_scoped,
     job_universe,
+    metadata_outcome,
+    metadata_request,
     no_estimates,
     no_fund_lists,
     no_gateways,
@@ -176,14 +178,14 @@ def ingest_prices_action(ctx: RunContext) -> JobOutcome:
 def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
     """Metadata for the universe and every held ticker: splits and dividends
     among it, which the tick applies to held positions (TO-05)."""
-    from stonks.ingest.sources.registry import DEFAULT_SOURCE_ID
     from stonks.ingest.wiring import build_ingest_pipeline
     from stonks.store.lake import DuckDBLake
 
     universe = ingest_universe(ctx, lake_members(ctx))
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
-    source = build_source(str(ctx.params.get("source", DEFAULT_SOURCE_ID)), ctx.settings.sources)
+    request = metadata_request(ctx, universe)
+    source = build_source(request["source"], ctx.settings.sources)
     with DuckDBLake(ctx.settings.lake.path) as lake:
         lake.migrate()
         closed = closed_day_outcome(ctx, universe, lake.get_asset_classes(universe))
@@ -191,14 +193,15 @@ def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
             return closed
         result = build_ingest_pipeline(
             ctx.settings, source, lake, source_factory=build_source
-        ).run_metadata(universe)
+        ).run_metadata(request["tickers"], request["parts"])
     detail = {
         "ingest_run_id": result.run_id,
         "ingest_status": result.status,
         "tickers_ok": result.tickers_ok,
         "tickers_failed": result.tickers_failed,
     }
-    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+    outcome = JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+    return metadata_outcome(ctx, outcome, result.events_unread)
 
 
 @register_action("estimates_refresh")
@@ -520,7 +523,13 @@ def report_action(ctx: RunContext) -> JobOutcome:
     state = SqliteState(settings.state.path)
     try:
         registry = StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
-        data = build_report(state, registry, settings.golive, now=ctx.now)
+        data = build_report(
+            state,
+            registry,
+            settings.golive,
+            now=ctx.now,
+            production_universe=settings.production.universe,
+        )
     finally:
         state.close()
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -1172,6 +1181,7 @@ def stop_watch_action(ctx: RunContext) -> JobOutcome:
     the broker confirmed (REQ-EXEC-DOWN-4). Reads the state store only.
     Skips while no portfolio trades real money."""
     from stonks.production.live.real_money import real_money_portfolios
+    from stonks.production.live.stop_support import portfolio_stop_support
     from stonks.production.live.unprotected import alert_missing_stops
     from stonks.store.state import SqliteState
 
@@ -1186,6 +1196,7 @@ def stop_watch_action(ctx: RunContext) -> JobOutcome:
             books,
             now=ctx.now,
             settings=ctx.settings.production.live.stop_alert,
+            support_for=lambda pid: portfolio_stop_support(state, ctx.settings, pid),
         )
     finally:
         state.close()

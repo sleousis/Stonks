@@ -4,24 +4,32 @@ import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import {
   createDraft,
+  createDraftFromStrategy,
   deleteDraft,
   disableDraft,
+  duplicateDraft,
   editDraftFlow,
   enableDraft,
+  estimateDraftTest,
+  fetchFlowValueNames,
   getBlockCatalogue,
   getDraft,
   getDraftChecks,
   getDraftFlow,
+  getFlowValues,
   getDraftJobs,
   getDraftTrialCheck,
   getStudioCapabilities,
   getRuleSpecSchema,
   listDraftBacktests,
+  listDraftRevisions,
   listDrafts,
   listStudioTemplates,
   moveDraftPracticeEnd,
   openStudioFirstVisit,
+  quickTestDraft,
   registerDraft,
+  restoreDraftRevision,
   startDraftBacktest,
   startDraftLabRun,
   updateDraft,
@@ -34,7 +42,11 @@ import type {
   DraftLabRunRequest,
   DraftUpdate,
   FlowEditRequest,
+  FlowValuesRequest,
+  QuickTestRequest,
+  FetchNamesRequest,
   ListDraftBacktestsData,
+  ListDraftRevisionsData,
   ListDraftsData,
   SpecValidateRequest,
   StatusChangeRequest,
@@ -70,6 +82,26 @@ export class StudioService {
         headers: silent ? SILENT_HEADERS : undefined,
       }),
     );
+  }
+
+  /** A copy of one of your drafts, named "Copy of ...". */
+  duplicate(draftId: string) {
+    return unwrap(duplicateDraft({ path: { draft_id: draftId } }));
+  }
+
+  /** A new draft from a registered rule strategy's rules. */
+  fromStrategy(strategyId: string) {
+    return unwrap(createDraftFromStrategy({ path: { strategy_id: strategyId } }));
+  }
+
+  /** The draft's saved revisions, newest first. */
+  revisions(draftId: string, query?: ListDraftRevisionsData['query']) {
+    return unwrap(listDraftRevisions({ path: { draft_id: draftId }, query }));
+  }
+
+  /** Put an earlier revision back; the restore is a new revision. */
+  restoreRevision(draftId: string, revision: number) {
+    return unwrap(restoreDraftRevision({ path: { draft_id: draftId, number: revision } }));
   }
 
   /** How many of its names the daily trading run does not trade. */
@@ -175,5 +207,33 @@ export class StudioService {
    */
   editFlow(draftId: string, body: FlowEditRequest) {
     return unwrap(editDraftFlow({ path: { draft_id: draftId }, body, headers: SILENT_HEADERS }));
+  }
+
+  /**
+   * What every block says for one stock up to one day (REQ-FLOW-LIVE-1).
+   * Silent: the values strip says what went wrong, and an edit never waits on it.
+   */
+  values(draftId: string, body: FlowValuesRequest) {
+    return unwrap(getFlowValues({ path: { draft_id: draftId }, body, headers: SILENT_HEADERS }));
+  }
+
+  /** Fetch the bars the block values lack, as the lab's data job (REQ-FLOW-LIVE-8). */
+  fetchNames(draftId: string, body: FetchNamesRequest) {
+    return unwrap(fetchFlowValueNames({ path: { draft_id: draftId }, body }));
+  }
+
+  /**
+   * A quick test (REQ-FLOW-TEST-1): the real backtest over up to 20 names
+   * Stonks picks from the lineage and 5 years up to the practice end.
+   */
+  quickTest(draftId: string, body: QuickTestRequest = {}) {
+    return unwrap(quickTestDraft({ path: { draft_id: draftId }, body }));
+  }
+
+  /** What a backtest with this body would cost before it starts (REQ-FLOW-LIMIT-2). */
+  estimateTest(draftId: string, body: DraftBacktestRequest) {
+    return unwrap(
+      estimateDraftTest({ path: { draft_id: draftId }, body, headers: SILENT_HEADERS }),
+    );
   }
 }

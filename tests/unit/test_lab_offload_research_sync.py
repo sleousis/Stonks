@@ -295,6 +295,17 @@ def test_uploaded_runs_belong_to_the_job_and_its_owner(server):
     assert (row["job_id"], row["started_by"]) == ("job_1", "user:u_trader")
 
 
+@pytest.mark.parametrize("claimed", ["u_somebody_else", "starter", None])
+def test_an_upload_never_says_who_made_a_strategy(server, claimed):
+    """A maker, once a person or the starter set, never changes again, so a
+    worker's word would stay (REQ-STRAT-REG-16)."""
+    state, artifacts = server
+    rows = ResearchRows(strategies=[_strategy("mine", created_by=claimed)])
+    apply_rows(state, artifacts, rows, upload=UPLOAD)
+    [row] = state.sql("SELECT created_by FROM strategies WHERE id = 'mine'")
+    assert row["created_by"] == "lab"
+
+
 def test_trials_join_only_the_runs_of_the_upload(server):
     state, artifacts = server
     known = state.sql("SELECT id FROM lab_runs")[0]["id"]

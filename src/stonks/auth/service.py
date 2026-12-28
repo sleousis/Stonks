@@ -312,6 +312,9 @@ class UserAuthInfo:
     #: Where the sign-up came from in words (``Tailscale``, ``Internet``),
     #: from the IP on its ``signup.created`` audit row (sign-ups list only).
     signup_place: str | None = None
+    #: The ISO 3166-1 alpha-2 country of that IP, when a geo-IP file is set
+    #: (``[accounts] geoip_country_file``) and covers it (REQ-ACCT-REG-14).
+    signup_country: str | None = None
     #: The person's last request for trader access (only :meth:`AuthService.me`).
     access_request: AccessRequest | None = None
 
@@ -338,7 +341,7 @@ class AuthService:
         #: ``legacy_token_last_version`` (REQ-ACCT-TOK-10).
         self._version = version or _installed_version
         self.settings = settings or AuthSettings()
-        self._hasher = hasher or PasswordHasher()
+        self._hasher = hasher or PasswordHasher.from_settings(self.settings)
         self._policy = policy
         #: Current versions of the legal documents (``[accounts.signup]``);
         #: none: no consent is asked (tests, the shell).
@@ -2240,7 +2243,9 @@ class AuthService:
         transaction: sessions, API tokens (MCP included), email links, the
         Telegram link and push devices (REQ-QUAL-OPEN-22, REQ-NOTIF-SEC-3).
         Queued deliveries are cancelled by the worker at send time
-        (REQ-NOTIF-DELIV-11). Re-enabling restores none of them."""
+        (REQ-NOTIF-DELIV-11). Queued lab jobs are cancelled and running ones
+        finish (REQ-LAB-ROLE-11). Re-enabling restores none of them."""
+        from stonks.lab.owner_jobs import cancel_queued_lab_jobs
         from stonks.notify.webpush import revoke_user_devices
 
         self._revoke_all(state, user_id)
@@ -2248,6 +2253,7 @@ class AuthService:
         self._revoke_tokens(state, user_id)
         self._drop_telegram(state, user_id, actor=actor, reason="user_disabled")
         revoke_user_devices(state, user_id, reason="user_disabled", actor=actor, now=self._now())
+        cancel_queued_lab_jobs(state, user_id, actor=actor)
 
     def _revoke_tokens(self, state: SqliteState, user_id: str) -> int:
         """Returns how many still worked."""

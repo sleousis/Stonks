@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any, get_args
 
 from stonks.strategies.flow.document import ID_PATTERN
@@ -96,6 +96,50 @@ def is_row(value: Any) -> bool:
         and value[1] in OPS
         and all(is_number(s) or is_id(s) for s in (value[0], value[2]))
     )
+
+
+def deciding_rows(
+    settings: Mapping[str, Any], holds: Callable[[str], bool | None]
+) -> tuple[bool | None, list[str]]:
+    """The answer of the rows, and the paths (as :func:`walk` spells them) of
+    the rows that gave it. ``holds`` says whether the row at a path is true.
+
+    A row that did not matter is left out: when "all" says no, its rows that
+    said yes, and when "any" says yes, its rows that said no. Under "not" the
+    row that decides is the one that decides its inside. Only for settings
+    that passed the checks, so the depth is bounded."""
+
+    def build(path: str, form: str, value: Any) -> tuple[bool | None, list[str]]:
+        if form == "is":
+            return holds(path), [path]
+        if form == "not":
+            said, rows = build(path, *_part(value))
+            return (None if said is None else not said), rows
+        parts = [build(f"{path}[{i}]", *_part(row)) for i, row in enumerate(value)]
+        decides = form == "any"
+        if any(said is decides for said, _ in parts):
+            answer: bool | None = decides
+        else:
+            answer = None if any(said is None for said, _ in parts) else not decides
+        return answer, [p for said, rows in parts if said is answer for p in rows]
+
+    top = form_of(settings)
+    return (None, []) if top is None else build(top[0], *top)
+
+
+def needed_rows(settings: Mapping[str, Any]) -> list[Any]:
+    """The rows that must each be true for the answer to be yes: every row of
+    an "all", and none under "any" with a choice or under "not"."""
+    needed: list[Any] = []
+    top = form_of(settings)
+    stack = [] if top is None else [top]
+    while stack:
+        form, value = stack.pop()
+        if form == "is":
+            needed.append(value)
+        elif form == "all" or (form == "any" and len(value) == 1):
+            stack += [_part(row) for row in reversed(value)]
+    return needed
 
 
 def names_read(settings: Mapping[str, Any]) -> list[str]:

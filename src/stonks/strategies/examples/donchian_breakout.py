@@ -25,6 +25,7 @@ equity ticker needs that opt-in to keep trading.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any
 
 import numpy as np
@@ -36,6 +37,7 @@ from stonks.core.types import Features, Order, Portfolio
 from stonks.strategies._common import LakeBarCaches, long_only_decide
 from stonks.strategies._vectorized import single_ticker_weights
 from stonks.strategies.base import BaseStrategy
+from stonks.strategies.block import block_is_current, per_bar_block, stamp_cutoffs
 
 
 class DonchianBreakout(BaseStrategy):
@@ -149,6 +151,34 @@ class DonchianBreakout(BaseStrategy):
             prices,
             as_of,
         )
+
+    def score_block(
+        self, tickers: Sequence[str], stamps: Sequence[datetime], lake: Any
+    ) -> dict[str, np.ndarray] | None:
+        """:meth:`estimate_return` for every stamp at once
+        (REQ-LEAD-SPEED-5, ``strategies/block.py``): the channel over the
+        whole history, which is what the one-by-one path replays (RS-31)."""
+        if lake is None or not block_is_current(type(self), "score_block", "_compute_signal"):
+            return None
+        ticker = str(self.params["ticker"])
+        if ticker not in tickers:
+            return {}
+        lookback = int(self.params["lookback"])
+        interval = Interval.parse(self.params["interval"])
+
+        def per_bar(closes: np.ndarray) -> np.ndarray:
+            s = pd.Series(closes)
+            upper, _lower, marks = _channel(s, lookback)
+            long = marks.ffill().fillna(0.0).to_numpy() > 0
+            top = upper.to_numpy()
+            with np.errstate(divide="ignore", invalid="ignore"):
+                score = np.maximum(closes / top - 1.0, 1e-6)
+            out = np.where(long & (top > 0), score, np.nan)
+            out[: lookback - 1] = np.nan
+            return out
+
+        cache = self._bar_caches.for_lake(lake)
+        return per_bar_block(cache, [ticker], interval, stamp_cutoffs(stamps, interval), per_bar)
 
     # ---- vectorised fast path (lab/vectorized.py) ---------------------------
 

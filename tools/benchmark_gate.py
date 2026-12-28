@@ -32,11 +32,18 @@ machine: ``ci-linux`` for the GitHub runner, ``local-<system>`` for a PC.
   broker answers at once, so the case times Stonks and not the broker.
 - ``reads_lab`` and ``reads_people`` (``tools/load_jobs.py``) only warn too:
   read times while lab runs work in the API (REQ-OPS-PERF-3, REQ-API-OPS-7).
+- ``lab_quick``: a ``quick`` lab run with budget 20 on 10 tickers and 2
+  years of daily bars warns past 2 minutes, and ``lab`` (a ``promotion``
+  run on the same basket) warns past 120 s, well inside the 30 minutes the
+  owner set (REQ-LAB-PERF-2, owner LAB7). Both only warn.
 - ``lab``, ``api_idle`` and ``api_lab`` (memory), ``sign_in``, ``today`` and
   ``tick_load`` (the load target of ``tools/load_target.py``) only warn too
   (REQ-QUAL-PERF-6, REQ-QUAL-PERF-9, REQ-OPS-PERF-11, owner decision QUAL11).
   Their time budgets are the owner's home PC's, so a GitHub runner compares
   them with its own baseline only. Memory is never calibrated.
+- ``option_pricing``: p95 seconds to solve one expiry's IV and Greeks
+  (REQ-ADV-OPTPRICE-10) only warns too, past 2 seconds on the home PC
+  (owner decision ADV12).
 
 A case over its limit is measured once more, calibration included, and
 keeps its better time, so one noisy moment on a shared runner does not fail
@@ -75,6 +82,9 @@ NOISE_FLOOR_SECONDS = 0.005
 
 #: Growth of resident memory smaller than this is noise.
 NOISE_FLOOR_MB = 15.0
+
+#: Two years of daily bars, for the ``lab_quick`` case (REQ-LAB-PERF-2).
+QUICK_LAB_DAYS = 504
 
 Level = Literal["ok", "warn", "fail", "new"]
 Unit = Literal["s", "MB", "x"]
@@ -214,10 +224,24 @@ def _load_jobs() -> JobsReport:
     return report
 
 
+def _option_pricing() -> float:
+    from tools.benchmark import bench_option_pricing
+
+    return bench_option_pricing(200, samples=20)["p95_seconds"]
+
+
 def _lab() -> float:
     from tools.benchmark import bench_lab
 
     return bench_lab(("promotion",), workers=4)[0]["seconds"]
+
+
+def _lab_quick() -> float:
+    """A ``quick`` run with budget 20 on 10 tickers and 2 years of daily
+    bars (REQ-LAB-PERF-2, owner LAB7)."""
+    from tools.benchmark import bench_lab
+
+    return bench_lab(("quick",), days=QUICK_LAB_DAYS, budget=20)[0]["seconds"]
 
 
 @functools.cache
@@ -284,6 +308,15 @@ CASES: tuple[Case, ...] = (
         home_budget=True,
     ),
     Case("lab", 1.5, blocks=False, budget=120.0, measure=_lab, home_budget=True),
+    Case("lab_quick", 1.5, blocks=False, budget=120.0, measure=_lab_quick, home_budget=True),
+    Case(
+        "option_pricing",
+        1.5,
+        blocks=False,
+        budget=2.0,
+        measure=_option_pricing,
+        home_budget=True,
+    ),
     Case("api_idle", 1.2, False, 400.0, lambda: _memory()["idle_mb"], unit="MB"),
     Case("api_lab", 1.2, False, 450.0, lambda: _memory()["with_lab_mb"], unit="MB"),
     Case(
