@@ -19,7 +19,8 @@ an order: at most it suggests one, and you approve it in Approvals.
   period in Settings with a reason. A suggestion stays in Approvals until
   it expires, whatever you send next.
 - Follow a skill: named instructions such as `portfolio-review`. Six ship
-  built in. You can write your own or import a `SKILL.md` file.
+  built in. You can write your own or import a `SKILL.md` file. A skill that
+  lists tools turns those tools on while it is picked, and uses no others.
 - Remember a note when you ask: type `/remember` and the note, or add one
   in Assistant settings. Every chat reads your notes as data, never as
   orders, unless you turn memory off for that chat. The assistant never
