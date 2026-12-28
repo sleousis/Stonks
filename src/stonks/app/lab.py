@@ -107,7 +107,7 @@ from stonks.lab.objectives import (
     objective_label,
     objective_names,
 )
-from stonks.lab.parallel import ParallelSettings
+from stonks.lab.parallel import ParallelSettings, fresh_copy
 from stonks.lab.preflight import PreflightError, PreflightReport
 from stonks.lab.runner import (
     LabRunner,
@@ -1649,16 +1649,20 @@ _Ran = tuple[BacktestReport, SimulatedBroker, Backtester]
 
 
 def _with_tick_fills(
-    settings: Any, bar_fills: Callable[[], FillModel], run: Callable[[FillModel], _Ran]
+    settings: Any,
+    strategy: Strategy,
+    bar_fills: Callable[[], FillModel],
+    run: Callable[[Strategy, FillModel], _Ran],
 ) -> _Ran:
     """``run`` with fills from the stored trades and quotes of days that are
-    over, then the same on bars alone to put beside it (REQ-LEAD-TICK-4)."""
+    over, then the same on bars alone to put beside it (REQ-LEAD-TICK-4), with
+    a copy of the strategy that remembers nothing of the first test."""
     ticks = StoredTicks(RawTradeStore(settings.raw_trades.dir), before=datetime.now(UTC).date())
     model = TickFillModel(bar_fills(), ticks)
-    report, broker, backtester = run(model)
+    report, broker, backtester = run(strategy, model)
     from_bars = all(model.source_of(f.order_client_id) == "bars" for f in broker.fills)
     # with no tick used the two are the same test, so it runs once
-    alone = report if from_bars else run(bar_fills())[0]
+    alone = report if from_bars else run(fresh_copy(strategy), bar_fills())[0]
     sources = count_sources(
         model,
         broker.fills,
@@ -1725,9 +1729,9 @@ def backtest_report(
         listed_tickers=listed_tickers(universe, benchmark, strategy) if universe else None,
     )
 
-    def run(fill_model: FillModel) -> tuple[BacktestReport, SimulatedBroker, Backtester]:
+    def run(tested: Strategy, fill_model: FillModel) -> _Ran:
         broker = new_broker(fill_model)
-        backtester = Backtester(strategies=[strategy], broker=broker, lake=lake, config=config)
+        backtester = Backtester(strategies=[tested], broker=broker, lake=lake, config=config)
         done = backtester.run()
         return (
             with_trades(done, broker.fills, reference_price=broker.reference_price),
@@ -1736,9 +1740,9 @@ def backtest_report(
         )
 
     if getattr(request, "fill_from", "bars") == "trades":
-        report, broker, backtester = _with_tick_fills(settings, execution.fill_model, run)
+        report, broker, backtester = _with_tick_fills(settings, strategy, execution.fill_model, run)
     else:
-        report, broker, backtester = run(execution.fill_model())
+        report, broker, backtester = run(strategy, execution.fill_model())
     if not broker.fills:
         # REQ-LAB-RUN-20: a run that traded nothing says why
         reason = explain_no_trades(

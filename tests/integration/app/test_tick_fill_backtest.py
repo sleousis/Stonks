@@ -9,11 +9,12 @@ from datetime import UTC, datetime, timedelta
 import pandas as pd
 import pytest
 
-from stonks.app.lab import BacktestRequest, StrategyRef
+from stonks.app.lab import BacktestRequest, StrategyRef, backtest_report
 from stonks.core.interval import Interval
 from stonks.raw_trades.settings import RawTradeSettings
 from stonks.raw_trades.store import RawTradeStore
 from stonks.store.lake import DuckDBLake
+from stonks.strategies.examples.buy_and_hold import BuyAndHold
 
 BAH = "stonks.strategies.examples.buy_and_hold:BuyAndHold"
 OPEN = datetime(2026, 3, 18, 13, 30, tzinfo=UTC)
@@ -84,6 +85,28 @@ def test_the_result_says_which_fills_used_trades_beside_the_bars(services, minut
     assert sources.bar_only.final_return == on_bars.final_return
     assert sources.bar_only.trade_count == on_bars.trade_count
     assert result.final_return < on_bars.final_return  # the trades cost more
+
+
+class _BuysOnceEver(BuyAndHold):
+    """Remembers its buy, as a strategy somebody wrote may do."""
+
+    bought = False
+
+    def decide(self, my_picks, portfolio, prices, as_of):
+        if self.bought:
+            return []
+        orders = super().decide(my_picks, portfolio, prices, as_of)
+        self.bought = bool(orders)
+        return orders
+
+
+def test_the_bar_only_test_starts_with_a_strategy_that_remembers_nothing(settings, minutes) -> None:
+    _store_trades(minutes, 100.9)
+    strategy = _BuysOnceEver({"ticker": "UP.US", "allocation": 0.5})
+    with DuckDBLake(settings.lake.path) as lake:
+        report, _ = backtest_report(settings, strategy, _request(), lake)
+    assert report.fill_sources is not None and report.fill_sources.trades == 1
+    assert report.fill_sources.bar_only.final_return != 0.0
 
 
 def test_with_nothing_stored_every_fill_says_bars(services, minutes) -> None:

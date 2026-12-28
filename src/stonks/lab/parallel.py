@@ -872,6 +872,14 @@ class PortableStrategy:
         self._portable = state["portable"]
 
 
+def fresh_copy(strategy: Strategy) -> Strategy:
+    """A copy of ``strategy`` from its saved state: no memo and nothing it
+    remembered from an earlier run."""
+    clone = PortableStrategy.__new__(PortableStrategy)
+    clone.__setstate__(PortableStrategy(strategy).__getstate__())
+    return clone.strategy
+
+
 class PortableLake:
     """A lake's ``universe`` tables (no ``bars``) that can cross into a
     worker process, where they become a private in-memory lake."""
