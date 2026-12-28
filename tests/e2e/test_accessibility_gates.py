@@ -56,6 +56,29 @@ def test_a_full_size_button_half_under_a_bar_is_not_small(show):
     assert page.evaluate("scrollY") == scrolled
 
 
+FADE = """(id) => { document.getElementById(id).animate(
+    [{ opacity: 0.2 }, { opacity: 0.2, offset: 0.9 }, { opacity: 1 }], { duration: 2500 }); }"""
+
+
+def test_a_value_caught_mid_flash_is_not_faint(show):
+    """A value that changes between the wait and axe flashes from a low
+    opacity. Its colour at rest is what counts, and a text that is faint at
+    rest is still found, moving or not."""
+    page = show('<p id="value">41.2</p><p id="faint" style="color:rgb(190,190,190)">Old</p>')
+
+    def faint() -> list[str]:
+        found = [v for v in run_axe(page) if v["id"] == "color-contrast"]
+        return [target[0] for v in found for target in v["nodes"]]
+
+    page.evaluate(FADE, "value")
+    first = _AXE.run(page, options=a11y.AXE_OPTIONS).response["violations"]
+    nodes = [n for v in first if v["id"] == "color-contrast" for n in v["nodes"]]
+    assert len(nodes) == 2, "axe itself reads the flash"
+    assert faint() == ["#faint"]
+    page.evaluate(FADE, "faint")
+    assert faint() == ["#faint"]
+
+
 def test_a_sound_page_passes_every_gate(show):
     page = show(
         '<p>Read <a href="#a">the guide</a> first.</p><button>One</button><button>Two</button>'

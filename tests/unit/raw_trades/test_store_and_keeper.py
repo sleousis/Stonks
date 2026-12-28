@@ -149,6 +149,34 @@ def test_a_full_disk_stops_only_this_store(tmp_path: Path, monkeypatch: pytest.M
     assert len(k.alerts) == 1
 
 
+def test_two_streams_never_store_a_trade_twice(tmp_path: Path) -> None:
+    stream, engine = _Keeper(tmp_path), _Keeper(tmp_path, tickers=["AAPL.US", "MSFT.US"])
+    stream.feed(4)
+    engine.feed(4)
+    engine.feed(2, "MSFT.US")  # a ticker only the engine's stream follows
+    engine.keeper.close()
+    status = stream.store.read_status()
+    assert status is not None and status["state"] == "keeping"  # the stream goes on
+    stream.keeper.close()
+    assert [(d.ticker, d.trades) for d in stream.store.day_contents(DAY)] == [
+        ("AAPL.US", 4),
+        ("MSFT.US", 2),
+    ]
+    status = stream.store.read_status()
+    assert status is not None and status["state"] == "off"
+
+
+def test_the_other_stream_takes_over_when_the_first_ends(tmp_path: Path) -> None:
+    first, second = _Keeper(tmp_path), _Keeper(tmp_path)
+    first.feed(3)
+    second.feed(3)
+    first.keeper.close()
+    second.clock.advance(timedelta(seconds=10))
+    second.feed(2)
+    second.keeper.close()
+    assert second.store.day_contents(DAY)[0].trades == 5
+
+
 def test_settings_that_cannot_be_read_change_nothing(tmp_path: Path) -> None:
     k = _Keeper(tmp_path)
     k.feed(1)

@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
 import type { ProblemDetails } from '../../api/generated/types.gen';
+import { activeLanguage } from '../i18n/language';
 import { msg, t } from '../i18n/translate';
 import { ERROR_CODES } from './error-codes.gen';
 import { codeAction, nextStep, speaksApi, withNextStep } from './next-step';
@@ -129,12 +130,16 @@ export function toApiError(body: unknown, response?: unknown): ApiError {
   const code = authCode(problem?.detail) ?? bodyCode(body);
   // The title comes from the status, whatever the server sent (docs/design/ux-ease.md, Copy rules).
   const title = statusTitle(status, code);
-  let message = plainMessage(
-    problem?.detail || (typeof body === 'string' && body.trim()) || problem?.title || '',
-    status,
-    code,
-    retryAfter(response),
-  );
+  // A refusal the server wrote in both languages needs no catalogue.
+  const said = activeLanguage() === 'el' ? problem?.said?.['el'] : null;
+  let message =
+    said ||
+    plainMessage(
+      problem?.detail || (typeof body === 'string' && body.trim()) || problem?.title || '',
+      status,
+      code,
+      retryAfter(response),
+    );
 
   if (code && code in AUTH_CODE_MESSAGES) {
     return new ApiError(

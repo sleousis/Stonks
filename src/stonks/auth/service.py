@@ -312,6 +312,9 @@ class UserAuthInfo:
     #: Where the sign-up came from in words (``Tailscale``, ``Internet``),
     #: from the IP on its ``signup.created`` audit row (sign-ups list only).
     signup_place: str | None = None
+    #: The ISO 3166-1 alpha-2 country of that IP, when a geo-IP file is set
+    #: (``[accounts] geoip_country_file``) and covers it (REQ-ACCT-REG-14).
+    signup_country: str | None = None
     #: The person's last request for trader access (only :meth:`AuthService.me`).
     access_request: AccessRequest | None = None
 
@@ -338,7 +341,7 @@ class AuthService:
         #: ``legacy_token_last_version`` (REQ-ACCT-TOK-10).
         self._version = version or _installed_version
         self.settings = settings or AuthSettings()
-        self._hasher = hasher or PasswordHasher()
+        self._hasher = hasher or PasswordHasher.from_settings(self.settings)
         self._policy = policy
         #: Current versions of the legal documents (``[accounts.signup]``);
         #: none: no consent is asked (tests, the shell).

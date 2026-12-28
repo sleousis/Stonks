@@ -49,6 +49,7 @@ class Strategy(Protocol):
 ```
 
 - `BaseStrategy` gives defaults: no features, no-op `fit`, and `save` / `load` of `params.json` and `meta.json`.
+- `estimate_return` returns `None` for "no opinion", and a name you hold may then be sold. When it cannot answer (no data it needs, a model that is not there), it must raise. An error holds the position, on that ticker in a backtest and in the daily run alike (REQ-STRAT-XC-1).
 - `ParameterSpec(tunable=False)` marks params the tuner must leave alone.
 - Feature knobs (lookbacks, smoothing) are normal parameters, so tuning covers them.
 - Strategies also declare `applicable_asset_classes` and metadata (hypothesis, family, label horizon, required history).
@@ -56,6 +57,7 @@ class Strategy(Protocol):
 - `label_horizon_bars` and `required_history_bars` follow the params, so the embargo covers the horizon the tuner picked.
 - `RegimeFilter` clamps `k` to its number of conditions. `ma_crossover` tunes `fast` from 2 to 25 and `slow` from 26 to 200, so every corner of a tunable space constructs.
 - A strategy that reads a ticker it does not trade (a reference market, an index filter, a regime condition) names it in `data_tickers()`. Wrappers add their inner strategy's data tickers, label horizon and required history to their own.
+- A strategy that ranks many names reads them with `lake.bar_tickers(...)`. It gets the names of its run: the universe, its data tickers and the benchmark, in the lab and in production alike (REQ-PORT-TICK-25). It never gets the whole lake.
 
 Every backtest and lab run also records where its time went (`timing` on the result, `core/timing.py`): reading, scoring, building orders, filling, reporting and everything else. The console and the CLI name the slowest part first. Seconds of worker processes add up, so the total is work, not how long you waited (REQ-LEAD-SPEED-6).
 
@@ -133,7 +135,7 @@ Presets (`--preset`):
 |--------|-------|
 | `quick` (default; `--register` defaults to `promotion`) | `oos`, `period_stability` |
 | `standard` | `quick` plus `perturbation`, `walk_forward`, `deflated_sharpe`, `cost_stress` |
-| `promotion` | `oos`, `walk_forward`, `deflated_sharpe`, `pbo`, `mc_trades`, `cost_stress`, `plateau`, `cross_instrument`, `benchmark_relative`, `mcpt` (200 permutations), `event_study`, `vs_random`, `cpcv`, `crisis`, `data_snooping` |
+| `promotion` | `oos`, `walk_forward`, `deflated_sharpe`, `pbo`, `mc_trades`, `cost_stress`, `plateau`, `cross_instrument`, `benchmark_relative`, `mcpt` (200 permutations), `event_study`, `vs_random`, `cpcv`, `crisis`, `data_snooping`, `pool_correlation` |
 
 `--tests a,b,c` picks tests by id instead. `--test-option` passes options to one test.
 
@@ -143,6 +145,7 @@ No evidence is never a pass:
 - `benchmark_relative`, `runs_test`, `cross_instrument`, `vs_random`, `walk_forward`, `walk_forward_mcpt` and `mcpt` fail with "insufficient data" when they have no trades, too few bars, too few tickers or runs, or no finite score.
 - `benchmark_relative` needs at least one trade, 20 bars and some tracking error.
 - `cross_instrument` fails with fewer than `min_tickers` names. The promotion preset adds 3 held-out tickers from the lake.
+- `pool_correlation` (P17) backtests every active strategy on the same window and fails a candidate whose daily returns correlate above 0.7 with one of them, unless its IR is at least 10% better. An empty pool passes. The lab compares against its own registry.
 - `vs_random` needs at least half of its noise runs, and never fewer than 5.
 - `event_study` counts only entries with a forward return at the holding horizon.
 - `lookahead` fails when none of its cut days has a signal.

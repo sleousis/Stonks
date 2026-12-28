@@ -32,9 +32,9 @@ unchanged.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 
 from stonks.backtest import metrics
@@ -44,7 +44,7 @@ from stonks.backtest.delisting import DelistingRecord
 from stonks.backtest.trades import RoundTrip, TradeStats
 from stonks.core.interval import Interval
 from stonks.core.timing import TimeSplit
-from stonks.core.types import AssetClass, Order
+from stonks.core.types import AssetClass, Order, Portfolio
 
 if TYPE_CHECKING:
     from stonks.backtest.no_trades import NoTradeReason
@@ -77,6 +77,18 @@ class ExposurePoint:
     @property
     def gross(self) -> float:
         return self.long + self.short
+
+    @classmethod
+    def of(
+        cls, as_of: datetime, portfolio: Portfolio, marks: Mapping[str, float], equity: float
+    ) -> ExposurePoint:
+        """Long and short value of ``portfolio`` at ``marks`` as fractions of
+        ``equity`` (0 when it is not positive)."""
+        if not equity > 0:
+            return cls(as_of, 0.0, 0.0)
+        return cls(
+            as_of, portfolio.long_value(marks) / equity, portfolio.short_value(marks) / equity
+        )
 
     @property
     def net(self) -> float:

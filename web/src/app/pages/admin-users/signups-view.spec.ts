@@ -105,6 +105,18 @@ describe('SignupsView', () => {
     expect(buttonOf(rows[0], 'Approve')!.getAttribute('aria-label')).toBe('Approve Wendy');
   });
 
+  it('names the country of the sign-up IP when the server knows it (REQ-ACCT-REG-14)', async () => {
+    const el = await render([
+      { ...NEW, signup_place: 'Internet', signup_country: 'GR' },
+      { ...OLD, signup_place: 'Tailscale' },
+    ]);
+    const rows = [...el.querySelectorAll('.row')];
+    expect(rows[0].textContent).toContain('Greece');
+    expect(rows[0].textContent).toContain('(Internet)');
+    expect(rows[1].textContent).toContain('Tailscale');
+    expect(rows[1].textContent).not.toContain('Greece');
+  });
+
   it('approves, then reloads the list and the nav count', async () => {
     const el = await render([WAITING]);
     buttonOf(el.querySelector('.row')!, 'Approve')!.click();

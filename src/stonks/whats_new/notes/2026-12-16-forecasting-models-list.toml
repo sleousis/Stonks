@@ -1,0 +1,10 @@
+kind = "new"
+link = "/lab"
+
+[title]
+en = "See which forecasting models you can use"
+el = "Δείτε ποια μοντέλα πρόβλεψης μπορείτε να χρησιμοποιήσετε"
+
+[body]
+en = "The Lab now lists the forecasting models, under More tools. Each one shows what it reads, the last day it may have seen prices, and whether it is ready to run here. Orders from a forecasting strategy now keep a note of the forecast behind them."
+el = "Το Εργαστήριο δείχνει πλέον τα μοντέλα πρόβλεψης, στα Περισσότερα εργαλεία. Για το καθένα βλέπετε τι διαβάζει, την τελευταία ημέρα τιμών που μπορεί να έχει δει και αν είναι έτοιμο να τρέξει εδώ. Οι εντολές μιας στρατηγικής πρόβλεψης κρατούν πλέον σημείωση της πρόβλεψης πίσω τους."

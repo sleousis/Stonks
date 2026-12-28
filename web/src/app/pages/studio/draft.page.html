@@ -45,6 +45,7 @@
       @if (saveError() || moved()) {
         <app-status-pill status="pending" [label]="'Unsaved changes' | t" />
       }
+      <app-assistant-origin [origin]="origins().get(d.id)" />
     </div>
     <button
       actions
@@ -413,6 +414,17 @@
               ? ('One step needs setting up. Fix it on the Build tab before testing.' | t)
               : ('{n} steps need setting up. Fix them on the Build tab before testing.'
                 | t: { n: problemCount() })
+          }}
+        </p>
+      }
+      @if (!isCode() && unusedNames().length) {
+        <p class="notice callout" role="note">
+          {{
+            unusedNames().length === 1
+              ? ('Not used, so this test leaves it out: {names}.'
+                | t: { names: unusedNames().join(', ') })
+              : ('Not used, so this test leaves them out: {names}.'
+                | t: { names: unusedNames().join(', ') })
           }}
         </p>
       }

@@ -35,6 +35,8 @@ max_gb = 50
   day. It says so on the Data page, in the log and as an alert. The stream,
   its minute bars and the engine go on.
 - A change in the console works within seconds, with no restart.
+- When the price stream and the engine's own stream both run, each ticker is
+  kept by one of them, so no trade is stored twice.
 - Files are Parquet, one folder per UTC day. Expect about 4 to 8 bytes per
   trade. They are not part of a backup.
 

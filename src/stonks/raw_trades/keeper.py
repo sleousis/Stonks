@@ -13,6 +13,10 @@ the next day. The stream, its bars and the engine never notice.
 
 The settings are read again every few seconds, so an admin's change in the
 console works without a restart.
+
+Two streams may run at once (the price stream and the engine's own). A ticker
+is kept by the first of them that sees it, held by a lock file in the store,
+so no trade is ever stored twice. The other takes over when that one ends.
 """
 
 from __future__ import annotations
@@ -20,12 +24,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
+from urllib.parse import quote
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.stream import QuoteTick, StreamEvent, TradeTick
 from stonks.logging import get_logger
 from stonks.raw_trades.settings import RawTradeSettings
 from stonks.raw_trades.store import RawTradeStore
+from stonks.store.filelock import FileLock
 from stonks.streaming.recorder import StreamRecorder
 
 if TYPE_CHECKING:
@@ -68,6 +74,9 @@ class RawTradeKeeper:
         self._store = RawTradeStore(self._settings.dir)
         self._recorder: StreamRecorder | None = None
         self._files_seen = 0
+        #: The tickers this keeper holds, and those another stream keeps.
+        self._mine: dict[str, FileLock] = {}
+        self._elsewhere: set[str] = set()
         #: The UTC day a limit or a full disk stopped this store on.
         self._stopped_on: date | None = None
         self.state: KeeperState = "off"
@@ -85,6 +94,8 @@ class RawTradeKeeper:
             if day <= self._stopped_on:
                 return
             self._stopped_on = None
+        if not self._owns(event.ticker):
+            return
         recorder = self._recorder or self._start()
         recorder.write(event)
         if len(recorder.files) != self._files_seen and recorder.stopped is None:
@@ -96,8 +107,50 @@ class RawTradeKeeper:
         if self._recorder is not None:
             self._recorder.close()
             self._recorder = None
+        self._release()
         if self.state == "keeping":
             self._say("off")
+
+    # ---- one keeper per ticker -----------------------------------------------------
+
+    def _lock(self, ticker: str) -> FileLock:
+        return FileLock(self._store.root / "locks" / f"{quote(ticker, safe='')}.lock", timeout=0)
+
+    def _owns(self, ticker: str) -> bool:
+        """Whether this keeper keeps ``ticker``. A ticker another stream
+        keeps is asked for again with the next look at the settings."""
+        if ticker in self._mine:
+            return True
+        if ticker in self._elsewhere:
+            return False
+        lock = self._lock(ticker)
+        try:
+            lock.acquire()
+        except TimeoutError:
+            self._elsewhere.add(ticker)
+            return False
+        except OSError as exc:  # the recorder meets the same disk and says so
+            _log.warning("raw_trades.lock_failed", ticker=ticker, error=str(exc))
+        self._mine[ticker] = lock
+        return True
+
+    def _release(self) -> None:
+        for lock in self._mine.values():
+            lock.release()
+        self._mine = {}
+        self._elsewhere = set()
+
+    def _kept_elsewhere(self) -> bool:
+        """Whether another stream keeps one of the chosen tickers now."""
+        for ticker in self._tickers - self._mine.keys():
+            try:
+                with self._lock(ticker):
+                    pass
+            except TimeoutError:
+                return True
+            except OSError:
+                continue
+        return False
 
     # ---- settings ---------------------------------------------------------------
 
@@ -106,6 +159,7 @@ class RawTradeKeeper:
         if self._read_at is not None and now - self._read_at < SETTINGS_EVERY:
             return
         self._read_at = now
+        self._elsewhere.clear()
         try:
             settings = self._read()
         except Exception as exc:  # keep what we had
@@ -116,6 +170,7 @@ class RawTradeKeeper:
         if self._recorder is not None:
             self._recorder.close()  # the files so far keep their place
             self._recorder = None
+        self._release()
         self._settings = settings
         self._store = RawTradeStore(settings.dir)
         self._stopped_on = None  # a new limit or a shorter list gets a new try
@@ -167,6 +222,8 @@ class RawTradeKeeper:
 
     def _say(self, state: KeeperState) -> None:
         self.state = state
+        if state == "off" and self._kept_elsewhere():
+            return  # the other stream's word stands
         status: dict[str, Any] = {
             "state": state,
             "at": self._clock.now().astimezone(UTC).isoformat(),

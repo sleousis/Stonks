@@ -43,6 +43,7 @@ class FeatureDriftHook(PostTickHook):
             signals.instances,
             list(signals.universe),
             _settings(ctx.settings),
+            views=signals.views,
         )
         warnings = [f.as_dict() for f in findings if f.status != "ok"]
         return {"feature_drift": warnings} if warnings else None

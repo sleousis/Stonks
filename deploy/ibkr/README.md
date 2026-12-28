@@ -9,7 +9,7 @@ Stonks trades at Interactive Brokers through IB Gateway, a small Java app that h
 | `ib-gateway-paper` | `ibkr-paper` | IBKR paper account | 4004 |
 | `ib-gateway-live` | `ibkr-live` | IBKR live account | 4003 |
 
-- Image `ghcr.io/gnzsnz/ib-gateway` (IB Gateway plus IBC, which types the login and restarts the app). It is pinned to a version tag in `deploy/compose.yaml`. Update it on purpose and test on paper first.
+- Image `ghcr.io/gnzsnz/ib-gateway` (IB Gateway plus IBC, which types the login and restarts the app). It is pinned by version tag and digest in `deploy/compose.yaml`. Update it on purpose and test on paper first.
 - Ports 4004 and 4003 are the image's relays to the gateway's API port. They live on the `ibkr` network, which is internal: only `api`, `scheduler` and the gateways join it. Nothing is published on the host.
 - The gateways reach IBKR's servers through their own `ibkr_egress` network. No Stonks service joins it.
 - VNC is off. See [One-off manual login](#one-off-manual-login-over-vnc) to turn it on for a moment.
