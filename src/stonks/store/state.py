@@ -30,6 +30,8 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations_sqlite"
 #: How long a connection waits for another one's write lock before
 #: ``database is locked``. The API, the scheduler and the tick all write.
 BUSY_TIMEOUT_SECONDS = 10.0
+#: How often a first open asks again for a file another connection holds.
+_WAL_RETRY_SECONDS = 0.02
 
 #: A query slower than this is logged with its text and thread (P49): a
 #: wait on another connection's write lock or a cold read from a busy disk
@@ -149,6 +151,24 @@ class _LockLoggingConnection(sqlite3.Connection):
                 raise
             raise _lock_timeout(exc, sql, started) from exc
 
+    def enter_wal(self, wait_seconds: float) -> None:
+        """Switch the file to WAL, waiting for a connection that holds it.
+        SQLite does not apply its busy timeout when a new file is switched
+        while another connection writes to it, so two first opens at once
+        would fail one of them on the spot."""
+        sql = "PRAGMA journal_mode=WAL"
+        started = time.perf_counter()
+        while True:
+            try:
+                super().execute(sql)
+                return
+            except sqlite3.OperationalError as exc:
+                if not _is_locked(exc):
+                    raise
+                if time.perf_counter() - started >= wait_seconds:
+                    raise _lock_timeout(exc, sql, started) from exc
+            time.sleep(_WAL_RETRY_SECONDS)
+
 
 def _lock_timeout(exc: sqlite3.OperationalError, sql: str, started: float) -> StateLockTimeout:
     text = " ".join(sql.split())[:200]
@@ -169,7 +189,7 @@ class SqliteState:
         background bookkeeping that may be lost on a power cut."""
         self._path = Path(path)
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._con: sqlite3.Connection | None = sqlite3.connect(
+        self._con: _LockLoggingConnection | None = sqlite3.connect(
             str(self._path),
             isolation_level=None,  # autocommit; explicit BEGIN when we want a tx
             detect_types=sqlite3.PARSE_DECLTYPES,
@@ -177,7 +197,7 @@ class SqliteState:
             factory=_LockLoggingConnection,
         )
         self._con.row_factory = sqlite3.Row
-        self._con.execute("PRAGMA journal_mode=WAL")
+        self._con.enter_wal(BUSY_TIMEOUT_SECONDS)
         self._con.execute("PRAGMA foreign_keys=ON")
         self._con.execute(f"PRAGMA synchronous={_SYNCHRONOUS[durability]}")
 

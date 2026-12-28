@@ -35,6 +35,7 @@ from stonks.app.engine_host import EngineHostService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
 from stonks.app.http_metrics import HttpMetrics
+from stonks.app.ideas_recheck import IdeasRecheckService
 from stonks.app.indices import IndexService
 from stonks.app.ingest import IngestService
 from stonks.app.insights import InsightsService
@@ -60,6 +61,7 @@ from stonks.app.orders import OrdersService
 from stonks.app.ownership import check_owner, owner_filter, owner_of, sees_all
 from stonks.app.pagination import CursorPage
 from stonks.app.planner import ExecutionService
+from stonks.app.plans import PlanService
 from stonks.app.portfolio import PortfolioService
 from stonks.app.portfolio_access import PortfolioAccessService
 from stonks.app.price_alerts import PriceAlertService
@@ -302,6 +304,7 @@ class Services:
     strategies: StrategyService
     model_versions: ModelVersionService
     lab_verify: LabVerifyService
+    ideas_recheck: IdeasRecheckService
     market: MarketDataService
     indices: IndexService
     orders: OrdersService
@@ -312,6 +315,7 @@ class Services:
     tickets: TicketService
     execution: ExecutionService
     price_alerts: PriceAlertService
+    plans: PlanService
     retirement_choices: RetirementChoiceService
     ingest: IngestService
     ticks: TickService
@@ -496,6 +500,7 @@ class Services:
             strategies=strategies,
             model_versions=ModelVersionService(context, runner),
             lab_verify=lab_verify,
+            ideas_recheck=IdeasRecheckService(context, runner),
             market=market,
             indices=IndexService(context, runner),
             orders=orders,
@@ -506,6 +511,7 @@ class Services:
             tickets=TicketService(context),
             execution=ExecutionService(context),
             price_alerts=PriceAlertService(context, runner=runner),
+            plans=PlanService(context),
             retirement_choices=RetirementChoiceService(context),
             ingest=IngestService(context, runner, after_prices=market.refresh_breadth),
             ticks=TickService(context, orders, runner),
@@ -570,6 +576,7 @@ class Services:
             slow_reads=SlowReads(lambda: context.base_settings.api.slow_read_wait_seconds),
         )
         services.schedule.bind(services)
+        services.plans.bind(services)
         services.assistant_chat.app_getter = lambda: services.asgi_app
         services.order_drafts.on_change = services.assistant_chat.draft_changed
         services.order_drafts.on_recheck = services.assistant_chat.draft_rechecked

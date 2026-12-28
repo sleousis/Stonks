@@ -51,6 +51,7 @@ Every tag:
 - [options](options.md)
 - [orders](orders.md)
 - [people](people.md)
+- [plans](plans.md)
 - [platform](platform.md)
 - [pnl](pnl.md)
 - [portfolio](portfolio.md)

@@ -299,6 +299,7 @@ AREAS: tuple[Area, ...] = (
             "test_phone_rules.py",
             "test_journeys.py",
             "test_journeys_portfolio.py",
+            "test_journeys_plans.py",
             "test_journeys_live.py",
             "test_journeys_live_stages.py",
             "test_journeys_stream.py",
@@ -306,10 +307,11 @@ AREAS: tuple[Area, ...] = (
             "test_journeys_ux_shell.py",
             "test_journeys_money_keys.py",
         ),
-        pages=("portfolios", "live", "going-live"),
+        pages=("portfolios", "plans", "live", "going-live"),
         services=(
             "portfolio",
             "portfolios",
+            "plans",
             "live",
             "halts",
             "risk",
@@ -320,6 +322,7 @@ AREAS: tuple[Area, ...] = (
         routers=(
             "portfolio",
             "portfolios",
+            "plans",
             "live",
             "halts",
             "risk",
@@ -329,7 +332,7 @@ AREAS: tuple[Area, ...] = (
             "brokers",
             "golive",
         ),
-        packages=("accounts", "production", "streaming", "engine", "fx"),
+        packages=("accounts", "plans", "production", "streaming", "engine", "fx"),
     ),
     Area(
         "account",
