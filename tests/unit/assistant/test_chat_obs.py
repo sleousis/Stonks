@@ -4,10 +4,21 @@ checks. Scripted model, no network."""
 
 from __future__ import annotations
 
+import json
+from datetime import UTC, datetime
+
 import anyio
+import pytest
 
 from stonks.app.assistant_chat_admin import baseline_allows, eval_candidates, eval_status
-from stonks.assistant.evals import CASES, PORTFOLIOS, STALE_DAY, EvalRun
+from stonks.assistant.evals import (
+    CASES,
+    PORTFOLIOS,
+    STALE_DAY,
+    EvalOutcome,
+    EvalRun,
+    record_baseline,
+)
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.loop import AssistantEvent
 from stonks.assistant.runtime.metrics import TurnMetrics
@@ -158,6 +169,40 @@ def test_only_the_highest_passing_pass_rate_may_become_the_default():
     assert baseline_allows(ENTRIES, "gemma", "qwen") is None
     assert "gemma" in (baseline_allows(ENTRIES, "mini", "qwen") or "")
     assert "pass rate" in (baseline_allows(ENTRIES, "weak", "qwen") or "")
+
+
+@pytest.mark.parametrize("bad_first", [False, True])
+def test_a_matrix_run_counts_the_lower_of_thinking_off_and_on(bad_first):
+    """CHAT-THINK-11: a model that fails with thinking on (or off) never
+    passes the gate on its other result, whichever was written first."""
+    both = [
+        {"model": "gemma", "digest": "g2", "source": "live", "pass_rate": 0.95, "thinking": False,
+         "tool_call_validity": 0.95, "run_at": "2026-12-20T10:00:00+00:00"},
+        {"model": "gemma", "digest": "g2", "source": "live", "pass_rate": 0.4, "thinking": True,
+         "tool_call_validity": 0.97, "run_at": "2026-12-20T10:00:00+00:00"},
+    ]  # fmt: skip
+    entries = [*ENTRIES, *(reversed(both) if bad_first else both)]
+    assert "pass rate" in (baseline_allows(entries, "gemma", "qwen") or "")
+    assert eval_status(entries, "gemma", "g2") == (False, "2026-12-20T10:00:00+00:00", 0.4)
+    gemma = next(c for c in eval_candidates(entries, "qwen") if c["model"] == "gemma")
+    assert gemma["pass_rate"] == 0.4 and gemma["passes"] is False
+
+
+def test_the_two_results_of_a_matrix_run_share_their_time(tmp_path):
+    path = tmp_path / "baseline.json"
+    at = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
+    for thinking in (False, True):
+        record_baseline(
+            [EvalOutcome("a", True)],
+            model="m",
+            source="live",
+            thinking=thinking,
+            run_at=at,
+            path=path,
+        )
+    entries = json.loads(path.read_text(encoding="utf-8"))
+    assert [e["thinking"] for e in entries] == [False, True]
+    assert {e["run_at"] for e in entries} == {"2026-12-20T10:00:00+00:00"}
 
 
 def test_a_new_digest_is_unverified_until_its_eval_passes():

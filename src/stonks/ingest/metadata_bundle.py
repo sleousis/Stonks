@@ -15,7 +15,7 @@ populate multiple rows in one bundle without a second code path.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, get_args
 
 from stonks.ingest.schemas import (
     AnalystForecastRow,
@@ -73,6 +73,10 @@ class MetadataBundle:
     bond_profile: BondProfileRow | None = None
     commodity_contract: CommodityContractRow | None = None
     bond_yields: tuple[BondYieldRow, ...] = ()
+    #: Parts the source asked for and could not read, so an empty field here
+    #: is not "there are none". The pipeline stores the rest and counts the
+    #: ticker as failed.
+    failed_parts: tuple[CompanyPart, ...] = ()
 
     def __post_init__(self) -> None:
         # A single ticker can only belong to one asset class, so at most
@@ -118,9 +122,10 @@ COMPANY_PARTS: tuple[CompanyPart, ...] = (
     "insiders",
 )
 #: The parts :class:`MetadataBundle` carries.
-METADATA_PARTS: frozenset[CompanyPart] = frozenset(
-    {"profile", "dividends", "splits", "market_cap", "news", "sentiment", "insiders"}
-)
+MetadataPart = Literal[
+    "profile", "dividends", "splits", "market_cap", "news", "sentiment", "insiders"
+]
+METADATA_PARTS: frozenset[CompanyPart] = frozenset(get_args(MetadataPart))
 
 
 @dataclass(frozen=True)

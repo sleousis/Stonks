@@ -34,6 +34,13 @@ from stonks.app.live import (
     StagePromoteBody,
     StopChoiceBody,
 )
+from stonks.app.live_readiness import (
+    DowntimeView,
+    LiveReadinessService,
+    RehearsalBody,
+    RehearsalsView,
+    RehearsalView,
+)
 from stonks.app.live_record import LiveRecordView
 from stonks.app.options_live import OptionsApprovalUpdate, OptionsLiveService, OptionsLiveView
 from stonks.auth import Permission
@@ -295,6 +302,75 @@ def choose_live_stops(
     that its positions have none while Stonks is off. Moving up to real
     money needs one of the two. Needs a fresh second factor."""
     return _service(services).choose_stops(principal, portfolio_id, body)
+
+
+def _readiness(services: ServicesDep) -> LiveReadinessService:
+    return services.live_readiness
+
+
+@router.get(
+    "/{portfolio_id}/live/downtime",
+    response_model=DowntimeView,
+    operation_id="getLiveDowntime",
+    dependencies=needs(Permission.READ),
+)
+def get_live_downtime(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+) -> DowntimeView:
+    """The times Stonks was off for a full trading session while this
+    portfolio traded real money, with what changed meanwhile. While one is
+    not confirmed, sales still go out and new buys wait for the owner."""
+    return _readiness(services).downtime(principal, portfolio_id)
+
+
+@router.post(
+    "/{portfolio_id}/live/downtime/{hold_id}/confirm",
+    response_model=DowntimeView,
+    operation_id="confirmLiveDowntime",
+    dependencies=needs(Permission.PORTFOLIO_TRADE),
+)
+def confirm_live_downtime(
+    portfolio_id: PortfolioId,
+    hold_id: Annotated[int, Path(ge=1)],
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> DowntimeView:
+    """The owner read what changed while Stonks was off: new buys may go
+    out again from the next run. The owner's own step, audited."""
+    return _readiness(services).confirm_downtime(principal, portfolio_id, hold_id)
+
+
+@router.get(
+    "/{portfolio_id}/live/rehearsals",
+    response_model=RehearsalsView,
+    operation_id="getLiveRehearsals",
+    dependencies=needs(Permission.READ),
+)
+def get_live_rehearsals(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+) -> RehearsalsView:
+    """The rehearsals recorded for this portfolio, newest first. The gate
+    to real money reads them."""
+    return _readiness(services).rehearsals(principal, portfolio_id)
+
+
+@router.post(
+    "/{portfolio_id}/live/rehearsals",
+    response_model=RehearsalView,
+    operation_id="recordLiveRehearsal",
+    dependencies=needs(Permission.PORTFOLIO_TRADE),
+)
+def record_live_rehearsal(
+    portfolio_id: PortfolioId,
+    body: RehearsalBody,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> RehearsalView:
+    """After a rehearsal (gateway restart, forced disconnect, weekly
+    re-authentication, broker outage, a full session with the PC off),
+    check its outcome at the broker now and record it, passed or failed.
+    Reads the broker and never sends an order."""
+    return _readiness(services).record_rehearsal(principal, portfolio_id, body)
 
 
 @router.post(

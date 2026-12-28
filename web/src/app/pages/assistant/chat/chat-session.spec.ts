@@ -117,6 +117,64 @@ describe('ChatSession', () => {
     expect(stream.current.lastSeq).toBe(17);
   });
 
+  it('CHAT-TOOL-9: Undo runs once, and the row and the change list then say Undone', async () => {
+    const change = { summary: 'Created price alert for AAPL.US', link: '/alerts', undo: true };
+    api['detail'].mockResolvedValue(
+      detail({
+        messages: [
+          { id: 1, role: 'user', content: 'alert me', createdAt: '2026-12-05T10:00:00Z' },
+          {
+            id: 2,
+            role: 'assistant',
+            content: 'Alert set.',
+            createdAt: '2026-12-05T10:00:01Z',
+            turnId: 'trn_1',
+            toolCalls: [{ id: 'w1', name: 'create_price_alert', arguments: { ticker: 'AAPL.US' } }],
+            meta: {
+              tools: [
+                {
+                  toolCallId: 'w1',
+                  tool: 'create_price_alert',
+                  label: 'Create a price alert',
+                  badge: 'changes',
+                  status: 'done',
+                  change,
+                },
+              ],
+              outcome: {
+                runId: 'trn_1',
+                changes: [{ ...change, toolCallId: 'w1' }],
+                suggestedOrders: 0,
+                ordersPlaced: 0,
+              },
+            },
+          },
+        ],
+      }),
+    );
+    await session.open('cnv_1', 'cnv_1');
+    expect(session.state().tools['w1'].meta?.change?.undo).toBe(true);
+    api['undoToolCall'] = vi.fn(async () => ({ toolCallId: 'w1', undone: true, summary: '' }));
+    expect(await session.undoChange('w1')).toBeNull();
+    expect(api['undoToolCall']).toHaveBeenCalledWith('cnv_1', 'w1');
+    const s = session.state();
+    expect(s.tools['w1'].meta?.change).toMatchObject({ undo: false, undone: true });
+    const outcome = s.messages.find((m) => m.outcome)?.outcome;
+    expect(outcome?.changes[0]).toMatchObject({ undo: false, undone: true });
+  });
+
+  it('CHAT-TOOL-9: a failed Undo says why and leaves Undo there', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    api['undoToolCall'] = vi.fn(async () => {
+      throw new ApiError(409, 'Conflict', 'Could not undo: the alert is gone', [], 'undo_failed');
+    });
+    expect(await session.undoChange('w1')).toContain('the alert is gone');
+    api['undoToolCall'] = vi.fn(async () => {
+      throw new ApiError(500, 'Error', 'boom', [], null);
+    });
+    expect(await session.undoChange('w1')).toBe('Cannot undo right now. Try again.');
+  });
+
   it('CHAT-CONV-19: the bubble shows within 100 ms of send, before the server answers', async () => {
     await session.open('cnv_1', 'cnv_1');
     let release!: () => void;

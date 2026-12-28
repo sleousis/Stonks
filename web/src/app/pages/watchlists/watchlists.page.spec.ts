@@ -44,8 +44,16 @@ describe('WatchlistsPage', () => {
 
   afterEach(() => {
     flushBars();
+    flushOrigins();
     http.verify();
   });
+
+  /** Answer every pending read of what a chat created (CHAT-TOOL-10). */
+  function flushOrigins(made: object[] = []): void {
+    http
+      .match((r) => r.url.startsWith('/api/assistant/created-objects'))
+      .forEach((r) => r.flush(made));
+  }
 
   /** Answer every pending bars read: closes 100 then 102 (+2%). */
   function flushBars(): void {
@@ -96,6 +104,27 @@ describe('WatchlistsPage', () => {
     if (!b) throw new Error(`no "${text}" button`);
     return b;
   }
+
+  it('says a chat created the list, with a link back to it (CHAT-TOOL-10)', async () => {
+    const made = {
+      kind: 'watchlist',
+      objectId: 'wl_1',
+      conversationId: 'cnv_5',
+      conversationTitle: 'Chip makers',
+      toolCallId: 'c1',
+      createdAt: '2026-12-19T10:00:00Z',
+    };
+    const fixture = await render([TECH]);
+    // It reads again once the lists arrive, so answer each read.
+    for (let i = 0; i < 3; i++) {
+      flushOrigins([made]);
+      await tick();
+      fixture.detectChanges();
+    }
+    const origin = (fixture.nativeElement as HTMLElement).querySelector('app-assistant-origin')!;
+    expect(origin.textContent).toContain('Created by assistant');
+    expect(origin.querySelector('a')!.getAttribute('href')).toBe('/assistant/cnv_5');
+  });
 
   it('links each ticker to its chart and the list to the lab', async () => {
     const fixture = await render([TECH]);

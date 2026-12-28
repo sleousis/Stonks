@@ -395,3 +395,17 @@ def test_validation_runs_the_applicable_survival_tests(data):
         cls, None, data, config(start=date(2030, 1, 1), end=date(2030, 2, 1))
     )
     assert not empty[0].passed and empty[0].metrics["psr"] == 0.0
+
+
+def test_the_day_loop_reports_its_progress(data):
+    """A long options backtest moves its step day by day, so the job never
+    reads as stalled while it runs (REQ-ADV-OPTBT-12)."""
+    from stonks.core.progress import ProgressTracker, step, tracking
+
+    tracker = ProgressTracker(label="options_backtest")
+    tracker.start()
+    cls = resolve_option_strategy("cash_secured_put")
+    with tracking(tracker), step("backtest", "Backtesting"):
+        OptionsBacktester(cls(), data, config()).run()
+        node = next(c for c in tracker.snapshot()["root"]["children"] if c["key"] == "backtest")
+    assert (node["done"], node["total"], node["unit"]) == (160, 160, "day")

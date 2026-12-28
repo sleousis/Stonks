@@ -99,6 +99,7 @@ from stonks.engine.settings import StopOrdersPolicy
 from stonks.engine.sim_broker import IntradaySimBroker, SessionKey, calendar_session_key
 from stonks.engine.step import DecisionStep, StepBook, StepDecision
 from stonks.execution.reconcile import reconcile_orders
+from stonks.lab.dataset import listed_tickers
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 from stonks.streaming.bars import BarBuilder
@@ -190,6 +191,8 @@ class EngineStats:
     orders_held: int = 0
     flatten_orders: int = 0
     step_errors: int = 0
+    #: Closes with no decision, because their bars did not reach the lake.
+    closes_held: int = 0
     route_errors: int = 0
     #: Orders the halts in force stopped at the event (21.3.2).
     orders_halted: int = 0
@@ -248,6 +251,7 @@ class EngineProcess:
         perf: Callable[[], float] = time.perf_counter,
         session_window: tuple[datetime, datetime] | None = None,
         on_stop_orders: StopOrdersPolicy = "cancel_openings",
+        listed: Sequence[str] | None = None,
     ) -> None:
         if (source is None) == (runner is None):
             raise ValueError("give the engine either a source (replay) or a runner (live)")
@@ -349,6 +353,7 @@ class EngineProcess:
             delayed_lag=delayed_lag,
             fresh_reads=self.mode == "live",
             intraday=lambda book_id, _at: self._intraday.get(book_id),
+            listed=listed,
         )
         self.driver.register(self, name=self.name, priority=ROUTER_PRIORITY)
 
@@ -575,7 +580,7 @@ class EngineProcess:
             return []
         self.stats.bar_closes += 1
         self.stats.last_close_at = event.at
-        self._write_bars(event)
+        stored = self._write_bars(event)
         for book in self.books:
             self._routers[book.id].on_bar_close(event)
             self._learn_fills(book)
@@ -583,7 +588,14 @@ class EngineProcess:
         self._poll_halt_feed(event)
         began = self._perf()
         try:
-            decisions = self.step.on_bar_close(event)
+            if stored:
+                decisions = self.step.on_bar_close(event)
+            else:
+                # the strategies read the lake, which misses this close: a
+                # decision now would trade on old prices. Flatten still goes
+                self.stats.closes_held += 1
+                self.step.observe(event)
+                decisions = self._flatten_only(event)
         except Exception as exc:
             self.stats.step_errors += 1
             _log.warning("engine.step_failed", close=event.at.isoformat(), error=str(exc))
@@ -664,11 +676,13 @@ class EngineProcess:
             self.runs.heartbeat(self.run_id)
             self._last_heartbeat = now
 
-    def _write_bars(self, event: BarClose) -> None:
+    def _write_bars(self, event: BarClose) -> bool:
+        """Write the closed bars before the decision reads them. ``False``
+        when the write failed (the app's write lane was busy)."""
         # a delayed bar never reaches the lake (``streaming.writer``)
         bars = [b for b in event.bars if not b.delayed]
         if self.bar_store is None or not bars:
-            return
+            return True
         from stonks.store.bar_writes import STREAM_SOURCE, write_tag
         from stonks.streaming.writer import bars_frame
 
@@ -677,6 +691,8 @@ class EngineProcess:
                 self.bar_store.upsert(bars_frame(bars, self.interval))
         except Exception as exc:  # the runner's writer and the backfill retry it
             _log.warning("engine.bar_write_failed", close=event.at.isoformat(), error=str(exc))
+            return False
+        return True
 
     def _learn_fills(self, book: EngineBook) -> None:
         for fill in ledger_fills(self.state, book.portfolio_id, after_id=self._last_fill[book.id]):
@@ -1149,9 +1165,12 @@ def build_engine(
     brokers: Mapping[str, BrokerFactory] | None = None,
     strategies: Mapping[str, Strategy] | None = None,
     write_bars: bool | None = None,
+    bar_sink: Any = None,
 ) -> EngineProcess:
     """An :class:`EngineProcess` from ``[engine]``. One strategy set is
-    shared by every book (each book trades its own listed strategies)."""
+    shared by every book (each book trades its own listed strategies).
+    ``bar_sink`` takes the decision bars instead of ``lake``'s bar store
+    (the app's write lane when the engine runs inside ``stonks serve``)."""
     from stonks.engine.book_checks import (
         book_risk,
         check_day_trading,
@@ -1216,7 +1235,7 @@ def build_engine(
     live = runner is not None
     bar_store = None
     if write_bars if write_bars is not None else live:
-        bar_store = getattr(lake, "bar_store", None)
+        bar_store = bar_sink if bar_sink is not None else getattr(lake, "bar_store", None)
     from stonks.engine.status import EngineStatusStore
 
     pnl = None
@@ -1262,6 +1281,7 @@ def build_engine(
         decision_budget=cfg.decision_budget_seconds,
         session_window=window,
         on_stop_orders=cfg.on_stop_orders,
+        listed=listed_tickers(universe, settings.lab.benchmark),
     )
 
 

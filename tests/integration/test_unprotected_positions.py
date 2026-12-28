@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from stonks.execution.brokers.base import StopSupport
 from stonks.production.live.settings import StopAlertSettings
 from stonks.production.live.stop_choice import (
     accept_stop_risk,
@@ -61,11 +62,15 @@ def held(state):
     return state
 
 
-def found(state, *, on=True, outside=None):
+def found(state, *, on=True, outside=None, support=None):
     return unprotected_positions(
         state, PF, settings_for=lambda sid: ProtectiveStopSettings(enabled=on), on=NOW.date(),
-        outside=outside,
+        outside=outside, support=support,
     )  # fmt: skip
+
+
+NO_STOPS = StopSupport("eToro", holds=False, why_not="it takes market orders only")
+HOLDS = StopSupport("Interactive Brokers", holds=True)
 
 
 def test_a_confirmed_stop_for_all_of_it_is_protected(held):
@@ -92,6 +97,17 @@ def test_the_reason_it_has_none(held, stop_state, on, reason):
         "AAPL.US", "strategy", 10.0, 0.0, reason)  # fmt: skip
     assert p.detail == ("price too far" if reason == "refused" else None)
     assert p.stops_on is on and p.since == FILLED
+
+
+def test_a_broker_that_holds_no_stop_is_the_reason(held):
+    """REQ-EXEC-DOWN-10: "the next check places it" is never true at eToro,
+    and an order it refused before does not hide why."""
+    [p] = found(held, support=NO_STOPS)
+    assert p.reason == "broker_cannot" and p.detail == NO_STOPS.sentence
+    order(held, "st", side="sell", state_="rejected", stop_of=ENTRY, reason="not (stop)")
+    assert found(held, support=NO_STOPS)[0].reason == "broker_cannot"
+    assert found(held, on=False, support=NO_STOPS)[0].reason == "stops_off"
+    assert found(held, support=HOLDS)[0].reason == "refused"
 
 
 def test_a_stop_for_part_of_it_leaves_the_rest(held):
@@ -130,11 +146,12 @@ def test_positions_bought_by_hand_and_outside_have_their_own_line(held):
     }
 
 
-def alert(state, *, now=NOW, on=True, minutes=60, events=None):
+def alert(state, *, now=NOW, on=True, minutes=60, events=None, support=None):
     events = [] if events is None else events
     risk = RiskPolicy.model_validate({"rules": {"protective_stops": {"enabled": on}}})
     out = alert_missing_stops(state, risk, [PF], now=now, publish=events.append,
-                              settings=StopAlertSettings(after_minutes=minutes))  # fmt: skip
+                              settings=StopAlertSettings(after_minutes=minutes),
+                              support_for=lambda pid: support)  # fmt: skip
     return out, events
 
 
@@ -167,6 +184,20 @@ def test_no_alert_with_stops_off_or_the_alert_off(held):
     out = alert_missing_stops(held, RiskPolicy(), [PF], now=NOW,
                               settings=StopAlertSettings(enabled=False))  # fmt: skip
     assert out.portfolios == 0
+
+
+def test_at_a_broker_that_holds_no_stop_the_owner_is_told_until_they_accept(held):
+    """REQ-EXEC-DOWN-10: the alert says why, and stops once the owner wrote
+    that positions there have none. At IBKR an old word hides nothing."""
+    from stonks.accounts.scope import Scope
+
+    out, [event] = alert(held, support=NO_STOPS)
+    assert [p.reason for p in out.late] == ["broker_cannot"]
+    assert "Stonks cannot place a protective stop at eToro" in event.body
+    accept_stop_risk(held, Scope.service("t"), PF)
+    out, events = alert(held, support=NO_STOPS)
+    assert events == [] and out.late == () and out.portfolios == 1
+    assert len(alert(held, support=HOLDS)[1]) == 1
 
 
 def test_one_unreadable_portfolio_never_stops_the_rest(held):

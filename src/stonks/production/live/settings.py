@@ -77,6 +77,14 @@ class StageGateSettings(BaseModel):
     #: Gates 2 and 3 need a passing kill switch drill (``stonks halts
     #: drill``) for the portfolio, or a global one, within this many days.
     drill_max_age_days: int = Field(default=30, ge=1)
+    #: Gate 2 needs each rehearsal of design section 1 (re-authentication,
+    #: gateway restart, forced disconnect, broker outage) passed at the
+    #: broker within this many days (REQ-EXEC-STAGE-7).
+    rehearsal_max_age_days: int = Field(default=90, ge=1)
+    #: Gates 2 and 3 need a passing time-off drill (the PC off for a full
+    #: session with open broker-paper positions) within this many days, so
+    #: once a year after the first real money (REQ-EXEC-DOWN-8).
+    downtime_drill_max_age_days: int = Field(default=365, ge=1)
     #: Gates past the read-only stage need at least this share of the
     #: stage's submit windows up: the gateway connected, logged in and on
     #: the right account (REQ-EXEC-STAGE-6). No window checked yet does not
@@ -117,6 +125,20 @@ class ReconcileSettings(BaseModel):
     compare_rules: bool = True
     #: A commission difference up to this much is noise.
     commission_tolerance: float = Field(default=0.01, ge=0.0)
+    #: Check each month that ended against the statement and mark it
+    #: Checked against the broker or say how many items differ
+    #: (REQ-LEAD-SEAL-7). Runs in the end-of-day check, never fails it.
+    monthly_check: bool = True
+    #: How many ended months the end-of-day check looks at again.
+    monthly_lookback_months: int = Field(default=3, ge=1, le=24)
+    #: A fill price difference up to this fraction of the price is noise.
+    price_tolerance: float = Field(default=0.0001, ge=0.0, le=0.1)
+    #: A dividend or cash flow difference up to this much is noise.
+    amount_tolerance: float = Field(default=0.01, ge=0.0)
+    #: Days from a dividend's ex-date to the latest payment that matches it.
+    dividend_lag_days: int = Field(default=45, ge=0, le=180)
+    #: Days a deposit or withdrawal may sit apart from the statement's date.
+    flow_lag_days: int = Field(default=5, ge=0, le=31)
 
 
 class ResumeCheckSettings(BaseModel):

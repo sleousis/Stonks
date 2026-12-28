@@ -680,7 +680,10 @@ def _send(
     with state.transaction():
         claimed = existing is None and claim_orders(state, [order], ticket.portfolio_id)
         if claimed:
-            record_arrival_quote(state, cid, quote)
+            try:
+                record_arrival_quote(state, cid, quote)
+            except Exception as exc:  # a figure never keeps back a claimed order
+                _log.warning("submit.quote_not_kept", client_id=cid, error=str(exc))
     if not claimed:
         set_ticket_status(state, ticket.id, "submitted", now=clock.now())
         return "known"

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant asks which listing you mean"
+el = "Ο βοηθός ρωτά ποια εισαγωγή εννοείτε"
+
+[body]
+en = "When a company trades in more than one place, the assistant now asks you which one to use instead of picking one itself. If something could not be checked, the answer says so on its first line. You can also answer its questions later, and it carries on."
+el = "Όταν μια εταιρεία διαπραγματεύεται σε πολλά σημεία, ο βοηθός σάς ρωτά πλέον ποιο να χρησιμοποιήσει αντί να διαλέξει μόνος του. Αν κάτι δεν ελέγχθηκε, η απάντηση το λέει στην πρώτη γραμμή. Μπορείτε επίσης να απαντήσετε στις ερωτήσεις του αργότερα και συνεχίζει."

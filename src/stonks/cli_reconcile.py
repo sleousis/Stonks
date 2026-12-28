@@ -244,3 +244,61 @@ def settle_stop_cmd(
         console.print(f"booked: {done['quantity']:g} {done['ticker']} at {done['price']:g}")
     else:
         console.print(f"{done['ticker']}: marked as ended with no fill")
+
+
+@app.command("months")
+def months_cmd(
+    portfolio: str = typer.Option(..., "--portfolio", help="a portfolio id"),
+    as_json: bool = typer.Option(False, "--json", help="print JSON"),
+) -> None:
+    """Each ended month checked against the broker's statement
+    (REQ-LEAD-SEAL-7): Checked against the broker, or how many items
+    differ. The end-of-day check writes them."""
+    from stonks.production.live.broker_month import month_label, month_marks
+
+    _, state = _state()
+    try:
+        marks = month_marks(state, portfolio)
+    finally:
+        state.close()
+    if as_json:
+        rows = [
+            {
+                "month": m.month,
+                "status": m.status,
+                "label": month_label(m),
+                "compared": dict(m.compared),
+                "pending": m.pending,
+                "statement_to": m.statement_to.isoformat() if m.statement_to else None,
+                "differences": [d.to_dict() for d in m.differences],
+            }
+            for m in marks
+        ]
+        typer.echo(json.dumps(rows, indent=2, sort_keys=True))
+        return
+    if not marks:
+        console.print(f"no month of {portfolio} has been checked against a statement yet")
+        return
+    table = Table(title=f"{portfolio}: months against the broker's statement")
+    for col in ("month", "result", "fills", "fees", "dividends", "cash flows"):
+        table.add_column(col)
+    for m in marks:
+        style = {"checked": "green", "differs": "red"}.get(m.status, "yellow")
+        status_text = month_label(m)
+        table.add_row(
+            m.month,
+            f"[{style}]{status_text}[/{style}]",
+            *(str(m.compared.get(k, 0)) for k in ("fills", "fees", "dividends", "cash_flows")),
+        )
+    console.print(table)
+    for m in marks:
+        if m.differences:
+            console.print(f"{m.month}:")
+            for d in m.differences:
+                console.print(f"  {d.kind} {d.key}: {d.detail}", markup=False)
+        if n := m.unclaimed_flows:
+            console.print(
+                f"{m.month}: {n} deposit{'' if n == 1 else 's'} or withdrawal{'' if n == 1 else 's'} "
+                "on the statement that this portfolio never recorded. If the money is the "
+                "portfolio's, record it with `stonks cash-flows record`."
+            )
