@@ -16,10 +16,11 @@ operator talk to it the same way:
   reads and removes it when it starts, for the engine history.
 - ``engine.log``: the output of a process the scheduler started.
 
-:class:`EngineLauncher` is the seam that starts an engine. While the app
-runs, ``stonks.app.engine_host`` takes over (:func:`use_launcher`) and runs
-it on a thread of the app. Without it
-:class:`SubprocessLauncher` runs ``python -m stonks.engine run`` detached
+:class:`EngineLauncher` is the seam that starts an engine. With ``[engine]
+run_in_app`` (the default) the app registers its own launcher while it
+serves (:func:`set_hosted_launcher`, ``app.engine_host``): the engine then
+runs on a thread of ``stonks serve`` and holds the same lock there. Without
+it :class:`SubprocessLauncher` runs ``python -m stonks.engine run`` detached
 from the scheduler, so a scheduler restart does not stop the engine.
 Tests pass a fake launcher.
 """
@@ -194,20 +195,19 @@ class EngineLauncher(ABC):
     def launch(self, control: EngineControl, session: date) -> LaunchResult: ...
 
 
-class _Current:
-    launcher: EngineLauncher | None = None
+_hosted: EngineLauncher | None = None
 
 
-def use_launcher(launcher: EngineLauncher | None, *, only: EngineLauncher | None = None) -> None:
-    """Start this process's engines with ``launcher`` from now on. ``None``
-    goes back to a process of its own. ``only`` changes it just while that
-    launcher is the one in use."""
-    if only is None or _Current.launcher is only:
-        _Current.launcher = launcher
+def set_hosted_launcher(launcher: EngineLauncher | None) -> None:
+    """The app's in-process launcher while it serves with ``[engine]
+    run_in_app`` (``None`` at its stop)."""
+    global _hosted
+    _hosted = launcher
 
 
-def current_launcher() -> EngineLauncher:
-    return _Current.launcher or SubprocessLauncher()
+def hosted_launcher() -> EngineLauncher | None:
+    """The app's launcher in this process, or ``None`` outside the app."""
+    return _hosted
 
 
 def engine_command(session: date, *, python: str | None = None) -> list[str]:

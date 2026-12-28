@@ -81,6 +81,13 @@ class EngineSettings(BaseModel):
     #: The install's switch for intraday trading, also in the console (System
     #: settings). Without an intraday portfolio nothing runs.
     enabled: bool = True
+    #: Run the engine inside ``stonks serve`` (REQ-ADV-STREAM-13): it trades
+    #: on the app's own stream and a copy of the bars in memory, so it works
+    #: beside the app on the DuckDB bar table. The scheduler's
+    #: ``engine_start`` and the console start it in the app. Off: a separate
+    #: ``python -m stonks.engine run`` process opens the lake itself (the
+    #: Parquet bar store beside the app).
+    run_in_app: bool = True
     #: The decision bar (an intraday ``Interval`` code).
     interval: str = "1m"
     #: The calendar the scheduler jobs and the auto stop follow.

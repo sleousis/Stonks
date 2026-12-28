@@ -6,8 +6,10 @@ is written to the engine history and the audit log with the person, and
 handed to the engine process through its control folder, so the process's
 own ``start`` and ``stop`` rows name the person too.
 
-A start goes the same way as the scheduler's ``engine_start``: on a thread
-of the app (:mod:`stonks.app.engine_host`).
+A start goes the same way as the scheduler's ``engine_start``: a session on
+a thread of the app (:mod:`stonks.app.engine_host`), or with ``[engine]
+run_in_app`` off one detached ``python -m stonks.engine run``
+(:mod:`stonks.engine.control`).
 It is refused while the engine is off, has no books, already runs, on a
 day the market is closed, and after the crash limit (REQ-ADV-PROC-9). A
 stop asks the running process to stop and returns at once. The console
@@ -148,6 +150,15 @@ class EngineControlService:
         session = self._now().date()
         if session_window(cfg.calendar, session) is None:
             raise ConflictError(f"{session} is not a trading day on {cfg.calendar}")
+        if self._launcher is None and cfg.run_in_app:
+            from stonks.engine.control import hosted_launcher
+
+            if hosted_launcher() is None:
+                # REQ-ADV-STREAM-13: never a second lake writer beside the app
+                raise ConflictError(
+                    "the engine runs inside the app, and the app has not taken it on yet."
+                    " Restart the app with run_in_app on"
+                )
         window = timedelta(minutes=cfg.crash_window_minutes)
         with self._ctx.state() as state:
             crashes = recent_crashes(state, self._now(), window)

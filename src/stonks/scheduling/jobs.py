@@ -27,8 +27,8 @@ from __future__ import annotations
 import os
 import threading
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -93,6 +93,9 @@ class RunContext:
     notifier: Notifier
     #: The executor running this action (backends reach their client here).
     executor: JobExecutor | None = None
+    #: On a retry: the only tickers the last try could not read
+    #: (:attr:`JobOutcome.retry_tickers`). Empty: all of them.
+    retry_tickers: tuple[str, ...] = ()
 
     @property
     def params(self) -> Mapping[str, Any]:
@@ -105,6 +108,9 @@ class JobOutcome:
     detail: dict[str, Any] = field(default_factory=dict)
     #: The action already alerted (the tick and health notify on their own).
     alerted: bool = False
+    #: What a retry asks for again. Never stored or sent, as it can name
+    #: what somebody holds.
+    retry_tickers: tuple[str, ...] = ()
 
 
 JobAction = Callable[[RunContext], JobOutcome]
@@ -413,11 +419,12 @@ def closed_day_outcome(
 
 
 def engine_launcher() -> Any:
-    """The launcher ``engine_start`` uses: the app's own while it runs, else
-    a process (tests swap it for a fake)."""
-    from stonks.engine.control import current_launcher
+    """The launcher ``engine_start`` uses (tests swap it for a fake): the
+    app's own with ``[engine] run_in_app`` inside ``stonks serve``, else a
+    detached process."""
+    from stonks.engine.control import SubprocessLauncher, hosted_launcher
 
-    return current_launcher()
+    return hosted_launcher() or SubprocessLauncher()
 
 
 def _engine_control(ctx: RunContext) -> Any:
@@ -484,8 +491,12 @@ def _engine_config_problem(ctx: RunContext) -> str | None:
 def engine_start_job(ctx: RunContext) -> JobOutcome:
     """Start the engine for the fire's session, before the open. Skips while
     ``[engine]`` or live prices are off, without books, on a closed day, and
-    when an engine already runs. Inside ``stonks serve`` it runs on a thread
-    of the app, else as a detached ``python -m stonks.engine run``."""
+    when an engine already runs. With ``[engine] run_in_app`` (the default)
+    only ``stonks serve`` runs it, on a thread of its own
+    (REQ-ADV-STREAM-13), and a scheduler outside the app fails the start
+    plainly rather than open the lake a second time. Off, every backend
+    starts a detached ``python -m stonks.engine run``."""
+    from stonks.engine.control import hosted_launcher
     from stonks.engine.process import session_window
 
     cfg = ctx.settings.engine
@@ -501,6 +512,15 @@ def engine_start_job(ctx: RunContext) -> JobOutcome:
     control = _engine_control(ctx)
     if control.running():
         return JobOutcome("skipped", {"reason": "already_running"})
+    if cfg.run_in_app and hosted_launcher() is None:
+        return JobOutcome(
+            "failed",
+            {
+                "reason": "not_in_app",
+                "problem": "[engine] run_in_app is on, so only stonks serve starts the engine."
+                " Run the scheduler inside the app, or turn run_in_app off",
+            },
+        )
     crashes = _recent_engine_crashes(ctx)
     if crashes >= cfg.crash_limit:
         # REQ-ADV-PROC-9: no automatic start after the crash limit
@@ -613,6 +633,57 @@ def price_source(ctx: RunContext) -> str:
     from stonks.ingest.sources.registry import scheduled_source_id
 
     return str(ctx.params.get("source") or scheduled_source_id(ctx.settings.sources))
+
+
+def metadata_request(ctx: RunContext, tickers: Sequence[str]) -> dict[str, Any]:
+    """The ``ingest_metadata`` job's ingest request: the splits and dividends
+    the tick needs. The source is the job's ``source`` param, else EODHD on a
+    paid plan with its key set (the free plan serves neither), else Yahoo.
+
+    Yahoo refreshes the company's details too. EODHD charges ten calls a
+    ticker for those and two for the events, and the price ingest right after
+    needs what a running backfill left of the day's calls. So there the
+    pipeline asks for the details of new tickers only.
+
+    A retry asks only for what the try before could not read."""
+    from stonks.ingest.sources.registry import KEYLESS_SOURCE_ID
+
+    source = price_source(ctx)
+    if not ctx.params.get("source") and ctx.settings.ensure.plans.get(source, "free") == "free":
+        source = KEYLESS_SOURCE_ID
+    parts = ["dividends", "splits"]
+    if source == KEYLESS_SOURCE_ID:
+        parts.insert(0, "profile")
+    again = set(ctx.retry_tickers)
+    wanted = [t for t in tickers if t in again] or list(tickers)
+    return {"kind": "metadata", "source": source, "tickers": wanted, "parts": parts}
+
+
+def metadata_outcome(ctx: RunContext, outcome: JobOutcome, unread: Sequence[str]) -> JobOutcome:
+    """``outcome`` of an ``ingest_metadata`` run that could not read the
+    splits and dividends of ``unread``. It failed when one of them is held
+    or on order, even when every other ticker worked: the daily run would
+    count the old shares at the new price. So the job tries those tickers
+    again, and alerts when the last try still misses one. The alert and the
+    stored run count them and never name them: holdings are private."""
+    from stonks.scheduling.followed import tickers_at_stake
+
+    if not unread:
+        return outcome
+    detail = {**outcome.detail, "events_unread": len(unread)}
+    at_stake = tickers_at_stake(ctx.settings.state.path)
+    held = sum(at_stake is None or t in at_stake for t in unread)
+    if not held:
+        return replace(outcome, detail=detail)
+    error = (
+        f"The splits and dividends of {held} held ticker{'' if held == 1 else 's'} could not be"
+        " read. The next daily run may count the wrong number of shares."
+    )
+    return JobOutcome(
+        "failed",
+        {**detail, "held_events_unread": held, "error": error},
+        retry_tickers=tuple(unread),
+    )
 
 
 def briefing_outcome(view: dict[str, Any]) -> JobOutcome:

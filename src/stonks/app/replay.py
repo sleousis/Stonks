@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 
 from stonks.app.context import AppContext
+from stonks.lab.dataset import listed_tickers
 from stonks.production.live.gates import GateCheck
 from stonks.production.live.replay import ReplayReport, replay_check
 from stonks.store.state import SqliteState
@@ -40,6 +41,7 @@ def run_replay(
             universe,
             day,
             settings.production.live.replay,
+            listed=listed_tickers(universe, settings.lab.benchmark),
         )
 
 

@@ -1,8 +1,10 @@
-"""The intraday engine inside ``stonks serve`` (REQ-LEAD-INTRA-2).
+"""The intraday engine inside ``stonks serve`` (REQ-LEAD-INTRA-2,
+REQ-ADV-STREAM-13).
 
 The ``engine_start`` job and an admin's start both ask
 :func:`stonks.scheduling.jobs.engine_launcher` for a launcher. While the app
-runs, that is this host: it runs one
+serves with ``[engine] run_in_app`` on (the default), that is this host: it
+runs one
 :class:`~stonks.engine.process.EngineProcess` on a thread instead of a
 second process. A second process could not open the lake the app holds, and
 could not share the vendor's one connection.
@@ -16,7 +18,7 @@ could not share the vendor's one connection.
 - **Control** is the same as for the engine process: the same lock, stop
   request, run rows and history, so every page and command reads it the
   same way. ``python -m stonks.engine run`` still runs it as a process on an
-  install without ``stonks serve``.
+  install without ``stonks serve``, with ``run_in_app`` off.
 
 A failure ends the engine's run, never the app. When the app itself went
 down in the session, its next start goes on with the day
@@ -35,6 +37,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from stonks.app.context import AppContext
+from stonks.app.errors import ConflictError
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.engine.after_close import BARS_POLL_SECONDS, AfterClose
 from stonks.engine.control import (
@@ -42,10 +45,12 @@ from stonks.engine.control import (
     EngineControl,
     EngineLauncher,
     LaunchResult,
-    use_launcher,
+    hosted_launcher,
+    set_hosted_launcher,
 )
 from stonks.engine.settings import control_dir_for
 from stonks.logging import get_logger
+from stonks.store.filelock import FileLock
 from stonks.store.state import SqliteState
 from stonks.streaming.feed import EngineFeed, LiveFeed
 
@@ -95,10 +100,11 @@ class EngineHostService(EngineLauncher):
     # ---- lifecycle ------------------------------------------------------------------
 
     def start_hosted(self) -> None:
-        """Take over the starts of this process, and replay a finished day
-        a stop of the app left unchecked."""
+        """Take over the starts of this process (with ``run_in_app``), and
+        replay a finished day a stop of the app left unchecked."""
         self._closing.clear()
-        use_launcher(self)
+        if self._ctx.settings.engine.run_in_app:
+            set_hosted_launcher(self)
         self._checker = threading.Thread(
             target=self._after_close.left_over, name="stonks-engine-check", daemon=True
         )
@@ -109,7 +115,8 @@ class EngineHostService(EngineLauncher):
         with self._lock:
             self._closing.set()
             process = self._process
-        use_launcher(None, only=self)
+        if hosted_launcher() is self:
+            set_hosted_launcher(None)
         if process is not None:
             process.stop("the app stops", actor=APP_ACTOR)
         for thread in (self._thread, self._checker):
@@ -130,7 +137,7 @@ class EngineHostService(EngineLauncher):
 
         settings = self._ctx.settings
         cfg = settings.engine
-        if not (cfg.enabled and cfg.books and settings.streaming.enabled):
+        if not (cfg.enabled and cfg.run_in_app and cfg.books and settings.streaming.enabled):
             return False
         now = self._clock.now()
         session = now.date()
@@ -165,27 +172,26 @@ class EngineHostService(EngineLauncher):
         return thread is not None and thread.is_alive()
 
     def launch(self, control: EngineControl, session: date) -> LaunchResult:
+        """Start ``session`` on a thread of the app. Takes the engine lock
+        here, so a second start is refused at once."""
         with self._lock:
             if self._closing.is_set():
-                raise RuntimeError("the app is stopping")
-            if self._thread is None or not self._thread.is_alive():
-                self.error = None
-                self._thread = threading.Thread(
-                    target=self._run, args=(control, session), name="stonks-engine", daemon=True
-                )
-                self._thread.start()
+                raise ConflictError("the app is stopping")
+            try:
+                lock = control.acquire()
+            except EngineAlreadyRunningError:
+                raise ConflictError("the engine already runs") from None
+            self.error = None
+            self._thread = threading.Thread(
+                target=self._run, args=(control, lock, session), name="stonks-engine", daemon=True
+            )
+            self._thread.start()
         _log.info("engine_host.launched", session=session.isoformat())
         return LaunchResult(pid=os.getpid(), command=("stonks", "serve"))
 
     # ---- the engine's thread --------------------------------------------------------------
 
-    def _run(self, control: EngineControl, session: date) -> None:
-        try:
-            lock = control.acquire()
-        except EngineAlreadyRunningError as exc:
-            self.error = str(exc)
-            _log.warning("engine_host.already_running", error=str(exc))
-            return
+    def _run(self, control: EngineControl, lock: FileLock, session: date) -> None:
         try:
             self._trade(control, session)
         except Exception as exc:  # the engine's run ends, the app goes on

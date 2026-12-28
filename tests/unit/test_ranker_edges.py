@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from stonks.production.ranker import StrategyPool
+from stonks.production.ranker import Ranker, StrategyPool
+from stonks.sandbox import SandboxTimeout
 from tests.unit.test_ranker_pit import AS_OF, _Lake, _ranker, _Recorder, _Registry
 
 
@@ -33,6 +34,44 @@ class _FailsOnB(_Recorder):
 def test_a_ticker_that_fails_is_skipped_and_the_others_scored():
     signals = _ranker(_Lake(), _FailsOnB()).score(AS_OF)
     assert signals.scores["s"] == {"A.US": 1.0}
+    failure = signals.unscored["s"]
+    assert failure.tickers == {"B.US"} and "no data for B" in failure.error
+
+
+class _Stops(_Recorder):
+    """The sandbox worker is stopped on B, after A was scored."""
+
+    def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+        super().estimate_return(ticker, as_of, lake)
+        if ticker == "B.US":
+            raise SandboxTimeout("the call passed its time limit")
+        return 1.0
+
+
+def test_a_strategy_whose_worker_stops_is_not_scored_at_all():
+    """Never the names before the stop, and never "no opinion"."""
+    strategy = _Stops()
+    signals = _ranker(_Lake(), strategy).score(AS_OF)
+    assert "s" not in signals.scores and signals.unscored["s"].whole
+    assert signals.strategy_ids == ["s"] and signals.ranked() == []
+    assert [t for t, _ in strategy.seen] == ["A.US", "B.US"]  # C would wait for it too
+
+
+def test_a_strategy_that_does_not_load_is_named():
+    class Registry(_Registry):
+        def load(self, sid: str) -> Any:
+            raise ImportError("renamed class")
+
+    ranker = Ranker(
+        registry=Registry({"s": None}),  # type: ignore[arg-type]
+        lake=_Lake(),  # type: ignore[arg-type]
+        universe=["A.US"],
+    )
+    signals = ranker.score(AS_OF)
+    assert signals.scores == {} and signals.unscored["s"].whole
+    assert signals.unscored["s"].error == "ImportError: renamed class"
+    merged = _ranker(_Lake(), _Recorder()).score(AS_OF).merged(signals)
+    assert merged.unscored["s"].whole
 
 
 class _Counter:

@@ -110,9 +110,10 @@ names the rule.
 ## Without the app
 
 Running the engine in its own process works too. List the books under
-`[[engine.books]]` in the config, set `[streaming] run_in_app = false` and
-use `uv run python -m stonks.engine run`. It needs the Parquet bar store next
-to a running app. The day is replayed when the engine stops after the close.
+`[[engine.books]]` in the config, set `run_in_app = false` under both
+`[streaming]` and `[engine]`, and use `uv run python -m stonks.engine run`. It needs the Parquet bar store next
+to a running app. Its days are not replayed after the close, so they do not
+count for the real-money checklist.
 
 Check it with `uv run python -m stonks.engine status`, or open the
 Intraday page. Paper accounts can run on delayed quotes. A real-money

@@ -34,6 +34,7 @@ import {
   targetText,
 } from './price-alert-text';
 import { PermissionNote } from '../../shared/ui/permission-note';
+import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-origin';
 
 /**
  * Your price alerts: make one on a ticker or a watchlist, switch it on or
@@ -44,6 +45,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
   selector: 'app-price-alerts-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AssistantOrigin,
     PermissionNote,
     PageHeader,
     NotificationsTabs,
@@ -148,6 +150,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
             </ng-template>
             <ng-template appRowDetail [appRowDetailOf]="alerts.value()" let-a>
               <div class="detail">
+                <app-assistant-origin [origin]="origins().get(a.id)" />
                 <app-detail-groups [groups]="detailGroups(a)" />
                 <div class="detail-actions">
                   <button
@@ -259,6 +262,8 @@ export class PriceAlertsPage {
   protected readonly lists = computed(() =>
     this.watchlists.hasValue() ? this.watchlists.value() : [],
   );
+  /** Alerts a chat made, for their Created by assistant line (CHAT-TOOL-10). */
+  protected readonly origins = assistantOrigins('price_alert');
   protected readonly editing = signal<PriceAlertView | null>(null);
   protected readonly busy = signal<string | null>(null);
   protected readonly version = signal(0);

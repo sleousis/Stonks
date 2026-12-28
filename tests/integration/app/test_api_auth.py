@@ -713,6 +713,9 @@ def test_no_write_route_reads_or_changes_another_users_data(app, settings, auth,
     assert ("DELETE", "/api/connections/{connection_id}") in {(m, r.path) for m, r in routes}
     allow_step_up(app)
     app.state.services.runner.set_start_gate(lambda kind, owner: False)  # nothing runs
+    # Two requests per route pass the safety ceiling as routes are added. The
+    # ceiling has its own tests (test_api_hardening.py).
+    settings.api.rate_ceiling_per_minute = 0
     before = rows_naming(path, keys)
     with _client(app) as c:
         for method, route in routes:

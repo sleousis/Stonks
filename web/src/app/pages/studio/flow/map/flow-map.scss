@@ -207,6 +207,24 @@
     background: var(--accent-soft);
   }
 
+  // "Why did it buy this?": the path keeps its ink edge, the rest steps back,
+  // and the first block that said no wears the warning tone all round.
+  &.on-path {
+    border-color: var(--ink-2);
+  }
+
+  // Steps back by its ground and edge, never by opacity: its words keep
+  // their contrast.
+  &.off-path {
+    border-color: var(--rule);
+    background: var(--sunk);
+  }
+
+  &.said-no {
+    border-color: var(--warn);
+    background: var(--warn-soft);
+  }
+
   &[data-state='not_used'] {
     border-style: dashed;
     background: color-mix(in srgb, var(--raise) 55%, var(--sunk));
@@ -243,8 +261,21 @@
   -webkit-line-clamp: 2;
 }
 
-.block-state {
+// The foot: the state on the left, what the block says on the day shown on the right.
+.block-foot {
+  display: flex;
   align-self: end;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.block-value {
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  justify-content: flex-end;
 }
 
 .add-btn {

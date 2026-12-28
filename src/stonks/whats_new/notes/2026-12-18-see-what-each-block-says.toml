@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "See what each block of your strategy says"
+el = "Δείτε τι λέει κάθε μπλοκ της στρατηγικής σας"
+
+[body]
+en = "While you build a strategy, each block shows its value for a stock and day you pick, and how many of 20 stocks say yes. Drag a condition's limit on its chart to see how often it holds in a year. Values are signals only, never a return, so looking costs nothing."
+el = "Ενώ φτιάχνετε μια στρατηγική, κάθε μπλοκ δείχνει την τιμή του για μια μετοχή και μια ημέρα που διαλέγετε, και πόσες από 20 μετοχές λένε ναι. Σύρετε το όριο μιας συνθήκης στο γράφημά της για να δείτε πόσο συχνά ισχύει τον χρόνο. Οι τιμές είναι μόνο σήματα, ποτέ απόδοση."

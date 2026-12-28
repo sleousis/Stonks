@@ -6,7 +6,12 @@ from __future__ import annotations
 
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.types import Portfolio
-from stonks.execution.brokers.base import LiveAccountState, Quote, broker_capabilities
+from stonks.execution.brokers.base import (
+    LiveAccountState,
+    Quote,
+    StopSupport,
+    broker_capabilities,
+)
 from stonks.execution.brokers.capability_report import (
     NOT_AVAILABLE,
     capability_report,
@@ -33,14 +38,14 @@ class _AccountOnly:
         return {}
 
 
-def test_a_cash_book_needs_account_quotes_and_executions():
+def test_a_cash_book_needs_account_quotes_stops_and_executions():
     names = [n.name for n in needed_capabilities(margin=False, allow_short=False)]
-    assert names == ["account", "quotes", "executions"]
+    assert names == ["account", "quotes", "stops", "executions"]
 
 
 def test_a_margin_short_book_also_needs_the_what_if_and_borrow():
     names = [n.name for n in needed_capabilities(margin=True, allow_short=True)]
-    assert names == ["account", "what_if", "quotes", "borrow", "executions"]
+    assert names == ["account", "what_if", "quotes", "stops", "borrow", "executions"]
 
 
 def test_borrow_is_a_named_capability():
@@ -56,13 +61,28 @@ def test_missing_capabilities_say_not_available_and_what_happens_to_opens():
     by_name = {s.name: s for s in report}
     assert by_name["account"].available and by_name["quotes"].available
     missing = [s for s in report if not s.available]
-    assert [s.name for s in missing] == ["what_if", "borrow", "executions"]
+    assert [s.name for s in missing] == ["what_if", "stops", "borrow", "executions"]
     for s in missing:
         assert s.status == NOT_AVAILABLE == "not available at this broker"
         assert s.when_missing
     assert "refused" in by_name["what_if"].when_missing
     assert "refused" in by_name["borrow"].when_missing
     assert by_name["account"].status == "available"
+
+
+def test_stops_are_there_only_where_the_broker_says_it_holds_them():
+    """REQ-EXEC-DOWN-10."""
+
+    def stops(holds):
+        class _Broker:
+            stop_support = StopSupport("A broker", holds, "" if holds else "it has none")
+
+        needs = needed_capabilities(margin=False, allow_short=False)
+        return next(s for s in capability_report(_Broker(), needs) if s.name == "stops")
+
+    assert stops(True).available
+    missing = stops(False)
+    assert not missing.available and "accept that in writing" in missing.when_missing
 
 
 def test_the_simulated_broker_lacks_every_live_capability():

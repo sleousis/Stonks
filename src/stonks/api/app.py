@@ -119,7 +119,8 @@ def create_app(
             _log.info("api.rehearsal_mode")
             return
         # Intraday portfolios trade on a thread of this process, on the
-        # app's own prices. Ready before the scheduler may start one.
+        # app's own prices, unless [engine] run_in_app is off. Before the
+        # scheduler, whose first job may be engine_start.
         svc.engine_host.start_hosted()
         # Hosts the scheduler loop when [scheduler].backend resolves to
         # in_process; a no-op otherwise.

@@ -13,6 +13,7 @@ import {
   getLedgerRun,
   getSweepResult,
   listCostModels,
+  listLabForecasters,
   listLabObjectives,
   listLabTuners,
   listLabVerifyChecks,
@@ -119,6 +120,11 @@ export class LabService {
   /** Every tuner a lab run can name, with its label and options schema. */
   tuners() {
     return unwrap(listLabTuners());
+  }
+
+  /** Every forecasting model a lab run can name, and whether it runs on this server. */
+  forecasters() {
+    return unwrap(listLabForecasters());
   }
 
   costModels() {

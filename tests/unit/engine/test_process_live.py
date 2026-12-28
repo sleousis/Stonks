@@ -78,6 +78,38 @@ def test_without_the_bars_the_step_has_nothing_to_decide_on(empty_lake, state, r
     assert stats.orders_sent == 0
 
 
+class _BusyLane:
+    """The lake's bar store behind a lane that refuses some writes."""
+
+    def __init__(self, store, refuse) -> None:
+        self.store = store
+        self.refuse = refuse
+        self.calls = 0
+
+    def upsert(self, frame) -> int:
+        self.calls += 1
+        if self.refuse(self.calls):
+            raise RuntimeError("the lake_write lane is busy with a running job")
+        return self.store.upsert(frame)
+
+
+def test_a_close_whose_bars_missed_the_lake_is_not_decided_on(empty_lake, state, recording) -> None:
+    """A busy write lane leaves the lake behind the market. The strategies
+    would then read old prices, so that close sends nothing (REQ-ADV-STREAM-13)."""
+    busy = _BusyLane(empty_lake.bar_store, refuse=lambda n: n > 30)
+    process = live_process(empty_lake, state, recording, bar_store=busy)
+    decided = []
+    process._on_decision = lambda routed: decided.append(routed.decision)
+    stats = process.run()
+    assert stats.closes_held == stats.bar_closes - 30
+    assert stats.step_errors == 0
+    last_stored = empty_lake.con.execute(
+        "SELECT max(timestamp) FROM bars WHERE interval = '1m'"
+    ).fetchone()[0]
+    trades = [d for d in decided if d.orders and not d.flattened]
+    assert trades and all(d.as_of <= last_stored for d in trades)
+
+
 def test_live_mode_stops_itself_after_the_session(empty_lake, state, recording) -> None:
     open_ = session_minutes(DAY)[0].replace(tzinfo=UTC)
     stop_at = open_ + timedelta(minutes=60)

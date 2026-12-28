@@ -14,11 +14,12 @@ from stonks.accounts import PortfolioRepository, Role, Scope
 from stonks.accounts.models import DEFAULT_OWNER_ID
 from stonks.app.context import AppContext
 from stonks.app.engine_host import EngineHostService
+from stonks.app.errors import ConflictError
 from stonks.config import Settings
 from stonks.core.clock import FakeClock
 from stonks.core.interval import Interval
 from stonks.core.stream import Heartbeat, StreamBar, TradeTick
-from stonks.engine.control import EngineControl, SubprocessLauncher, current_launcher
+from stonks.engine.control import EngineControl, SubprocessLauncher, hosted_launcher
 from stonks.engine.recovery import EngineRuns
 from stonks.engine.sessions import SessionRules
 from stonks.engine.settings import control_dir_for
@@ -254,11 +255,50 @@ def test_an_engine_that_cannot_start_leaves_the_app_running(day, ctx):
     assert not day.control.running()
 
 
-def test_a_second_launch_joins_the_running_engine(day, ctx, portfolio):
+def test_a_second_start_is_refused_while_one_runs(day, ctx, portfolio):
     day.launch()
     day.started()
-    day.launch()
+    with pytest.raises(ConflictError, match="already runs"):
+        day.launch()
     assert len(day.built) == 1
+
+
+def test_a_start_is_refused_while_another_process_holds_the_engine(day, ctx, portfolio):
+    held = day.control.acquire()
+    try:
+        with pytest.raises(ConflictError, match="already runs"):
+            day.launch()
+    finally:
+        held.release()
+    assert not day.host.running()
+
+
+def test_not_hosted_unless_run_in_app(day, ctx, portfolio):
+    """``[engine] run_in_app`` off: the engine is a process of its own, so
+    the app neither takes the starts nor goes on with a session."""
+    ctx.settings.engine.run_in_app = False
+    day.host.start_hosted()
+    assert hosted_launcher() is None
+    earlier_run(ctx, day)
+    day.clock.set(OPEN + timedelta(minutes=40))
+    assert not day.host.resume()
+
+
+def test_the_console_start_never_spawns_a_second_lake_writer(day, ctx, portfolio):
+    """``run_in_app`` on, but the app has not taken the engine on (a
+    rehearsal): the console's start is refused, never a detached process."""
+    from stonks.app.engine_control import EngineControlRequest, EngineControlService
+    from stonks.engine.history import EngineHistory
+
+    service = EngineControlService(ctx, now=lambda: OPEN)
+    with pytest.raises(ConflictError, match="runs inside the app"):
+        service.start(
+            Scope(user_id=DEFAULT_OWNER_ID, role=Role.ADMIN),
+            EngineControlRequest(reason="start the session"),
+        )
+    assert not day.control.running()
+    with ctx.state() as state:
+        assert EngineHistory(state).list(limit=5) == [], "a refused start leaves no request row"
 
 
 def earlier_run(ctx, day, *, stopped_by: str | None = None) -> str:
@@ -312,10 +352,10 @@ def test_the_start_of_the_app_asks_for_an_interrupted_session():
 
 
 def test_the_app_takes_the_starts_over_and_gives_them_back(day):
-    assert isinstance(current_launcher(), SubprocessLauncher)
+    assert hosted_launcher() is None
     day.host.start_hosted()
     assert engine_launcher() is day.host
     day.host.stop_hosted()
     assert isinstance(engine_launcher(), SubprocessLauncher)
-    with pytest.raises(RuntimeError, match="stopping"):
+    with pytest.raises(ConflictError, match="stopping"):
         day.launch()
