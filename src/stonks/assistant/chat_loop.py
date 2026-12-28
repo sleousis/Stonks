@@ -90,6 +90,7 @@ from stonks.assistant.settings import AssistantConfig
 from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome
 from stonks.assistant.turn_time import TurnTime
 from stonks.logging import get_logger
+from stonks.mcp.series_order import newest_last
 from stonks.store.busy import is_lock_busy
 
 _log = get_logger("stonks.assistant.chat_loop")
@@ -2420,7 +2421,7 @@ class ChatTurn:
     ) -> None:
         """The tool row the model sees, its events, the audit row."""
         s = self.state
-        short = shorten(payload, self._cfg.max_tool_result_chars)
+        short = shorten(payload, self._cfg.max_tool_result_chars, newest=newest_last(call.name))
         mid = self._store.add_message(
             self.input.conversation_id,
             "tool",

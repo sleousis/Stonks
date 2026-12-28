@@ -183,7 +183,10 @@ Every tool result is capped at 50 rows or 64 KB, so one call never floods
 the model's context. A longer list keeps its first rows and gains a
 `truncated` note: how many rows came back, how many there were, and either
 `next_offset` (call again with `offset` set to it) or a hint to narrow the
-request. A single value over 64 KB comes back as a preview of its start.
+request. A time series that ends with today (prices, daily P&L, a status
+log) keeps its newest rows instead, and the note says so. The tools and
+their series are listed in `mcp/series_order.py`. A single value over 64 KB
+comes back as a preview of its start.
 
 ## What a tool returns
 
