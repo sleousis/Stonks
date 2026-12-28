@@ -214,7 +214,7 @@ def test_a_first_visit_opens_a_template_and_the_test_is_one_tap_away(browse, sta
         )
     # A later visit opens the list.
     v.go("/studio")
-    expect(page.get_by_role("heading", level=1)).to_have_text("Build a strategy")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Strategy Studio")
     page.get_by_role("link", name="Buy the dip in strong stocks").click()
     expect(page.get_by_role("link", name="Try another idea")).to_have_count(0)
     v.guard.assert_clean()

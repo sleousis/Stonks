@@ -15,6 +15,7 @@ from stonks.strategies.flow.document import (
     MAX_CONNECTIONS,
     FlowDocument,
 )
+from stonks.strategies.flow.ranges import MAX_RANGES
 from stonks.strategies.flow.registry import block_registry
 from stonks.strategies.flow.words import Words
 
@@ -41,6 +42,7 @@ LIMITS: dict[str, int] = {
     "blocks": MAX_BLOCKS,
     "connections": MAX_CONNECTIONS,
     "bytes": MAX_BYTES,
+    "tries": MAX_RANGES,
 }
 
 _TYPES: dict[str, SettingType] = {

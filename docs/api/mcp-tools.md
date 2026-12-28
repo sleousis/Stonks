@@ -3184,7 +3184,7 @@ Adds: `preview`, `outside_text`, `truncated`.
 |-------|------|----------|---------|-------------|
 | `draft_id` | string | yes |  |  |
 | `revision` | string | yes |  |  |
-| `edits` | list[object] | yes |  | in order, each with op: add_block {block: {id, kind, set, in}}, remove_block {id}, set_fields {id, set} (null is the default), connect {to, input, from}, disconnect {to, input}, set_text {name, description, hypothesis}, set_interval {interval}, set_view {id, view: {x, y, colour, collapsed}} (layout only) |
+| `edits` | list[object] | yes |  | in order, each with op: add_block {block: {id, kind, set, in}}, remove_block {id}, set_fields {id, set} (null is the default), set_try {id, field, low, high} (a range the lab may try, for a setting with can_try or one condition such as all[0]. Leave out low and high to stop), connect {to, input, from}, disconnect {to, input}, set_text {name, description, hypothesis}, set_interval {interval}, set_view {id, view: {x, y, colour, collapsed}} (layout only) |
 
 ### `edit_journal_note`
 

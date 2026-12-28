@@ -113,9 +113,9 @@ def deciding_rows(
         if form == "is":
             return holds(path), [path]
         if form == "not":
-            said, rows = build(path, *_part(value))
+            said, rows = build(path, *part_of(value))
             return (None if said is None else not said), rows
-        parts = [build(f"{path}[{i}]", *_part(row)) for i, row in enumerate(value)]
+        parts = [build(f"{path}[{i}]", *part_of(row)) for i, row in enumerate(value)]
         decides = form == "any"
         if any(said is decides for said, _ in parts):
             answer: bool | None = decides
@@ -138,7 +138,7 @@ def needed_rows(settings: Mapping[str, Any]) -> list[Any]:
         if form == "is":
             needed.append(value)
         elif form == "all" or (form == "any" and len(value) == 1):
-            stack += [_part(row) for row in reversed(value)]
+            stack += [part_of(row) for row in reversed(value)]
     return needed
 
 
@@ -165,15 +165,16 @@ def to_rule(settings: Mapping[str, Any], ids: Mapping[str, str]) -> dict[str, An
             left, op, right = value
             return {"type": "compare", "left": side(left), "op": op, "right": side(right)}
         if form == "not":
-            return {"type": "not", "condition": build(*_part(value))}
-        return {"type": form, "conditions": [build(*_part(row)) for row in value]}
+            return {"type": "not", "condition": build(*part_of(value))}
+        return {"type": form, "conditions": [build(*part_of(row)) for row in value]}
 
     top = form_of(settings)
     assert top is not None
     return build(*top)
 
 
-def _part(row: Any) -> tuple[str, Any]:
+def part_of(row: Any) -> tuple[str, Any]:
+    """``(form, value)`` of a row that passed the checks."""
     part = _split(row)
     assert part is not None
     return part

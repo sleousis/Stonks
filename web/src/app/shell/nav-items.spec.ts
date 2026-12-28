@@ -22,7 +22,7 @@ describe('nav items', () => {
     expect(tabs('Markets')).toEqual(['Charts', 'Watchlists', 'Calendar', 'Screener', 'Options']);
     expect(tabs('Strategies')).toEqual([
       'Strategies',
-      'Build',
+      'Strategy Studio',
       'Lab',
       'Universes',
       'Model versions',

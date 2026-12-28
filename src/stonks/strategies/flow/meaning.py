@@ -19,6 +19,7 @@ import json
 from typing import Any
 
 from stonks.strategies.flow.document import FlowDocument
+from stonks.strategies.flow.ranges import ranges_meaning
 from stonks.strategies.flow.registry import get_block
 
 
@@ -40,7 +41,10 @@ def meaning_of(document: FlowDocument) -> str:
         else:
             part = block.meaning(_with_defaults(block, b.set), inputs)
             kind = block.same_as or block.kind
-        made[block_id] = _digest([kind, b.v, part])
+        whole = [kind, b.v, part]
+        if b.tries:  # left out when there are none, so older codes stay
+            whole.append(sorted(ranges_meaning(b, inputs)))
+        made[block_id] = _digest(whole)
         return made[block_id]
 
     ends = [b.id for b in document.blocks if b.kind == "targets"] or list(blocks)

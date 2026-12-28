@@ -49,7 +49,9 @@ class _Caller:
         return self.send("POST", path, status, revision=revision, edits=list(edits))
 
     def backtest(self, draft_id: str) -> dict[str, Any]:
-        job = self.send("POST", f"{DRAFTS}/{draft_id}/backtests", 202, **WINDOW)
+        return self.done(self.send("POST", f"{DRAFTS}/{draft_id}/backtests", 202, **WINDOW))
+
+    def done(self, job: dict[str, Any]) -> dict[str, Any]:
         deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             job = self.send("GET", f"/api/jobs/{job['id']}")
@@ -57,7 +59,7 @@ class _Caller:
                 assert job["status"] == "succeeded", job["error"]
                 return job
             time.sleep(0.05)
-        raise AssertionError("the backtest did not finish")
+        raise AssertionError("the job did not finish")
 
 
 def _stored(settings, draft_id: str) -> dict[str, Any]:
@@ -237,6 +239,56 @@ def test_a_rule_spec_sent_to_blocks_changes_the_blocks(alice):
     flow = alice.flow(draft_id)
     assert after["spec"] == flow["check"]["rules"] == spec
     assert _ids(flow) == _ids(start) and flow["view"]["slow"]["x"] == 5
+
+
+def test_a_rule_spec_sent_to_an_old_draft_changes_the_same_document(alice, settings):
+    """REQ-FLOW-DOC-1: the API and MCP write the document the map and the
+    steps read, also on a draft nobody opened as blocks yet."""
+    draft_id = alice.draft()
+    alice.edit(draft_id, {"op": "set_view", "id": "slow", "view": {"x": 5}})
+    spec = json.loads(json.dumps(TREND)) | {
+        "tunables": [{"path": "indicators[1].period", "low": 20, "high": 40}]
+    }
+    spec["indicators"][1]["period"] = 30
+    after = alice.send("PATCH", f"{DRAFTS}/{draft_id}", spec=spec)
+    flow = alice.flow(draft_id)
+    assert after["format"] == flow["format"] == "blocks"
+    assert flow["view"]["slow"]["x"] == 5
+    slow = next(b for b in flow["document"]["blocks"] if b["id"] == "slow")
+    assert (slow["set"]["period"], slow["try"]) == (30, {"period": [20, 40]})
+    assert after["spec"] == flow["check"]["rules"]
+    # the same rules sent again, as after a lost answer, change nothing
+    stored = _stored(settings, draft_id)
+    again = alice.send("PATCH", f"{DRAFTS}/{draft_id}", spec=spec, base_revision=1)
+    assert again["revision"] == after["revision"] and _stored(settings, draft_id) == stored
+
+
+def test_unfinished_rules_stay_rules_until_blocks_can_hold_them(alice):
+    draft_id = alice.draft()
+    after = alice.send("PATCH", f"{DRAFTS}/{draft_id}", spec={"version": 1, "indicators": "soon"})
+    assert after["format"] == "rules" and after["spec"]["indicators"] == "soon"
+
+
+def test_the_lab_tries_the_values_marked_on_a_block(alice):
+    """REQ-STRAT-STUDIO-20, from the block to the trials."""
+    draft_id = alice.draft()
+    mark = {"op": "set_try", "id": "fast", "field": "period", "low": 3, "high": 8}
+    saved = alice.edit(draft_id, mark)
+    assert saved["check"]["ready"]
+    assert saved["undo"] == [mark | {"low": None, "high": None}]
+    job = alice.send(
+        "POST",
+        f"{DRAFTS}/{draft_id}/lab-runs",
+        202,
+        **WINDOW,
+        budget=4,
+        survival_tests=["deflated_sharpe"],
+        hypothesis="Winners keep winning for months",
+        premortem="Chop",
+    )
+    result = alice.done(job)["result"]
+    assert result["n_trials_run"] == 4
+    assert 3 <= result["best_params"]["spec"]["indicators"][0]["period"] <= 8
 
 
 def test_a_rule_spec_never_drops_a_block(alice):

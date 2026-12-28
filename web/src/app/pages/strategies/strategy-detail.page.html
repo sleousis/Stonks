@@ -269,6 +269,23 @@
         }
       }
 
+      <!-- Rules: what a strategy made of rules does, as the Studio draws it ----->
+      @case ('rules') {
+        @if (isRules()) {
+          @defer (on immediate) {
+            <app-strategy-rules [strategyId]="s.id" />
+          } @placeholder {
+            <app-loading-state [label]="'Loading its rules' | t" [rows]="6" />
+          } @error {
+            <p class="quiet" role="status">
+              {{ 'Its rules could not load. Reload the page to try again.' | t }}
+            </p>
+          }
+        } @else {
+          <p class="quiet">{{ 'This strategy is not made of rules, so it has no map.' | t }}</p>
+        }
+      }
+
       <!-- Review: the approval check and status changes -------------------------->
       @case ('review') {
         <div class="cols">

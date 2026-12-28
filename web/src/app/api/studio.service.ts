@@ -19,6 +19,7 @@ import {
   getFlowValues,
   getDraftJobs,
   getDraftTrialCheck,
+  getStrategyFlow,
   getStudioCapabilities,
   getRuleSpecSchema,
   listDraftBacktests,
@@ -199,6 +200,11 @@ export class StudioService {
   /** A rule draft as blocks, with its check and the revision to edit. */
   flow(draftId: string) {
     return unwrap(getDraftFlow({ path: { draft_id: draftId } }));
+  }
+
+  /** The rules a registered strategy runs, as blocks to read (REQ-FLOW-MIG-3). */
+  strategyFlow(strategyId: string) {
+    return unwrap(getStrategyFlow({ path: { strategy_id: strategyId } }));
   }
 
   /**

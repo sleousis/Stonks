@@ -23,6 +23,7 @@ from stonks.strategies.flow.document import (
     free_id,
 )
 from stonks.strategies.flow.problems import Problem, Problems
+from stonks.strategies.flow.ranges import open_tunables, tunables
 from stonks.strategies.flow.registry import get_block
 from stonks.strategies.flow.words import Words
 from stonks.strategies.rules.spec import RuleSpec, RuleSpecError, validate_spec
@@ -92,6 +93,7 @@ def compile_rules(
         "sizing": draft.sizing,
         "risk": draft.risk,
         "regime": draft.regime,
+        "tunables": tunables({b.id: b for b in document.blocks}, used, indicators, _HOLD),
     }
     try:
         return validate_spec(spec), (), tuple(left_out)
@@ -412,6 +414,8 @@ class _Opener:
         out = {"id": roles["out"], "kind": "targets", "in": {"weights": roles["size"]}}
         blocks = [names, *self.measures, buy, sell, hold, size, out]
         self.blocks = [b for b in blocks if b is not None]
+        if not open_tunables(self.spec.get("tunables"), self.spec, self.blocks, roles, _HOLD):
+            self.left_out.append("tunables")
 
     def _names(self) -> dict[str, Any]:
         universe = self._part("universe")
@@ -450,9 +454,7 @@ class _Opener:
     def _market(self) -> dict[str, Any]:
         """The market filter's Hold settings from a regime gate
         (REQ-STRAT-STUDIO-21). A gate the settings cannot say exactly is
-        named in ``left_out``. So are tunables, which blocks do not hold."""
-        if self.spec.get("tunables"):
-            self.left_out.append("tunables")
+        named in ``left_out``."""
         gate = self.spec.get("regime")
         if gate is None:
             return {}

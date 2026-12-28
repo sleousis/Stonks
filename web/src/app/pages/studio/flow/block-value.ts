@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 import type { BlockValue } from '../../../api/models';
 import { chartPath } from './chart-path';
-import { countText, valueText } from './value-words';
+import { chartWords, countText, valueText } from './value-words';
 
 const W = 64;
 const H = 16;
@@ -26,6 +26,9 @@ const H = 16;
   template: `
     @if (text(); as words) {
       <span class="said">{{ words }}</span>
+      @if (inWords(); as sentence) {
+        <span class="visually-hidden">{{ sentence }}</span>
+      }
       @if (trace() && line(); as path) {
         <svg class="trace" [attr.viewBox]="'0 0 ' + w + ' ' + h" aria-hidden="true">
           <path [attr.d]="path" />
@@ -145,6 +148,13 @@ export class BlockValueMark {
       (i) => i * step,
       (v) => H - 1 - ((v - lo) / span) * (H - 2),
     );
+  });
+
+  /** The small chart in one sentence, for a screen reader (REQ-FLOW-A11Y-3). */
+  protected readonly inWords = computed(() => {
+    const v = this.value();
+    if (!this.trace() || !v || (!this.line() && !this.ticks().length)) return '';
+    return chartWords((v.chart ?? []).slice(-W), v.kind);
   });
 
   /** One mark per day the yes or no was yes, over the last days shown. */

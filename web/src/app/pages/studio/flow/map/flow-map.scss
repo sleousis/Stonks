@@ -261,6 +261,15 @@
   -webkit-line-clamp: 2;
 }
 
+// "Chosen knowing what happened later", with the day of the list.
+.block-note {
+  overflow: hidden;
+  color: var(--warn);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 // The foot: the state on the left, what the block says on the day shown on the right.
 .block-foot {
   display: flex;

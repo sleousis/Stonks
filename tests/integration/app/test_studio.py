@@ -174,7 +174,9 @@ def test_draft_crud(studio):
 
     updated = studio.update_draft(draft.id, DraftUpdate(name="Renamed", spec=SMA))
     assert updated.name == "Renamed"
-    assert updated.spec["name"] == "Ride the trend"
+    # A draft has one name, its own, whatever the rules sent call it.
+    assert updated.spec["name"] == "Renamed"
+    assert updated.format == "blocks"
     assert updated.updated_at >= draft.updated_at
 
     page = studio.list_drafts(limit=10, offset=0)

@@ -60,7 +60,7 @@ from stonks.strategies.flow.edits import MAX_EDITS, parse_edits
 from stonks.strategies.flow.notes import notes_of
 from stonks.strategies.flow.types import TYPE_WORDS, FlowType
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH
-from stonks.strategies.rules import RuleSpec
+from stonks.strategies.rules import RuleSpec, RuleSpecError, validate_spec
 
 #: ``rules``: never changed as blocks, the version 1 rules are the draft.
 DraftFormat = Literal["rules", "blocks"]
@@ -134,6 +134,10 @@ class CatalogueSetting(BaseModel):
     below: float | None = Field(description="The value must be less than this.")
     choices: list[CatalogueChoice] | None
     stamped: bool = Field(description="Stonks writes it. An edit cannot.")
+    can_try: bool = Field(
+        description="The lab may try a range of its values, or of the numbers in its conditions, "
+        "with the edit `set_try`."
+    )
 
 
 class CatalogueBlock(BaseModel):
@@ -458,6 +462,34 @@ class StudioFlow:
             _store(state, row["id"], _apply(before, parse_edits(edits)), document=True)
 
 
+def rules_as_blocks(state: Any, row: Any, *, name: str | None, spec: dict[str, Any]) -> bool:
+    """A whole version 1 spec written to a draft that was never changed as
+    blocks: it becomes edits of the same document, so every editor and route
+    writes one thing (REQ-FLOW-DOC-1). ``False`` when blocks cannot hold the
+    spec whole, as with an unfinished one, and nothing is stored."""
+    before = _opened(row)[0]
+    opened = open_rules(spec, roles=roles_of(before.document))
+    if opened.left_out or not check(opened.document.as_json()).ready:
+        return False
+    texts = {"name": name or before.document.name}
+    after = FlowState(opened.document.model_copy(update=texts))
+    edits = parse_edits(diff(FlowState(before.document), after))
+    _store(state, row["id"], _apply(before, edits), document=True)
+    return True
+
+
+def same_rules(row: Any, spec: dict[str, Any]) -> bool:
+    """Whether a draft made of blocks already runs as ``spec``, however it is
+    written. The draft's own name counts, not the one inside the rules."""
+    if not is_blocks(row):
+        return False
+    try:
+        sent = validate_spec(spec).model_dump(mode="json")
+    except RuleSpecError:
+        return False
+    return _rest(sent, ()) == _rest(json.loads(row["spec_json"] or "{}"), ())
+
+
 def is_blocks(row: Any) -> bool:
     return row["flow_json"] is not None
 
@@ -498,6 +530,11 @@ def _opened(row: Any) -> tuple[FlowState, tuple[str, ...]]:
     raw = json.loads(row["view_json"] or "{}")
     view = {i: BlockView.model_validate(v) for i, v in raw.items() if i in ids}
     return FlowState(document, view), left_out
+
+
+def document_of(row: Any) -> FlowDocument:
+    """The document of a rule draft's row, whichever way it is stored."""
+    return _opened(row)[0].document
 
 
 def _apply(before: FlowState, edits: list[FlowEdit]) -> Applied:
@@ -614,6 +651,7 @@ def _block(block: Block) -> CatalogueBlock:
                 help=Text.of(words.help) if words.help is not None else None,
                 unit=words.unit,
                 stamped=words.stamped,
+                can_try=words.can_try,
                 choices=None
                 if choices is None
                 else [CatalogueChoice(id=c, name=Text.of(words.choices[c])) for c in choices],
