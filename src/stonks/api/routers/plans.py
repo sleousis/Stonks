@@ -76,7 +76,12 @@ def create_plan(body: PlanCreate, services: ServicesDep, principal: PrincipalDep
     return services.plans.create(principal, body)
 
 
-@router.post("/preview", response_model=PlanPreviewView, operation_id="previewPlan")
+@router.post(
+    "/preview",
+    response_model=PlanPreviewView,
+    operation_id="previewPlan",
+    dependencies=needs(Permission.READ),
+)
 def preview_plan(
     body: PlanPreviewAsk, services: ServicesDep, principal: PrincipalDep
 ) -> PlanPreviewView:

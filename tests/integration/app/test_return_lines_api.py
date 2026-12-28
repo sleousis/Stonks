@@ -42,12 +42,12 @@ def test_a_ticker_and_a_strategy_over_exactly_the_charts_dates(client):
         ("ticker", "UP.US"), ("ticker", "DOWN.US"), ("strategy", "bah_shadow"),
     ]  # fmt: skip
     for line in view["lines"]:
-        assert line["points"][0] == {"day": "2026-03-02", "value": 1.0}
+        assert line["points"][0] == {"day": "2026-03-02", "growth": 1.0}
         assert line["points"][-1]["day"] == "2026-03-20"
-        assert line["total_return"] == pytest.approx(line["points"][-1]["value"] - 1)
+        assert line["total_return"] == pytest.approx(line["points"][-1]["growth"] - 1)
     up, down, book = view["lines"]
     assert up["name"] == "Up Corp" and up["total_return"] > 0 > down["total_return"]
-    assert [p["value"] for p in book["points"]] == pytest.approx([1.0, 1.1, 0.9])
+    assert [p["growth"] for p in book["points"]] == pytest.approx([1.0, 1.1, 0.9])
 
 
 def test_a_line_that_starts_later_is_named_never_shortened(client):
@@ -101,5 +101,5 @@ def test_the_tear_sheet_carries_the_rerun(client, settings, seeded):
         )
     rerun = client.get(url, headers=AUTH).json()["rerun"]
     assert (rerun["since"], rerun["through"]) == ("2026-03-02", "2026-03-20")
-    assert rerun["points"][-1] == {"day": "2026-03-20", "value": 0.93}
+    assert rerun["points"][-1] == {"day": "2026-03-20", "growth": 0.93}
     assert (rerun["moves"][0]["old"], rerun["moves"][0]["new"]) == (1.1, 1.04)

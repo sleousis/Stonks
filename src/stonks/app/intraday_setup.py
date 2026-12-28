@@ -107,7 +107,7 @@ class IntradayCheckView(BaseModel):
     passed: bool
     #: What was measured and the limit it needs: counts, bad days, or the
     #: mean cost in bps (null: nothing to measure yet).
-    value: float | None
+    measured: float | None
     required: float | None
 
 
@@ -255,7 +255,7 @@ class IntradaySetupService:
                     {
                         "name": c.name,
                         "passed": bool(c.passed),
-                        "value": c.value,
+                        "measured": c.value,
                         "required": c.required,
                     }
                 )

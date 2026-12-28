@@ -78,12 +78,12 @@ export function compareLines(
           ...base,
           format: 'money' as const,
           currency: money.currency,
-          points: line.points.map((p) => ({ time: p.day, value: p.value * money.start })),
+          points: line.points.map((p) => ({ time: p.day, value: p.growth * money.start })),
         }
       : {
           ...base,
           format: 'percent' as const,
-          points: line.points.map((p) => ({ time: p.day, value: p.value - 1 })),
+          points: line.points.map((p) => ({ time: p.day, value: p.growth - 1 })),
         };
   });
 }

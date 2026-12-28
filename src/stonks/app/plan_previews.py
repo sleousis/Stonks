@@ -484,13 +484,14 @@ def replay(
         start=dues[0],
         end=last,
         dates=len(out.dates),
+        currency=terms.currency,
         invested=float(out.invested),
         fees=float(out.fees),
         carried=float(out.carried),
-        plan=_outcome(out.plan),
-        cash=_outcome(out.cash),
-        benchmark=_outcome(out.benchmark) if out.benchmark is not None else None,
-        curve=_curve(out),
+        plan=_outcome(out.plan, terms.currency),
+        cash=_outcome(out.cash, terms.currency),
+        benchmark=_outcome(out.benchmark, terms.currency) if out.benchmark is not None else None,
+        curve=_curve(out, terms.currency),
         notes=notes,
     )
 
@@ -509,9 +510,10 @@ def _rhythm(anchor: date, before: date, cadence: str) -> date:
     return day
 
 
-def _outcome(o: Any) -> PlanOutcomeView:
+def _outcome(o: Any, currency: str) -> PlanOutcomeView:
     return PlanOutcomeView(
         name=o.name,
+        currency=currency,
         deposited=o.deposited,
         value=o.value,
         money_return=o.money_return,
@@ -520,7 +522,7 @@ def _outcome(o: Any) -> PlanOutcomeView:
     )
 
 
-def _curve(out: Any) -> list[PlanReplayPoint]:
+def _curve(out: Any, currency: str) -> list[PlanReplayPoint]:
     """The value beside the money put in, thinned to :data:`MAX_CURVE` points."""
     paid = sorted((d.traded, d.deposit) for d in out.dates)
     step = max(1, math.ceil(len(out.curve) / MAX_CURVE))
@@ -531,7 +533,11 @@ def _curve(out: Any) -> list[PlanReplayPoint]:
         while at < len(paid) and paid[at][0] <= day:
             put_in += paid[at][1]
             at += 1
-        rows.append(PlanReplayPoint(day=day, value=round(value, 2), deposited=round(put_in, 2)))
+        rows.append(
+            PlanReplayPoint(
+                day=day, currency=currency, value=round(value, 2), deposited=round(put_in, 2)
+            )
+        )
     return rows
 
 

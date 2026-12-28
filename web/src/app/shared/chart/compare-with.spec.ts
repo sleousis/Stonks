@@ -13,8 +13,8 @@ const LINE: ReturnLineView = {
   name: 'Momentum',
   total_return: 0.1,
   points: [
-    { day: '2026-03-02', value: 1 },
-    { day: '2026-03-20', value: 1.1 },
+    { day: '2026-03-02', growth: 1 },
+    { day: '2026-03-20', growth: 1.1 },
   ],
 };
 const KEY = compareStorageKey('none');

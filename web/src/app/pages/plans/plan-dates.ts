@@ -20,6 +20,7 @@ import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
+import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { STATE_WORDS, reasonText, sharesText } from './plan-text';
 
@@ -52,7 +53,7 @@ interface SplitQuestion {
 @Component({
   selector: 'app-plan-dates',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ErrorState, LoadingState, ModeStamp, RouterLink, TranslatePipe],
+  imports: [ErrorState, LoadingState, ModeStamp, PermissionNote, RouterLink, TranslatePipe],
   templateUrl: './plan-dates.html',
   styleUrl: './plan-dates.scss',
 })

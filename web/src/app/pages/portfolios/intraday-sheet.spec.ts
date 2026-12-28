@@ -45,10 +45,10 @@ const ON: IntradaySetupView = {
     flatten_at_close: false,
   },
   checklist: [
-    { name: 'intraday_sessions', passed: false, value: 3, required: 20 },
-    { name: 'intraday_orders', passed: true, value: 31, required: 30 },
-    { name: 'intraday_no_drift', passed: false, value: null, required: null },
-    { name: 'intraday_fill_cost', passed: false, value: null, required: null },
+    { name: 'intraday_sessions', passed: false, measured: 3, required: 20 },
+    { name: 'intraday_orders', passed: true, measured: 31, required: 30 },
+    { name: 'intraday_no_drift', passed: false, measured: null, required: null },
+    { name: 'intraday_fill_cost', passed: false, measured: null, required: null },
   ],
   days: [
     {
@@ -64,8 +64,8 @@ const ON: IntradaySetupView = {
 
 describe('intraday words', () => {
   it('words each check from what was measured', () => {
-    const detail = (name: string, value: number | null, required: number | null) =>
-      intradayCheck({ name: name as never, passed: false, value, required }).detail;
+    const detail = (name: string, measured: number | null, required: number | null) =>
+      intradayCheck({ name: name as never, passed: false, measured, required }).detail;
     expect(detail('intraday_sessions', 3, 20)).toBe('3 of 20 finished days on real-time prices.');
     expect(detail('intraday_no_drift', null, null)).toBe('No finished day was replayed yet.');
     expect(detail('intraday_no_drift', 2, 0)).toContain('nothing explains: 2.');

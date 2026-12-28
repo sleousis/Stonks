@@ -128,7 +128,7 @@ class LeaderboardView(BaseModel):
 class RerunPointView(BaseModel):
     day: date
     #: Growth of 1 since it went on trial.
-    value: float
+    growth: float
 
 
 class RerunMoveView(BaseModel):
@@ -182,7 +182,7 @@ def _rerun_view(state: SqliteState, strategy_id: str) -> TrialRerunView | None:
         through=found.through,
         ran_at=found.ran_at,
         missing=found.missing,
-        points=[RerunPointView(day=d, value=v) for d, v in found.points],
+        points=[RerunPointView(day=d, growth=v) for d, v in found.points],
         moves=[
             RerunMoveView(day=m.day, old=m.old_growth, new=m.new_growth, found_at=m.found_at)
             for m in found.moves

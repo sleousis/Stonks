@@ -340,12 +340,14 @@ class PlanRebalanceView(BaseModel):
 
 class PlanReplayPoint(BaseModel):
     day: date
+    currency: str = Field(description="The plan's currency.")
     value: float
     deposited: float
 
 
 class PlanOutcomeView(BaseModel):
     name: str
+    currency: str = Field(description="The plan's currency.")
     deposited: float
     value: float
     money_return: float | None = Field(description="Return on the money put in.")
@@ -359,6 +361,7 @@ class PlanReplayView(BaseModel):
     start: date
     end: date
     dates: int = Field(description="Due dates worked.")
+    currency: str = Field(description="The plan's currency.")
     invested: float
     fees: float
     carried: float

@@ -10,8 +10,8 @@ const RERUN: TrialRerunView = {
   ran_at: '2026-03-21T09:00:00Z',
   missing: null,
   points: [
-    { day: '2026-03-02', value: 1 },
-    { day: '2026-03-20', value: 0.93 },
+    { day: '2026-03-02', growth: 1 },
+    { day: '2026-03-20', growth: 0.93 },
   ],
   moves: [{ day: '2026-03-10', old: 1.1, new: 1.04, found_at: '2026-03-21T09:00:00Z' }],
 };

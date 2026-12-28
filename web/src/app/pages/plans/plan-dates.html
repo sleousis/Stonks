@@ -6,6 +6,7 @@
 } @else if (list.value()!.length === 0) {
   <p class="muted">{{ 'No date has come yet.' | t }}</p>
 } @else {
+  <app-permission-note permission="portfolio.manage" />
   <ol class="dates" role="list">
     @for (d of list.value(); track d.due_date) {
       <li class="date" [attr.data-state]="d.state" [class.asks]="asks(d)">

@@ -84,7 +84,7 @@ class ChartSignalView(StrategyNamed):
 class ReturnPointView(BaseModel):
     day: date
     #: Growth of 1 since the first day of the chart.
-    value: float
+    growth: float
 
 
 class ReturnLineView(BaseModel):
@@ -411,8 +411,8 @@ def _return_line(
             kind=kind, id=line_id, name=name, reason="starts_later", first_day=values[0][0]
         )
     base = before[-1][1]
-    points = [ReturnPointView(day=start, value=1.0)]
-    points += [ReturnPointView(day=d, value=v / base) for d, v in inside]
+    points = [ReturnPointView(day=start, growth=1.0)]
+    points += [ReturnPointView(day=d, growth=v / base) for d, v in inside]
     return ReturnLineView(
         kind=kind,
         id=line_id,

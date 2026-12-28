@@ -34,7 +34,7 @@ export function intradayCheck(c: IntradayCheckView): CheckListItem {
 }
 
 function checkDetail(c: IntradayCheckView): string {
-  const n = c.value ?? null;
+  const n = c.measured ?? null;
   switch (c.name) {
     case 'intraday_sessions':
       return t('{n} of {need} finished days on real-time prices.', { n: n ?? 0, need: c.required });
