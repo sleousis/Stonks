@@ -30,12 +30,24 @@ describe('job labels', () => {
     expect(jobLabel(job('ingest_borrow', null))).toBe('Borrow rates update');
     expect(jobLabel(job('algo_slices', null))).toBe('Order slicing');
     expect(jobLabel(job('lab_verify', null))).toBe('Recheck lab results');
+    expect(jobLabel(job('ideas_recheck', null))).toBe('Recheck built-in ideas');
+    expect(jobLabel(job('plans', null))).toBe('Regular investing plans');
+    expect(jobLabel(job('live_submit', null, 'crypto_live_submit'))).toBe(
+      'Send approved coin orders',
+    );
+    expect(jobLabel(job('live_reconcile', null, 'crypto_reconcile'))).toBe(
+      'Broker check for coins',
+    );
     expect(jobLabel(job('offsite_backup', null))).toBe('Backup off the machine');
     expect(jobLabel(job('restore_drill', null))).toBe('Restore drill');
     expect(jobLabel(job('briefings', null, 'briefing_pre_open'))).toBe('Morning briefing');
     expect(jobLabel(job('briefings', null, 'briefing_post_close'))).toBe('Evening briefing');
     expect(jobLabel(job('screen_alerts', null))).toBe('Screen alerts');
     expect(jobLabel(job('price_check', null))).toBe('Price check');
+    expect(jobLabel(job('price_alerts', null))).toBe('Price alerts');
+    expect(jobLabel(job('price_alerts', null, 'price_alerts_intraday'))).toBe(
+      'Price alerts during the day',
+    );
   });
 
   it('humanizes an unknown action from its name', () => {

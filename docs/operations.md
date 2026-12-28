@@ -206,14 +206,16 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 |-----|------|----------|
 | `universes_refresh`: refresh stored universes and fill their recent bars | close + 20 min | none |
 | `ingest_metadata`: splits, dividends and company details for the universe and every held ticker, from EODHD on a paid plan and from Yahoo otherwise | close + 25 min | 60 min |
-| `ingest_prices`: last 7 days of daily bars for `[production].universe`, every held ticker, and tickers with a price alert or on a watchlist (see [What the daily ingest covers](#what-the-daily-ingest-covers)) | close + 30 min | 60 min |
+| `ingest_prices`: last 7 days of daily bars for `[production].universe`, every held ticker, every ticker a plan buys, and tickers with a price alert or on a watchlist (see [What the daily ingest covers](#what-the-daily-ingest-covers)) | close + 30 min | 60 min |
 | `ingest_borrow`: IBKR's short stock files into `borrow_rates` (`[sources.ibkr_borrow] markets`) | close + 35 min | none |
 | `account_cleanup`: delete accounts never confirmed, expired data exports, old sign-up limits and spent links ([signup.md](signup.md)) | 04:30 UTC daily | none |
 | `retention`: delete log files after 90 days, quarantined bars and ingest rows after 2 years, warn then erase accounts dormant 24 months; never the audit log, trades or bars ([retention.md](retention.md)) | 04:45 UTC daily | none |
 | `api_housekeeping`: delete finished jobs older than 30 days (their ids then answer `job_expired`) and Idempotency-Key answers older than 24 hours, and tell people about API tokens that expire within 7 days ([security.md](security.md)) | 04:45 UTC daily | none |
 | `price_alerts`: every person's price alerts against the new closes | close + 40 min | none |
+| `price_alerts_intraday`: the same alerts on the latest 1m bars, while `[streaming] enabled = true`. It skips while streaming is off | every minute | none |
 | `notification_digest`: every daily summary whose local time has passed | every 15 min | none |
 | `screen_alerts`: every due saved-screen alert on the new closes | close + 42 min | none |
+| `plans`: the regular investing plans of the day: the deposit and the buys on a simulated portfolio, or the list to buy by hand. A date that has to wait for a running trading run stays open for the next one | close + 43 min | none |
 | `price_check`: held and signalled tickers against a second source (see Second-source price check) | close + 42 min | none |
 | `tick` | close + 45 min | 60 min |
 | `report`: `reports/latest.html` next to the state DB | close + 90 min | none |
@@ -231,9 +233,12 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `calendars_refresh`: earnings, dividend and economic calendars, then the event alerts (see [calendars](calendars.md)) | 06:00 UTC daily | none |
 | `model_retrain`: refit strategies that learn from data into candidate versions (see [Model lifecycle](model-lifecycle.md)) | Saturday 06:00 UTC | none |
 | `lab_verify`: rerun each active strategy's lab result on today's data and alert when a restatement moved it (see [Strategy lab](blocks/03_strategy_lab.md#lab-verify-roadmap-239)) | Sunday 07:00 UTC | none |
+| `ideas_recheck`: run each built-in idea not checked for 30 days on current data, at most 10 a run, and alert when a result moved (see [Built-in ideas](strategies/ideas.md#checked-again-every-month)) | Sunday 09:00 UTC | none |
 | `live_submit`: send approved order tickets (see Live trading) | open - 20 min | none |
 | `live_submit_recheck`, `live_submit_last_check`: check the held tickets again | open - 12 min, open - 5 min | none |
 | `live_submit_europe`, `live_submit_europe_last_check`: send the tickets of European listings, each in its own exchange's window | Xetra open - 20 min, - 5 min | none |
+| `crypto_live_submit`, `crypto_live_submit_recheck`, `crypto_live_submit_last_check`: send the coin tickets in their own window after the 00:00 UTC close, on every day (see Live trading) | 00:10, 00:45 and 01:45 UTC daily | none |
+| `crypto_reconcile`: reconcile each real-money portfolio that holds coins with its broker, weekends and holidays included. Skips while none holds a coin | 00:20 UTC daily | none |
 | `live_stops`: protective stops for the entries the opening auction filled (see Protective stops) | open + 30 min | none |
 | `stop_watch`: alerts the owner of a real-money entry with no confirmed stop an hour after its fill (see Protective stops) | every 5 minutes | none |
 | `options_live`: book option assignments, plan expiry closes and rolls as held tickets (see Live options) | close + 55 min | none |
@@ -293,7 +298,7 @@ Triggers:
 
 ### What the daily ingest covers
 
-`ingest_prices` and `ingest_metadata` take the production universe, then every ticker held in a portfolio that is not archived (a held option counts as its underlying). `ingest_prices` also takes tickers with a price alert and then tickers on watchlists, short lists first, at most 1,000 of them. Set `params.max_watched` on the job to change that (0 leaves them out). Nothing is added past `[ingest.requests] max_tickers`, and the log says how many were left out. A job with its own `params.tickers` covers only those.
+`ingest_prices` and `ingest_metadata` take the production universe, then every ticker held in a portfolio that is not archived (a held option counts as its underlying) and every ticker a regular investing plan buys. `ingest_prices` also takes tickers with a price alert and then tickers on watchlists, short lists first, at most 1,000 of them. Set `params.max_watched` on the job to change that (0 leaves them out). Nothing is added past `[ingest.requests] max_tickers`, and the log says how many were left out. A job with its own `params.tickers` covers only those.
 
 ### Market calendars
 
@@ -319,7 +324,7 @@ Each fire is one `scheduled_runs` row keyed by job and run key (session date, lo
 
 **Time limits.** Every run has one. A job's own `timeout_minutes` applies when it is shorter than `[scheduler] job_timeout_minutes` (180). Past the limit the run is recorded `failed` with `timed_out` in its detail, one alert goes out, and the scheduler moves on to the next job. Python cannot stop the action itself, so it keeps going in the background. The job's next fire is skipped ("previous_run_still_running") until it ends. A timed out run is not retried.
 
-**Trading lane.** The scheduler runs jobs one at a time on two lanes. `ingest_metadata`, `ingest_prices`, `price_alerts`, `price_check`, `tick` and `live_submit` (`[scheduler] trading_actions`) run on the `trading` lane, its own thread, in that order: a slow price ingest holds the others back, so none of them reads yesterday's prices. A list of your own in `trading_actions` replaces this one. By default `ingest_metadata` stops after 60 minutes, `price_alerts` after 10 and `price_check` after 20, so a source that hangs lets the tick go on. Everything else (backups, the backfill top-up, lab checks, reports) runs on the `general` lane. A long backup therefore never delays the tick. A job may name its lane with `lane = "trading"` or `lane = "general"`. The `local` backend writes the lake from the scheduler process with nothing else to keep two writers apart, so there the lanes take turns on one thread. Inside `stonks serve` the scheduled metadata and price ingests also go first on the `lake_write` job lane: each starts as soon as the lake write running now ends, ahead of older waiting writes such as a lab ensure.
+**Trading lane.** The scheduler runs jobs one at a time on two lanes. `ingest_metadata`, `ingest_prices`, `price_alerts`, `price_check`, `plans`, `tick` and `live_submit` (`[scheduler] trading_actions`) run on the `trading` lane, its own thread, in that order: a slow price ingest holds the others back, so none of them reads yesterday's prices. A list of your own in `trading_actions` replaces this one. By default `ingest_metadata` stops after 60 minutes, `price_alerts` and `plans` after 10 and `price_check` after 20, so a source that hangs lets the tick go on. Everything else (backups, the backfill top-up, lab checks, reports) runs on the `general` lane. A long backup therefore never delays the tick. A job may name its lane with `lane = "trading"` or `lane = "general"`. The `local` backend writes the lake from the scheduler process with nothing else to keep two writers apart, so there the lanes take turns on one thread. Inside `stonks serve` the scheduled metadata and price ingests also go first on the `lake_write` job lane: each starts as soon as the lake write running now ends, ahead of older waiting writes such as a lab ensure.
 
 A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_runs` row at `running`, and the `stuck_ticks` check then holds the operational buy halt. The next start of the process that runs ticks (`stonks serve`, or the `local` scheduler) closes such rows as `error` ("interrupted"). Each running row names the host and process that run it, so a tick that is still running (a CLI tick, say) is left alone. A row from another host is closed once it is 12 hours old. The next health run then clears the halt. Run `stonks health` to clear it at once. A same-day rerun of the tick is safe.
 
@@ -338,6 +343,7 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | Check (console name) | Fails when | Setting (default) |
 |-------|------------|---------|
 | `freshness:<ticker>` (Price data is up to date) | More than N sessions of the ticker's own exchange are missing, or there is no daily bar. A session counts once it closed 26 hours ago and a daily update ran after it, so holidays and weekends never count. An exchange without a known calendar falls back to calendar days. It opens the operational halt once the last bar is also older than `max_bar_age_days`, so one late ticker or a short outage stops nobody else. | `max_missed_sessions` (0), else `max_bar_age_days` (4) |
+| `coin_freshness:<ticker>` | A coin that a real-money portfolio holds has no daily bar from the last N days, weekends included. It alerts but never opens the operational halt. | `max_coin_bar_age_days` (2) |
 | `stuck_ticks` (Stuck trading runs) | A tick has been `running` for more than N minutes. | `stuck_tick_minutes` (60) |
 | `stuck_ingest_runs` (Stuck data updates) | An ingest whose process still runs it has made no progress (no heartbeat) for more than N minutes. A long ingest that keeps going is not stuck. Rows left by a process that died are closed as `interrupted` instead (at start and on every health run). | `stuck_ingest_minutes` (180) |
 | `ingest_failures` (Recent data update failures) | An ingest failed in the last N hours. | `ingest_failure_lookback_hours` (24) |
@@ -359,6 +365,8 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `notification_backlog` (Notifications waiting) | A notification has been due for more than N minutes. Rows held by quiet hours or a retry are not due yet. It never opens a halt. | `delivery_waiting_minutes` (5) |
 | `notification_worker` (Notification sender) | No delivery worker ran for N minutes. A warning while nothing waits, and fine on a machine where none ever ran and nothing waits. It never opens a halt. | `delivery_waiting_minutes` (5) |
 | `notification_dead` (Notifications given up) | A delivery went dead in the last 24 hours, counted per channel. Always a warning. | none |
+| `notification_channel_push`, `notification_channel_email`, `notification_channel_telegram` (Push notifications, Alert email, Telegram) | The install cannot send on that channel: no VAPID keys (or keys that are not a pair), no SMTP host and sender, no bot token, or a bot token Telegram refused. Always a warning: an install may run on the in-app feed alone (REQ-NOTIF-OPS-6). | environment |
+| `notification_push_old_key` (Devices on an old push key) | Live push devices still subscribed with an older VAPID public key. Each moves to the new key without a prompt the next time it opens the console. Always a warning (REQ-NOTIF-PUSH-13). | none |
 | `lake_open` (Market data file) | DuckDB cannot open the lake file. The detail names the file and why: damaged, written by a newer DuckDB, or held by another process. It opens the operational halt, and while it fails no halt clears, since nobody can say the data is fresh. The checks that read the lake are left out until it opens. | none |
 | `backfill_stalled` (Backfill is moving) | A running backfill stored nothing for more than N minutes, waits on purpose (the budget reset) left out. It never opens the operational halt. See [backfill.md](backfill.md#when-it-stalls). | `stalled_backfill_minutes` (90) |
 | `data_job:<job>` (Scheduled update) | A scheduled data job (prices, metadata, universes, calendars, borrow) last succeeded more than N days ago, or its newest run failed. A warning: it never makes the report unhealthy. The watchdog sends the alert for a missed run. The Data page shows the same ages (`GET /api/data/jobs`). | `max_data_job_age_days` (4) |
@@ -866,7 +874,9 @@ uv run python -m stonks.notify test --user you@example.com
 uv run python -m stonks.notify deliver                  # one delivery pass
 ```
 
-Set `STONKS_VAPID_PUBLIC_KEY`, `STONKS_VAPID_PRIVATE_KEY` and `STONKS_VAPID_SUBJECT` (a `mailto:` or `https:` contact) as secrets. Email is optional (`STONKS_SMTP_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_FROM`, `_SECURITY`). Rotating the VAPID pair makes every user re-enable push. A device is turned off when its push service says it is gone, or refuses it 5 times in a row over at least a day (`STONKS_NOTIFY_PUSH_FAILURE_LIMIT`, `STONKS_NOTIFY_PUSH_FAILURE_SPAN_HOURS`). A network or push service outage never counts against a device.
+Set `STONKS_VAPID_PUBLIC_KEY`, `STONKS_VAPID_PRIVATE_KEY` and `STONKS_VAPID_SUBJECT` (a `mailto:` or `https:` contact) as secrets. Email is optional (`STONKS_SMTP_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_FROM`, `_SECURITY`). Rotating the VAPID pair needs no action from anyone: each subscription records the key it was made with, nothing is queued for a device on the old key, and the next time that device opens the console it moves to the new key without a prompt (the permission stands). The `notification_push_old_key` health check counts the devices still to move (REQ-NOTIF-PUSH-13). A device is turned off when its push service says it is gone, or refuses it 5 times in a row over at least a day (`STONKS_NOTIFY_PUSH_FAILURE_LIMIT`, `STONKS_NOTIFY_PUSH_FAILURE_SPAN_HOURS`). A network or push service outage never counts against a device.
+
+When the server turns a device off (the push service says it is gone, or kept refusing deliveries), the console offers one tap to turn it on again on that device's next visit. When the browser blocks notifications, the console says how to unblock them in that browser and never asks by itself (REQ-NOTIF-PUSH-11, REQ-NOTIF-PUSH-12).
 
 The scheduler runs the delivery worker, and `stonks serve` runs it while no scheduler does (`[notify] deliver_in_serve`, see [the scheduler](#scheduler)). With `deliver_in_serve = "off"` and no scheduler, run `deliver` every minute from cron or a timer. The console's install and push opt-in are described in [ui.md](ui.md#install-and-notifications-pwa).
 
@@ -892,6 +902,10 @@ Quiet hours hold everything but high urgency. Only halts, rejected orders, drift
 
 Anyone can get a category as one **daily summary** (Alert settings, 18:00 in their time zone until they pick a time). The router writes the feed row at once and holds the rest for the `notification_digest` job, which sends one summary per category. High urgency is never held. The same panel counts what each category sent in the last 7 days. **Mute this strategy for a day** (a Telegram button) stops one strategy's alerts on every channel, again with the feed row kept and high urgency let through.
 
+**Pause alerts** (the bell menu) holds everything but high urgency for 1 hour, 8 hours, until the next NYSE open after today, or until the person resumes (`PUT /api/notifications/pause`, `notification_settings.paused_until`). While paused, an alert writes its feed row only. **Mute** on a strategy's Follow panel or under Alert settings, Strategies you follow, mutes one strategy until it is unmuted (`PUT /api/notifications/strategies/{id}/mute`), the same mute the Telegram button sets for a day.
+
+A person no outside channel reaches yet (no push device, Telegram link, webhook, alert address or email switch) sees one setup card on the Inbox until they set one or skip it. When the server can send on none of push, email and Telegram, Which alerts go where says so and names the settings an admin must set. Alert settings, Last deliveries, shows per channel the last alert that went and the last that failed, with a plain reason. The raw error stays in the logs.
+
 A delivery that went dead shows under Alert settings, Not delivered, for 30 days. **Send again** queues it as a fresh message on the same channel, once a minute per person.
 
 Alert mail carries the RFC 8058 one-click unsubscribe headers when `[notify.outbox] public_base_url` is an `https` address and `STONKS_SECRET_KEYS` is set. The link turns email off for that category only, with no sign-in. The mail client must be able to reach the address, so a private install offers the header but only clients on its network can use it.
@@ -905,6 +919,8 @@ Hide money amounts in Telegram answers too is one switch per person in the alert
 The daily `account_cleanup` job deletes outbox, delivery and feed rows older than 180 days (`STONKS_NOTIFY_RETENTION_DAYS`). A notification with a delivery that went dead in the last 30 days stays for diagnosis (`STONKS_NOTIFY_DEAD_KEEP_DAYS`). A person can clear their own feed (Clear feed, or `POST /api/notifications/clear`): the rows are hidden from them, kept for the audit trail until retention, and the clear is in the audit log.
 
 ### Signed webhooks
+
+The request body is a documented, versioned schema: see [notifications-webhook.md](notifications-webhook.md).
 
 Setting your webhook makes a signing secret, shown once (Alert settings, More channels). New signing secret makes another and retires the old one. Each request carries `X-Stonks-Signature-256: sha256=<hex>`, the HMAC-SHA256 of the raw body keyed by the secret. Check it on the raw bytes before parsing:
 
@@ -946,10 +962,12 @@ uv run stonks price-alerts run [--as-of YYYY-MM-DD]    # what the job does, for 
 
 A saved screen can alert its owner when names start to match it (roadmap 23.17). Notify only: nothing trades.
 
-- The `screen_alerts` job runs after the price update. A `daily` alert runs on every run, a `weekly` one on its weekday. Each alert runs at most once a day, so a rerun sends nothing twice.
+- The `screen_alerts` job runs after the price update. A `daily` alert runs on every run, a `weekly` one on its weekday. When that weekday is a market holiday on the job's calendar, the alert runs on the next trading day of the same week. Each alert runs at most once a day, so a rerun sends nothing twice.
 - The first run stores the matches and sends nothing. Later runs send the names that were not in the last run's matches. Names that stop matching drop out, so they alert again if they come back.
 - Alerts go to the owner through the notification router in the `screen_alert` category, with its own switch per channel in Settings.
-- A screen that fails (over the candidate cap, a deleted universe) records the error on the alert, and the other alerts still run.
+- A screen that fails (over the candidate cap, a deleted universe) records the error on the alert, and the other alerts still run. The third failure in a row tells the owner once in the feed, with the error. The alert shows its last run time and last error.
+- Alerts of a disabled person, or of a person whose role can no longer manage alerts, stop and say so on the alert.
+- Deleting a saved screen deletes its alert, its matches and the names it found. The console asks first and says so.
 - One screen is cut off after `[screener] alert_seconds` (30) and its alert records why. The whole run stops after `alert_run_seconds` (120), before the tick starts. Alerts it did not reach say so and go first in the next run.
 - A person holds at most `max_alerts` (20) alerts, switched off ones included. Turning on one more is a 409.
 - The message says it is a research match, not a signal to trade.
@@ -1036,6 +1054,10 @@ uv run stonks telegram poll [--once]    # run the bot in the foreground instead 
 Commands in a linked private chat: `/status` (halts, last tick, portfolio value), `/today` (orders, fills and P&L change today), `/positions [portfolio_id]`, `/signals` (latest signals of the strategies you follow), `/kill` (stops new orders on all your portfolios after you type `KILL ALL`), `/unlink` and `/help`. Resuming after the kill switch is only possible in the web app. Group chats are refused.
 
 Run only one poller per bot token. Do not run `stonks telegram poll` while `stonks serve` has the bot enabled.
+
+Linking says, in the chat and on the link screen, that bot chats are not end-to-end encrypted and that `/positions` and `/today` show holdings and P&L there (REQ-NOTIF-TG-10). A pending `/kill` lives in memory: after a restart, `KILL ALL` with nothing pending answers "Send /kill again" and stops nothing (REQ-NOTIF-TG-12).
+
+When Telegram answers 401, it refused the bot token itself. Stonks marks that token as refused (a hash, never the token), sends one system alert to admins, stops Telegram sends, shows "Telegram is unavailable" on the link screen and warns on the Health page. A new token clears it after a restart. So does an answer from Telegram to the same token, which the bot asks for every 5 minutes (REQ-NOTIF-TG-14).
 
 Telegram needs no broker. [without-a-broker.md](without-a-broker.md) walks through linking it and keeping signal alerts on Telegram only. Without the token Alert settings does not offer Telegram, and a linked chat counts as alerts on in Get set up.
 
@@ -1291,6 +1313,12 @@ it reaches the feed, push, email and Telegram as your alert settings say.
 - The briefing names each of your portfolios with its PAPER or LIVE stamp.
 - When the model does not answer, nobody gets a briefing and admins get one
   alert that day.
+- A person whose markets are all closed that day gets none. Their markets
+  are the exchanges of what they hold or watch, or the US market when they
+  follow nothing.
+- Each briefing may take `[assistant.briefings] person_seconds` (120 by
+  default). One that runs out of time or fails leaves that person one note
+  in the feed instead of nothing.
 - A briefing writes with the model that is loaded when it is one of the
   assistant's models, so it starts no model switch. Set
   `[assistant.briefings] use_loaded_model = false` to always use the default
@@ -1449,9 +1477,11 @@ A live book can decide after the close and send before the next open (roadmap 19
 - A runaway run, or an open `runaway` halt, holds every order as a ticket for a person, even in auto.
 - A short sale of a hard to borrow name waits for a person too, even in auto. Hard means the borrow source says so (IBKR's shortable level is low) or the yearly fee is at or above `[production.live] hard_to_borrow_fee_rate` (0.03). With `submit_in_window` off, the rest of the book is still sent at once.
 - `live_submit` sends the approved tickets from the open minus `[production.live.submit] window_minutes` (20) until the open minus `deadline_minutes` (2). Unsent tickets then expire and the next tick decides afresh. The job is never caught up late.
-- Each ticket uses its own exchange's open (`per_exchange`, on): a Xetra ticket goes out before the Xetra open and a New York ticket before the New York open, and neither is sent after its own deadline. A ticket whose exchange has no calendar, an option or a market that never closes uses `calendar` (XNYS).
+- Each ticket uses its own exchange's open (`per_exchange`, on): a Xetra ticket goes out before the Xetra open and a New York ticket before the New York open, and neither is sent after its own deadline. A coin has its own window (below). A ticket whose exchange has no calendar and an option use `calendar` (XNYS).
 - Before sending, and before each tick decides, every open order is reconciled. While one is `unknown` (a submit that got no answer), that portfolio sends and decides nothing. A kill switch or halt in force at submit time holds the tickets it covers.
 - Before sending, the window runs the `submit` reconcile check and stores its report. It sends only when the check is `clean` or `warn` and no order is `unknown`. Drift opens the `broker_drift` halt as usual.
+- Coins on their own clock (REQ-LEAD-COIN-2, -3): a coin ticket's window opens `after_close_minutes` after 00:00 UTC on every day and stays open `window_minutes` (`[production.live.submit.crypto]`, 5 and 120). A coin decided on a Friday night goes out on Saturday. In a portfolio of stocks and coins each ticket keeps the window of its own calendar, so neither waits for nor expires in the other's.
+- Spot coins only (REQ-LEAD-COIN-23): the always-on rule `crypto_spot_only` drops every opening order for a crypto perpetual or coin future, on paper and with real money.
 - The pre-open gap check: with `price_band` on, an opening ticket whose latest pre-open quote moved more than `max_gap_pct` (else `band_pct`) since the decision is held, and the owner gets a push. An opening ticket with no broker quote is measured against the freshest stored bar instead (eToro and Alpaca give no pre-open quotes), and the stage gate report warns about it. With no bar either, it is held. Closes always go out. A held ticket stays approved and is checked again, with a fresh quote, 12 and 5 minutes before the open (`live_submit_recheck`, `live_submit_last_check`). It goes out when it passes and expires at the deadline otherwise. The band ships on (REQ-PORT-PRE-4), so this check is on too. While another process holds the lake, the scheduled job cannot read it, and opening tickets at a broker with no quotes wait.
 - By hand: `POST /api/tickets/submit` (admins) or `stonks schedule run-now live_submit`. Both need a reason. Either still sends only tickets inside their window.
 - From the shell: `stonks tickets list|show|approve|reject`. The operator sees every ticket, `--user` acts as one person within their role. Approving asks you to type `APPROVE TICKETS` at a terminal and refuses a pipe or a script. API tokens and MCP still cannot approve.

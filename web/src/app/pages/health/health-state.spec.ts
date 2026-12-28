@@ -66,6 +66,11 @@ describe('checkLevel', () => {
     expect(checkLevel(check('freshness:NEW.US', false, 'no daily bars'))).toBe('critical');
   });
 
+  it('is a warning for a coin a little past its limit', () => {
+    const detail = 'latest bar 2026-09-22 (3d old, max 2d)';
+    expect(checkLevel(check('coin_freshness:BTC-USD.CC', false, detail))).toBe('warning');
+  });
+
   it('is critical for stuck ticks and stuck ingest runs', () => {
     expect(checkLevel(check('stuck_ticks', false, 'running > 30m: t1'))).toBe('critical');
     expect(checkLevel(check('stuck_ingest_runs', false, 'running > 60m: #3 (prices)'))).toBe(
@@ -175,6 +180,8 @@ describe('check names and meanings', () => {
   it('names per-ticker and gateway checks, and writes unknown ids in words', () => {
     expect(checkTitle('freshness:AAPL.US')).toBe('Freshness of AAPL.US');
     expect(checkMeaning('freshness:AAPL.US')).toBe(checkMeaning('freshness'));
+    expect(checkTitle('coin_freshness:BTC-USD.CC')).toBe('Freshness of BTC-USD.CC');
+    expect(checkMeaning('coin_freshness:BTC-USD.CC')).toBe(checkMeaning('coin_freshness'));
     expect(checkTitle('broker:paper')).toBe('Broker gateway paper');
     expect(checkTitle('something_new')).toBe('Something new');
     expect(checkMeaning('something_new')).toBeNull();
@@ -284,6 +291,9 @@ describe('checkThreshold', () => {
     expect(checkThreshold('freshness:AAPL.US', t)).toBe('No trading day missing');
     expect(checkThreshold('freshness', { ...t, max_missed_sessions: 2 })).toBe(
       'At most 2 trading days missing',
+    );
+    expect(checkThreshold('notification_stalled', { delivery_stalled_minutes: 30 })).toBe(
+      'Stalled after 30 min with nothing sent',
     );
   });
 
@@ -422,6 +432,12 @@ describe('notification delivery checks', () => {
     expect(says('notification_dead', 'given up in the last 24 h: email 2, webpush 1')).toBe(
       'Given up: email 2, webpush 1.',
     );
+    // REQ-NOTIF-OPS-3
+    expect(checkTitle('notification_stalled')).toBe('Notifications stalled');
+    expect(says('notification_stalled', 'deliveries go out')).toBe('Alerts go out.');
+    expect(
+      says('notification_stalled', 'nothing delivered for 30 min while 4 notifications waited'),
+    ).toBe('Nothing went out for 30 minutes while 4 notifications waited.');
     expect(says('notification_dead', 'given up in the last 24 h: none')).toBe('None.');
   });
 
