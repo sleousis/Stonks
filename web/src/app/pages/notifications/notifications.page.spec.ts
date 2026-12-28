@@ -210,6 +210,8 @@ describe('NotificationsPage', () => {
     const req = await nextRequest(http, '/api/notifications');
     expect(req.request.urlWithParams).toContain('unread_only=true');
     req.flush({ items: [FILL], unread_count: 1 });
+    // The setup card reads the preferences beside the feed.
+    (await nextRequest(http, '/api/notifications/preferences')).flush({ show_setup: false });
     await settle();
     button(fixture.nativeElement as HTMLElement, 'All')!.click();
     fixture.detectChanges();
