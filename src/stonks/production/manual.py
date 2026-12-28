@@ -65,6 +65,7 @@ from typing import Any, Literal
 from stonks.accounts.audit import AuditLog
 from stonks.backtest.costs import Trade
 from stonks.config import RiskPolicy
+from stonks.core.corporate_actions import CorporateActions
 from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.core.types import Fill, Order, OrderSide, OrderStatus, Portfolio
@@ -82,6 +83,7 @@ from stonks.fx.book import BookFx, load_book_fx
 from stonks.logging import get_logger
 from stonks.portfolio.lots import LotRule, book_lot_rule
 from stonks.portfolio.pipeline import orders_to_book, orders_to_native
+from stonks.production.corporate_actions import load_corporate_actions
 from stonks.production.fat_finger import (
     FatFingerSettings,
     LargeOrder,
@@ -103,7 +105,7 @@ from stonks.production.order_overrides import (
     usable_override,
     use_override,
 )
-from stonks.production.ownership import manual_positions, owned_positions
+from stonks.production.ownership import manual_positions, owned_positions, traded_tickers
 from stonks.production.price_loss import (
     PriceEvidence,
     VendorWatch,
@@ -352,8 +354,11 @@ def place_manual_order(
             field="order_type",
         )
     marker = 0
+    actions = CorporateActions()
     if external:
         assert book.broker is not None
+        # the account counts in today's shares, the ledger in those of each fill
+        actions = load_corporate_actions(lake, traded_tickers(state, [book.portfolio_id]))
         if not isinstance(book.broker, OrderStateSource):
             raise ManualOrderRefused(
                 "this book's broker cannot look orders up by client id, so a manual order "
@@ -361,7 +366,7 @@ def place_manual_order(
             )
         if not preview:
             reconcile_orders(book.broker, state, portfolio_id=book.portfolio_id)
-            sync_manual_stops(state, book.broker, book.portfolio_id)
+            sync_manual_stops(state, book.broker, book.portfolio_id, actions, on=as_of)
         # 19.8: the reconciliation gate. While an order of the book is still
         # ``unknown`` at the broker, nothing new is sent (as in the tick).
         unresolved = unknown_orders(state, book.portfolio_id)
@@ -447,7 +452,9 @@ def place_manual_order(
             fx_loader=lambda codes: load_fx_rates(lake, codes),
             prices=PriceEvidence(
                 stale=stale_positions(
-                    _own_holdings(state, book, held), priced.fresh, priced.last_dates
+                    _own_holdings(state, book, held, actions, as_of),
+                    priced.fresh,
+                    priced.last_dates,
                 ),
                 vendor=vendor,
             ),
@@ -581,7 +588,7 @@ def place_manual_order(
         placed = _place_at_broker(state, book, order, decided, result)
         if order.stop_price is None:
             return placed
-        stops = sync_manual_stops(state, book.broker, book.portfolio_id)
+        stops = sync_manual_stops(state, book.broker, book.portfolio_id, actions, on=as_of)
         mine = next((c for c in stops if c.startswith(f"{placed.client_id}:stop")), None)
         return replace(placed, protective_stop=mine)
     return _fill_simulated(
@@ -703,7 +710,13 @@ def _closes(order: ManualOrder, portfolio: Portfolio) -> bool:
     return room > _QTY_EPS and order.quantity <= room + _QTY_EPS
 
 
-def _own_holdings(state: SqliteState, book: ManualBook, held: Sequence[str]) -> list[str]:
+def _own_holdings(
+    state: SqliteState,
+    book: ManualBook,
+    held: Sequence[str],
+    actions: CorporateActions,
+    on: date,
+) -> list[str]:
     """The ``held`` tickers Stonks bought for the book. A broker account may
     hold names we have no prices for, and those never stop the book."""
     if book.broker is None:
@@ -711,8 +724,8 @@ def _own_holdings(state: SqliteState, book: ManualBook, held: Sequence[str]) -> 
     ours = {
         t
         for owned in (
-            owned_positions(state, book.portfolio_id),
-            manual_positions(state, book.portfolio_id),
+            owned_positions(state, book.portfolio_id, actions, on=on),
+            manual_positions(state, book.portfolio_id, actions, on=on),
         )
         for t, q in owned.items()
         if abs(q) > _QTY_EPS
