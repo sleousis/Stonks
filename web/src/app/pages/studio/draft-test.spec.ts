@@ -151,8 +151,8 @@ describe('DraftTest', () => {
     });
     (await nextRequest(controller, '/api/lab/cost-models')).flush(PRESETS);
     (await nextRequest(controller, '/api/lab/survival-presets')).flush([
-      { name: 'quick', tests: ['oos', 'period_stability'], options: {} },
-      { name: 'promotion', tests: ['oos', 'walk_forward', 'mcpt'], options: {} },
+      { name: 'quick', tests: ['oos', 'lookahead', 'period_stability'], options: {} },
+      { name: 'promotion', tests: ['oos', 'lookahead', 'walk_forward', 'mcpt'], options: {} },
     ]);
     await settle();
   });
@@ -422,11 +422,13 @@ describe('DraftTest', () => {
     fixture.detectChanges();
     const boxes = [...el.querySelectorAll<HTMLInputElement>('.test-options input[type=checkbox]')];
     expect(boxes.length).toBeGreaterThan(10);
-    // Starts from the suite in view (quick): out of sample and period stability.
-    expect(boxes.filter((b) => b.checked)).toHaveLength(2);
+    // Starts from the suite in view (quick): out of sample, look-ahead and period stability.
+    expect(boxes.filter((b) => b.checked)).toHaveLength(3);
     buttonNamed('Run lab').click();
     const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/lab-runs', 'POST');
-    expect(req.request.body).toMatchObject({ survival_tests: ['oos', 'period_stability'] });
+    expect(req.request.body).toMatchObject({
+      survival_tests: ['oos', 'lookahead', 'period_stability'],
+    });
     expect((req.request.body as Record<string, unknown>)['preset']).toBeUndefined();
     req.flush({ ...job('job_lab', null), status: 'queued', progress: 0 });
     (await nextRequest(controller, '/api/jobs/job_lab')).flush(job('job_lab', LAB));
