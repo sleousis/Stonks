@@ -388,7 +388,9 @@ with no losing trades) as `null`. Show them as **n/a**, never 0 or a dash:
 this for robustness-test metrics, and `pctOrNa` / `numOrNa` for fixed
 fields. Lab results group figures with `<app-figure-grid>`: risk (Sortino,
 Calmar, Ulcer, VaR/ES, longest drawdown), trades (count, win rate,
-expectancy, payoff, holding time, turnover, cost drag), the benchmark
+expectancy, payoff, holding time, turnover, cost drag), trading costs
+(`<app-backtest-costs>`: the fee rules by name, the total with its share of the
+starting cash, fees, spread and price impact), the benchmark
 (excess CAGR, alpha, beta, IR, capture ratios) and trial counts. Each
 robustness test shows its deciding figures first (`KEY_METRICS`: DSR, PBO,
 the Monte Carlo drawdown band, cost stress, walk-forward efficiency…) and
@@ -489,7 +491,8 @@ finished run shows a next step: Put it on trial (the finished run itself, no
 new run, when its hypothesis and premortem were written before it, else a
 prefilled re-run),
 what failed and "Change and run again", or Open strategy and Follow. Costs
-use the shared `<app-cost-field>` (`pages/lab/cost-field.ts`), and
+use the shared `<app-cost-field>` (`pages/lab/cost-field.ts`), which sends
+every preset the server offers by name, and
 Studio's backtests default to the configured costs and run the same suites. Walk-forward,
 MCPT and the per-test "advanced options" start blank, meaning "the test's
 default", and only filled fields are sent, so presets keep their own
