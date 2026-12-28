@@ -215,7 +215,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `price_alerts_intraday`: the alerts of the data key's holder on the latest 1m bars, for a stream that runs in its own process. It skips while `[streaming] enabled = false`, and with `[streaming] run_in_app` (the default), since the app then checks them itself every few seconds | every minute | none |
 | `notification_digest`: every daily summary whose local time has passed | every 15 min | none |
 | `screen_alerts`: every due saved-screen alert on the new closes | close + 42 min | none |
-| `plans`: the regular investing plans of the day: the deposit and the buys on a simulated portfolio, or the list to buy by hand. A date that has to wait for a running trading run stays open for the next one | close + 43 min | none |
+| `plans`: the [regular investing](regular-investing.md) plans of the day: the deposit and the buys on a simulated portfolio, the list to buy by hand, or the order tickets at a broker. A date that has to wait for a running trading run stays open for the next one | close + 43 min | none |
 | `price_check`: held and signalled tickers against a second source (see Second-source price check) | close + 42 min | none |
 | `tick` | close + 45 min | 60 min |
 | `report`: `reports/latest.html` next to the state DB | close + 90 min | none |

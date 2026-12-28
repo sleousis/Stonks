@@ -360,8 +360,8 @@ class SubscriptionRepository:
             if portfolio.status != "active":
                 reasons.append(f"the portfolio is {portfolio.status}")
             if portfolio.kind == "broker":
-                reasons += self._connection_blockers(portfolio)
-            reasons += self._halt_blockers(portfolio)
+                reasons += connection_blockers(self._state, portfolio)
+            reasons += halt_blockers(self._state, portfolio, self._clock)
         if sub.paper_days_completed < MIN_PAPER_DAYS_FOR_AUTO:
             reasons.append(
                 f"{sub.paper_days_completed} of {MIN_PAPER_DAYS_FOR_AUTO} paper trading days"
@@ -374,55 +374,59 @@ class SubscriptionRepository:
         reasons += real_money_blockers(self._state, sub.user_id)
         return reasons
 
-    def _connection_blockers(self, portfolio: Portfolio) -> list[str]:
-        """The broker connection must be healthy and able to place orders."""
-        from stonks.connections.base import Capability
-        from stonks.connections.registry import provider_classes
 
-        if portfolio.broker_connection_id is None:
-            return ["the portfolio is not linked to a broker connection"]
-        rows = self._state.sql(
-            "SELECT provider, status FROM broker_connections WHERE id = ?",
-            [portfolio.broker_connection_id],
-        )
-        if not rows:
-            return ["the portfolio's broker connection is gone"]
-        provider, status = rows[0]["provider"], rows[0]["status"]
-        reasons: list[str] = []
-        if status != "active":
-            reasons.append(f"the broker connection is {status}")
-        # REQ-LEAD-BRK-7: a broker whose terms forbid automatic trading
-        # (Trading 212), however the account is linked
-        from stonks.connections.route_policy import refused_trading
+def connection_blockers(state: SqliteState, portfolio: Portfolio) -> list[str]:
+    """Why the portfolio's broker connection cannot place orders now: it
+    must be linked, healthy and able to trade. A plan at the broker asks
+    the same (REQ-LEAD-PLAN-3)."""
+    from stonks.connections.base import Capability
+    from stonks.connections.registry import provider_classes
+    from stonks.connections.route_policy import refused_trading
 
-        account = self._state.sql(
-            "SELECT institution FROM broker_accounts WHERE connection_id = ?"
-            " AND external_account_id = ?",
-            [portfolio.broker_connection_id, portfolio.external_account_id],
-        )
-        institution = account[0]["institution"] if account else None
-        refused = refused_trading(provider, institution)
-        if refused is not None:
-            reasons.append(refused.reason)
-        cls = provider_classes().get(provider)
-        if cls is None or Capability.TRADE not in _offered(cls):
-            reasons.append(f"the {provider} connection cannot place orders")
-        return reasons
+    if portfolio.broker_connection_id is None:
+        return ["the portfolio is not linked to a broker connection"]
+    rows = state.sql(
+        "SELECT provider, status FROM broker_connections WHERE id = ?",
+        [portfolio.broker_connection_id],
+    )
+    if not rows:
+        return ["the portfolio's broker connection is gone"]
+    provider, status = rows[0]["provider"], rows[0]["status"]
+    reasons: list[str] = []
+    if status != "active":
+        reasons.append(f"the broker connection is {status}")
+    # REQ-LEAD-BRK-7: a broker whose terms forbid automatic trading
+    # (Trading 212), however the account is linked
+    account = state.sql(
+        "SELECT institution FROM broker_accounts WHERE connection_id = ?"
+        " AND external_account_id = ?",
+        [portfolio.broker_connection_id, portfolio.external_account_id],
+    )
+    refused = refused_trading(provider, account[0]["institution"] if account else None)
+    if refused is not None:
+        reasons.append(refused.reason)
+    cls = provider_classes().get(provider)
+    if cls is None or Capability.TRADE not in _offered(cls):
+        reasons.append(f"the {provider} connection cannot place orders")
+    return reasons
 
-    def _halt_blockers(self, portfolio: Portfolio) -> list[str]:
-        """No halt (kill switch, breaker, operational) in force for the
-        portfolio, its owner or everyone."""
-        from stonks.production.halts import active_halts, halts_enabled
 
-        if not halts_enabled(self._state):
-            return []
-        halts = active_halts(
-            self._state,
-            today(self._clock),
-            portfolio_id=portfolio.id,
-            user_id=portfolio.owner_id,
-        )
-        return [f"trading is halted: {h.kind} ({h.target})" for h in halts]
+def halt_blockers(
+    state: SqliteState, portfolio: Portfolio, clock: Clock = SYSTEM_CLOCK
+) -> list[str]:
+    """Every halt (kill switch, breaker, operational) in force for the
+    portfolio, its owner or everyone."""
+    from stonks.production.halts import active_halts, halts_enabled
+
+    if not halts_enabled(state):
+        return []
+    halts = active_halts(
+        state,
+        today(clock),
+        portfolio_id=portfolio.id,
+        user_id=portfolio.owner_id,
+    )
+    return [f"trading is halted: {h.kind} ({h.target})" for h in halts]
 
 
 def _offered(cls: Any) -> frozenset[Any]:

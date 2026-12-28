@@ -3010,6 +3010,60 @@ export type BtwView = {
 };
 
 /**
+ * BuyableView
+ *
+ * Whether your account may buy the instruments with real money.
+ */
+export type BuyableView = {
+    /**
+     * Asked
+     *
+     * How many instruments were checked.
+     */
+    asked?: number;
+    /**
+     * Blocked
+     *
+     * How many your account may not buy.
+     */
+    blocked?: number;
+    /**
+     * Buyable
+     *
+     * True when every instrument is.
+     */
+    buyable?: boolean | null;
+    /**
+     * Checked
+     *
+     * False: Stonks does not know enough about your account.
+     */
+    checked: boolean;
+    /**
+     * Jurisdiction
+     */
+    jurisdiction?: string | null;
+    /**
+     * Names
+     *
+     * Up to 5 of them, each with its reason.
+     */
+    names?: Array<UnbuyableName>;
+    /**
+     * Not Checked
+     *
+     * What to fill in, or why not.
+     */
+    not_checked?: string | null;
+    /**
+     * Portfolio Id
+     *
+     * The portfolio that was asked.
+     */
+    portfolio_id?: string | null;
+};
+
+/**
  * CalendarBucketView
  */
 export type CalendarBucketView = {
@@ -22094,7 +22148,7 @@ export type PathItemView = {
     /**
      * Place
      */
-    place: 'follows' | 'strategies' | 'connections' | 'profile' | 'stage' | 'allocation' | 'admin' | null;
+    place: 'follows' | 'plans' | 'strategies' | 'connections' | 'profile' | 'stage' | 'allocation' | 'admin' | null;
     /**
      * Required
      */
@@ -22740,6 +22794,46 @@ export type PlanActionRequest = {
 };
 
 /**
+ * PlanAnswer
+ *
+ * Your answer to a list that asked first.
+ */
+export type PlanAnswer = {
+    /**
+     * Yes
+     */
+    yes: boolean;
+};
+
+/**
+ * PlanBrokerPath
+ *
+ * What a plan still needs before it may buy at your broker.
+ */
+export type PlanBrokerPath = {
+    /**
+     * Live
+     *
+     * The portfolio's live stage trades real money. False: an order would go to your broker's paper account.
+     */
+    live?: boolean;
+    /**
+     * Missing
+     *
+     * Every open point, in plain words. Empty when ready.
+     */
+    missing: Array<string>;
+    /**
+     * Paper Days
+     */
+    paper_days: number;
+    /**
+     * Paper Days Needed
+     */
+    paper_days_needed: number;
+};
+
+/**
  * PlanBuyLineView
  */
 export type PlanBuyLineView = {
@@ -22772,6 +22866,10 @@ export type PlanBuyLineView = {
      */
     entered_shares?: number | null;
     /**
+     * Fill Fee
+     */
+    fill_fee?: number | null;
+    /**
      * Fill Price
      */
     fill_price?: number | null;
@@ -22779,6 +22877,22 @@ export type PlanBuyLineView = {
      * Filled Shares
      */
     filled_shares?: number | null;
+    /**
+     * Held Back
+     *
+     * Money of this date kept for the ticker, which cannot be bought.
+     */
+    held_back?: number;
+    /**
+     * Listed Price
+     */
+    listed_price?: number | null;
+    /**
+     * Listed Shares
+     *
+     * What an open list said before a split changed it.
+     */
+    listed_shares?: number | null;
     /**
      * Money
      *
@@ -22792,7 +22906,7 @@ export type PlanBuyLineView = {
     /**
      * Order Client Id
      *
-     * The order of a simulated portfolio for the line.
+     * The order for the line.
      */
     order_client_id?: string | null;
     /**
@@ -22816,9 +22930,15 @@ export type PlanBuyLineView = {
     /**
      * Shares
      *
-     * About how many whole shares to buy.
+     * About how many shares to buy.
      */
     shares: number;
+    /**
+     * Split Factor
+     *
+     * Today's shares per share of the line, after later splits.
+     */
+    split_factor?: number;
     /**
      * Status
      */
@@ -22827,6 +22947,12 @@ export type PlanBuyLineView = {
      * Ticker
      */
     ticker: string;
+    /**
+     * Ticket Id
+     *
+     * Its order ticket at a broker.
+     */
+    ticket_id?: string | null;
     /**
      * Trade Date
      *
@@ -22909,11 +23035,23 @@ export type PlanConfirmResult = {
  */
 export type PlanCreate = {
     /**
+     * Acts
+     *
+     * remind: you get a list on the due date and buy at your own broker. ask: the plan prepares the date and waits for your yes. auto: the plan does it by itself.
+     */
+    acts?: 'remind' | 'ask' | 'auto';
+    /**
      * Amount
      *
      * The money of each due date.
      */
     amount: number;
+    /**
+     * Book
+     *
+     * Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks.
+     */
+    book?: 'paper' | 'broker';
     /**
      * Cadence
      */
@@ -22924,6 +23062,12 @@ export type PlanCreate = {
      * The currency of amount.
      */
     currency: string;
+    /**
+     * Drift Band
+     *
+     * How far one ticker may move from its share of the mix, as a fraction (0.05 is 5 percentage points), before the plan page suggests a full rebalance. A plan never sells by itself.
+     */
+    drift_band?: number;
     /**
      * First Date
      *
@@ -22938,12 +23082,6 @@ export type PlanCreate = {
      * Portfolio Id
      */
     portfolio_id: string;
-    /**
-     * Runs As
-     *
-     * simulated: the plan deposits and buys on a simulated portfolio. remind: you get a list on the due date and buy at your own broker.
-     */
-    runs_as?: 'simulated' | 'remind';
     /**
      * Target
      */
@@ -22964,6 +23102,18 @@ export type PlanDateView = {
      * The plan's amount put in on this date.
      */
     amount: number;
+    /**
+     * Answer
+     *
+     * Ask me first on paper: waiting for your yes, or what you said.
+     */
+    answer?: 'waiting' | 'approved' | 'declined' | null;
+    /**
+     * Book
+     *
+     * Whose money the date used: own (you bought at your own broker), paper, broker_paper (your broker's paper account) or real.
+     */
+    book?: 'own' | 'paper' | 'broker_paper' | 'real';
     /**
      * Carried In
      *
@@ -23013,11 +23163,122 @@ export type PlanDateView = {
 };
 
 /**
+ * PlanDraftCreate
+ *
+ * A change to a plan for the person to look at first.
+ */
+export type PlanDraftCreate = {
+    /**
+     * Action
+     */
+    action: 'change' | 'pause' | 'resume' | 'skip' | 'end';
+    /**
+     * The new terms, for change.
+     */
+    terms?: PlanTerms | null;
+};
+
+/**
+ * PlanDraftView
+ */
+export type PlanDraftView = {
+    /**
+     * Action
+     */
+    action: 'change' | 'pause' | 'resume' | 'skip' | 'end';
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     *
+     * you, the assistant or an API token.
+     */
+    created_by: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Plan Id
+     */
+    plan_id: string;
+    /**
+     * Status
+     */
+    status: 'open' | 'applied' | 'discarded';
+    terms?: PlanTerms | null;
+};
+
+/**
+ * PlanDriftView
+ *
+ * How far what the plan holds is from its mix (REQ-LEAD-BUY-6).
+ */
+export type PlanDriftView = {
+    /**
+     * Band
+     *
+     * The distance you allow before a rebalance is suggested.
+     */
+    band: number;
+    /**
+     * Largest
+     *
+     * The largest distance of one ticker, as a fraction.
+     */
+    largest: number;
+    /**
+     * Suggest
+     *
+     * A ticker is outside the band.
+     */
+    suggest: boolean;
+    /**
+     * Weights
+     */
+    weights?: Array<PlanWeightView>;
+};
+
+/**
+ * PlanLimitCutView
+ */
+export type PlanLimitCutView = {
+    /**
+     * Allowed
+     */
+    allowed: number;
+    /**
+     * Asked
+     */
+    asked: number;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Rule
+     */
+    rule: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * PlanLineMark
  *
  * What you did with one line of a list.
  */
 export type PlanLineMark = {
+    /**
+     * Counted
+     *
+     * After a split: whether your numbers count shares from before it (old) or after it (new). Asked for with a 409 when they look like old shares.
+     */
+    counted?: 'old' | 'new' | null;
     /**
      * Currency
      *
@@ -23178,6 +23439,224 @@ export type PlanNextView = {
 };
 
 /**
+ * PlanOutcomeView
+ */
+export type PlanOutcomeView = {
+    /**
+     * Deposited
+     */
+    deposited: number;
+    /**
+     * Money Return
+     *
+     * Return on the money put in.
+     */
+    money_return: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Return Is Yearly
+     *
+     * False: a range shorter than a year.
+     */
+    return_is_yearly: boolean | null;
+    /**
+     * Value
+     */
+    value: number;
+    /**
+     * Worst Fall
+     */
+    worst_fall: number | null;
+};
+
+/**
+ * PlanPreviewAsk
+ *
+ * Terms to try before they are saved.
+ */
+export type PlanPreviewAsk = {
+    /**
+     * Acts
+     *
+     * remind: you get a list on the due date and buy at your own broker. ask: the plan prepares the date and waits for your yes. auto: the plan does it by itself.
+     */
+    acts?: 'remind' | 'ask' | 'auto';
+    /**
+     * Amount
+     *
+     * The money of each due date.
+     */
+    amount: number;
+    /**
+     * Book
+     *
+     * Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks.
+     */
+    book?: 'paper' | 'broker';
+    /**
+     * Cadence
+     */
+    cadence: 'weekly' | 'monthly' | 'quarterly';
+    /**
+     * Currency
+     *
+     * The currency of amount.
+     */
+    currency: string;
+    /**
+     * Drift Band
+     *
+     * How far one ticker may move from its share of the mix, as a fraction (0.05 is 5 percentage points), before the plan page suggests a full rebalance. A plan never sells by itself.
+     */
+    drift_band?: number;
+    /**
+     * First Date
+     *
+     * The first due date. Later dates keep its day.
+     */
+    first_date: string;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Plan Id
+     *
+     * They would change this plan.
+     */
+    plan_id?: string | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Target
+     */
+    target: ({
+        kind: 'mix';
+    } & MixTarget) | ({
+        kind: 'strategy';
+    } & StrategyTarget);
+};
+
+/**
+ * PlanPreviewView
+ *
+ * What a plan would do, before it is saved.
+ */
+export type PlanPreviewView = {
+    buyable?: BuyableView | null;
+    /**
+     * Limits
+     *
+     * Limits of the portfolio that would cut a buy.
+     */
+    limits?: Array<PlanLimitCutView>;
+    next?: PlanNextView | null;
+    /**
+     * Problems
+     *
+     * Why these terms cannot be saved. Empty when they can.
+     */
+    problems?: Array<string>;
+    /**
+     * Saving
+     */
+    saving?: Array<PlanSavingView>;
+};
+
+/**
+ * PlanRebalanceView
+ *
+ * The trades of a full rebalance of what the plan holds. Nothing is
+ * ordered: a plan never sells by itself.
+ */
+export type PlanRebalanceView = {
+    drift: PlanDriftView;
+    /**
+     * Targets
+     *
+     * Weights of the whole portfolio, for the rebalancing planner. Empty when you trade by hand at your own broker.
+     */
+    targets?: {
+        [key: string]: number;
+    };
+    /**
+     * Tax Known
+     *
+     * False: the plan has no tax lots for what you bought.
+     */
+    tax_known: boolean;
+    trades: RebalancePlanView;
+};
+
+/**
+ * PlanReplayPoint
+ */
+export type PlanReplayPoint = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Deposited
+     */
+    deposited: number;
+    /**
+     * Value
+     */
+    value: number;
+};
+
+/**
+ * PlanReplayView
+ *
+ * The plan's own terms over past prices, beside cash and a benchmark.
+ */
+export type PlanReplayView = {
+    benchmark?: PlanOutcomeView | null;
+    /**
+     * Carried
+     */
+    carried: number;
+    cash: PlanOutcomeView;
+    /**
+     * Curve
+     */
+    curve?: Array<PlanReplayPoint>;
+    /**
+     * Dates
+     *
+     * Due dates worked.
+     */
+    dates: number;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Fees
+     */
+    fees: number;
+    /**
+     * Invested
+     */
+    invested: number;
+    /**
+     * Notes
+     */
+    notes?: Array<string>;
+    plan: PlanOutcomeView;
+    /**
+     * Start
+     */
+    start: string;
+};
+
+/**
  * PlanRequest
  */
 export type PlanRequest = {
@@ -23258,6 +23737,70 @@ export type PlanRunView = {
 };
 
 /**
+ * PlanSavingView
+ *
+ * A ticker whose one share costs more than the plan's amount.
+ */
+export type PlanSavingView = {
+    /**
+     * Dates
+     *
+     * About how many dates of saving until the first share.
+     */
+    dates: number;
+    /**
+     * Far
+     *
+     * Longer than can be worked out: decades.
+     */
+    far?: boolean;
+    /**
+     * Months
+     *
+     * The same as months.
+     */
+    months: number;
+    /**
+     * Price
+     */
+    price: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * PlanStopView
+ *
+ * A ticker the plan does not buy now. Its share of the money is kept.
+ */
+export type PlanStopView = {
+    /**
+     * Kept
+     *
+     * The money kept for it so far.
+     */
+    kept?: number;
+    /**
+     * Kind
+     */
+    kind: 'delisted' | 'merged' | 'suspended' | 'not_buyable';
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Since
+     */
+    since?: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * PlanTarget
  */
 export type PlanTarget = {
@@ -23304,11 +23847,23 @@ export type PlanTaxView = {
  */
 export type PlanTerms = {
     /**
+     * Acts
+     *
+     * remind: you get a list on the due date and buy at your own broker. ask: the plan prepares the date and waits for your yes. auto: the plan does it by itself.
+     */
+    acts?: 'remind' | 'ask' | 'auto';
+    /**
      * Amount
      *
      * The money of each due date.
      */
     amount: number;
+    /**
+     * Book
+     *
+     * Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks.
+     */
+    book?: 'paper' | 'broker';
     /**
      * Cadence
      */
@@ -23320,6 +23875,12 @@ export type PlanTerms = {
      */
     currency: string;
     /**
+     * Drift Band
+     *
+     * How far one ticker may move from its share of the mix, as a fraction (0.05 is 5 percentage points), before the plan page suggests a full rebalance. A plan never sells by itself.
+     */
+    drift_band?: number;
+    /**
      * First Date
      *
      * The first due date. Later dates keep its day.
@@ -23329,12 +23890,6 @@ export type PlanTerms = {
      * Name
      */
     name?: string | null;
-    /**
-     * Runs As
-     *
-     * simulated: the plan deposits and buys on a simulated portfolio. remind: you get a list on the due date and buy at your own broker.
-     */
-    runs_as?: 'simulated' | 'remind';
     /**
      * Target
      */
@@ -23350,6 +23905,10 @@ export type PlanTerms = {
  */
 export type PlanView = {
     /**
+     * A fixed mix plan on a portfolio at a broker.
+     */
+    broker?: PlanBrokerPath | null;
+    /**
      * Carried
      *
      * What the plan carries into its next date.
@@ -23359,6 +23918,19 @@ export type PlanView = {
      * Created At
      */
     created_at: string;
+    /**
+     * Drafts
+     *
+     * Changes that wait for you to apply or discard them.
+     */
+    drafts?: Array<PlanDraftView>;
+    drift?: PlanDriftView | null;
+    /**
+     * Halts
+     *
+     * Halts in force. The plan buys nothing while one stands.
+     */
+    halts?: Array<string>;
     /**
      * Holdings
      *
@@ -23374,10 +23946,16 @@ export type PlanView = {
     /**
      * Money
      *
-     * paper: a simulated portfolio, no real money moves. real: you buy at your own broker with your own money.
+     * paper: a simulated portfolio or a broker's paper account, no real money moves. real: your own money, by hand or through your broker.
      */
     money: 'paper' | 'real';
     next?: PlanNextView | null;
+    /**
+     * Next Book
+     *
+     * Whose money the next date uses.
+     */
+    next_book: 'own' | 'paper' | 'broker_paper' | 'real';
     /**
      * Portfolio Id
      */
@@ -23394,6 +23972,10 @@ export type PlanView = {
      * Status
      */
     status: 'active' | 'paused' | 'ended';
+    /**
+     * Stops
+     */
+    stops?: Array<PlanStopView>;
     terms: PlanTerms;
     /**
      * Updated At
@@ -23403,6 +23985,24 @@ export type PlanView = {
      * Version
      */
     version: number;
+};
+
+/**
+ * PlanWeightView
+ */
+export type PlanWeightView = {
+    /**
+     * Now
+     */
+    now: number;
+    /**
+     * Target
+     */
+    target: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
 };
 
 /**
@@ -38007,6 +38607,22 @@ export type TurnView = {
 };
 
 /**
+ * UnbuyableName
+ */
+export type UnbuyableName = {
+    /**
+     * Reason
+     *
+     * Why your account may not buy it.
+     */
+    reason: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * UnderlyingGreeksView
  */
 export type UnderlyingGreeksView = {
@@ -49406,6 +50022,60 @@ export type GetBrokerGatewaysResponses = {
 
 export type GetBrokerGatewaysResponse = GetBrokerGatewaysResponses[keyof GetBrokerGatewaysResponses];
 
+export type CheckBuyableData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Tickers
+         */
+        tickers?: Array<string> | null;
+        /**
+         * Strategy Id
+         */
+        strategy_id?: string | null;
+        /**
+         * Portfolio Id
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/buyable';
+};
+
+export type CheckBuyableErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CheckBuyableError = CheckBuyableErrors[keyof CheckBuyableErrors];
+
+export type CheckBuyableResponses = {
+    /**
+     * Successful Response
+     */
+    200: BuyableView;
+};
+
+export type CheckBuyableResponse = CheckBuyableResponses[keyof CheckBuyableResponses];
+
 export type ReadCalendarFeedData = {
     body?: never;
     path: {
@@ -54520,6 +55190,139 @@ export type RunTrialRerunsResponses = {
 };
 
 export type RunTrialRerunsResponse = RunTrialRerunsResponses[keyof RunTrialRerunsResponses];
+
+export type ListIdeaChecksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ideas/checks';
+};
+
+export type ListIdeaChecksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListIdeaChecksError = ListIdeaChecksErrors[keyof ListIdeaChecksErrors];
+
+export type ListIdeaChecksResponses = {
+    /**
+     * Response Listideachecks
+     *
+     * Successful Response
+     */
+    200: Array<IdeaCheckView>;
+};
+
+export type ListIdeaChecksResponse = ListIdeaChecksResponses[keyof ListIdeaChecksResponses];
+
+export type StartIdeasRecheckData = {
+    /**
+     * Body
+     */
+    body?: RecheckRequest | null;
+    path?: never;
+    query?: never;
+    url: '/api/ideas/recheck';
+};
+
+export type StartIdeasRecheckErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartIdeasRecheckError = StartIdeasRecheckErrors[keyof StartIdeasRecheckErrors];
+
+export type StartIdeasRecheckResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type StartIdeasRecheckResponse = StartIdeasRecheckResponses[keyof StartIdeasRecheckResponses];
+
+export type GetIdeasRecheckResultData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/ideas/recheck/jobs/{job_id}/result';
+};
+
+export type GetIdeasRecheckResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetIdeasRecheckResultError = GetIdeasRecheckResultErrors[keyof GetIdeasRecheckResultErrors];
+
+export type GetIdeasRecheckResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: RecheckResultView;
+};
+
+export type GetIdeasRecheckResultResponse = GetIdeasRecheckResultResponses[keyof GetIdeasRecheckResultResponses];
 
 export type ListBackfillFailedUnitsData = {
     body?: never;
@@ -62453,6 +63256,47 @@ export type CreatePlanResponses = {
 
 export type CreatePlanResponse = CreatePlanResponses[keyof CreatePlanResponses];
 
+export type PreviewPlanData = {
+    body: PlanPreviewAsk;
+    path?: never;
+    query?: never;
+    url: '/api/plans/preview';
+};
+
+export type PreviewPlanErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PreviewPlanError = PreviewPlanErrors[keyof PreviewPlanErrors];
+
+export type PreviewPlanResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanPreviewView;
+};
+
+export type PreviewPlanResponse = PreviewPlanResponses[keyof PreviewPlanResponses];
+
 export type RunPlansData = {
     /**
      * Body
@@ -62692,6 +63536,56 @@ export type ListPlanDatesResponses = {
 
 export type ListPlanDatesResponse = ListPlanDatesResponses[keyof ListPlanDatesResponses];
 
+export type AnswerPlanDateData = {
+    body: PlanAnswer;
+    path: {
+        /**
+         * Plan Id
+         */
+        plan_id: string;
+        /**
+         * Due Date
+         */
+        due_date: string;
+    };
+    query?: never;
+    url: '/api/plans/{plan_id}/dates/{due_date}/answer';
+};
+
+export type AnswerPlanDateErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AnswerPlanDateError = AnswerPlanDateErrors[keyof AnswerPlanDateErrors];
+
+export type AnswerPlanDateResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanDateView;
+};
+
+export type AnswerPlanDateResponse = AnswerPlanDateResponses[keyof AnswerPlanDateResponses];
+
 export type CatchUpPlanDateData = {
     body?: never;
     path: {
@@ -62795,6 +63689,257 @@ export type MarkPlanLineResponses = {
 };
 
 export type MarkPlanLineResponse = MarkPlanLineResponses[keyof MarkPlanLineResponses];
+
+export type DraftPlanChangeData = {
+    body: PlanDraftCreate;
+    path: {
+        /**
+         * Plan Id
+         */
+        plan_id: string;
+    };
+    query?: never;
+    url: '/api/plans/{plan_id}/drafts';
+};
+
+export type DraftPlanChangeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DraftPlanChangeError = DraftPlanChangeErrors[keyof DraftPlanChangeErrors];
+
+export type DraftPlanChangeResponses = {
+    /**
+     * Successful Response
+     */
+    201: PlanDraftView;
+};
+
+export type DraftPlanChangeResponse = DraftPlanChangeResponses[keyof DraftPlanChangeResponses];
+
+export type ApplyPlanDraftData = {
+    body?: never;
+    path: {
+        /**
+         * Plan Id
+         */
+        plan_id: string;
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/plans/{plan_id}/drafts/{draft_id}/apply';
+};
+
+export type ApplyPlanDraftErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ApplyPlanDraftError = ApplyPlanDraftErrors[keyof ApplyPlanDraftErrors];
+
+export type ApplyPlanDraftResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanView;
+};
+
+export type ApplyPlanDraftResponse = ApplyPlanDraftResponses[keyof ApplyPlanDraftResponses];
+
+export type DiscardPlanDraftData = {
+    body?: never;
+    path: {
+        /**
+         * Plan Id
+         */
+        plan_id: string;
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/plans/{plan_id}/drafts/{draft_id}/discard';
+};
+
+export type DiscardPlanDraftErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DiscardPlanDraftError = DiscardPlanDraftErrors[keyof DiscardPlanDraftErrors];
+
+export type DiscardPlanDraftResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanView;
+};
+
+export type DiscardPlanDraftResponse = DiscardPlanDraftResponses[keyof DiscardPlanDraftResponses];
+
+export type RebalancePlanData = {
+    body?: never;
+    path: {
+        /**
+         * Plan Id
+         */
+        plan_id: string;
+    };
+    query?: never;
+    url: '/api/plans/{plan_id}/rebalance';
+};
+
+export type RebalancePlanErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RebalancePlanError = RebalancePlanErrors[keyof RebalancePlanErrors];
+
+export type RebalancePlanResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanRebalanceView;
+};
+
+export type RebalancePlanResponse = RebalancePlanResponses[keyof RebalancePlanResponses];
+
+export type ReplayPlanData = {
+    body?: never;
+    path: {
+        /**
+         * Plan Id
+         */
+        plan_id: string;
+    };
+    query?: {
+        /**
+         * Start
+         */
+        start?: string | null;
+        /**
+         * End
+         */
+        end?: string | null;
+        /**
+         * Benchmark
+         */
+        benchmark?: string | null;
+    };
+    url: '/api/plans/{plan_id}/replay';
+};
+
+export type ReplayPlanErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReplayPlanError = ReplayPlanErrors[keyof ReplayPlanErrors];
+
+export type ReplayPlanResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanReplayView;
+};
+
+export type ReplayPlanResponse = ReplayPlanResponses[keyof ReplayPlanResponses];
 
 export type GetPlatformData = {
     body?: never;

@@ -359,12 +359,12 @@ PRODUCERS: tuple[Producer, ...] = (
         "`options:{key}:{portfolio}:{as of}`",
     ),
     _p(
-        "plans/runner.py",
-        "a plan's date is due, was worked or was missed",
+        "plans/messages.py",
+        "a plan date is due, was worked or was missed, or a share stopped trading",
         "order",
         ("info", "warning"),
         ("low", "normal"),
-        ("users", "owner"),
+        "users",
         "`plan:{id}:{due date}`, `plan:{id}:missed:{due date}`",
     ),
     _p(

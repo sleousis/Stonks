@@ -67,6 +67,13 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks orders change` | `POST /api/orders/{client_id}/change` |
 | `stonks orders place` | `POST /api/orders/manual` |
 | `stonks plan confirm` | `POST /api/planner/confirm` |
+| `stonks plans change` | `PUT /api/plans/{plan_id}`, `POST /api/plans/{plan_id}/drafts` |
+| `stonks plans create` | `POST /api/plans` |
+| `stonks plans end` | `POST /api/plans/{plan_id}/actions`, `POST /api/plans/{plan_id}/drafts` |
+| `stonks plans pause` | `POST /api/plans/{plan_id}/actions`, `POST /api/plans/{plan_id}/drafts` |
+| `stonks plans resume` | `POST /api/plans/{plan_id}/actions`, `POST /api/plans/{plan_id}/drafts` |
+| `stonks plans run` | `POST /api/plans/run` |
+| `stonks plans skip` | `POST /api/plans/{plan_id}/actions`, `POST /api/plans/{plan_id}/drafts` |
 | `stonks price-alerts create` | `POST /api/price-alerts` |
 | `stonks price-alerts delete` | `DELETE /api/price-alerts/{alert_id}` |
 | `stonks price-alerts run` | `POST /api/price-alerts/evaluate` |
@@ -377,12 +384,17 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/people/{user_id}/unlock` | - |
 | `POST /api/planner/confirm` | `stonks plan confirm` |
 | `POST /api/planner/plan` | - |
-| `POST /api/plans` | - |
-| `POST /api/plans/run` | - |
-| `PUT /api/plans/{plan_id}` | - |
-| `POST /api/plans/{plan_id}/actions` | - |
+| `POST /api/plans` | `stonks plans create` |
+| `POST /api/plans/preview` | - |
+| `POST /api/plans/run` | `stonks plans run` |
+| `PUT /api/plans/{plan_id}` | `stonks plans change` |
+| `POST /api/plans/{plan_id}/actions` | `stonks plans pause`, `stonks plans resume`, `stonks plans skip`, `stonks plans end` |
+| `POST /api/plans/{plan_id}/dates/{due_date}/answer` | - |
 | `POST /api/plans/{plan_id}/dates/{due_date}/catch-up` | - |
 | `POST /api/plans/{plan_id}/dates/{due_date}/lines/{ticker}` | - |
+| `POST /api/plans/{plan_id}/drafts` | `stonks plans change`, `stonks plans pause`, `stonks plans resume`, `stonks plans skip`, `stonks plans end` |
+| `POST /api/plans/{plan_id}/drafts/{draft_id}/apply` | - |
+| `POST /api/plans/{plan_id}/drafts/{draft_id}/discard` | - |
 | `POST /api/portfolios` | - |
 | `PATCH /api/portfolios/{portfolio_id}` | - |
 | `POST /api/portfolios/{portfolio_id}/cash-flows` | `stonks cash-flows record` |

@@ -2811,11 +2811,56 @@ mcp = { limited = "an install step for the admin, run once by stonks users boots
 [[capability]]
 id = "plans.manage"
 domain = "portfolio"
-title = "Make, read, change, pause, skip and end a regular investing plan, buy a missed date and mark what you bought"
-routes = ["GET /api/plans", "POST /api/plans", "GET /api/plans/{plan_id}", "PUT /api/plans/{plan_id}", "POST /api/plans/{plan_id}/actions", "GET /api/plans/{plan_id}/dates", "POST /api/plans/{plan_id}/dates/{due_date}/catch-up", "POST /api/plans/{plan_id}/dates/{due_date}/lines/{ticker}"]
-console = ["listPlans", "createPlan", "getPlan", "changePlan", "actOnPlan", "listPlanDates", "catchUpPlanDate", "markPlanLine"]
-cli = { limited = "a person sets up a plan and its confirms in the console" }
-mcp = { limited = "a plan puts in money and buys on its own dates, so a person makes and changes it, never an assistant" }
+title = "Make, read, change, pause, skip and end a regular investing plan"
+routes = ["GET /api/plans", "POST /api/plans", "GET /api/plans/{plan_id}", "PUT /api/plans/{plan_id}", "POST /api/plans/{plan_id}/actions", "GET /api/plans/{plan_id}/dates"]
+console = ["listPlans", "createPlan", "getPlan", "changePlan", "actOnPlan", "listPlanDates"]
+cli = ["stonks plans list", "stonks plans show", "stonks plans dates", "stonks plans create", "stonks plans change", "stonks plans pause", "stonks plans resume", "stonks plans skip", "stonks plans end"]
+mcp = ["list_plans", "get_plan", "list_plan_dates", "create_plan", "change_plan", "set_plan_state"]
+
+[[capability]]
+id = "plans.preview"
+domain = "portfolio"
+title = "What a plan would do on its next dates before it is saved: shares, costs and what cannot be bought"
+routes = ["POST /api/plans/preview"]
+console = "previewPlan"
+cli = { limited = "the form of the console shows it while a person types" }
+mcp = { limited = "the form of the console shows it while a person types" }
+
+[[capability]]
+id = "plans.drafts"
+domain = "portfolio"
+title = "A change to a real-money plan that waits for its owner: propose, make or discard it"
+routes = ["POST /api/plans/{plan_id}/drafts", "POST /api/plans/{plan_id}/drafts/{draft_id}/apply", "POST /api/plans/{plan_id}/drafts/{draft_id}/discard"]
+console = ["applyPlanDraft", "discardPlanDraft"]
+cli = { limited = "only the person makes a change to a real-money plan, in the console" }
+mcp = ["change_plan", "set_plan_state"]
+
+[[capability]]
+id = "plans.dates"
+domain = "portfolio"
+title = "Say yes or no to a plan's list, buy a missed date and mark what you bought by hand"
+routes = ["POST /api/plans/{plan_id}/dates/{due_date}/answer", "POST /api/plans/{plan_id}/dates/{due_date}/catch-up", "POST /api/plans/{plan_id}/dates/{due_date}/lines/{ticker}"]
+console = ["answerPlanDate", "catchUpPlanDate", "markPlanLine"]
+cli = { limited = "a yes to a purchase and a person's own record are given in the console" }
+mcp = { limited = "a yes to a purchase is the person's own, never an assistant's" }
+
+[[capability]]
+id = "plans.rebalance"
+domain = "portfolio"
+title = "The trades that bring a drifted plan back to its mix, with their cost and tax (never sent)"
+routes = ["GET /api/plans/{plan_id}/rebalance"]
+console = "rebalancePlan"
+cli = "stonks plans rebalance"
+mcp = "get_plan_rebalance"
+
+[[capability]]
+id = "plans.replay"
+domain = "portfolio"
+title = "A plan replayed over past prices, beside putting all the money in at once"
+routes = ["GET /api/plans/{plan_id}/replay"]
+console = "replayPlan"
+cli = "stonks plans replay"
+mcp = "replay_plan"
 
 [[capability]]
 id = "plans.run"
@@ -2823,8 +2868,17 @@ domain = "portfolio"
 title = "Work the plan dates due now (the plans job runs it after each close)"
 routes = ["POST /api/plans/run"]
 console = { limited = "an operator job, run by the plans scheduler job" }
-cli = "stonks schedule run-now"
+cli = ["stonks plans run", "stonks schedule run-now"]
 mcp = { limited = "an operator job, run by the plans scheduler job" }
+
+[[capability]]
+id = "accounts.buyable"
+domain = "portfolio"
+title = "What you may not buy in a strategy, a mix or a plan, why, and what is close to it"
+routes = ["GET /api/buyable"]
+console = "checkBuyable"
+cli = { limited = "stonks plans create names what cannot be bought, and orders preview does it for one order" }
+mcp = { limited = "the plan tools name what cannot be bought in their own answers" }
 
 [[capability]]
 id = "ideas.builtin"

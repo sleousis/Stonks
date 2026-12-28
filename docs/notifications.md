@@ -127,7 +127,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `ops/restored_tokens.py` | your API tokens after a restore | system | info | default | users | `restore:{backup id}:{time}` |
 | `options/live/notices.py` | option orders and option events | order, risk | warning | normal, high | owner | `option_ticket:{portfolio}:{key}:{status}`, `option_event:{order}` |
 | `options/live/run.py` | an options check on a live book | risk | warning, error | high | owner | `options:{key}:{portfolio}:{as of}` |
-| `plans/runner.py` | a plan's date is due, was worked or was missed | order | info, warning | low, normal | users, owner | `plan:{id}:{due date}`, `plan:{id}:missed:{due date}` |
+| `plans/messages.py` | a plan date is due, was worked or was missed, or a share stopped trading | order | info, warning | low, normal | users | `plan:{id}:{due date}`, `plan:{id}:missed:{due date}` |
 | `platform_alerts/service.py` | platform alerts and when they clear | system | info, warning | default | admins | `platform:{alert}`, `platform:backup_late:{time}` |
 | `price_alerts/evaluate.py` | a price alert fired, or has no recent price | price_alert | info | default | users | `price:{rule}:{ticker}:{observed at}`, `price-stale:{user}:{week}` |
 | `production/absence.py` | you have been away while real money trades | risk | warning | high | users | `trader_away:{user}:{last seen}:{week}` |

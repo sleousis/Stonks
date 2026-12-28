@@ -15,6 +15,7 @@ For each portfolio with tickets due:
    strategy that stopped after the tick (paused, retired, stopped in the
    portfolio): its opening tickets are held, its exits still go out,
    unless the owner chose to keep its positions (REQ-STRAT-XA-2). A
+   plan the person paused or ended holds its buys too (REQ-LEAD-PLAN-7). A
    held ticket stays approved until the deadline. An option ticket that
    only closes (a whole closing combo) goes out under any halt (ADV9): a
    short option left open can be assigned.
@@ -80,6 +81,7 @@ from stonks.execution.order_state import (
 from stonks.execution.reconcile import never_arrived, reconcile_order, revive_never_arrived
 from stonks.execution.refusals import rejection_words
 from stonks.logging import get_logger
+from stonks.plans.guard import active_plans
 from stonks.production.halts import active_halts
 from stonks.production.live.checks import CheckResult, Publish, submit_gate
 from stonks.production.live.gap import (
@@ -280,6 +282,7 @@ class _Stops:
     stop_buys: bool
     running: frozenset[str]
     kept: frozenset[str]
+    active_plans: frozenset[str]
 
     def holds(self, ticket: Ticket) -> bool:
         if self.book_running and _option_close(ticket):
@@ -290,6 +293,9 @@ class _Stops:
             return True  # REQ-STRAT-XA-2: its owner chose to keep the positions
         # a stopped strategy's exits still go out (P28): only its opens wait
         stopped = ticket.strategy_id is not None and ticket.strategy_id not in self.running
+        # REQ-LEAD-PLAN-7: a paused or ended plan buys nothing more
+        plan_id = (ticket.order.decision_context or {}).get("plan_id")
+        stopped = stopped or (plan_id is not None and plan_id not in self.active_plans)
         return self.stop_all or ((stopped or self.stop_buys) and not _reduces(ticket))
 
 
@@ -307,6 +313,7 @@ def _stops_now(state: SqliteState, portfolio_id: str, owner: Any, clock: Clock) 
         stop_buys=any(h.halt == "buys" for h in halts),
         running=frozenset(_running_strategies(state, portfolio_id)),
         kept=frozenset(kept_strategies(state, portfolio_id)),
+        active_plans=active_plans(state, portfolio_id),
     )
 
 

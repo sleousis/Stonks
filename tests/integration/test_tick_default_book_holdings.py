@@ -16,6 +16,7 @@ from stonks.accounts import (
     Scope,
     UserRepository,
 )
+from stonks.accounts.paper import ensure_paper_account
 from stonks.plans.store import create_plan, set_status
 from stonks.plans.terms import MixTarget, PlanTerms
 from stonks.production.tick import TickSettings, load_tick_plan, run_tick
@@ -101,7 +102,7 @@ def test_a_plan_portfolio_gets_its_splits_and_dividends(env):  # noqa: F811 - th
             cadence="monthly",
             first_date=date(2026, 3, 2),
             target=MixTarget(weights={"FLAT.US": 1.0}),
-            runs_as="simulated",
+            acts="auto",
         ),
         actor="t",
         today=date(2026, 3, 1),
@@ -119,3 +120,30 @@ def test_a_plan_portfolio_gets_its_splits_and_dividends(env):  # noqa: F811 - th
     )[0]
     assert json.loads(row["positions_json"]) == {"FLAT.US": 20.0}
     assert row["cash"] == 110.0
+
+
+def test_the_paper_account_a_plan_bought_into_keeps_its_book(env):  # noqa: F811 - the imported fixture
+    """A plan on a portfolio at a broker buys on the paper account beside it
+    first. Its splits apply there, and the broker's own book is never made."""
+    _, state, _ = env
+    _retire_everything(state)
+    pid, owner_id = _own_portfolio(state)
+    state.execute("UPDATE portfolios SET kind = 'broker' WHERE id = ?", [pid])
+    owner = Scope.for_user(UserRepository(state).get(owner_id))
+    paper = ensure_paper_account(state, PortfolioRepository(state).get(owner, pid))
+    terms = PlanTerms(
+        amount=100,
+        currency="USD",
+        cadence="monthly",
+        first_date=date(2026, 3, 2),
+        target=MixTarget(weights={"FLAT.US": 1.0}),
+        acts="auto",
+    )
+    create_plan(
+        state, owner_id=owner_id, portfolio_id=pid, terms=terms, actor="t", today=date(2026, 3, 1)
+    )
+    assert load_tick_plan(state, SETTINGS).books == ()  # nothing bought yet
+    _snapshot(state, "2026-03-17", {"FLAT.US": 10.0}, cash=100.0, pid=paper.id)
+    [book] = load_tick_plan(state, SETTINGS).books
+    assert (book.portfolio_id, book.parent_id, book.mode) == (paper.id, pid, "paper")
+    assert book.spec.broker == "simulated" and not book.spec.strategy_weights

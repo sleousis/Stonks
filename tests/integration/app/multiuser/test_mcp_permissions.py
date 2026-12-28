@@ -26,7 +26,7 @@ import re
 import shutil
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +55,8 @@ from stonks.connections.settings import ConnectionsConfig
 from stonks.mcp.client import ApiClient
 from stonks.mcp.server import build_server
 from stonks.mcp.tool_routes import tool_route_calls
+from stonks.plans.store import create_plan
+from stonks.plans.terms import PlanTerms
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
 from tests.fakes.signup import FakeMailer
@@ -204,6 +206,15 @@ class Person:
         )
 
 
+#: A regular investing plan's terms, without its name and target.
+_PLAN: dict[str, Any] = {
+    "amount": 100.0,
+    "currency": "USD",
+    "cadence": "monthly",
+    "first_date": "2026-01-02",
+}
+
+
 def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str) -> dict[str, str]:
     with SqliteState(path) as state:
         pid = (
@@ -232,6 +243,16 @@ def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str)
             " VALUES (?, ?, ?, '{}', ?, ?)",
             [f"scr_{tag.lower()}", user_id, f"{tag}SCREEN", now, now],
         )
+        plan = create_plan(
+            state,
+            owner_id=user_id,
+            portfolio_id=pid,
+            terms=PlanTerms.model_validate(
+                _PLAN | {"name": f"{tag}PLAN", "target": {"kind": "strategy", "strategy_id": "x"}}
+            ),
+            actor="t",
+            today=date(2026, 1, 1),
+        )
         state.execute(
             "INSERT INTO ranking_systems (id, owner_id, name, spec_json, created_at, updated_at)"
             " VALUES (?, ?, ?, ?, ?, ?)",
@@ -254,6 +275,7 @@ def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str)
         "connection": conn.id,
         "watchlist": f"wl_{tag.lower()}",
         "screen": f"scr_{tag.lower()}",
+        "plan": plan.id,
         "ranking": f"rks_{tag.lower()}",
     }
 
@@ -991,6 +1013,29 @@ CASES: dict[str, Case] = {
     ),
     "get_tax_year": _c("GET", "/api/tax/year", lambda i: {"portfolio_id": i["portfolio"]}),
     "get_fx_rate": _c("GET", "/api/fx/rate", lambda i: {"base": "EUR", "quote": "USD"}),
+    # regular investing plans (docs/requirements/lead.md)
+    "list_plans": _c("GET", "/api/plans"),
+    "get_plan": _c("GET", "/api/plans/{plan_id}", lambda i: {"plan_id": i["plan"]}),
+    "list_plan_dates": _c("GET", "/api/plans/{plan_id}/dates", lambda i: {"plan_id": i["plan"]}),
+    "replay_plan": _c("GET", "/api/plans/{plan_id}/replay", lambda i: {"plan_id": i["plan"]}),
+    "get_plan_rebalance": _c(
+        "GET", "/api/plans/{plan_id}/rebalance", lambda i: {"plan_id": i["plan"]}
+    ),
+    "create_plan": _c(
+        "POST",
+        "/api/plans",
+        lambda i: _PLAN | {"portfolio_id": i["portfolio"], "mix": {"UP.US": 1.0}, "confirm": True},
+    ),
+    "change_plan": _c(
+        "PUT",
+        "/api/plans/{plan_id}",
+        lambda i: {"plan_id": i["plan"], "amount": 120.0, "confirm": True},
+    ),
+    "set_plan_state": _c(
+        "POST",
+        "/api/plans/{plan_id}/actions",
+        lambda i: {"plan_id": i["plan"], "action": "pause", "confirm": True},
+    ),
     "list_cash_flows": _c(
         "GET",
         "/api/portfolios/{portfolio_id}/cash-flows",

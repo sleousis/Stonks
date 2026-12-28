@@ -1425,6 +1425,7 @@ class LiveService:
         from stonks.accounts.rules.buyable import strategy_choices, unbuyable
         from stonks.accounts.rules.inputs import kid_flags, restricted_tickers
         from stonks.app.replay import book_strategies
+        from stonks.plans.books import mix_tickers
         from stonks.production.live.context import instrument_facts
         from stonks.production.live.gates import buyable_check
         from stonks.production.universe import EmptyUniverseError, production_tickers
@@ -1446,6 +1447,8 @@ class LiveService:
                 for sid in book_strategies(state, portfolio.id)
                 if sid in handles
             }
+            if tickers := mix_tickers(state, portfolio.id):  # REQ-LEAD-COST-5
+                choices["the plan"] = tickers
             facts = instrument_facts(lake, sorted({t for c in choices.values() for t in c}))
         inputs = AccountRuleInputs(
             profile=profile,
@@ -1458,9 +1461,13 @@ class LiveService:
 
     def _replay(self, state: SqliteState, portfolio_id: str) -> GateCheck:
         """Roadmap 23.15: the book's strategies replayed over the last
-        sessions. Blocks on no decision or all errors, never on P&L."""
+        sessions. Blocks on no decision or all errors, never on P&L. A
+        fixed mix plan has no strategy whose decisions could be replayed."""
         from stonks.app.replay import book_strategies, replay_gate_check, run_replay
+        from stonks.plans.books import mix_plan_running
 
+        if mix_plan_running(state, portfolio_id) is not None:
+            return GateCheck("recent_replay", True, "a fixed mix has no strategy to replay")
         try:
             report = run_replay(self._ctx, state, book_strategies(state, portfolio_id))
         except Exception as exc:  # a replay that cannot run is shown, not hidden
