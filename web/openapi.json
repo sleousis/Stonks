@@ -23804,6 +23804,17 @@
       },
       "IntradayCheckView": {
         "properties": {
+          "measured": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured"
+          },
           "name": {
             "enum": [
               "intraday_sessions",
@@ -23828,23 +23839,12 @@
               }
             ],
             "title": "Required"
-          },
-          "value": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value"
           }
         },
         "required": [
           "name",
           "passed",
-          "value",
+          "measured",
           "required"
         ],
         "title": "IntradayCheckView",
@@ -42210,6 +42210,11 @@
       },
       "PlanOutcomeView": {
         "properties": {
+          "currency": {
+            "description": "The plan's currency.",
+            "title": "Currency",
+            "type": "string"
+          },
           "deposited": {
             "title": "Deposited",
             "type": "number"
@@ -42260,6 +42265,7 @@
         },
         "required": [
           "name",
+          "currency",
           "deposited",
           "value",
           "money_return",
@@ -42474,6 +42480,11 @@
       },
       "PlanReplayPoint": {
         "properties": {
+          "currency": {
+            "description": "The plan's currency.",
+            "title": "Currency",
+            "type": "string"
+          },
           "day": {
             "format": "date",
             "title": "Day",
@@ -42490,6 +42501,7 @@
         },
         "required": [
           "day",
+          "currency",
           "value",
           "deposited"
         ],
@@ -42515,6 +42527,11 @@
           },
           "cash": {
             "$ref": "#/components/schemas/PlanOutcomeView"
+          },
+          "currency": {
+            "description": "The plan's currency.",
+            "title": "Currency",
+            "type": "string"
           },
           "curve": {
             "items": {
@@ -42561,6 +42578,7 @@
           "start",
           "end",
           "dates",
+          "currency",
           "invested",
           "fees",
           "carried",
@@ -51935,14 +51953,14 @@
             "title": "Day",
             "type": "string"
           },
-          "value": {
-            "title": "Value",
+          "growth": {
+            "title": "Growth",
             "type": "number"
           }
         },
         "required": [
           "day",
-          "value"
+          "growth"
         ],
         "title": "RerunPointView",
         "type": "object"
@@ -53530,14 +53548,14 @@
             "title": "Day",
             "type": "string"
           },
-          "value": {
-            "title": "Value",
+          "growth": {
+            "title": "Growth",
             "type": "number"
           }
         },
         "required": [
           "day",
-          "value"
+          "growth"
         ],
         "title": "ReturnPointView",
         "type": "object"
@@ -119160,7 +119178,8 @@
         "summary": "Preview Plan",
         "tags": [
           "plans"
-        ]
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/plans/run": {
@@ -148040,6 +148059,22 @@
       "meaning": "The PDF is password protected.",
       "refusal": false,
       "status": 422
+    },
+    {
+      "action": "Send it as a draft. The plan's owner applies it in the web app.",
+      "code": "plan_draft_only",
+      "generic": false,
+      "meaning": "A change to a real-money plan cannot be made from here.",
+      "refusal": true,
+      "status": 409
+    },
+    {
+      "action": "Say whether they are old or new shares and send them again.",
+      "code": "plan_split_question",
+      "generic": false,
+      "meaning": "The numbers look like shares from before a split.",
+      "refusal": false,
+      "status": 409
     },
     {
       "action": "Type the name exactly as shown.",

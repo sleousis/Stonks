@@ -13036,6 +13036,10 @@ export type IntervalInfo = {
  */
 export type IntradayCheckView = {
     /**
+     * Measured
+     */
+    measured: number | null;
+    /**
      * Name
      */
     name: 'intraday_sessions' | 'intraday_orders' | 'intraday_no_drift' | 'intraday_fill_cost';
@@ -13047,10 +13051,6 @@ export type IntradayCheckView = {
      * Required
      */
     required: number | null;
-    /**
-     * Value
-     */
-    value: number | null;
 };
 
 /**
@@ -23465,6 +23465,12 @@ export type PlanNextView = {
  */
 export type PlanOutcomeView = {
     /**
+     * Currency
+     *
+     * The plan's currency.
+     */
+    currency: string;
+    /**
      * Deposited
      */
     deposited: number;
@@ -23620,6 +23626,12 @@ export type PlanRebalanceView = {
  */
 export type PlanReplayPoint = {
     /**
+     * Currency
+     *
+     * The plan's currency.
+     */
+    currency: string;
+    /**
      * Day
      */
     day: string;
@@ -23645,6 +23657,12 @@ export type PlanReplayView = {
      */
     carried: number;
     cash: PlanOutcomeView;
+    /**
+     * Currency
+     *
+     * The plan's currency.
+     */
+    currency: string;
     /**
      * Curve
      */
@@ -28832,9 +28850,9 @@ export type RerunPointView = {
      */
     day: string;
     /**
-     * Value
+     * Growth
      */
-    value: number;
+    growth: number;
 };
 
 /**
@@ -29761,9 +29779,9 @@ export type ReturnPointView = {
      */
     day: string;
     /**
-     * Value
+     * Growth
      */
-    value: number;
+    growth: number;
 };
 
 /**

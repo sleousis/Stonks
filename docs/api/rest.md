@@ -790,7 +790,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/buyable` | Check Buyable | sign-in |  | [BuyableView](#buyableview) |
 | GET | `/api/plans` | List Plans | sign-in |  | [Page_PlanView_](#page_planview_) |
 | POST | `/api/plans` | Create Plan | `portfolio.manage` | [PlanCreate](#plancreate) | [PlanView](#planview) |
-| POST | `/api/plans/preview` | Preview Plan | sign-in | [PlanPreviewAsk](#planpreviewask) | [PlanPreviewView](#planpreviewview) |
+| POST | `/api/plans/preview` | Preview Plan | `data.read` | [PlanPreviewAsk](#planpreviewask) | [PlanPreviewView](#planpreviewview) |
 | POST | `/api/plans/run` | Run Plans | `operations.run` | [PlanRunRequest](#planrunrequest) \| null | [PlanRunView](#planrunview) |
 | GET | `/api/plans/{plan_id}` | Get Plan | sign-in |  | [PlanView](#planview) |
 | PUT | `/api/plans/{plan_id}` | Change Plan | `portfolio.manage` | [PlanTerms](#planterms) | [PlanView](#planview) |
@@ -1330,6 +1330,8 @@ it leaves a `request.refused` row in the audit log.
 | `password_change_required` | 403 | You still use the first password an admin set. | Choose your own password, then try again. Audited. |
 | `password_unchanged` | 422 | The new password is the one you already have. | Choose a different password. |
 | `pdf_locked` | 422 | The PDF is password protected. | Attach a copy without a password. |
+| `plan_draft_only` | 409 | A change to a real-money plan cannot be made from here. | Send it as a draft. The plan's owner applies it in the web app. Audited. |
+| `plan_split_question` | 409 | The numbers look like shares from before a split. | Say whether they are old or new shares and send them again. |
 | `portfolio_name_mismatch` | 422 | The name you typed is not this portfolio's name. | Type the name exactly as shown. |
 | `portfolio_name_required` | 422 | Approve and auto need the portfolio's name typed. | Type the portfolio's name to confirm. |
 | `price_moved` | 409 | The price moved too far since the draft was made. | Review the new price and make a new draft. |
@@ -6069,10 +6071,10 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `measured` | number \| null | yes |  |
 | `name` | "intraday_sessions" \| "intraday_orders" \| "intraday_no_drift" \| "intraday_fill_cost" | yes |  |
 | `passed` | boolean | yes |  |
 | `required` | number \| null | yes |  |
-| `value` | number \| null | yes |  |
 
 ### IntradayDayView
 
@@ -9742,6 +9744,7 @@ What the next date will do, worked out with today's prices.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string | yes | The plan's currency. |
 | `deposited` | number | yes |  |
 | `money_return` | number \| null | yes | Return on the money put in. |
 | `name` | string | yes |  |
@@ -9794,6 +9797,7 @@ The trades of a full rebalance of what the plan holds. Nothing is ordered: a pla
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string | yes | The plan's currency. |
 | `day` | date | yes |  |
 | `deposited` | number | yes |  |
 | `value` | number | yes |  |
@@ -9807,6 +9811,7 @@ The plan's own terms over past prices, beside cash and a benchmark.
 | `benchmark` | [PlanOutcomeView](#planoutcomeview) \| null | no |  |
 | `carried` | number | yes |  |
 | `cash` | [PlanOutcomeView](#planoutcomeview) | yes |  |
+| `currency` | string | yes | The plan's currency. |
 | `curve` | list[[PlanReplayPoint](#planreplaypoint)] | no |  |
 | `dates` | integer | yes | Due dates worked. |
 | `end` | date | yes |  |
@@ -11689,7 +11694,7 @@ A past value that revised data moved.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `day` | date | yes |  |
-| `value` | number | yes |  |
+| `growth` | number | yes |  |
 
 ### ResearchProposalView
 
@@ -12015,7 +12020,7 @@ One return with everything needed to read it (GIPS, REQ-BOOKS-PNL-10).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `day` | date | yes |  |
-| `value` | number | yes |  |
+| `growth` | number | yes |  |
 
 ### ReviewImageView
 

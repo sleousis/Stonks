@@ -413,6 +413,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/plans/{plan_id}/drafts': 'portfolio.manage',
   'POST /api/plans/{plan_id}/drafts/{draft_id}/apply': 'portfolio.manage',
   'POST /api/plans/{plan_id}/drafts/{draft_id}/discard': 'portfolio.manage',
+  'POST /api/plans/preview': 'data.read',
   'POST /api/plans/run': 'operations.run',
   'POST /api/portfolios': 'paper.manage',
   'POST /api/portfolios/{portfolio_id}/cash-flows': 'portfolio.manage',
