@@ -466,6 +466,8 @@ What the worker cannot do:
 | A separate process with a clean environment | Reading the server's memory, secrets (`STONKS_*`, broker keys, API keys) or the server's files by path |
 | Windows job object, or `RLIMIT_*` on Linux and macOS | More than `memory_mb` of memory, more than `cpu_seconds` of CPU, any child process (Linux: for a non-root user, which the Docker image is) |
 | A fresh network namespace (Linux, when allowed) | Any network at all |
+| Landlock file rules (Linux 5.13 or newer, when the kernel has Landlock on) | Reads outside Python, the code on its path and the system libraries, writes outside its own temp directory, and starting any program. The kernel enforces it, so native code cannot go around it |
+| A seccomp system call filter (Linux on x86-64 or ARM64) | Sockets, new processes, signals and debugging calls to other processes, new namespaces, and changes to a file's mode, owner, times or extended attributes, even in its own temp directory |
 | An audit hook (PEP 578) | Sockets and DNS, starting processes, `ctypes`, the registry, `gc` object walks, raising the limits, reads outside Python and the code on its path, any read of the data, state, artifacts and user code directories, and any write outside its own temp directory |
 | A time limit per call (`call_timeout_seconds`, `fit_timeout_seconds`) | A runaway loop. The worker is stopped and the call fails; the server stays up |
 | A time limit per run: 60 s for a smoke run (`smoke_timeout_seconds`), 1 hour for a backtest (`backtest_timeout_seconds`), 6 hours for a lab run (`lab_run_timeout_seconds`) | Many slow calls, each inside its own limit. The run is stopped and fails with a sentence that names the limit |
@@ -478,7 +480,15 @@ Who reads what:
 
 Its `lake` is a read-only handle: only `get_*` reads and a few others (`members_as_of`, `fund_holdings`, ...) reach the lake the caller passed, so it sees the same point-in-time data as a built-in strategy. No SQL, no writes, no connection.
 
-`tests/integration/test_sandbox_escapes.py` tries each way out on Windows and Linux. What is left: an audit hook is not a hard boundary on its own, so a bug in CPython or a native library could still reach the OS; on Linux as root, or where user namespaces are off, the process and network limits rest on the audit hook. Run the Docker image (non-root) for the strongest setup. The limits are under `[sandbox]` in `config/default.toml`.
+`tests/integration/test_sandbox_escapes.py` tries each way out on Windows and Linux. `tests/integration/test_sandbox_kernel.py` tries them again on Linux with the kernel layer alone, no audit hook. The worker reports the layers that took effect, the log line `sandbox.started` lists them, and `sandbox.kernel_layer_missing` warns when the kernel gave no Landlock or no filter. The worker still runs then, on the other layers.
+
+What is left:
+
+- The kernel layer covers Linux only. An audit hook is not a hard boundary on its own, so without the kernel layer a bug in CPython or a native library could reach the OS.
+- Landlock can only allow folders. A data directory inside a folder the worker may read (a checkout with the data under the code path) rests on the audit hook. The Docker image keeps them apart.
+- A bug in the Linux kernel itself is outside what these layers can stop.
+
+Run the Docker image (non-root) for the strongest setup. The limits are under `[sandbox]` in `config/default.toml`.
 
 ## Security checks in CI
 
