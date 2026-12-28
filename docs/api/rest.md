@@ -3401,7 +3401,7 @@ The open operational halt, when stale or disputed prices opened it.
 | `books` | list[[HoldBook](#holdbook)] | yes |  |
 | `halt_id` | integer | yes |  |
 | `more` | integer | no |  |
-| `reason` | "stale_price" \| "price_gap" \| "quarantine" \| "backup_source" \| "source_gone" | yes |  |
+| `reason` | "stale_price" \| "price_gap" \| "quarantine" \| "not_trading" \| "backup_source" \| "source_gone" | yes |  |
 | `since` | string | yes |  |
 | `tickers` | list[string] | yes |  |
 
@@ -5544,7 +5544,7 @@ New buys of ``ticker`` our data held back.
 | `as_of` | date \| null | yes |  |
 | `books` | list[[HoldBook](#holdbook)] | yes |  |
 | `detail` | string | yes |  |
-| `reason` | "stale_price" \| "price_gap" \| "quarantine" \| "backup_source" \| "source_gone" | yes |  |
+| `reason` | "stale_price" \| "price_gap" \| "quarantine" \| "not_trading" \| "backup_source" \| "source_gone" | yes |  |
 | `ticker` | string | yes |  |
 
 ### HeldTickerView
@@ -9861,6 +9861,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 | `market_value` | number \| null | yes |  |
 | `market_value_base` | number \| null | no | market_value in the portfolio's base currency, at the FX rate of the price date; null when unpriced or no FX rate is stored. |
 | `multiplier` | number | no | Units per contract: 1 for a stock, 100 for a standard option. price and avg_cost are per unit; market_value, cost_basis and unrealized_pnl count it. |
+| `not_trading` | "delisted" \| "taken_over" \| "suspended" \| null | no | Set when the name no longer trades (delisted, taken over or suspended): it is valued at its last price, from price_date. |
 | `price` | number \| null | yes |  |
 | `price_date` | date \| null | yes |  |
 | `quantity` | number | yes |  |
@@ -10404,6 +10405,7 @@ The paper a published factor comes from (roadmap 23.13).
 | `has_paper` | boolean | yes |  |
 | `name` | string | yes |  |
 | `needs_gateway` | boolean | yes |  |
+| `read_only_reason` | string \| null | no |  |
 
 ### PurgeResult
 

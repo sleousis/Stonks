@@ -120,6 +120,9 @@ class ProviderView(BaseModel):
     #: For a gateway provider, the gateways you may use: the ones an admin
     #: set up for everyone and your own (``GET /api/connections/gateways``).
     gateways: list[str] = Field(default_factory=list)
+    #: Why a provider that could trade only reads in this version: its
+    #: adapter has not passed the broker checks (REQ-LEAD-BRK-5).
+    read_only_reason: str | None = None
 
 
 def visible_providers(
@@ -342,6 +345,7 @@ class ConnectionsAppService:
                     enabled=p.enabled,
                     has_paper=p.has_paper,
                     needs_gateway=p.needs_gateway,
+                    read_only_reason=p.read_only_reason,
                 )
                 for p in svc.providers(scope)
             ]

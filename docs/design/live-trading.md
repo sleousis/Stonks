@@ -622,11 +622,17 @@ sequenceDiagram
 | Stuck order at EOD | high | owner |
 | Order rejected by IBKR | high (owner decision NOTIF8) | owner |
 | Orders not reconciled | high | owner |
+| A holding no longer trades (delisted, taken over or suspended) | high | owner |
+| A holding trades again | normal | owner |
 | TCA gap outside the band for 20 fills | normal | owner, admins |
 | Stage demoted from real money | high | owner, admins |
 | Any other stage change | normal | owner, and admins when it reaches real money |
 
 "TCA gap outside the band" means the whole 95% interval of the mean gap of the newest 20 filled orders lies above `[production.live.tca_alert] band_bps`. The whole portfolio, each strategy and each order type is checked on its own newest 20, and one alert names the strategies and order types. `tca_gap_alerts` keeps what was said, so each is named again only after 20 new fills. The admins' copies name no portfolio, strategy or order type.
+
+"No longer trades" (REQ-LEAD-BRK-14, `production/not_trading.py`) reads the instrument's delisting flag, or a session its whole market traded and it did not. The check runs after each trading run and after the nightly price top-up, for portfolios with real money and linked accounts. A market whose prices are late alerts nobody. New buys stop, closes still go out, and Stonks books no cash and no new shares until the broker reports them.
+
+Such a holding also has no fresh price. Once its last one is older than `max_price_staleness_days` (7 by default), its portfolio opens nothing new in any name (REQ-DATA-LOSS-4, the `price_loss` gate) until the broker books the holding away or it trades again. Closes still go out.
 
 High urgency skips quiet hours, as the notification design says.
 
@@ -737,7 +743,7 @@ Wave 1 landed 19.1, 19.4, 19.6 and 19.7, plus the deploy side of 20.6. Where it 
 - **Gateway health.** The `broker_health` job runs in the scheduler, so the scheduler joins the internal `ibkr` network too. Metrics are labelled by gateway and mode, never by account. A gateway down for two sessions, or with a real fault, pauses the auto subscriptions of the portfolios listed on it (`[brokers.ibkr.gateways.<name>] portfolios`). `SocketProbe` only checks the port. The adapter adds a login and account check (19.2).
 - **One migration.** Everything wave 1 stores is in SQLite migration 028: live order and fill columns, halt kinds, `live_allocations`, `broker_gateway_status`, `account_profiles`, `settlement_ledger`, `account_restricted` and `product_documents`.
 - **Order state machine.** `orders.state` holds the fine state: `pending`, `submitted`, `accepted`, `partially_filled`, `filled`, `pending_cancel`, `cancelled`, `expired`, `rejected` and `unknown`. `status` follows it, so every reader keeps working. Changes go through one transition table (`execution/order_state.py`) with a property test, and reconciliation refuses a report the table forbids. IBKR statuses map onto it in `execution/brokers/ibkr/status.py`. The tick's own writers move over with the submit split (19.8).
-- **Timed-out orders.** A submit, cancel or modify whose outcome is unknown becomes `unknown`. Nothing is sent for it again until reconciliation resolves it by client id. `startup_reconcile` and `require_reconciled` are the gate a submit window waits for (19.8 calls them).
+- **Timed-out orders.** A submit, cancel or modify whose outcome is unknown becomes `unknown`. Nothing is sent for it again until reconciliation resolves it by client id. Until then every sender (the tick, the submit window, algo slices, protective stops and the intraday router) also holds any other order for that share (`unknown_tickers`, REQ-LEAD-BRK-4). `startup_reconcile` and `require_reconciled` are the gate a submit window waits for (19.8 calls them).
 - **Clock.** Phase 19 code takes a `Clock` (`core/clock.py`: system, fixed and fake) instead of calling the time itself.
 - **Instruments.** Wave 1 needed no contract details, so it adds no instrument model. The IBKR adapter uses the shared `InstrumentSpec` in `core/` (tick size, lot size, multiplier, currency, broker contract ids) when it lands.
 - **Protections.** Three more live rules, freqtrade style, off by default: `stop_cooldown` (no reopen of a ticker for some days after a stop-out), `stop_guard` (a strategy opens nothing after N stop-outs in a window) and `losing_lock` (a ticker whose last trades all lost is locked). They read the book's closed trades from its own fills. Until broker-side stops exist, a losing exit counts as a stop-out.

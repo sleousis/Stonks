@@ -75,8 +75,11 @@ from stonks.connections.models import (
 )
 from stonks.connections.ratelimit import limiter_for
 from stonks.connections.registry import enabled_provider, provider_classes
+from stonks.connections.route_gate import offered as route_offered
+from stonks.connections.route_gate import read_only_reason, trading_gate
 from stonks.connections.settings import ConnectionsConfig
 from stonks.connections.sync_state import SyncFreshness, sync_freshness
+from stonks.execution.brokers.conformance import guard_route
 from stonks.logging import get_logger
 from stonks.security import SecretBox, SecretBoxError
 from stonks.store.state import SqliteState
@@ -198,7 +201,7 @@ class ConnectionService:
                 enabled = False
             else:
                 enabled = True
-            offered = cls.capabilities_for(self.config)
+            offered = route_offered(cls, self.config)
             out.append(
                 ProviderInfo(
                     name=name,
@@ -210,6 +213,7 @@ class ConnectionService:
                     enabled=enabled,
                     has_paper=cls.has_paper,
                     needs_gateway=cls.needs_gateway,
+                    read_only_reason=read_only_reason(cls, self.config),
                 )
             )
         return out
@@ -887,15 +891,16 @@ class ConnectionService:
         Provider errors come back redacted. ``session`` names the calling
         process, so a provider with one session per process (IBKR's client
         ids) opens the right one: ``api`` for the API (roadmap 19.17)."""
-        from stonks.connections.base import Capability
 
         portfolio = owned_portfolio(self._state, scope, portfolio_id)
         if not portfolio.broker_connection_id or not portfolio.external_account_id:
             raise ConnectionsError(f"portfolio {portfolio_id!r} is not linked to a broker account")
         record = owned_connection(self._state, scope, portfolio.broker_connection_id)
         cls = enabled_provider(self.config, record.provider)
-        if Capability.TRADE not in cls.capabilities_for(self.config):
-            raise CapabilityMissing(f"{record.provider} does not place orders here")
+        gate = trading_gate(cls, self.config)
+        if gate is None:
+            reason = read_only_reason(cls, self.config)
+            raise CapabilityMissing(reason or f"{record.provider} does not place orders here")
         credentials = self._open_credentials(self._secret_box(), record.id)
         cls.check_access(credentials, self.config, record.user_id)
         try:
@@ -913,7 +918,10 @@ class ConnectionService:
         # every provider's trader and every order path.
         from stonks.production.live.stage_guard import guard_live_stage, portfolio_stage_lookup
 
-        return guard_live_stage(trader, portfolio_stage_lookup(self._state, portfolio_id))
+        guarded = guard_live_stage(trader, portfolio_stage_lookup(self._state, portfolio_id))
+        # REQ-LEAD-BRK-5: a route that has not passed the broker checks in
+        # this version takes no new order, and its open orders can be cancelled
+        return guard_route(guarded, gate)
 
     # ---- key rotation ---------------------------------------------------------------------
 

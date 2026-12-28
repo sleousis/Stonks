@@ -10463,6 +10463,7 @@
               "stale_price",
               "price_gap",
               "quarantine",
+              "not_trading",
               "backup_source",
               "source_gone"
             ],
@@ -21159,6 +21160,7 @@
               "stale_price",
               "price_gap",
               "quarantine",
+              "not_trading",
               "backup_source",
               "source_gone"
             ],
@@ -43244,6 +43246,23 @@
             "title": "Multiplier",
             "type": "number"
           },
+          "not_trading": {
+            "anyOf": [
+              {
+                "enum": [
+                  "delisted",
+                  "taken_over",
+                  "suspended"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the name no longer trades (delisted, taken over or suspended): it is valued at its last price, from price_date.",
+            "title": "Not Trading"
+          },
           "price": {
             "anyOf": [
               {
@@ -46204,6 +46223,17 @@
           "needs_gateway": {
             "title": "Needs Gateway",
             "type": "boolean"
+          },
+          "read_only_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Only Reason"
           }
         },
         "required": [

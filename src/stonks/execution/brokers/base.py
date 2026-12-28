@@ -75,6 +75,12 @@ class StageRefusedError(OrderRejectedError, LiveTradingRefusedError):
     records it as rejected, never as an unknown outcome."""
 
 
+class RouteNotProvenError(OrderRejectedError, LiveTradingRefusedError):
+    """The broker's adapter has not passed the broker checks in this version
+    (REQ-LEAD-BRK-5). Raised before anything is sent, so the order is
+    recorded as rejected with the reason."""
+
+
 class BrokerUnavailableError(BrokerError):
     """The broker could not be reached (gateway down, link to the broker
     lost, competing session). A short outage: the book skips and alerts,
@@ -187,6 +193,23 @@ class OrderStateSource(Protocol):
     """
 
     def get_order_state(self, client_id: str) -> BrokerOrderState | None: ...
+
+
+#: Where a broker keeps an order: still working, ended (filled, cancelled,
+#: rejected, expired) or only as fills (REQ-LEAD-BRK-4).
+LookupPlace = Literal["open", "closed", "fills"]
+LOOKUP_PLACES: tuple[LookupPlace, ...] = ("open", "closed", "fills")
+
+
+@runtime_checkable
+class OrderLookupScope(Protocol):
+    """Optional capability: the places ``get_order_state`` searches by
+    client id. A send with no answer becomes ``unknown``, and reconciliation
+    calls it never received only when every place in
+    :data:`LOOKUP_PLACES` was searched, by this lookup or by the broker's
+    open orders and executions (``execution.reconcile``)."""
+
+    order_lookup_covers: frozenset[LookupPlace]
 
 
 @runtime_checkable

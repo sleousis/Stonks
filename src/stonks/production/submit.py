@@ -89,6 +89,7 @@ from stonks.production.live.gap import (
     preopen_holds,
 )
 from stonks.production.live.settings import LiveSettings
+from stonks.production.not_trading import NotTradingReader
 from stonks.production.ownership import owned_positions
 from stonks.production.send_lock import renew, send_lock
 from stonks.production.submit_combos import (
@@ -135,8 +136,9 @@ class PortfolioSubmit:
     reason: str | None = None
     #: The tickets the pre-open gap check held.
     gap_held: tuple[str, ...] = ()
-    #: Option tickets held because an option order of their underlying has
-    #: no answer from the broker yet (also in ``held``).
+    #: Tickets held because another order for the same share, or another
+    #: option order of the same underlying, has no answer from the broker
+    #: yet (also in ``held``).
     unknown_held: tuple[str, ...] = ()
     #: The ``submit`` reconcile report the gate stored.
     report_id: str | None = None
@@ -171,6 +173,7 @@ def submit_tickets(
     publish: Publish | None = None,
     actions_for: ActionsFor | None = None,
     lake_quotes: LakeQuotes | None = None,
+    not_trading: NotTradingReader | None = None,
 ) -> SubmitResult:
     """Send every approved ticket inside its window (of ``portfolio_id``
     when given). Never raises for one portfolio's broker.
@@ -182,7 +185,8 @@ def submit_tickets(
     default). ``actions_for``: the splits of the tickers a portfolio owns, so
     a split day is no drift at the gate (REQ-EXEC-REC-13). ``lake_quotes``:
     the freshest lake bars, read only for the opening tickets the broker gave
-    no pre-open quote for."""
+    no pre-open quote for. ``not_trading``: the names that no longer trade,
+    whose opening tickets are held (REQ-LEAD-BRK-14)."""
     from stonks.options.live.notices import option_ticket_notices
 
     run = _Run(
@@ -191,6 +195,7 @@ def submit_tickets(
         publish=publish,
         actions_for=actions_for,
         lake_quotes=lake_quotes,
+        not_trading=not_trading,
     )
     with option_ticket_notices(state, publish):
         return _submit_all(state, open_broker, clock, portfolio_id, run)
@@ -241,6 +246,7 @@ class _Run:
     publish: Publish | None
     actions_for: ActionsFor | None = None
     lake_quotes: LakeQuotes | None = None
+    not_trading: NotTradingReader | None = None
 
 
 def _submit_portfolio(
@@ -377,7 +383,10 @@ def _submit_with(
     limit = gap_limit(_price_band(run.risk, owner))
     quotes = _preopen_quotes(broker, stock_like, limit, log)
     quotes = _with_lake_quotes(state, portfolio_id, stock_like, quotes, limit, run, clock, log)
-    reasons = preopen_holds([t.order for t in stock_like], quotes, limit)
+    reasons = {
+        **preopen_holds([t.order for t in stock_like], quotes, limit),
+        **_not_trading_holds(stock_like, run, clock),
+    }
     gapped = [t for t in sendable if t.client_id in reasons]
     if gapped:
         log.warning("submit.held_by_gap", tickets=[t.id for t in gapped])
@@ -396,12 +405,12 @@ def _submit_with(
             log.warning("submit.held_by_halt", tickets=[t.id for t in order])
             return True
         # read before each send: an order of this run may have gone unknown
-        underlying = held_by_unknown(state, portfolio_id, order)
-        if underlying is None:
+        instrument = held_by_unknown(state, portfolio_id, order)
+        if instrument is None:
             renew(state, portfolio_id)
             return False
         unknown_held.extend(t.id for t in order)
-        log.warning("submit.held_by_unknown", underlying=underlying, tickets=[t.id for t in order])
+        log.warning("submit.held_by_unknown", instrument=instrument, tickets=[t.id for t in order])
         return True
 
     sent = failed = 0
@@ -477,6 +486,16 @@ def _preopen_quotes(
     except Exception as exc:
         log.warning("submit.quotes_failed", error=str(exc))
         return {}
+
+
+def _not_trading_holds(tickets: Sequence[Ticket], run: _Run, clock: Clock) -> dict[str, str]:
+    """The opening tickets on a name that stopped trading after the run
+    decided, each with why (REQ-LEAD-BRK-14). Closes always go out."""
+    opening = [t for t in tickets if is_opening(t.order)]
+    if run.not_trading is None or not opening:
+        return {}
+    found = run.not_trading(sorted({t.ticker for t in opening}), clock.now())
+    return {t.client_id: found[t.ticker] for t in opening if t.ticker in found}
 
 
 def _with_lake_quotes(

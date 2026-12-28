@@ -208,6 +208,11 @@ from stonks.production.live.stops import (
     tag_exits,
 )
 from stonks.production.monitor_settings import RiskMonitorSettings
+from stonks.production.not_trading import (
+    NotTrading,
+    fetched_every_evening,
+    find_not_trading,
+)
 from stonks.production.order_lineage import data_lineage, stamp_lineage
 from stonks.production.ownership import (
     drop_unowned_crossings,
@@ -387,6 +392,10 @@ class TickSettings:
     #: latest bar is older (the price ingest failed) is marked and sellable
     #: but not buyable. None (manual ticks): the staleness window only.
     bars_due: Mapping[str, date] | None = None
+    #: The configured universe (a list or a stored universe's id), whose bars
+    #: are fetched every evening: what tells a suspended name from a late
+    #: price (``stonks.production.not_trading``).
+    fetched_daily: str | Sequence[str] = ()
     #: Worker processes of the signal phase (``production.scoring``); 1
     #: scores in this process.
     scoring_workers: int = 1
@@ -847,6 +856,30 @@ class _TickRun:
     _shadow_error: Exception | None = None
     _vols: dict[str, float] | None = None
     _pit: PitSession | None = None
+    _not_trading: dict[str, NotTrading] = field(default_factory=dict)
+    _judged: set[str] = field(default_factory=set)
+
+    def not_trading(self, book: PriceBook) -> dict[str, NotTrading]:
+        """REQ-LEAD-BRK-14: the names with a fresh price in ``book`` that no
+        longer trade: not buyable, closes still go out. Each name is judged
+        once per tick. A read that fails holds nothing and is logged."""
+        new = book.fresh - self._judged
+        if new:
+            try:
+                daily = fetched_every_evening(self.lake, self.settings.fetched_daily, self.as_of)
+                found = find_not_trading(
+                    self.lake, new, self.as_of, daily=daily, last_dates=book.last_dates
+                )
+            except TickTimeoutError:
+                raise
+            except Exception as exc:
+                self.log.warning("tick.not_trading_unreadable", error=str(exc))
+                return {}
+            self._judged |= new
+            self._not_trading.update(found)
+            if found:
+                self.log.info("tick.not_trading", tickers=sorted(found))
+        return {t: n for t, n in self._not_trading.items() if t in book.fresh}
 
     def check_time(self) -> None:
         """Raise ``TickTimeoutError`` when the running phase is past its limit."""
@@ -1797,7 +1830,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         else ConstructionSettings.from_mapping(book.spec.construction)
     )
     asset_classes = _asset_classes(lake, [*universe, *portfolio.positions])
-    buyable = _buyable(book_prices, settings.bars_due) - run.price_holds
+    not_trading = run.not_trading(book_prices)
+    buyable = _buyable(book_prices, settings.bars_due) - run.price_holds - set(not_trading)
     if vendor is not None:
         buyable -= vendor.held_back(buyable)
     market = MarketView(
@@ -2114,6 +2148,10 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         fills_count += len(stop_fills) + paper.fills
     #: ``status_reason`` per client id (simulated partial fills).
     reasons: dict[str, str] = {}
+    #: Tickers whose send got no answer in this run, and those of them with
+    #: another order that waits for the next run (REQ-LEAD-BRK-4).
+    unanswered: set[str] = set()
+    unknown_held: set[str] = set()
 
     #: The quotes the live safeguards read for this decision.
     live = risk_context.live if risk_context is not None else None
@@ -2140,9 +2178,10 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             return
         except Exception as exc:
             # It may or may not have reached the broker: the row turns
-            # ``unknown`` and nothing is sent for it again until the next
-            # reconciliation settles it by client id (19.8).
+            # ``unknown`` and nothing is sent for its ticker again until the
+            # next reconciliation settles it by client id (19.8).
             any_failure = True
+            unanswered.add(order.ticker)
             log.warning("tick.order.failed", ticker=order.ticker, error=str(exc))
             mark_unknown(state, order.client_id, f"submit outcome unknown: {exc}"[:500])
             return
@@ -2174,6 +2213,11 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             # orders already sent stay in the ledger and are synced next run
             run.check_time()
             if external:
+                if order.ticker in unanswered:
+                    # no row: the next run decides again once it is settled
+                    log.warning("tick.order.held_by_unknown", client_id=order.client_id)
+                    unknown_held.add(order.ticker)
+                    continue
                 place_external(order)
                 continue
             if deferred:
@@ -2417,11 +2461,13 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 else {}
             ),
             **({"entry_price_unknown": no_entry} if no_entry else {}),
+            **_not_trading_dropped(pipeline.stale_buys, not_trading),
             **({"outside_universe_skipped": outside} if outside else {}),
             **({"external_holdings_skipped": external_skipped} if external_skipped else {}),
             **({"retired_exits": sorted(o.ticker for o in exits)} if exits else {}),
             **({"retired_subscriptions_ended": ended} if ended else {}),
             **({"open_order_conflicts": open_conflicts} if open_conflicts else {}),
+            **({"unknown_held": sorted(unknown_held)} if unknown_held else {}),
             **({"tickets": ticket_summary} if ticket_summary is not None else {}),
             **({"hard_to_borrow": sorted(hard_to_borrow)} if hard_to_borrow else {}),
             **halted(halt),
@@ -3345,6 +3391,14 @@ def _price_holds(state: SqliteState, as_of: date) -> frozenset[str]:
     if held:
         _log.warning("tick.price_check_holds", tickers=sorted(held))
     return held
+
+
+def _not_trading_dropped(
+    dropped: Sequence[str], not_trading: Mapping[str, NotTrading]
+) -> dict[str, Any]:
+    """The buys left out because the name no longer trades, for the summary."""
+    gone = sorted(set(dropped) & set(not_trading))
+    return {"not_trading_dropped": gone} if gone else {}
 
 
 #: ``summary.decision`` of a book (or a tick) that had nothing to trade.
