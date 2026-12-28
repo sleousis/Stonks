@@ -224,3 +224,15 @@ def test_an_event_rule_with_its_own_lead_time(client, people, settings):
     assert trigger["price"] == 200.0  # the close of the day it fired
     changed = client.patch(f"/api/price-alerts/{rule['id']}", json={"days_ahead": 3}, headers=alice)
     assert changed.json()["days_ahead"] == 3
+
+
+def test_an_event_rule_needs_no_prices(client, people):
+    """A date alert reads the calendars, so a ticker without closes is fine."""
+    alice = people["alice"]["headers"]
+    body = {"ticker": "NOPRICE.US"}
+    price = body | {"condition": "crosses_above", "level": 5}
+    assert client.post("/api/price-alerts", json=price, headers=alice).status_code == 422
+    dates = body | {"condition": "ex_dividend_within", "days_ahead": 2}
+    made = client.post("/api/price-alerts", json=dates, headers=alice)
+    assert made.status_code == 201, made.text
+    assert made.json()["fetch_job_id"] is None
