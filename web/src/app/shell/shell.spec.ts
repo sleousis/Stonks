@@ -13,6 +13,7 @@ import { HaltStateService } from '../core/halts/halt-state.service';
 import { ConsoleErrorHandler } from '../core/errors/console-error-handler';
 import { ToastService } from '../core/notify/toast.service';
 import { type ApiState, ConnectivityService } from '../core/pwa/connectivity.service';
+import { Sheet } from '../shared/ui/sheet';
 import { TRADER } from '../../testing/auth-fixtures';
 import { tick } from '../../testing/http';
 import { Shell } from './shell';
@@ -32,6 +33,34 @@ class OrdersPage {}
 @Component({ selector: 'app-filled-stub', template: '<h1 tabindex="-1">{{ title() }}</h1>' })
 class FilledPage {
   protected readonly title = signal('Filled in');
+}
+
+/** A form with one typed field, one choice made by a press and one link, as on the order ticket. */
+@Component({
+  selector: 'app-ticket-stub',
+  template: `<h1 tabindex="-1">Ticket</h1>
+    <input id="qty" [value]="qty()" (input)="qty.set($any($event.target).value)" />
+    <button id="sell" type="button" (click)="side.set('sell')">{{ side() }}</button>
+    <a id="help" href="/help" (click)="$event.preventDefault()">Help</a>`,
+})
+class TicketPage {
+  static made = 0;
+  protected readonly qty = signal('');
+  protected readonly side = signal('buy');
+  constructor() {
+    TicketPage.made += 1;
+  }
+}
+
+/** A page with its form in a modal sheet. */
+@Component({
+  selector: 'app-sheet-stub',
+  imports: [Sheet],
+  template: `<h1 tabindex="-1">Deposits</h1>
+    <app-sheet [open]="open()" (dismiss)="open.set(false)"><input id="amount" /></app-sheet>`,
+})
+class SheetPage {
+  readonly open = signal(true);
 }
 
 @Component({ selector: 'app-login-stub', template: '<p>Sign in</p>' })
@@ -70,6 +99,8 @@ function configureShell(): void {
         { path: '', component: TodayPage },
         { path: 'orders', component: OrdersPage },
         { path: 'filled', component: FilledPage },
+        { path: 'ticket', component: TicketPage },
+        { path: 'sheet', component: SheetPage },
         { path: 'chat', component: OrdersPage, data: { worksOffline: true } },
         { path: 'plain', component: OrdersPage, data: { disclaimer: false } },
         { path: 'broken', component: BrokenPage },
@@ -199,6 +230,130 @@ describe('Shell', () => {
     await settle();
     expect(el.querySelector('main#main app-offline-page')).not.toBeNull();
     expect(el.querySelector('main#main h1')!.textContent).not.toBe('Today');
+  });
+
+  describe('a short loss of network (REQ-UX-RESIL-1)', () => {
+    /** As ConnectivityService does it: back online counts as answering again. */
+    async function lose(): Promise<void> {
+      online.set(false);
+      await settle();
+    }
+    async function comeBack(): Promise<void> {
+      online.set(true);
+      restored.update((n) => n + 1);
+      await settle();
+    }
+    const field = () => el.querySelector<HTMLInputElement>('#qty')!;
+    const side = () => el.querySelector<HTMLButtonElement>('#sell')!;
+    function type(text: string): void {
+      field().value = text;
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    beforeEach(async () => {
+      await router.navigateByUrl('/ticket');
+      await settle();
+      TicketPage.made = 0;
+    });
+
+    it('keeps the open page and everything typed on it, out of sight until the network is back', async () => {
+      type('25');
+      side().click();
+      await settle();
+      await lose();
+      // No old figure shows, and nothing under the notice takes a key or a press.
+      expect(el.querySelector('main#main app-offline-page')).not.toBeNull();
+      const kept = field().closest<HTMLElement>('[hidden]');
+      expect(kept).not.toBeNull();
+      expect(kept!.hasAttribute('inert')).toBe(true);
+      expect(el.querySelector('app-offline-page')!.closest('[hidden]')).toBeNull();
+
+      await comeBack();
+      expect(el.querySelector('app-offline-page')).toBeNull();
+      expect(field().closest('[hidden], [inert]')).toBeNull();
+      expect(field().value).toBe('25');
+      expect(side().textContent).toBe('sell');
+      expect(TicketPage.made).toBe(0);
+      // Its figures are from before the loss, and that is said.
+      expect(el.querySelector('[data-notice="stale"]')).not.toBeNull();
+    });
+
+    it('builds a page nobody worked on anew, so its figures are read again', async () => {
+      el.querySelector<HTMLAnchorElement>('#help')!.click();
+      await lose();
+      await comeBack();
+      expect(TicketPage.made).toBe(1);
+      expect(el.querySelector('main#main h1')!.textContent).toBe('Ticket');
+      expect(el.querySelector('[data-notice="stale"]')).toBeNull();
+    });
+
+    it('keeps a page with only a choice pressed on it', async () => {
+      side().click();
+      await lose();
+      await comeBack();
+      expect(TicketPage.made).toBe(0);
+      expect(side().textContent).toBe('sell');
+    });
+
+    it('puts the focus back in the field it was in', async () => {
+      field().focus();
+      type('25');
+      await lose();
+      field().blur();
+      await comeBack();
+      expect(document.activeElement).toBe(field());
+    });
+
+    it('a page opened while offline is read once the network is back', async () => {
+      type('25');
+      await lose();
+      await router.navigateByUrl('/orders');
+      await settle();
+      expect(el.querySelector('app-offline-page')).not.toBeNull();
+      await comeBack();
+      expect(el.querySelector('main#main h1')!.textContent).toBe('Orders');
+      expect(el.querySelector('[data-notice="stale"]')).toBeNull();
+    });
+
+    it('an open sheet of the page steps aside, so Stop trading and the menu still work', async () => {
+      const proto = HTMLDialogElement.prototype;
+      const real = { showModal: proto.showModal, close: proto.close };
+      proto.showModal = function (this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+      };
+      proto.close = function (this: HTMLDialogElement) {
+        this.removeAttribute('open');
+      };
+      try {
+        await router.navigateByUrl('/sheet');
+        await settle();
+        const dialog = () => el.querySelector('app-sheet-stub dialog')!;
+        const amount = () => el.querySelector<HTMLInputElement>('#amount')!;
+        expect(dialog().hasAttribute('open')).toBe(true);
+        amount().value = '100';
+        amount().dispatchEvent(new Event('input', { bubbles: true }));
+        await lose();
+        expect(dialog().hasAttribute('open')).toBe(false);
+        await comeBack();
+        expect(dialog().hasAttribute('open')).toBe(true);
+        expect(amount().value).toBe('100');
+      } finally {
+        Object.assign(proto, real);
+      }
+    });
+
+    it('Stonks itself gone and back keeps typed text too, with the focus elsewhere', async () => {
+      type('25');
+      side().focus();
+      apiState.set('unreachable');
+      await settle();
+      apiState.set('ok');
+      restored.update((n) => n + 1);
+      await settle();
+      expect(TicketPage.made).toBe(0);
+      expect(field().value).toBe('25');
+      expect(el.querySelector('[data-notice="stale"]')).not.toBeNull();
+    });
   });
 
   it('CHAT-STATE-8, CHAT-PHONE-17: a page marked worksOffline stays, with its own offline state', async () => {
