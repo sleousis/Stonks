@@ -731,7 +731,7 @@ def _block(block: Block) -> CatalogueBlock:
                 takes=i.takes,
                 label=Text.of(i.label),
                 required=i.required,
-                suggested=suggested(i),
+                suggested=suggested(i, block.kind),
             )
             for i in block.inputs
         ],

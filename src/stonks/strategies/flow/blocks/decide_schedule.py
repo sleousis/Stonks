@@ -26,7 +26,7 @@ class DecideSchedule(Block):
     lane: ClassVar[Lane] = "decide"
     question = WHEN
     place = 30
-    name = Words("Decide once a", "Απόφαση μία φορά")
+    name = Words("Decide on set days", "Απόφαση σε ορισμένες μέρες")
     trade_name = Words("Rebalance schedule", "Πρόγραμμα αναπροσαρμογής")
     sentence = Words(
         "Buys and sells by your rules only on the last trading day of the week or month. Stops "

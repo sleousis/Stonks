@@ -238,7 +238,8 @@ def test_what_is_off_and_every_block_version_go_on_record():
 def test_an_open_connection_offers_a_few_blocks_that_work_at_once():
     for kind, b in block_registry().items():
         for into in b.inputs:
-            offered = suggested(into)
+            offered = suggested(into, kind)
+            assert kind not in offered
             assert len(offered) <= MOST, kind
             assert set(into.likely) <= set(offered), f"{kind}.{into.name} names a block that cannot"
             for k in offered:

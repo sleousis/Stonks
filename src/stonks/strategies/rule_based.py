@@ -546,7 +546,8 @@ class RuleStrategy(BaseStrategy):
         if at not in self._member_days:
             if len(self._member_days) >= _MEMBER_DAYS_KEPT:
                 self._member_days.clear()
-            self._member_days[at] = frozenset(reader(universe_id, at))
+            names: list[str] = reader(universe_id, at)  # type: ignore[assignment]
+            self._member_days[at] = frozenset(names)
         return self._member_days[at] or None
 
     def _left(self, ticker: str, entry: PositionEntry | None, as_of: Any) -> bool:

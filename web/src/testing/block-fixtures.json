@@ -2321,8 +2321,8 @@
     "kind": "decide.schedule",
     "lane": "decide",
     "name": {
-     "el": "Απόφαση μία φορά",
-     "en": "Decide once a"
+     "el": "Απόφαση σε ορισμένες μέρες",
+     "en": "Decide on set days"
     },
     "named_inputs": null,
     "named_suggested": [],
@@ -2399,7 +2399,6 @@
       "name": "also",
       "required": false,
       "suggested": [
-       "decide.market",
        "decide.share"
       ],
       "takes": "market"

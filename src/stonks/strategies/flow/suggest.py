@@ -32,12 +32,13 @@ def works_at_once(block: Block) -> bool:
     return next(iter(block.problems(start, {})), None) is None
 
 
-def suggested(into: Input) -> list[str]:
-    """At most :data:`MOST` kinds that fit ``into``, most likely first."""
+def suggested(into: Input, of: str | None = None) -> list[str]:
+    """At most :data:`MOST` kinds that fit ``into``, most likely first. The kind
+    ``of`` that is asking is left out: a block is no help to itself."""
     fits = [
         b.kind
         for b in block_registry().values()
-        if b.offered and into.takes in b.outputs and works_at_once(b)
+        if b.kind != of and b.offered and into.takes in b.outputs and works_at_once(b)
     ]
     likely = [k for k in into.likely if k in fits]
     return [*likely, *(k for k in fits if k not in likely)][:MOST]

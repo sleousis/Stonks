@@ -65,8 +65,9 @@ def _register(registry, status="active", **universe) -> str:
     return sid
 
 
-def test_each_strategy_scores_its_own_list(env):
+def test_each_strategy_scores_its_own_list(env, tmp_path):
     lake, state, registry = env
+    artifacts = tmp_path / "artifacts"
     mine = _register(registry, universe_id="LIST")
     daily = _register(registry)
     assert own_universe_ids(state) == ["LIST"]
@@ -74,7 +75,7 @@ def test_each_strategy_scores_its_own_list(env):
     assert {k: v.names for k, v in lists.items()} == {mine: ("DOWN.US",)}  # FLAT.US left
     picks = Ranker(registry=registry, lake=lake, universe=["UP.US"], own=lists).rank(DAY)
     assert {(sid, ticker) for _, sid, ticker in picks} == {(mine, "DOWN.US"), (daily, "UP.US")}
-    assert strategy_universes(state, registry.artifacts_dir)[mine] == ("active", "LIST")
+    assert strategy_universes(state, artifacts)[mine] == ("active", "LIST")
 
 
 def test_a_leaver_was_still_a_member_before_it_left(env):

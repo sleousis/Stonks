@@ -1141,7 +1141,7 @@ def votes_on(
     return (said == 1.0).sum(axis=1), (~np.isnan(said)).sum(axis=1)
 
 
-def _known_at(stamps: np.ndarray, every: Any) -> np.datetime64:
+def _known_at(stamps: np.ndarray, every: Any) -> Any:
     """When the last value of a measure on these bars became known: at its
     last bar, or at the last bar of the last week or month that has ended."""
     if every is None:

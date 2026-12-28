@@ -45,6 +45,7 @@ TABLE: dict[str, str | None] = {
     "get_cash_flow_statements": "statements",
     "get_cash_flows": "statements",
     "get_statement_versions": "statements",
+    "get_statement_history": "statements",
     "get_filed_facts": "statements",
     "get_asset_classes": None,
 }
@@ -104,7 +105,7 @@ def _with(kind: str) -> dict[str, Any]:
     elif kind == "names.typed":
         doc["blocks"][0] = {"id": "names", "kind": kind, "set": {"tickers": list(NAMES)}}
     elif kind == "decide.market":
-        doc["blocks"].insert(1, {"id": "m", "kind": kind, "set": {"calm_vix_at_most": 25}})
+        doc["blocks"].insert(1, {"id": "m", "kind": kind, "set": {"vix_at_most": 25}})
         block(doc, "hold")["in"]["market"] = "m"
     elif kind == "decide.share":
         doc["blocks"].insert(1, {"id": "s", "kind": kind, "in": {"says": "buy"}})

@@ -135,7 +135,8 @@ async def test_register_enable_disable_are_guarded(mcp):
 
     preview = await call(mcp, "register_draft", {"draft_id": did})
     assert preview["preview"] is True and preview["new_status"] == "shadow"
-    assert set(preview["daily_run"]) == {"n_names", "n_untraded", "untraded", "n_traded_daily"}
+    told = {"n_names", "n_untraded", "untraded", "n_traded_daily", "own_list", "off", "slower"}
+    assert set(preview["daily_run"]) == told
     assert (await call(mcp, "get_draft", {"draft_id": did}))["status"] == "draft"
     assert (await call(mcp, "list_strategies", {"status": "shadow"}))["total"] == 1
 

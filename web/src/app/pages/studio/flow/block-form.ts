@@ -253,7 +253,8 @@ export class BlockForm {
    * left, never on the page body (REQ-FLOW-A11Y-1).
    */
   private restoreFocus(key: string | null): void {
-    if (!key) return;
+    // An added block opens its own settings, so this form may be gone by now.
+    if (!key || this.gone) return;
     afterNextRender(
       () => {
         const host = this.host.nativeElement;

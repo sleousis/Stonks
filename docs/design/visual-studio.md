@@ -263,7 +263,7 @@ This is the strategy of the sketches:
 | Measure | Forecast | 4 |
 | Decide | Buy when, Sell when, Hold (most names, ranking, stops) | 1 |
 | Measure | Score: each name's place among all names of the day | 3 |
-| Decide | Market is calm, Enough names say yes, Decide once a week or month | 3 |
+| Decide | Market is calm, Enough names say yes, Decide on set days (once a week or month) | 3 |
 | Decide | Pairs, shorts | 4 |
 | How much | Equal parts as in version 1 | 1 |
 | How much | Own sizes: by volatility, by score, by risk | 4 |
