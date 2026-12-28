@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from stonks.calendars.countries import FALLBACK_COUNTRY, country_for_currency, is_country_code
 from stonks.calendars.importance import IMPORTANCE_LEVELS, Importance
@@ -69,6 +69,23 @@ class UserNotifySettings:
     alert_email_pending: str | None = None
     #: Money amounts are masked in what the channels send (REQ-BOOKS-INT-5).
     hide_amounts: bool = False
+    #: Alerts that are not high urgency reach the Inbox only until then
+    #: (ISO-8601 UTC, REQ-NOTIF-PREF-10). None when not paused.
+    paused_until: str | None = None
+    #: When the person skipped the first-time setup card (REQ-NOTIF-PREF-13).
+    setup_dismissed_at: str | None = None
+
+    def paused_at(self, now: datetime) -> datetime | None:
+        """When the pause running at ``now`` ends, or None."""
+        if not self.paused_until:
+            return None
+        try:
+            until = datetime.fromisoformat(self.paused_until)
+        except ValueError:
+            return None
+        if until.tzinfo is None:
+            until = until.replace(tzinfo=UTC)
+        return until if until > now else None
 
     @property
     def quiet_hours(self) -> QuietHours | None:
@@ -147,7 +164,8 @@ class PreferenceStore:
     def settings(self, user_id: str) -> UserNotifySettings:
         rows = self._state.sql(
             "SELECT u.id, u.timezone, s.quiet_start, s.quiet_end, s.webhook_url,"
-            " s.alert_email, s.alert_email_pending, s.hide_amounts"
+            " s.alert_email, s.alert_email_pending, s.hide_amounts, s.paused_until,"
+            " s.setup_dismissed_at"
             " FROM users u LEFT JOIN notification_settings s ON s.user_id = u.id"
             " WHERE u.id = ?",
             [user_id],
@@ -164,6 +182,8 @@ class PreferenceStore:
             r["alert_email"],
             r["alert_email_pending"],
             bool(r["hide_amounts"]),
+            r["paused_until"],
+            r["setup_dismissed_at"],
         )
 
     def set_quiet_hours(
@@ -186,6 +206,14 @@ class PreferenceStore:
     def set_hide_amounts(self, user_id: str, hidden: bool, *, now: datetime) -> None:
         """Mask money amounts in what the channels send to this person."""
         self._upsert(user_id, now, hide_amounts=1 if hidden else 0)
+
+    def set_pause(self, user_id: str, until: datetime | None, *, now: datetime) -> None:
+        """Pause alerts that are not high urgency until ``until``; None resumes."""
+        self._upsert(user_id, now, paused_until=_iso(until.astimezone(UTC)) if until else None)
+
+    def dismiss_setup(self, user_id: str, *, now: datetime) -> None:
+        """The person skipped the first-time setup card: it does not return."""
+        self._upsert(user_id, now, setup_dismissed_at=_iso(now))
 
     def set_webhook_secret(self, user_id: str, secret: str, *, now: datetime) -> None:
         self._upsert(user_id, now, webhook_secret=secret)

@@ -63,7 +63,7 @@ Response fields that gained a value since 1.0.0. Clients show a value they do no
 - Notification preference `category`: `briefing`, `deploy`, `fill`.
 - Cash flow `source`: `plan`.
 - Tax and account `jurisdiction`: `cy`.
-- Scheduled job `off_reason`: `offsite_off`.
+- Scheduled job `off_reason`: `offsite_off`, `streaming_off`.
 - System setting `group`: `accounts`, `assistant`, `data`, `intraday`, `studio`.
 - Account `role`: `deputy`.
 - Go-live check `name`: `crisis_window`, `short_borrow_costs`. Go-live report `source`: `sleeve`.
