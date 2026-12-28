@@ -1625,12 +1625,20 @@ class AuthService:
         self._hasher.burn(password)
 
     def set_password_after_reset(
-        self, state: SqliteState, user_id: str, password_hash: str, *, actor: str
+        self,
+        state: SqliteState,
+        user_id: str,
+        password_hash: str,
+        *,
+        actor: str,
+        notice: bool = True,
     ) -> None:
         """A self-service reset, inside the caller's transaction: set the
         hash, sign out every session, revoke every API token and drop the
-        Telegram link (as an admin reset does)."""
-        self._notify(state, SecurityNotice(user_id, "password_reset"))
+        Telegram link (as an admin reset does). ``notice=False`` tells
+        nobody: a sign-up repeated before the mailbox was proved."""
+        if notice:
+            self._notify(state, SecurityNotice(user_id, "password_reset"))
         self._set_password(state, user_id, password_hash, own=True)
         self._revoke_tokens(state, user_id)
         self._drop_telegram(state, user_id, actor=actor, reason="password_reset")

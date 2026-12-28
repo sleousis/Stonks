@@ -40,6 +40,7 @@ from stonks.scheduling.jobs import (
     RunContext,
     borrow_markets,
     briefing_outcome,
+    cleanup_outcome,
     closed_day_outcome,
     ensure_window,
     estimates_body,
@@ -482,7 +483,7 @@ def api_account_cleanup(ctx: RunContext) -> JobOutcome:
     so it runs here like in every backend."""
     from stonks.signup.cleanup import run_cleanup
 
-    return JobOutcome("succeeded", run_cleanup(ctx.settings))
+    return cleanup_outcome(run_cleanup(ctx.settings))
 
 
 @API_ACTIONS.register("retention")

@@ -36,3 +36,8 @@ class NotifyHook(AccountDataHook):
         # Telegram can approve a ticket, so it is a way in like a session.
         for table in ("push_subscriptions", "telegram_link_codes", "telegram_links"):
             ctx.delete(table, "user_id = ?", [ctx.user_id])
+
+    def discard(self, ctx: EraseContext) -> None:
+        # The queue names the feed row, so the feed goes last.
+        super().discard(ctx)
+        ctx.delete("alerts", "user_id = ?", [ctx.user_id])
