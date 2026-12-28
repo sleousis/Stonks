@@ -27,6 +27,7 @@ from stonks.auth.principal import Principal
 from stonks.core.progress import step
 from stonks.core.types import AssetClass
 from stonks.execution.brokers.base import BrokerMode
+from stonks.production.own_lists import names_of, own_lists
 from stonks.production.settings_builder import build_tick_runtime
 from stonks.production.tick import BackdatedTickError, TickResult, run_tick
 from stonks.production.tick_failures import PreTickError, tick_row_added, tick_row_count
@@ -326,18 +327,36 @@ def execute_tick(
 def _execute_tick(
     settings: Any, state: Any, lake: Any, registry: Any, request: TickRequest
 ) -> TickResult:
-    universe = request_universe(settings, lake, request)
+    # REQ-FLOW-BLOCK-20: a strategy that chooses from a stored universe is
+    # scored over that one, so its names count as the run's too
+    lists = own_lists(
+        registry,
+        lake,
+        request.as_of or datetime.now(UTC).date(),
+        tickers=request.tickers or None,
+        asset_class=request.asset_class,
+    )
+    own = names_of(lists)
+    try:
+        universe = request_universe(settings, lake, request)
+    except ValidationError:
+        if not own:
+            raise
+        universe = []  # every strategy that trades brings its own list
     if request.asset_class is not None:
         classes = lake.get_asset_classes(universe)
         universe = [t for t in universe if classes.get(t) == request.asset_class]
-        if not universe:
+        if not universe and not own:
             raise ValidationError(
                 f"no instruments in the universe match asset_class={request.asset_class!r}"
             )
     due = None
     if request.bars_due_at is not None:
-        due = bars_due(universe, lake.get_asset_classes(universe), _utc(request.bars_due_at))
-    runtime = build_tick_runtime(settings, universe, scoped=request.is_scoped, bars_due=due)
+        names = list(dict.fromkeys([*universe, *own]))
+        due = bars_due(names, lake.get_asset_classes(names), _utc(request.bars_due_at))
+    runtime = build_tick_runtime(
+        settings, universe, scoped=request.is_scoped, bars_due=due, own_lists=lists
+    )
     try:
         return run_tick(
             state=state,

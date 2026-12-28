@@ -30,6 +30,9 @@ from pydantic import ValidationError as PydanticValidationError
 
 from stonks.core.interval import Interval
 from stonks.core.types import AssetClass
+from stonks.strategies.rules.longer import Longer
+from stonks.strategies.rules.rhythm import Rhythm
+from stonks.strategies.rules.score import ScoreHow
 
 SPEC_VERSION = 1
 MAX_PERIOD = 1000
@@ -59,19 +62,32 @@ class _Indicator(_Strict):
     id: IndicatorId
 
 
-class CloseIndicator(_Indicator):
+def _none(value: Any) -> bool:
+    return value is None
+
+
+class _PriceIndicator(_Indicator):
+    """Worked out from a name's bars."""
+
+    #: Reads weekly or monthly candles instead of the ones the strategy
+    #: decides on, only those already closed (REQ-FLOW-BLOCK-5). Left out of
+    #: the JSON when none.
+    every: Longer | None = Field(default=None, exclude_if=_none)
+
+
+class CloseIndicator(_PriceIndicator):
     """The bar's close."""
 
     kind: Literal["close"]
 
 
-class VolumeIndicator(_Indicator):
+class VolumeIndicator(_PriceIndicator):
     """The bar's volume."""
 
     kind: Literal["volume"]
 
 
-class SmaIndicator(_Indicator):
+class SmaIndicator(_PriceIndicator):
     """Simple moving average of ``source`` over ``period`` bars."""
 
     kind: Literal["sma"]
@@ -79,7 +95,7 @@ class SmaIndicator(_Indicator):
     source: PriceField = "close"
 
 
-class EmaIndicator(_Indicator):
+class EmaIndicator(_PriceIndicator):
     """Exponential moving average (span ``period``) of ``source``."""
 
     kind: Literal["ema"]
@@ -87,21 +103,21 @@ class EmaIndicator(_Indicator):
     source: PriceField = "close"
 
 
-class RsiIndicator(_Indicator):
+class RsiIndicator(_PriceIndicator):
     """Wilder RSI of closes (0..100)."""
 
     kind: Literal["rsi"]
     period: int = Field(ge=2, le=MAX_PERIOD)
 
 
-class RocIndicator(_Indicator):
+class RocIndicator(_PriceIndicator):
     """Fractional change of closes over ``period`` bars (0.05 = +5%)."""
 
     kind: Literal["roc", "trailing_return"]
     period: int = Field(ge=1, le=MAX_PERIOD)
 
 
-class ZScoreIndicator(_Indicator):
+class ZScoreIndicator(_PriceIndicator):
     """Rolling z-score of ``source`` over ``period`` bars."""
 
     kind: Literal["zscore"]
@@ -109,35 +125,35 @@ class ZScoreIndicator(_Indicator):
     source: PriceField = "close"
 
 
-class AtrIndicator(_Indicator):
+class AtrIndicator(_PriceIndicator):
     """Average true range: mean of the true range over ``period`` bars."""
 
     kind: Literal["atr"]
     period: int = Field(ge=1, le=MAX_PERIOD)
 
 
-class DonchianHighIndicator(_Indicator):
+class DonchianHighIndicator(_PriceIndicator):
     """Highest high of the ``period`` bars *before* the current one."""
 
     kind: Literal["donchian_high"]
     period: int = Field(ge=1, le=MAX_PERIOD)
 
 
-class DonchianLowIndicator(_Indicator):
+class DonchianLowIndicator(_PriceIndicator):
     """Lowest low of the ``period`` bars *before* the current one."""
 
     kind: Literal["donchian_low"]
     period: int = Field(ge=1, le=MAX_PERIOD)
 
 
-class EfficiencyRatioIndicator(_Indicator):
+class EfficiencyRatioIndicator(_PriceIndicator):
     """Kaufman efficiency ratio of closes over ``period`` bars (0..1)."""
 
     kind: Literal["efficiency_ratio"]
     period: int = Field(default=10, ge=1, le=MAX_PERIOD)
 
 
-class KamaIndicator(_Indicator):
+class KamaIndicator(_PriceIndicator):
     """Kaufman adaptive moving average of closes: efficiency ratio over
     ``period`` bars, smoothing between ``fast`` and ``slow`` EMA spans."""
 
@@ -161,6 +177,30 @@ class FundamentalIndicator(_Indicator):
     kind: Literal["earnings_yield", "fcf_yield", "roe", "gross_margin", "leverage"]
 
 
+class FormulaIndicator(_PriceIndicator):
+    """A formula in the factor library's language, on one name's bars
+    (REQ-FLOW-BLOCK-2, :mod:`stonks.strategies.rules.formula`)."""
+
+    kind: Literal["formula"]
+    expression: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("expression")
+    @classmethod
+    def _reads(cls, value: str) -> str:
+        from stonks.strategies.rules.formula import formula_node
+
+        return str(formula_node(value))
+
+
+class ScoreIndicator(_Indicator):
+    """Another indicator of all names of one day against each other
+    (REQ-FLOW-BLOCK-3, :mod:`stonks.strategies.rules.score`)."""
+
+    kind: Literal["score"]
+    of: IndicatorId
+    how: ScoreHow = "place"
+
+
 Indicator = Annotated[
     CloseIndicator
     | VolumeIndicator
@@ -174,7 +214,9 @@ Indicator = Annotated[
     | DonchianLowIndicator
     | EfficiencyRatioIndicator
     | KamaIndicator
-    | FundamentalIndicator,
+    | FundamentalIndicator
+    | FormulaIndicator
+    | ScoreIndicator,
     Field(discriminator="kind"),
 ]
 
@@ -251,6 +293,17 @@ class UniverseFilter(_Strict):
     asset_classes: list[AssetClass] = Field(default_factory=lambda: ["equity"], min_length=1)
     #: Optional allow-list; ``None`` means every ticker of those classes.
     tickers: list[str] | None = None
+    #: A stored universe: its members as of each day, in a test and in the
+    #: trading run (REQ-FLOW-BLOCK-19, -20). Left out of the JSON when none.
+    universe_id: str | None = Field(
+        default=None, min_length=1, max_length=64, exclude_if=lambda v: v is None
+    )
+
+    @model_validator(mode="after")
+    def _one_list(self) -> UniverseFilter:
+        if self.tickers is not None and self.universe_id is not None:
+            raise ValueError("name a stored universe or type the tickers, not both")
+        return self
 
 
 class RankSpec(_Strict):
@@ -347,6 +400,16 @@ class RegimeGate(_Strict):
     k: int = Field(default=1, ge=1, le=MAX_REGIME_CONDITIONS)
 
 
+class BreadthGate(_Strict):
+    """Hold back new buys while too few names say yes: ``condition`` holds
+    for less than ``at_least`` of the names it is known for on the day
+    (REQ-FLOW-WIRE-3). Sells always pass, and a day on which no name can say
+    holds back nothing."""
+
+    condition: Condition
+    at_least: float = Field(gt=0.0, le=1.0)
+
+
 class RuleSpec(_Strict):
     version: Literal[1]
     name: str = Field(default="", max_length=100)
@@ -370,6 +433,13 @@ class RuleSpec(_Strict):
     )
     #: A market regime gate on new buys (left out of the JSON when none).
     regime: RegimeGate | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: The share of names that must say yes before any new buy.
+    breadth: BreadthGate | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: How often the rules decide. Stops act on every bar (REQ-FLOW-BLOCK-6).
+    schedule: Rhythm | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: The version of each kind of block these rules were made from, for the
+    #: record: a strategy on trial keeps them (REQ-FLOW-TEST-5).
+    blocks: dict[str, int] = Field(default_factory=dict, exclude_if=lambda v: not v)
 
     @field_validator("interval")
     @classmethod
@@ -392,6 +462,10 @@ class RuleSpec(_Strict):
     @property
     def uses_fundamentals(self) -> bool:
         return any(isinstance(ind, FundamentalIndicator) for ind in self.indicators)
+
+    @property
+    def scores(self) -> list[ScoreIndicator]:
+        return [ind for ind in self.indicators if isinstance(ind, ScoreIndicator)]
 
 
 # ---- validation -------------------------------------------------------------
@@ -474,6 +548,16 @@ def _semantic_issues(spec: RuleSpec) -> Iterator[SpecIssue]:
                 f"indicators[{i}].kind",
                 "company figures exist only for equities: add them to the asset classes",
             )
+        if isinstance(ind, _PriceIndicator) and ind.every is not None:
+            yield from _longer_issues(spec, ind, f"indicators[{i}]")
+    kinds = {ind.id: ind for ind in spec.indicators}
+    for i, ind in enumerate(spec.indicators):
+        if isinstance(ind, ScoreIndicator):
+            base = kinds.get(ind.of)
+            if base is None:
+                yield SpecIssue(f"indicators[{i}].of", f"unknown indicator {ind.of!r}")
+            elif isinstance(base, ScoreIndicator):
+                yield SpecIssue(f"indicators[{i}].of", "a score cannot score another score")
     if spec.rank.by not in known:
         yield SpecIssue("rank.by", f"unknown indicator {spec.rank.by!r}")
     for name in ("entry", "exit"):
@@ -488,8 +572,24 @@ def _semantic_issues(spec: RuleSpec) -> Iterator[SpecIssue]:
             yield SpecIssue(name, f"condition has too many nodes ({nodes} > {MAX_NODES})")
             continue
         yield from _condition_issues(cond, name, known)
+    if spec.breadth is not None:
+        where = "breadth.condition"
+        depth, nodes = _shape(spec.breadth.condition)
+        if depth > MAX_DEPTH or nodes > MAX_NODES:
+            yield SpecIssue(where, "the condition is too large")
+        else:
+            yield from _condition_issues(spec.breadth.condition, where, known)
     yield from _tunable_issues(spec)
     yield from _regime_issues(spec)
+
+
+def _longer_issues(spec: RuleSpec, ind: _PriceIndicator, where: str) -> Iterator[SpecIssue]:
+    from stonks.strategies.rules.indicators import MAX_WINDOW, window_bars
+
+    if spec.interval != "1d":
+        yield SpecIssue(f"{where}.every", "weekly and monthly candles need rules that decide daily")
+    elif window_bars(ind) > MAX_WINDOW:
+        yield SpecIssue(f"{where}.period", "that many longer candles reach back too far")
 
 
 def _tunable_issues(spec: RuleSpec) -> Iterator[SpecIssue]:

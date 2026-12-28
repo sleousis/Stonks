@@ -40,8 +40,16 @@ from stonks.core.corporate_actions import CorporateAction
 from stonks.features.indicators import efficiency_ratio
 from stonks.features.price_adjustment import PRICE_COLUMNS, SeriesAdjustment
 from stonks.strategies.rules.company import CompanyFigures
-from stonks.strategies.rules.indicators import required_bars
-from stonks.strategies.rules.interpreter import used_indicators, window_size
+from stonks.strategies.rules.formula import formula_values
+from stonks.strategies.rules.indicators import (
+    indicator_columns,
+    needs_frame,
+    required_bars,
+    whole_value,
+)
+from stonks.strategies.rules.interpreter import read_indicators, used_indicators, window_size
+from stonks.strategies.rules.longer import period_ids
+from stonks.strategies.rules.score import aligned, score_panel
 from stonks.strategies.rules.spec import (
     AllCondition,
     AnyCondition,
@@ -59,6 +67,7 @@ from stonks.strategies.rules.spec import (
     RocIndicator,
     RsiIndicator,
     RuleSpec,
+    ScoreIndicator,
     SmaIndicator,
     VolumeIndicator,
     ZScoreIndicator,
@@ -329,7 +338,72 @@ _PLAIN: dict[type, str] = {CloseIndicator: "close", VolumeIndicator: "volume"}
 
 
 def has_whole_series(ind: object) -> bool:
+    if needs_frame(ind):
+        return True
     return type(ind) in WIDE_FORMS or type(ind) in _PLAIN or isinstance(ind, FundamentalIndicator)
+
+
+def _framed(ind: Any, bars: NameBars, window: int, start: int, stop: int) -> np.ndarray:
+    """A formula or a measure on longer candles at every bar from ``start``
+    up to ``stop``, each on the window the backtest reads."""
+    out = np.full(max(0, stop - start), np.nan)
+    names = indicator_columns(ind)
+    if ind.every is None:
+        # nested runs of bars take room: fewer windows at a time
+        step = max(1, MAX_CELLS // (8 * max(2, window)))
+        for lo in range(start, stop, step):
+            hi = min(stop, lo + step)
+            cols = {c: np.ascontiguousarray(bars.windows(c, window, lo, hi)) for c in names}
+            out[lo - start : hi - start] = formula_values(ind.expression, cols, last=1)[:, 0]
+        return out
+    ids = period_ids(bars.timestamps, ind.every)
+    # Every bar of one week reads the same closed candles, in the same units
+    # until a split or a dividend changes them.
+    seen: dict[tuple[int, float, float], float] = {}
+    price, volume = bars.adjustment.price, bars.adjustment.volume
+    for i in range(start, stop):
+        key = (
+            int(ids[i]),
+            1.0 if price is None else float(price[i]),
+            1.0 if volume is None else float(volume[i]),
+        )
+        if key not in seen:
+            lo = max(0, i + 1 - window)
+            cols = {c: bars.windows(c, i + 1 - lo, i, i + 1)[0] for c in names}
+            seen[key] = whole_value(ind, bars.timestamps[lo : i + 1], cols)
+        out[i - start] = seen[key]
+    return out
+
+
+def _framed_pair(ind: Any, bars: NameBars, window: int, start: int, stop: int) -> Pair:
+    """The bar before reads its own window, in the units of the bar decided
+    on, as :func:`stonks.strategies.rules.indicators.last_pair` does."""
+    current = _framed(ind, bars, window, start, stop)
+    previous = np.full(len(current), np.nan)
+    names = indicator_columns(ind)
+    if ind.every is None:
+        step = max(1, MAX_CELLS // (8 * max(2, window)))
+        for lo in range(start, stop, step):
+            hi = min(stop, lo + step)
+            wide = max(2, window)
+            cols = {c: np.ascontiguousarray(bars.windows(c, wide, lo, hi)[:, :-1]) for c in names}
+            previous[lo - start : hi - start] = formula_values(ind.expression, cols, last=1)[:, 0]
+        return Pair(previous, current)
+    seen: dict[tuple[int, float, float], float] = {}
+    ids = period_ids(bars.timestamps, ind.every)
+    price, volume = bars.adjustment.price, bars.adjustment.volume
+    for i in range(max(1, start), stop):
+        key = (
+            int(ids[i - 1]),
+            1.0 if price is None else float(price[i]),
+            1.0 if volume is None else float(volume[i]),
+        )
+        if key not in seen:
+            lo = max(0, i + 1 - window)
+            cols = {c: bars.windows(c, i + 1 - lo, i, i + 1)[0][:-1] for c in names}
+            seen[key] = whole_value(ind, bars.timestamps[lo:i], cols)
+        previous[i - start] = seen[key]
+    return Pair(previous, current)
 
 
 def _inputs(ind: object) -> tuple[str, ...]:
@@ -369,6 +443,8 @@ def measure_series(
         return (
             Pair(previous, current) if company is None else company.pair(ind.kind, bars, start, n)
         )
+    if needs_frame(ind):
+        return _framed_pair(ind, bars, window, start, n)
     plain = _PLAIN.get(type(ind))
     form = WIDE_FORMS.get(type(ind))
     if plain is None and form is None:
@@ -472,6 +548,8 @@ class RuleSeries:
     exit: Truth | None
     #: ``estimate_return`` gives a score: a buy signal.
     buy: np.ndarray
+    #: What the name says to the share of names that must say yes.
+    vote: Truth | None = None
 
 
 def rule_series(
@@ -481,15 +559,21 @@ def rule_series(
     start: int = 0,
     measure: Callable[[Any, NameBars, int, int], Pair] | None = None,
     company: CompanyFigures | None = None,
+    scores: Mapping[str, Pair] | None = None,
 ) -> RuleSeries:
     """Every indicator, the entry and exit truth and the buy signal of one
     name at every bar from ``start``, as the backtest works them out.
     ``measure`` stands in for :func:`measure_series` (block values pass one
     that keeps series between previews), and ``company`` holds the reports a
-    company figure reads."""
+    company figure reads. ``scores`` holds the scores of the name at the
+    same bars, worked out over all names: without them they are unknown."""
     window = window_size(spec)
     values: dict[str, Pair] = {}
     for ind in spec.indicators:
+        if isinstance(ind, ScoreIndicator):
+            none = np.full(max(0, len(bars) - start), np.nan)
+            values[ind.id] = (scores or {}).get(ind.id) or Pair(none, none)
+            continue
         values[ind.id] = (
             measure(ind, bars, window, start)
             if measure is not None
@@ -504,7 +588,7 @@ def rule_series(
             continue
         ready &= length >= required_bars(ind)
         # an unknown company figure is unknown in the rule, not a warm-up
-        if not isinstance(ind, FundamentalIndicator):
+        if not isinstance(ind, FundamentalIndicator | ScoreIndicator):
             ready &= ~np.isnan(values[ind.id].current)
     entry = truth_series(spec.entry, values)
     exit_ = truth_series(spec.exit, values) if spec.exit is not None else None
@@ -512,6 +596,9 @@ def rule_series(
     sure_entry = entry == 1.0
     sure_exit = exit_ == 1.0 if exit_ is not None else np.zeros(count, dtype=bool)
     buy = ready & sure_entry & ~sure_exit & ~np.isnan(rank)
+    vote = None
+    if spec.breadth is not None:
+        vote = np.where(ready, truth_series(spec.breadth.condition, values), np.nan)
     return RuleSeries(
         start=start,
         values=values,
@@ -519,7 +606,33 @@ def rule_series(
         entry=np.where(ready, entry, np.nan),
         exit=None if exit_ is None else np.where(ready, exit_, np.nan),
         buy=buy,
+        vote=vote,
     )
+
+
+def score_series(
+    spec: RuleSpec, stamps: Mapping[str, np.ndarray], bases: Mapping[str, Mapping[str, Pair]]
+) -> dict[str, dict[str, Pair]]:
+    """``{ticker: {score id: its series}}`` over the names of ``stamps``, at
+    the bars of each name. ``bases`` holds what the scores compare: indicator
+    id to ticker to its series at the same bars. Each bar is one decision:
+    every name counts with its last bar by then."""
+    out: dict[str, dict[str, Pair]] = {t: {} for t in stamps}
+    read = read_indicators(spec)
+    names = list(stamps)
+    wanted = [s for s in spec.scores if s.id in read]
+    if not wanted or not names:
+        return out
+    days = np.unique(np.concatenate([stamps[t] for t in names]))
+    at = [stamps[t] for t in names]
+    for ind in wanted:
+        base = bases[ind.of]
+        now = score_panel(aligned(at, [base[t].current for t in names], days), ind.how)
+        before = score_panel(aligned(at, [base[t].previous for t in names], days), ind.how)
+        for j, t in enumerate(names):
+            row = np.searchsorted(days, stamps[t])
+            out[t][ind.id] = Pair(before[row, j], now[row, j])
+    return out
 
 
 def finite(value: float) -> float | None:
