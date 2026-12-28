@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/going-live"
+
+[title]
+en = "Know when Stonks can't place a stop for you"
+el = "Μάθετε πότε το Stonks δεν μπορεί να βάλει stop για εσάς"
+
+[body]
+en = "A protective stop sells a position when its price falls too far. Stonks can't place one at eToro or Alpaca yet, and Going live now tells you so. Before you trade real money there, you accept in writing that your positions have no stop."
+el = "Ένα προστατευτικό stop πουλά μια θέση όταν η τιμή της πέσει πολύ. Το Stonks δεν μπορεί ακόμη να βάλει stop στο eToro ή στην Alpaca, και η σελίδα «Προς πραγματικά χρήματα» πλέον σας το λέει. Πριν κάνετε εκεί συναλλαγές με πραγματικά χρήματα, αποδέχεστε γραπτώς ότι οι θέσεις σας δεν έχουν stop."

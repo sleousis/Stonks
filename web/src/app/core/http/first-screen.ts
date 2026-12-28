@@ -6,6 +6,7 @@ import { from, of, switchMap } from 'rxjs';
 import { AuthTokenService } from '../auth/auth-token.service';
 import type { FetchLike } from '../jobs/jobs.service';
 import { SseParser } from '../jobs/sse-parser';
+import { ConnectivityService } from '../pwa/connectivity.service';
 import { storedKeys } from '../storage/stored';
 
 /** Today's first reads over one connection (operation `streamFirstScreen`). */
@@ -49,6 +50,7 @@ export class FirstScreenService {
   private readonly fetchFn = inject(FIRST_SCREEN_FETCH);
   private readonly tokens = inject(AuthTokenService);
   private readonly document = inject(DOCUMENT);
+  private readonly connectivity = inject(ConnectivityService);
 
   private abort: AbortController | null = null;
   private entries = new Map<string, Pending>();
@@ -125,6 +127,7 @@ export class FirstScreenService {
       const { value, done } = await reader.read();
       if (signal.aborted) return;
       if (done) break;
+      this.connectivity.answered();
       for (const msg of parser.push(decoder.decode(value, { stream: true }))) {
         const data = JSON.parse(msg.data) as {
           paths?: string[];
@@ -159,8 +162,11 @@ export class FirstScreenService {
 }
 
 /**
- * Answers Today's first reads from the stream. The innermost interceptor, so
- * the others treat the answer like any other. Any write drops what is left.
+ * Answers Today's first reads from the stream. Only the contact interceptor
+ * sits inside it: the others treat the answer like any other, but a copy kept
+ * from the stream is no sign that Stonks still answers (REQ-QUAL-RES-12). The
+ * stream itself counts as contact while it arrives. Any write drops what is
+ * left.
  */
 export const firstScreenInterceptor: HttpInterceptorFn = (req, next) => {
   const screen = inject(FirstScreenService);

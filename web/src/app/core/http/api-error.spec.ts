@@ -2,6 +2,7 @@ import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 
 import { ApiError, codeCopy, errorMessage, toApiError } from './api-error';
 import { ERROR_CODES } from './error-codes.gen';
+import { activeLanguage } from '../i18n/language';
 
 describe('toApiError', () => {
   it('uses the problem-details detail as the message', () => {
@@ -24,6 +25,22 @@ describe('toApiError', () => {
     expect(err.code).toBe('order_refused');
     expect(err.problem['risk_adjustments']).toEqual([{ rule: 'x' }]);
     expect(toApiError('plain', { status: 500 }).problem).toEqual({});
+  });
+
+  it('says a refusal the server wrote in both languages in the one on screen', () => {
+    const body = {
+      title: 'Invalid request',
+      status: 422,
+      detail: 'Test at most 5 names.',
+      said: { en: 'Test at most 5 names.', el: 'Δοκιμάστε το πολύ 5 τίτλους.' },
+    };
+    expect(toApiError(body, { status: 422 }).message).toContain('Test at most 5 names.');
+    activeLanguage.set('el');
+    try {
+      expect(toApiError(body, { status: 422 }).message).toBe('Δοκιμάστε το πολύ 5 τίτλους.');
+    } finally {
+      activeLanguage.set('en');
+    }
   });
 
   it('never shows an HTTP status name: a bare one becomes what to do', () => {

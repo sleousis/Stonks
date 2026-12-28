@@ -303,22 +303,29 @@ def test_a_template_is_tested_and_put_on_trial_on_the_map_and_in_the_steps(brows
             expect(page.locator("app-flow-steps")).to_have_count(0)
 
         # Add a block with its lane's Add button, then take it away again.
-        if view == "Map":
-            page.locator('app-flow-map [data-lane="measure"] .add-btn').click()
-            # Beside the map on a wide screen, in the sheet on a phone.
-            panel = page.locator("app-sheet" if v.phone else "aside.panel")
-            panel.get_by_role("button", name=re.compile(r"Usual move")).click()
-        else:
-            lane = page.locator('app-flow-steps [data-lane="measure"]')
-            lane.get_by_role("button", name="Add a measure").click()
-            lane.get_by_role("button", name=re.compile(r"Usual move")).click()
         form = page.locator("app-block-form")
-        expect(form.locator(".form-title")).to_have_text("Usual move")
-        if view == "Map":
-            v.check_page("studio-map-block")
-        with page.expect_response(lambda r: r.url.endswith("/flow/edits") and r.ok):
-            form.get_by_role("button", name="Remove this block").click()
-        expect(step(page, "Usual move")).to_have_count(0)
+        if view == "Map" and v.phone:
+            # The phone map is for reading, changes are made in the steps
+            # (REQ-FLOW-PHONE-2): it has no Add buttons.
+            expect(page.locator("app-flow-map .add-btn")).to_have_count(0)
+            expect(page.get_by_text("This map is for reading")).to_be_visible()
+            expect(page.get_by_role("button", name="Edit in steps")).to_be_visible()
+        else:
+            if view == "Map":
+                page.locator('app-flow-map [data-lane="measure"] .add-btn').click()
+                page.locator("aside.panel").get_by_role(
+                    "button", name=re.compile(r"Usual move")
+                ).click()
+            else:
+                lane = page.locator('app-flow-steps [data-lane="measure"]')
+                lane.get_by_role("button", name="Add a measure").click()
+                lane.get_by_role("button", name=re.compile(r"Usual move")).click()
+            expect(form.locator(".form-title")).to_have_text("Usual move")
+            if view == "Map":
+                v.check_page("studio-map-block")
+            with page.expect_response(lambda r: r.url.endswith("/flow/edits") and r.ok):
+                form.get_by_role("button", name="Remove this block").click()
+            expect(step(page, "Usual move")).to_have_count(0)
 
         # Change how many it holds, by tapping a block and typing.
         step(page, "Hold").click()
@@ -394,14 +401,10 @@ def test_no_studio_view_meets_the_content_security_policy(browse, stack, viewpor
         expect(page.locator("app-block-form .form-title")).to_have_text("Hold")
         if v.phone:
             page.locator("app-block-form").get_by_role("button", name="Close").click()
-        if view == "Map":
+        if view == "Map" and not v.phone:  # the phone map is for reading
             page.locator('app-flow-map [data-lane="measure"] .add-btn').click()
-            where = "app-sheet" if v.phone else "aside.panel"
-            expect(page.locator(f"{where} app-add-block")).to_be_visible()
-            if v.phone:
-                page.locator("app-add-block").get_by_role("button", name="Cancel").click()
-            else:
-                page.locator("app-flow-map").get_by_role("button", name="Zoom out").click()
+            expect(page.locator("aside.panel app-add-block")).to_be_visible()
+            page.locator("app-flow-map").get_by_role("button", name="Zoom out").click()
         clean(f"the {view.lower()}")
     for tab in ("Test", "Ship"):
         page.get_by_role("tab", name=re.compile(tab)).click()

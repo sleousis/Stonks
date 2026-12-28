@@ -188,6 +188,9 @@ def test_today_loads_in_at_most_three_api_calls(browse: Callable[..., Visit], st
     # The event stream stays open, so "networkidle" never comes. It connects
     # last, and whatever it makes the page read again would follow at once.
     page.wait_for_timeout(3000)
+    # The sign of life loads nothing: a quiet page sends it every 3 s, so how
+    # many fall in this window only says how slow the runner is (REQ-QUAL-RES-12).
+    calls = [r for r in calls if urlsplit(r.url).path != "/api/health"]
     paths = [urlsplit(r.url).path for r in calls]
     assert len(calls) <= 3, "Today asked for:\n" + "\n".join(r.url for r in calls)
     assert "/api/console/first-screen" in paths

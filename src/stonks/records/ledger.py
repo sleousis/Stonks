@@ -20,6 +20,7 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
+from stonks.store.fills import AS_TRADED
 from stonks.store.state import SqliteState
 
 #: The facts of one session, the payload of a private ``session`` entry
@@ -93,8 +94,8 @@ def _flows(state: SqliteState, portfolio_id: str, day: date) -> list[dict[str, A
 
 def _fills(state: SqliteState, portfolio_id: str, day: date) -> list[dict[str, Any]]:
     rows = state.sql(
-        "SELECT ticker, quantity, price, fee FROM fills"
-        " WHERE portfolio_id = ? AND substr(filled_at, 1, 10) = ? ORDER BY id",
+        f"SELECT f.ticker, {AS_TRADED}, f.fee FROM fills f"
+        " WHERE f.portfolio_id = ? AND substr(f.filled_at, 1, 10) = ? ORDER BY f.id",
         [portfolio_id, day.isoformat()],
     )
     return [

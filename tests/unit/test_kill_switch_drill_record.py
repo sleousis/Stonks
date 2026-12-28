@@ -85,3 +85,26 @@ def test_a_later_failed_drill_supersedes_an_earlier_pass(state):
 
 def test_no_drill_means_none(state):
     assert latest_drill(state, "pf_a") is None
+
+
+def test_the_95th_percentile_of_cancel_send_times_over_recorded_drills(state):
+    """REQ-EXEC-BRK-17: the drills record the send time, and the 95th
+    percentile over the newest ones is checked against 1 s. It warns, it
+    never blocks (owner decision EXEC11)."""
+    from dataclasses import replace
+
+    from stonks.production.drills import CANCEL_SEND_TARGET_SECONDS, cancel_send_p95
+
+    assert CANCEL_SEND_TARGET_SECONDS == 1.0
+    assert cancel_send_p95(state) is None
+    for seconds in (0.1, 0.2, 0.3, None):
+        record_drill(state, replace(_report(), cancel_sent_seconds=seconds), ran_by="cli:ops")
+    p95 = cancel_send_p95(state)
+    assert p95 is not None and p95.drills == 3
+    assert p95.seconds == pytest.approx(0.29)
+    assert p95.within_target
+    record_drill(state, replace(_report(), cancel_sent_seconds=4.0), ran_by="cli:ops",
+                 portfolio_id="pf_a")  # fmt: skip
+    slow = cancel_send_p95(state, portfolio_id="pf_a")
+    assert slow is not None and slow.drills == 4 and not slow.within_target
+    assert cancel_send_p95(state, portfolio_id="pf_b").drills == 3  # global ones count
