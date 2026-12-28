@@ -147,5 +147,5 @@ def test_only_the_confirmed_fund_passes_the_cap_per_ticker() -> None:
 def test_every_other_limit_still_cuts_the_fund() -> None:
     [order] = _risk("VT.US", "VT.US", max_weight_per_asset_class={"equity": 0.5})
     assert order.quantity == pytest.approx(50.0)
-    [kept] = _risk("VT.US", "VT.US", min_cash_buffer=0.2)
-    assert kept.quantity == pytest.approx(80.0)
+    [kept] = _risk("VT.US", "VT.US", cash_buffer_fraction=0.2)
+    assert 75.0 < kept.quantity <= 80.0  # the buffer, less what the buy itself costs

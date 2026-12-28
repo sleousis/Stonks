@@ -60,14 +60,17 @@ def test_a_lapsed_login_is_told_every_trading_day_and_then_missed(state) -> None
     _run(state, book, 2, 2, 3, 4, 5, 6, 7, 8)  # Saturday and Sunday change nothing
     assert plan_dates(state, plan.id)[KEY]["state"] == "working"
     assert len({e.dedupe_key for e in book.events}) == 5
-    _run(state, book, 9)
+    _run(state, book, 9)  # the fifth trading day after the date is the last try
+    assert plan_dates(state, plan.id)[KEY]["state"] == "working"
+    assert "last try" in book.events[-1].body
+    _run(state, book, 10)
     row = plan_dates(state, plan.id)[KEY]
     assert row["state"] == "missed" and "login was not approved" in row["reason"]
     assert row["money_choice"] is None  # the money was never the question
-    assert len({e.dedupe_key for e in book.events}) == 6
+    assert len({e.dedupe_key for e in book.events}) == 7
     assert book.orders == {} and carried(state, plan.id, "broker_paper") == 0
-    _run(state, book, 10)
-    assert len({e.dedupe_key for e in book.events}) == 6
+    _run(state, book, 11)
+    assert len({e.dedupe_key for e in book.events}) == 7
 
 
 def test_after_the_login_is_back_it_buys_once_and_only_at_a_fresh_price(state) -> None:
@@ -202,8 +205,10 @@ def test_waiting_in_vain_asks_again(state) -> None:
 def test_a_refusal_while_choosing_leaves_the_question_open(state) -> None:
     plan, book = _missed(state)
     book.blockers = ["the broker connection is broken"]
-    choose_money(state, book, plan.id, DUE, date(2026, 3, 10), "wait")
-    assert plan_dates(state, plan.id)[KEY]["state"] == "missed" and book.orders == {}
+    with pytest.raises(ValueError, match="connection is broken"):
+        choose_money(state, book, plan.id, DUE, date(2026, 3, 10), "wait")
+    row = plan_dates(state, plan.id)[KEY]
+    assert (row["state"], row["money_choice"]) == ("missed", "asked") and book.orders == {}
 
 
 # ---- planned and real cost (COST-4) ------------------------------------------------------
@@ -323,7 +328,8 @@ def test_a_plain_reminder_is_not_filled_in_by_a_sync(state) -> None:
 def test_catching_up_a_date_missed_for_another_reason_still_works(state) -> None:
     plan = make_plan(state, **AT_BROKER)
     book = _book(login=False)
-    _run(state, book, 2, 3, 4, 5, 6, 9)
+    _run(state, book, 2, 3, 4, 5, 6, 9, 10)
+    assert plan_dates(state, plan.id)[KEY]["state"] == "missed"
     book.login = True
-    assert catch_up(state, book, plan.id, DUE, date(2026, 3, 10)) == "working"
+    assert catch_up(state, book, plan.id, DUE, date(2026, 3, 11)) == "working"
     assert len(book.orders) == 2
