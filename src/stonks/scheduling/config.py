@@ -238,6 +238,15 @@ def default_jobs() -> list[JobConfig]:
             trigger=SessionTriggerConfig(offset_minutes=40),
             timeout_minutes=10,  # the tick waits for it on the trading lane
         ),
+        # The same rules on the latest 1m bars while streaming is on
+        # (REQ-NOTIF-PRICE-12, owner NOTIF6). Skips while [streaming] is off.
+        JobConfig(
+            name="price_alerts_intraday",
+            action="price_alerts",
+            params={"intraday": True},
+            trigger=IntervalTriggerConfig(every_minutes=1),
+            catch_up="none",
+        ),
         # Saved screens with an alert, on the same closes (roadmap 23.17).
         JobConfig(
             name="screen_alerts",
