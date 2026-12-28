@@ -407,6 +407,17 @@ async def test_insight_tools(mcp):
 
 
 @pytest.mark.anyio
+async def test_a_basket_is_never_dropped_in_silence(mcp):
+    basket = [{"ticker": "UP.US", "amount": 500}]
+    tried = await call(mcp, "get_moves_together", {"basket": basket})
+    assert tried["source"] == "portfolio" and tried["basket"]["cost"] == 500
+    text = await call_error(
+        mcp, "get_moves_together", {"tickers": ["UP.US", "DOWN.US"], "basket": basket}
+    )
+    assert "a basket is tried on a portfolio" in text
+
+
+@pytest.mark.anyio
 async def test_strategies(mcp, seeded):
     listed = await call(mcp, "list_strategies", {"status": "active"})
     assert [s["id"] for s in listed["items"]] == [seeded["active_id"]]

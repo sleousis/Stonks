@@ -121,10 +121,10 @@ export class TogetherPage {
   }));
   protected readonly ownDates = computed(() => !!(this.dates().from ?? this.dates().to));
   protected readonly datesOpen = linkedSignal(() => this.ownDates());
-  /** No period is marked while the person's own first day is in use. */
   protected readonly pickedPeriod = computed(
     () => PERIODS.find((p) => p.value === this.period())?.value ?? '1y',
   );
+  /** No period is marked while the person's own first day is in use. */
   protected readonly shownPeriod = computed(() =>
     this.dates().from ? ('' as Period) : this.pickedPeriod(),
   );

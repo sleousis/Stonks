@@ -129,11 +129,14 @@ def register(t: ToolContext) -> None:
         source = "list" if tickers else "watchlist" if watchlist_id else "portfolio"
         body: dict[str, Any] = {"source": source, "period": period, "pairs": False}
         if source == "portfolio":
-            body |= {"portfolio_id": portfolio_id, "basket": basket or []}
+            body["portfolio_id"] = portfolio_id
         elif source == "watchlist":
             body["watchlist_id"] = watchlist_id
         else:
             body["names"] = [{"ticker": n} for n in tickers or []]
+        if basket:
+            # sent along with any source, so the API refuses one it cannot try
+            body["basket"] = basket
         if as_of:
             body["as_of"] = as_of.isoformat()
         return await t.post("/api/insights/together", body)
