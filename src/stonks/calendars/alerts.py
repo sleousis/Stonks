@@ -39,7 +39,6 @@ from stonks.calendars.moved import EARNINGS_KIND, MovedReport, moved_reports
 from stonks.calendars.store import CalendarStore
 from stonks.calendars.tracking import active_people, tracked_tickers
 from stonks.core.discovery import discover_instances
-from stonks.core.zones import DEFAULT_ZONE
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
 from stonks.notify.prefs import EconomicAlertPrefStore, EventAlertPrefStore
@@ -67,10 +66,10 @@ def event_hits(
     today: date,
     days_ahead: int | None = None,
     *,
-    time_zone: str = DEFAULT_ZONE,
+    time_zone: str | None = None,
 ) -> list[EventHit]:
     """The hits of one kind (``KeyError`` for an unknown kind), with days and
-    times said in ``time_zone``."""
+    times said in ``time_zone`` (``None``: the exchange's days, no times)."""
     try:
         k = _kinds()[kind]
     except KeyError:
@@ -78,6 +77,8 @@ def event_hits(
             f"unknown event alert kind {kind!r}; choose one of {sorted(_kinds())}"
         ) from None
     days = k.default_days_ahead if days_ahead is None else days_ahead
+    if time_zone is None:
+        return k.hits(store, tickers, today, days)
     audience = AlertAudience(tickers=tuple(tickers), time_zone=time_zone)
     return k.hits_for(store, audience, today, days)
 

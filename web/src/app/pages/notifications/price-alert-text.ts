@@ -82,10 +82,10 @@ export function frequencyText(
   const base =
     a.trigger_mode === 'every'
       ? a.cooldown_hours
-        ? `Every time, ${a.cooldown_hours} h apart`
-        : 'Every time'
-      : 'Once';
-  return a.expires_on ? `${base}, ends ${a.expires_on}` : base;
+        ? t('Every time, {hours} h apart', { hours: a.cooldown_hours })
+        : t('Every time')
+      : t('Once');
+  return a.expires_on ? t('{often}, ends {day}', { often: base, day: a.expires_on }) : base;
 }
 
 /**

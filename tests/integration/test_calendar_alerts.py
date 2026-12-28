@@ -179,7 +179,10 @@ def test_a_date_that_moved_near_sends_one_update_and_no_second_alert(state, lake
         "SELECT body FROM notification_outbox WHERE user_id = ? AND title LIKE '%moved%'",
         [people["alice"].id],
     )
-    assert body["body"] == "AAPL.US now reports on 2026-10-30, after the close, not on 2026-10-29."
+    assert body["body"] == (
+        "AAPL.US now reports on 2026-10-30, after the close"
+        " (the market closes at 20:00 UTC), not on 2026-10-29."
+    )
 
 
 def test_a_date_that_moved_far_is_told_once_and_reminded_when_near(state, lake, people, events):

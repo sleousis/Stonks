@@ -408,9 +408,9 @@ export class PriceAlertEditor {
 
   /** The ticker whose price the alert watches, when it watches one. A date needs no price. */
   private readonly watchedTicker = computed(() => {
-    if (this.isEvent()) return '';
     const a = this.editing();
-    if (a) return a.target_kind === 'ticker' ? (a.ticker ?? '') : '';
+    if (a) return a.target_kind === 'ticker' && !isEventAlert(a) ? (a.ticker ?? '') : '';
+    if (this.isEvent()) return '';
     return this.target() === 'ticker' ? this.ticker().trim().toUpperCase() : '';
   });
 

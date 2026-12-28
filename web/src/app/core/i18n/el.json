@@ -11593,5 +11593,7 @@
   "Coin prices are up to date": "Οι τιμές των κρυπτονομισμάτων είναι ενημερωμένες",
   "Each coin held with real money has a recent daily price. Coins trade every day, so this counts weekends too.": "Κάθε κρυπτονόμισμα που κρατιέται με πραγματικά χρήματα έχει πρόσφατη ημερήσια τιμή. Τα κρυπτονομίσματα διαπραγματεύονται κάθε μέρα, οπότε μετρούν και τα σαββατοκύριακα.",
   "Latest price at most {n} day old": "Τελευταία τιμή το πολύ {n} ημέρας",
-  "Latest price at most {n} days old": "Τελευταία τιμή το πολύ {n} ημερών"
+  "Latest price at most {n} days old": "Τελευταία τιμή το πολύ {n} ημερών",
+  "Every time, {hours} h apart": "Κάθε φορά, με διαφορά {hours} ωρών",
+  "{often}, ends {day}": "{often}, λήγει στις {day}"
 }
