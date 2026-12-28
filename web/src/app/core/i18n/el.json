@@ -11455,7 +11455,7 @@
   "Nothing. Every change is accounted for.": "Τίποτα. Κάθε μεταβολή έχει εξηγηθεί.",
   "Fees {fees}, slippage {slippage}, financing and other {other}.": "Προμήθειες {fees}, ολίσθηση {slippage}, χρηματοδότηση και άλλα {other}.",
   "{amount}: shares came or went with no trade or split recorded for them. A transfer between brokers looks like this.": "{amount}: μετοχές ήρθαν ή έφυγαν χωρίς καταγεγραμμένη συναλλαγή ή διάσπαση. Έτσι φαίνεται μια μεταφορά από έναν broker σε άλλον.",
-  "{amount}: cash moved with no entry behind it. If you moved money yourself, record it under Deposits and withdrawals.": "{amount}: μετρητά κινήθηκαν χωρίς αντίστοιχη εγγραφή. Αν μετακινήσατε χρήματα εσείς, καταγράψτε το στις Καταθέσεις και αναλήψεις.",
+  "{amount}: cash moved with no entry behind it. A deposit, a fee or a dividend may be missing from your broker's records.": "{amount}: μετρητά κινήθηκαν χωρίς αντίστοιχη εγγραφή. Μπορεί να λείπει μια κατάθεση, μια προμήθεια ή ένα μέρισμα από τα στοιχεία του broker σας.",
   "{amount}: the saved values do not match the prices known now. A price was corrected later or is missing, or a split was recorded late.": "{amount}: οι αποθηκευμένες αξίες δεν ταιριάζουν με τις τιμές που γνωρίζουμε τώρα. Μια τιμή διορθώθηκε αργότερα ή λείπει, ή μια διάσπαση καταγράφηκε καθυστερημένα.",
   "No price or exchange rate for {names}, so what they did is in here.": "Δεν υπάρχει τιμή ή ισοτιμία για: {names}. Η μεταβολή τους περιλαμβάνεται εδώ.",
   "No exchange rate from {currencies} to {base}.": "Δεν υπάρχει ισοτιμία από {currencies} σε {base}.",

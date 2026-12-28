@@ -375,7 +375,7 @@ export class ValueChange {
     if (some(left.cash))
       said.push(
         t(
-          '{amount}: cash moved with no entry behind it. If you moved money yourself, record it under Deposits and withdrawals.',
+          "{amount}: cash moved with no entry behind it. A deposit, a fee or a dividend may be missing from your broker's records.",
           { amount: this.signed(left.cash) },
         ),
       );
