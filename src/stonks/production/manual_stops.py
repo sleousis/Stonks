@@ -19,7 +19,9 @@ later still gets it. A person may cancel it like any working order, and
 it is never placed again.
 
 A simulated book keeps the plan on the order only: its manual orders fill
-at once at the latest close and there is no broker to hold a stop.
+at once at the latest close and there is no broker to hold a stop. So does
+a book at a broker that says it cannot hold one (REQ-EXEC-DOWN-10): nothing
+is sent, and the ticket says so.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from typing import Any
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.types import Order, OrderSide
+from stonks.execution.brokers.base import refuses_stops
 from stonks.logging import get_logger
 from stonks.production.live.stops import (
     STOP_TRIGGER,
@@ -203,7 +206,10 @@ def sync_manual_stops(
 ) -> list[str]:
     """Place the stop of every filled manual entry of the book that needs
     one. Returns the client ids placed. Never raises: a failed send is left
-    for reconciliation and tried again at the next sync."""
+    for reconciliation and tried again at the next sync. A broker that
+    cannot hold a stop is sent none."""
+    if refuses_stops(broker) is not None:
+        return []
     try:
         pending = pending_manual_stops(state, portfolio_id)
     except Exception as exc:  # pragma: no cover - a read on a broken ledger

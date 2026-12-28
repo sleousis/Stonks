@@ -674,3 +674,17 @@ export function splitMoney(text: string): [string, string] {
   const m = /^(.*\d)([.,]\d{1,2})(\D*)$/.exec(text);
   return m ? [m[1], m[2] + m[3]] : [text, ''];
 }
+
+/**
+ * A country's name from its ISO 3166-1 alpha-2 code, in the console's
+ * language ("GR" is Greece, or Ελλάδα in Greek). The code itself when the
+ * browser cannot name it.
+ */
+export function formatCountry(code: string | null | undefined): string {
+  if (!code) return MISSING;
+  try {
+    return new Intl.DisplayNames([wordsLocale()], { type: 'region' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}

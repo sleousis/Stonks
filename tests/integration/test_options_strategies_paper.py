@@ -13,6 +13,7 @@ import pytest
 from stonks.accounts.portfolios import PortfolioRepository
 from stonks.accounts.scope import Scope
 from stonks.core.clock import FakeClock
+from stonks.options.data.evidence import MIN_REAL_QUOTE_DAYS
 from stonks.options.live import strategy_runs as runs
 from stonks.options.live.book import replay
 from stonks.options.live.evidence import MIN_PAPER_DAYS, evidence_of, record_backtest
@@ -136,6 +137,11 @@ def test_a_strategy_runs_on_paper_through_an_expiry(state, lake, paper):
     evidence = evidence_of(state, "usr_owner", run.fingerprint)
     done = {s.id: s.done for s in evidence.steps}
     assert done == {"backtest": False, "paper_days": True, "expiry": True}, evidence.steps
+    record_test(state, "passed", days=250)
+    assert evidence_of(state, "usr_owner", run.fingerprint).complete
+
+
+def record_test(state, verdict, *, days):
     record_backtest(
         state,
         strategy="vertical_spread",
@@ -143,11 +149,30 @@ def test_a_strategy_runs_on_paper_through_an_expiry(state, lake, paper):
         underlyings=[XYZ],
         start=date(2025, 1, 2),
         end=date(2025, 12, 31),
-        verdict="passed",
+        verdict=verdict,
         sources=["test_vendor"],
+        real_quote_days=days,
         owner_id="usr_owner",
     )
-    assert evidence_of(state, "usr_owner", run.fingerprint).complete
+
+
+def test_a_backtest_on_too_few_days_of_real_quotes_is_no_evidence(state, paper):
+    """REQ-LEAD-OPT-2 with REQ-ADV-OPTDATA-12: a pass on a handful of days
+    opens nothing, takes no earlier pass back, and a failure always counts."""
+    mark = start(state, paper).fingerprint
+
+    def backtest():
+        return next(s for s in evidence_of(state, "usr_owner", mark).steps if s.id == "backtest")
+
+    record_test(state, "passed", days=MIN_REAL_QUOTE_DAYS - 1)
+    few = backtest()
+    assert (few.done, few.code, few.have, few.need) == (False, "few_quotes", 59, 60)
+    assert "59 of the 60 days of real quotes" in few.text
+    record_test(state, "passed", days=MIN_REAL_QUOTE_DAYS)
+    record_test(state, "passed", days=3)
+    assert backtest().done
+    record_test(state, "failed", days=3)
+    assert backtest().code == "failed"
 
 
 def test_the_evidence_is_the_traders_own_and_the_settings_own(state, lake, paper):

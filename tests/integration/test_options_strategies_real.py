@@ -233,6 +233,7 @@ def test_a_newer_failed_backtest_stops_an_order_that_waited(book, lake):
         end=date(2026, 10, 1),
         verdict="failed",
         sources=["eodhd"],
+        real_quote_days=250,
         owner_id="usr_owner",
     )
     assert submit(book, gw).sent == 0 and not gw.sent

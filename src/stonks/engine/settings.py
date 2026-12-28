@@ -60,6 +60,13 @@ class EngineSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool = False
+    #: Run the engine inside ``stonks serve`` (REQ-ADV-STREAM-13): it reads
+    #: the lake through the app and writes its bars through the app's
+    #: ``lake_write`` lane, so it works beside the app on the DuckDB bar
+    #: table. The scheduler's ``engine_start`` and the console start it in
+    #: the app. Off: a separate ``python -m stonks.engine run`` process
+    #: opens the lake itself (the Parquet bar store beside the app).
+    run_in_app: bool = False
     #: The decision bar (an intraday ``Interval`` code).
     interval: str = "1m"
     #: The calendar the scheduler jobs and the auto stop follow.

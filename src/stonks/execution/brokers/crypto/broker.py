@@ -38,10 +38,12 @@ from stonks.execution.brokers.base import (
     OrderRejectedError,
     OrderState,
     Quote,
+    StopSupport,
     UnsupportedTickerError,
 )
 from stonks.execution.brokers.crypto.account import CryptoAccount
 from stonks.execution.brokers.crypto.library import LibraryClient, OutcomeUnknown
+from stonks.execution.brokers.crypto.profiles.base import ExchangeProfile
 from stonks.execution.brokers.crypto.symbols import market_of, ticker_of
 from stonks.logging import get_logger
 
@@ -58,6 +60,15 @@ _COARSE: dict[OrderState, str] = {
     "expired": "cancelled",
     "rejected": "rejected",
 }
+
+
+def crypto_stop_support(profile: ExchangeProfile | type[ExchangeProfile]) -> StopSupport:
+    """No stop waits at an exchange yet: that comes with REQ-LEAD-COIN-14."""
+    return StopSupport(
+        profile.display_name,
+        holds=False,
+        why_not="it sends only market and limit orders there for now",
+    )
 
 
 class CryptoBroker:
@@ -86,6 +97,11 @@ class CryptoBroker:
         self._sent: set[str] = set()
         self._opens_refused: str | None = None
         self._orders_refused: str | None = None
+
+    @property
+    def stop_support(self) -> StopSupport | None:
+        """``ProtectiveStopHolder``: what this exchange says about stops."""
+        return crypto_stop_support(self._profile)
 
     def __repr__(self) -> str:
         return f"CryptoBroker(exchange={self._profile.name!r})"
@@ -365,4 +381,4 @@ def _broker_error(exc: ProviderError) -> BrokerError:
     return BrokerError(str(exc))
 
 
-__all__ = ["CryptoBroker"]
+__all__ = ["CryptoBroker", "crypto_stop_support"]

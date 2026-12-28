@@ -309,8 +309,9 @@ def test_sent_filled_and_failed_cancels_say_so_with_the_next_step(
         "sent": ("sent", None),
         "filled": ("filled", None),
         "failed": ("failed", "again"),
-        "gone": ("failed", "by_hand"),
+        "gone": ("failed", "again"),  # the broker does not list it yet
     }
+    assert view.cancels_pending == ["failed", "gone"]
     one = next(c for c in view.cancels if c.client_id == "sent")
     assert (one.ticker, one.side, one.quantity) == ("UP.US", "buy", 5.0)
 

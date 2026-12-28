@@ -45,7 +45,7 @@ from stonks.connections.registry import register_provider
 from stonks.connections.settings import ConnectionsConfig
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.execution.brokers.crypto.account import CryptoAccount
-from stonks.execution.brokers.crypto.broker import CryptoBroker
+from stonks.execution.brokers.crypto.broker import CryptoBroker, crypto_stop_support
 from stonks.execution.brokers.crypto.library import LibraryClient
 from stonks.execution.brokers.crypto.profiles.base import ExchangeProfile, KeyInfo
 from stonks.execution.brokers.crypto.profiles.registry import exchange_profiles
@@ -283,6 +283,7 @@ def _provider_for(name: str, profile: type[ExchangeProfile]) -> type[CryptoConne
             "credential_fields": tuple(profile.key_fields),
             "keys_url": profile.keys_url,
             "rate_limit": profile.rate_limit,
+            "stop_support": crypto_stop_support(profile),
         },
     )
 

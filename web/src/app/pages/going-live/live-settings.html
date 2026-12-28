@@ -325,7 +325,11 @@
                     form="lamp"
                   />
                 </div>
-                <p class="rule-effect">{{ safeguard(r.name).effect | t }}</p>
+                @if (r.blocked; as why) {
+                  <p class="rule-blocked">{{ why | t }}.</p>
+                } @else {
+                  <p class="rule-effect">{{ safeguard(r.name).effect | t }}</p>
+                }
               </li>
             }
           </ul>

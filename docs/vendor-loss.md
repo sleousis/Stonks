@@ -49,12 +49,12 @@ Where to see it: `stonks health` (`vendor_prices` and `price_fallback`), the hal
 | Daily bars | `daily`, `daily_topup` | `fetch_prices`, `fetch_bulk_eod` | Daily tick, portfolio values, charts, lab, backtests, screens, factors | Yahoo, through `[ingest.fallback]`. Not for new real-money positions | Real money opens nothing new. Without the fallback, paper stops opening too once prices are too old |
 | Intraday bars | `intraday_1m`, `intraday_5m`, `intraday_1h` | `fetch_intraday_bars` | Intraday charts, lab and backtests | Yahoo, recent weeks only | Intraday research stops at the last stored bar |
 | Live prices (websocket) | none | none | Intraday engine, live marks | Interactive Brokers stream, with an account and its market data | The engine and live marks stop |
-| Company profiles | `fundamentals` | `fetch_metadata`, `fetch_company_data` | Names, sectors, screens, sector limits | Yahoo, fewer fields | New tickers have no sector |
+| Company profiles | `fundamentals` | `fetch_metadata`, `fetch_metadata_parts`, `fetch_company_data` | Names, sectors, screens, sector limits | Yahoo, fewer fields | New tickers have no sector |
 | Statements | `fundamentals` | `fetch_fundamentals` | Fundamental factors, value and quality strategies, screens | Yahoo, short history and no versions | Those strategies run on old statements |
 | Analysts, holders, officers, shares, ESG, market value | `fundamentals` | `fetch_company_data` | Screens, factors, ticker pages | None | Figures stay as stored |
 | Insider trades | `fundamentals` | `fetch_company_data` | Insider signals, ticker pages | SEC EDGAR, US only | Nothing new outside the US |
 | ETF and fund holdings | `fundamentals` | `fetch_fund_holdings` | Look-through exposure | None | Look-through uses the last stored list |
-| Dividends and splits | `actions` | `fetch_company_data` | Adjusted prices, corporate actions, income and tax | Yahoo, through `stonks ingest metadata` | A new split or dividend is missed. Check held tickers by hand |
+| Dividends and splits | `actions` | `fetch_metadata_parts`, `fetch_company_data` | Adjusted prices, corporate actions, income and tax | Yahoo, through the nightly `ingest_metadata` job with `params.source = "yahoo"` or `stonks ingest metadata --source yahoo` | A new split or dividend is missed. Check held tickers by hand |
 | Earnings, dividend and economic calendars | `calendars` | `fetch_earnings_calendar`, `fetch_dividend_calendar`, `fetch_economic_events` | Calendar page, earnings alerts, event strategies | None | No new events, no earnings alerts |
 | IPO and split calendars | `calendar_extra` | `fetch_ipo_calendar`, `fetch_split_calendar` | Calendar page | None | No new events |
 | Exchanges and symbol lists | `symbols` | `list_exchanges`, `list_symbols`, `list_tickers` | Ticker search, exchange universes, delisted flags | Yahoo lists a few exchanges only | New listings and delistings are missed |

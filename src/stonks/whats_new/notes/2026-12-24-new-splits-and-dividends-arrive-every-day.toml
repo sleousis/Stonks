@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/portfolios"
+
+[title]
+en = "Splits and dividends now reach your paper portfolio"
+el = "Διασπάσεις και μερίσματα φτάνουν πλέον στο εικονικό χαρτοφυλάκιό σας"
+
+[body]
+en = "When a company you hold splits its shares or pays a dividend, Stonks now picks it up every trading day. Your paper portfolio gets the new number of shares or the cash. If one was missed while you held the shares, it is added on the next daily run."
+el = "Όταν μια εταιρεία που κρατάτε διασπά τις μετοχές της ή δίνει μέρισμα, το Stonks το βρίσκει πλέον κάθε ημέρα συναλλαγών. Το εικονικό χαρτοφυλάκιό σας παίρνει τον νέο αριθμό μετοχών ή τα μετρητά. Αν κάποιο χάθηκε όσο κρατούσατε τις μετοχές, προστίθεται στην επόμενη ημερήσια εκτέλεση."

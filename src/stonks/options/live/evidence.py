@@ -5,8 +5,9 @@ Three things, each for the same strategy with the same settings and the
 same underlyings (``strategy_runs.fingerprint``):
 
 1. **Backtest.** Its newest validated options backtest on real quotes
-   passed. One with any made-up quote does not count, and a later failure
-   takes an earlier pass back.
+   passed. One with any made-up quote does not count, nor does a pass on
+   fewer days of real quotes than a result needs to be evidence
+   (``options.data.evidence``). A later failure takes an earlier pass back.
 2. **Paper days.** It ran on paper for at least :data:`MIN_PAPER_DAYS`
    trading days with real stored quotes, in the same trader's portfolios.
    Days after it was stopped, when only its positions close, do not count.
@@ -26,6 +27,7 @@ from datetime import date
 from typing import Any, Literal
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
+from stonks.options.data.evidence import MIN_REAL_QUOTE_DAYS, SYNTHETIC_SOURCE
 from stonks.options.live.strategy_runs import clean_underlyings, fingerprint, runs_enabled
 from stonks.store.state import SqliteState
 
@@ -39,7 +41,7 @@ _COUNTS = "d.status = 'ok' AND (r.stopped_at IS NULL OR d.recorded_at <= r.stopp
 StepId = Literal["backtest", "paper_days", "expiry"]
 #: What a step found, for a caller that words it itself (the console's
 #: Greek). ``waiting``: on the way, with ``have`` of ``need`` or ``on``.
-StepCode = Literal["done", "missing", "made_up", "failed", "waiting"]
+StepCode = Literal["done", "missing", "made_up", "few_quotes", "failed", "waiting"]
 
 
 @dataclass(frozen=True)
@@ -80,6 +82,7 @@ def record_backtest(
     end: date,
     verdict: Literal["passed", "failed"],
     sources: Sequence[str],
+    real_quote_days: int,
     sharpe: float | None = None,
     final_return: float | None = None,
     owner_id: str | None = None,
@@ -88,13 +91,12 @@ def record_backtest(
 ) -> None:
     """Keep a validated backtest: its job is deleted after a while."""
     from stonks.options.live.strategy_runs import option_strategy
-    from stonks.options.synthetic import SYNTHETIC_SOURCE
 
     names = sorted({u.strip().upper() for u in underlyings})
     state.execute(
         "INSERT INTO option_backtests (fingerprint, strategy, params_json, underlyings_json,"
-        " start_date, end_date, verdict, synthetic, sources_json, sharpe, final_return, owner_id,"
-        " job_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " start_date, end_date, verdict, synthetic, real_quote_days, sources_json, sharpe,"
+        " final_return, owner_id, job_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             fingerprint(strategy, params, names),
             strategy,
@@ -104,6 +106,7 @@ def record_backtest(
             end.isoformat(),
             verdict,
             int(not sources or SYNTHETIC_SOURCE in sources),
+            real_quote_days,
             json.dumps(sorted(sources)),
             sharpe,
             final_return,
@@ -144,11 +147,25 @@ def evidence_of(state: SqliteState, owner_id: str | None, mark: str) -> Evidence
 
 def _backtest(state: SqliteState, owner_id: str | None, mark: str) -> EvidenceStep:
     rows = state.sql(
-        "SELECT verdict, synthetic, start_date, end_date FROM option_backtests"
+        "SELECT verdict, synthetic, real_quote_days, start_date, end_date FROM option_backtests"
         " WHERE fingerprint = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY id DESC",
         [mark, owner_id],
     )
     real = [r for r in rows if not r["synthetic"]]
+    # a failure counts on any number of days, a pass only on enough of them
+    enough = [
+        r for r in real if r["verdict"] != "passed" or r["real_quote_days"] >= MIN_REAL_QUOTE_DAYS
+    ]
+    if real and not enough:
+        have = int(real[0]["real_quote_days"])
+        return EvidenceStep(
+            "backtest",
+            False,
+            f"its backtest had {have} of the {MIN_REAL_QUOTE_DAYS} days of real quotes it needs",
+            "few_quotes",
+            have=have,
+            need=MIN_REAL_QUOTE_DAYS,
+        )
     if not real:
         text = (
             "its backtest used made-up quotes, so it needs one on real quotes"
@@ -156,7 +173,7 @@ def _backtest(state: SqliteState, owner_id: str | None, mark: str) -> EvidenceSt
             else "it has no validated backtest on real quotes"
         )
         return EvidenceStep("backtest", False, text, "made_up" if rows else "missing")
-    newest = real[0]
+    newest = enough[0]
     span = f"{newest['start_date']} to {newest['end_date']}"
     until = date.fromisoformat(newest["end_date"])
     if newest["verdict"] != "passed":

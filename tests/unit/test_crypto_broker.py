@@ -14,11 +14,13 @@ from stonks.execution.brokers.base import (
     OrderOutcomeUnknownError,
     OrderRejectedError,
     broker_capabilities,
+    stop_support_of,
 )
 from stonks.execution.brokers.crypto.account import CryptoAccount
 from stonks.execution.brokers.crypto.broker import CryptoBroker
 from stonks.execution.brokers.crypto.library import LibraryClient
 from stonks.execution.brokers.crypto.profiles.kraken import KrakenProfile
+from stonks.production.live.stop_support import provider_stop_support
 from tests.fakes.kraken_server import API_KEY, PRIVATE_KEY, FakeKraken
 
 NOW = datetime(2026, 12, 26, 0, 10, tzinfo=UTC)  # a Saturday
@@ -55,6 +57,17 @@ def test_what_the_broker_can_do():
     assert broker_capabilities(broker) == {
         "order_state", "cancel", "account", "quotes", "open_orders",
     }  # fmt: skip
+
+
+def test_no_stop_waits_at_the_exchange_yet_and_the_connection_says_so():
+    """REQ-EXEC-DOWN-10: real money never takes silence for a yes."""
+    said = provider_stop_support("kraken")
+    assert said == stop_support_of(broker_for(FakeKraken()))
+    assert not said.holds
+    assert said.sentence == (
+        "Stonks cannot place a protective stop at Kraken: it sends only market and limit"
+        " orders there for now"
+    )
 
 
 def test_a_market_order_goes_out_once_and_its_fill_is_found():

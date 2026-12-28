@@ -31,6 +31,7 @@ from stonks.app.degraded import DegradedService
 from stonks.app.deploys import DeployService
 from stonks.app.drain import DrainController
 from stonks.app.drain_gates import ChatStreams, OrderGate, RequestTracker
+from stonks.app.engine_host import EngineHostService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
 from stonks.app.http_metrics import HttpMetrics
@@ -44,6 +45,7 @@ from stonks.app.lab_verify import LabVerifyService
 from stonks.app.lab_workers import LabWorkerService
 from stonks.app.last_known import SlowReads
 from stonks.app.live import LiveService
+from stonks.app.live_readiness import LiveReadinessService
 from stonks.app.log_view import LogViewService
 from stonks.app.manual_orders import ManualOrdersService
 from stonks.app.market import MarketDataService
@@ -132,6 +134,7 @@ def _signup_service(context: AppContext, auth: AuthService) -> SignupService:
     """Open sign-up over the live settings (console overrides apply within
     the settings poll) and the account email queue."""
     from stonks.app.account import data_dir
+    from stonks.auth.geoip import country_lookup
 
     return SignupService(
         context.state,
@@ -139,6 +142,7 @@ def _signup_service(context: AppContext, auth: AuthService) -> SignupService:
         settings=lambda: context.settings.accounts.signup,
         mailer=mailer_from_env(),
         data_dir=lambda: data_dir(context),
+        country=lambda: country_lookup(context.settings.accounts.geoip_country_file),
     )
 
 
@@ -302,6 +306,7 @@ class Services:
     orders: OrdersService
     manual_orders: ManualOrdersService
     live: LiveService
+    live_readiness: LiveReadinessService
     order_drafts: OrderDraftService
     tickets: TicketService
     execution: ExecutionService
@@ -378,6 +383,8 @@ class Services:
     #: The stream inside the app (``[streaming] run_in_app``), writing
     #: through the lake-writer lane (REQ-ADV-STREAM-13).
     stream_host: StreamHostService = field(init=False)
+    #: The engine inside the app with ``[engine] run_in_app`` (REQ-ADV-STREAM-13).
+    engine_host: EngineHostService = field(init=False)
     #: HTTP requests in progress, the order gate and the streaming chat
     #: answers: what the drain waits for or closes.
     requests: RequestTracker = field(default_factory=RequestTracker)
@@ -494,6 +501,7 @@ class Services:
             orders=orders,
             manual_orders=manual_orders,
             live=LiveService(context),
+            live_readiness=LiveReadinessService(context),
             order_drafts=OrderDraftService(context, manual_orders),
             tickets=TicketService(context),
             execution=ExecutionService(context),
@@ -577,6 +585,7 @@ class Services:
         services.manual_orders.order_gate = services.order_gate
         services.tickets.order_gate = services.order_gate
         services.stream_host = StreamHostService(context, runner)
+        services.engine_host = EngineHostService(context, runner)
         return services
 
     def start(self, *, need_lake: bool = False) -> None:
@@ -624,13 +633,15 @@ class Services:
             _log.warning("ingest.recover_interrupted_failed", error=str(exc))
 
     def shutdown(self, wait: bool = True) -> None:
-        # the stream writes its finished bars and the backfill its batch in
-        # flight first, both through the lane
+        # the engine and the stream write their finished bars and the
+        # backfill its batch in flight first, all through the lane
+        self.engine_host.stop_hosted()
         self.stream_host.stop_hosted()
         self.backfill.stop_hosted()
         # Jobs that never started stay queued and start after the next
         # start; nothing is cancelled by a stop (section 12).
         self.runner.shutdown(wait=wait, keep_queued=True)
+        self.studio.values.close()
         self.assistant.stop()
         if self._user_finder is not None:
             uninstall(self._user_finder)

@@ -28,6 +28,11 @@ export function evidenceText(step: EvidenceStepView): string {
     if (step.code === 'failed') return t('The newest one failed, tested up to {day}.', { day });
     if (step.code === 'made_up')
       return t('It was tested on generated chains. It needs a test on real quotes.');
+    if (step.code === 'few_quotes')
+      return t('It passed on {have} days of real quotes. It needs {need}.', {
+        have: step.have ?? 0,
+        need: step.need ?? 0,
+      });
     return t('Run a backtest with the same settings and its validation checks.');
   }
   if (step.id === 'paper_days') {

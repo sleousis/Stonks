@@ -346,6 +346,8 @@ export interface PayoffGeometry {
   spotX: number | null;
   xTicks: { x: number; label: string }[];
   yTicks: { y: number; label: string }[];
+  /** The other lines (value today, on a chosen date), in the order given. */
+  others: string[];
 }
 
 export interface Box {
@@ -389,10 +391,11 @@ export function payoffGeometry(
   spot: number | null,
   currency: string | null | undefined,
   box: Box = PAYOFF_BOX,
+  others: readonly (readonly PayoffPointView[])[] = [],
 ): PayoffGeometry | null {
   if (points.length < 2) return null;
   const xs = points.map((p) => p.spot);
-  const ys = points.map((p) => p.profit);
+  const ys = [...points, ...others.flat()].map((p) => p.profit);
   const x0 = Math.min(...xs);
   const x1 = Math.max(...xs);
   let y0 = Math.min(0, ...ys);
@@ -409,9 +412,12 @@ export function payoffGeometry(
   const xOf = (x: number) => box.left + ((x - x0) / (x1 - x0 || 1)) * w;
   const yOf = (y: number) => box.top + (1 - (y - y0) / (y1 - y0)) * h;
   const zeroY = yOf(0);
-  const line = points
-    .map((p, i) => `${i ? 'L' : 'M'}${round(xOf(p.spot))},${round(yOf(p.profit))}`)
-    .join(' ');
+  const path = (pts: readonly PayoffPointView[]) =>
+    pts
+      .filter((p) => p.spot >= x0 && p.spot <= x1)
+      .map((p, i) => `${i ? 'L' : 'M'}${round(xOf(p.spot))},${round(yOf(p.profit))}`)
+      .join(' ');
+  const line = path(points);
   const area = (clip: (v: number) => number) =>
     `M${round(xOf(x0))},${round(zeroY)} ` +
     points.map((p) => `L${round(xOf(p.spot))},${round(yOf(clip(p.profit)))}`).join(' ') +
@@ -426,6 +432,83 @@ export function payoffGeometry(
     yTicks: ticks(y0, y1, 4).map((v) => ({
       y: yOf(v),
       label: formatMoney(v, { currency, compact: true }),
+    })),
+    others: others.map(path),
+  };
+}
+
+// ---- volatility: term structure and skew ---------------------------------------------
+
+/** "±4.20 (±4.1%)": the move the straddle prices in, in money and over the spot. */
+export function expectedMoveText(
+  move: number | null | undefined,
+  pct: number | null | undefined,
+  currency: string | null | undefined,
+): string {
+  if (move === null || move === undefined) return '–';
+  const money = `±${formatPrice(move, currency)}`;
+  if (pct === null || pct === undefined) return money;
+  return `${money} (±${formatPercent(pct, { digits: 1 })})`;
+}
+
+/** "25.3%": an implied vol, or a dash. */
+export function volText(iv: number | null | undefined): string {
+  return iv === null || iv === undefined ? '–' : formatPercent(iv, { digits: 1 });
+}
+
+export const SKEW_BOX: Box = {
+  width: 640,
+  height: 220,
+  left: 52,
+  right: 16,
+  top: 12,
+  bottom: 28,
+};
+
+export interface SkewGeometry {
+  /** Put-side and call-side vols as SVG paths (either may be empty). */
+  puts: string;
+  calls: string;
+  /** Each point, for its marker. */
+  dots: { x: number; y: number; right: 'call' | 'put' }[];
+  spotX: number | null;
+  xTicks: { x: number; label: string }[];
+  yTicks: { y: number; label: string }[];
+}
+
+/** Implied vol by strike for one expiry, scaled into the box. */
+export function skewGeometry(
+  points: readonly { strike: number; iv: number; right: 'call' | 'put' }[],
+  spot: number | null | undefined,
+  box: Box = SKEW_BOX,
+): SkewGeometry | null {
+  if (points.length < 2) return null;
+  const sorted = [...points].sort((a, b) => a.strike - b.strike);
+  const x0 = sorted[0].strike;
+  const x1 = sorted[sorted.length - 1].strike;
+  let y0 = Math.min(...sorted.map((p) => p.iv));
+  let y1 = Math.max(...sorted.map((p) => p.iv));
+  const pad = Math.max((y1 - y0) * 0.1, 0.01);
+  y0 = Math.max(0, y0 - pad);
+  y1 += pad;
+  const w = box.width - box.left - box.right;
+  const h = box.height - box.top - box.bottom;
+  const xOf = (x: number) => box.left + ((x - x0) / (x1 - x0 || 1)) * w;
+  const yOf = (y: number) => box.top + (1 - (y - y0) / (y1 - y0)) * h;
+  const path = (right: 'call' | 'put') =>
+    sorted
+      .filter((p) => p.right === right)
+      .map((p, i) => `${i ? 'L' : 'M'}${round(xOf(p.strike))},${round(yOf(p.iv))}`)
+      .join(' ');
+  return {
+    puts: path('put'),
+    calls: path('call'),
+    dots: sorted.map((p) => ({ x: xOf(p.strike), y: yOf(p.iv), right: p.right })),
+    spotX: spot !== null && spot !== undefined && spot >= x0 && spot <= x1 ? xOf(spot) : null,
+    xTicks: ticks(x0, x1, 6).map((v) => ({ x: xOf(v), label: formatNumber(v, { digits: 0 }) })),
+    yTicks: ticks(y0, y1, 4).map((v) => ({
+      y: yOf(v),
+      label: formatPercent(v, { digits: 0 }),
     })),
   };
 }

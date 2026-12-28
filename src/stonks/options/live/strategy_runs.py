@@ -1,5 +1,5 @@
 """The options strategies that run each day, and what each day did
-(REQ-LEAD-OPT-1, migration 151).
+(REQ-LEAD-OPT-1, migration 155).
 
 An :class:`OptionStrategyRun` is one options strategy with its settings
 and underlyings on one portfolio: a simulated one (paper) or a broker one
@@ -42,7 +42,7 @@ class StrategyRunError(ValueError):
 
 
 def runs_enabled(state: SqliteState) -> bool:
-    """The state DB carries the tables (migration 151)."""
+    """The state DB carries the tables (migration 155)."""
     rows = state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [RUNS])
     return bool(rows)
 

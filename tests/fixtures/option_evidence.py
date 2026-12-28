@@ -35,6 +35,7 @@ def write_evidence(
             end=date(2025, 12, 31),
             verdict="passed",
             sources=["eodhd"],
+            real_quote_days=250,
             owner_id=owner_id,
         )
     days = MIN_PAPER_DAYS - (1 if leave_out == "paper_days" else 0)

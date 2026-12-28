@@ -7,6 +7,7 @@ import { provideApi } from '../../api/provide-api';
 import { tick } from '../../../testing/http';
 import { AuthTokenService } from '../auth/auth-token.service';
 import type { FetchLike } from '../jobs/jobs.service';
+import { ConnectivityService } from '../pwa/connectivity.service';
 import { FIRST_SCREEN_FETCH, FirstScreenService } from './first-screen';
 
 /** A stream the test writes events into. */
@@ -148,6 +149,21 @@ describe('FirstScreenService (REQ-API-MOB-1)', () => {
     const again = get('/api/subscriptions');
     controller.expectOne('/api/subscriptions').flush({ items: ['sub_1'] });
     expect(await again).toEqual({ items: ['sub_1'] });
+  });
+
+  it('counts what the stream sends as an answer from Stonks, and a kept answer as none (REQ-QUAL-RES-12)', async () => {
+    setUp();
+    const answered = vi.spyOn(TestBed.inject(ConnectivityService), 'answered');
+    screen.start();
+    sse.push('start', { paths: ['/api/subscriptions'] });
+    sse.push('read', { path: '/api/subscriptions', body: { items: [] } });
+    await tick();
+    expect(answered).toHaveBeenCalled();
+
+    // Stonks went away since: the copy still serves, but it proves nothing.
+    answered.mockClear();
+    expect(await get('/api/subscriptions')).toEqual({ items: [] });
+    expect(answered).not.toHaveBeenCalled();
   });
 
   it('asks for the picked portfolio when this browser holds one pick', async () => {

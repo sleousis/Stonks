@@ -35,6 +35,13 @@ describe('option runs words', () => {
       { id: 'backtest', done: false, code: 'failed', text: '', on: '2026-03-02' },
     ]);
     expect(failed[0].state).toBe('failed');
+    const few = evidenceItems([
+      { id: 'backtest', done: false, code: 'few_quotes', text: '', have: 12, need: 60 },
+    ]);
+    expect([few[0].state, few[0].detail]).toEqual([
+      'not_run',
+      'It passed on 12 days of real quotes. It needs 60.',
+    ]);
     expect(evidenceItems(EVIDENCE_DONE).every((s) => s.state === 'passed')).toBe(true);
   });
 

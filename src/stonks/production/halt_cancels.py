@@ -37,7 +37,7 @@ from typing import Any, Literal
 
 from stonks.accounts.audit import AuditLog
 from stonks.core.clock import SYSTEM_CLOCK
-from stonks.execution.brokers.base import close_broker
+from stonks.execution.brokers.base import close_broker, ensure_broker_ready
 from stonks.execution.cancel import CancelResult, cancel_working_orders, working_order_ids
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES
 from stonks.logging import get_logger
@@ -104,6 +104,13 @@ class CancelTrail:
 
     def result(self, client_id: str, result: CancelResult) -> None:
         self._write(RESULT_ACTION, {"order": client_id, "result": result})
+
+    def not_reached(self, client_ids: list[str]) -> None:
+        """The broker could not be opened, so none of these was asked for."""
+        if client_ids:
+            self.start(client_ids)
+        for client_id in client_ids:
+            self.result(client_id, "failed")
 
     def _write(self, action: str, details: dict[str, Any]) -> None:
         AuditLog(self._state).record(
@@ -309,6 +316,7 @@ def retry_pending_cancels(
         try:
             try:
                 broker = open_broker(portfolio_id)
+                ensure_broker_ready(broker)
             except Exception as exc:
                 log.warning("halt_cancels.broker_unavailable", error=str(exc))
                 errors.append(f"{portfolio_id}: {exc}")

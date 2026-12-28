@@ -696,9 +696,11 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   and pages do not know about it. A read the stream skips (an error, over
   4 s, or past 200 KB in all) goes to its own route as before. Answers are
   dropped 5 s after the stream ends, on any write, and when the event stream
-  says something moved. To add a read to Today, add its path to
-  `_READS` in `src/stonks/app/first_screen.py`. The paper records of the
-  followed strategies load when that section comes near the window.
+  says something moved. What arrives on the stream counts as a sign that
+  Stonks answers, a kept answer does not (REQ-QUAL-RES-12). To add a read to
+  Today, add its path to `_READS` in `src/stonks/app/first_screen.py`. The
+  paper records of the followed strategies load when that section comes near
+  the window.
 - **One Stop trading pattern (M7).** The kill switch is called "Stop
   trading" everywhere. The strip's button, the command palette and the
   Halts page's "Stop trading…" button all open the one `<app-kill-sheet>`

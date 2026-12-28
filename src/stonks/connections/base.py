@@ -29,6 +29,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from stonks.connections.ratelimit import RateLimiter
     from stonks.connections.settings import ConnectionsConfig
     from stonks.core.protocols import Broker
+    from stonks.execution.brokers.base import StopSupport
 
 
 class Capability(StrEnum):
@@ -300,6 +301,11 @@ class BrokerConnection(ABC):
     #: The provider's page where keys are made and changed, when its keys
     #: are checked for the right to withdraw (crypto exchanges).
     keys_url: ClassVar[str | None] = None
+    #: Whether a protective stop can wait at this broker: the word of the
+    #: ``Broker`` that :meth:`trader` returns (REQ-EXEC-DOWN-10). Every
+    #: provider with :attr:`Capability.TRADE` sets it, so the going-live
+    #: check can ask without opening the account.
+    stop_support: ClassVar[StopSupport | None] = None
 
     @classmethod
     @abstractmethod

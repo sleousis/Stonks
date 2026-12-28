@@ -18,11 +18,11 @@ Three registered rules that read the book's recent closed trades
 A stop-out is an exit by a stop order (``decision_context.trigger ==
 "stop"``, the protective stops of 19.10). ``count_losses`` decides whether
 any losing exit counts too: ``None`` (the default) counts losses only while
-the book has no protective stops (``protective_stops.enabled`` off), so
-once real broker stops exist only their fills count. ``true`` always counts
-losses and ``false`` never does. An order built for the whole
-portfolio (no strategy, or the ``portfolio`` constructor) is checked
-against every strategy's trades.
+the book has no protective stops (``protective_stops.enabled`` off, or a
+broker that cannot hold one), so once real broker stops exist only their
+fills count. ``true`` always counts losses and ``false`` never does. An
+order built for the whole portfolio (no strategy, or the ``portfolio``
+constructor) is checked against every strategy's trades.
 
 They only drop opening orders. Closing orders are never blocked (P28).
 They act only on live books. Every one is off by default.
@@ -95,9 +95,12 @@ def _trades_for(order: Order, ctx: RiskContext) -> list[ClosedTrade]:
 
 def _counts_losses(count_losses: bool | None, ctx: RiskContext) -> bool:
     """Whether a losing exit counts as a stop-out. Automatic (``None``):
-    only while the book places no protective stops of its own."""
+    only while the book places no protective stops of its own, or its broker
+    can hold none (REQ-EXEC-DOWN-10)."""
     if count_losses is not None:
         return count_losses
+    if ctx.live is not None and ctx.live.refuses_stops:
+        return True
     stops = settings_of(ctx.policy, "protective_stops")
     return not (stops is not None and stops.enabled)
 
