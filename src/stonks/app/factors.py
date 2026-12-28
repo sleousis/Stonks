@@ -423,6 +423,9 @@ class FactorTearSheetView(BaseModel):
     monthly_ic: list[MonthlyICView] = Field(default_factory=list)
     score_turnover: float | None = None
     top_quantile_turnover: float | None = None
+    #: Sampled dates on which too few distinct values filled every bucket.
+    #: Names with the same value then share the buckets between them.
+    tied_dates: int = 0
     #: The IC per period against the factor's paper (in sample, after the
     #: sample, after publication); empty for a factor without one.
     periods: list[PeriodICView] = Field(default_factory=list)
