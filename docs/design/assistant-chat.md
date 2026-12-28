@@ -125,7 +125,9 @@ RUN_FINISHED, so the page never misses the end.
    If a turn runs, the message joins the queue (`message` is null).
 2. The runner takes the model slot and runs `ChatTurn`.
 3. Each model call has a connect, first-token and idle timeout, and the
-   turn has a deadline. A timeout ends the turn with a plain error code.
+   turn has a deadline. A model timeout ends the turn with a plain error
+   code. At the deadline the turn ends with a last answer instead
+   (`assistant/turn_time.py`, `assistant/last_answer.py`).
 4. A tool call goes through the guards: loop (the same call three times),
    offered tools only, schema, research only, confirm. Writes run shielded,
    so Stop never cuts one in half.

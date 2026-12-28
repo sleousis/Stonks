@@ -59,9 +59,9 @@ export function reasonLine(row: ToolRow): string | null {
     case 'timed_out':
       return COPY['C-TOOL-5'](Math.round((m.durationMs ?? 0) / 1000));
     case 'not_run':
-      return m.reason === 'moved_on'
-        ? COPY['C-TOOL-22']
-        : COPY['C-TOOL-6'](m.reason ?? t('not allowed'));
+      if (m.reason === 'moved_on') return COPY['C-TOOL-22'];
+      if (m.reason === 'out_of_time') return COPY['C-TOOL-27'];
+      return COPY['C-TOOL-6'](m.reason ?? t('not allowed'));
     default:
       return null;
   }

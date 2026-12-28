@@ -142,6 +142,7 @@ const EN = {
       summary,
     }),
   'C-END-7': msg('Paused for an update, continues by itself'),
+  'C-END-8': msg('Stopped: the time for this answer ran out.'),
   'C-ERR-1': msg('Cannot reach the model.'),
   'C-ERR-1-admin': msg('Check that Ollama is running.'),
   'C-ERR-2': msg('The model did not answer in 3 s.'),
@@ -174,6 +175,7 @@ const EN = {
   'C-TOOL-5': (n: number) => t('Timed out after {n} s', { n }),
   'C-TOOL-6': (reason: string) => t('Not run: {reason}', { reason }),
   'C-TOOL-7': msg('Data store busy, try again'),
+  'C-TOOL-27': msg('Not run: the time for this answer ran out'),
   'C-TOOL-10': (n: number) =>
     t('{count} from the earlier version still stand.', {
       count: plural(n, msg('{n} change'), msg('{n} changes')),
