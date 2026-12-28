@@ -64,9 +64,9 @@ StoredSpan = Callable[[str, str], tuple[datetime, datetime] | None]
 #: Hears about each upserted frame (``ticker, interval, timestamp``) and its tag.
 WriteSink = Callable[[pd.DataFrame, WriteTag], None]
 
+_COLUMNS = "ticker, interval, source, run_id, first_bar, last_bar, written_at, volume_basis"
 _UPSERT = f"""
-    INSERT INTO {TABLE} (ticker, interval, source, run_id, first_bar, last_bar, written_at,
-                         volume_basis)
+    INSERT INTO {TABLE} ({_COLUMNS})
     SELECT ticker, interval, ?, ?, first_bar, last_bar, ?, NULL FROM _bar_writes_in
     ON CONFLICT (ticker, interval, source) DO UPDATE SET
         run_id = EXCLUDED.run_id,
@@ -182,7 +182,7 @@ def _write(
                 if known is None or known > held[0]:
                     basis = None  # bars nobody vouched for
             con.execute(
-                f"INSERT INTO {TABLE} VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                f"INSERT INTO {TABLE} ({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 [ticker, interval, source, run_id, first, last, stamp, basis],
             )
 
@@ -212,7 +212,7 @@ def label_series(
         return
     stamp = written_at or datetime.now(UTC).replace(tzinfo=None)
     con.execute(
-        f"INSERT INTO {TABLE} VALUES (?, ?, ?, NULL, ?, ?, ?, ?)"
+        f"INSERT INTO {TABLE} ({_COLUMNS}) VALUES (?, ?, ?, NULL, ?, ?, ?, ?)"
         " ON CONFLICT (ticker, interval, source) DO UPDATE SET"
         " first_bar = EXCLUDED.first_bar, volume_basis = EXCLUDED.volume_basis",
         [ticker, interval, UNKNOWN_SOURCE, first, last, stamp, basis],

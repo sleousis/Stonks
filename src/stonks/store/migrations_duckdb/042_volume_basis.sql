@@ -5,6 +5,7 @@
 -- bars from before the rule, or from a writer that says nothing. The daily volume
 -- correction (`stonks ingest backfill run --phases daily_volume`) goes
 -- through the series with a split that are still NULL.
+-- two-way: only adds a column and fills it, and release 1.0.0 has no such table.
 ALTER TABLE bar_series_writes ADD COLUMN volume_basis VARCHAR;
 
 -- Known already: live bars are the trades themselves, EODHD never restates a
