@@ -79,9 +79,9 @@ export const GROUPS: readonly { id: SystemSettingView['group']; label: string; h
   },
   {
     id: 'data',
-    label: msg('Data plan'),
+    label: msg('Data plan and disk'),
     help: msg(
-      'When your market data plan ends and what kind of plan it is. Admins get a reminder 30, 7 and 1 days before the end. Changes apply at once.',
+      'When your market data plan ends, what kind of plan it is, and how much of the disk stays free. Admins get a reminder 30, 7 and 1 days before the plan ends. Changes apply at once.',
     ),
   },
   {
