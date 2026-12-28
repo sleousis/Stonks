@@ -1749,14 +1749,18 @@ def refuse_untradeable(strategy: Strategy, request: Any, lake: Any) -> None:
         raise ValidationError(reason.message)
 
 
-def backtest_result(report: BacktestReport, interval: Interval, request: Any) -> BacktestResult:
-    """The API view of a backtest report (equity, drawdown, trades, stats)."""
+def backtest_result(
+    report: BacktestReport, interval: Interval, request: Any, *, currency: str | None = None
+) -> BacktestResult:
+    """The API view of a backtest report (equity, drawdown, trades, stats).
+    ``currency`` is the one the basket is priced in."""
     stamps = [_as_datetime(ts) for ts in report.equity_dates]
     stats = report.trade_stats
     bench: BenchmarkResult | None = getattr(report, "benchmark", None)
     ew: BenchmarkResult | None = getattr(report, "equal_weight", None)
     return BacktestResult(
         strategy_id=report.strategy_id,
+        currency=currency,
         interval=interval.code,
         start=request.start,
         end=request.end,
@@ -1814,7 +1818,7 @@ def backtest_result(report: BacktestReport, interval: Interval, request: Any) ->
         skew=finite(report.skew),
         kurtosis=finite(report.kurtosis),
         lots=LotView.model_validate(report.lots.to_dict()) if report.lots is not None else None,
-        costs=BacktestCostsView.of(report.costs) if report.costs is not None else None,
+        costs=BacktestCostsView.of(report.costs, currency) if report.costs is not None else None,
         no_trades=(
             NoTradesView.model_validate(report.no_trades.view())
             if report.no_trades is not None
@@ -2063,13 +2067,12 @@ class LabService:
                 evidence = strategy_evidence(
                     lake, strategy, None, names, ran.request.start, ran.request.end
                 )
-        result = backtest_result(ran.report, ran.interval, ran.request)
+        result = backtest_result(ran.report, ran.interval, ran.request, currency=currency)
         if ran.summary is not None and not ran.summary.judged:
             result = unjudged(result)
         return result.model_copy(
             update={
                 "checks": ran.check,
-                "currency": currency,
                 "summary": ran.summary,
                 "evidence": evidence_view(evidence),
             }

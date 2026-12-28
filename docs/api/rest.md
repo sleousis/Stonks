@@ -1961,13 +1961,14 @@ What a backtest's trades cost and which fee rules priced them.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string \| null | no | The currency of every amount here, the same as the result's. Null when the basket mixes currencies or one is unknown. |
 | `fees` | number \| null | yes | Commissions, percentage fees and regulatory fees. |
 | `preset` | string \| null | no | The preset's name, such as ibkr_tiered, when one was picked. |
 | `schedules` | list[string] | no | Broker fee schedules that priced at least one trade, such as ibkr_tiered. Empty when the trades paid a percentage or a flat fee. |
 | `share_of_start` | number \| null | yes | The total as a share of the starting cash (0.01 is 1%). |
 | `source` | "configured" \| "preset" \| "flat" \| "custom" | yes | Where the rules came from: configured (the admin's default costs), preset (a named cost model), flat (a flat slippage and fee) or custom (settings in the request). |
 | `spread_and_impact` | number \| null | yes | What the spread and the price impact of the orders took. |
-| `total` | number \| null | yes | Everything the trades cost, in the result's currency. |
+| `total` | number \| null | yes | Everything the trades cost. |
 
 ### BacktestRequest
 

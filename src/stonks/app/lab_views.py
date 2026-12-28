@@ -74,7 +74,12 @@ class BacktestCostsView(BaseModel):
         description="Broker fee schedules that priced at least one trade, such as ibkr_tiered. "
         "Empty when the trades paid a percentage or a flat fee.",
     )
-    total: FiniteFloat = Field(description="Everything the trades cost, in the result's currency.")
+    currency: str | None = Field(
+        default=None,
+        description="The currency of every amount here, the same as the result's. Null when the "
+        "basket mixes currencies or one is unknown.",
+    )
+    total: FiniteFloat = Field(description="Everything the trades cost.")
     fees: FiniteFloat = Field(description="Commissions, percentage fees and regulatory fees.")
     spread_and_impact: FiniteFloat = Field(
         description="What the spread and the price impact of the orders took."
@@ -84,11 +89,12 @@ class BacktestCostsView(BaseModel):
     )
 
     @classmethod
-    def of(cls, paid: CostsPaid) -> BacktestCostsView:
+    def of(cls, paid: CostsPaid, currency: str | None = None) -> BacktestCostsView:
         return cls(
             source=paid.source,
             preset=paid.preset,
             schedules=list(paid.schedules),
+            currency=currency,
             total=paid.total,
             fees=paid.fees,
             spread_and_impact=paid.spread_and_impact,

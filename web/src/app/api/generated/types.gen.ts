@@ -1671,6 +1671,12 @@ export type BackfillTopupView = {
  */
 export type BacktestCostsView = {
     /**
+     * Currency
+     *
+     * The currency of every amount here, the same as the result's. Null when the basket mixes currencies or one is unknown.
+     */
+    currency?: string | null;
+    /**
      * Fees
      *
      * Commissions, percentage fees and regulatory fees.
@@ -1709,7 +1715,7 @@ export type BacktestCostsView = {
     /**
      * Total
      *
-     * Everything the trades cost, in the result's currency.
+     * Everything the trades cost.
      */
     total: number | null;
 };

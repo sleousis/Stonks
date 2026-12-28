@@ -207,6 +207,7 @@ def test_an_ibkr_choice_changes_the_fees_and_the_result_names_it(services, sched
     assert (default.costs.source, default.costs.schedules) == ("configured", [])
     assert (picked.costs.source, picked.costs.preset) == ("preset", schedule)
     assert picked.costs.schedules == [schedule]
+    assert picked.costs.currency == picked.currency
     assert picked.costs.fees != pytest.approx(default.costs.fees)
     assert picked.trade_stats is not None
     assert picked.costs.total == pytest.approx(picked.trade_stats.costs_paid)

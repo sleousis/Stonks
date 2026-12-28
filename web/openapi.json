@@ -2865,6 +2865,18 @@
       "BacktestCostsView": {
         "description": "What a backtest's trades cost and which fee rules priced them.",
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of every amount here, the same as the result's. Null when the basket mixes currencies or one is unknown.",
+            "title": "Currency"
+          },
           "fees": {
             "anyOf": [
               {
@@ -2942,7 +2954,7 @@
                 "type": "null"
               }
             ],
-            "description": "Everything the trades cost, in the result's currency.",
+            "description": "Everything the trades cost.",
             "title": "Total"
           }
         },
