@@ -6,6 +6,7 @@ import { Router, provideRouter } from '@angular/router';
 import type { TogetherView } from '../../../api/models';
 import { provideApi } from '../../../api/provide-api';
 import { PortfolioContextService } from '../../../core/portfolio/portfolio-context.service';
+import { problem } from '../../../../testing/auth-fixtures';
 import { nextRequest, page as paged, tick } from '../../../../testing/http';
 import { TOGETHER } from './together.fixtures';
 import { TogetherPage } from './together.page';
@@ -211,14 +212,13 @@ describe('TogetherPage', () => {
 
   it('shows an error with a way to try again', async () => {
     fixture.detectChanges();
-    (await nextRequest(http, URL, 'POST')).flush(
-      { detail: 'busy' },
-      { status: 500, statusText: 'Server Error' },
-    );
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      const data = fixture.componentInstance['data'];
-      expect(`${data.status()} ${text(el)}`).toContain('Could not compare these');
+    (await nextRequest(http, URL, 'POST')).flush(problem(500, 'boom'), {
+      status: 500,
+      statusText: 'Server Error',
     });
+    await tick();
+    fixture.detectChanges();
+    expect(text(el)).toContain('Could not compare these');
+    expect(text(el.querySelector('app-error-state button'))).toBe('Try again');
   });
 });

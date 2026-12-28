@@ -131,6 +131,10 @@ def test_a_trader_reads_insights_on_their_own_book(browse, stack, viewport):
     expect(page.get_by_role("heading", level=1)).to_have_text("What moves together")
     expect(page.get_by_text("There is 1 holding with a figure")).to_be_visible()
     expect(page.locator("app-risk-ledger")).to_contain_text("AAA.US")
+    # The name keeps its width on a phone card too: text in a box of no width
+    # is still found by its words.
+    who = page.locator("app-risk-ledger tbody th").first.bounding_box()
+    assert who and who["width"] > 120, who
     basket = page.locator("app-basket-try")
     basket.get_by_role("combobox", name="Names to try").fill("BBB.US")
     basket.get_by_role("combobox", name="Names to try").press("Enter")
