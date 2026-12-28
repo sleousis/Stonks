@@ -4,11 +4,21 @@ answers over one connection, each read with the caller's own credential."""
 from __future__ import annotations
 
 import json
+from functools import partial
 
 import httpx2
+import pytest
 
+from stonks.api.routers import first_screen as route
 from stonks.api.slow_reads import AGE_HEADER
 from stonks.app.console_events import TOPICS
+
+
+@pytest.fixture(autouse=True)
+def patient_reads(monkeypatch):
+    """A read on a busy test machine may pass the console's own time limit
+    and be skipped. The limit has its own test (``test_first_screen.py``)."""
+    monkeypatch.setattr(route, "answers", partial(route.answers, read_seconds=120.0))
 
 
 def _stream(client, headers, query="") -> list[tuple[str, dict]]:

@@ -78,6 +78,13 @@ def register(t: ToolContext) -> None:
         trigger_mode: Trigger = None,
         cooldown_hours: Cooldown = None,
         expires_on: Ends = None,
+        if_no_prices: Annotated[
+            Literal["refuse", "fetch", "save"] | None,
+            Field(
+                description="a ticker with no daily prices yet: refuse (default), fetch them"
+                " in a job, or save anyway"
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Create a price alert on a ticker or one of your watchlists. It is
         checked on daily closes, not real-time prices, once the close is
@@ -96,6 +103,7 @@ def register(t: ToolContext) -> None:
                 "trigger_mode": trigger_mode,
                 "cooldown_hours": cooldown_hours,
                 "expires_on": expires_on,
+                "if_no_prices": if_no_prices,
             }
         )
         return await t.post("/api/price-alerts", body)

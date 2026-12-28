@@ -448,6 +448,11 @@ class HealthConfig(BaseModel):
     # with late prices that is also past it stops new buys for everyone (the
     # operational halt), and an exchange without a calendar is judged by it.
     max_bar_age_days: int = Field(default=4, ge=0)
+    # A coin held by a real-money portfolio trades every day, so its latest
+    # daily bar may be at most this many days old, weekends and holidays
+    # included (REQ-LEAD-COIN-4). A stale coin alerts but never trips the
+    # operational halt.
+    max_coin_bar_age_days: int = Field(default=2, ge=1)
     stuck_tick_minutes: int = Field(default=60, ge=1)
     stuck_ingest_minutes: int = Field(default=180, ge=1)
     # Ingest runs with status 'error' started within this window are unhealthy.
@@ -482,6 +487,9 @@ class HealthConfig(BaseModel):
     # REQ-NOTIF-OPS-2: the report fails when a notification is due for longer
     # than this, and tells when no delivery worker ran for as long.
     delivery_waiting_minutes: int = Field(default=5, ge=1)
+    # REQ-NOTIF-OPS-3: the report fails, and admins get a system alert, when
+    # no delivery succeeded for this long while a delivery was due as long.
+    delivery_stalled_minutes: int = Field(default=30, ge=1)
     # REQ-DATA-BF-13: a running backfill that stored nothing for this long is
     # unhealthy. Longer than its own lane wait (60 minutes), which ends the
     # run with a reason. Never trips the operational halt.

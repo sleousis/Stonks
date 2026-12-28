@@ -70,6 +70,7 @@ from stonks.execution.brokers.etoro._json import integer, num, obj, rows
 from stonks.execution.brokers.etoro.account import Env, EtoroAccount, EtoroPosition
 from stonks.execution.brokers.etoro.client import OutcomeUnknown
 from stonks.execution.brokers.etoro.instruments import EtoroInstrument, InstrumentCatalog
+from stonks.execution.brokers.etoro.prices import quote_of, usd_rates
 from stonks.logging import get_logger
 from stonks.portfolio.lots import InstrumentLot
 
@@ -155,7 +156,7 @@ class _Sent:
     #: Close legs with no eToro order id yet: the order stays unknown.
     unclear: list[_Leg] = field(default_factory=list[_Leg])
     #: Close legs the account shows executed, with no order id:
-    #: ``(position id, units, price)``.
+    #: ``(position id, units, price)``, the price in the major unit.
     settled: list[tuple[int, float, float]] = field(default_factory=list[tuple[int, float, float]])
 
     def close_ref(self) -> str:
@@ -177,6 +178,17 @@ class _Eligibility:
     amount_only: bool
     min_exposure: float | None
     max_units: float | None
+
+
+@dataclass(frozen=True)
+class PlanInstrument:
+    """What a plan may do with one eToro instrument (REQ-LEAD-BUY-8)."""
+
+    allowed: bool
+    #: True only where the client owns part of the real share.
+    fractional_share: bool
+    #: Why it is refused, in plain words (``None`` when allowed).
+    reason: str | None
 
 
 class EtoroBroker:
@@ -393,6 +405,31 @@ class EtoroBroker:
             )
         return out
 
+    def plan_instruments(self, tickers: Sequence[str]) -> dict[str, PlanInstrument]:
+        """Whether a plan may hold each of ``tickers`` here (REQ-LEAD-BUY-8).
+        An instrument eToro offers only as a derivative (a CFD, or with
+        leverage) is refused when the plan is made, as is one eToro does
+        not list or whose rules cannot be read now. ``fractional_share`` is
+        true only where the client owns part of the real share."""
+        out: dict[str, PlanInstrument] = {}
+        for ticker in tickers:
+            try:
+                rules = self._rules(self._resolve(ticker))
+            except Exception as exc:  # one instrument never stops the others
+                _log.info("etoro.plan_instrument_unknown", ticker=ticker,
+                          error=type(exc).__name__)  # fmt: skip
+                out[ticker] = PlanInstrument(
+                    False, False, "eToro's rules for it cannot be read now, try again later"
+                )
+                continue
+            if not rules.real_long:
+                out[ticker] = PlanInstrument(
+                    False, False, "eToro offers it only as a derivative, not as the real share"
+                )
+                continue
+            out[ticker] = PlanInstrument(True, not rules.whole_units, None)
+        return out
+
     # ---- opens ---------------------------------------------------------------------------
 
     def _open(self, order: Order, inst: EtoroInstrument) -> None:
@@ -579,7 +616,7 @@ class EtoroBroker:
                         "trade history", lambda s=since: self._account.history(s.date())
                     )
                     history = found
-                price = _closed_rate(history or [], leg)
+                price = _closed_price(history or [], leg, sent.ticker)
                 if price is None:
                     still.append(leg)  # not in the history yet
                     continue
@@ -600,15 +637,21 @@ class EtoroBroker:
         status = obj(info.get("status"))
         status_id = integer(status.get("id"), default=0)
         state = STATUS_STATES.get(status_id, "submitted")
+        asset = obj(info.get("asset"))
+        ticker = sent.ticker if sent else self._ticker_of(asset.get("instrumentId"))
         units = 0.0
         notional = 0.0
         for execution in rows(info.get("positionExecutions")):
             opening = obj(execution.get("openingData"))
             u = num(opening.get("units")) or 0.0
             units += u
-            notional += u * (num(opening.get("avgPrice")) or 0.0)
-        asset = obj(info.get("asset"))
-        ticker = sent.ticker if sent else self._ticker_of(asset.get("instrumentId"))
+            notional += u * _price(
+                ticker,
+                num(opening.get("avgPrice")) or 0.0,
+                num(execution.get("initialExposureAccountCurrency")),
+                u,
+                num(opening.get("avgConversionRate")),
+            )
         requested = sent.quantity if sent else (num(info.get("requestedUnits")) or units)
         if state == "cancelled" and units <= QTY_EPSILON and status_id == 10:
             state = "rejected"
@@ -643,11 +686,18 @@ class EtoroBroker:
                     continue
                 raise _broker_error("close order", exc) from None
             done = rows(info.get("positions"))
-            filled = sum(num(p.get("units")) or 0.0 for p in done)
+            filled = 0.0
+            for p in done:
+                u = num(p.get("units")) or 0.0
+                filled += u
+                notional += u * _price(
+                    sent.ticker,
+                    num(p.get("rate")) or 0.0,
+                    num(p.get("amount")),
+                    u,
+                    num(p.get("conversionRate")),
+                )
             units += filled
-            notional += sum(
-                (num(p.get("units")) or 0.0) * (num(p.get("rate")) or 0.0) for p in done
-            )
             if integer(info.get("errorCode"), default=0) != 0:
                 rejected += 1
             elif filled <= QTY_EPSILON and integer(info.get("statusID"), default=0) not in (7, 8):
@@ -879,9 +929,17 @@ def _parse_close(ref: str, ticker: str, quantity: float) -> _Sent:
     return sent
 
 
-def _closed_rate(history: list[dict[str, Any]], leg: _Leg) -> float | None:
-    """The close rate of the newest closed trade of the leg's position
-    since the leg was planned."""
+def _price(
+    ticker: str, rate: float, exposure: float | None, units: float, told: float | None
+) -> float:
+    """An eToro ``rate`` of ``ticker`` as the ledger keeps prices: in the
+    major unit (a London rate in pence becomes pounds)."""
+    return rate * quote_of(ticker, usd_rates(exposure, units, rate, told)).scale
+
+
+def _closed_price(history: list[dict[str, Any]], leg: _Leg, ticker: str) -> float | None:
+    """The price of the newest closed trade of the leg's position since the
+    leg was planned."""
     best: tuple[datetime, float] | None = None
     for row in history:
         if integer(row.get("positionId", row.get("positionID"))) != leg.position_id:
@@ -891,7 +949,10 @@ def _closed_rate(history: list[dict[str, Any]], leg: _Leg) -> float | None:
         if closed is None or rate is None or closed < leg.planned_at - _HISTORY_SLACK:
             continue
         if best is None or closed > best[0]:
-            best = (closed, rate)
+            opened = usd_rates(
+                num(row.get("investment")), num(row.get("units")), num(row.get("openRate"))
+            )
+            best = (closed, rate * quote_of(ticker, opened).scale)
     return best[1] if best else None
 
 
@@ -928,4 +989,4 @@ def _time(value: Any) -> datetime | None:
     return parse_time(value)
 
 
-__all__ = ["CLOSE_PREFIX", "STATUS_STATES", "EtoroBroker", "request_id"]
+__all__ = ["CLOSE_PREFIX", "STATUS_STATES", "EtoroBroker", "PlanInstrument", "request_id"]

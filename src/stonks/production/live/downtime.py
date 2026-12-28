@@ -45,6 +45,7 @@ from stonks.production.live.stages import (
     stages_enabled,
     trades_real_money,
 )
+from stonks.store.fills import AS_TRADED
 from stonks.store.state import SqliteState
 
 __all__ = [
@@ -190,7 +191,7 @@ def changes_while_off(
     stamp = since.astimezone(UTC).isoformat()
     out: list[dict[str, Any]] = []
     fills = state.sql(
-        "SELECT f.ticker, o.side, f.quantity, f.price, f.filled_at,"
+        f"SELECT f.ticker, o.side, {AS_TRADED}, f.filled_at,"
         " COALESCE(o.protective, 0) AS protective"
         " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
         " WHERE f.portfolio_id = ? AND f.filled_at > ? ORDER BY f.filled_at, f.id",

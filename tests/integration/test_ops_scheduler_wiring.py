@@ -216,6 +216,82 @@ def test_price_alerts_run_on_every_backend(settings):
     assert json.loads(seen[0][2]) == {"as_of": AS_OF.isoformat()}
 
 
+def _intraday_ctx(settings, executor=None) -> RunContext:
+    ctx = _ctx(settings, "price_alerts", executor)
+    spec = JobSpec(
+        "price_alerts_intraday",
+        "price_alerts",
+        IntervalTrigger(timedelta(minutes=1)),
+        params={"intraday": True},
+    )
+    return RunContext(
+        spec=spec,
+        fire=ctx.fire,
+        run_id=ctx.run_id,
+        now=ctx.now,
+        settings=settings,
+        notifier=None,
+        executor=executor,
+    )
+
+
+def test_intraday_price_alerts_skip_while_streaming_is_off(settings):
+    """REQ-NOTIF-PRICE-12: the 1m check runs only while streaming is on."""
+    assert not settings.streaming.enabled
+    for actions in (LOCAL_ACTIONS, IN_PROCESS_ACTIONS, API_ACTIONS):
+        out = actions.get("price_alerts")(_intraday_ctx(settings))
+        assert out.status == "skipped" and "streaming" in out.detail["reason"]
+
+
+def test_intraday_price_alerts_run_while_streaming_is_on(settings):
+    on = settings.model_copy(
+        update={"streaming": settings.streaming.model_copy(update={"enabled": True})}
+    )
+    local = LOCAL_ACTIONS.get("price_alerts")(_intraday_ctx(on))
+    assert local.status == "succeeded" and local.detail["rules"] == 0
+    seen: list[bytes] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request.content)
+        return httpx2.Response(
+            200,
+            json={
+                "as_of": AS_OF.isoformat(),
+                "rules": 0,
+                "checked": 0,
+                "fired": 0,
+                "published": 0,
+                "skipped_no_price": 0,
+                "intraday": True,
+            },
+        )
+
+    client = SchedulerApiClient(
+        "http://127.0.0.1:8000", token="t", transport=httpx2.MockTransport(handler)
+    )
+    api = API_ACTIONS.get("price_alerts")(_intraday_ctx(on, ApiExecutor(client)))
+    assert api.status == "succeeded"
+    assert json.loads(seen[0]) == {"as_of": AS_OF.isoformat(), "intraday": True}
+
+
+def test_the_local_price_alert_job_reads_the_lake_read_only(settings, monkeypatch):
+    """REQ-NOTIF-PRICE-16: the run never holds the lake writer."""
+    import stonks.store.lake as lake_module
+
+    opened: list[bool] = []
+    real = lake_module.DuckDBLake
+
+    class Spy(real):  # type: ignore[misc, valid-type]
+        def __init__(self, *args, **kwargs):
+            opened.append(bool(kwargs.get("read_only")))
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(lake_module, "DuckDBLake", Spy)
+    out = LOCAL_ACTIONS.get("price_alerts")(_ctx(settings, "price_alerts"))
+    assert out.status == "succeeded"
+    assert opened == [True]
+
+
 # ---- screen alerts (roadmap 23.17) -----------------------------------------------------
 
 
