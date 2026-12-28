@@ -62,7 +62,7 @@ export function rerunSeries(
   const shared = points.filter((p) => p.day >= first);
   if (shared.length < 2) return [];
   const from = [...curve].reverse().find((r) => r.day <= shared[0].day) ?? curve[0];
-  const scale = from.total_value / shared[0].value;
+  const scale = from.total_value / shared[0].growth;
   return [
     {
       id: 'rerun',
@@ -72,7 +72,7 @@ export function rerunSeries(
       dashed: true,
       format: 'money',
       currency,
-      points: shared.map((p) => ({ time: p.day, value: p.value * scale })),
+      points: shared.map((p) => ({ time: p.day, value: p.growth * scale })),
     },
   ];
 }

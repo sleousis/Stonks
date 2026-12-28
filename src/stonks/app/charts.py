@@ -418,7 +418,7 @@ def _return_line(
         id=line_id,
         name=name,
         points=points,
-        total_return=points[-1].value - 1.0,
+        total_return=points[-1].growth - 1.0,
     )
 
 
