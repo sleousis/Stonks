@@ -73,6 +73,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from stonks.backtest.commissions import (
     COMMISSIONS,
     CommissionSettings,
+    CryptoExchangeChoice,
     commission_fee,
     regulatory_fee,
 )
@@ -250,6 +251,14 @@ class CostModelSettings(BaseModel):
         bps = costs.half_spread_bps + costs.fee_bps
         if notional is not None and notional > 0:
             bps += costs.fee_flat / notional * _BPS
+        if costs.commission == "crypto_exchange":
+            # The route's rate, with its minimum and cap on a known size.
+            rates = self.commissions
+            if notional is not None and notional > 0:
+                fee_bps = rates.crypto.fee(notional) / notional * _BPS
+            else:
+                fee_bps = rates.crypto.rate_bps()
+            bps += fee_bps * rates.commission_multiplier
         return bps
 
     def market_stats_spec(self) -> MarketStatsSpec | None:
@@ -344,7 +353,8 @@ class CostModelSettings(BaseModel):
             default=AssetClassCosts(half_spread_bps=2.0, fee_bps=0.5),
             asset_classes={
                 "equity": AssetClassCosts(half_spread_bps=2.0, fee_bps=0.5),
-                "crypto": AssetClassCosts(half_spread_bps=5.0, fee_bps=10.0),
+                # The highest planned first-tier taker fee (REQ-LEAD-COIN-1).
+                "crypto": AssetClassCosts(half_spread_bps=5.0, fee_bps=80.0),
                 "commodity": AssetClassCosts(half_spread_bps=3.0, fee_flat=1.0),
                 "bond": AssetClassCosts(half_spread_bps=5.0, fee_bps=1.0),
             },
@@ -362,6 +372,31 @@ class CostModelSettings(BaseModel):
             update={"fee_bps": 0.0, "commission": f"ibkr_{schedule}", "us_sell_fees": True}
         )
         return base.model_copy(update={"asset_classes": {**base.asset_classes, "equity": equity}})
+
+    @classmethod
+    def for_crypto_exchange(
+        cls,
+        exchange: str | None,
+        *,
+        liquidity: Literal["taker", "maker"] = "taker",
+        base: CostModelSettings | None = None,
+    ) -> CostModelSettings:
+        """``base`` (``realistic()`` when ``None``) with crypto charged the
+        fees of route ``exchange`` (:mod:`stonks.backtest.crypto_fees`) in
+        place of the flat ``fee_bps``, or the highest planned first-tier
+        taker fee when ``exchange`` is ``None`` (REQ-LEAD-COIN-1). The
+        spread and every other class are kept."""
+        base = cls.realistic() if base is None else base
+        crypto = base.for_asset_class("crypto").model_copy(
+            update={"fee_bps": 0.0, "commission": "crypto_exchange"}
+        )
+        choice = CryptoExchangeChoice(exchange=exchange, liquidity=liquidity)
+        return base.model_copy(
+            update={
+                "asset_classes": {**base.asset_classes, "crypto": crypto},
+                "commissions": base.commissions.model_copy(update={"crypto": choice}),
+            }
+        )
 
 
 class AssetClassCostModel:

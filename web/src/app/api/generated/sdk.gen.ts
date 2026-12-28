@@ -6129,6 +6129,130 @@ export const planRebalance = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
+ * List Plans
+ *
+ * Your plans, ended ones last, each with its next date.
+ */
+export const listPlans = <ThrowOnError extends boolean = false>(options?: Options<ListPlansData, ThrowOnError>): RequestResult<ListPlansResponses, ListPlansErrors, ThrowOnError> => (options?.client ?? client).get<ListPlansResponses, ListPlansErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/plans',
+    ...options
+});
+
+/**
+ * Create Plan
+ *
+ * A new plan: an amount, a currency, a cadence, a first date, one of your
+ * portfolios and a target (a fixed mix with weights, or a strategy the
+ * portfolio follows). It runs on a simulated portfolio or as reminders.
+ */
+export const createPlan = <ThrowOnError extends boolean = false>(options: Options<CreatePlanData, ThrowOnError>): RequestResult<CreatePlanResponses, CreatePlanErrors, ThrowOnError> => (options.client ?? client).post<CreatePlanResponses, CreatePlanErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/plans',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Run Plans
+ *
+ * Work every due plan date of every person now (the scheduler runs this
+ * after the closes are in, before the trading run).
+ */
+export const runPlans = <ThrowOnError extends boolean = false>(options?: Options<RunPlansData, ThrowOnError>): RequestResult<RunPlansResponses, RunPlansErrors, ThrowOnError> => (options?.client ?? client).post<RunPlansResponses, RunPlansErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/plans/run',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+    }
+});
+
+/**
+ * Get Plan
+ *
+ * One plan with what its next date will buy at today's prices.
+ */
+export const getPlan = <ThrowOnError extends boolean = false>(options: Options<GetPlanData, ThrowOnError>): RequestResult<GetPlanResponses, GetPlanErrors, ThrowOnError> => (options.client ?? client).get<GetPlanResponses, GetPlanErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/plans/{plan_id}',
+    ...options
+});
+
+/**
+ * Change Plan
+ *
+ * New terms from the next due date. The old version is kept.
+ */
+export const changePlan = <ThrowOnError extends boolean = false>(options: Options<ChangePlanData, ThrowOnError>): RequestResult<ChangePlanResponses, ChangePlanErrors, ThrowOnError> => (options.client ?? client).put<ChangePlanResponses, ChangePlanErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/plans/{plan_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Act On Plan
+ *
+ * pause, resume, skip (the next date only) or end.
+ */
+export const actOnPlan = <ThrowOnError extends boolean = false>(options: Options<ActOnPlanData, ThrowOnError>): RequestResult<ActOnPlanResponses, ActOnPlanErrors, ThrowOnError> => (options.client ?? client).post<ActOnPlanResponses, ActOnPlanErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/plans/{plan_id}/actions',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Plan Dates
+ *
+ * Every date of the plan, newest first: what happened and why, with its list.
+ */
+export const listPlanDates = <ThrowOnError extends boolean = false>(options: Options<ListPlanDatesData, ThrowOnError>): RequestResult<ListPlanDatesResponses, ListPlanDatesErrors, ThrowOnError> => (options.client ?? client).get<ListPlanDatesResponses, ListPlanDatesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/plans/{plan_id}/dates',
+    ...options
+});
+
+/**
+ * Catch Up Plan Date
+ *
+ * Buy a missed date after all. Works once.
+ */
+export const catchUpPlanDate = <ThrowOnError extends boolean = false>(options: Options<CatchUpPlanDateData, ThrowOnError>): RequestResult<CatchUpPlanDateResponses, CatchUpPlanDateErrors, ThrowOnError> => (options.client ?? client).post<CatchUpPlanDateResponses, CatchUpPlanDateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/plans/{plan_id}/dates/{due_date}/catch-up',
+    ...options
+});
+
+/**
+ * Mark Plan Line
+ *
+ * Mark a line of a list done (bought as listed at the price you type),
+ * changed (another number of shares) or skipped. What you type is your own
+ * record, never a Stonks fill.
+ */
+export const markPlanLine = <ThrowOnError extends boolean = false>(options: Options<MarkPlanLineData, ThrowOnError>): RequestResult<MarkPlanLineResponses, MarkPlanLineErrors, ThrowOnError> => (options.client ?? client).post<MarkPlanLineResponses, MarkPlanLineErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/plans/{plan_id}/dates/{due_date}/lines/{ticker}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Host, GPU, containers and log counts from the platform monitor
  *
  * Each platform part with why it has its state, the host strip (CPU,

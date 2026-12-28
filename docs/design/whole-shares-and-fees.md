@@ -104,3 +104,37 @@ check and the lab's zero-cost warning.
 The `cost_stress` survival test (P19) scales commissions and regulatory fees with the
 rest of the costs through `commission_multiplier` in `[backtest.costs.commissions]`
 (1.0 by default). Its 1x level costs exactly what the backtest paid.
+
+## Crypto fees (REQ-LEAD-COIN-1)
+
+Crypto tests charge 80 basis points a trade by default. That is the highest first-tier
+taker fee among the planned crypto routes (Kraken spot), so a low guess never makes a
+losing idea look good (P18).
+
+Each route's fees live in one module of `src/stonks/backtest/crypto_fees/`, with the
+page they come from and the day they were read. A new route is one new module.
+
+| Route | Maker | Taker | Minimum and cap |
+| --- | --- | --- | --- |
+| `kraken` | 0.40% | 0.80% | none |
+| `bitvavo_eur` | 0.15% | 0.25% | none |
+| `bitvavo_usdc` | 0.05% | 0.05% | none |
+| `ibkr_crypto` | 0.18% | 0.18% | at least USD 1.75, at most 1% of the trade |
+
+To charge one route, swap the flat fee for the `crypto_exchange` schedule and name it.
+`liquidity = "maker"` charges the maker fee, for tests that rest limit orders.
+
+```toml
+[backtest.costs.asset_classes.crypto]
+half_spread_bps = 5.0
+fee_bps = 0.0
+commission = "crypto_exchange"
+
+[backtest.costs.commissions.crypto]
+exchange = "kraken"   # leave out for the highest planned taker fee
+liquidity = "taker"
+```
+
+`CostModelSettings.for_crypto_exchange(name)` builds the same settings in code. The route
+is chosen for the whole install today. A choice per portfolio comes with the exchange
+connection (REQ-LEAD-COIN-5), which is not built yet.
