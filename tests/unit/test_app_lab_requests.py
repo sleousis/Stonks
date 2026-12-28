@@ -3,7 +3,9 @@ registration modes and the cost-model option (BL-10, roadmap 11.4 / 11.6)."""
 
 from __future__ import annotations
 
+import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -99,6 +101,42 @@ def test_ibkr_cost_presets_resolve_to_commission_schedules():
     for name, schedule in (("ibkr_tiered", "ibkr_tiered"), ("ibkr_fixed", "ibkr_fixed")):
         costs = lab_costs(None, _req(cost_model=name).cost_model)
         assert costs.for_asset_class("equity").commission == schedule
+
+
+def test_every_surface_offers_the_same_cost_presets():
+    """One list, read by the API, the assistant's tools and the CLI."""
+    from typing import get_args
+
+    from stonks import cli
+    from stonks.app import lab
+    from stonks.mcp.tools import common
+
+    names = get_args(lab.CostModelName)
+    assert set(lab._COST_MODELS) == set(names)
+    assert get_args(common.CostModelName) == names
+    assert set(cli._LAB_COST_MODELS) == {"config", *names}
+
+
+def test_every_cost_preset_is_explained_in_greek_too():
+    """The console shows the server's own sentence, through its catalogue."""
+    from stonks.app import lab
+
+    root = Path(__file__).resolve().parents[2]
+    catalogue = root / "web" / "src" / "app" / "core" / "i18n" / "el.json"
+    greek = json.loads(catalogue.read_text(encoding="utf-8"))
+    sentences = [description for description, _ in lab._COST_MODELS.values()]
+    assert [s for s in sentences if not greek.get(s)] == []
+
+
+def test_a_backtest_refuses_a_cost_choice_the_server_does_not_know():
+    with pytest.raises(ValidationError, match="cost_model"):
+        BacktestRequest(
+            strategy=StrategyRef(class_path="stonks.strategies.examples.momentum:Momentum"),
+            universe=["A.US"],
+            start=date(2025, 1, 1),
+            end=date(2025, 6, 1),
+            cost_model="tomorrow",
+        )
 
 
 def test_backtest_cost_model_accepts_settings_too():

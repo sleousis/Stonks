@@ -92,6 +92,23 @@ describe('BacktestFormView', () => {
     expect(emitted[0].cost_model).toBeUndefined();
   });
 
+  it('sends the IBKR fees a person picks', async () => {
+    await create();
+    fixture.componentRef.setInput('costModels', [
+      { name: 'ibkr_tiered', description: 'IBKR Pro Tiered commissions.', settings: {} },
+      { name: 'ibkr_fixed', description: 'IBKR Pro Fixed commissions.', settings: {} },
+    ]);
+    fixture.detectChanges();
+    el.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
+    fixture.detectChanges();
+    setTickers(fixture, 'bt-tickers', ['AAPL.US']);
+    for (const preset of ['ibkr_tiered', 'ibkr_fixed']) {
+      choose('#bt-cost', preset);
+      submit();
+    }
+    expect(emitted.map((r) => r.cost_model)).toEqual(['ibkr_tiered', 'ibkr_fixed']);
+  });
+
   it('blocks an incomplete form and says what to fix', async () => {
     await create();
     submit();
