@@ -51,6 +51,10 @@ class Check:
     unused: tuple[str, ...] = ()
     #: Unused blocks that the version 1 rules have no place for.
     left_out: tuple[str, ...] = ()
+    #: Blocks that are switched off.
+    off: tuple[str, ...] = ()
+    #: Blocks one switch can take out: nothing that is on needs them.
+    optional: tuple[str, ...] = ()
 
     @property
     def refused(self) -> list[Problem]:
@@ -76,16 +80,25 @@ def check(raw: Any) -> Check:
     _check_holdings(graph, found)
     if any(p.weight == "refused" for p in found.items):
         return Check(document, tuple(found.items))
-    _check_inputs(graph, found)
+    off = tuple(b.id for b in document.blocks if b.off)
+    optional = tuple(i for i in graph.blocks if _optional(graph, i))
+    # What is off is not checked: it runs as if it were not there.
+    found.items = [p for p in found.items if not (p.blocks and p.blocks[0] in off)]
+    _check_off(graph, found)
+    whole, graph = graph, _Wiring(document.switched_on())
+    _check_inputs(graph, found, whole)
+    _check_pace(document, graph, found)
     unused = graph.unused if graph.holdings else ()
     items = [p.lighter() if p.blocks and p.blocks[0] in unused else p for p in found.items]
     items += [_unused_problem(graph, i) for i in unused]
     if any(p.weight == "unfinished" for p in items):
-        return Check(document, tuple(items), unused=unused)
+        return Check(document, tuple(items), unused=unused, off=off, optional=optional)
     rules, problems, left_out = compile_rules(
-        document, unused=unused, broken={p.blocks[0] for p in found.items if p.blocks}
+        graph.document,
+        unused=unused,
+        broken={p.blocks[0] for p in found.items if p.blocks and p.weight != "warning"},
     )
-    return Check(document, (*items, *problems), rules, unused, left_out)
+    return Check(document, (*items, *problems), rules, unused, left_out, off, optional)
 
 
 # ---- size and shape ----------------------------------------------------------
@@ -589,12 +602,104 @@ def _check_holdings(graph: _Wiring, found: Problems) -> None:
         )
 
 
-def _check_inputs(graph: _Wiring, found: Problems) -> None:
+def _readers(graph: _Wiring, block_id: str) -> list[tuple[FlowBlock, Input | None]]:
+    """The blocks that are on and read ``block_id``, with the input they read
+    it through (``None``: a name of a condition, which cannot do without)."""
+    out: list[tuple[FlowBlock, Input | None]] = []
+    for b in graph.blocks.values():
+        if b.off:
+            continue
+        block = get_block(b.kind)
+        assert block is not None  # an unknown kind was refused
+        for name, source in b.inputs.items():
+            if source == block_id:
+                out.append((b, next((i for i in block.inputs if i.name == name), None)))
+    return out
+
+
+def _optional(graph: _Wiring, block_id: str) -> bool:
+    """Whether the strategy works without the block (REQ-FLOW-WIRE-6)."""
+    readers = _readers(graph, block_id)
+    return bool(readers) and all(i is not None and not i.required for _, i in readers)
+
+
+def _check_off(graph: _Wiring, found: Problems) -> None:
+    """A block that is off and that another one cannot do without."""
+    for b in graph.blocks.values():
+        if not b.off:
+            continue
+        needed = next(
+            (r for r, i in _readers(graph, b.id) if i is None or i.required),
+            b if b.kind == HOLDINGS else None,
+        )
+        if needed is None:
+            continue
+        found.add(
+            "off_but_needed",
+            b.id,
+            "off",
+            Words(
+                "“{name}” is off, and “{reader}” cannot do without it.",
+                "Το «{name}» είναι κλειστό, και το «{reader}» δεν γίνεται χωρίς αυτό.",
+            ).fill(name=graph.name(b.id), reader=graph.name(needed.id)),
+            Words("Switch it on.", "Ανοίξτε το."),
+            edits=({"op": "set_off", "id": b.id, "off": False},),
+        )
+
+
+#: Said before a strategy that decides within the day goes on trial
+#: (REQ-FLOW-TEST-6).
+SLOWER = Words(
+    "The daily trading run decides once a day, after the close. It will not trade this strategy "
+    "at the pace you test.",
+    "Ο καθημερινός κύκλος συναλλαγών αποφασίζει μία φορά την ημέρα, μετά το κλείσιμο. Δεν θα "
+    "κάνει συναλλαγές με τον ρυθμό που δοκιμάζετε.",
+)
+
+
+def slower_than_tested(interval: str) -> bool:
+    """Whether the daily trading run decides less often than ``interval``."""
+    return Interval.parse(interval).is_intraday
+
+
+def _check_pace(document: FlowDocument, graph: _Wiring, found: Problems) -> None:
+    interval = document.decides.interval
+    if slower_than_tested(interval):
+        found.add(
+            "daily_run_is_slower",
+            (),
+            "decides.interval",
+            SLOWER,
+            Words("Use the daily version.", "Χρησιμοποιήστε την ημερήσια εκδοχή."),
+            edits=({"op": "set_interval", "interval": "1d"},),
+            weight="warning",
+        )
+    if interval == "1d":
+        return
+    for b in graph.blocks.values():
+        if b.set.get("every") is not None and b.kind.startswith("measure."):
+            found.add(
+                "longer_needs_daily",
+                b.id,
+                "every",
+                Words(
+                    "“{name}” reads weekly or monthly candles, and only a strategy that decides "
+                    "once a day can.",
+                    "Το «{name}» διαβάζει εβδομαδιαία ή μηνιαία κεριά, και αυτό γίνεται μόνο σε "
+                    "στρατηγική που αποφασίζει μία φορά την ημέρα.",
+                ).fill(name=graph.name(b.id)),
+                Words("Decide once a day.", "Απόφαση μία φορά την ημέρα."),
+                edits=({"op": "set_interval", "interval": "1d"},),
+            )
+
+
+def _check_inputs(graph: _Wiring, found: Problems, whole: _Wiring) -> None:
     for b in graph.blocks.values():
         block = get_block(b.kind)
         assert block is not None  # an unknown kind was refused
         for into in block.inputs:
-            if into.required and into.name not in b.inputs:
+            # one that is off was named already
+            if into.required and into.name not in whole.blocks[b.id].inputs:
                 fix, edits = _fill_input(graph, b, into)
                 found.add(
                     "not_connected",

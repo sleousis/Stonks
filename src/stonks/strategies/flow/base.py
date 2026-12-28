@@ -99,6 +99,10 @@ class RulesDraft:
     risk: dict[str, Any] = default(default_factory=dict)
     #: The market filter on new buys (REQ-STRAT-STUDIO-21), or none.
     regime: dict[str, Any] | None = None
+    #: The share of names that must say yes before any new buy.
+    breadth: dict[str, Any] | None = None
+    #: How often the rules decide.
+    schedule: str | None = None
 
 
 #: The tables a block may read beside its inputs (REQ-FLOW-TIME-2). The
@@ -188,6 +192,10 @@ class Block(ABC):
     def indicator(self, settings: Any) -> dict[str, Any] | None:
         """This block as a version 1 indicator without its id, or ``None``."""
         return None
+
+    def indicator_of(self, node: Node) -> dict[str, Any] | None:
+        """:meth:`indicator`, for a block that reads another number too."""
+        return self.indicator(node.settings)
 
     def condition(self, node: Node) -> dict[str, Any] | None:
         """This block as a version 1 condition, or ``None``."""

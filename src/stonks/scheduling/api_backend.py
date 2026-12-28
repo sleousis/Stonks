@@ -54,6 +54,7 @@ from stonks.scheduling.jobs import (
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
+    own_list_names,
     price_source,
     retention_outcome,
     retrain_body,
@@ -374,9 +375,10 @@ def api_options_chain_snapshot(ctx: RunContext) -> JobOutcome:
 def api_tick(ctx: RunContext) -> JobOutcome:
     ex = _executor(ctx)
     universe = job_universe(ctx, _members(ex))
-    if not universe:
+    names = list(dict.fromkeys([*universe, *own_list_names(ctx, _members(ex))]))
+    if not names:
         return JobOutcome("skipped", {"reason": "empty_universe"})
-    closed = closed_day_outcome(ctx, universe, {})
+    closed = closed_day_outcome(ctx, names, {})
     if closed is not None:
         return closed
     body = {

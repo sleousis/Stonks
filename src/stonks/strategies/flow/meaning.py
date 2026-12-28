@@ -25,6 +25,7 @@ from stonks.strategies.flow.registry import get_block
 def meaning_of(document: FlowDocument) -> str:
     """The code of a document that :func:`~stonks.strategies.flow.checking.check`
     did not refuse (it has no loop and every connection ends somewhere)."""
+    document = document.switched_on()  # a block that is off means nothing
     blocks = {b.id: b for b in document.blocks}
     made: dict[str, str] = {}
 
@@ -32,7 +33,7 @@ def meaning_of(document: FlowDocument) -> str:
         if block_id in made:
             return made[block_id]
         b = blocks[block_id]
-        inputs = {name: code(source) for name, source in b.inputs.items()}
+        inputs = {name: code(source) for name, source in b.inputs.items() if source in blocks}
         block = get_block(b.kind)
         if block is None:
             part: Any = {"set": b.set, "in": inputs}

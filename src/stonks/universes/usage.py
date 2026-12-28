@@ -9,7 +9,8 @@ Two rules need the answer:
   readable by every signed-in person (REQ-UNIV-SET-23), since they can
   follow what it feeds.
 
-A strategy names a universe through its lab run: the artifact's
+A strategy names a universe in its rules (Choose from a stored list,
+:mod:`stonks.production.own_lists`) or through its lab run: the artifact's
 ``meta.json`` holds the manifest, and a retrain fits it on that universe
 again (:mod:`stonks.lifecycle.retrain`).
 """
@@ -77,13 +78,17 @@ def universe_uses(
 
 def strategy_universes(state: SqliteState, artifacts_dir: Any) -> dict[str, tuple[str, str]]:
     """``{strategy_id: (status, universe_id)}`` for every registered
-    strategy whose lab run was on a stored universe."""
+    strategy that chooses from a stored universe, or whose lab run was on
+    one."""
+    from stonks.production.own_lists import own_universe
     from stonks.registry.store import StrategyRegistry
 
     registry = StrategyRegistry(state=state, artifacts_dir=Path(artifacts_dir))
     found: dict[str, tuple[str, str]] = {}
     for handle in registry.list_all():
-        named = _named_in(handle.artifact_path / "meta.json")
+        named = own_universe(handle.class_path, handle.params) or _named_in(
+            handle.artifact_path / "meta.json"
+        )
         if named is not None:
             found[handle.id] = (handle.status, named)
     return found

@@ -51,12 +51,12 @@ def compile_rules(
             if i in unused:
                 left_out.append(i)
             continue
-        reads = {n.id for n in node.inputs.values()}
+        reads = _lists_read(node)
         if i in used:
             if reads - {home}:
                 _other_list(found, node)
             measures.append(node)
-        elif reads == {home}:
+        elif reads == {home} and _all_kept(node, measures):
             measures.append(node)
         else:
             left_out.append(i)
@@ -70,7 +70,7 @@ def compile_rules(
             _cannot_run(found, node)
     indicators = []
     for node in kept:
-        ind = node.block.indicator(node.settings)
+        ind = node.block.indicator_of(node)
         if ind is None:
             _cannot_run(found, node)
         else:
@@ -92,6 +92,8 @@ def compile_rules(
         "sizing": draft.sizing,
         "risk": draft.risk,
         "regime": draft.regime,
+        "breadth": draft.breadth,
+        "schedule": draft.schedule,
     }
     try:
         return validate_spec(spec), (), tuple(left_out)
@@ -99,7 +101,14 @@ def compile_rules(
         # The blocks' own checks come first, so this is a block whose bounds
         # differ from version 1. Name it and never run a guess.
         for issue in exc.issues:
-            _not_in_version_1(found, issue.path, indicators, used)
+            if issue.path.startswith("indicators[") and issue.path.endswith(".period"):
+                _too_far_back(found, indicators[int(issue.path[11 : issue.path.index("]")])]["id"])
+            elif issue.path.endswith("].of"):
+                _score_of_score(
+                    found, indicators[int(issue.path[11 : issue.path.index("]")])]["id"]
+                )
+            else:
+                _not_in_version_1(found, issue.path, indicators, used)
         return None, tuple(found.items), tuple(left_out)
 
 
@@ -122,6 +131,49 @@ def _nodes(document: FlowDocument, *, skip: Collection[str]) -> dict[str, Node]:
         return made[block_id]
 
     return {b.id: n for b in document.blocks if (n := node(b.id)) is not None}
+
+
+def _lists_read(node: Node) -> set[str]:
+    """The lists of names whose prices ``node`` ends up reading."""
+    found: set[str] = set()
+    stack = list(node.inputs.values())
+    while stack:
+        n = stack.pop()
+        if "names" in n.block.outputs:
+            found.add(n.id)
+        stack.extend(n.inputs.values())
+    return found
+
+
+def _all_kept(node: Node, measures: list[Node]) -> bool:
+    kept = {n.id for n in measures}
+    return all(n.id in kept for n in node.inputs.values() if "number" in n.block.outputs)
+
+
+def _score_of_score(found: Problems, block_id: str) -> None:
+    found.add(
+        "score_of_score",
+        block_id,
+        "in.number",
+        Words(
+            "A score cannot compare another score.",
+            "Μια βαθμολογία δεν μπορεί να συγκρίνει άλλη βαθμολογία.",
+        ),
+        Words("Connect a measure to it.", "Συνδέστε της μια μέτρηση."),
+    )
+
+
+def _too_far_back(found: Problems, block_id: str) -> None:
+    found.add(
+        "too_far_back",
+        block_id,
+        "period",
+        Words(
+            "That many weeks or months reach back further than a test can read.",
+            "Τόσες εβδομάδες ή μήνες φτάνουν πιο πίσω από όσο μπορεί να διαβάσει μια δοκιμή.",
+        ),
+        Words("Use a shorter length.", "Βάλτε μικρότερη διάρκεια."),
+    )
 
 
 def nodes_of(document: FlowDocument, *, skip: Collection[str]) -> dict[str, Node]:
@@ -163,11 +215,12 @@ def _only_for(
     """The measures the rules can hold: used ones first, up to the limit."""
     kept: list[Node] = []
     room = MAX_MEASURES - sum(n.id in used for n in measures)
+    measures = sorted(measures, key=lambda n: "score" in n.block.outputs)  # after what it reads
     for node in measures:
         only = node.block.only_for
         fits = only is None or only in classes
         if node.id not in used:
-            if fits and room > 0:
+            if fits and room > 0 and _all_kept(node, kept):
                 room -= 1
                 kept.append(node)
             else:
@@ -257,6 +310,10 @@ class Opened:
 
 #: The blocks every version 1 strategy has, and the ids they get.
 ROLES: tuple[str, ...] = ("names", "buy", "sell", "hold", "size", "out")
+#: The blocks some have besides, and the ids they get.
+EXTRA_ROLES: tuple[str, ...] = ("asks", "breadth", "schedule")
+#: Written into a spec for the record. No block holds them.
+_RECORDS = ("blocks", "off")
 
 #: Setting of ``decide.hold`` to its place in a version 1 spec.
 _HOLD: dict[str, tuple[str, str]] = {
@@ -290,6 +347,8 @@ class _Opener:
         self.left_out: list[str] = []
         self.blocks: list[dict[str, Any]] = []
         self.measures: list[dict[str, Any]] = []
+        #: score id -> what it compares, and its place in the spec
+        self.scored: dict[str, tuple[Any, str]] = {}
         self.roles = roles
 
     def open(self) -> Opened:
@@ -301,7 +360,7 @@ class _Opener:
         interval = self._interval()
         known = set(RuleSpec.model_fields)
         self.left_out += [str(k)[:64] for k in self.spec if k not in known]
-        if any(self.spec.get(k) for k in known - {"version", "interval", *text}):
+        if any(self.spec.get(k) for k in known - {"version", "interval", *_RECORDS, *text}):
             self._read_measures()
             self._read_rules()
         return Opened(
@@ -370,10 +429,13 @@ class _Opener:
                 continue
             taken.add(str(ind_id))
             settings = {k: v for k, v in ind.items() if k not in ("id", "kind")}
+            of = settings.pop("of", None) if kind == "measure.score" else None
             self.measures.append(
                 {"id": ind_id, "kind": kind, "set": self._keep(kind, settings, path)}
             )
-        for role in ROLES:
+            if of is not None:
+                self.scored[str(ind_id)] = (of, path)
+        for role in (*ROLES, *EXTRA_ROLES):
             self.roles[role] = free_id(self.roles.get(role, role), taken)
             taken.add(self.roles[role])
 
@@ -382,12 +444,26 @@ class _Opener:
         roles = self.roles
         names = self._names()
         for m in self.measures:
-            m["in"] = {"prices": roles["names"]}
+            if m["kind"] != "measure.score":
+                m["in"] = {"prices": roles["names"]}
+                continue
+            of, path = self.scored.get(m["id"], (None, ""))
+            if isinstance(of, str) and of in ids:
+                m["in"] = {"number": of}
+            else:
+                m["in"] = {}
+                self.left_out.append(f"{path}.of")
         buy = self._when("buy", "entry", ids)
         sell = self._when("sell", "exit", ids) if self.spec.get("exit") is not None else None
         hold_in = {"names": roles["names"], "buy": roles["buy"]}
         if sell is not None:
             hold_in["sell"] = roles["sell"]
+        gate = self._breadth(ids)
+        if gate:
+            hold_in["market"] = roles["breadth"]
+        schedule = self._schedule()
+        if schedule is not None:
+            hold_in["days"] = roles["schedule"]
         rank = self._part("rank")
         by = rank.get("by")
         if isinstance(by, str) and by in ids:
@@ -410,20 +486,50 @@ class _Opener:
             "in": {"picks": roles["hold"]},
         }
         out = {"id": roles["out"], "kind": "targets", "in": {"weights": roles["size"]}}
-        blocks = [names, *self.measures, buy, sell, hold, size, out]
+        blocks = [names, *self.measures, buy, sell, *gate, schedule, hold, size, out]
         self.blocks = [b for b in blocks if b is not None]
 
     def _names(self) -> dict[str, Any]:
         universe = self._part("universe")
         tickers = universe.get("tickers")
-        kind = "names.daily_run" if tickers is None else "names.typed"
+        stored = universe.get("universe_id")
+        if stored is not None and tickers is None:
+            kind = "names.stored"
+            universe = {k: v for k, v in universe.items() if k != "universe_id"}
+            universe["universe"] = stored
+        else:
+            kind = "names.daily_run" if tickers is None else "names.typed"
         settings = self._keep(kind, universe, "universe")
         if tickers is not None and self.made_on is not None:
             settings["made_on"] = self.made_on
         return {"id": self.roles["names"], "kind": kind, "set": settings}
 
-    def _when(self, role: str, key: str, ids: set[str]) -> dict[str, Any]:
-        raw = self.spec.get(key)
+    def _breadth(self, ids: set[str]) -> list[dict[str, Any]]:
+        """The share of names that must say yes, and what they are asked."""
+        part = self._part("breadth")
+        if not part:
+            return []
+        asks = self._when("asks", "breadth", ids, part.get("condition"))
+        share = {
+            "id": self.roles["breadth"],
+            "kind": "decide.share",
+            "set": self._keep("decide.share", {"at_least": part.get("at_least")}, "breadth"),
+            "in": {"says": asks["id"]},
+        }
+        return [asks, share]
+
+    def _schedule(self) -> dict[str, Any] | None:
+        every = self.spec.get("schedule")
+        if every is None:
+            return None
+        return {
+            "id": self.roles["schedule"],
+            "kind": "decide.schedule",
+            "set": self._keep("decide.schedule", {"every": every}, "schedule"),
+        }
+
+    def _when(self, role: str, key: str, ids: set[str], raw: Any = None) -> dict[str, Any]:
+        raw = self.spec.get(key) if raw is None else raw
         settings = conditions.from_rule(raw) if raw is not None else {}
         if settings is None:
             self.left_out.append(key)

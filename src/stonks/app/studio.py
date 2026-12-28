@@ -101,6 +101,7 @@ from stonks.app.studio_values import (
     pause_reason,
     sample_names,
 )
+from stonks.app.universe_access import UniverseAccess
 from stonks.app.user_strategies import code_sandbox, load_user_strategy, user_strategies_dir
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
@@ -128,6 +129,7 @@ from stonks.strategies.rules.meaning import meaning_hash
 from stonks.strategies.rules.sample import SampleLake, synthetic_bars
 from stonks.strategies.rules.templates import FIRST_TEMPLATE, Said
 from stonks.strategies.soft_fail import is_ticker_failure
+from stonks.universes.base import UNIVERSE_ID_PATTERN
 
 STUDIO_BACKTEST_JOB = "studio_backtest"
 STUDIO_LAB_RUN_JOB = "studio_lab_run"
@@ -376,7 +378,16 @@ class SpecValidateRequest(BaseModel):
 
 
 class _Window(BaseModel):
-    universe: list[str] = Field(min_length=1)
+    universe: list[str] = Field(
+        default_factory=list,
+        description="The names to test. Leave it out for rules that choose from a stored "
+        "universe: the test then reads its members as of each day.",
+    )
+    universe_id: str | None = Field(
+        default=None,
+        pattern=UNIVERSE_ID_PATTERN,
+        description="A stored universe. Stonks fills in the one the rules choose from.",
+    )
     start: date
     end: date
     interval: str = "1d"
@@ -504,6 +515,20 @@ class TrialCheckView(BaseModel):
     n_untraded: int = Field(description="How many of them the daily trading run does not trade.")
     untraded: list[str] = Field(description="Up to 5 of those.")
     n_traded_daily: int = Field(description="How many names the daily trading run trades.")
+    own_list: str | None = Field(
+        default=None,
+        description="The stored universe the rules choose from. The daily trading run scores the "
+        "strategy over its members of the day instead of its own list.",
+    )
+    off: list[Text] = Field(
+        default_factory=list,
+        description="Each stop, gate or other step that is switched off.",
+    )
+    slower: Text | None = Field(
+        default=None,
+        description="Said when the rules decide more than once a day: the daily trading run "
+        "decides once, so it would not trade them as tested.",
+    )
 
 
 class PracticeEndUpdate(BaseModel):
@@ -928,7 +953,8 @@ class StudioService:
         _parse_interval(request.interval)
         if draft.kind == "rule":
             spec = self._rules(draft)
-            cost = self._cost(spec, request)
+            request = _over_own_list(request, spec)
+            cost = self._cost(spec, request, owner_id=owner_id)
             if cost.over:
                 raise SaidError(cost.message.en, cost.message.el)
             ref = StrategyRef(class_path=RULE_STRATEGY_CLASS_PATH, params={"spec": spec})
@@ -940,6 +966,7 @@ class StudioService:
             )
             self._record_run(draft.id, job, "backtest")
             return job
+        request = _over_own_list(request, {})
         loaded = self._checked_code(draft)
         self._lab.check_lab_quota(owner_id)
         self._lab.check_request_limits(request, owner_id=owner_id)
@@ -989,6 +1016,9 @@ class StudioService:
         end = min(end, today) if end is not None else today
         start = _years_before(end, limits.quick_years)
         document = self.flow.get(draft_id, principal).document.as_json()
+        own_list = _own_list(spec)
+        if own_list is not None:
+            UniverseAccess(self._ctx).check_usable(owner_id, own_list)
         with self._ctx.lake() as lake:
             universe = self.values.universe_on(lake, document, end)
         room = max(0, limits.quick_names - len(own))
@@ -1024,6 +1054,13 @@ class StudioService:
             raise NotFoundError(f"no test {job_id!r} of this draft")
         sent = job.params.get("request", job.params)
         names = [str(t) for t in sent.get("universe") or []]
+        if not names and sent.get("universe_id"):
+            with self._ctx.lake() as lake:
+                names = lake.members_between(
+                    sent["universe_id"],
+                    date.fromisoformat(sent["start"]),
+                    date.fromisoformat(sent["end"]),
+                )
         summary = (job.result if isinstance(job.result, dict) else {}).get("summary") or {}
         trades: dict[tuple[str, datetime], TradeBook | None] = {}
         for raw in summary.get("trades") or []:
@@ -1081,15 +1118,24 @@ class StudioService:
         if draft.kind != "rule":
             raise ValidationError("Only a strategy made of rules has an estimate.")
         _parse_interval(request.interval)
-        return self._cost(self._rules(draft), request)
+        spec = self._rules(draft)
+        owner_id = None if principal is None else principal.user_id
+        return self._cost(spec, _over_own_list(request, spec), owner_id=owner_id)
 
-    def _cost(self, spec: dict[str, Any], request: DraftBacktestRequest) -> CostEstimate:
+    def _cost(
+        self, spec: dict[str, Any], request: DraftBacktestRequest, *, owner_id: str | None
+    ) -> CostEstimate:
         limits = self._ctx.settings.studio.tests
+        n_names = len(request.universe)
+        if not n_names and request.universe_id is not None:
+            UniverseAccess(self._ctx).check_usable(owner_id, request.universe_id)
+            with self._ctx.lake() as lake:
+                n_names = len(lake.members_between(request.universe_id, request.start, request.end))
         rules = validate_spec(spec)
         bars = bars_between(request.start, request.end, _parse_interval(request.interval))
         found = estimate(
             rules,
-            names=len(request.universe),
+            names=n_names,
             bars=bars,
             rates=Rates(
                 limits.seconds_per_name_bar,
@@ -1191,6 +1237,7 @@ class StudioService:
         _parse_interval(request.interval)
         self._lab.check_lab_quota(owner_id)
         asked: dict[str, str] = {}
+        request = _over_own_list(request, self._rules(draft) if draft.kind == "rule" else {})
         if draft.kind == "rule":
             request, asked = self._lab.cut_to_practice(
                 RuleStrategy,
@@ -1266,6 +1313,21 @@ class StudioService:
         """Which names of the draft the daily trading run would not trade."""
         draft = self.get_draft(draft_id, principal)
         universe = draft.spec.get("universe") if draft.kind == "rule" else None
+        own_list = universe.get("universe_id") if isinstance(universe, dict) else None
+        if isinstance(own_list, str):
+            # the daily trading run scores it over its own list (FLOW20)
+            UniverseAccess(self._ctx).check_usable(
+                None if principal is None else principal.user_id, own_list
+            )
+            with self._ctx.lake() as lake:
+                members = lake.members_as_of(own_list, datetime.now(UTC).date())
+            return TrialCheckView(
+                n_names=len(members),
+                n_untraded=0,
+                untraded=[],
+                n_traded_daily=len(members),
+                own_list=own_list,
+            )
         names = (universe.get("tickers") if isinstance(universe, dict) else None) or []
         if not names:
             jobs = self.latest_jobs(draft_id, principal)
@@ -1949,6 +2011,26 @@ def _valid_spec(spec: dict[str, Any]) -> dict[str, Any]:
 def _class_path(strategy: Any) -> str:
     cls = type(strategy)
     return f"{cls.__module__}:{cls.__name__}"
+
+
+def _own_list(spec: Mapping[str, Any]) -> str | None:
+    """The stored universe the rules choose from (REQ-FLOW-BLOCK-19)."""
+    universe = spec.get("universe")
+    named = universe.get("universe_id") if isinstance(universe, dict) else None
+    return named if isinstance(named, str) else None
+
+
+def _over_own_list[T: _Window](request: T, spec: Mapping[str, Any]) -> T:
+    """The test over the stored universe the rules choose from: every name
+    that was a member on any of its days, each only while it was one."""
+    own = _own_list(spec)
+    if own is not None:
+        if request.universe_id not in (None, own):
+            raise ValidationError("These rules choose from another stored universe.")
+        request = request.model_copy(update={"universe_id": own})
+    if not request.universe and request.universe_id is None:
+        raise ValidationError("Name at least one stock to test.")
+    return request
 
 
 def _slug(text: str) -> str:

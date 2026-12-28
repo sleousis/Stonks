@@ -27,7 +27,7 @@ from stonks.auth.principal import Principal
 from stonks.core.progress import step
 from stonks.core.types import AssetClass
 from stonks.execution.brokers.base import BrokerMode
-from stonks.production.own_lists import names_of, own_lists
+from stonks.production.own_lists import names_of, own_lists, own_universe_ids
 from stonks.production.settings_builder import build_tick_runtime
 from stonks.production.tick import BackdatedTickError, TickResult, run_tick
 from stonks.production.tick_failures import PreTickError, tick_row_added, tick_row_count
@@ -259,7 +259,10 @@ class TickService:
 
     def submit(self, request: TickRequest) -> Job:
         if not request.tickers and not self._ctx.settings.production.universe:
-            self._universe(None, request)  # fail fast on an empty universe
+            with self._ctx.state() as state:
+                own = own_universe_ids(state)
+            if not own:
+                self._universe(None, request)  # fail fast on an empty universe
         return self._runner.submit(TICK_JOB, request.model_dump(mode="json"))
 
     def run(self, request: TickRequest) -> TickResultView:
@@ -333,7 +336,7 @@ def _execute_tick(
         registry,
         lake,
         request.as_of or datetime.now(UTC).date(),
-        tickers=request.tickers or None,
+        tickers=(request.tickers or None) if request.is_scoped else None,
         asset_class=request.asset_class,
     )
     own = names_of(lists)

@@ -138,6 +138,8 @@ _ALL_ASSET_CLASSES: tuple[AssetClass, ...] = ("equity", "crypto", "commodity", "
 
 #: Bars replayed to rebuild a held position's entry and trailing stop.
 REPLAY_BARS = 252
+#: Days of a stored universe's members one instance remembers.
+_MEMBER_DAYS_KEPT = 512
 
 #: Regime conditions that read prices; any other kind reads macro data.
 _PRICE_REGIME_KINDS = frozenset({"price_trend", "realized_vol", "higher_timeframe"})
@@ -274,6 +276,8 @@ class RuleStrategy(BaseStrategy):
         #: The decision and what each name said to the share of names that
         #: must say yes (``None``: it could not say).
         self._votes: tuple[str, dict[str, bool]] = ("", {})
+        #: Members of the stored universe on the days asked for.
+        self._member_days: dict[date, frozenset[str]] = {}
         self._fundamentals = FundamentalsReader(bar_caches=self._bar_caches)
         self.data_tables = self.data_tables_for(self.params)  # type: ignore[misc]
         self._classes: weakref.WeakKeyDictionary[Any, dict[str, str | None]] = (
@@ -414,6 +418,9 @@ class RuleStrategy(BaseStrategy):
             self._last_lake = None
         if not self._in_universe(ticker, lake):
             return None
+        members = self._members(as_of, lake)
+        if members is not None and ticker not in members:
+            return None
         cache = self._bar_caches.for_lake(lake)
         if self._whole_series:
             found = self._series_at(cache, ticker, as_of, lake)
@@ -522,12 +529,37 @@ class RuleStrategy(BaseStrategy):
 
             own = set(self.data_tickers())
             names = [t for t in lake_universe(lake, self.applicable_asset_classes) if t not in own]
-        universe_id = self.spec.universe.universe_id
-        members: Any = getattr(lake, "members_as_of", None)
-        if universe_id is not None and callable(members):
-            on_day = set(members(universe_id, as_of))
-            names = [t for t in names if t in on_day]
+        members = self._members(as_of, lake)
+        if members is not None:
+            names = [t for t in names if t in members]
         return [t for t in dict.fromkeys(names) if self._in_universe(t, lake)]
+
+    def _members(self, day: Any, lake: Any) -> frozenset[str] | None:
+        """The members of the stored universe the rules choose from on
+        ``day``. ``None``: they name none, or it has no members then, which
+        says nothing about a name."""
+        universe_id = self.spec.universe.universe_id
+        reader: Any = getattr(lake, "members_as_of", None)
+        if universe_id is None or not callable(reader):
+            return None
+        at = as_datetime(day).date()
+        if at not in self._member_days:
+            if len(self._member_days) >= _MEMBER_DAYS_KEPT:
+                self._member_days.clear()
+            self._member_days[at] = frozenset(reader(universe_id, at))
+        return self._member_days[at] or None
+
+    def _left(self, ticker: str, entry: PositionEntry | None, as_of: Any) -> bool:
+        """Whether ``ticker`` was a member of the stored universe when it was
+        bought and is none now: a test sells it then, and so does the trading
+        run. A name another strategy of the book bought is left alone."""
+        lake = self._lake()
+        if lake is None or entry is None or entry.opened_at is None:
+            return False
+        now = self._members(as_of, lake)
+        if now is None or ticker in now:
+            return False
+        return ticker in (self._members(entry.opened_at, lake) or ())
 
     def _own_values(
         self, ticker: str, as_of: Any, lake: Any, cache: Any
@@ -596,8 +628,9 @@ class RuleStrategy(BaseStrategy):
                 price = float(price) / entry.unit
             ev = evals.get(ticker)
             stopped = self._price_exit(ticker, price, ev)
-            due = stopped or self._decides_now(ticker, as_of)
-            if stopped or (due and self._signal_exit(ticker, ev, picked)):
+            left = self._left(ticker, entry, as_of)
+            due = stopped or left or self._decides_now(ticker, as_of)
+            if stopped or left or (due and self._signal_exit(ticker, ev, picked)):
                 order = self._order("sell", ticker, qty, as_of)
                 orders.append(replace(order, decision_context=PRICE_EXIT) if stopped else order)
                 self._forget(ticker)

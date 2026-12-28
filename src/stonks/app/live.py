@@ -1394,6 +1394,7 @@ class LiveService:
         from stonks.app.replay import book_strategies
         from stonks.production.live.context import instrument_facts
         from stonks.production.live.gates import buyable_check
+        from stonks.production.own_lists import own_lists
         from stonks.production.universe import EmptyUniverseError, production_tickers
 
         profile = get_profile(state, portfolio.id)
@@ -1408,8 +1409,11 @@ class LiveService:
                 universe = production_tickers(lake, settings.production.universe, today)
             except EmptyUniverseError:
                 universe = []
+            lists = own_lists(registry, lake, today)
             choices = {
-                sid: strategy_choices(handles[sid].params, universe)
+                sid: list(lists[sid].names)
+                if sid in lists
+                else strategy_choices(handles[sid].params, universe)
                 for sid in book_strategies(state, portfolio.id)
                 if sid in handles
             }

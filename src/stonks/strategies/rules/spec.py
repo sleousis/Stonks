@@ -440,6 +440,9 @@ class RuleSpec(_Strict):
     #: The version of each kind of block these rules were made from, for the
     #: record: a strategy on trial keeps them (REQ-FLOW-TEST-5).
     blocks: dict[str, int] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    #: The kinds of the blocks that were switched off, for the record: Put on
+    #: trial and Follow name them (REQ-FLOW-WIRE-6).
+    off: list[str] = Field(default_factory=list, max_length=100, exclude_if=lambda v: not v)
 
     @field_validator("interval")
     @classmethod

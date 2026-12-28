@@ -46,6 +46,7 @@ class NewBlock(_Edit):
     v: int | None = Field(default=None, ge=1, description="Default: the newest version.")
     set: dict[str, Any] = Field(default_factory=dict)
     inputs: dict[BlockId, BlockId] = Field(default_factory=dict, alias="in")
+    off: bool = False
 
 
 class AddBlock(_Edit):
@@ -89,6 +90,15 @@ class Disconnect(_Edit):
     input: BlockId
 
 
+class SetOff(_Edit):
+    """Switch a block off or on again. A block that is off keeps its settings
+    and connections, and the strategy runs as if it were not there."""
+
+    op: Literal["set_off"]
+    id: BlockId
+    off: bool
+
+
 class SetText(_Edit):
     """Change the name, the description or the hypothesis."""
 
@@ -115,7 +125,15 @@ class SetView(_Edit):
 
 
 FlowEdit = Annotated[
-    AddBlock | RemoveBlock | SetFields | Connect | Disconnect | SetText | SetInterval | SetView,
+    AddBlock
+    | RemoveBlock
+    | SetFields
+    | Connect
+    | Disconnect
+    | SetOff
+    | SetText
+    | SetInterval
+    | SetView,
     Field(discriminator="op"),
 ]
 
@@ -223,6 +241,11 @@ class _Draft:
             case Disconnect():
                 if (block := self.find(edit.to, found)) is not None:
                     _merge(block, "in", {edit.input: None})
+            case SetOff():
+                if (block := self.find(edit.id, found)) is not None:
+                    block.pop("off", None)
+                    if edit.off:
+                        block["off"] = True
             case SetText():
                 for name, value in edit.model_dump(exclude={"op"}, exclude_none=True).items():
                     self.doc[name] = value
@@ -246,6 +269,8 @@ class _Draft:
         }
         _merge(block, "set", new.set)
         _merge(block, "in", new.inputs)
+        if new.off:
+            block["off"] = True
         at = len(self.blocks) if edit.at is None else edit.at
         self.blocks.insert(at, block)
 
@@ -307,6 +332,8 @@ def diff(before: FlowState, after: FlowState) -> list[dict[str, Any]]:
                 if source is None
                 else {"op": "connect", "to": i, "input": name, "from": source}
             )
+        if old[i].get("off", False) != new[i].get("off", False):
+            edits.append({"op": "set_off", "id": i, "off": new[i].get("off", False)})
     text = {k: b.get(k, "") for k in ("name", "description", "hypothesis") if a.get(k) != b.get(k)}
     if text:
         edits.append({"op": "set_text", **text})

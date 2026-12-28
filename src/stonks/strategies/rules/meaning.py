@@ -65,6 +65,7 @@ FIELDS: dict[str, dict[str, bool]] = {
         "schedule": True,
         # a record of what drew the rules, never read by a decision
         "blocks": False,
+        "off": False,
     },
     "UniverseFilter": {"asset_classes": True, "tickers": True, "universe_id": True},
     "RankSpec": {"by": True, "order": True},

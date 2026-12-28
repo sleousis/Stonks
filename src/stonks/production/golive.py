@@ -89,6 +89,7 @@ from stonks.config import GoLivePolicy
 from stonks.core.protocols import SurvivalReport, needed
 from stonks.insights.track import track_verdict
 from stonks.production.ledger import ledger_filter
+from stonks.production.own_lists import own_universe
 from stonks.production.pnl import PnlRow, daily_pnl, load_pnl
 from stonks.production.tca import cost_comparison
 from stonks.registry.store import StrategyRegistry
@@ -362,7 +363,8 @@ def _traded_scopes(
 ) -> list[TradedScope]:
     """What each enabled book that holds the strategy (paper, approve or
     auto) trades. A book without its own universe trades
-    ``production_universe``.
+    ``production_universe``, or the stored universe the strategy itself
+    chooses from (REQ-FLOW-BLOCK-20).
 
     Only the default book and the books of the person who made the strategy
     count. Anybody may follow a strategy, and somebody else's choice of a
@@ -370,7 +372,7 @@ def _traded_scopes(
     if not _has_table(state, "subscriptions"):  # a database from before accounts
         return []
     rows = state.sql(
-        "SELECT DISTINCT p.id, p.universe FROM subscriptions s"
+        "SELECT DISTINCT p.id, p.universe, g.class_path, g.params_json FROM subscriptions s"
         " JOIN portfolios p ON p.id = s.portfolio_id"
         " JOIN strategies g ON g.id = s.strategy_id"
         " WHERE s.strategy_id = ? AND s.enabled = 1 AND s.mode IN ('paper', 'approve', 'auto')"
@@ -381,7 +383,10 @@ def _traded_scopes(
     scopes: list[TradedScope] = []
     for row in rows:
         own = json.loads(row["universe"]) if row["universe"] is not None else None
-        universe: Any = own if own is not None else production_universe
+        universe: Any = own
+        if universe is None:
+            params = json.loads(row["params_json"] or "{}")
+            universe = own_universe(row["class_path"], params) or production_universe
         if isinstance(universe, str):
             scopes.append(TradedScope(str(row["id"]), universe_id=universe))
         elif universe:

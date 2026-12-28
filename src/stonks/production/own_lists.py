@@ -23,7 +23,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from stonks.registry.store import StrategyRegistry
     from stonks.store.state import SqliteState
 
-__all__ = ["OwnList", "own_lists", "own_universe", "own_universe_ids"]
+__all__ = ["OwnList", "names_of", "own_lists", "own_universe", "own_universe_ids"]
 
 _log = get_logger("stonks.production.own_lists")
 
