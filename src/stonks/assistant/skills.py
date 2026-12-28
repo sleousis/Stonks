@@ -10,8 +10,9 @@ People's own skills live in a per-user state table and keep every version.
 Only each skill's name and description go into the system prompt; the body
 reaches the model when the chat picks the skill or the model calls
 ``load_skill`` (CHAT-SKILL-6), wrapped as ``<skill trust="user">``: the
-person's words, never system rules. A skill can only narrow the tools a
-chat offers, never widen them (CHAT-SKILL-2, CHAT-SKILL-7).
+person's words, never system rules. A picked skill that lists tools brings
+those and keeps to them (CHAT-SKILL-2, CHAT-SKILL-15): the rule is
+``catalog.skill_opens``, so its text opens nothing (CHAT-SKILL-7).
 """
 
 from __future__ import annotations
@@ -165,7 +166,7 @@ def parse_builtin(text: str) -> Skill:
         raise SkillError("metadata.version must be a whole number from 1.")
     steps = tuple(_names(front, "steps", MAX_STEPS) or ())
     if steps and (tools is None or not set(steps) <= set(tools)):
-        # a step is still only a tool the skill allows (it narrows, never widens)
+        # a step is still only a tool the skill allows
         raise SkillError("Every step must be one of the skill's allowed-tools.")
     hint = front.get("argument-hint")
     return Skill(

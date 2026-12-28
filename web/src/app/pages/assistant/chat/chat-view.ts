@@ -350,6 +350,8 @@ export class ChatView {
   /** The next new chat is temporary (CHAT-PRIV-9). */
   readonly temporary = input(false);
   readonly conversationCreated = output<string>();
+  /** A new chat was stored while another one is open: it only joins the list. */
+  readonly conversationStored = output<string>();
   readonly titleChanged = output<string>();
   /** Chat settings the server confirmed (Thinking), for the header chip and the Tools sheet (CHAT-CONV-10). */
   readonly settingsChanged = output<{ thinking?: boolean; model?: string | null }>();
@@ -442,6 +444,10 @@ export class ChatView {
     effect(() => {
       const id = this.session.created();
       if (id) untracked(() => this.conversationCreated.emit(id));
+    });
+    effect(() => {
+      const id = this.session.stored();
+      if (id) untracked(() => this.conversationStored.emit(id));
     });
     effect(() => {
       const t = this.session.title();
