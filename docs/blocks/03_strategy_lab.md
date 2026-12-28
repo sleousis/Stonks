@@ -152,7 +152,7 @@ No evidence is never a pass:
 
 The engine hands a strategy a point-in-time view, but a strategy can still peek: it can keep the raw lake from `fit`, reach the lake behind the view, or learn future prices while fitting. `lookahead` catches this from the outside, for Studio rules and Python strategies alike:
 
-1. It picks `n_cuts` decision days (default 8) spread over the validation window. When none of them has a signal it searches up to 500 bars of the window for days that do.
+1. It picks `n_cuts` decision days (default 8) spread over the validation window, never its last bar, because there is often no later data to hide there. When none of them has a signal it searches up to 500 bars of the window for days that do.
 2. On each day it scores every universe ticker twice, each time with a fresh copy of the strategy: once on the whole lake, once on an in-memory copy that holds only what was known at that decision. Strategies with their own `fit` are fitted on each lake. `fitted_cuts` caps their days, because each day trains them twice.
 3. Any signal that differs fails the test (`max_mismatch_share`, default 0).
 
