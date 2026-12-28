@@ -81,6 +81,8 @@ class LoggedRun:
     strategies: list[str]
     #: The engine book ids with the portfolio each trades.
     books: list[StepBook]
+    #: The names a strategy that ranks saw.
+    listed: list[str]
     decisions: list[LoggedDecision] = field(default_factory=list)
 
 
@@ -123,6 +125,7 @@ class SessionLog:
             "threshold": step.threshold,
             "stale_after": step.stale_after.total_seconds() if step.stale_after else None,
             "universe": process.universe,
+            "listed": process.listed,
             "strategies": list(step.strategies),
             "books": [_book_out(b.spec) for b in process.books],
         }
@@ -231,6 +234,7 @@ def read_log(path: Path) -> list[LoggedRun]:
                     universe=list(raw["universe"]),
                     strategies=list(raw["strategies"]),
                     books=[_book_in(b) for b in raw["books"]],
+                    listed=list(raw["listed"]),
                 )
             )
             continue

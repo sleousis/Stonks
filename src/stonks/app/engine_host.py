@@ -13,7 +13,7 @@ could not share the vendor's one connection.
   (:class:`~stonks.streaming.feed.EngineFeed`), so the engine takes no
   symbol of its own and starts with the minutes the stream has seen.
 - **Reads** go to an in-memory lake copied for its tickers
-  (:mod:`stonks.engine.live_lake`), so a backfill never holds up a
+  and those its strategies read (:mod:`stonks.engine.live_lake`), so a backfill never holds up a
   decision. The app's stream stores the bars in the real lake.
 - **Control** is the same as for the engine process: the same lock, stop
   request, run rows and history, so every page and command reads it the
@@ -204,9 +204,15 @@ class EngineHostService(EngineLauncher):
         self._after_close.check(session)
 
     def _trade(self, control: EngineControl, session: date) -> None:
-        from stonks.engine.live_lake import engine_lake, seed_bars
-        from stonks.engine.process import build_engine, engine_universe
+        from stonks.engine.live_lake import engine_lake, read_tickers, seed_bars
+        from stonks.engine.process import (
+            build_engine,
+            engine_strategies,
+            engine_universe,
+            resolve_strategies,
+        )
         from stonks.engine.session_log import SessionLog, log_path
+        from stonks.lab.dataset import listed_tickers
 
         settings = self._ctx.settings
         tickers = engine_universe(settings)
@@ -217,8 +223,13 @@ class EngineHostService(EngineLauncher):
             heartbeat_seconds=settings.streaming.heartbeat_seconds,
         )
         try:
+            with self._ctx.state() as state:
+                strategies = resolve_strategies(engine_strategies(settings), state, settings)
+            listed = listed_tickers(tickers, settings.lab.benchmark)
             with self._ctx.lake() as real:
-                lake = engine_lake(real, tickers, session)
+                lake = engine_lake(
+                    real, read_tickers(tickers, listed, strategies.values()), session
+                )
             # its own connection: the engine writes from this thread all day
             with lake, SqliteState(settings.state.path) as state:
                 seed_bars(lake, self._feed.closed_bars(tickers))
@@ -230,6 +241,7 @@ class EngineHostService(EngineLauncher):
                     runner=feed,
                     clock=self._clock,
                     control=control,
+                    strategies=strategies,
                 )
                 SessionLog(log_path(control.dir, session)).attach(process)
                 if self._on_built is not None:

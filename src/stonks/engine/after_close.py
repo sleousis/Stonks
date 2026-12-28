@@ -1,7 +1,6 @@
 """After the close: replay the day and keep the answer (REQ-LEAD-INTRA-5).
 
-Both homes of the engine use it, the app's host (``app/engine_host.py``) and
-``python -m stonks.engine run``. The engine wrote what it decided to the
+The app's engine host (``app/engine_host.py``) uses it. The engine wrote what it decided to the
 session log (:mod:`stonks.engine.session_log`). Once the last minutes are in
 the lake, :func:`stonks.engine.parity.check_day` replays them. A day that
 cannot be replayed is kept as ``not_checked`` with the reason, never as
@@ -132,7 +131,7 @@ class AfterClose:
 
     def _replay(self, settings: Settings, runs: list[LoggedRun], session: date) -> str | None:
         """Why the day could not be replayed, ``None`` when it was."""
-        from stonks.engine.live_lake import engine_lake
+        from stonks.engine.live_lake import engine_lake, read_tickers
         from stonks.engine.parity import bars_ready, check_day
         from stonks.engine.process import resolve_strategies
 
@@ -148,10 +147,13 @@ class AfterClose:
         tickers = list(dict.fromkeys(t for r in runs for t in r.universe))
         names = list(dict.fromkeys(n for r in runs for n in r.strategies))
         try:
-            with self._lake() as real:
-                copy = engine_lake(real, tickers, session)
-            with copy, self._state() as state:
+            with self._state() as state:
                 strategies = resolve_strategies(names, state, settings)
+            listed = [t for r in runs for t in r.listed]
+            with self._lake() as real:
+                read = read_tickers(tickers, listed, strategies.values())
+                copy = engine_lake(real, read, session)
+            with copy, self._state() as state:
                 result = check_day(state, copy, runs, session, strategies, clock=self._clock)
         except Exception as exc:
             _log.error("after_close.replay_failed", session=str(session), error=str(exc))

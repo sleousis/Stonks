@@ -2,7 +2,8 @@
 
 The engine decides seconds after a bar closes, so it cannot wait for the
 app's ``lake_write`` lane, which a backfill or a backup may hold for
-minutes. It gets its own in-memory lake: a copy, for its tickers, of
+minutes. It gets its own in-memory lake: a copy, for its tickers and those
+its strategies read besides (:func:`read_tickers`), of
 everything a strategy or a limit reads, taken when it starts, plus every
 bar it builds from then on. The app's stream stores the same bars in the
 real lake on its own.
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from datetime import date, datetime, time, timedelta
+from typing import Any
 
 import pandas as pd
 
@@ -32,6 +34,7 @@ from stonks.store import stream_bars
 from stonks.store.bar_writes import STREAM_SOURCE, write_tag
 from stonks.store.lake import DuckDBLake
 from stonks.store.scratch_bars import ScratchBarStore
+from stonks.strategies.base import strategy_data_tickers
 from stonks.streaming.writer import bars_frame
 
 _log = get_logger("stonks.engine.live_lake")
@@ -61,6 +64,14 @@ class EngineBarStore(ScratchBarStore):
         if self.write_tag[0] == STREAM_SOURCE and not frame.empty:
             stream_bars.record(self._lake.con, frame, self.write_tag, own_transaction=False)
         return count
+
+
+def read_tickers(tradable: Iterable[str], listed: Iterable[str], strategies: Any) -> list[str]:
+    """Every ticker a decision reads: those it may trade, the benchmark a
+    strategy that ranks sees, and those a strategy declares
+    (``data_tickers``)."""
+    declared = [t for s in strategies for t in strategy_data_tickers(s)]
+    return list(dict.fromkeys([*tradable, *listed, *declared]))
 
 
 def engine_lake(source: DuckDBLake, tickers: Sequence[str], session: date) -> DuckDBLake:

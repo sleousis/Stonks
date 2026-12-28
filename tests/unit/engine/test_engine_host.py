@@ -166,6 +166,25 @@ def test_the_engine_trades_the_portfolio_on_the_app_s_stream(day, ctx, portfolio
     assert day.host.error is None
 
 
+def test_the_copy_holds_what_a_strategy_reads_and_never_trades(day, ctx, portfolio, monkeypatch):
+    """A strategy may read the benchmark and the tickers it declares. They
+    are in the engine's lake, not in what it trades or streams."""
+    from stonks.strategies.examples.intraday_orb import OpeningRangeBreakout
+
+    monkeypatch.setattr(
+        OpeningRangeBreakout, "data_tickers", lambda self: ("REF.US",), raising=False
+    )
+    with ctx.lake() as lake:
+        for ticker in ("SPY.US", "REF.US"):
+            lake.upsert_bars(minute_frame([ticker], DAYS[:1]), interval=Interval.MIN_1)
+    day.launch()
+    process = day.started()
+    since = datetime(2026, 9, 24)
+    for ticker in ("SPY.US", "REF.US"):
+        assert len(process.lake.get_bars(ticker, Interval.MIN_1, since, OPEN)) == 390
+    assert process.universe == ["AAA.US"]
+
+
 def test_a_streamed_minute_keeps_what_its_volume_covers(day, ctx, portfolio):
     """REQ-LEAD-LIVE-11: a strategy reads the usual full-market volume for
     the minutes of today, so the engine's lake says they are one venue's,

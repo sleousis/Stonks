@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, date, datetime, timedelta
+from typing import ClassVar
 
 import pytest
 
@@ -20,7 +21,7 @@ from stonks.engine.session_log import SessionLog, prune_logs, read_log
 from stonks.engine.sessions import SessionRules
 from stonks.execution.brokers.base import OrderRejectedError
 from tests.unit.engine.engine_fixtures import book, day_frame, record, replay_process
-from tests.unit.engine.minute_lake import DAYS, MinuteMomentum, minute_frame, minute_lake
+from tests.unit.engine.minute_lake import DAYS, TICKERS, MinuteMomentum, minute_frame, minute_lake
 
 PF = DEFAULT_PORTFOLIO_ID
 DAY = DAYS[0]
@@ -79,6 +80,29 @@ def test_the_same_day_decides_the_same(log, lake, state):
     sent: list = []
     assert check_day(state, lake, runs, DAY, strategies(), publish=sent.append) == {PF: "same"}
     assert sent == [] and row(state)["check_status"] == "same"
+
+
+def test_the_replay_lists_the_names_the_engine_listed(lake, state, recording, tmp_path):
+    """A strategy that ranks sees the benchmark too, so the replay must."""
+
+    class Names(MinuteMomentum):
+        seen: ClassVar[set] = set()
+
+        def estimate_return(self, ticker, as_of, lake):
+            self.seen.add(lake.listed)
+            return super().estimate_return(ticker, as_of, lake)
+
+    path = tmp_path / "sessions" / f"{DAY.isoformat()}.jsonl"
+    universe = list(TICKERS)
+    process = replay_process(
+        lake, state, recording, [book(PF, sessions=RULES)], listed=[*universe, "SPY.US"]
+    )
+    SessionLog(path).attach(process)
+    process.run()
+    [run] = read_log(path)
+    assert run.listed == [*universe, "SPY.US"]
+    replay_run(run, lake, {"0": Names({"lookback": 10})}, DAY)
+    assert Names.seen == {(*universe, "SPY.US")}
 
 
 def test_a_changed_decision_is_told_to_the_owner(log, lake, state):

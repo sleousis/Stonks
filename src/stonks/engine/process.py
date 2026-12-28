@@ -388,6 +388,8 @@ class EngineProcess:
             intraday=lambda book_id, _at: self._intraday.get(book_id),
             listed=listed,
         )
+        #: The names a strategy that ranks sees (the replay reads the same).
+        self.listed = list(self.universe if listed is None else listed)
         self.driver.register(self, name=self.name, priority=ROUTER_PRIORITY)
 
     # ---- lifecycle --------------------------------------------------------------------
@@ -1238,6 +1240,11 @@ def engine_universe(settings: Settings) -> list[str]:
     return list(dict.fromkeys([*shared, *(t for b in cfg.books for t in b.tickers)]))
 
 
+def engine_strategies(settings: Settings) -> list[str]:
+    """The strategy names of every book, each once."""
+    return list(dict.fromkeys(n for b in settings.engine.books for n in b.strategies))
+
+
 def resolve_strategies(
     names: Sequence[str], state: SqliteState, settings: Settings
 ) -> dict[str, Strategy]:
@@ -1323,7 +1330,7 @@ def build_engine(
     if not universe:
         raise ValueError("[engine] has no universe and [streaming] no tickers")
     factories: dict[str, BrokerFactory] = {"ibkr": ibkr_intraday_broker, **(brokers or {})}
-    names = list(dict.fromkeys(n for b in cfg.books for n in b.strategies))
+    names = engine_strategies(settings)
     pool = (
         dict(strategies) if strategies is not None else resolve_strategies(names, state, settings)
     )

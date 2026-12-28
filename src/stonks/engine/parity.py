@@ -129,6 +129,7 @@ class _Replay:
             threshold=run.threshold,
             stale_after=None if run.stale_after is None else timedelta(seconds=run.stale_after),
             intraday=lambda book_id, _at: self.contexts.get(book_id),
+            listed=run.listed,
         )
 
     def decide(self, event: BarClose) -> list[StepDecision]:
