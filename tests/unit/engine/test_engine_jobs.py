@@ -167,3 +167,14 @@ def test_stop_succeeds_once_the_engine_exits(settings, monkeypatch) -> None:
     monkeypatch.setattr(EngineControl, "wait_stopped", wait_stopped)
     out = API_ACTIONS.get("engine_stop")(ctx(settings, "engine_stop"))
     assert out.status == "succeeded"
+
+
+@pytest.mark.parametrize("registry", REGISTRIES, ids=lambda r: r.backend)
+def test_start_fails_plainly_when_the_engine_belongs_in_the_app(registry, settings) -> None:
+    """With ``[engine] run_in_app`` only ``stonks serve`` runs the engine
+    (REQ-ADV-STREAM-13). A scheduler outside the app never spawns a second
+    lake writer."""
+    settings.engine.run_in_app = True
+    out = registry.get("engine_start")(ctx(settings, "engine_start"))
+    assert (out.status, out.detail["reason"]) == ("failed", "not_in_app")
+    assert "stonks serve" in out.detail["problem"]

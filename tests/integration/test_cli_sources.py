@@ -37,6 +37,10 @@ class _FakeTicker:
     def get_splits(self, period="max"):
         return pd.Series(dtype=float)
 
+    def get_dividends(self, period="max"):
+        day = pd.DatetimeIndex([datetime(2025, 5, 15)]).tz_localize("Europe/Berlin")
+        return pd.Series([4.3], index=day)
+
     @property
     def info(self):
         return {
@@ -104,20 +108,19 @@ def test_ingest_prices_from_yahoo_lands_in_same_tables(runner, cli_env, yahoo_ca
     assert con.execute("SELECT source FROM ingest_runs").fetchone()[0] == "yahoo"
 
 
-def test_ingest_metadata_from_yahoo_populates_instruments(runner, cli_env, yahoo_calls):
+def test_ingest_metadata_from_yahoo_fills_instruments_and_dividends(runner, cli_env, yahoo_calls):
     result = runner.invoke(
         app, ["ingest", "metadata", "--source", "yahoo", "--tickers", "BMW.XETRA"]
     )
     assert result.exit_code == 0, result.output
-    row = (
-        _lake(cli_env)
-        .execute(
-            "SELECT exchange, currency, sector, industry FROM instruments WHERE id = ?",
-            ["BMW.XETRA"],
-        )
-        .fetchone()
-    )
+    con = _lake(cli_env)
+    row = con.execute(
+        "SELECT exchange, currency, sector, industry FROM instruments WHERE id = ?",
+        ["BMW.XETRA"],
+    ).fetchone()
     assert row == ("XETRA", "EUR", "Consumer Cyclical", "Auto Manufacturers")
+    paid = con.execute("SELECT ticker, CAST(ex_date AS VARCHAR), amount, currency FROM dividends")
+    assert paid.fetchall() == [("BMW.XETRA", "2025-05-15", 4.3, "EUR")]
 
 
 def test_ingest_fundamentals_from_yahoo_soft_fails(runner, cli_env, yahoo_calls):

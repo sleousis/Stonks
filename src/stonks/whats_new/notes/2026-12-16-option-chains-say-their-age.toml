@@ -1,0 +1,10 @@
+kind = "better"
+link = "/options"
+
+[title]
+en = "Option chains say how old they are"
+el = "Οι αλυσίδες δικαιωμάτων λένε πόσο παλιές είναι"
+
+[body]
+en = "An option chain from more than three trading days ago now says so, and the page tells you when it uses a plain fixed interest rate. A test on past prices with only a few days of real option prices says it is not proof yet."
+el = "Μια αλυσίδα δικαιωμάτων παλαιότερη από τρεις ημέρες συναλλαγών το λέει πλέον, και η σελίδα σας λέει πότε χρησιμοποιεί ένα απλό σταθερό επιτόκιο. Ένας έλεγχος σε παλιές τιμές με λίγες μόνο ημέρες πραγματικών τιμών λέει ότι δεν είναι ακόμη απόδειξη."

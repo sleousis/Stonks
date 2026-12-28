@@ -52,8 +52,11 @@ export function hasGreek(text: string): boolean {
   return Object.prototype.hasOwnProperty.call(greek(), text);
 }
 
+/** A value that ends with a full stop ("1 λ.") also ends its sentence. */
 function fill(text: string, values: MessageValues): string {
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) =>
-    name in values ? String(values[name] ?? '') : whole,
-  );
+  return text.replace(/\{(\w+)\}(\.?)/g, (whole, name: string, stop: string) => {
+    if (!(name in values)) return whole;
+    const value = String(values[name] ?? '');
+    return value.endsWith('.') ? value : value + stop;
+  });
 }

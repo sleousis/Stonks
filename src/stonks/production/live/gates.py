@@ -37,6 +37,7 @@ import numpy as np
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
 from stonks.core.progress import counted
+from stonks.execution.brokers.base import StopSupport
 from stonks.logging import get_logger
 from stonks.production.live.amount_costs import amount_checks
 from stonks.production.live.paper_limits import (
@@ -408,6 +409,9 @@ class GateFacts:
     profile_set: bool = False
     #: Protective stops are on for the whole book (REQ-EXEC-DOWN-2).
     stops_on: bool = False
+    #: Whether the portfolio's broker can hold one (REQ-EXEC-DOWN-10).
+    #: ``None``: no broker is linked, so nothing holds a stop.
+    stop_support: StopSupport | None = None
     #: Checks the service layer ran itself and every promotion needs, such
     #: as the replay of recent sessions (roadmap 23.15).
     extra_checks: tuple[GateCheck, ...] = ()
@@ -789,6 +793,7 @@ def _gate_live_small(g: GateInput) -> list[GateCheck]:
         ),
         _protective_stops(g),
         _drill(g.state, g.portfolio_id, g.today, settings.drill_max_age_days),
+        *rehearsal_checks(g.state, g.portfolio_id, g.today, settings),
         _uptime(metrics, settings),
         _tracking(metrics, settings),
         *amount_checks(
@@ -801,33 +806,115 @@ def _gate_live_small(g: GateInput) -> list[GateCheck]:
     ]
 
 
+def _downtime_drill(g: GateInput) -> GateCheck:
+    return rehearsal_checks(g.state, g.portfolio_id, g.today, g.settings)[-1]
+
+
+def rehearsal_checks(
+    state: SqliteState, portfolio_id: str, today: date, settings: StageGateSettings
+) -> list[GateCheck]:
+    """Each rehearsal of design section 1 passed at the broker within
+    ``rehearsal_max_age_days`` (REQ-EXEC-STAGE-7), then the time-off drill
+    on any of the owner's portfolios within ``downtime_drill_max_age_days``
+    (REQ-EXEC-DOWN-8), last."""
+    from stonks.production.live.rehearsals import GATE_REHEARSALS, owner_portfolios
+
+    checks = [
+        _rehearsal(
+            state, portfolio_id, [portfolio_id], kind, today, settings.rehearsal_max_age_days
+        )
+        for kind in GATE_REHEARSALS
+    ]
+    checks.append(
+        _rehearsal(
+            state,
+            portfolio_id,
+            owner_portfolios(state, portfolio_id),
+            "downtime",
+            today,
+            settings.downtime_drill_max_age_days,
+        )
+    )
+    return checks
+
+
+def _rehearsal(
+    state: SqliteState,
+    portfolio_id: str,
+    portfolio_ids: list[str],
+    kind: str,
+    today: date,
+    max_age_days: int,
+) -> GateCheck:
+    from stonks.production.live.rehearsals import KIND_TITLES, latest_rehearsal
+
+    name = f"rehearsal_{kind}"
+    title = KIND_TITLES[kind]
+    run = f"rehearse it, then run `stonks live rehearsal record {portfolio_id} --kind {kind}`"
+    latest = latest_rehearsal(state, portfolio_ids, kind)
+    if latest is None:
+        return GateCheck(name, False, f"no {title} yet: {run}", required=max_age_days)
+    age = (today - latest.ran_at.astimezone(UTC).date()).days
+    if not latest.passed:
+        failed = ", ".join(c.name for c in latest.checks if not c.ok) or "no check"
+        return GateCheck(
+            name,
+            False,
+            f"last {title} failed {counted(age, 'day')} ago ({failed}): fix it and {run}",
+            value=age,
+            required=max_age_days,
+        )
+    ok = age <= max_age_days
+    return GateCheck(
+        name,
+        ok,
+        f"last {title} passed {counted(age, 'day')} ago"
+        if ok
+        else f"last {title} passed {counted(age, 'day')} ago, older than {max_age_days} days: {run}",
+        value=age,
+        required=max_age_days,
+    )
+
+
 def _protective_stops(g: GateInput) -> GateCheck:
-    """Real money needs protective stops on, or the owner's written word
-    that its positions have none while Stonks is off (owner decision EXEC12,
-    REQ-EXEC-DOWN-2). The detail says which."""
+    """Real money needs protective stops that are on and that the broker can
+    hold (REQ-EXEC-DOWN-10), or the owner's written word that its positions
+    have none while Stonks is off (owner decision EXEC12, REQ-EXEC-DOWN-2).
+    The detail says which, and names a broker that cannot hold one."""
     from stonks.production.live.stop_choice import stop_risk_acceptance
 
-    if g.facts.stops_on:
-        return GateCheck(
-            "protective_stops", True, "protective stops are on", value="on", required="on"
-        )
+    def verdict(passed: bool, detail: str, value: str) -> GateCheck:
+        return GateCheck("protective_stops", passed, detail, value=value, required="on")
+
+    support = g.facts.stop_support
+    cannot = support.sentence if support is not None else None
+    if g.facts.stops_on and support is not None and support.holds:
+        return verdict(True, "protective stops are on", "on")
     accepted = stop_risk_acceptance(g.state, g.portfolio_id)
     if accepted is not None:
-        return GateCheck(
-            "protective_stops",
+        return verdict(
             True,
-            "protective stops are off: the owner accepted in writing on"
-            f" {accepted.accepted_at[:10]} that positions have no stop while Stonks is off",
-            value="risk_accepted",
-            required="on",
+            (f"{cannot}. The" if cannot else "protective stops are off: the")
+            + f" owner accepted in writing on {accepted.accepted_at[:10]} that positions have"
+            " no stop while Stonks is off",
+            "risk_accepted",
         )
-    return GateCheck(
-        "protective_stops",
+    if cannot is not None:
+        return verdict(
+            False,
+            f"{cannot}. Accept in writing that positions have no stop while Stonks is off, or"
+            " use a broker where Stonks can place one",
+            "broker_cannot",
+        )
+    if g.facts.stops_on:
+        return verdict(
+            False, "protective stops are on, but no broker is linked to hold them", "no_broker"
+        )
+    return verdict(
         False,
         "turn protective stops on, or accept in writing that positions have no stop while"
         " Stonks is off",
-        value="off",
-        required="on",
+        "off",
     )
 
 
@@ -860,6 +947,7 @@ def _gate_live_scale(g: GateInput) -> list[GateCheck]:
         ),
         _protective_stops(g),
         _drill(g.state, g.portfolio_id, g.today, settings.drill_max_age_days),
+        _downtime_drill(g),
         _uptime(metrics, settings),
         _tracking(metrics, settings),
     ]

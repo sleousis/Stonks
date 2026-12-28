@@ -38,11 +38,12 @@ def test_missing_capabilities_read_not_available_at_this_broker(client, settings
     body = got.json()
     assert body["has_broker"] is True and body["read_error"] is None
     by_name = {c["name"]: c for c in body["capabilities"]}
-    assert list(by_name) == ["account", "quotes", "executions"]
+    assert list(by_name) == ["account", "quotes", "stops", "executions"]
     assert by_name["account"]["available"] is True
     assert by_name["account"]["status"] == "available"
     assert by_name["quotes"]["status"] == "not available at this broker"
     assert "held" in by_name["quotes"]["when_missing"]
+    assert "accept that in writing" in by_name["stops"]["when_missing"]
     assert broker.closed == 1
 
 

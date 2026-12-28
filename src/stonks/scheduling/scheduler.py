@@ -519,7 +519,7 @@ class Scheduler:
                 break
             attempts += 1
             begun = self.clock.now()
-            outcome = self._execute(spec, fire, run_id, begun, log)
+            outcome = self._execute(spec, fire, run_id, begun, log, outcome.retry_tickers)
         if spec.retries:
             outcome = JobOutcome(
                 outcome.status, {**outcome.detail, "attempts": attempts}, outcome.alerted
@@ -532,7 +532,13 @@ class Scheduler:
         return float(steps[min(retry, len(steps)) - 1])
 
     def _execute(
-        self, spec: JobSpec, fire: Fire, run_id: str, now: datetime, log: Any
+        self,
+        spec: JobSpec,
+        fire: Fire,
+        run_id: str,
+        now: datetime,
+        log: Any,
+        retry_tickers: tuple[str, ...] = (),
     ) -> JobOutcome:
         ctx = RunContext(
             spec=spec,
@@ -542,6 +548,7 @@ class Scheduler:
             settings=self._current_settings(log),
             notifier=self.notifier,
             executor=self.executor,
+            retry_tickers=retry_tickers,
         )
         previous = self._overrun.get(spec.name)
         if previous is not None and previous.is_alive():

@@ -21,8 +21,10 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TranslatePipe],
   template: `
+    @if (summary(); as said) {
+      <p class="sum" role="status">{{ said }}</p>
+    }
     @if (rows().length) {
-      <p class="sum" role="status">{{ summary() }}</p>
       <ul [attr.aria-label]="'Orders at your broker' | t">
         @for (c of rows(); track c.client_id) {
           <li [attr.data-status]="c.status">

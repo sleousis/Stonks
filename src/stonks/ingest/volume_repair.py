@@ -1,6 +1,6 @@
 """Find and correct stored daily bars whose volume is not as traded.
 
-Until migration 040 the EODHD bars went into the lake with the vendor's
+Until migration 042 the EODHD bars went into the lake with the vendor's
 volume, restated for every split up to the moment of the fetch. Before a ten
 for one split it is ten times the shares that traded, so close times volume
 is ten times the money. A series topped up over the years mixes both.

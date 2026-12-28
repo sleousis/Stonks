@@ -160,6 +160,7 @@ p {
 .day-facts,
 .day-why {
   grid-column: 1 / -1;
+  max-width: 70ch;
   font-size: var(--text-sm);
   color: var(--ink-2);
   overflow-wrap: anywhere;

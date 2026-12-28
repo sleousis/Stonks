@@ -19,7 +19,7 @@ when the caller's transaction rolls back. On the DuckDB table it is written
 in the caller's transaction, with the bars.
 
 A writer that knows its bars hold volume as traded says so in the tag
-(migration 040). The row takes the label only from a write that covers every
+(migration 042). The row takes the label only from a write that covers every
 bar it has to speak for: the bars of the row, and for a new row the bars the
 series held before, unless those are known already. So a top-up never vouches
 for the older bars behind it. A write that says nothing takes the label off.
@@ -224,7 +224,7 @@ def known_from(
 ) -> dict[str, datetime]:
     """The first bar on record of each series of ``tickers`` all of whose
     writers stored volume as traded. A series with older bars than that holds
-    some nobody vouched for. A lake before migration 040 knows none."""
+    some nobody vouched for. A lake before migration 042 knows none."""
     if "volume_basis" not in {r[0] for r in con.execute(f"DESCRIBE {TABLE}").fetchall()}:
         return {}
     rows = con.execute(

@@ -147,6 +147,37 @@ describe('tool row', () => {
     expect(f.nativeElement.querySelector('.badge')?.textContent).toBe(COPY['C-TOOL-2']);
   });
 
+  it('CHAT-TOOL-9: a research write that ran shows Done with Undo, then Undone', () => {
+    const meta = {
+      toolCallId: 'tc_1',
+      tool: 'create_price_alert',
+      label: 'Create a price alert',
+      badge: 'changes',
+      status: 'done',
+      change: { summary: 'Created price alert for AAPL.US', undo: true },
+    };
+    const f = mount(row({ result: '{}', endedAt: 10, meta: meta as never }));
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.head')?.getAttribute('data-status')).toBe('done');
+    const undo = vi.fn();
+    f.componentInstance.undo.subscribe(undo);
+    const button = Array.from(el.querySelectorAll('.change button')).find(
+      (b) => b.textContent?.trim() === 'Undo',
+    ) as HTMLButtonElement;
+    button.click();
+    expect(undo).toHaveBeenCalledWith('tc_1');
+    const undone = mount(
+      row({
+        result: '{}',
+        endedAt: 10,
+        meta: { ...meta, change: { ...meta.change, undo: false, undone: true } } as never,
+      }),
+    );
+    const el2 = undone.nativeElement as HTMLElement;
+    expect(el2.querySelector('.change button')).toBeNull();
+    expect(el2.querySelector('.change .undone')?.textContent).toBe(COPY['C-TOOL-26']);
+  });
+
   it('CHAT-TOOL: failed, timed out and not-run rows say why in a line, not a tooltip', () => {
     expect(
       reasonLine(row({ meta: { status: 'timed_out', durationMs: 30000 } as never })),

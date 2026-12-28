@@ -246,7 +246,7 @@ def test_the_migration_claims_nothing_about_daily_bars(tmp_path):
                 "INSERT INTO bar_series_writes VALUES ('A.US', ?, ?, NULL, ?, ?, ?)",
                 [interval, source, DAYS[0], DAYS[-1], DAYS[-1]],
             )
-        sql = (MIGRATIONS / "040_volume_basis.sql").read_text("utf-8")
+        sql = (MIGRATIONS / "042_volume_basis.sql").read_text("utf-8")
         old.con.execute(sql)
         rows = old.con.execute(
             "SELECT source, interval, volume_basis FROM bar_series_writes ORDER BY ALL"
