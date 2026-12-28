@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import type { PortfolioView, PositionView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, page, tick } from '../../../testing/http';
+import { latest, showLatestPrices } from '../../../testing/live-prices';
 import { book } from '../../../testing/portfolio-fixtures';
 import { HoldingsSection } from './holdings-section';
 import { HomeStore } from './home-store';
@@ -99,5 +100,23 @@ describe('HoldingsSection', () => {
   it('says how holdings arrive when there are none', async () => {
     const el = await render(portfolio([]));
     expect(el.textContent).toContain('No holdings yet');
+  });
+
+  it('shows the latest price with its age, and the close where there is none (REQ-LEAD-LIVE-5)', async () => {
+    showLatestPrices(latest(), latest({ ticker: 'VOD.LSE', price: 7250, currency: 'GBX' }));
+    const el = await render(
+      portfolio([
+        position({ ticker: 'AAPL.US', market_value: 300 }),
+        position({ ticker: 'VOD.LSE', market_value: 200, currency: 'GBP' }),
+        position({ ticker: 'MSFT.US', market_value: 100 }),
+      ]),
+    );
+    const last = [...el.querySelectorAll('.last')].map((x) => x.textContent?.replace(/\s+/g, ' '));
+    expect(last.find((x) => x?.includes('$105.00'))).toContain('Real time, Cboe only, 3 s ago');
+    // Pence on the market, pounds beside the pounds the holding is worth.
+    expect(last.some((x) => x?.includes('£72.50'))).toBe(true);
+    expect(el.querySelectorAll('.last app-live-price .age')).toHaveLength(2);
+    // The value stays the closing one.
+    expect(el.textContent).toContain('300.00');
   });
 });

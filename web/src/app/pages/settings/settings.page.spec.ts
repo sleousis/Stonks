@@ -278,6 +278,13 @@ describe('SettingsPage', () => {
     expect(text).toContain('Crypto');
     // Alpaca status is only asked for when the broker is Alpaca.
     expect(text).not.toContain('Alpaca connection');
+    http.expectOne('/api/live-prices/access').flush({
+      source: 'eodhd',
+      key_holder: 'Ada',
+      answer: null,
+      everyone: false,
+      can_be_shared: true,
+    });
     http.verify();
   });
 

@@ -14829,6 +14829,55 @@ export type LaterPrices = {
 };
 
 /**
+ * LatestPriceView
+ */
+export type LatestPriceView = {
+    /**
+     * Close
+     */
+    close?: number | null;
+    /**
+     * Close On
+     */
+    close_on?: string | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    live?: LivePriceView | null;
+    /**
+     * Market Open
+     */
+    market_open?: boolean;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * LatestPricesView
+ */
+export type LatestPricesView = {
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * Live Seconds
+     */
+    live_seconds: number;
+    /**
+     * Prices
+     */
+    prices: Array<LatestPriceView>;
+    /**
+     * Server Time
+     */
+    server_time: string;
+};
+
+/**
  * LeaderboardRow
  */
 export type LeaderboardRow = {
@@ -15702,6 +15751,105 @@ export type LivePreviewView = {
      * What If Available
      */
     what_if_available: boolean;
+};
+
+/**
+ * LivePriceAccessView
+ *
+ * Who sees the install's live prices (REQ-LEAD-LIVE-9).
+ */
+export type LivePriceAccessView = {
+    answer: LivePriceAnswerView | null;
+    /**
+     * Can Be Shared
+     */
+    can_be_shared: boolean;
+    /**
+     * Everyone
+     */
+    everyone: boolean;
+    /**
+     * Key Holder
+     */
+    key_holder: string | null;
+    /**
+     * Source
+     */
+    source: string;
+};
+
+/**
+ * LivePriceAnswerRequest
+ */
+export type LivePriceAnswerRequest = {
+    /**
+     * Answer
+     */
+    answer: 'agreed' | 'refused';
+    /**
+     * Answered On
+     *
+     * the date on the vendor's written answer
+     */
+    answered_on: string;
+    /**
+     * Note
+     *
+     * where the written answer is kept
+     */
+    note: string;
+};
+
+/**
+ * LivePriceAnswerView
+ */
+export type LivePriceAnswerView = {
+    /**
+     * Answer
+     */
+    answer: 'agreed' | 'refused';
+    /**
+     * Answered On
+     */
+    answered_on: string;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Recorded At
+     */
+    recorded_at: string;
+    /**
+     * Recorded By
+     */
+    recorded_by?: string | null;
+};
+
+/**
+ * LivePriceView
+ */
+export type LivePriceView = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Origin
+     */
+    origin: 'stream' | 'broker';
+    /**
+     * Price
+     */
+    price: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Venue
+     */
+    venue?: string | null;
 };
 
 /**
@@ -56890,6 +57038,136 @@ export type StopLabWorkerResponses = {
 };
 
 export type StopLabWorkerResponse = StopLabWorkerResponses[keyof StopLabWorkerResponses];
+
+export type GetLatestPricesData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Tickers
+         *
+         * comma-separated instrument ids, at most 200, e.g. AAPL.US,SAP.XETRA
+         */
+        tickers: string;
+    };
+    url: '/api/live-prices';
+};
+
+export type GetLatestPricesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLatestPricesError = GetLatestPricesErrors[keyof GetLatestPricesErrors];
+
+export type GetLatestPricesResponses = {
+    /**
+     * Successful Response
+     */
+    200: LatestPricesView;
+};
+
+export type GetLatestPricesResponse = GetLatestPricesResponses[keyof GetLatestPricesResponses];
+
+export type GetLivePriceAccessData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/live-prices/access';
+};
+
+export type GetLivePriceAccessErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLivePriceAccessError = GetLivePriceAccessErrors[keyof GetLivePriceAccessErrors];
+
+export type GetLivePriceAccessResponses = {
+    /**
+     * Successful Response
+     */
+    200: LivePriceAccessView;
+};
+
+export type GetLivePriceAccessResponse = GetLivePriceAccessResponses[keyof GetLivePriceAccessResponses];
+
+export type RecordLivePriceAnswerData = {
+    body: LivePriceAnswerRequest;
+    path?: never;
+    query?: never;
+    url: '/api/live-prices/access';
+};
+
+export type RecordLivePriceAnswerErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RecordLivePriceAnswerError = RecordLivePriceAnswerErrors[keyof RecordLivePriceAnswerErrors];
+
+export type RecordLivePriceAnswerResponses = {
+    /**
+     * Successful Response
+     */
+    200: LivePriceAccessView;
+};
+
+export type RecordLivePriceAnswerResponse = RecordLivePriceAnswerResponses[keyof RecordLivePriceAnswerResponses];
 
 export type GetBarsData = {
     body?: never;

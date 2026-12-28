@@ -52,7 +52,7 @@ import shutil
 import time
 import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
@@ -203,8 +203,11 @@ class BarStore(ABC):
         returns how many were removed."""
 
     @abstractmethod
-    def aggregate(self, ticker: str, source: Interval, target: Interval) -> int:
-        """Rebuild ``target`` bars of ``ticker`` from its ``source`` bars;
+    def aggregate(
+        self, ticker: str, source: Interval, target: Interval, *, skip: Sequence[datetime] = ()
+    ) -> int:
+        """Rebuild ``target`` bars of ``ticker`` from its ``source`` bars,
+        except the ``skip`` ones (target bar starts);
         returns the net number of new ``target`` rows."""
 
     @abstractmethod
@@ -262,11 +265,15 @@ def checksums(
     return {(t, i): (int(n), int(c)) for t, i, n, c in rows}
 
 
-def _aggregate_sql(source_relation: str, ticker: str, target: Interval) -> str:
+def _aggregate_sql(
+    source_relation: str, ticker: str, target: Interval, skip: Sequence[datetime] = ()
+) -> str:
     """OHLCV time-bucket aggregation of one ticker's source bars:
     open = first, close = last, high = max, low = min, volume = sum,
     ``adj_close`` = last ``adj_close`` (the vendor's adjusted close of the
     bucket's last bar, so weekly and monthly bars keep the adjustment)."""
+    stamps = ", ".join(f"TIMESTAMP {_lit(at.isoformat(sep=' '))}" for at in skip)
+    keep = f" WHERE bucket NOT IN ({stamps})" if stamps else ""
     return f"""
         SELECT {_lit(ticker)} AS ticker, bucket AS timestamp, {_lit(target.code)} AS interval,
                open, high, low, close, adj_close, volume
@@ -280,7 +287,7 @@ def _aggregate_sql(source_relation: str, ticker: str, target: Interval) -> str:
                    sum(volume) AS volume
               FROM {source_relation}
              GROUP BY bucket
-          )
+          ){keep}
     """
 
 
@@ -337,14 +344,16 @@ class DuckDBTableBarStore(BarStore):
             con.execute(f"DELETE {sql}", params)
         return n
 
-    def aggregate(self, ticker: str, source: Interval, target: Interval) -> int:
+    def aggregate(
+        self, ticker: str, source: Interval, target: Interval, *, skip: Sequence[datetime] = ()
+    ) -> int:
         con = self._lake.con
         src = (
             f"(SELECT * FROM bars WHERE ticker = {_lit(ticker)} AND interval = {_lit(source.code)})"
         )
         sql = f"""
             INSERT INTO bars ({", ".join(BAR_COLUMNS)})
-            {_aggregate_sql(src, ticker, target)}
+            {_aggregate_sql(src, ticker, target, skip)}
             ON CONFLICT (ticker, timestamp, interval) DO UPDATE SET
                 open = EXCLUDED.open,
                 high = EXCLUDED.high,
@@ -709,13 +718,15 @@ class ParquetBarStore(BarStore):
                 self._partitions_written(interval.code, ticker, touched)
         return removed
 
-    def aggregate(self, ticker: str, source: Interval, target: Interval) -> int:
+    def aggregate(
+        self, ticker: str, source: Interval, target: Interval, *, skip: Sequence[datetime] = ()
+    ) -> int:
         self._check_writable()
         files = sorted(self.series_dir(source.code, ticker).glob("year=*/*.parquet"))
         if not files:
             return 0
         before = self.count(ticker, target.code)
-        self.upsert_query(_aggregate_sql(f"read_parquet({_list(files)})", ticker, target))
+        self.upsert_query(_aggregate_sql(f"read_parquet({_list(files)})", ticker, target, skip))
         return self.count(ticker, target.code) - before
 
     def upsert_query(self, sql: str) -> None:

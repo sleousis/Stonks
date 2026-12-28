@@ -15,6 +15,7 @@ uv run python -m tools.benchmark storage --tickers 200 --years 10
 uv run python -m tools.benchmark tick                 # 1, 5, 20 strategies, then 5 and 20 portfolios
 uv run python -m tools.benchmark lab --workers 1      # quick, standard, promotion
 uv run --with psutil python -m tools.benchmark api --seconds 15
+uv run python -m tools.benchmark prices --seconds 60   # real-time prices on 20 open pages, and page reads beside them
 uv run python -m tools.benchmark memory               # the API idle and with a lab run
 uv run python -m tools.load_target                    # the load target
 uv run python -m tools.benchmark all --out benchmark.json   # everything
@@ -75,6 +76,18 @@ Every book's decision step for one minute bar close, the budget of `[engine] dec
 | 500 | 3 | 1.50 s | 1.67 s | 1.75 s | 5 s |
 
 Measured on the home PC on 2026-12-15. Over the budget the section prints a warning and still exits 0.
+
+### Real-time prices on open pages
+
+20 signed-in people, each with 50 symbols on an open page, every symbol trading once a second, and the common pages read beside it (REQ-LEAD-LIVE-6). The time runs from the vendor's send to the arrival at the page.
+
+| Case | p50 | p95 | p99 or max | Target |
+|------|-----|-----|------------|--------|
+| A price reaches an open page | 0.27 s | 0.51 s | 1.55 s max | p95 under 2 s |
+| Page reads while prices stream | 41 ms | 127 ms | 552 ms p99 | p95 under 150 ms, p99 under 500 ms |
+| The same reads with no prices, same hour | 42 ms | 145 ms | 324 ms p99 | the same |
+
+Measured on the home PC on 2026-12-28 with other work running. The p99 of the reads is just over its target and needs a run on a quiet PC. Two things keep the reads fast: all open consoles share one read of the console versions, and who may see the prices is read once for everyone.
 
 ### Tick
 

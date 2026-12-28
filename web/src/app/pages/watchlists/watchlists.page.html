@@ -128,6 +128,16 @@
                       >{{ q.ticker }}</a
                     >
                   </ng-template>
+                  <ng-template appCell="last" [appCellOf]="quoteRows()" let-q>
+                    @if (q.last !== null) {
+                      <span class="last-price">
+                        <span class="num">{{ price(q.last, q.currency) }}</span>
+                        <app-live-price class="price-age" part="age" [ticker]="q.ticker" />
+                      </span>
+                    } @else {
+                      <span class="muted">{{ missingPrice(q) }}</span>
+                    }
+                  </ng-template>
                   <ng-template appCell="spark" [appCellOf]="quoteRows()" let-q>
                     @if (q.closes.length > 1) {
                       <app-sparkline [values]="q.closes" />

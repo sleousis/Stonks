@@ -124,7 +124,10 @@ def get_chart(
 ) -> ChartView:
     """Bars of one ticker (the latest ``limit`` in the window), your fills
     of it in one of your portfolios (default your own book; none when you
-    have no portfolio) and every strategy's signal events for it."""
+    have no portfolio) and every strategy's signal events for it. The
+    minutes of the live stream are there only for someone who may see its
+    prices. Everyone else gets them after the close, from the vendor's final
+    ones."""
     resolved: str | None = None
     if principal is not None:
         try:
@@ -140,4 +143,5 @@ def get_chart(
         end=end,
         limit=limit,
         strategy_id=strategy_id,
+        live=services.live_prices.sees_stream(principal),
     )

@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query, Response
 
-from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
@@ -151,6 +151,7 @@ def start_index_fetch(
 @router.get("/bars", response_model=BarSeries, operation_id="getBars")
 def get_bars(
     services: ServicesDep,
+    principal: OptionalPrincipalDep,
     ticker: str,
     interval: str = "1d",
     start: date | None = None,
@@ -162,9 +163,17 @@ def get_bars(
 ) -> BarSeries:
     """Bars in ``[start, end]``; the most recent ``limit`` when truncated.
     Prices are split- and dividend-adjusted unless ``adjusted=false``, and
-    ``adjusted`` in the answer says which (P13)."""
+    ``adjusted`` in the answer says which (P13). The minutes of the live
+    stream are there only for someone who may see its prices. Everyone else
+    gets them after the close, from the vendor's final ones."""
     return services.market.bars(
-        ticker, interval=interval, start=start, end=end, limit=limit, adjusted=adjusted
+        ticker,
+        interval=interval,
+        start=start,
+        end=end,
+        limit=limit,
+        adjusted=adjusted,
+        live=services.live_prices.sees_stream(principal),
     )
 
 

@@ -449,10 +449,12 @@ def run_price_alerts_from(
     publish: Publish,
     now: datetime | None = None,
     intraday: bool = False,
+    live_source: str = "eodhd",
 ) -> RunSummary:
     """Check every enabled rule against the latest close on or before
     ``as_of`` of each of its tickers (``intraday``: against the latest 1m
-    bar of the day, for tickers that have one). Idempotent: an observation
+    bar of the day, for tickers that have one, and only for people who may
+    see ``live_source``'s prices). Idempotent: an observation
     a rule already saw is skipped, and a firing is recorded and published
     once. ``open_lake`` is opened once, before anything is written, and
     closed again: a run never holds the lake while it writes."""
@@ -461,7 +463,7 @@ def run_price_alerts_from(
         expired = expire_rules(state, as_of, now)
     rules = load_rules(state, as_of)
     if intraday:
-        rules = [r for r in rules if may_use_live(state, r.owner_id)]
+        rules = [r for r in rules if may_use_live(state, r.owner_id, live_source)]
     with open_lake() as lake:
         inputs = read_inputs(lake, rules, as_of=as_of, now=now, intraday=intraday)
     seen = last_seen(state)

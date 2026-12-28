@@ -97,8 +97,9 @@ class StreamHealthView(BaseModel):
     delayed_events: int = 0
     #: The source sent delayed data and nothing live.
     delayed_only: bool = False
-    #: Symbols subscribed, the configured cap and how many were refused
-    #: for it (REQ-ADV-STREAM-17).
+    #: Subscriptions in use as the vendor counts them (a ticker with trades
+    #: and quotes counts twice, REQ-LEAD-LIVE-3), the configured cap and how
+    #: many tickers were refused for it (REQ-ADV-STREAM-17).
     symbols: int = 0
     symbol_limit: int | None = None
     symbols_refused: int = 0
@@ -338,7 +339,7 @@ def stream_health_view(
         ),
         delayed_events=h.delayed_events,
         delayed_only=h.delayed_only,
-        symbols=len(h.tickers),
+        symbols=h.symbols or len(h.tickers),
         symbol_limit=h.symbol_limit,
         symbols_refused=len(h.symbols_refused),
         tickers=list(h.tickers) if admin else None,

@@ -12,11 +12,13 @@ watches a small *version* per topic and sends an event when one moves:
 - ``update``: the "Stonks is updating" banner was shown or went
   (REQ-OPS-CD-30). It lives in the app's memory, not the state database.
 
-An event names the topic only, never a row: each console then reads the
-topic again through its own permissions, so the stream reveals nothing a
-person could not read. The versions come from the state database, so a
-change made by another process (the CLI, the scheduler, Telegram) shows as
-well as one made through this API.
+The same stream carries ``prices`` events: the live prices that moved on
+this person's open pages (:mod:`stonks.app.live_prices`, REQ-LEAD-LIVE-6),
+picked for them alone. Any other event names the topic only, never a row:
+each console then reads the topic again through its own permissions, so the
+stream reveals nothing a person could not read. The versions come from the
+state database, so a change made by another process (the CLI, the scheduler,
+Telegram) shows as well as one made through this API.
 
 The versions are cheap aggregates (row count, last id, last change time)
 read on a short poll off the event loop. A topic whose table does not exist
@@ -25,11 +27,15 @@ yet has the empty version.
 
 from __future__ import annotations
 
+import threading
+import time
+from collections.abc import Callable
 from datetime import datetime
 from typing import Literal, get_args
 
 from pydantic import BaseModel, Field
 
+from stonks.app.live_prices import LivePriceView
 from stonks.store.state import SqliteState
 
 ConsoleTopic = Literal["halts", "tickets", "drafts", "update"]
@@ -77,6 +83,8 @@ class ConsoleEvent(BaseModel):
     #: Every topic's version (``ready`` only), so a console that reconnects
     #: can tell what moved while it was away.
     versions: dict[str, str] | None = None
+    #: The live prices that moved on your open pages (``prices`` only).
+    prices: list[LivePriceView] | None = None
     #: The server's clock when the event was sent.
     server_time: datetime
     #: Set on ``end``: ``timeout`` (``api.console_stream_seconds`` elapsed).
@@ -102,6 +110,27 @@ def read_versions(state: SqliteState, *, update: str = "") -> dict[ConsoleTopic,
         out[topic] = "|".join(parts)
     out["update"] = update
     return out
+
+
+class SharedVersions:
+    """One read of the versions for every open console. They are the same
+    for everyone, so twenty open consoles cost what one does."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._at = 0.0
+        self._versions: dict[ConsoleTopic, str] | None = None
+
+    def get(
+        self, read: Callable[[], dict[ConsoleTopic, str]], *, max_age: float
+    ) -> dict[ConsoleTopic, str]:
+        """The versions at most ``max_age`` seconds old, from ``read`` when
+        the kept ones are older."""
+        with self._lock:
+            if self._versions is None or time.monotonic() - self._at >= max_age:
+                self._versions = read()
+                self._at = time.monotonic()
+            return self._versions
 
 
 def changed_topics(

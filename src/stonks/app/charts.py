@@ -152,10 +152,14 @@ class ChartService:
         end: date | None = None,
         limit: int = DEFAULT_CHART_BARS,
         strategy_id: str | None = None,
+        live: bool = True,
     ) -> ChartView:
         """``portfolio_id`` must already be resolved against the caller
-        (or ``None`` for no fills)."""
-        series = self._market.bars(ticker, interval=interval, start=start, end=end, limit=limit)
+        (or ``None`` for no fills). ``live``: the caller may see the minutes
+        the live stream wrote (``MarketDataService.bars``)."""
+        series = self._market.bars(
+            ticker, interval=interval, start=start, end=end, limit=limit, live=live
+        )
         first = series.bars[0].timestamp if series.bars else None
         last = series.bars[-1].timestamp if series.bars else None
         fills: list[ChartFillView] = []

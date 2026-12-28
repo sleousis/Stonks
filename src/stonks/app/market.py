@@ -32,6 +32,7 @@ from stonks.scheduling.calendar import exchange_zone
 from stonks.scheduling.freshness import Freshness, SessionFreshness
 from stonks.store.bars import bars_relation
 from stonks.store.listings import listed_on
+from stonks.store.stream_bars import final_bars_only
 
 _log = get_logger(__name__)
 
@@ -277,8 +278,12 @@ class MarketDataService:
         end: date | datetime | None = None,
         limit: int = DEFAULT_BAR_LIMIT,
         adjusted: bool = False,
+        live: bool = True,
     ) -> BarSeries:
-        """Bars of one series. ``adjusted`` scales open, high, low and
+        """Bars of one series. ``live=False`` leaves out the minutes the live
+        stream wrote until the vendor's final ones replace them after the
+        close, for someone who may not see its live prices
+        (REQ-LEAD-LIVE-9). ``adjusted`` scales open, high, low and
         close by ``adj_close / close``, so splits and dividends do not show as
         jumps (P13); the series says which it holds."""
         iv = _parse_interval(interval)
@@ -287,12 +292,13 @@ class MarketDataService:
         lo = day_start(start) if start is not None else datetime(1900, 1, 1)
         hi = day_end(end) if end is not None else datetime(2200, 1, 1)
         with self._ctx.lake() as lake:
+            final = "" if live else final_bars_only(lake, iv)
             # newest ``limit + 1`` rows, so we can tell whether we truncated
             df = lake.sql(
                 f"""
                 SELECT timestamp, open, high, low, close, adj_close, volume
-                  FROM {bars_relation(lake, [ticker], iv)}
-                 WHERE ticker = ? AND interval = ? AND timestamp BETWEEN ? AND ?
+                  FROM {bars_relation(lake, [ticker], iv)} b
+                 WHERE ticker = ? AND interval = ? AND timestamp BETWEEN ? AND ?{final}
                  ORDER BY timestamp DESC LIMIT ?
                 """,
                 [ticker, iv.code, lo, hi, limit + 1],

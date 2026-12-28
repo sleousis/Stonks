@@ -42,6 +42,7 @@ Every tag:
 - [lab](lab.md)
 - [lab-worker](lab-worker.md)
 - [live](live.md)
+- [live-prices](live-prices.md)
 - [market](market.md)
 - [model-versions](model-versions.md)
 - [notifications](notifications.md)

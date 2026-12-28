@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [live-prices](#live-prices-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
 
 ## account endpoints
 
@@ -623,6 +623,16 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/portfolios/{portfolio_id}/live/stage/promote` | Promote Live Stage | `live.manage` | [StagePromoteBody](#stagepromotebody) | [LiveStageView](#livestageview) |
 | GET | `/api/portfolios/{portfolio_id}/live/stops` | Get Live Stops | `data.read` |  | [LiveStopsView](#livestopsview) |
 | PUT | `/api/portfolios/{portfolio_id}/live/stops` | Choose Live Stops | `live.manage` | [StopChoiceBody](#stopchoicebody) | [LiveStopsView](#livestopsview) |
+
+## live-prices endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#live-prices)
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/live-prices` | Get Latest Prices | `data.read` |  | [LatestPricesView](#latestpricesview) |
+| GET | `/api/live-prices/access` | Get Live Price Access | `settings.read` |  | [LivePriceAccessView](#livepriceaccessview) |
+| POST | `/api/live-prices/access` | Record Live Price Answer | `settings.manage` | [LivePriceAnswerRequest](#livepriceanswerrequest) | [LivePriceAccessView](#livepriceaccessview) |
 
 ## market endpoints
 
@@ -6621,6 +6631,26 @@ The closes of the stock shown after the day, up to the practice end.
 | `days` | list[date] | yes |  |
 | `prices` | list[number \| null] | yes |  |
 
+### LatestPriceView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `close` | number \| null | no |  |
+| `close_on` | date \| null | no |  |
+| `currency` | string \| null | no |  |
+| `live` | [LivePriceView](#livepriceview) \| null | no |  |
+| `market_open` | boolean | no |  |
+| `ticker` | string | yes |  |
+
+### LatestPricesView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `available` | boolean | yes |  |
+| `live_seconds` | integer | yes |  |
+| `prices` | list[[LatestPriceView](#latestpriceview)] | yes |  |
+| `server_time` | date-time | yes |  |
+
 ### LeaderboardRow
 
 | Field | Type | Required | Description |
@@ -6894,6 +6924,46 @@ One page of the instruments listed on ``as_of``.
 | `status` | string | yes |  |
 | `transmitted` | boolean | yes |  |
 | `what_if_available` | boolean | yes |  |
+
+### LivePriceAccessView
+
+Who sees the install's live prices (REQ-LEAD-LIVE-9).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `answer` | [LivePriceAnswerView](#livepriceanswerview) \| null | yes |  |
+| `can_be_shared` | boolean | yes |  |
+| `everyone` | boolean | yes |  |
+| `key_holder` | string \| null | yes |  |
+| `source` | string | yes |  |
+
+### LivePriceAnswerRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `answer` | "agreed" \| "refused" | yes |  |
+| `answered_on` | date | yes | the date on the vendor's written answer |
+| `note` | string | yes | where the written answer is kept |
+
+### LivePriceAnswerView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `answer` | "agreed" \| "refused" | yes |  |
+| `answered_on` | date | yes |  |
+| `note` | string | yes |  |
+| `recorded_at` | date-time | yes |  |
+| `recorded_by` | string \| null | no |  |
+
+### LivePriceView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | date-time | yes |  |
+| `origin` | "stream" \| "broker" | yes |  |
+| `price` | number | yes |  |
+| `ticker` | string | yes |  |
+| `venue` | string \| null | no |  |
 
 ### LiveRecordView
 

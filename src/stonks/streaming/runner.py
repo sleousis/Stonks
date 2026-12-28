@@ -101,10 +101,18 @@ LastStored = Callable[[Sequence[str], datetime], Mapping[str, datetime]]
 AlertSink = Callable[["Notification"], object]
 
 
-def cap_symbols(tickers: Sequence[str], limit: int) -> tuple[list[str], list[str]]:
-    """``tickers`` without repeats, split into the first ``limit`` and the rest."""
+def cap_symbols(
+    tickers: Sequence[str], limit: int, slots: Callable[[str], int] = lambda _ticker: 1
+) -> tuple[list[str], list[str]]:
+    """``tickers`` without repeats, split into the first ones that fit in
+    ``limit`` subscriptions (``slots`` says how many each takes) and the rest."""
     unique = list(dict.fromkeys(tickers))
-    return unique[:limit], unique[limit:]
+    used = 0
+    for i, ticker in enumerate(unique):
+        used += slots(ticker)
+        if used > limit:
+            return unique[:i], unique[i:]
+    return unique, []
 
 
 class _SessionLike(Protocol):
@@ -205,6 +213,7 @@ class StreamRunner:
         recorder: StreamRecorder | None = None,
         backfiller: Backfiller | None = None,
         hours: MarketHours | None = None,
+        ticker_hours: Callable[[str], MarketHours | None] | None = None,
         clock: Clock = SYSTEM_CLOCK,
         sleep: Callable[[float], object] | None = None,
         rng: random.Random | None = None,
@@ -240,6 +249,9 @@ class StreamRunner:
         self.alert = alert
         self.backfiller = backfiller if settings.backfill else None
         self.hours = hours
+        #: The market hours of one ticker: a European stock misses its own
+        #: session's minutes, whatever New York does.
+        self.ticker_hours = ticker_hours or (lambda _ticker: hours)
         self.clock = clock
         self.backoff = Backoff(settings.backoff, rng=rng)
         self.subscribers = list(subscribers)
@@ -340,8 +352,9 @@ class StreamRunner:
 
     def _apply_symbol_cap(self) -> None:
         limit = self.settings.max_symbols
-        kept, refused = cap_symbols(self.tickers, limit)
+        kept, refused = cap_symbols(self.tickers, limit, self.source.slots)
         self.tickers = kept
+        self.health.symbols = sum(self.source.slots(t) for t in kept)
         self.health.tickers = list(kept)
         self.health.symbol_limit = limit
         self.health.symbols_refused = refused
@@ -460,7 +473,7 @@ class StreamRunner:
             self._finish_fill(ticker, filled=True)
         # A ticker added during the session misses its first minutes, also
         # when the change below needs a new connection.
-        gap = self._session_gap(now) if added else None
+        gap = self._session_gap(now, added) if added else None
         if gap is not None:
             gap.end = now
             self.health.add_gap(gap)
@@ -556,14 +569,15 @@ class StreamRunner:
 
     # ---- gaps -----------------------------------------------------------------------
 
-    def _session_gap(self, now: datetime) -> Gap | None:
-        """From today's open to now, while the session runs."""
-        if self.hours is None:
-            return None
-        session = self.hours.session(now.date())
-        if session is None or not session.open < now < session.close:
-            return None
-        return Gap(session.open, None, "startup")
+    def _session_gap(self, now: datetime, tickers: Sequence[str]) -> Gap | None:
+        """From the first open today to now, over the sessions of ``tickers``
+        that run now. :meth:`_mark` cuts it to each ticker's own session."""
+        opens: list[datetime] = []
+        for hours in {id(h): h for t in tickers if (h := self.ticker_hours(t))}.values():
+            session = hours.session(now.date())
+            if session is not None and session.open < now < session.close:
+                opens.append(session.open)
+        return Gap(min(opens), None, "startup") if opens else None
 
     def _startup_gap(self, now: datetime) -> None:
         if self.source.finite:
@@ -577,7 +591,7 @@ class StreamRunner:
             else:
                 self.gaps.restore(left, now)
                 self._note_marks()
-        gap = self._session_gap(now)
+        gap = self._session_gap(now, self.tickers)
         if gap is not None:
             self._gap = gap
             self.health.add_gap(gap)
@@ -587,22 +601,23 @@ class StreamRunner:
         if self.source.finite:
             return
         assert gap.end is not None
-        start, end = gap.start, gap.end
-        if self.hours is not None:
-            session = self.hours.session(end.date())
-            if session is None or start >= session.close or end <= session.open:
-                return
-            start = max(start, session.open)
-            end = min(end, session.close - timedelta(minutes=1))
         starts: Mapping[str, datetime] = {}
         if gap.reason == "startup" and self._last_stored is not None:
             # an earlier run of this session has stored a part already
             try:
-                starts = self._last_stored(tickers, start)
+                starts = self._last_stored(tickers, gap.start)
             except Exception as exc:
                 _log.warning("stream.last_stored_failed", error=str(exc))
         waiting: set[str] = set()
         for ticker in tickers:
+            start, end = gap.start, gap.end
+            hours = self.ticker_hours(ticker)
+            if hours is not None:
+                session = hours.session(end.date())
+                if session is None or start >= session.close or end <= session.open:
+                    continue
+                start = max(start, session.open)
+                end = min(end, session.close - timedelta(minutes=1))
             recent = self.source.serves_recent(ticker) and self.settings.backfill
             if not recent and end - start < self._min_gap:
                 continue
@@ -890,7 +905,12 @@ def build_runner(
     alerts, and the market hours of ``calendar``."""
     from stonks.ingest.sources.registry import SourceConfigError, build_source
     from stonks.ingest.wiring import build_ingest_pipeline
-    from stonks.scheduling.calendar import get_calendar
+    from stonks.scheduling.calendar import (
+        NO_OPENING,
+        UnknownCalendarError,
+        calendar_for_ticker,
+        get_calendar,
+    )
     from stonks.streaming.registry import build_stream_source
 
     cfg = settings.streaming
@@ -915,6 +935,17 @@ def build_runner(
             _log.warning("stream.backfill_off", error=str(exc))
     if last_stored is None and lake is not None:
         last_stored = partial(newest_minutes, lake)
+    main_hours = get_calendar(cfg.calendar)
+
+    def ticker_hours(ticker: str) -> MarketHours:
+        """A stock's own exchange. A market that never closes has no open to
+        measure a gap from, so it keeps ``calendar``."""
+        try:
+            own = calendar_for_ticker(ticker)
+        except (UnknownCalendarError, ValueError):
+            return main_hours
+        return main_hours if own.name in NO_OPENING else own
+
     if quality is None and lake is not None and bar_store is not None:
         quality = build_quality_gate(settings, lake, source=source.source_id or "stream")
     return StreamRunner(
@@ -923,7 +954,8 @@ def build_runner(
         store=bar_store,
         recorder=recorder,
         backfiller=backfiller,
-        hours=get_calendar(cfg.calendar),
+        hours=main_hours,
+        ticker_hours=ticker_hours,
         clock=clock,
         quality=quality,
         alert=operator_alert(settings),

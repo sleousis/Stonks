@@ -96,6 +96,18 @@ def _write(con: duckdb.DuckDBPyConnection, keys: pd.DataFrame, streamed: bool) -
             )
 
 
+def final_bars_only(lake: Any, interval: Any, alias: str = "b") -> str:
+    """`` AND ...``: a condition on the ``bars`` rows of ``alias`` that leaves
+    out the streamed ones, for a reader who may not see the live prices
+    (REQ-LEAD-LIVE-9). Empty where nothing streamed can be."""
+    if not interval.is_intraday or not lake.has_stream_bars():
+        return ""
+    return (
+        f" AND NOT EXISTS (SELECT 1 FROM {TABLE} s WHERE s.ticker = {alias}.ticker"
+        f" AND s.interval = {alias}.interval AND s.timestamp = {alias}.timestamp)"
+    )
+
+
 def coverage(
     con: duckdb.DuckDBPyConnection, ticker: str, interval: str, start: Any, end: Any
 ) -> dict[datetime, str]:

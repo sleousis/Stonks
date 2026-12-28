@@ -27434,6 +27434,100 @@
         "title": "LaterPrices",
         "type": "object"
       },
+      "LatestPriceView": {
+        "properties": {
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "close_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close On"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "live": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LivePriceView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "market_open": {
+            "default": false,
+            "title": "Market Open",
+            "type": "boolean"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker"
+        ],
+        "title": "LatestPriceView",
+        "type": "object"
+      },
+      "LatestPricesView": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "live_seconds": {
+            "title": "Live Seconds",
+            "type": "integer"
+          },
+          "prices": {
+            "items": {
+              "$ref": "#/components/schemas/LatestPriceView"
+            },
+            "title": "Prices",
+            "type": "array"
+          },
+          "server_time": {
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_time",
+          "available",
+          "live_seconds",
+          "prices"
+        ],
+        "title": "LatestPricesView",
+        "type": "object"
+      },
       "LeaderboardRow": {
         "properties": {
           "book_trades": {
@@ -29080,6 +29174,174 @@
           "notes"
         ],
         "title": "LivePreviewView",
+        "type": "object"
+      },
+      "LivePriceAccessView": {
+        "description": "Who sees the install's live prices (REQ-LEAD-LIVE-9).",
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LivePriceAnswerView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_be_shared": {
+            "title": "Can Be Shared",
+            "type": "boolean"
+          },
+          "everyone": {
+            "title": "Everyone",
+            "type": "boolean"
+          },
+          "key_holder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Holder"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "key_holder",
+          "answer",
+          "everyone",
+          "can_be_shared"
+        ],
+        "title": "LivePriceAccessView",
+        "type": "object"
+      },
+      "LivePriceAnswerRequest": {
+        "properties": {
+          "answer": {
+            "enum": [
+              "agreed",
+              "refused"
+            ],
+            "title": "Answer",
+            "type": "string"
+          },
+          "answered_on": {
+            "description": "the date on the vendor's written answer",
+            "format": "date",
+            "title": "Answered On",
+            "type": "string"
+          },
+          "note": {
+            "description": "where the written answer is kept",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer",
+          "answered_on",
+          "note"
+        ],
+        "title": "LivePriceAnswerRequest",
+        "type": "object"
+      },
+      "LivePriceAnswerView": {
+        "properties": {
+          "answer": {
+            "enum": [
+              "agreed",
+              "refused"
+            ],
+            "title": "Answer",
+            "type": "string"
+          },
+          "answered_on": {
+            "format": "date",
+            "title": "Answered On",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded By"
+          }
+        },
+        "required": [
+          "answer",
+          "answered_on",
+          "note",
+          "recorded_at"
+        ],
+        "title": "LivePriceAnswerView",
+        "type": "object"
+      },
+      "LivePriceView": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "stream",
+              "broker"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "venue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venue"
+          }
+        },
+        "required": [
+          "ticker",
+          "price",
+          "at",
+          "origin"
+        ],
+        "title": "LivePriceView",
         "type": "object"
       },
       "LiveRecordView": {
@@ -89852,7 +90114,7 @@
     },
     "/api/charts/{ticker}": {
       "get": {
-        "description": "Bars of one ticker (the latest ``limit`` in the window), your fills\nof it in one of your portfolios (default your own book; none when you\nhave no portfolio) and every strategy's signal events for it.",
+        "description": "Bars of one ticker (the latest ``limit`` in the window), your fills\nof it in one of your portfolios (default your own book; none when you\nhave no portfolio) and every strategy's signal events for it. The\nminutes of the live stream are there only for someone who may see its\nprices. Everyone else gets them after the close, from the vendor's final\nones.",
         "operationId": "getChart",
         "parameters": [
           {
@@ -91367,7 +91629,7 @@
     },
     "/api/console/events": {
       "get": {
-        "description": "Server-sent events that tell an open console what to read again.\n\nEvents: ``ready`` first (every topic's version), then ``change`` with a\n``topic`` (``halts``, ``tickets``, ``drafts`` or ``update``, the\n\"Stonks is updating\" banner) each time that topic\nmoves, whoever moved it (this API, another tab, Telegram, the CLI, a\nbreaker). ``beat`` every 3 s while nothing moves, so silence means the\nconnection died. ``end`` (reason ``timeout``) after\n``api.console_stream_seconds`` (a minute): open a new stream and compare\nits ``ready`` versions with the last ones seen.\nAn event never carries a row: read the topic again with your own\ncredential. One console shares one stream across its tabs; while the\nstream is down it polls instead: halts every 8 s, the rest every 30 s.",
+        "description": "Server-sent events that tell an open console what to read again.\n\nEvents: ``ready`` first (every topic's version), then ``change`` with a\n``topic`` (``halts``, ``tickets``, ``drafts`` or ``update``, the\n\"Stonks is updating\" banner) each time that topic\nmoves, whoever moved it (this API, another tab, Telegram, the CLI, a\nbreaker). ``prices``: the live prices that moved on your open pages, for\nthe tickers you asked ``GET /api/live-prices`` for. ``beat`` every 3 s\nwhile nothing moves, so silence means the connection died. ``end`` (reason ``timeout``) after\n``api.console_stream_seconds`` (a minute): open a new stream and compare\nits ``ready`` versions with the last ones seen.\nNo other event carries a row: read the topic again with your own\ncredential. One console shares one stream across its tabs; while the\nstream is down it polls instead: halts every 8 s, the rest every 30 s.",
         "operationId": "streamConsoleEvents",
         "responses": {
           "200": {
@@ -106564,9 +106826,266 @@
         "x-permission": "lab.worker"
       }
     },
+    "/api/live-prices": {
+      "get": {
+        "description": "The newest price of each ticker you may see, with when and where it\nwas made, and the last daily close. ``live`` is null when there is no\nlive price for you: the install's stream is for the holder of its data\nkey until the vendor agreed in writing, and a broker login's prices are\nfor its own person only.\n\nAsk again every minute while the page is open: in between\n``GET /api/console/events`` sends you what moves on these tickers. A\nlive price never changes a stored close or your figures.",
+        "operationId": "getLatestPrices",
+        "parameters": [
+          {
+            "description": "comma-separated instrument ids, at most 200, e.g. AAPL.US,SAP.XETRA",
+            "in": "query",
+            "name": "tickers",
+            "required": true,
+            "schema": {
+              "description": "comma-separated instrument ids, at most 200, e.g. AAPL.US,SAP.XETRA",
+              "maxLength": 8000,
+              "minLength": 1,
+              "title": "Tickers",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestPricesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Latest Prices",
+        "tags": [
+          "live-prices"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/live-prices/access": {
+      "get": {
+        "description": "Who sees the install's live prices: the holder of the data key, or\neveryone once the vendor's written agreement is recorded. Admins only.",
+        "operationId": "getLivePriceAccess",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivePriceAccessView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Live Price Access",
+        "tags": [
+          "live-prices"
+        ],
+        "x-permission": "settings.read"
+      },
+      "post": {
+        "description": "Record what the data vendor answered in writing, with its date and\nwhere it is kept. ``agreed`` opens the live prices to every signed-in\nperson. ``refused`` leaves them, or closes them again, to the holder of\nthe data key. Admins with a fresh second factor only. Every answer stays\non record.",
+        "operationId": "recordLivePriceAnswer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LivePriceAnswerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivePriceAccessView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Record Live Price Answer",
+        "tags": [
+          "live-prices"
+        ],
+        "x-permission": "settings.manage"
+      }
+    },
     "/api/market/bars": {
       "get": {
-        "description": "Bars in ``[start, end]``; the most recent ``limit`` when truncated.\nPrices are split- and dividend-adjusted unless ``adjusted=false``, and\n``adjusted`` in the answer says which (P13).",
+        "description": "Bars in ``[start, end]``; the most recent ``limit`` when truncated.\nPrices are split- and dividend-adjusted unless ``adjusted=false``, and\n``adjusted`` in the answer says which (P13). The minutes of the live\nstream are there only for someone who may see its prices. Everyone else\ngets them after the close, from the vendor's final ones.",
         "operationId": "getBars",
         "parameters": [
           {

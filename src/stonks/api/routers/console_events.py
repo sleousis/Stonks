@@ -16,7 +16,14 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
-from stonks.app.console_events import ConsoleEvent, ConsoleTopic, changed_topics, read_versions
+from stonks.app.console_events import (
+    ConsoleEvent,
+    ConsoleTopic,
+    SharedVersions,
+    changed_topics,
+    read_versions,
+)
+from stonks.app.live_prices import Cursor, LivePriceView
 from stonks.auth import Permission
 
 router = APIRouter(
@@ -51,11 +58,12 @@ async def stream_console_events(
     ``topic`` (``halts``, ``tickets``, ``drafts`` or ``update``, the
     "Stonks is updating" banner) each time that topic
     moves, whoever moved it (this API, another tab, Telegram, the CLI, a
-    breaker). ``beat`` every 3 s while nothing moves, so silence means the
-    connection died. ``end`` (reason ``timeout``) after
+    breaker). ``prices``: the live prices that moved on your open pages, for
+    the tickers you asked ``GET /api/live-prices`` for. ``beat`` every 3 s
+    while nothing moves, so silence means the connection died. ``end`` (reason ``timeout``) after
     ``api.console_stream_seconds`` (a minute): open a new stream and compare
     its ``ready`` versions with the last ones seen.
-    An event never carries a row: read the topic again with your own
+    No other event carries a row: read the topic again with your own
     credential. One console shares one stream across its tabs; while the
     stream is down it polls instead: halts every 8 s, the rest every 30 s."""
     poll = float(request.app.state.sse_poll_seconds)
@@ -66,7 +74,16 @@ async def stream_console_events(
         with services.context.state() as state:
             return read_versions(state, update=services.deploys.banner_version())
 
-    last = await run_in_threadpool(versions)
+    cursor = Cursor()
+
+    shared: SharedVersions = request.app.state.console_versions
+
+    def look() -> tuple[dict[ConsoleTopic, str], list[LivePriceView]]:
+        return shared.get(versions, max_age=poll / 2), services.live_prices.changes(
+            principal, cursor
+        )
+
+    last = await run_in_threadpool(lambda: shared.get(versions, max_age=0))
     seq = 1
     yield ServerSentEvent(
         data=ConsoleEvent(
@@ -80,13 +97,19 @@ async def stream_console_events(
         await anyio.sleep(poll)
         if await request.is_disconnected():
             return
-        current = await run_in_threadpool(versions)
+        current, prices = await run_in_threadpool(look)
         for topic in changed_topics(last, current):
             seq += 1
             yield ServerSentEvent(
                 data=ConsoleEvent(topic=topic, version=current[topic], server_time=_now()),
                 event="change",
                 id=str(seq),
+            )
+            quiet_since = time.monotonic()
+        if prices:
+            seq += 1
+            yield ServerSentEvent(
+                data=ConsoleEvent(prices=prices, server_time=_now()), event="prices", id=str(seq)
             )
             quiet_since = time.monotonic()
         last = current

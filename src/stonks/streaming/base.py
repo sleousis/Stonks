@@ -86,6 +86,18 @@ class StreamingSource(ABC):
         del ticker
         return True
 
+    def slots(self, ticker: str) -> int:
+        """How many of the plan's subscriptions ``ticker`` takes on this
+        source, as the vendor counts them (REQ-LEAD-LIVE-3)."""
+        del ticker
+        return 1
+
+    def venue(self, ticker: str) -> str | None:
+        """The one venue whose trades ``ticker``'s price comes from, in a
+        word a person knows (``Cboe``). ``None``: no such limit is known."""
+        del ticker
+        return None
+
     def volume_coverage(self, ticker: str) -> VolumeCoverage:
         """What the trade volume of ``ticker`` on this feed covers. One
         venue unless the source knows better, so partial volume never reads

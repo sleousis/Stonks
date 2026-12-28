@@ -1,8 +1,8 @@
 """The ``eodhd`` streaming source: EODHD's websocket feeds (roadmap 21.1).
 
 EODHD serves one websocket per feed at ``<url>/<feed>?api_token=KEY``:
-``us`` (US trades), ``us-quote`` (US bid and ask), ``crypto`` and
-``forex``. After the connection the server answers ``{"status_code":
+``us`` (US trades), ``us-quote`` (US bid and ask), ``eu`` and ``eu-quote``
+(the same for European stocks), ``crypto`` and ``forex``. After the connection the server answers ``{"status_code":
 200}`` (or 401 for a bad key), the client sends ``{"action": "subscribe",
 "symbols": "AAPL,MSFT"}``, and messages follow:
 
@@ -13,7 +13,12 @@ EODHD serves one websocket per feed at ``<url>/<feed>?api_token=KEY``:
 - ``forex``: ``{"s", "a" ask, "b" bid, "dc", "dd", "ppms", "t"}``
 
 A ticker's suffix picks its feed (``[streaming.eodhd] feeds``: ``AAPL.US``
-goes to ``us`` as ``AAPL``). Each feed runs on its own connection and
+goes to ``us`` as ``AAPL``). One European feed carries every exchange, so its
+symbols keep the exchange, like ours: ``GSK.LSE`` goes to ``eu`` as
+``GSK.LSE``, and every message names it that way again. US and European
+stocks come from Cboe's own venues. The vendor allows a number of
+subscriptions per key and counts a ticker on ``us`` and ``us-quote`` twice
+(:meth:`EodhdStreamSource.slots`, REQ-LEAD-LIVE-3). Each feed runs on its own connection and
 reader thread, and the events of all feeds come out of one iterator.
 Conditions, dark pool flags and market status are not kept: they have no
 vendor-neutral column, and session rules come from the calendars.
@@ -59,6 +64,7 @@ from stonks.streaming.base import (
     StreamingSource,
 )
 from stonks.streaming.registry import register_stream_source
+from stonks.streaming.settings import EODHD_FEEDS
 from stonks.streaming.sources.eodhd_history import MARKETS, EodhdRecentMinutes
 
 FeedKind = Literal["trades", "quotes", "crypto", "forex"]
@@ -66,6 +72,11 @@ FeedKind = Literal["trades", "quotes", "crypto", "forex"]
 SOURCE = "eodhd"
 _POLL_SECONDS = 0.25
 _log = get_logger("stonks.streaming.eodhd")
+
+
+def feed_market(feed: str) -> str:
+    """``us-quote`` belongs to the market ``us``."""
+    return feed.partition("-")[0]
 
 
 def feed_kind(feed: str) -> FeedKind:
@@ -154,7 +165,7 @@ class EodhdStreamSource(StreamingSource):
             raise StreamConfigError("the EODHD stream needs EODHD_API_KEY")
         self._key = api_key
         self.url = url.rstrip("/")
-        self.feeds = dict(feeds or {"US": "us", "CC": "crypto", "FOREX": "forex"})
+        self.feeds = dict(feeds or EODHD_FEEDS)
         self.quotes = quotes
         self.heartbeat_seconds = heartbeat_seconds
         self.open_timeout = open_timeout
@@ -196,10 +207,21 @@ class EodhdStreamSource(StreamingSource):
         if not dot or not symbol:
             return None
         feed = self.feeds.get(suffix.upper())
-        return (feed, symbol) if feed else None
+        if feed is None:
+            return None
+        return feed, f"{symbol}.{suffix.upper()}" if feed_market(feed) == "eu" else symbol
 
     def supports(self, ticker: str) -> bool:
         return self._split(ticker) is not None
+
+    def slots(self, ticker: str) -> int:
+        """Two for a stock with quotes: the vendor counts each feed."""
+        split = self._split(ticker)
+        return 2 if split is not None and self.quotes and feed_kind(split[0]) == "trades" else 1
+
+    def venue(self, ticker: str) -> str | None:
+        split = self._split(ticker)
+        return "Cboe" if split is not None and feed_market(split[0]) in MARKETS else None
 
     def volume_coverage(self, ticker: str) -> VolumeCoverage:
         """The US and European trade feeds see Cboe's venues only and the
@@ -213,7 +235,7 @@ class EodhdStreamSource(StreamingSource):
         split = self._split(ticker)
         if split is None:
             return None
-        market = split[0].partition("-")[0]
+        market = feed_market(split[0])
         return (market, split[1]) if market in MARKETS else None
 
     def serves_recent(self, ticker: str) -> bool:
@@ -306,22 +328,26 @@ class EodhdStreamSource(StreamingSource):
         plan = self.plan(tickers)
         if out is None or not plan:
             return False
+        # Room first, on every feed: the vendor counts the old symbols of all
+        # feeds together until they go.
         for feed in [f for f in self._open_feeds if f not in plan]:
             self._open_feeds.pop(feed).close()
+        added: dict[str, list[str]] = {}
+        for feed, entry in self._open_feeds.items():
+            symbols = plan[feed]
+            gone = [s for s in entry.symbols if s not in symbols]
+            added[feed] = [s for s in symbols if s not in entry.symbols]
+            entry.symbols = dict(symbols)
+            if gone:
+                self._send(entry, "unsubscribe", gone)
+                _log.info("stream.eodhd.unsubscribed", feed=feed, symbols=len(gone))
         for feed, symbols in plan.items():
             entry = self._open_feeds.get(feed)
             if entry is None:
                 self._start_feed(feed, symbols, out)
-                continue
-            gone = [s for s in entry.symbols if s not in symbols]
-            new = [s for s in symbols if s not in entry.symbols]
-            # room first: the vendor counts the old symbols until they go
-            entry.symbols = dict(symbols)
-            for action, changed in (("unsubscribe", gone), ("subscribe", new)):
-                if changed:
-                    self._send(entry, action, changed)
-            if gone or new:
-                _log.info("stream.eodhd.resubscribed", feed=feed, added=len(new), removed=len(gone))
+            elif added[feed]:
+                self._send(entry, "subscribe", added[feed])
+                _log.info("stream.eodhd.subscribed", feed=feed, symbols=len(added[feed]))
         return True
 
     def _send(self, entry: _Feed, action: str, symbols: Sequence[str]) -> None:

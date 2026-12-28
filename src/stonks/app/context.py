@@ -162,7 +162,7 @@ class AppContext:
         from stonks.engine.stored_books import load_stored_books, merge_books
 
         try:
-            self._books = load_stored_books(self._base.state.path)
+            self._books = load_stored_books(self._base.state.path, self._base.streaming.source)
         except Exception:  # keep the last list: a book must not vanish for a busy file
             _log.warning("app.context.books_unreadable", exc_info=True)
         return merge_books(settings, self._books)

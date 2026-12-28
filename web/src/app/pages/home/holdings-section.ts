@@ -11,6 +11,7 @@ import {
   formatPrice,
 } from '../../core/format/format';
 import { AsOf, EmptyState, PartialNote } from '../../shared/ui/states';
+import { LivePrice } from '../../shared/ui/live-price';
 import { ValueText } from '../../shared/ui/value-text';
 import { t } from '../../core/i18n/translate';
 import { HomeStore } from './home-store';
@@ -27,7 +28,7 @@ const TOP_HOLDINGS = 8;
 @Component({
   selector: 'app-holdings-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, AsOf, EmptyState, PartialNote, ValueText],
+  imports: [TranslatePipe, RouterLink, AsOf, EmptyState, PartialNote, ValueText, LivePrice],
   template: `
     @if (book()) {
       <section class="page-section" aria-labelledby="home-holdings">
@@ -62,7 +63,11 @@ const TOP_HOLDINGS = 8;
               <li class="grid">
                 <span class="ticker">{{ h.ticker }}</span>
                 <span class="qty num r">{{ h.quantity }}</span>
-                <span class="num r wide">{{ h.price }}</span>
+                <!-- The latest price when there is one, else the close the value uses. -->
+                <span class="last r">
+                  <app-live-price class="now" [moneyUnit]="true" [ticker]="h.ticker" />
+                  <span class="num closed">{{ h.price }}</span>
+                </span>
                 <span class="value num r"><app-value [text]="h.value" /></span>
                 <span class="pnl num r" [class]="h.tone">{{ h.pnl }}</span>
                 <span class="weight r wide">
@@ -96,7 +101,7 @@ const TOP_HOLDINGS = 8;
     }
     .grid {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 4.5rem 6.5rem 7.5rem 5rem 8.5rem;
+      grid-template-columns: minmax(0, 1fr) 4.5rem 10rem 7.5rem 5rem 8.5rem;
       gap: var(--space-4);
       align-items: center;
     }
@@ -124,6 +129,15 @@ const TOP_HOLDINGS = 8;
       font-weight: var(--weight-bold);
       overflow-wrap: anywhere;
     }
+    /* The price over its age, in one column. */
+    .now {
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0;
+    }
+    .now:has(*) + .closed {
+      display: none;
+    }
     .weight {
       display: flex;
       align-items: center;
@@ -142,10 +156,31 @@ const TOP_HOLDINGS = 8;
       min-height: var(--touch-min);
       font-size: var(--text-md);
     }
-    /* Tablets and below: weight and last price step aside. */
+    /* Tablets and below: the weight steps aside, and the last price goes under
+       the ticker. */
     @include bp.below-desktop {
       .grid {
         grid-template-columns: minmax(0, 1fr) 4.5rem 7.5rem 5rem;
+      }
+      .holdings .last {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        text-align: left;
+      }
+      .holdings li {
+        padding: var(--space-2) 0;
+        row-gap: 2px;
+      }
+      .holdings .now {
+        flex-direction: row;
+        align-items: baseline;
+        gap: var(--space-2);
+        color: var(--ink-2);
+        font-size: var(--text-sm);
+      }
+      .holdings .closed {
+        color: var(--muted);
+        font-size: var(--text-sm);
       }
       .wide {
         display: none;
@@ -158,9 +193,12 @@ const TOP_HOLDINGS = 8;
       }
       .holdings li {
         grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas: 'ticker value' 'qty pnl';
+        grid-template-areas: 'ticker value' 'qty pnl' 'last last';
         gap: 2px var(--space-3);
         padding: var(--space-3) 0;
+      }
+      .holdings .last {
+        grid-area: last;
       }
       .ticker {
         grid-area: ticker;
