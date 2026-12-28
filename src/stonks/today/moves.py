@@ -25,6 +25,7 @@ from stonks.app.serialize import UtcDatetime, as_utc
 from stonks.calendars.models import DividendEvent, EarningsEvent, FilingEvent, NewsItem
 from stonks.ingest.calendar_schemas import ReportTiming
 from stonks.scheduling.calendar import MarketCalendar
+from stonks.today.closes import day_of, usable_closes
 from stonks.today.headlines import https_link, plain
 
 #: Sessions a usual day needs before it says anything: a week of them.
@@ -92,8 +93,7 @@ def measure_moves(closes: pd.DataFrame, *, usual_days: int) -> dict[str, Move]:
     holds ``ticker``, ``date`` and ``close``."""
     if closes.empty:
         return {}
-    frame = closes[["ticker", "date", "close"]].dropna()
-    frame = frame[frame["close"] > 0].sort_values(["ticker", "date"])
+    frame = usable_closes(closes)
     out: dict[str, Move] = {}
     for ticker, group in frame.groupby("ticker", sort=False):
         if len(group) < 2:
@@ -103,8 +103,8 @@ def measure_moves(closes: pd.DataFrame, *, usual_days: int) -> dict[str, Move]:
         before = changes.iloc[:-1].tail(usual_days).abs()
         out[str(ticker)] = Move(
             ticker=str(ticker),
-            previous_day=_day(group["date"].iloc[-2]),
-            day=_day(group["date"].iloc[-1]),
+            previous_day=day_of(group["date"].iloc[-2]),
+            day=day_of(group["date"].iloc[-1]),
             last=float(prices.iloc[-1]),
             change=float(changes.iloc[-1]),
             usual=float(before.mean()) if len(before) >= MIN_USUAL_DAYS else None,
@@ -225,10 +225,6 @@ def _reported_between(event: EarningsEvent, move: Move) -> bool:
     if day == move.day:
         return timing != "after"
     return move.previous_day < day < move.day
-
-
-def _day(value: object) -> date:
-    return pd.Timestamp(value).date()  # type: ignore[arg-type]
 
 
 def _midnight(day: date) -> datetime:

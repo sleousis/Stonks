@@ -130,14 +130,15 @@ interface MoveGroup {
             </ul>
           }
           <div class="notes">
-            @if (groups().length) {
+            @if (hasFacts()) {
               <p>
                 {{
                   'The lines under a name came out between its last two closes. They may explain the move, or not.'
                     | t
                 }}
               </p>
-            } @else {
+            }
+            @if (!groups().length) {
               <p>
                 {{
                   'There are no recent prices for what you hold and watch, so nothing shows here yet.'
@@ -398,6 +399,9 @@ export class MovesSection {
       group('watched', msg('On your watchlists'), false),
     ].filter((g) => g.rows.length);
   });
+  protected readonly hasFacts = computed(() =>
+    this.groups().some((g) => g.rows.some((r) => r.facts.length > 0)),
+  );
   /** The oldest close among the rows, so one date covers them all. */
   protected readonly priceDay = computed(() =>
     oldestDay((this.view()?.movers ?? []).map((m) => m.day)),

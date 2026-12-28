@@ -2686,7 +2686,9 @@ flowchart LR
   strategies.
 - **The markets on Today** (REQ-UX-TODAY-12 to 15) come from one read,
   `GET /api/today/markets` (`src/stonks/app/today_markets.py`), which
-  arrives with the first screen, so they add no API call. It covers all
+  arrives with the first screen, so they add no API call. The server sends
+  it after every other answer, so it never holds up the figures on top. It
+  covers all
   your portfolios and watchlists and uses only stored data. The sections
   load once the page is idle.
   - What moved compares the last two closes. Each row has a gauge whose unit

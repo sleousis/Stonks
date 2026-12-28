@@ -9,6 +9,7 @@ import pandas as pd
 from pydantic import BaseModel, Field
 
 from stonks.scheduling.calendar import EXCHANGE_CALENDARS
+from stonks.today.closes import day_of, usable_closes
 from stonks.today.settings import IndexSpec
 
 
@@ -50,15 +51,14 @@ def index_lines(
     ``max_gap_days`` before the newest of them gives way to the next."""
     if closes.empty or limit <= 0:
         return []
-    frame = closes[["ticker", "date", "close"]].dropna()
-    frame = frame[frame["close"] > 0].sort_values(["ticker", "date"])
+    frame = usable_closes(closes)
     wanted = {t for spec in specs for t in spec.tickers}
     series = {
         str(t): g for t, g in frame.groupby("ticker", sort=False) if t in wanted and len(g) >= 2
     }
     if not series:
         return []
-    last = {t: pd.Timestamp(g["date"].iloc[-1]).date() for t, g in series.items()}
+    last = {t: day_of(g["date"].iloc[-1]) for t, g in series.items()}
     edge = max(last.values()) - timedelta(days=max_gap_days)
     series = {t: g for t, g in series.items() if last[t] >= edge}
     out: list[IndexLine] = []
@@ -77,7 +77,7 @@ def index_lines(
                 last=values[-1],
                 change_pct=values[-1] / values[-2] - 1.0,
                 span_change_pct=values[-1] / values[0] - 1.0,
-                first_day=pd.Timestamp(group["date"].iloc[0]).date(),
+                first_day=day_of(group["date"].iloc[0]),
                 as_of=last[ticker],
                 # Six digits draw the same line and keep the first screen light.
                 closes=[float(f"{v:.6g}") for v in values],

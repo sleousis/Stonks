@@ -65,6 +65,9 @@ describe('markets-view', () => {
       expect(exchangeRow(christmas, at('2026-12-25T15:00:00Z'))?.when).toBe(
         'Holiday today. Opens Mon 15:30',
       );
+      // Past midnight in Berlin, London's holiday was yesterday.
+      const boxing = { ...christmas, calendar: 'XLON', opens_at: '2026-12-29T08:00:00Z' };
+      expect(exchangeRow(boxing, at('2026-12-28T23:19:00Z'))?.when).toBe('Opens 09:00');
     });
 
     it('names a day further away by its date, and a market that never closes', () => {

@@ -105,7 +105,8 @@ function opening(state: ExchangeState, at: string, now: number, turned: boolean)
   const opens = day ? t('Opens {day} {time}', { day, time }) : t('Opens {time}', { time });
   // Both facts were about the session before the one that comes next.
   if (turned) return opens;
-  if (state.holiday) return t('Holiday today. {opens}', { opens });
+  // Past midnight here, the holiday there was yesterday: only the opening counts.
+  if (state.holiday && day) return t('Holiday today. {opens}', { opens });
   if (state.early_close && state.closes_at) {
     return t('{opens}, closes early at {time}', { opens, time: formatTime(state.closes_at) });
   }

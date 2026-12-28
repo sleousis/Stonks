@@ -54,7 +54,13 @@ describe('the markets sections of Today', () => {
     fixture.detectChanges();
     return { fixture, el };
   }
-  const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  /** The words as read: each cell's text apart, as the template puts no space between cells. */
+  const text = (el: Element | null) => {
+    const parts: string[] = [];
+    const walk = el && document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walk?.nextNode()) parts.push(walk.currentNode.textContent ?? '');
+    return parts.join(' ').replace(/\s+/g, ' ').trim();
+  };
 
   describe('What moved', () => {
     it('REQ-UX-TODAY-12: lists what you hold, then what you watch, with the facts under each', async () => {
@@ -114,6 +120,13 @@ describe('the markets sections of Today', () => {
       expect(text(el)).toContain('Nothing held or watched yet');
       expect(el.querySelector('a.btn')?.getAttribute('href')).toBe('/watchlists');
       expect(el.querySelector('.head')).toBeNull();
+    });
+
+    it('explains the lines under a name only when there are some', async () => {
+      const { el } = await render(MovesSection, markets({ held: 1, movers: [mover()] }));
+      expect(el.querySelectorAll('.move').length).toBe(1);
+      expect(text(el)).not.toContain('They may explain the move');
+      expect(text(el)).not.toContain('There are no recent prices');
     });
 
     it('names what has no price and what is not stored, never a guess', async () => {

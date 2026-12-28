@@ -163,7 +163,9 @@ def _view(
     index_tickers = [t for spec in specs for t in spec.tickers]
     closes = _part(lambda: _closes(lake, [*followed, *index_tickers], settings, now), _NO_CLOSES)
     recent = recent_moves(
-        measure_moves(closes[closes["ticker"].isin(followed)], usual_days=settings.usual_days),
+        measure_moves(
+            closes.loc[closes["ticker"].isin(followed), :], usual_days=settings.usual_days
+        ),
         max_gap_days=settings.max_gap_days,
     )
     picked = _picked(recent, held, watched, settings)

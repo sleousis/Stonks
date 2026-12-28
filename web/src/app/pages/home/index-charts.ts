@@ -100,14 +100,26 @@ export function indexCell(line: IndexLine): IndexCell {
     :host {
       display: block;
       min-width: 0;
+      container-type: inline-size;
     }
+    /* One, two or four beside each other, so four charts never leave one alone. */
     .cells {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+      grid-template-columns: minmax(0, 1fr);
       column-gap: var(--space-5);
       margin: 0;
       padding: 0;
       list-style: none;
+    }
+    @container (min-width: 20rem) {
+      .cells {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @container (min-width: 44rem) {
+      .cells {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
     }
     li {
       min-width: 0;

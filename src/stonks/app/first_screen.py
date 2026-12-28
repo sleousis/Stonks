@@ -61,6 +61,10 @@ _READS: tuple[str, ...] = (
     "/api/today/markets",
 )
 
+#: Reads for the parts below the first screen. They start once the others are
+#: out, so their size and work never hold up the figures people wait for.
+LAST_READS: tuple[str, ...] = ("/api/today/markets",)
+
 #: Reads that run at once: enough to fill the wait, few enough that one
 #: phone never holds the server's whole thread pool.
 CONCURRENCY = 6
@@ -115,8 +119,9 @@ async def answers(
     read_seconds: float = READ_SECONDS,
     max_bytes: int = MAX_BYTES,
 ) -> AsyncIterator[Answer]:
-    """Each path's answer, in the order they finish. Every path gets exactly
-    one, a skip when its read failed, ran late or no longer fits."""
+    """Each path's answer, in the order they finish, those of ``LAST_READS``
+    after all the others. Every path gets exactly one, a skip when its read
+    failed, ran late or no longer fits."""
     slots = asyncio.Semaphore(concurrency)
 
     async def read(path: str) -> Answer:
@@ -127,17 +132,21 @@ async def answers(
                 text = None
         return Answer(path=path, text=text, kind="skip" if text is None else "read")
 
-    tasks = [asyncio.ensure_future(read(path)) for path in paths]
+    first = [path for path in paths if path not in LAST_READS]
+    last = [path for path in paths if path in LAST_READS]
+    tasks: list[asyncio.Task[Answer]] = []
     used = 0
     try:
-        for done in asyncio.as_completed(tasks):
-            answer = await done
-            size = len((answer.text or "").encode())
-            if used + size > max_bytes:
-                yield Answer(path=answer.path)
-                continue
-            used += size
-            yield answer
+        for group in (first, last):
+            tasks = [asyncio.ensure_future(read(path)) for path in group]
+            for done in asyncio.as_completed(tasks):
+                answer = await done
+                size = len((answer.text or "").encode())
+                if used + size > max_bytes:
+                    yield Answer(path=answer.path)
+                    continue
+                used += size
+                yield answer
     finally:  # the phone went away: stop the reads that still wait
         for task in tasks:
             task.cancel()
