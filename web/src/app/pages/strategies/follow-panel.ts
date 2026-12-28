@@ -20,6 +20,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { BuyCheck } from '../../shared/buy-check/buy-check';
 import { FollowControl } from '../../shared/follow/follow-control';
 import { MODES, type ModeOption, modeLabel } from '../../shared/governance-labels';
 import { RISK_NOTICE, RISK_POINTS } from '../../shared/risk-notice';
@@ -51,6 +52,7 @@ export const FOLLOW_MODES = MODES.filter(
   imports: [
     TranslatePipe,
     RouterLink,
+    BuyCheck,
     FollowControl,
     HelpTip,
     ModeStamp,
@@ -83,6 +85,10 @@ export const FOLLOW_MODES = MODES.filter(
           }
           <!-- REQ-NOTIF-PREF-2: mute this strategy's alerts outside the Inbox. -->
           <app-strategy-mute [strategyId]="strategyId()" [strategyName]="name()" />
+          <app-buy-check
+            [strategyId]="strategyId()"
+            [portfolioId]="mine()[0]?.portfolio_id ?? null"
+          />
           <h3 class="change-title">{{ 'Change mode' | t }}</h3>
           <ul class="follows" [attr.aria-label]="'Change mode' | t">
             @for (s of mine(); track s.id) {
@@ -192,6 +198,11 @@ export const FOLLOW_MODES = MODES.filter(
               }
             }
           }
+          <!-- May you buy what it can pick? Said before the follow (REQ-LEAD-COST-5). -->
+          <app-buy-check
+            [strategyId]="strategyId()"
+            [portfolioId]="mode() === 'paper' ? portfolioId() || null : null"
+          />
           <div class="actions">
             <button
               type="submit"

@@ -34,7 +34,7 @@ def _terms(target: dict) -> PlanTerms:
             "cadence": "monthly",
             "first_date": "2026-03-02",
             "target": target,
-            "runs_as": "simulated",
+            "acts": "auto",
         }
     )
 

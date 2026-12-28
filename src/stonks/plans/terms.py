@@ -1,11 +1,23 @@
-"""What a plan does: its terms (REQ-LEAD-PLAN-1).
+"""What a plan does: its terms (REQ-LEAD-PLAN-1, REQ-LEAD-PLAN-3).
 
 A plan has an amount in a currency, a cadence (weekly, monthly or
 quarterly), a first date, one portfolio and one target. The target is a
 fixed mix of tickers with weights that add up to 100%, or one strategy the
-portfolio follows. A plan runs on a simulated portfolio (it records the
-deposit and places the buys there) or as reminders only (the person buys
-at their own broker and marks what they did).
+portfolio follows.
+
+It acts in one of three ways:
+
+- ``remind``: a list on the due date. The person buys at their own broker
+  and marks what they did. Every plan starts here unless told otherwise.
+- ``ask``: the plan prepares the date and does nothing until the person
+  says yes.
+- ``auto``: the plan does the date by itself.
+
+``book`` says where ``ask`` and ``auto`` buy. ``paper``: on a simulated
+portfolio, or in the paper account beside a portfolio at a broker.
+``broker``: orders at the portfolio's own broker, which the service allows
+only after the paper days, at a live stage that sends orders and once the
+person's account checks are clear.
 
 The terms are stored as JSON on the plan and on each of its versions.
 """
@@ -21,14 +33,29 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from stonks.plans.schedule import Cadence
 
-__all__ = ["MAX_TICKERS", "MixTarget", "PlanTerms", "RunsAs", "StrategyTarget", "Target"]
+__all__ = [
+    "DEFAULT_DRIFT_BAND",
+    "MAX_TICKERS",
+    "Acts",
+    "MixTarget",
+    "PlanTerms",
+    "StrategyTarget",
+    "Target",
+    "Where",
+]
 
 #: The most tickers one mix may hold.
 MAX_TICKERS = 20
 
 _TICKER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-_^=]{0,39}$")
 
-RunsAs = Literal["simulated", "remind"]
+#: How far one ticker's share may move from its target before the plan page
+#: suggests a full rebalance: 5 percentage points (REQ-LEAD-BUY-6).
+DEFAULT_DRIFT_BAND = 0.05
+
+Acts = Literal["remind", "ask", "auto"]
+#: Where a plan that acts buys.
+Where = Literal["paper", "broker"]
 
 
 class MixTarget(BaseModel):
@@ -88,10 +115,24 @@ class PlanTerms(BaseModel):
     cadence: Cadence
     first_date: date = Field(description="The first due date. Later dates keep its day.")
     target: Target
-    runs_as: RunsAs = Field(
+    acts: Acts = Field(
         default="remind",
-        description="simulated: the plan deposits and buys on a simulated portfolio. remind: "
-        "you get a list on the due date and buy at your own broker.",
+        description="remind: you get a list on the due date and buy at your own broker. ask: "
+        "the plan prepares the date and waits for your yes. auto: the plan does it by itself.",
+    )
+    book: Where = Field(
+        default="paper",
+        description="Where ask and auto buy. paper: a simulated portfolio, or the paper account "
+        "beside a portfolio at a broker. broker: orders at the portfolio's broker, after the "
+        "paper days, the live stages and your account checks.",
+    )
+    drift_band: float = Field(
+        default=DEFAULT_DRIFT_BAND,
+        gt=0,
+        le=1,
+        description="How far one ticker may move from its share of the mix, as a fraction (0.05 "
+        "is 5 percentage points), before the plan page suggests a full rebalance. A plan never "
+        "sells by itself.",
     )
 
     @field_validator("name")
@@ -103,6 +144,14 @@ class PlanTerms(BaseModel):
     def _finite(self) -> PlanTerms:
         if not math.isfinite(self.amount):
             raise ValueError("the amount must be a number")
+        if self.book == "broker":
+            if self.acts == "remind":
+                raise ValueError("a plan that only reminds you sends no orders to a broker")
+            if self.target.kind != "mix":
+                raise ValueError(
+                    "the money for a strategy at your broker comes from your own standing"
+                    " order, so this plan can only remind you"
+                )
         return self
 
     @property

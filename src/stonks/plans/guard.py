@@ -34,12 +34,15 @@ def mix_plan_on(
 
 
 def plan_portfolios(state: SqliteState) -> frozenset[str]:
-    """The portfolios a plan bought into on the simulator, ended plans
-    included: what it bought stays there and is still valued, split and paid
-    dividends by the trading run."""
+    """The portfolios a plan bought into on paper, by any version of its
+    terms and ended plans included: what it bought stays there and is still
+    valued, split and paid dividends by the trading run. For a portfolio at
+    a broker the paper book is the paper account beside it."""
     rows = state.sql(
-        "SELECT DISTINCT portfolio_id FROM invest_plans"
-        " WHERE json_extract(terms_json, '$.runs_as') = 'simulated'"
+        "SELECT DISTINCT p.portfolio_id FROM invest_plans p"
+        " JOIN invest_plan_versions v ON v.plan_id = p.id"
+        " WHERE json_extract(v.terms_json, '$.acts') != 'remind'"
+        " AND json_extract(v.terms_json, '$.book') = 'paper'"
     )
     return frozenset(str(r["portfolio_id"]) for r in rows)
 
