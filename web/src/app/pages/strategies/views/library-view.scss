@@ -184,6 +184,27 @@ li {
   font-weight: var(--weight-medium);
 }
 
+details summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.twins {
+  border-top: 0;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    min-height: var(--touch-min);
+    padding: 0;
+  }
+}
+
 .act {
   justify-self: end;
 }

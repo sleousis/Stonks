@@ -176,6 +176,36 @@ describe('LibraryView (Strategies > Library)', () => {
     expect(el.querySelector('.count-line')?.textContent).toContain('1 of 5 shown');
   });
 
+  it('folds the ones that are almost the same under the first (REQ-LEAD-LIB-8)', async () => {
+    const twin = (id: string, level: LibraryEntry['level']) =>
+      entry(id, { level, almost_same_as: { strategy_id: 'Calm holder', reason: 'same_rules' } });
+    await open({ ...LIBRARY, entries: [...ENTRIES, twin('Calm copy', 'idea')] });
+    expect(names()).not.toContain('Calm copy');
+    const lead = row('Calm holder');
+    expect(lead.querySelector('summary')?.textContent).toContain('1 more is almost the same');
+    expect(lead.querySelector('.twins')?.textContent).toContain('Calm copy');
+    expect(el.querySelector('.count-line')?.textContent).toContain('6 of 6 shown');
+    await type('calm copy');
+    expect(names()).toEqual(['Calm copy']);
+    expect(row('Calm copy').textContent).toContain('Almost the same as Calm holder');
+  });
+
+  it('says how often a test told the truth, with no share below ten (REQ-LEAD-LIB-9)', async () => {
+    await open({
+      ...LIBRARY,
+      track_record: { finished: 4, held_up: null, shown: false, min_shown: 10 },
+    });
+    expect(el.querySelector('.intro')?.textContent).toContain(
+      'once 10 have finished their paper period. So far: 4.',
+    );
+    fixture.destroy();
+    await open({
+      ...LIBRARY,
+      track_record: { finished: 12, held_up: 7, shown: true, min_shown: 10 },
+    });
+    expect(el.querySelector('.intro')?.textContent).toContain('7 of 12 strategies');
+  });
+
   it('copies rules into a draft in one action and opens it (REQ-LEAD-LIB-6)', async () => {
     await open();
     const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);

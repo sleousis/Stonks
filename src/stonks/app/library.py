@@ -1,5 +1,5 @@
 """LibraryService: every strategy of this install and the built-in ideas,
-listed by how far each one got (REQ-LEAD-LIB-1 to -6).
+listed by how far each one got (REQ-LEAD-LIB-1 to -6, -8, -9).
 
 - An entry carries one evidence level (:mod:`stonks.production.evidence_level`)
   and the date it fell short of its test. It never carries a return, a ratio
@@ -23,9 +23,12 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from stonks.app.context import AppContext
+from stonks.app.leaderboard import install_track_record, twin_candidate
 from stonks.app.strategy_access import author_ids
 from stonks.app.strategy_evidence import EvidenceReader, built_strategy
 from stonks.app.strategy_names import strategy_names
+from stonks.app.strategy_twins import StrategyTwin, find_twins
+from stonks.app.track_record import TrackRecord
 from stonks.auth.principal import Principal
 from stonks.core.types import AssetClass
 from stonks.ideas import builtin_ideas, load_results
@@ -97,6 +100,9 @@ class LibraryEntry(BaseModel):
     copying: Copying
     #: The catalog name and settings the lab takes for a built-in one.
     lab_strategy: str | None = None
+    #: The entry earlier in the library that this one is almost the same as
+    #: (REQ-LEAD-LIB-8). Null for an entry of its own.
+    almost_same_as: StrategyTwin | None = None
     #: It could not be read, so its level says nothing.
     unavailable: bool = False
 
@@ -116,6 +122,9 @@ class LibraryView(BaseModel):
     levels: list[LibraryLevel]
     #: Entries before any filter.
     total: int
+    #: How many strategies that finished their paper period did as well as
+    #: their test suggested, stopped ones counted (REQ-LEAD-LIB-9).
+    track_record: TrackRecord | None = None
 
 
 class LibraryService:
@@ -133,7 +142,8 @@ class LibraryService:
         level: EvidenceKey | None = None,
         principal: Principal | None = None,
     ) -> LibraryView:
-        entries = [*self._strategies(principal), *self._ideas()]
+        strategies, record = self._strategies(principal)
+        entries = [*strategies, *self._ideas()]
         total = len(entries)
         words = (q or "").casefold().split()
         keep: list[Callable[[LibraryEntry], bool]] = [
@@ -151,21 +161,27 @@ class LibraryService:
             for key in reversed(LEVELS)
         ]
         shown = [e for e in entries if level is None or e.level == level]
-        return LibraryView(entries=sorted(shown, key=_order), levels=counts, total=total)
+        return LibraryView(
+            entries=sorted(shown, key=_order), levels=counts, total=total, track_record=record
+        )
 
     # ---- strategies ----------------------------------------------------------
 
-    def _strategies(self, principal: Principal | None) -> list[LibraryEntry]:
+    def _strategies(
+        self, principal: Principal | None
+    ) -> tuple[list[LibraryEntry], TrackRecord | None]:
         with self._ctx.state() as state:
             registry = self._ctx.registry_on(state)
             handles = registry.list_all()
             ids = [h.id for h in handles]
             names, authors = strategy_names(state, ids), author_ids(state, ids)
             reader = EvidenceReader(state, registry, self._ctx.settings)
-            return [
+            entries = [
                 _strategy_entry(h, names[h.id], _author(h, authors.get(h.id), principal), reader)
                 for h in handles
             ]
+            record = install_track_record(state, registry, handles, self._ctx.settings.golive)
+        return _folded(entries, handles), record
 
     # ---- built-in ideas --------------------------------------------------------
 
@@ -176,6 +192,19 @@ class LibraryService:
             _log.warning("library.ideas_failed", error=str(exc))
             return []
         return [_idea_entry(i, results.get(i.id)) for i in ideas]
+
+
+def _folded(entries: list[LibraryEntry], handles: list[StrategyHandle]) -> list[LibraryEntry]:
+    """``entries`` in library order, each one that is almost the same as an
+    earlier one marked with it."""
+    ordered = sorted(entries, key=_order)
+    by_id = {h.id: h for h in handles}
+    try:
+        twins = find_twins([twin_candidate(by_id[e.id]) for e in ordered])
+    except Exception as exc:  # folding never hides an entry
+        _log.warning("library.twins_failed", error=type(exc).__name__)
+        return ordered
+    return [e.model_copy(update={"almost_same_as": twins.get(e.id)}) for e in ordered]
 
 
 def _order(entry: LibraryEntry) -> tuple[int, int, str, str]:

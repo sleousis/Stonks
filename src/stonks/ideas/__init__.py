@@ -6,7 +6,15 @@ idea. See ``docs/strategies/ideas.md``.
 
 from __future__ import annotations
 
-from stonks.ideas.catalog import BUILTIN_FILE, Idea, builtin_ideas, load_ideas
+from stonks.ideas.catalog import (
+    BUILTIN_FILE,
+    EuFund,
+    Idea,
+    builtin_ideas,
+    eu_funds,
+    load_ideas,
+    offered_ideas,
+)
 from stonks.ideas.check import IdeaCheckReport, IdeaIssue, check_ideas
 from stonks.ideas.results import (
     IDEA_PRESET,
@@ -28,6 +36,7 @@ __all__ = [
     "IDEA_COST_MODEL",
     "IDEA_PRESET",
     "RESULTS_DIR",
+    "EuFund",
     "Idea",
     "IdeaCheckReport",
     "IdeaIssue",
@@ -36,11 +45,13 @@ __all__ = [
     "IdeaTest",
     "builtin_ideas",
     "check_ideas",
+    "eu_funds",
     "failed_tests",
     "held_up",
     "idea_request",
     "load_ideas",
     "load_results",
+    "offered_ideas",
     "result_from_view",
     "save_result",
     "standing",

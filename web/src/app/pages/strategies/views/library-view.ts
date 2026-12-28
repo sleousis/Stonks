@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
-import type { LibraryEntry, LibraryView as Library } from '../../../api/models';
+import type { LibraryEntry, LibraryView as Library, TrackRecord } from '../../../api/models';
 import { StrategiesService } from '../../../api/strategies.service';
 import { StudioService } from '../../../api/studio.service';
 import { SessionService } from '../../../core/auth/session.service';
@@ -153,6 +153,9 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
           'Strategies stand here by how far they were checked, never by their return. A level is no promise of a profit.'
             | t
         }}
+        @if (shown()?.track_record; as r) {
+          {{ recordWords(r) }}
+        }
       </p>
 
       <div class="controls">
@@ -274,6 +277,22 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
                   @if (e.failed_tests?.length) {
                     <p>{{ 'Did not hold up: {tests}' | t: { tests: failedWords(e) } }}</p>
                   }
+                  @if (twinName(e); as name) {
+                    <p>{{ 'Almost the same as {name}' | t: { name } }}</p>
+                  }
+                  @if (folded().get(e.id); as twins) {
+                    <details>
+                      <summary>{{ twinsWords(twins.length) }}</summary>
+                      <ul class="twins">
+                        @for (x of twins; track x.id) {
+                          <li>
+                            <a [routerLink]="['/strategies', x.id]">{{ x.name }}</a>
+                            <span class="status">{{ levelLabel(x) | t }}</span>
+                          </li>
+                        }
+                      </ul>
+                    </details>
+                  }
                 </div>
                 <div class="act">
                   @if (e.copying === 'private_code') {
@@ -386,16 +405,34 @@ export class LibraryView {
   protected readonly counts = computed(() =>
     LEVELS.map((l) => ({ ...l, count: this.matching().filter((e) => e.level === l.id).length })),
   );
+  /** What the search, the filters and the picked level leave. */
+  private readonly listed = computed(() =>
+    this.matching().filter((e) => this.level() === null || e.level === this.level()),
+  );
+  /** The entries folded under each listed one they are almost the same as.
+   * One whose lead is filtered out stands on its own and names it. */
+  protected readonly folded = computed(() => {
+    const ids = new Set(this.listed().map((e) => e.id));
+    const out = new Map<string, LibraryEntry[]>();
+    for (const e of this.listed()) {
+      const lead = e.almost_same_as?.strategy_id;
+      if (lead && ids.has(lead)) out.set(lead, [...(out.get(lead) ?? []), e]);
+    }
+    return out;
+  });
+  private readonly under = computed(
+    () => new Set([...this.folded().values()].flat().map((e) => e.id)),
+  );
   protected readonly groups = computed(() =>
     LEVELS.map((l, i) => ({
       ...l,
       steps: LEVELS.map((_, step) => step < LEVELS.length - i),
-      entries: this.matching().filter((e) => e.level === l.id),
-    })).filter((g) => g.entries.length && (this.level() === null || g.id === this.level())),
+      entries: this.listed().filter((e) => e.level === l.id && !this.under().has(e.id)),
+    })).filter((g) => g.entries.length),
   );
   protected readonly countLabel = computed(() =>
     t('{n} of {all} shown', {
-      n: this.groups().reduce((sum, g) => sum + g.entries.length, 0),
+      n: this.listed().length,
       all: this.shown()?.entries.length ?? 0,
     }),
   );
@@ -438,6 +475,35 @@ export class LibraryView {
     ]
       .filter(Boolean)
       .join(' · ');
+  }
+
+  protected levelLabel(e: LibraryEntry): string {
+    return LEVELS.find((l) => l.id === e.level)?.label ?? '';
+  }
+
+  /** The entry a strategy is almost the same as, by name. */
+  protected twinName(e: LibraryEntry): string {
+    const lead = e.almost_same_as?.strategy_id;
+    return lead ? (this.shown()?.entries.find((x) => x.id === lead)?.name ?? '') : '';
+  }
+
+  protected twinsWords(n: number): string {
+    return n === 1 ? t('1 more is almost the same') : t('{n} more are almost the same', { n });
+  }
+
+  /** How often a test told the truth here, with no share below the floor
+   * (REQ-LEAD-LIB-9). */
+  protected recordWords(r: TrackRecord): string {
+    if (r.shown && r.held_up !== null && r.held_up !== undefined) {
+      return t(
+        '{well} of {all} strategies that finished their paper period did as well as their test suggested, stopped ones counted.',
+        { well: r.held_up, all: r.finished },
+      );
+    }
+    return t(
+      'How many do as well as their test suggested shows here once {min} have finished their paper period. So far: {n}.',
+      { min: r.min_shown ?? 10, n: r.finished },
+    );
   }
 
   protected paperWords(n: number): string {

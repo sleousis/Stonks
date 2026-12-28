@@ -1183,6 +1183,11 @@ whose check and all lower checks pass (`production/evidence_level.py`).
 - **Strategies are ranked, never people.** The author is You, Another member
   or Stonks. Nothing says who follows a strategy, in which portfolio or with
   what money.
+- **Almost the same.** A strategy with the same rules as an earlier entry, or
+  with test returns that moved together, folds under it (`almost_same_as`).
+- **How often a test told the truth.** The line above the list counts the
+  strategies that finished their paper period and did as well as their test
+  suggested, stopped ones included, and shows no share below ten.
 - **Copying.** A strategy made of Studio rules copies into a private draft.
   The copy starts at Idea only, and its practice note keeps how often the
   maker had checked it. The luck bar of its next test counts those tries.
@@ -1303,8 +1308,11 @@ flowchart LR
   (`stale_day`, `fx_stale_day`): a run, sync or price over one trading day, or
   an exchange rate over 5 business days older than the day it converts.
   `<app-write-error>` shows the server's sentence beside the button of a write
-  that failed. What was typed stays, and no toast repeats it. A panel that
-  fails to load has its own Retry and leaves the others alone.
+  that failed. What was typed stays, and no toast repeats it. One exception: a
+  write that moves money passes `MONEY_WRITE_HEADERS`, and when nobody knows
+  whether it went through, a toast says so too, because the page may be out of
+  sight by then. A panel that fails to load has its own Retry and leaves the
+  others alone.
 - **Risk** puts each reading next to its limit in `limitRows()`
   (`pages/insights/limit-rows.ts`): largest holding, open positions,
   largest sector, asset-class weights, gross and net exposure, volatility
@@ -2072,9 +2080,12 @@ which admins also see without a single recipient.
   caches the **app shell only**: HTML, JS, CSS, fonts and icons. It has no
   data groups, so API responses are never cached, and `/api/**` is excluded
   from navigation handling.
-- Offline, the shell swaps the page for `app-offline-page` (nothing stale is
-  shown) and brings the page back, freshly loaded, when the connection
-  returns.
+- Offline, the shell shows `app-offline-page` and keeps the routed page out
+  of sight (`KeptPage` in `shared/ui/kept-page.ts`), so nothing stale is shown
+  and nothing typed is lost. When the connection returns, a page someone
+  typed, picked or pressed something on comes back as it was, with a line
+  that its figures may be old and Reload. Any other page is freshly loaded.
+  An open `Sheet` steps aside meanwhile, so Stop trading and the menu work.
 - New versions: `AppUpdateService` asks the service worker for one on start,
   on window focus and every 5 minutes. When it is ready a toast says so and
   the console reloads 10 seconds later (or at once from the toast), but
@@ -2217,8 +2228,8 @@ the same sheet (`StopTradingService`). Viewers never see it.
 
 | What | Where | How |
 |---|---|---|
-| No network | The offline page, or the assistant with its own line | `ConnectivityService.online` |
-| Stonks does not answer, or is too busy | One line under the chrome, "No answer since 14:02, so every figure on this page is from before then" | After 3 s without an API answer the console asks `GET /api/health`. Two bad answers set `ConnectivityService.api`, at most 10 s after the loss. When Stonks is back the page is built anew. A page someone types in stays, with Reload |
+| No network | The offline page over the kept page, or the assistant with its own line | `ConnectivityService.online` |
+| Stonks does not answer, or is too busy | One line under the chrome, "No answer since 14:02, so every figure on this page is from before then" | After 3 s without an API answer the console asks `GET /api/health`. Two bad answers set `ConnectivityService.api`, at most 10 s after the loss. When Stonks is back the page is built anew. A page someone worked on stays, with Reload |
 | The scheduler, the assistant model, the broker, the market data vendor or the data store | One line each, with "Down since 14:02" | `GET /api/status/outages` each minute (`core/status/outages.service.ts`). The broker line shows only to people with a broker portfolio |
 | A page or section breaks | Its own place, with Try again | `@boundary` in `shell.html`, `*appSection` on the page |
 | An error nothing caught | One toast with Reload, and the browser's console | `core/errors/console-error-handler.ts` |

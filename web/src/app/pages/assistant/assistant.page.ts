@@ -479,6 +479,20 @@ export class AssistantPage {
     }
   }
 
+  /** A message that waited in a new chat went out while another chat is open: you stay there. */
+  protected async onStored(id: string): Promise<void> {
+    // A skill picked for that new chat goes with it, not to the next new one.
+    const skill = this.id() ? this.pendingSkill() : null;
+    if (skill) this.pendingSkill.set(null);
+    try {
+      const c = await this.conversations.get(id);
+      if (!c.temporary) this.list.upsert(c);
+      if (skill) await this.list.patch(id, { skillId: skill.id });
+    } catch {
+      void this.list.load();
+    }
+  }
+
   protected onTitle(title: string): void {
     const id = this.id();
     if (id) this.list.touch(id, { title });

@@ -67,6 +67,12 @@ export const WRITE_OUTCOME_MESSAGES: Readonly<Record<string, string>> = {
   ),
 };
 
+/** Nobody can say yet whether the write went through: check before trying again. */
+export const UNKNOWN_OUTCOMES: ReadonlySet<string | null> = new Set([
+  'write_running',
+  'write_unknown',
+]);
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
