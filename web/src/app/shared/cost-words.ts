@@ -6,6 +6,7 @@ const WORDS: Readonly<Record<string, string>> = {
   realistic: msg('Typical'),
   ibkr_tiered: msg('IBKR tiered fees'),
   ibkr_fixed: msg('IBKR fixed fees'),
+  crypto_exchange: msg('Crypto exchange fees'),
 };
 
 /** A preset or a fee schedule by name. A new one reads as its id in words. */

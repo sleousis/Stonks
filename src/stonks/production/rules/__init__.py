@@ -36,6 +36,8 @@ Order of application (``order``; lower first):
    opening orders scaled to the style exposure cap (roadmap 22.4);
 4. ``circuit_breaker`` (4) and ``operational_halt`` (5): every opening buy
    dropped after a loss halt or when the data feed is stale (BL-28);
+   ``crypto_spot_only`` (5): every opening order for a coin derivative
+   dropped, always on (REQ-LEAD-COIN-23);
 4b. ``gross_exposure`` (6), ``net_exposure`` (7), ``short_caps`` (8) and
    ``borrow_check`` (9): the short-book limits (roadmap 16.2);
 4c. ``option_greek_limits``, ``option_margin``, ``option_max_loss`` and
