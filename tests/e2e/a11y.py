@@ -395,9 +395,12 @@ _VISIBLE_NAMES = f"""(selector) => {{
 #: Controls seen at full size that are not visible now and not in a closed
 #: ``details``, dialog or popover. A control the page drew again at the new
 #: size counts when one with the same name shows. A menu button is not an
-#: action itself: what it opens is checked by name. Two moves are allowed: a
-#: contents link whose section still shows, and a table column the data table
-#: moves into its row detail on tablets (its values stay one press away).
+#: action itself: what it opens is checked by name. Three moves are allowed: a
+#: contents link whose section still shows, a table column the data table
+#: moves into its row detail on tablets (its values stay one press away), and
+#: a column its phone cards leave out (``mobile: 'hide'``, a supporting figure
+#: the row's own page shows). A table with nothing to put in a row detail
+#: marks those columns ``hide-phone`` only.
 _LOST_ACTIONS = f"""(selector) => {{
   const names = {_NAMES};
   const shown = (e) => e.checkVisibility({{ visibilityProperty: true }});
@@ -409,8 +412,8 @@ _LOST_ACTIONS = f"""(selector) => {{
     // A link to a part of this page that still shows: a contents list.
     const target = e.hash && e.pathname === location.pathname && document.getElementById(e.hash.slice(1));
     if (target && shown(target)) continue;
-    // A table's supporting column, moved into its row detail on tablets.
-    if (e.closest('th.hide-tablet')) continue;
+    // A table's supporting column: in its row detail on tablets, off its phone cards.
+    if (e.closest('th.hide-tablet, th.hide-phone')) continue;
     if (names(e).some((n) => visible.has(n))) continue;
     out.push({{ tag: e.tagName.toLowerCase(), names: names(e) }});
   }}
