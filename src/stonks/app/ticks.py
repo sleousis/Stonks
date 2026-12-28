@@ -24,6 +24,7 @@ from stonks.app.strategy_names import strategy_title
 from stonks.app.universes import LAKE_WRITE_LANE
 from stonks.auth.policy import Permission, allowed, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import step
 from stonks.core.types import AssetClass
 from stonks.execution.brokers.base import BrokerMode
@@ -335,7 +336,7 @@ def _execute_tick(
     lists = own_lists(
         registry,
         lake,
-        request.as_of or datetime.now(UTC).date(),
+        request.as_of or SYSTEM_CLOCK.now().date(),
         tickers=(request.tickers or None) if request.is_scoped else None,
         asset_class=request.asset_class,
     )

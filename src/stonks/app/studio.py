@@ -1334,7 +1334,7 @@ class StudioService:
                 None if principal is None else principal.user_id, own_list
             )
             with self._ctx.lake() as lake:
-                members = lake.members_as_of(own_list, datetime.now(UTC).date())
+                members = lake.members_as_of(own_list, SYSTEM_CLOCK.now().date())
             return TrialCheckView(
                 n_names=len(members),
                 n_untraded=0,
