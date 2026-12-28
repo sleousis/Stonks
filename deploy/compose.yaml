@@ -316,7 +316,7 @@ services:
   #   docker compose exec model-server ollama pull <model>
   # Pinned to the version the owner's PC runs natively, by digest.
   model-server:
-    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
+    image: ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
     profiles: ["ai"]
     restart: unless-stopped
     expose:
@@ -432,7 +432,7 @@ services:
   # output: the app redacts its own logs, nothing else does. Actions
   # (restart, shell) stay off: a restart here would skip the drain.
   dozzle:
-    image: amir20/dozzle:v11.6.4@sha256:0e06cdeceaeae483ef5cbd373f1350a129fc4e69d32b6e4c3248017694ca7d52
+    image: amir20/dozzle:v11.6.6@sha256:c3760318c983f5766db1999e100b26bbc7772e9625afeb9ea2ee1b85b45b89a9
     profiles: ["dozzle"]
     restart: unless-stopped
     environment:
