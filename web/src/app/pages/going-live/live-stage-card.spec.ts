@@ -47,6 +47,7 @@ const DAY: GateDayView = {
 const STAGE: LiveStageView = {
   portfolio_id: 'pf_live',
   stage: 'broker_paper',
+  path: ['sim_paper', 'gateway_readonly', 'broker_paper', 'live_small', 'live_scale'],
   next_stage: 'live_small',
   real_money: false,
   history: [
@@ -197,6 +198,63 @@ describe('LiveStageCard', () => {
     const days = [...el.querySelectorAll('.days li')].map((li) => li.textContent ?? '');
     expect(days[0]).toContain('Not clean');
     expect(days[0]).toContain('1 order still open');
+  });
+
+  const PRACTICE: LiveStageView = {
+    ...STAGE,
+    stage: 'exchange_practice',
+    path: ['sim_paper', 'gateway_readonly', 'exchange_practice', 'live_small', 'live_scale'],
+    order_checks: {
+      broker: 'Kraken',
+      order_types: ['market', 'limit'],
+      checks: [
+        {
+          order_type: 'limit',
+          ticker: 'BTC-EUR.CC',
+          quantity: 0.0001,
+          passed: false,
+          detail: 'EOrder:Trading agreement required',
+          checked_at: '2026-12-28T10:00:00Z',
+        },
+      ],
+    },
+  };
+
+  it('walks Practice in place of Broker paper and asks the exchange about each order type', async () => {
+    // REQ-LEAD-COIN-18: Kraken has no paper account
+    const el = await render(true, PRACTICE);
+    const steps = [...el.querySelectorAll('.step-name')].map((s) => s.textContent);
+    expect(steps).toEqual([
+      'Simulated',
+      'Broker read-only',
+      'Practice',
+      'Real money, small',
+      'Real money, full',
+    ]);
+    expect(el.querySelector('.step[aria-current="step"]')?.textContent).toContain('Practice');
+    const rows = () =>
+      [...el.querySelectorAll('[data-testid="order-checks"] li')].map((li) => li.textContent ?? '');
+    expect(rows()[0]).toContain('Not asked yet');
+    expect(rows()[1]).toContain('Failed');
+    expect(rows()[1]).toContain('Trading agreement required');
+    button(el, 'Ask the exchange').click();
+    const post = await nextRequest(http, '/api/portfolios/pf_live/live/order-checks', 'POST');
+    expect(post.request.body).toEqual({});
+    const passed = PRACTICE.order_checks!.checks.map((c) => ({ ...c, passed: true, detail: '' }));
+    post.flush({ ...PRACTICE, order_checks: { ...PRACTICE.order_checks!, checks: passed } });
+    (await nextRequest(http, '/api/portfolios/pf_live/live/gate-report')).flush(report(true));
+    await tick();
+    fixture.detectChanges();
+    expect(rows()[1]).toContain('Passed');
+  });
+
+  it('says how many real orders are still held to the smallest size', async () => {
+    const live: LiveStageView = { ...PRACTICE, stage: 'live_small', order_checks: null };
+    let el = await render(true, { ...live, first_orders_left: 7 });
+    expect(el.querySelector('[data-testid="first-orders"]')?.textContent).toContain('7 to go');
+    expect(el.querySelector('[data-testid="order-checks"]')).toBeNull();
+    el = await render(true, { ...live, first_orders_left: 0 });
+    expect(el.querySelector('[data-testid="first-orders"]')).toBeNull();
   });
 
   it('warns about an algo paper does not run and lists what paper does not model', async () => {

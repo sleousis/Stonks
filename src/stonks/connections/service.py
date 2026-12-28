@@ -758,6 +758,8 @@ class ConnectionService:
             return self._record_failure(scope, record, fetched.error, now)
         as_of = trading_date(now)
         results: list[PortfolioSyncResult] = []
+        from stonks.production.live.practice import practice_stay
+
         with self._state.transaction():
             self._upsert_accounts(record.id, fetched.accounts, now)
             for pf in fetched.portfolios:
@@ -766,6 +768,12 @@ class ConnectionService:
                         PortfolioSyncResult(
                             pf.target.portfolio_id, pf.target.account_id, error=pf.error
                         )
+                    )
+                    continue
+                if practice_stay(self._state, pf.target.portfolio_id) is not None:
+                    # its book is the practice one, not the real account
+                    results.append(
+                        PortfolioSyncResult(pf.target.portfolio_id, pf.target.account_id)
                     )
                     continue
                 results.append(self._write_portfolio(record.id, pf, as_of, now))
@@ -991,7 +999,20 @@ class ConnectionService:
         # every provider's trader and every order path.
         from stonks.production.live.stage_guard import guard_live_stage, portfolio_stage_lookup
 
-        return guard_live_stage(trader, portfolio_stage_lookup(self._state, portfolio_id))
+        guarded = guard_live_stage(trader, portfolio_stage_lookup(self._state, portfolio_id))
+        if cls.test_account:
+            return guarded
+        # REQ-LEAD-COIN-18: no test account, so orders at the practice stage
+        # fill inside Stonks and the first real ones stay small
+        from stonks.production.live.practice import trader_without_test_account
+
+        try:
+            return trader_without_test_account(
+                guarded, self._state, portfolio_id, FixedClock(self._clock())
+            )
+        except ValueError as exc:
+            conn.close()
+            raise ConnectionsError(str(exc)) from exc
 
     # ---- key rotation ---------------------------------------------------------------------
 

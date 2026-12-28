@@ -45,7 +45,11 @@ from stonks.connections.registry import register_provider
 from stonks.connections.settings import ConnectionsConfig
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.execution.brokers.crypto.account import CryptoAccount
-from stonks.execution.brokers.crypto.broker import CryptoBroker, crypto_stop_support
+from stonks.execution.brokers.crypto.broker import (
+    ORDER_TYPES,
+    CryptoBroker,
+    crypto_stop_support,
+)
 from stonks.execution.brokers.crypto.library import LibraryClient
 from stonks.execution.brokers.crypto.profiles.base import ExchangeProfile, KeyInfo
 from stonks.execution.brokers.crypto.profiles.registry import exchange_profiles
@@ -86,6 +90,10 @@ class CryptoConnection(BrokerConnection):
         if config.crypto.trading:
             return cls.capabilities
         return cls.capabilities - {Capability.TRADE}
+
+    @classmethod
+    def cash_currency(cls, config: ConnectionsConfig) -> str | None:
+        return config.crypto.quote_currency
 
     @classmethod
     def no_trading_reason(cls, config: ConnectionsConfig) -> str:
@@ -284,6 +292,8 @@ def _provider_for(name: str, profile: type[ExchangeProfile]) -> type[CryptoConne
             "keys_url": profile.keys_url,
             "rate_limit": profile.rate_limit,
             "stop_support": crypto_stop_support(profile),
+            "test_account": profile.test_account,
+            "checked_orders": ORDER_TYPES if profile.check_only else (),
         },
     )
 

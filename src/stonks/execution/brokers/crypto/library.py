@@ -140,6 +140,8 @@ class LibraryClient:
         turn = _turn_of(profile.name, keys)
         self._lock = turn.lock
         self._shared_markets = transport is None
+        #: Set while a request may only be a check (:meth:`check_only`).
+        self._checking = False
         self._x = _build(profile, keys, timeout_seconds, transport)
         # the library counts per client, and two clients may share a key
         self._x.incrementing_nonce = lambda: turn.number(int(self._x.nonce()))
@@ -159,6 +161,41 @@ class LibraryClient:
         """A call that places or cancels an order. No clear answer raises
         :class:`OutcomeUnknown`."""
         return self._call(op, method, args, kwargs, write=True)
+
+    def check_only(
+        self, op: str, method: str, *args: Any, params: Mapping[str, Any], **kwargs: Any
+    ) -> Any:
+        """An order in the exchange's check-only mode. The mode's field is
+        added here and looked at again just before the request is signed, so
+        an order without it never leaves."""
+        with self._lock:
+            self._checking = True
+            try:
+                return self._call(
+                    op,
+                    method,
+                    args,
+                    {**kwargs, "params": {**params, **self.profile.check_only}},
+                    write=False,
+                )
+            finally:
+                self._checking = False
+
+    def terms(self, market: str) -> dict[str, float | None]:
+        """What the exchange asks of an order in ``market``: its minimums,
+        steps and first-tier fees. ``None``: it did not say."""
+        found = self.markets()[market]
+        limits = found.get("limits") or {}
+        precision = found.get("precision") or {}
+        ticks = self._x.precisionMode == _library().TICK_SIZE
+        return {
+            "min_quantity": _number((limits.get("amount") or {}).get("min")),
+            "min_cost": _number((limits.get("cost") or {}).get("min")),
+            "quantity_step": _step(precision.get("amount"), ticks),
+            "price_step": _step(precision.get("price"), ticks),
+            "maker_fee": _number(found.get("maker")),
+            "taker_fee": _number(found.get("taker")),
+        }
 
     def markets(self) -> dict[str, Any]:
         """Every spot market by the library's symbol (``BTC/EUR``)."""
@@ -227,8 +264,17 @@ class LibraryClient:
     def _order(self, path: str, params: Any, fields: frozenset[str]) -> Any:
         if isinstance(params, list):
             return [self._order(path, p, fields) for p in cast("list[Any]", params)]
+        given = dict(params)
+        check = self.profile.check_only
+        as_check = bool(check) and all(str(given.get(k)) == v for k, v in check.items())
+        if as_check != self._checking or (not as_check and any(k in given for k in check)):
+            # never a real order in place of a check, nor a check that
+            # reads as an order
+            raise EndpointRefused(
+                f"the order at {self.profile.display_name} did not match what was asked for"
+            )
         kept: dict[str, Any] = {}
-        for name, value in dict(params).items():
+        for name, value in given.items():
             if name in fields:
                 kept[name] = value
             elif name.lower() not in TAG_FIELDS:
@@ -279,6 +325,18 @@ class LibraryClient:
         pattern = self.profile.error_codes
         found = pattern.search(str(exc)) if pattern is not None else None
         return redact_secrets(found.group(0).strip(), self._secrets) if found else None
+
+
+def _number(value: Any) -> float | None:
+    return None if value is None else float(value)
+
+
+def _step(value: Any, ticks: bool) -> float | None:
+    """The step of an amount or a price. The library gives it as the step
+    itself or, at some exchanges, as a count of decimals."""
+    if value is None:
+        return None
+    return float(value) if ticks else 10.0 ** -int(value)
 
 
 class _SilentLogger(logging.Logger):

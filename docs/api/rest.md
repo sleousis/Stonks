@@ -616,6 +616,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/portfolios/{portfolio_id}/live/options/documents` | Get Option Documents | `data.read` |  | [OptionDocumentsView](#optiondocumentsview) |
 | POST | `/api/portfolios/{portfolio_id}/live/options/documents` | Record Option Document | `live.manage` | [RecordOptionDocument](#recordoptiondocument) | [OptionDocumentsView](#optiondocumentsview) |
 | POST | `/api/portfolios/{portfolio_id}/live/options/strategy` | Start Option Real Run | `live.manage` | [StartRealRun](#startrealrun) | [OptionRunView](#optionrunview) |
+| POST | `/api/portfolios/{portfolio_id}/live/order-checks` | Check Live Orders | `portfolio.trade` | [OrderChecksBody](#orderchecksbody) | [LiveStageView](#livestageview) |
 | GET | `/api/portfolios/{portfolio_id}/live/path` | Get Live Path | `data.read` |  | [RealMoneyPathView](#realmoneypathview) |
 | PUT | `/api/portfolios/{portfolio_id}/live/path/steps/{step}` | Tick Live Path Step | `portfolio.trade` | [OwnerStepBody](#ownerstepbody) | [RealMoneyPathView](#realmoneypathview) |
 | POST | `/api/portfolios/{portfolio_id}/live/preview` | Preview Live Orders | `portfolio.trade` |  | [LivePreviewView](#livepreviewview) |
@@ -5304,7 +5305,7 @@ How a conversion before a buy is sized and costed.
 | `orders_sent` | integer | yes |  |
 | `reject_rate` | number | yes |  |
 | `session_date` | date | yes |  |
-| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "exchange_practice" \| "live_small" \| "live_scale" | yes |  |
 | `stuck_orders` | integer | yes |  |
 | `tca_gap_bps` | number \| null | yes |  |
 | `tca_orders` | integer | yes |  |
@@ -5315,12 +5316,12 @@ How a conversion before a buy is sized and costed.
 |-------|------|----------|-------------|
 | `checks` | list[[GateCheckView](#gatecheckview)] | yes |  |
 | `computed_at` | date-time | yes |  |
-| `from_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `from_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "exchange_practice" \| "live_small" \| "live_scale" | yes |  |
 | `metrics` | object | yes |  |
 | `notes` | list[string] | no |  |
 | `passed` | boolean | yes |  |
 | `portfolio_id` | string | yes |  |
-| `target` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" \| null | yes |  |
+| `target` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "exchange_practice" \| "live_small" \| "live_scale" \| null | yes |  |
 
 ### GatewayHealthView
 
@@ -6890,7 +6891,7 @@ One page of the instruments listed on ``as_of``.
 | `orders` | list[[PreviewOrderView](#previeworderview)] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `reason` | string \| null | yes |  |
-| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "exchange_practice" \| "live_small" \| "live_scale" | yes |  |
 | `status` | string | yes |  |
 | `transmitted` | boolean | yes |  |
 | `what_if_available` | boolean | yes |  |
@@ -6942,11 +6943,14 @@ One page of the instruments listed on ``as_of``.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `days` | list[[GateDayView](#gatedayview)] | yes |  |
+| `first_orders_left` | integer \| null | no |  |
 | `history` | list[[StageChangeView](#stagechangeview)] | yes |  |
-| `next_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" \| null | yes |  |
+| `next_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "exchange_practice" \| "live_small" \| "live_scale" \| null | yes |  |
+| `order_checks` | [OrderChecksView](#orderchecksview) \| null | no |  |
+| `path` | list["sim_paper" \| "gateway_readonly" \| "broker_paper" \| "exchange_practice" \| "live_small" \| "live_scale"] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `real_money` | boolean | yes |  |
-| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "exchange_practice" \| "live_small" \| "live_scale" | yes |  |
 | `warnings` | list[string] | no |  |
 
 ### LiveStopsView
@@ -8221,6 +8225,33 @@ A portfolio's live options state. ``allowed`` is true only when the level is abo
 | `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `status` | string | yes |  |
+
+### OrderCheckView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `checked_at` | date-time | yes |  |
+| `detail` | string | yes |  |
+| `order_type` | "market" \| "limit" | yes |  |
+| `passed` | boolean | yes |  |
+| `quantity` | number | yes |  |
+| `ticker` | string | yes |  |
+
+### OrderChecksBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `ticker` | string \| null | no |  |
+
+### OrderChecksView
+
+The exchange's check-only mode: it reads an order and places nothing (REQ-LEAD-COIN-18).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `broker` | string | yes |  |
+| `checks` | list[[OrderCheckView](#ordercheckview)] | yes |  |
+| `order_types` | list[string] | yes |  |
 
 ### OrderCostEstimate
 
@@ -9944,7 +9975,7 @@ Pause, resume or archive one of your portfolios (REQ-ACCT-PF-5).
 | `is_default` | boolean | no |  |
 | `kind` | "simulated" \| "broker" | yes |  |
 | `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
-| `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | no |  |
+| `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "exchange_practice" \| "live_small" \| "live_scale" | no |  |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `name` | string | yes |  |
 | `prices_from` | date \| null | no | The day of the oldest price behind value (REQ-DATA-LOSS-4); null before the first snapshot. |
@@ -10921,7 +10952,7 @@ Every gate left between paper and live for one portfolio, in order.
 | `owner_steps` | list[[OwnerStepView](#ownerstepview)] | no |  |
 | `portfolio_id` | string | yes |  |
 | `ready` | boolean | yes |  |
-| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "exchange_practice" \| "live_small" \| "live_scale" | yes |  |
 
 ### RealMoneyView
 
@@ -12615,19 +12646,19 @@ The long-short book per holding period before and after the cost model's estimat
 | `actor_name` | string \| null | no |  |
 | `created_at` | date-time | yes |  |
 | `direction` | "promote" \| "demote" | yes |  |
-| `from_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `from_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "exchange_practice" \| "live_small" \| "live_scale" | yes |  |
 | `gate_report` | object \| null | yes |  |
 | `id` | integer | yes |  |
 | `preview` | [PromotionPreviewView](#promotionpreviewview) \| null | no |  |
 | `reason` | string | yes |  |
-| `to_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `to_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "exchange_practice" \| "live_small" \| "live_scale" | yes |  |
 
 ### StageDemoteBody
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `reason` | string | yes |  |
-| `to_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `to_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "exchange_practice" \| "live_small" \| "live_scale" | yes |  |
 
 ### StagePromoteBody
 
@@ -12635,7 +12666,7 @@ The long-short book per holding period before and after the cost model's estimat
 |-------|------|----------|-------------|
 | `confirm` | string | yes |  |
 | `reason` | string | yes |  |
-| `to_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `to_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "exchange_practice" \| "live_small" \| "live_scale" | yes |  |
 
 ### StartPaperRun
 
@@ -14415,7 +14446,7 @@ Whether a portfolio trades paper or live money, and through what.
 | `last_sync_at` | string \| null | no | When its broker connection last synced. Null: no connection. |
 | `last_sync_status` | "ok" \| "partial" \| "error" \| null | no | How that sync ended. Null: no connection or no sync yet. |
 | `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
-| `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | no | Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale. |
+| `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "exchange_practice" \| "live_small" \| "live_scale" | no | Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale. |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `name` | string | yes |  |
 | `portfolio_id` | string | yes |  |

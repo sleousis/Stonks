@@ -3727,6 +3727,15 @@ cli = "stonks live stage demote"
 mcp = { limited = "a stage change stays with a person in the console or the shell" }
 
 [[capability]]
+id = "live.stage.check_orders"
+domain = "trading"
+title = "Have an exchange with no paper account check each order type, nothing placed"
+routes = ["POST /api/portfolios/{portfolio_id}/live/order-checks"]
+console = "checkLiveOrders"
+cli = "stonks live stage check-orders"
+mcp = { limited = "part of the way to real money, done by a person in the console or the shell" }
+
+[[capability]]
 id = "live.preview"
 domain = "trading"
 title = "Preview the live book's orders through the broker's what-if (never sent)"

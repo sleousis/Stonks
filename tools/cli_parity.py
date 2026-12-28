@@ -136,6 +136,7 @@ ROUTES: dict[str, tuple[str, ...]] = {
     "imports map": ("POST /api/statement-imports/symbols",),
     "live stage promote": ("POST /api/portfolios/{portfolio_id}/live/stage/promote",),
     "live stage demote": ("POST /api/portfolios/{portfolio_id}/live/stage/demote",),
+    "live stage check-orders": ("POST /api/portfolios/{portfolio_id}/live/order-checks",),
     "live rehearsal record": ("POST /api/portfolios/{portfolio_id}/live/rehearsals",),
     "settings set": ("PUT /api/settings/system/{key}",),
     "settings reset": ("POST /api/settings/system/{key}/reset",),

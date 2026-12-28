@@ -4,6 +4,12 @@ Every portfolio stands on one stage on the way to real money::
 
     sim_paper -> gateway_readonly -> broker_paper -> live_small -> live_scale
 
+- ``exchange_practice`` (REQ-EXEC-STAGE-1, owner decision LEAD24) takes the
+  place of ``broker_paper`` at an exchange that has no test account, and
+  nowhere else. Orders fill in Stonks from the exchange's live quotes and
+  none is sent. A portfolio walks one of the two, never both: which one is
+  the broker's own answer (``production.live.practice``), and
+  :func:`change_stage` refuses the other.
 - ``gateway_readonly`` (REQ-EXEC-STAGE-14, owner decision EXEC4): the
   broker gateway is connected, and account sync, reconcile and preview run
   against it, but no order is sent, not even a close (the account may hold
@@ -35,11 +41,21 @@ from stonks.accounts.audit import AuditLog
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
 from stonks.store.state import SqliteState
 
-LiveStage = Literal["sim_paper", "gateway_readonly", "broker_paper", "live_small", "live_scale"]
+LiveStage = Literal[
+    "sim_paper",
+    "gateway_readonly",
+    "broker_paper",
+    "exchange_practice",
+    "live_small",
+    "live_scale",
+]
 Direction = Literal["promote", "demote"]
 
-#: The stages in order, lowest first.
+#: Every stage, lowest first. ``broker_paper`` and ``exchange_practice`` are
+#: the same step (:func:`stage_index`).
 STAGES: tuple[LiveStage, ...] = get_args(LiveStage)
+#: Practice at an exchange that has no test account.
+PRACTICE: LiveStage = "exchange_practice"
 #: The stages that trade real money.
 REAL_MONEY: frozenset[LiveStage] = frozenset({"live_small", "live_scale"})
 #: The stages at which no order may reach a broker (REQ-EXEC-STAGE-14).
@@ -72,16 +88,27 @@ def stages_enabled(state: SqliteState) -> bool:
     return bool(rows)
 
 
+def stage_path(*, test_account: bool = True) -> tuple[LiveStage, ...]:
+    """The stages a portfolio walks, lowest first. ``test_account``: its
+    broker has one, so it practises in ``broker_paper``."""
+    skipped = PRACTICE if test_account else "broker_paper"
+    return tuple(s for s in STAGES if s != skipped)
+
+
 def stage_index(stage: str) -> int:
+    """How far up ``stage`` is. ``broker_paper`` and ``exchange_practice``
+    stand on the same step."""
     if stage not in STAGES:
         raise StageError(f"unknown stage {stage!r}; stages are {', '.join(STAGES)}")
-    return STAGES.index(cast(LiveStage, stage))
+    known = cast(LiveStage, stage)
+    return stage_path(test_account=known != PRACTICE).index(known)
 
 
-def next_stage(stage: LiveStage) -> LiveStage | None:
+def next_stage(stage: LiveStage, *, test_account: bool = True) -> LiveStage | None:
     """The stage a promotion leads to (``None`` from the top)."""
+    path = stage_path(test_account=test_account)
     i = stage_index(stage)
-    return STAGES[i + 1] if i + 1 < len(STAGES) else None
+    return path[i + 1] if i + 1 < len(path) else None
 
 
 def trades_real_money(stage: LiveStage) -> bool:
@@ -206,14 +233,23 @@ def change_stage(
     actor: str,
     reason: str,
     gate_report: dict[str, Any] | None = None,
+    test_account: bool = True,
     clock: Clock = SYSTEM_CLOCK,
 ) -> StageChange:
     """Move the portfolio to ``to_stage`` and log it, in one transaction.
 
     A promotion goes one stage up and needs ``gate_report`` (a
     ``GateReport`` as a dict) for ``to_stage`` that passed. A demotion goes
-    down any number of stages and ignores ``gate_report``."""
+    down any number of stages and ignores ``gate_report``. ``test_account``:
+    the portfolio's broker has one. A stage of the other path is refused."""
     target = stage_index(to_stage)
+    if to_stage not in stage_path(test_account=test_account):
+        raise StageError(
+            "exchange_practice is only for an exchange with no test account: this broker has"
+            " one, so practise in broker_paper"
+            if test_account
+            else "this exchange has no test account: practise in exchange_practice"
+        )
     if not isinstance(reason, str) or not reason.strip():
         raise StageError("a reason is required")
     if not isinstance(actor, str) or not actor.strip():
@@ -225,13 +261,18 @@ def change_stage(
         current = cast(LiveStage, rows[0]["live_stage"])
         now = stage_index(current)
         if target == now:
-            raise StageError(f"the portfolio is already in {current}")
+            raise StageError(
+                f"the portfolio is already in {current}"
+                if to_stage == current
+                else f"{current} and {to_stage} are the same step: move down first"
+            )
         direction: Direction = "promote" if target > now else "demote"
         report: dict[str, Any] | None = None
         if direction == "promote":
             if target != now + 1:
                 raise StageError(
-                    f"move up one stage at a time: {current} leads to {next_stage(current)}"
+                    "move up one stage at a time:"
+                    f" {current} leads to {next_stage(current, test_account=test_account)}"
                 )
             if not gate_report:
                 raise StageError(f"moving up to {to_stage} needs a gate report")

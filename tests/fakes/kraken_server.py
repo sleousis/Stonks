@@ -176,6 +176,11 @@ class FakeKraken(BaseAdapter):
         volume, price = float(fields["volume"]), PAIRS[fields["pair"]][3]
         if fields["type"] == "sell" and volume > self.balances.get("XXBT", (0, 0))[0]:
             return "EOrder:Insufficient funds"
+        if volume < 0.0001:
+            return "EGeneral:Invalid arguments:volume minimum not met"
+        if fields.get("validate") == "true":  # checked, and nothing placed
+            said = f"{fields['type']} {fields['volume']} {PAIRS[fields['pair']][0]}"
+            return {"descr": {"order": f"{said} @ {fields['ordertype']}"}}
         txid = f"OAAAAA-BBBBB-{len(self.orders):06d}"
         order = {
             "refid": None, "userref": None, "cl_ord_id": fields["cl_ord_id"], "status": "open",

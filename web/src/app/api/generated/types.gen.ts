@@ -10907,7 +10907,7 @@ export type GateDayView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Stuck Orders
      */
@@ -10937,7 +10937,7 @@ export type GateReportView = {
     /**
      * From Stage
      */
-    from_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    from_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Metrics
      */
@@ -10959,7 +10959,7 @@ export type GateReportView = {
     /**
      * Target
      */
-    target: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale' | null;
+    target: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale' | null;
 };
 
 /**
@@ -15661,7 +15661,7 @@ export type LivePreviewView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Status
      */
@@ -15795,13 +15795,22 @@ export type LiveStageView = {
      */
     days: Array<GateDayView>;
     /**
+     * First Orders Left
+     */
+    first_orders_left?: number | null;
+    /**
      * History
      */
     history: Array<StageChangeView>;
     /**
      * Next Stage
      */
-    next_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale' | null;
+    next_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale' | null;
+    order_checks?: OrderChecksView | null;
+    /**
+     * Path
+     */
+    path: Array<'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale'>;
     /**
      * Portfolio Id
      */
@@ -15813,7 +15822,7 @@ export type LiveStageView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Warnings
      */
@@ -19356,6 +19365,67 @@ export type OrderCancelResult = {
      * Status
      */
     status: string;
+};
+
+/**
+ * OrderCheckView
+ */
+export type OrderCheckView = {
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Order Type
+     */
+    order_type: 'market' | 'limit';
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * OrderChecksBody
+ */
+export type OrderChecksBody = {
+    /**
+     * Ticker
+     */
+    ticker?: string | null;
+};
+
+/**
+ * OrderChecksView
+ *
+ * The exchange's check-only mode: it reads an order and places
+ * nothing (REQ-LEAD-COIN-18).
+ */
+export type OrderChecksView = {
+    /**
+     * Broker
+     */
+    broker: string;
+    /**
+     * Checks
+     */
+    checks: Array<OrderCheckView>;
+    /**
+     * Order Types
+     */
+    order_types: Array<string>;
 };
 
 /**
@@ -24075,7 +24145,7 @@ export type PortfolioSummaryView = {
     /**
      * Live Stage
      */
-    live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Mode
      *
@@ -26812,7 +26882,7 @@ export type RealMoneyPathView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -31240,7 +31310,7 @@ export type StageChangeView = {
     /**
      * From Stage
      */
-    from_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    from_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Gate Report
      */
@@ -31259,7 +31329,7 @@ export type StageChangeView = {
     /**
      * To Stage
      */
-    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -31273,7 +31343,7 @@ export type StageDemoteBody = {
     /**
      * To Stage
      */
-    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -31291,7 +31361,7 @@ export type StagePromoteBody = {
     /**
      * To Stage
      */
-    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -36466,7 +36536,7 @@ export type TradingModeView = {
      *
      * Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale.
      */
-    live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Mode
      *
@@ -63132,6 +63202,52 @@ export type StartOptionRealRunResponses = {
 };
 
 export type StartOptionRealRunResponse = StartOptionRealRunResponses[keyof StartOptionRealRunResponses];
+
+export type CheckLiveOrdersData = {
+    body: OrderChecksBody;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/order-checks';
+};
+
+export type CheckLiveOrdersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CheckLiveOrdersError = CheckLiveOrdersErrors[keyof CheckLiveOrdersErrors];
+
+export type CheckLiveOrdersResponses = {
+    /**
+     * Successful Response
+     */
+    200: LiveStageView;
+};
+
+export type CheckLiveOrdersResponse = CheckLiveOrdersResponses[keyof CheckLiveOrdersResponses];
 
 export type GetLivePathData = {
     body?: never;

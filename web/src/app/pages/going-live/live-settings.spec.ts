@@ -54,6 +54,7 @@ const RULES: LiveRulesView = {
 const STAGE: LiveStageView = {
   portfolio_id: 'pf_live',
   stage: 'sim_paper',
+  path: ['sim_paper', 'gateway_readonly', 'broker_paper', 'live_small', 'live_scale'],
   next_stage: 'broker_paper',
   real_money: false,
   history: [],

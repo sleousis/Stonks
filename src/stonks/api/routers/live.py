@@ -28,6 +28,7 @@ from stonks.app.live import (
     LiveStageView,
     LiveStopsView,
     MarginView,
+    OrderChecksBody,
     OwnerStepBody,
     RealMoneyPathView,
     StageDemoteBody,
@@ -411,6 +412,24 @@ def demote_live_stage(
     """Down to any lower stage, with a reason. It only reduces risk, so it
     needs no second factor."""
     return _service(services).demote(principal, portfolio_id, body)
+
+
+@router.post(
+    "/{portfolio_id}/live/order-checks",
+    response_model=LiveStageView,
+    operation_id="checkLiveOrders",
+    dependencies=needs(Permission.PORTFOLIO_TRADE),
+)
+def check_live_orders(
+    portfolio_id: PortfolioId,
+    body: OrderChecksBody,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> LiveStageView:
+    """Send each order type to the exchange in its check-only mode. The
+    exchange reads the order and places nothing. Only at the practice
+    stage."""
+    return _service(services).check_orders(principal, portfolio_id, body)
 
 
 @router.post(

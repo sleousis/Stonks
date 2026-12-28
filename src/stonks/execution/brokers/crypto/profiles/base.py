@@ -107,6 +107,19 @@ class ExchangeProfile(ABC):
     #: withdrawal is off (REQ-LEAD-COIN-8).
     reports_permissions: ClassVar[bool] = True
 
+    #: The exchange has a test account Stonks can practise in. ``False``:
+    #: the practice stage takes the place of ``broker_paper``
+    #: (REQ-LEAD-COIN-18).
+    test_account: ClassVar[bool] = True
+    #: The order fields that make the exchange check an order and place
+    #: nothing. Empty: it has no such mode. The endpoint's ``order_fields``
+    #: must list them, or no check gets out.
+    check_only: ClassVar[Mapping[str, str]] = {}
+
+    @property
+    def checks_orders(self) -> bool:
+        return bool(self.check_only)
+
     @abstractmethod
     def inspect_key(self, client: LibraryClient) -> KeyInfo:
         """What the key may do and whose account it opens. A missing answer
@@ -142,4 +155,6 @@ class ExchangeProfile(ABC):
             return "it names no key fields, endpoints or signed headers"
         if not set(self.order_fields) <= self.endpoints:
             return "it places orders through an endpoint it does not list"
+        if any(not set(self.check_only) <= fields for fields in self.order_fields.values()):
+            return "its check-only field is not among its order fields"
         return None

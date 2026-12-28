@@ -21,7 +21,7 @@
       <app-loading-state [label]="'Loading the stage' | t" [rows]="3" />
     } @else {
       <ol class="ladder" [attr.aria-label]="'Stages on the way to real money' | t">
-        @for (s of stages; track s; let i = $index) {
+        @for (s of stages(); track s; let i = $index) {
           <li
             class="step"
             [class.done]="i < currentIndex()"
@@ -36,6 +36,14 @@
       </ol>
       @for (w of stage.value().warnings ?? []; track w) {
         <p class="callout" data-tone="warn" role="note" data-testid="stage-warning">{{ w | t }}</p>
+      }
+      @if (stage.value().first_orders_left; as left) {
+        <p class="callout" data-tone="neutral" role="note" data-testid="first-orders">
+          {{
+            'Your first real orders stay at the smallest size the exchange takes. {n} to go.'
+              | t: { n: left }
+          }}
+        </p>
       }
       <p class="stage-note callout" data-tone="neutral" role="note">
         {{
@@ -87,6 +95,57 @@
                 </li>
               }
             </ul>
+            @if (orderChecks(); as oc) {
+              <section
+                class="order-checks"
+                aria-labelledby="order-checks-title"
+                data-testid="order-checks"
+              >
+                <h4 id="order-checks-title">
+                  {{ 'Ask {broker} about your order types' | t: { broker: oc.broker } }}
+                </h4>
+                <p class="muted">
+                  {{
+                    'The exchange reads one smallest buy of each type and says whether it would take it. No order is placed.'
+                      | t
+                  }}
+                </p>
+                <ul class="checks">
+                  @for (row of orderCheckRows(); track row.type) {
+                    <li [attr.data-state]="row.state">
+                      <span class="check-name">{{ row.label | t }}</span>
+                      <app-status-pill
+                        [status]="checkPill[row.state].status"
+                        [label]="checkWords[row.state] | t"
+                        form="receipt"
+                        [tone]="checkPill[row.state].tone"
+                      />
+                      <span class="check-detail">
+                        @if (row.found; as f) {
+                          <span class="num">{{ quantity(f.quantity) }}</span>
+                          <strong class="ticker">{{ f.ticker }}</strong>,
+                          <span class="num">{{ dateTime(f.checked_at) }}</span>{{
+                            f.passed ? '' : '. ' + f.detail
+                          }}
+                        } @else {
+                          {{ 'Not asked yet at this stage' | t }}
+                        }
+                      </span>
+                    </li>
+                  }
+                </ul>
+                <button
+                  type="button"
+                  class="btn"
+                  [disabled]="!canTrade() || checking()"
+                  [attr.aria-busy]="checking()"
+                  (click)="checkOrders()"
+                >
+                  {{ checking() ? ('Checking…' | t) : ('Ask the exchange' | t) }}
+                </button>
+                <app-permission-note permission="portfolio.trade" />
+              </section>
+            }
             @if (r.notes?.length) {
               <div class="paper-notes" data-testid="paper-notes">
                 <h4>{{ 'What the broker paper account does not model' | t }}</h4>

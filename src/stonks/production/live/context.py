@@ -79,6 +79,10 @@ class LiveContext:
     #: on do not act there and a losing exit is the only stop-out a book
     #: can have (REQ-EXEC-DOWN-10).
     refuses_stops: bool = False
+    #: The first real orders at an exchange with no test account: the most
+    #: each ticker's opening order may be (``None``: not held,
+    #: REQ-LEAD-COIN-18).
+    first_order_sizes: Mapping[str, float] | None = None
 
     def room_left(self, cap: float | None, sent: float) -> float | None:
         """What is left of a daily ``cap`` after ``sent`` (``None``: no cap)."""
@@ -342,6 +346,7 @@ def build_live_context(
     from stonks.accounts.rules.inputs import load_account_inputs
     from stonks.accounts.rules.profiles import get_profile
     from stonks.production.live.allocation import get_allocation
+    from stonks.production.live.first_orders import first_order_sizes
 
     account: LiveAccountState | None = None
     if isinstance(broker, AccountReader):
@@ -406,4 +411,5 @@ def build_live_context(
         closed_trades=tuple(closed_trades(state, portfolio_id, as_of)),
         market_orders_only=isinstance(broker, MarketOrdersOnly) and broker.market_orders_only,
         refuses_stops=refuses_stops(broker) is not None,
+        first_order_sizes=first_order_sizes(broker, tickers) if broker is not None else None,
     )

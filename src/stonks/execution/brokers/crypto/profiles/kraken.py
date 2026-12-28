@@ -68,9 +68,14 @@ class KrakenProfile(ExchangeProfile):
                 "cl_ord_id",
                 "timeinforce",
                 "expiretm",
+                "validate",
             }
         )
     }
+    #: Kraken spot has no test account, and ``validate`` checks an order
+    #: without placing it.
+    test_account: ClassVar[bool] = False
+    check_only: ClassVar[Mapping[str, str]] = {"validate": "true"}
     signed_headers: ClassVar[frozenset[str]] = frozenset({"API-Key", "API-Sign"})
     #: A starter account may hold 15 calls and wins one back every 3 seconds.
     rate_limit: ClassVar[RateLimit] = RateLimit(per_minute=600, per_connection_per_minute=15)

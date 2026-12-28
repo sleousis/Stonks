@@ -45,10 +45,13 @@ from stonks.execution.brokers.crypto.account import CryptoAccount
 from stonks.execution.brokers.crypto.library import LibraryClient, OutcomeUnknown
 from stonks.execution.brokers.crypto.profiles.base import ExchangeProfile
 from stonks.execution.brokers.crypto.symbols import market_of, ticker_of
+from stonks.execution.brokers.practice import MarketTerms
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.execution.brokers.crypto")
 
+#: The order types Stonks sends to an exchange.
+ORDER_TYPES: tuple[str, ...] = ("market", "limit")
 #: How long an order for the day rests. Coins trade around the clock.
 DAY = timedelta(hours=24)
 
@@ -74,8 +77,9 @@ def crypto_stop_support(profile: ExchangeProfile | type[ExchangeProfile]) -> Sto
 class CryptoBroker:
     """Trades one exchange account for one portfolio."""
 
-    #: An exchange account holds real money. None has a paper account that
-    #: Stonks uses (REQ-LEAD-COIN-18).
+    #: An exchange account holds real money. Where the exchange has no test
+    #: account, practice fills inside Stonks instead (``brokers.practice``,
+    #: REQ-LEAD-COIN-18).
     real_money = True
 
     def __init__(
@@ -236,6 +240,61 @@ class CryptoBroker:
     def close(self) -> None:
         self._client.close()
 
+    # ---- practice, the check-only mode and the first orders (REQ-LEAD-COIN-18) -------------
+
+    @property
+    def currency(self) -> str:
+        return self._quote
+
+    def market_terms(self, ticker: str) -> MarketTerms:
+        """The exchange's own minimums, steps and fees. A number it does not
+        give raises: a missing fee is never taken for zero."""
+        market = self._market(ticker)
+        found = self._read("markets", lambda: self._client.terms(market))
+        missing = sorted(k for k, v in found.items() if v is None)
+        if missing:
+            raise BrokerError(
+                f"{self._profile.display_name} did not say the {', '.join(missing)} of {ticker}".replace(
+                    "_", " "
+                )
+            )
+        return MarketTerms(**found)
+
+    def check_rules(self, order: Order) -> None:
+        self._check(order)
+
+    def check_order(self, order: Order) -> None:
+        """``order`` in the exchange's check-only mode. The library's door
+        refuses the request when it would place a real one."""
+        name = self._profile.display_name
+        if not self._profile.checks_orders:
+            raise OrderRejectedError(f"{name} has no check-only mode")
+        self._check(order)
+        market = self._market(order.ticker)
+        params = {
+            "clientOrderId": self._profile.order_ref(order.client_id),
+            **self._lifetime(order),
+        }
+        try:
+            self._client.check_only(
+                "order check",
+                "create_order",
+                market,
+                order.order_type,
+                order.side,
+                order.quantity,
+                order.limit_price if order.order_type == "limit" else None,
+                params=params,
+            )
+        except ProviderUnavailable as exc:
+            raise BrokerUnavailableError(str(exc)) from None
+        except ProviderAuthError as exc:
+            raise BrokerError(str(exc)) from None
+        except ProviderError as exc:
+            raise OrderRejectedError(str(exc)) from None
+        _log.info("crypto.order_checked", exchange=self._profile.name, market=market,
+                  order_type=order.order_type)  # fmt: skip
+
     # ---- orders --------------------------------------------------------------------------
 
     def _check(self, order: Order) -> None:
@@ -244,7 +303,7 @@ class CryptoBroker:
             raise OrderRejectedError(self._orders_refused)
         if not order.client_id:
             raise OrderRejectedError("an order at an exchange needs a client id")
-        if order.order_type not in ("market", "limit"):
+        if order.order_type not in ORDER_TYPES:
             raise OrderRejectedError(
                 f"Stonks sends market and limit orders to {name}, not {order.order_type}"
             )
@@ -381,4 +440,4 @@ def _broker_error(exc: ProviderError) -> BrokerError:
     return BrokerError(str(exc))
 
 
-__all__ = ["CryptoBroker", "crypto_stop_support"]
+__all__ = ["ORDER_TYPES", "CryptoBroker", "crypto_stop_support"]

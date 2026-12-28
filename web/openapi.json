@@ -19824,6 +19824,7 @@
               "sim_paper",
               "gateway_readonly",
               "broker_paper",
+              "exchange_practice",
               "live_small",
               "live_scale"
             ],
@@ -19890,6 +19891,7 @@
               "sim_paper",
               "gateway_readonly",
               "broker_paper",
+              "exchange_practice",
               "live_small",
               "live_scale"
             ],
@@ -19923,6 +19925,7 @@
                   "sim_paper",
                   "gateway_readonly",
                   "broker_paper",
+                  "exchange_practice",
                   "live_small",
                   "live_scale"
                 ],
@@ -29003,6 +29006,7 @@
               "sim_paper",
               "gateway_readonly",
               "broker_paper",
+              "exchange_practice",
               "live_small",
               "live_scale"
             ],
@@ -29232,6 +29236,17 @@
             "title": "Days",
             "type": "array"
           },
+          "first_orders_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Orders Left"
+          },
           "history": {
             "items": {
               "$ref": "#/components/schemas/StageChangeView"
@@ -29246,6 +29261,7 @@
                   "sim_paper",
                   "gateway_readonly",
                   "broker_paper",
+                  "exchange_practice",
                   "live_small",
                   "live_scale"
                 ],
@@ -29256,6 +29272,31 @@
               }
             ],
             "title": "Next Stage"
+          },
+          "order_checks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderChecksView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "path": {
+            "items": {
+              "enum": [
+                "sim_paper",
+                "gateway_readonly",
+                "broker_paper",
+                "exchange_practice",
+                "live_small",
+                "live_scale"
+              ],
+              "type": "string"
+            },
+            "title": "Path",
+            "type": "array"
           },
           "portfolio_id": {
             "title": "Portfolio Id",
@@ -29270,6 +29311,7 @@
               "sim_paper",
               "gateway_readonly",
               "broker_paper",
+              "exchange_practice",
               "live_small",
               "live_scale"
             ],
@@ -29287,6 +29329,7 @@
         "required": [
           "portfolio_id",
           "stage",
+          "path",
           "next_stage",
           "real_money",
           "history",
@@ -35666,6 +35709,99 @@
           "cancelled"
         ],
         "title": "OrderCancelResult",
+        "type": "object"
+      },
+      "OrderCheckView": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "order_type": {
+            "enum": [
+              "market",
+              "limit"
+            ],
+            "title": "Order Type",
+            "type": "string"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_type",
+          "ticker",
+          "quantity",
+          "passed",
+          "detail",
+          "checked_at"
+        ],
+        "title": "OrderCheckView",
+        "type": "object"
+      },
+      "OrderChecksBody": {
+        "additionalProperties": false,
+        "properties": {
+          "ticker": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          }
+        },
+        "title": "OrderChecksBody",
+        "type": "object"
+      },
+      "OrderChecksView": {
+        "description": "The exchange's check-only mode: it reads an order and places\nnothing (REQ-LEAD-COIN-18).",
+        "properties": {
+          "broker": {
+            "title": "Broker",
+            "type": "string"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/OrderCheckView"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "order_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Order Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "broker",
+          "order_types",
+          "checks"
+        ],
+        "title": "OrderChecksView",
         "type": "object"
       },
       "OrderCostEstimate": {
@@ -43474,6 +43610,7 @@
               "sim_paper",
               "gateway_readonly",
               "broker_paper",
+              "exchange_practice",
               "live_small",
               "live_scale"
             ],
@@ -48531,6 +48668,7 @@
               "sim_paper",
               "gateway_readonly",
               "broker_paper",
+              "exchange_practice",
               "live_small",
               "live_scale"
             ],
@@ -56749,6 +56887,7 @@
               "sim_paper",
               "gateway_readonly",
               "broker_paper",
+              "exchange_practice",
               "live_small",
               "live_scale"
             ],
@@ -56790,6 +56929,7 @@
               "sim_paper",
               "gateway_readonly",
               "broker_paper",
+              "exchange_practice",
               "live_small",
               "live_scale"
             ],
@@ -56824,6 +56964,7 @@
               "sim_paper",
               "gateway_readonly",
               "broker_paper",
+              "exchange_practice",
               "live_small",
               "live_scale"
             ],
@@ -56858,6 +56999,7 @@
               "sim_paper",
               "gateway_readonly",
               "broker_paper",
+              "exchange_practice",
               "live_small",
               "live_scale"
             ],
@@ -66099,6 +66241,7 @@
               "sim_paper",
               "gateway_readonly",
               "broker_paper",
+              "exchange_practice",
               "live_small",
               "live_scale"
             ],
@@ -119487,6 +119630,106 @@
           "live"
         ],
         "x-permission": "live.manage"
+      }
+    },
+    "/api/portfolios/{portfolio_id}/live/order-checks": {
+      "post": {
+        "description": "Send each order type to the exchange in its check-only mode. The\nexchange reads the order and places nothing. Only at the practice\nstage.",
+        "operationId": "checkLiveOrders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderChecksBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveStageView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Check Live Orders",
+        "tags": [
+          "live"
+        ],
+        "x-permission": "portfolio.trade"
       }
     },
     "/api/portfolios/{portfolio_id}/live/path": {

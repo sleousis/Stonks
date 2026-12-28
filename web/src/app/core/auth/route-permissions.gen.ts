@@ -409,6 +409,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/portfolios/{portfolio_id}/live/downtime/{hold_id}/confirm': 'portfolio.trade',
   'POST /api/portfolios/{portfolio_id}/live/options/documents': 'live.manage',
   'POST /api/portfolios/{portfolio_id}/live/options/strategy': 'live.manage',
+  'POST /api/portfolios/{portfolio_id}/live/order-checks': 'portfolio.trade',
   'POST /api/portfolios/{portfolio_id}/live/preview': 'portfolio.trade',
   'POST /api/portfolios/{portfolio_id}/live/rehearsals': 'portfolio.trade',
   'POST /api/portfolios/{portfolio_id}/live/stage/demote': 'portfolio.trade',

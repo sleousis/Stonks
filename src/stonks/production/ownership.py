@@ -78,6 +78,9 @@ def _net_fills(
     origin = ""
     if manual is not None and "origin" in ledger_columns(state, "orders"):
         origin = " AND o.origin = 'manual'" if manual else " AND o.origin <> 'manual'"
+    from stonks.production.live.practice import own_fills  # the live package imports us
+
+    origin += own_fills(state, portfolio_id)
     rows = state.sql(
         "SELECT f.ticker, f.quantity, f.split_factor, f.filled_at, o.side FROM fills f"
         " JOIN orders o ON o.client_id = f.order_client_id"

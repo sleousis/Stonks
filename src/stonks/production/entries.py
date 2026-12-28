@@ -43,10 +43,12 @@ def ledger_entry_fills(state: SqliteState, portfolio_id: str | None) -> list[Ent
     # a database from before the column never moved a fill through a split
     moved = "split_factor" in ledger_columns(state, "fills")
     traded = AS_TRADED if moved else "f.quantity, f.price"
+    from stonks.production.live.practice import own_fills  # the live package imports us
+
     rows = state.sql(
         f"SELECT f.ticker, o.side, {traded}, f.filled_at, {origin} AS origin"
         " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
-        f" WHERE {where} ORDER BY f.id",
+        f" WHERE {where}{own_fills(state, portfolio_id)} ORDER BY f.id",
         params,
     )
     fills = [

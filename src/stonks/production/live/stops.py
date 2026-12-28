@@ -76,6 +76,7 @@ from stonks.execution.order_state import (
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns
+from stonks.production.live.practice import own_fills
 from stonks.production.rules._stop_settings import ProtectiveStopSettings
 from stonks.store.bars import bars_relation
 
@@ -424,6 +425,7 @@ def load_ledger_fills(
         manual = " AND 1 = 0" if by_hand else ""
     else:
         manual = f" AND o.origin {'=' if by_hand else '<>'} 'manual'"
+    manual += own_fills(state, portfolio_id)
     rows = state.sql(
         "SELECT f.order_client_id, o.strategy_id, f.ticker, o.side, f.quantity, f.price"
         " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"

@@ -1397,7 +1397,7 @@ Kraken spot is the first exchange (REQ-LEAD-COIN-5 to -9). How it is built and w
 
 1. An admin adds `kraken` to `[connections].enabled_providers` (or `STONKS_CONNECTIONS_ENABLED_PROVIDERS`).
 2. The trader makes a key at Kraken for Stonks alone, with every withdrawal permission off, and connects it on Broker connections or with `STONKS_CONNECT_API_KEY` and `STONKS_CONNECT_PRIVATE_KEY`. A key that can withdraw is refused and not stored.
-3. Orders stay off until an admin sets `[connections.crypto] trading = true`. Even then no real buy goes out yet, because the practice stage for an exchange with no test account (REQ-LEAD-COIN-18) is not built.
+3. Orders stay off until an admin sets `[connections.crypto] trading = true`. Kraken has no test account, so the portfolio then practises in Stonks for 20 clean sessions before a real buy ([practice](design/crypto-exchanges.md#practice)).
 
 When orders stop there, the connection's page and the alert say why:
 
@@ -1555,8 +1555,11 @@ Every portfolio has a live stage (roadmap 19.9):
 
 ```mermaid
 flowchart LR
-  A["Simulated (sim_paper)"] --> B["Broker paper (broker_paper)"] --> C["Real money, small (live_small)"] --> D["Real money, full (live_scale)"]
+  A["Simulated (sim_paper)"] --> R["Broker read-only (gateway_readonly)"] --> B["Broker paper (broker_paper)"] --> C["Real money, small (live_small)"]
+  R --> P["Practice (exchange_practice)"] --> C --> D["Real money, full (live_scale)"]
 ```
+
+A portfolio takes one of the two middle stages. An exchange with no paper account, such as Kraken, has Practice: Stonks fills the orders at the exchange's prices and sends nothing.
 
 The console shows the words, the API and the CLI the ids in brackets. Only the two Real money stages move real money, and only there does the console use brass and the LIVE stamp.
 
@@ -1574,6 +1577,7 @@ The console shows the words, the API and the CLI the ids in brackets. Only the t
 uv run stonks live stage show|report|path PORTFOLIO   # path: every gate left, in order, with its earliest date
 uv run stonks live stage promote PORTFOLIO --to broker_paper --reason "..."   # asks you to type the stage
 uv run stonks live stage demote PORTFOLIO --to sim_paper --reason "..."
+uv run stonks live stage check-orders PORTFOLIO [--ticker BTC-EUR.CC]   # at Practice: the exchange reads one smallest buy per order type and places nothing
 uv run stonks live preview PORTFOLIO
 uv run stonks live record PORTFOLIO   # the real-money record next to its test, with every change by date
 ```
@@ -1623,6 +1627,7 @@ These risk rules act on books at a real broker and never drop a closing order. T
 | `capital_ramp` | `enabled` | Gross exposure capped at the owner's allocation and the account's net liquidation value. |
 | `live_notional_caps` | `max_order_notional`, `max_day_notional`, `max_user_day_notional`, `max_global_day_notional` | Opening orders clipped per order and per day. |
 | `live_share_caps` | `max_order_shares`, `per_instrument` | Opening orders clipped to a share count per order (REQ-EXEC-SAFE-11). The default of 1,000 shares can never be unset, and `per_instrument` only lowers it for named instruments. |
+| `first_real_orders` | none, always on | At an exchange with no test account, opening orders are cut to the exchange's smallest size until 10 real orders have filled. |
 | `price_band` | `band_pct`, `nbbo_band_pct`, `delayed_band_pct`, `max_gap_pct` | Every order gets a collared limit. An opening order is dropped when the price moved too far since the decision. |
 | `max_orders_per_run` | `max_opening_orders`, `max_closing_orders` | Opening orders over the limit are dropped. Too many closes open a `runaway` halt. |
 | `account_rules` | `enabled`, `settlement_days`, `pdt_*`, `wash_sale_window_days`, `short_disclosure_threshold` | The account rules below. |

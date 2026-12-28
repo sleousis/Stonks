@@ -1151,7 +1151,8 @@ from the data, a summary strip, then sections on ink rules.
   `/go-live?strategy=<id>` link opens that Review tab for anyone, before
   the admin check.
 - **Going live** (`/going-live`). The stage path as a horizontal stepper
-  (Simulated, Broker paper, Real money small, Real money full): the current
+  (Simulated, Broker read-only, Broker paper or Practice, Real money small,
+  Real money full), read from the API's `path`: the current
   stage in accent, the real-money stages in brass. The steps are rows on an
   ink rule.
 
@@ -1362,7 +1363,10 @@ flowchart LR
   lacks reads "Not available at this broker" with what happens to opening
   orders (REQ-EXEC-BRK-18).
 - **Stage words** (`shared/live-stages.ts`, docs/design/vocabulary.md):
-  Simulated, Broker paper, Real money, small, Real money, full. The typed
+  Simulated, Broker read-only, Broker paper, Practice, Real money, small,
+  Real money, full. Practice takes the place of Broker paper at an exchange
+  with no paper account. There the Stage card has "Ask the exchange", which
+  checks each order type and places nothing (REQ-LEAD-COIN-18). The typed
   confirmation to move up is the next stage's name ("Broker paper"). Server
   sentences with stage ids go through `stageText()`.
 - **Getting there.** Portfolios (`/portfolios`) lists "Real-money settings" next to each broker
@@ -1371,7 +1375,7 @@ flowchart LR
 - **Brass only for real money.** The page reads the stage from the stage
   card (`(stageChange)`). The header stamp, the brass allocation frame and
   red buttons show only at Real money, small or Real money, full. At
-  Simulated or Broker paper the stamp is PAPER and the tickets are PAPER.
+  Simulated, Broker paper or Practice the stamp is PAPER and the tickets are PAPER.
 - **Stage everywhere.** `GET /api/portfolios` and `.../trading-modes` send
   `live_stage`, and a broker portfolio's `trading` is `live` only at
   `live_small` or `live_scale`. So the portfolio picker, Portfolios, ticket

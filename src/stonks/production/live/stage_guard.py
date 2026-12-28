@@ -20,6 +20,11 @@ without one counts as real money, so an unknown adapter fails safe.
 At the read-only gateway stage (``gateway_readonly``, REQ-EXEC-STAGE-14)
 no order goes out at all, at a paper or a live broker, closes included:
 the account may hold positions Stonks does not own. Cancels still work.
+
+At an exchange with no test account the practice stage
+(``exchange_practice``, REQ-LEAD-COIN-18) sends no real order either: its
+orders fill inside Stonks (``execution.brokers.practice``). A real broker
+that is still open when the portfolio moves there is refused here.
 """
 
 from __future__ import annotations
@@ -29,7 +34,7 @@ from typing import Any
 
 from stonks.core.types import Order
 from stonks.execution.brokers.base import StageRefusedError
-from stonks.production.live.stages import READ_ONLY, REAL_MONEY
+from stonks.production.live.stages import PRACTICE, READ_ONLY, REAL_MONEY
 
 #: Reads the portfolio's live stage at each call (``None``: unknown).
 StageLookup = Callable[[], "str | None"]
@@ -50,7 +55,18 @@ def read_only_refusal(stage: str | None) -> str | None:
     if stage in READ_ONLY:
         return (
             f"the portfolio is at the read-only gateway stage ({stage}): no order is sent"
-            " until it moves up to broker_paper"
+            " until it moves up to its paper stage"
+        )
+    return None
+
+
+def practice_refusal(stage: str | None) -> str | None:
+    """Why no order may reach a real-money account at ``stage``: practice
+    orders fill inside Stonks. ``None`` at any other stage."""
+    if stage == PRACTICE:
+        return (
+            f"the portfolio is at the practice stage ({stage}): its orders fill inside Stonks"
+            " and none goes to the exchange"
         )
     return None
 
@@ -58,9 +74,9 @@ def read_only_refusal(stage: str | None) -> str | None:
 def stage_refusal(order: Order, stage: str | None) -> str | None:
     """Why ``order`` may not go to a real-money broker at ``stage``, or
     ``None`` when it may."""
-    read_only = read_only_refusal(stage)
-    if read_only is not None:
-        return read_only
+    nothing_goes = read_only_refusal(stage) or practice_refusal(stage)
+    if nothing_goes is not None:
+        return nothing_goes
     if order_closes(order) or stage in REAL_MONEY:
         return None
     return (

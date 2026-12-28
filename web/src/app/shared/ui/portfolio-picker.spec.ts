@@ -6,7 +6,15 @@ import { provideApi } from '../../api/provide-api';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
-import { PortfolioPicker } from './portfolio-picker';
+import { PortfolioPicker, isReadOnly } from './portfolio-picker';
+
+describe('isReadOnly at Practice', () => {
+  it('is paper money, not a real account that is only read (REQ-LEAD-COIN-18)', () => {
+    const p = { kind: 'broker', trading: 'paper' };
+    expect(isReadOnly({ ...p, live_stage: 'exchange_practice' })).toBe(false);
+    expect(isReadOnly({ ...p, live_stage: 'gateway_readonly' })).toBe(true);
+  });
+});
 
 describe('PortfolioPicker', () => {
   let http: HttpTestingController;

@@ -307,6 +307,14 @@ class BrokerConnection(ABC):
     #: check can ask without opening the account.
     stop_support: ClassVar[StopSupport | None] = None
 
+    #: The broker has a paper or test account. ``False`` only at an exchange
+    #: that has none: the practice stage then takes the place of
+    #: ``broker_paper`` (REQ-EXEC-STAGE-1, owner decision LEAD24).
+    test_account: ClassVar[bool] = True
+    #: The order types the exchange can check without placing them, each of
+    #: which has to pass before real money there. Empty: it has no such mode.
+    checked_orders: ClassVar[tuple[str, ...]] = ()
+
     @classmethod
     @abstractmethod
     def open(cls, credentials: Credentials, context: ProviderContext) -> Self:
@@ -331,6 +339,12 @@ class BrokerConnection(ABC):
         :attr:`capabilities`, less any an app setting turns off (eToro's
         trading is off until ``[connections.etoro] trading`` is on)."""
         return cls.capabilities
+
+    @classmethod
+    def cash_currency(cls, config: ConnectionsConfig) -> str | None:
+        """The one currency its accounts trade in for Stonks, when it has
+        one (a crypto exchange). ``None``: the account says."""
+        return None
 
     @classmethod
     def no_trading_reason(cls, config: ConnectionsConfig) -> str:

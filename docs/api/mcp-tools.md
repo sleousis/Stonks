@@ -1024,7 +1024,8 @@ Adds: `preview`, `book`, `truncated`.
 ### `get_live_stage`
 
 A portfolio's live stage (sim_paper, gateway_readonly, broker_paper, live_small,
-live_scale), its stage changes, and the last sessions' gate metrics:
+live_scale, with exchange_practice in place of broker_paper at an
+exchange with no test account), its stage changes, and the last sessions' gate metrics:
 orders sent, rejected and stuck, fills with no commission, the TCA
 gap, the book's and the test book's returns, and drift.
 

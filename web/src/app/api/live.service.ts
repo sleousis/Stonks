@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 
 import { unwrap } from './api-call';
 import {
+  checkLiveOrders,
   chooseLiveStops,
   confirmLiveDowntime,
   demoteLiveStage,
@@ -99,6 +100,14 @@ export class LiveService {
 
   stage(portfolioId: string, days = 20) {
     return unwrap(getLiveStage({ path: { portfolio_id: portfolioId }, query: { days } }));
+  }
+
+  /**
+   * Have the exchange read one smallest buy of each order type and place
+   * nothing (REQ-LEAD-COIN-18). The answer is the stage with the results.
+   */
+  checkOrders(portfolioId: string) {
+    return unwrap(checkLiveOrders({ path: { portfolio_id: portfolioId }, body: {} }));
   }
 
   gateReport(portfolioId: string) {

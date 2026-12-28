@@ -65,8 +65,29 @@ uv run python -m stonks.connections check-key CONNECTION
 uv run python -m stonks.connections confirm-withdrawal-off CONNECTION --statement "WITHDRAWAL IS OFF"
 ```
 
+## Practice
+
+Kraken has no test account, so `exchange_practice` takes the place of `broker_paper` there (REQ-LEAD-COIN-18). A broker with a test account keeps `broker_paper`. The provider's class says which one it is, so nobody can pick the easier way.
+
+```mermaid
+flowchart LR
+  A["Read-only<br/>5 clean sessions"] --> B["Practice<br/>20 clean sessions"] --> C["Each order type<br/>checked by the exchange"] --> D["First 10 real orders<br/>at the smallest size"] --> E["Your own sizes"]
+```
+
+- **Fills.** `PracticeBroker` (`execution/brokers/practice.py`) reads the exchange's quotes, fees, minimums and steps and fills the order in Stonks. It sends the exchange nothing. A market order fills at the ask or the bid with the taker fee. A limit order that does not cross waits, and fills with the maker fee when a later look finds the price there.
+- **Cash.** Practice starts with the amount you set for the portfolio, in the currency traded there. Each new stay at the stage starts a new book.
+- **The gate.** Every check of `broker_paper` applies, with the same 20 clean sessions, the drills and the rehearsals.
+- **Order types.** Kraken reads one smallest market buy and one smallest limit buy with `validate=true` and places nothing. Both must pass within `order_check_max_age_days` (7). A later refusal takes the place of a pass. Press "Ask the exchange" on the Stage card, or run `stonks live stage check-orders PORTFOLIO`.
+- **First real orders.** The `first_real_orders` rule cuts opening orders to the exchange's smallest size until 10 real orders have filled. The broker refuses a larger one from any other path. A sell is never held. No setting turns this off.
+- **Two ledgers.** Practice and real fills share the tables. Positions, settled cash, stops, tax and the journal leave practice fills out once the portfolio trades for real (`production/live/practice.py`).
+
+What practice cannot show: how deep the market is, how long an order waits, or that a real order fills. The first real orders are the first proof of that.
+
+Coins bought for real stay at the exchange when you move the portfolio back to practice. Practice does not touch them. Move down to `sim_paper` instead to keep selling them.
+
 ## What is not built yet
 
-- Kraken has no test account, so a Kraken portfolio needs the practice stage of REQ-LEAD-COIN-18 before a real buy. Until then the stage check refuses each buy.
+- The time-off drill needs a stop that waits at the exchange. Resting stops are REQ-LEAD-COIN-14, so until they land the gate to real money cannot pass at Kraken.
+
 - Exchange minimums, price steps, fees paid in coins, resting stops and market halts are REQ-LEAD-COIN-10 to -17.
 - Nothing has run against a real Kraken account. The tests use a local stand-in for its API (`tests/fakes/kraken_server.py`).

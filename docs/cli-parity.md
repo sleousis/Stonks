@@ -56,6 +56,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks lab sweep` | `POST /api/lab/sweeps` |
 | `stonks lab verify` | `POST /api/lab/verify` |
 | `stonks live rehearsal record` | `POST /api/portfolios/{portfolio_id}/live/rehearsals` |
+| `stonks live stage check-orders` | `POST /api/portfolios/{portfolio_id}/live/order-checks` |
 | `stonks live stage demote` | `POST /api/portfolios/{portfolio_id}/live/stage/demote` |
 | `stonks live stage promote` | `POST /api/portfolios/{portfolio_id}/live/stage/promote` |
 | `stonks ops cancel` | `POST /api/ops/drain/cancel` |
@@ -395,6 +396,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `PUT /api/portfolios/{portfolio_id}/live/options/approval` | - |
 | `POST /api/portfolios/{portfolio_id}/live/options/documents` | - |
 | `POST /api/portfolios/{portfolio_id}/live/options/strategy` | - |
+| `POST /api/portfolios/{portfolio_id}/live/order-checks` | `stonks live stage check-orders` |
 | `PUT /api/portfolios/{portfolio_id}/live/path/steps/{step}` | - |
 | `POST /api/portfolios/{portfolio_id}/live/preview` | - |
 | `POST /api/portfolios/{portfolio_id}/live/rehearsals` | `stonks live rehearsal record` |
