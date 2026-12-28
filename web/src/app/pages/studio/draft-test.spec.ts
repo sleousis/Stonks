@@ -427,7 +427,7 @@ describe('DraftTest', () => {
     buttonNamed('Run lab').click();
     const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/lab-runs', 'POST');
     expect(req.request.body).toMatchObject({
-      survival_tests: ['oos', 'lookahead', 'period_stability'],
+      survival_tests: ['oos', 'period_stability', 'lookahead'],
     });
     expect((req.request.body as Record<string, unknown>)['preset']).toBeUndefined();
     req.flush({ ...job('job_lab', null), status: 'queued', progress: 0 });

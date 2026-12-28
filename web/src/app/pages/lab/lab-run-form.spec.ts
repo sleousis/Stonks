@@ -92,7 +92,11 @@ describe('LabRunFormView', () => {
     await create();
     expect(el.querySelector('.suite-list [title]')).toBeNull();
     const chips = [...el.querySelectorAll<HTMLButtonElement>('.suite-list button.chip')];
-    expect(chips.map((c) => c.textContent!.trim())).toEqual(['Out of sample', 'Period stability']);
+    expect(chips.map((c) => c.textContent!.trim())).toEqual([
+      'Out of sample',
+      'No peeking ahead',
+      'Period stability',
+    ]);
     expect(chips[0].getAttribute('aria-expanded')).toBe('false');
     expect(el.querySelector('.chip-hint')).toBeNull();
     chips[0].click();
