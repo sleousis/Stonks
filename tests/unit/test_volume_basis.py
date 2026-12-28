@@ -250,6 +250,27 @@ def test_a_split_after_the_last_bar_is_seen_in_its_adjusted_close() -> None:
     assert [r.volume for r in volume_as_traded(rows, splits)] == [100]
 
 
+def test_years_of_dividends_do_not_hide_an_old_split_after_the_last_bar() -> None:
+    """A window that ends in 2010, asked for today: one new share for two old
+    ones in 2015 doubled the adjusted close, and dividends since took 45% off
+    it again. What is left looks like no split at all."""
+    rows = [_row("2010-06-01", 10, 11, 500)]
+    old = _split("2015-03-02", 0.5)
+    today = date(2026, 12, 24)
+    assert applied_splits(rows, [old], today=today) == [old]
+    assert [r.volume for r in volume_as_traded(rows, [old], today=today)] == [1_000]
+
+
+def test_a_split_of_today_is_still_measured_behind_an_old_one() -> None:
+    """The old split is taken from the list, the one of today only when the
+    adjusted close shows it."""
+    today = date(2026, 12, 24)
+    old, new = _split("2015-03-02", 2), _split("2026-12-24", 10)
+    not_yet, applied = [_row("2010-06-01", 100, 50)], [_row("2010-06-01", 100, 5)]
+    assert applied_splits(not_yet, [old, new], today=today) == [old]
+    assert applied_splits(applied, [old, new], today=today) == [old, new]
+
+
 def test_a_dividend_on_the_split_day_does_not_hide_the_split() -> None:
     rows = [_row("2026-12-21", 100, 47.5), _row("2026-12-22", 49, 49)]
     assert [r.volume for r in volume_as_traded(rows, [_split("2026-12-22", 2)])] == [500, 1_000]

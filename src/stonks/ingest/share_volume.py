@@ -22,18 +22,22 @@ Which splits an answer already holds is read from the answer itself: the
 vendor restates the adjusted close and the volume together, so a split counts
 only when the adjusted closes show it (:func:`applied_splits`). On a split day
 the vendor's split list can be ahead of its prices, and dividing then would
-break a volume that was right.
+break a volume that was right. A split that is weeks old is in the prices by
+then, so behind the last bar of an old window the list is believed: years of
+dividends since would blur the step.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Sequence
-from datetime import date
+from datetime import date, timedelta
 from itertools import groupby, pairwise
 
 import numpy as np
 
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import today as utc_today
 from stonks.core.corporate_actions import Split
 from stonks.features.price_adjustment import later_split_ratio
 from stonks.ingest.adjustment import adj_ratio
@@ -48,6 +52,9 @@ SPLIT_STEP = 0.015
 #: any real move up (a dividend only ever lowers it).
 _LARGE_FALL = 0.8
 _RISE = 1.02
+#: The vendor's prices follow its split list within days. A split older than
+#: this is in every answer.
+_SETTLED = timedelta(days=30)
 
 
 class VolumeBasisError(DataSourceError):
@@ -92,13 +99,17 @@ def unexplained_move(row: RawPriceBar, splits: Iterable[Split]) -> bool:
     return left < _LARGE_FALL or left > _RISE
 
 
-def applied_splits(rows: Sequence[RawPriceBar], splits: Iterable[Split]) -> list[Split]:
+def applied_splits(
+    rows: Sequence[RawPriceBar], splits: Iterable[Split], *, today: date | None = None
+) -> list[Split]:
     """The ``splits`` (one ticker's) the answer ``rows`` is restated for.
 
     The adjusted close over the close falls to one part in ``ratio`` before a
     split the vendor applied, and stays where it is before one it did not. A
-    split after the last row is measured against 1, the value of a bar nothing
-    happened to since. Without closes to compare the split list is believed."""
+    split after the last row is believed once it is :data:`_SETTLED` by
+    ``today``, the day of the fetch. A newer one is measured against 1, the
+    value of a bar nothing happened to since. Without closes to compare the
+    split list is believed."""
     ordered = sorted(rows, key=lambda r: r.date)
     if not ordered:
         return []
@@ -106,6 +117,7 @@ def applied_splits(rows: Sequence[RawPriceBar], splits: Iterable[Split]) -> list
     stamps = np.array(days, dtype="datetime64[D]")
     ratios = [adj_ratio(r.close, r.adj_close) for r in ordered]
     known = sorted((s for s in splits if s.ex_date > days[0]), key=lambda s: s.ex_date)
+    settled_by = (today or utc_today(SYSTEM_CLOCK)) - _SETTLED
 
     def first_bar(split: Split) -> int:
         return int(np.searchsorted(stamps, np.datetime64(split.ex_date, "D")))
@@ -114,15 +126,22 @@ def applied_splits(rows: Sequence[RawPriceBar], splits: Iterable[Split]) -> list
     for index, group in groupby(known, key=first_bar):
         members = list(group)
         before, after = ratios[index - 1], ratios[index] if index < len(days) else 1.0
-        if before is None or after is None or _shows(before / after, members):
+        if index == len(days):
+            settled = [s for s in members if s.ex_date <= settled_by]
+            out.extend(settled)
+            members = members[len(settled) :]
+            after = 1 / math.prod(s.ratio for s in settled)
+        if members and (before is None or after is None or _shows(before / after, members)):
             out.extend(members)
     return out
 
 
-def volume_as_traded(rows: Sequence[RawPriceBar], splits: Iterable[Split]) -> list[RawPriceBar]:
-    """One ticker's ``rows`` with their volume in the shares that traded and
-    labelled so. Rows that already are stay untouched."""
-    held = applied_splits(rows, splits)
+def volume_as_traded(
+    rows: Sequence[RawPriceBar], splits: Iterable[Split], *, today: date | None = None
+) -> list[RawPriceBar]:
+    """One ticker's ``rows``, fetched ``today``, with their volume in the
+    shares that traded and labelled so. Rows that already are stay untouched."""
+    held = applied_splits(rows, splits, today=today)
     ratios = later_split_ratio([r.date for r in rows], held)
     return [_restated(row, float(ratio)) for row, ratio in zip(rows, ratios, strict=True)]
 
