@@ -200,6 +200,12 @@ def test_the_day_of_a_split_starts_with_no_gain_and_no_loss(lake, state, ratio, 
     assert whole.gross_exposure == pytest.approx(60_600.0)
 
 
+def test_the_prior_close_of_a_pence_quote_is_read_in_pounds(lake):
+    lake.con.execute("UPDATE instruments SET currency = 'GBX' WHERE id = ?", [TICKER])
+    daily(lake, {date(2026, 9, 22): 480.0})
+    assert lake_reference_prices(lake)([TICKER], DAY) == {TICKER: pytest.approx(4.80)}
+
+
 # ---- positions with no stop ------------------------------------------------------------
 
 

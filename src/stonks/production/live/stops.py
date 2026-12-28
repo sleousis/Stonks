@@ -85,7 +85,7 @@ from stonks.logging import get_logger
 from stonks.production.corporate_actions import load_corporate_actions
 from stonks.production.ledger import ledger_columns
 from stonks.production.rules._stop_settings import ProtectiveStopSettings
-from stonks.production.share_basis import share_basis
+from stonks.production.share_basis import order_in_new_shares, share_basis
 from stonks.store.bars import bars_relation
 
 if TYPE_CHECKING:
@@ -988,87 +988,84 @@ def sweep_paper_stops(
     *,
     portfolio_id: str,
     as_of: date,
+    actions: CorporateActions | None,
     make_broker: Callable[[Portfolio], SimulatedBroker] | None = None,
 ) -> list[tuple[Order, Fill]]:
     """Fill a simulated book's working stops from the daily bars after the
     day each was placed, up to ``as_of``, through the simulated broker's
-    resting stops. ``portfolio`` changes in place. Returns each stop that
-    filled (as filled) with its fill, for the caller to record with the
-    run's snapshot."""
+    resting stops. The bars and the stops are read in the shares of
+    ``portfolio``, those of ``as_of``: a split is not a fall, and a quote in
+    pence is read in pounds. ``portfolio`` changes in place. Returns each
+    stop that filled (as filled) with its fill, in the shares of the day it
+    filled, for the caller to record with the run's snapshot
+    (:func:`write_as_filled`)."""
     from stonks.backtest.simulated_broker import SimulatedBroker
+    from stonks.production.paper_fills import load_open_bars
 
     if lake is None or not stops_recorded(state):
         return []
     marks = ",".join("?" for _ in NON_TERMINAL_STATUSES)
     rows = state.sql(
         "SELECT client_id, ticker, side, quantity, order_type, stop_price, limit_price,"
-        " strategy_id, tick_id, oca_group, decided_at, decision_context_json, created_at"
+        " strategy_id, tick_id, oca_group, decided_at, decision_context_json, created_at,"
+        " status, updated_at"
         f" FROM orders WHERE portfolio_id = ? AND protective = 1 AND status IN ({marks})"
         " AND stop_price IS NOT NULL ORDER BY created_at, rowid",
         [portfolio_id, *NON_TERMINAL_STATUSES],
     )
     if not rows:
         return []
-    stops = [(_stop_order(r, portfolio_id), placed_day(r)) for r in rows]
-    first = min(day for _, day in stops) + timedelta(days=1)
-    if first > as_of:
-        return []
+    basis = share_basis(state, portfolio_id, actions, on=as_of)
+    stops: list[tuple[Order, date]] = []
+    for r in rows:
+        placed = placed_day(r)
+        factor = basis.order_factor(
+            r["ticker"], placed, status=r["status"], updated_at=r["updated_at"]
+        )
+        stops.append((order_in_new_shares(_stop_order(r, portfolio_id), factor), placed))
     stopped = sorted({o.ticker for o, _ in stops})
-    bars = lake.sql(
-        "SELECT ticker, CAST(timestamp AS DATE) AS date, open, high, low"
-        f" FROM {bars_relation(lake, stopped, '1d')}"
-        " WHERE interval = '1d' AND ticker = ANY(?) AND timestamp >= ? AND timestamp < ?"
-        " ORDER BY timestamp, ticker",
-        [
-            stopped,
-            day_start(first),
-            day_start(as_of + timedelta(days=1)),
-        ],
-    )
+    bars = load_open_bars(lake, stopped, min(day for _, day in stops), as_of)
     broker = make_broker(portfolio) if make_broker is not None else SimulatedBroker(portfolio)
     by_id = {o.client_id: o for o, _ in stops}
-    fills: list[Fill] = []
-    by_day: dict[date, list[dict[str, Any]]] = {}
-    for record in bars.to_dict("records"):
-        raw_day = record["date"]
-        bar_day: date = raw_day.date() if isinstance(raw_day, datetime) else raw_day
-        by_day.setdefault(bar_day, []).append(record)
-    for bar_day in sorted(by_day):
-        rows_of_day = by_day[bar_day]
+    out: list[tuple[Order, Fill]] = []
+    for bar_day in sorted(bars):
+        row = bars[bar_day]
+        factors = {t: basis.factor(t, bar_day) for t in row}
         for order, placed in stops:
             if placed < bar_day:
                 broker.place_order(order)  # rests; a no-op once resting or filled
         broker.set_prices(
-            _column(rows_of_day, "open"),
+            {t: b.open / factors[t] for t, b in row.items()},
             bar_day,
-            highs=_column(rows_of_day, "high"),
-            lows=_column(rows_of_day, "low"),
+            highs={t: b.high / factors[t] for t, b in row.items() if b.high is not None},
+            lows={t: b.low / factors[t] for t, b in row.items() if b.low is not None},
         )
-        fills.extend(broker.trigger_resting())
-    out: list[tuple[Order, Fill]] = []
-    for f in fills:
-        order = by_id[f.order_client_id]
-        out.append((replace(order, quantity=f.quantity), f))
-        _log.info(
-            "stops.paper_filled",
-            portfolio_id=portfolio_id,
-            client_id=f.order_client_id,
-            price=f.price,
-            quantity=f.quantity,
-        )
+        for f in broker.trigger_resting():
+            factor = factors[f.ticker]
+            fill = replace(f, quantity=f.quantity / factor, price=f.price * factor)
+            order = replace(by_id[f.order_client_id], quantity=f.quantity)
+            out.append((order_in_new_shares(order, 1.0 / factor), fill))
+            _log.info(
+                "stops.paper_filled",
+                portfolio_id=portfolio_id,
+                client_id=fill.order_client_id,
+                price=fill.price,
+                quantity=fill.quantity,
+            )
     # a stop the bars could not fill but whose position is gone is cancelled
     # by the run's plan, not here
     return out
 
 
-def _column(rows: Sequence[Mapping[str, Any]], name: str) -> dict[str, float]:
-    """``ticker -> value`` of one bar column, missing values left out."""
-    out: dict[str, float] = {}
-    for row in rows:
-        value = row.get(name)
-        if value is not None and value == value:  # not NaN
-            out[str(row["ticker"])] = float(value)
-    return out
+def write_as_filled(state: SqliteState, swept: Iterable[tuple[Order, Fill]]) -> None:
+    """The row of each stop :func:`sweep_paper_stops` filled says what
+    traded (TO-11): its quantity and its price in the shares of the day it
+    filled. Call inside the transaction that records the fills."""
+    for order, _ in swept:
+        state.execute(
+            "UPDATE orders SET quantity = ?, stop_price = ?, limit_price = ? WHERE client_id = ?",
+            [order.quantity, order.stop_price, order.limit_price, order.client_id],
+        )
 
 
 def placed_day(row: Any) -> date:

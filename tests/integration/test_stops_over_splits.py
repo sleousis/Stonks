@@ -3,8 +3,8 @@
 100 shares with a stop at 180 become 400 shares worth a quarter each on the
 ex-date of a 4:1 split. Everything that compares the ledger with the broker,
 or a stop with a price, has to count in the same shares: the ``live_stops``
-job after the open, the stop a person attached to a manual entry and the
-alert for a position with no stop."""
+job after the open, the stop a person attached to a manual entry, the alert
+for a position with no stop, and the sweep that fills a paper book's stops."""
 
 from __future__ import annotations
 
@@ -224,6 +224,107 @@ def test_shares_bought_after_the_split_grow_the_stop_by_themselves_only(world, r
     world.book.positions[account.id] = [fake_position("UP", mine + 7.0, 1.0)]
     assert morning(world, DAY3) == {"placed": 0, "cancelled": 0, "kept": 1}
     assert stops(world, world.live)[0]["quantity"] == pytest.approx(mine)
+
+
+# ---- a paper book's sweep ------------------------------------------------------------
+
+
+def paper_position(world) -> float:
+    import json
+
+    [snap] = world.state.sql(
+        "SELECT positions_json FROM portfolio_snapshots WHERE portfolio_id = ?"
+        " ORDER BY rowid DESC LIMIT 1",
+        [world.sim],
+    )
+    return json.loads(snap["positions_json"]).get("UP.US", 0.0)
+
+
+@RATIOS
+def test_a_split_is_not_a_stop_out(world, ratio):
+    """The price is a quarter of yesterday's and nothing was lost."""
+    tick(world, DAY1)
+    shares = paper_position(world)
+    [before] = stops(world, world.sim)
+    split(world, ratio)
+    for day in (DAY2, DAY3):
+        tick(world, day)
+        [stop] = stops(world, world.sim, working=False)
+        assert stop["client_id"] == before["client_id"] and stop["state"] == "accepted"
+        assert stop["quantity"] == pytest.approx(shares * ratio)
+        assert stop["stop_price"] == pytest.approx(before["stop_price"] / ratio)
+        assert paper_position(world) == pytest.approx(shares * ratio)
+
+
+@RATIOS
+def test_a_real_fall_after_the_split_sells_every_new_share(world, ratio):
+    tick(world, DAY1)
+    shares = paper_position(world)
+    [before] = stops(world, world.sim)
+    price = split(world, ratio, bars=1)
+    level = before["stop_price"] / ratio
+    world.lake.upsert_prices(
+        pd.DataFrame([{"ticker": "UP.US", "date": DAY2, "open": price, "high": price,
+                       "low": level * 0.9, "close": level * 0.95, "adj_close": level * 0.95,
+                       "volume": 1_000_000}])
+    )  # fmt: skip
+    tick(world, DAY2)
+    [stop] = [s for s in stops(world, world.sim, working=False) if s["state"] == "filled"]
+    [fill] = world.state.sql(
+        "SELECT quantity, price FROM fills WHERE order_client_id = ?", [stop["client_id"]]
+    )
+    assert fill["quantity"] == pytest.approx(shares * ratio)
+    assert fill["price"] == pytest.approx(level)
+    # the finished row says what traded
+    assert stop["quantity"] == pytest.approx(shares * ratio)
+    assert stop["stop_price"] == pytest.approx(level)
+
+
+def test_a_stop_hit_before_the_split_is_booked_in_the_shares_of_its_day(world):
+    """No run for two days: the stop was hit on Wednesday, the split came on
+    Thursday, and the run on Thursday books both."""
+    tick(world, DAY1)
+    shares = paper_position(world)
+    [before] = stops(world, world.sim)
+    split(world, 4.0, day=DAY3, bars=1)
+    level = before["stop_price"]
+    world.lake.upsert_prices(
+        pd.DataFrame([{"ticker": "UP.US", "date": DAY2, "open": level + 1, "high": level + 2,
+                       "low": level - 3, "close": level - 2, "adj_close": level - 2,
+                       "volume": 1_000_000}])
+    )  # fmt: skip
+    tick(world, DAY3)
+    [fill] = world.state.sql(
+        "SELECT quantity, price, filled_at FROM fills WHERE order_client_id = ?",
+        [before["client_id"]],
+    )
+    assert str(fill["filled_at"]).startswith(DAY2.isoformat())
+    assert fill["quantity"] == pytest.approx(shares)
+    assert fill["price"] == pytest.approx(level)
+
+
+# ---- a price in pence ------------------------------------------------------------------
+
+
+def test_a_paper_stop_on_a_price_in_pence_triggers_in_pounds(world):
+    world.lake.con.execute("UPDATE instruments SET currency = 'GBX' WHERE id = 'UP.US'")
+    tick(world, DAY1)
+    [stop] = stops(world, world.sim)
+    level = stop["stop_price"]
+    assert level < 2.0  # pounds
+    shares = paper_position(world)
+    world.lake.upsert_prices(
+        pd.DataFrame([{"ticker": "UP.US", "date": DAY2, "open": level * 100 + 2,
+                       "high": level * 100 + 3, "low": level * 100 - 5,
+                       "close": level * 100 - 4, "adj_close": level * 100 - 4,
+                       "volume": 1_000_000}])
+    )  # fmt: skip
+    tick(world, DAY2)
+    [fill] = world.state.sql(
+        "SELECT quantity, price FROM fills WHERE order_client_id = ?", [stop["client_id"]]
+    )
+    assert fill["price"] == pytest.approx(level)
+    assert fill["quantity"] == pytest.approx(shares)
 
 
 # ---- the stop a person attached to their own entry ----------------------------------------

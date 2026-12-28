@@ -20,10 +20,11 @@ far it was moved (:meth:`ShareBasis.fill_factor`). An order does not, so
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 
 from stonks.core.corporate_actions import CorporateActions, Split
+from stonks.core.types import Order
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES
 from stonks.production.corporate_actions import LEDGER, ledger_enabled
 from stonks.store.corporate_actions import new_events
@@ -105,6 +106,20 @@ def share_basis(
         twice += [s for s in listed if s.ex_date not in by_day and s not in new]
     kept = [e for events in known.without(twice).by_ticker.values() for e in events]
     return ShareBasis(on, CorporateActions.from_events([*kept, *unlisted]), handled)
+
+
+def order_in_new_shares(order: Order, factor: float) -> Order:
+    """``order`` in the shares ``factor`` of which one of its own became:
+    more shares, each at a lower price, for the same money."""
+    if factor == 1.0:
+        return order
+    limit, stop = order.limit_price, order.stop_price
+    return replace(
+        order,
+        quantity=order.quantity * factor,
+        limit_price=None if limit is None else limit / factor,
+        stop_price=None if stop is None else stop / factor,
+    )
 
 
 def _moment(raw: object) -> datetime:

@@ -206,6 +206,7 @@ from stonks.production.live.stops import (
     stops_recorded,
     sweep_paper_stops,
     tag_exits,
+    write_as_filled,
 )
 from stonks.production.monitor_settings import RiskMonitorSettings
 from stonks.production.order_lineage import data_lineage, stamp_lineage
@@ -1549,6 +1550,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             portfolio,
             portfolio_id=portfolio_id,
             as_of=as_of,
+            actions=splits,
             make_broker=settings.simulated_costs.build_broker,
         )
         for order, fill in stop_fills:
@@ -1754,6 +1756,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 for order, fill in stop_fills:
                     _record_order(state, order, status="filled", portfolio_id=scope)
                     _record_fill(state, fill, portfolio_id=scope)
+                write_as_filled(state, stop_fills)
                 changed = persist_corporate_actions()
                 if not external:
                     stop_summary = sync_stops(portfolio.positions, verdict)
@@ -2355,6 +2358,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                     _record_fill(
                         state, fill, portfolio_id=scope, arrival_price=_arrival(broker, fill)
                     )
+            write_as_filled(state, stop_fills)
             persist_corporate_actions()
             if financing is not None:
                 record_accrual(state, portfolio_id, as_of, financing, tick_id=tick_id)

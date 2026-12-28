@@ -7,7 +7,8 @@ from datetime import date
 import pytest
 
 from stonks.core.corporate_actions import CorporateActions, Split
-from stonks.production.share_basis import share_basis
+from stonks.core.types import Order
+from stonks.production.share_basis import order_in_new_shares, share_basis
 from stonks.store.state import SqliteState
 
 PF = "pf_default"
@@ -108,6 +109,14 @@ def test_another_split_of_the_ticker_does_not_hide_the_recorded_one(state):
     handled(state)
     later = CorporateActions.from_events([Split("A.US", LATER, 2.0)])
     assert share_basis(state, PF, later, on=LATER).factor("A.US", BOUGHT) == 8.0
+
+
+def test_an_order_in_new_shares_is_worth_the_same():
+    stop = Order(client_id="s", ticker="A.US", side="sell", quantity=100.0, order_type="stop",
+                 stop_price=180.0)  # fmt: skip
+    after = order_in_new_shares(stop, 4.0)
+    assert (after.quantity, after.stop_price, after.limit_price) == (400.0, 45.0, None)
+    assert order_in_new_shares(stop, 1.0) is stop
 
 
 def test_events_can_be_left_out():

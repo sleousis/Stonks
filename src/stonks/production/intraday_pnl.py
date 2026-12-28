@@ -50,6 +50,7 @@ from stonks.core.corporate_actions import CorporateActions
 from stonks.core.stream import QuoteTick, StreamBar, StreamEvent, TradeTick
 from stonks.core.timeutil import as_datetime
 from stonks.core.types import Portfolio
+from stonks.fx.units import price_scales
 from stonks.logging import get_logger
 from stonks.production.corporate_actions import ActionsFor, load_corporate_actions
 from stonks.production.intraday_pnl_settings import IntradayPnlSettings
@@ -430,7 +431,8 @@ def _new_fills(
 
 def lake_reference_prices(lake: Any) -> ReferencePrices:
     """Prior closes from the lake's daily ``prices``: the raw close on the
-    last trading day before ``day``, in the shares of ``day``."""
+    last trading day before ``day``, in the major currency unit (pounds, not
+    pence) and in the shares of ``day``."""
 
     def read(tickers: Sequence[str], day: date) -> dict[str, float]:
         if not tickers:
@@ -443,6 +445,7 @@ def lake_reference_prices(lake: Any) -> ReferencePrices:
             " WHERE rn = 1",
             [sorted(set(tickers)), day],
         )
+        scales = price_scales(lake, tickers)
         actions = load_corporate_actions(lake, tickers)
         out: dict[str, float] = {}
         for r in df.to_dict("records"):
@@ -451,7 +454,7 @@ def lake_reference_prices(lake: Any) -> ReferencePrices:
             ticker = str(r["ticker"])
             closed = as_datetime(r["date"]).date()
             split = actions.split_factor(ticker, after=closed, through=day)
-            out[ticker] = float(r["close"]) / split
+            out[ticker] = float(r["close"]) * scales.get(ticker, 1.0) / split
         return out
 
     return read
