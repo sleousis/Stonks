@@ -58,6 +58,8 @@ from stonks.scheduling.jobs import (
     price_source,
     retention_outcome,
     retrain_body,
+    stream_final_body,
+    stream_off,
     universes_outcome,
 )
 
@@ -187,6 +189,19 @@ def in_process_ingest_funds(ctx: RunContext) -> JobOutcome:
     body = fund_lists_body(ctx)
     if body is None:
         return no_fund_lists()
+    ex = _executor(ctx)
+    job = ex.services.ingest.submit(IngestRequest.model_validate(body))
+    return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
+
+
+@IN_PROCESS_ACTIONS.register("stream_final")
+def in_process_stream_final(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action, on the server's ``lake_write`` lane."""
+    from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
+
+    body = stream_final_body(ctx)
+    if body is None:
+        return stream_off()
     ex = _executor(ctx)
     job = ex.services.ingest.submit(IngestRequest.model_validate(body))
     return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
@@ -403,11 +418,11 @@ def in_process_backup(ctx: RunContext) -> JobOutcome:
 def in_process_price_alerts(ctx: RunContext) -> JobOutcome:
     """Every person's price alert rules against the latest closes, or the
     latest 1m bars (``intraday``, skipped while streaming is off)."""
-    from stonks.app.price_alerts import STREAMING_OFF, streaming_on
+    from stonks.app.price_alerts import intraday_check_off
 
     intraday = bool(ctx.params.get("intraday"))
-    if intraday and not streaming_on(ctx.settings):
-        return JobOutcome("skipped", {"reason": STREAMING_OFF})
+    if intraday and (off := intraday_check_off(ctx.settings)):
+        return JobOutcome("skipped", {"reason": off})
     out = _executor(ctx).services.price_alerts.evaluate(as_of=ctx.fire.as_of, intraday=intraday)
     return JobOutcome("succeeded", out.as_dict())
 

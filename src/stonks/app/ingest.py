@@ -78,6 +78,7 @@ IngestKind = Literal[
     "aggregate",
     "all_intervals",
     "statement_audit",
+    "stream_final",
     "estimates",
 ]
 #: Mirrors ``stonks.ingest.sources.registry.SOURCE_IDS`` (a test pins it).

@@ -212,7 +212,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `retention`: delete log files after 90 days, quarantined bars and ingest rows after 2 years, warn then erase accounts dormant 24 months; never the audit log, trades or bars ([retention.md](retention.md)) | 04:45 UTC daily | none |
 | `api_housekeeping`: delete finished jobs older than 30 days (their ids then answer `job_expired`) and Idempotency-Key answers older than 24 hours, and tell people about API tokens that expire within 7 days ([security.md](security.md)) | 04:45 UTC daily | none |
 | `price_alerts`: every person's price alerts against the new closes | close + 40 min | none |
-| `price_alerts_intraday`: the same alerts on the latest 1m bars, while `[streaming] enabled = true`. It skips while streaming is off | every minute | none |
+| `price_alerts_intraday`: the alerts of the data key's holder on the latest 1m bars, for a stream that runs in its own process. It skips while `[streaming] enabled = false`, and with `[streaming] run_in_app` (the default), since the app then checks them itself every few seconds | every minute | none |
 | `notification_digest`: every daily summary whose local time has passed | every 15 min | none |
 | `screen_alerts`: every due saved-screen alert on the new closes | close + 42 min | none |
 | `price_check`: held and signalled tickers against a second source (see Second-source price check) | close + 42 min | none |
@@ -254,7 +254,8 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `live_margin`: the margin cushion of each margin account, with an alert when it is thin (see Margin accounts) | every 30 minutes | none |
 | `algo_slices`: sends the due child slices of TWAP and VWAP orders Stonks works itself (see [execution algos](execution-algos.md)) | every 5 minutes | none |
 | `halt_cancels`: sends the cancels the kill switch could not send while the broker gateway was down | every 2 minutes | none |
-| `engine_start`: start the intraday engine process (see [intraday](design/intraday.md)) | open - 15 min | none |
+| `engine_start`: start the intraday engine, only when a portfolio trades during the day (see [intraday](design/intraday.md)) | open - 15 min | none |
+| `stream_final`: replace the day's streamed minutes with the vendor's final ones | 04:15 UTC daily | none |
 | `engine_stop`: ask the intraday engine to stop, and wait for it. Its working orders end then | close + 10 min | none |
 
 Session jobs run on NYSE trading days. `price_check` skips while `[production.price_check] enabled = false`. The two engine jobs skip while `[engine] enabled = false`. The two options jobs skip while `[production.options] live = false`. The IB Gateway jobs skip while `[brokers.ibkr.gateways]` is empty (the two reconcile checks also while no gateway lists a portfolio, and `live_margin` while no portfolio has a margin profile). `ingest_metadata` picks its source by itself: EODHD with a key and a paid plan in `[ensure.plans]`, else Yahoo, since the free EODHD plan has no metadata (see [Splits and dividends](#splits-and-dividends)). `ingest_prices` reads EODHD once `EODHD_API_KEY` is set, and Yahoo while it is not, so an install with no key still gets its daily bars. A `source` param picks one for good.
@@ -453,7 +454,7 @@ Every answer carries an `X-Request-Id` header. The log line `api.request` has th
 
 ### Intraday engine monitoring
 
-The intraday engine runs in its own process, or inside `stonks serve` with `[engine] run_in_app`. Its monitor writes one `engine_status` row (SQLite migration 044) every `publish_seconds` (15) and when it stops. `GET /metrics` renders it, labelled by `engine` and `source`, never by key or account:
+The intraday engine runs inside `stonks serve`, or in its own process with `[engine] run_in_app = false`. Its monitor writes one `engine_status` row (SQLite migration 044) every `publish_seconds` (15) and when it stops. `GET /metrics` renders it, labelled by `engine` and `source`, never by key or account:
 
 | Metric | What it tells |
 |---|---|
@@ -507,7 +508,7 @@ A job that sends real-money orders (`tick`, `live_submit`, `live_stops`, `algo_s
 - `running`: a scheduler heartbeated in the last few minutes (hosted or on its own), or a scheduled run is in progress. The console's Schedule page warns when none runs, since jobs then only start by hand.
 - `origin` on each recent run: `schedule`, `run_now`, or `outside` for a trading run started from the console's Orders page, the API or the CLI. Those come from `tick_runs` without a scheduled run and are named after the trading run job, so its Last run counts them. They carry the status (`succeeded`, `partial`, `failed`), the day and the tick id, never order counts.
 - `actor`, `duration_seconds` and `error` on each run: who started it (`scheduler`, `admin` for Run now, `outside`), how long it took, and the plain sentence of a failed run. A run that waited on an app job takes that job's plain error. Admins also get `error_detail`, the raw error, and `actor_name`, the admin who pressed Run now. Nobody else does.
-- `off_reason` on each job whose feature is off: `engine_off` (`[engine] enabled = false`), `options_off` (`[production.options] live = false`) or `no_gateway` (no `[brokers.ibkr.gateways]`). The job still fires and skips; the console folds it away from Run now.
+- `off_reason` on each job whose feature is off: `engine_off` (`[engine] enabled = false`), `live_prices_off` (`[streaming] enabled = false`), `no_intraday_portfolio` (nobody set one up), `checked_in_app` (`price_alerts_intraday`, the app checks those alerts itself), `options_off` (`[production.options] live = false`) or `no_gateway` (no `[brokers.ibkr.gateways]`). The job still fires and skips; the console folds it away from Run now.
 
 ## Lab worker
 
@@ -940,7 +941,7 @@ Each person keeps their own alert rules, on one ticker or on every ticker of one
 | `moves_pct` | The price moved at least `pct` percent, up or down, over the last `window_days` days. It fires when that becomes true, not every day it stays true. |
 
 - The `price_alerts` job checks every enabled rule after the price ingest, on the latest close of each ticker. Each rule remembers the last price it saw per ticker, so a crossing is found whatever the time between checks.
-- Alerts read daily closes, not live prices. Each rule says when it is checked (40 minutes after the session close by default, from the job's own schedule), and a firing ends with "on the close of DATE".
+- Every alert reads the daily close. Each rule says when it is checked (40 minutes after the session close by default, from the job's own schedule), and a firing ends with "on the close of DATE". The alerts of the data key's holder are also checked on real-time prices every few seconds while the market is open (`price_alerts/live.py`), and such a firing names the time.
 - A firing goes to the rule's owner through the notification router in the `price_alert` category: the feed, push, email, Telegram and their webhook, with their quiet hours and preferences. Turning price alerts off for a channel keeps strategy signals on it. It is recorded once per rule, ticker and bar, so a rerun sends nothing twice.
 - A new rule fires once, then turns itself off (`trigger_mode = "once"`). `every` fires on each crossing but waits `cooldown_hours` (24 by default) before a ticker fires again. `expires_on` is the last day a rule is checked; after it the rule turns off. Rules made before this kept firing every time.
 - Changing a rule's thresholds starts it fresh from the next price.
@@ -1540,7 +1541,7 @@ Off by default. The first live account is a cash account, long only. Margin (lon
 - **Choose it.** In Real-money settings, pick Margin, read the risks and tick "I understand these risks", then save with a fresh code. Stonks asks IBKR first and saves only when IBKR reports a margin account. The audit row records its answer. While margin accounts are off, a margin book opens nothing new.
 - **Buying power.** Every new order (a buy or a short sale) goes through IBKR's what-if first. Its initial and maintenance margin after the order, with the run's other orders, must stay within `1 - margin_buffer` of equity (`margin_buffer = 0.10` by default). The order is cut to fit, or dropped. A what-if that fails or warns drops it.
 - **Short sales** need IBKR's locate for today. A name IBKR cannot lend is dropped, a short is cut to the shares on offer, and a hard to borrow name waits for a person as a ticket, even in auto.
-- **Pattern day trader.** A US margin account under 25,000 USD may make at most 3 day trades in 5 trading days (the stricter of our count and IBKR's).
+- **Day trading rule.** It follows what the broker applies to the account (`day_trading_rule` on the account profile, with the day the broker confirmed it). Under the old rule a margin account under 25,000 USD may make at most 3 day trades in 5 trading days (the stricter of our count and IBKR's). Under the intraday margin rule, in force since 2026-06-04, day trades are not counted. Not confirmed means the old rule, also for an account outside the US, whose broker may apply none. A refusal names the rule.
 - **Margin monitoring.** The cushion is excess liquidity over equity, from IBKR. Below `warn_cushion` (15%) the owner gets an alert. Below `reduce_cushion` (10%) the alert is urgent and the next run of the book drops new positions and sells its own positions until the cushion is back at `restore_cushion` (20%), before IBKR liquidates. At 0 IBKR may already be selling. These sit under `[production.risk.rules.margin_call]`. The tick and the `live_margin` job (every 30 minutes, on the reconcile client id) each write a `margin_checks` row. Alerts go out once per level and day.
 - **See it.** Real-money settings shows buying power, margin use, the cushion and its level, the new margin still allowed, and the day trade state (`GET /api/portfolios/{id}/live/margin`, MCP `get_live_margin`).
 
@@ -1676,14 +1677,14 @@ At a broker that cannot hold one, no stop is sent, turning stops on is refused w
 
 ### Intraday risk
 
-These risk rules act only on intraday books, on each event of the intraday engine (roadmap 21.3.2). Engine books use `[production.risk]`, tightened by the owner's, the portfolio's and each follow's limits as in the daily run, so the rules below apply to them once set. A daily book never sees them. They never drop or shrink a closing order. All are off by default:
+These risk rules act only on intraday books, on each event of the intraday engine (roadmap 21.3.2). Engine books use `[production.risk]`, tightened by the owner's, the portfolio's and each follow's limits as in the daily run, so the rules below apply to them once set. A daily book never sees them. They never drop or shrink a closing order. They are always on for an engine book: a limit that is not set uses the default in the table, and a value here takes its place but cannot turn the rule off.
 
 | Rule | Setting under `[production.risk.rules.*]` | Effect |
 |------|-------------------------------------------|--------|
-| `intraday_loss_limit` | `max_loss`, `hard_loss`, `window_minutes` (5), `flatten` | A fall of `max_loss` from the highest mark of the window drops opening orders and opens an `intraday_loss` halt on new buys. A fall of `hard_loss` stops every new order. With `flatten` it also closes every position and the halt stays on buys, so the closes get out. |
-| `intraday_drawdown` | `schedule` | Opening orders are sized by the drawdown from the day's high, like `drawdown_scaling`. |
-| `intraday_order_rate` | `max_orders_per_minute`, `max_orders_per_day` | Opening orders over the cap are dropped, lowest score first, and a `runaway` halt opens. Closes use the room first and always go out. |
-| `intraday_stale_data` | `max_bar_age_seconds` | No opening order when the latest bar of its ticker is older than the limit, or while the stream is stale or reconnecting. |
+| `intraday_loss_limit` | `max_loss` (2%), `hard_loss` (3%), `window_minutes` (390, the whole session), `flatten` (off) | A fall of `max_loss` from the highest mark of the window drops opening orders and opens an `intraday_loss` halt on new buys. A fall of `hard_loss` stops every new order. With `flatten` it also closes every position and the halt stays on buys, so the closes get out. |
+| `intraday_drawdown` | `schedule` (half size from 1%) | Opening orders are sized by the drawdown from the day's high, like `drawdown_scaling`. |
+| `intraday_order_rate` | `max_orders_per_minute` (30), `max_orders_per_day` (300) | Opening orders over the cap are dropped, lowest score first, and a `runaway` halt opens. Closes use the room first and always go out. |
+| `intraday_stale_data` | `max_bar_age_seconds` (180) | No opening order when the latest bar of its ticker is older than the limit, or while the stream is stale or reconnecting. |
 
 - Overrides only tighten. A longer loss window is tighter, because it sees a higher peak.
 - The engine checks the halts on every event (`production.intraday_halts.event_verdict`), so a kill switch stops the next order, not the next day. A stop-all kill switch also cancels the book's working orders at the broker. The engine run summary counts halted orders, tripped halts and cancelled orders.

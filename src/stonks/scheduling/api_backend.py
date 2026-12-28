@@ -58,6 +58,8 @@ from stonks.scheduling.jobs import (
     retention_outcome,
     retrain_body,
     retrain_outcome,
+    stream_final_body,
+    stream_off,
     universes_outcome,
 )
 
@@ -349,6 +351,22 @@ def api_ingest_funds(ctx: RunContext) -> JobOutcome:
     return ingest_job_outcome(status, error, result, job_id)
 
 
+@API_ACTIONS.register("stream_final")
+def api_stream_final(ctx: RunContext) -> JobOutcome:
+    """The vendor's final minutes for the days the stream wrote, through
+    the API (a lake writer, REQ-LEAD-LIVE-11)."""
+    body = stream_final_body(ctx)
+    if body is None:
+        return stream_off()
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ingest/runs",
+        _with_reason(ctx, body),
+        "/api/ingest/jobs/{job_id}/result",
+    )
+    return ingest_job_outcome(status, error, result, job_id)
+
+
 @API_ACTIONS.register("ingest_fx")
 def api_ingest_fx(ctx: RunContext) -> JobOutcome:
     """The exchange rates the portfolios need through the API (a lake
@@ -466,12 +484,12 @@ def api_backup(ctx: RunContext) -> JobOutcome:
 def api_price_alerts(ctx: RunContext) -> JobOutcome:
     """The server holds the lake, so it checks the rules
     (``POST /api/price-alerts/evaluate``)."""
-    from stonks.app.price_alerts import STREAMING_OFF, streaming_on
+    from stonks.app.price_alerts import intraday_check_off
 
     body: dict[str, Any] = {"as_of": ctx.fire.as_of.isoformat()}
     if ctx.params.get("intraday"):
-        if not streaming_on(ctx.settings):
-            return JobOutcome("skipped", {"reason": STREAMING_OFF})
+        if off := intraday_check_off(ctx.settings):
+            return JobOutcome("skipped", {"reason": off})
         body["intraday"] = True
     view = _executor(ctx).client.post("/api/price-alerts/evaluate", body)
     if view.get("skipped"):

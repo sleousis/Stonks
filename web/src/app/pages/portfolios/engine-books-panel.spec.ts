@@ -112,7 +112,9 @@ describe('EngineBooksPanel', () => {
 
   it('says when the engine is off', async () => {
     const el = await render([engineBook({ running: false })], false);
-    expect(el.textContent).toContain('The intraday engine is turned off');
+    expect(el.textContent).toContain(
+      'Intraday trading is turned off, so these books trade nothing today.',
+    );
   });
 
   it('lists the halts in force and links to resume a stopped book', async () => {

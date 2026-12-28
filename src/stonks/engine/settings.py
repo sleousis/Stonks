@@ -33,6 +33,13 @@ EngineBrokerKind = Literal["simulated", "ibkr"]
 StopOrdersPolicy = Literal["cancel", "cancel_openings", "keep"]
 
 
+def strategy_base(name: str) -> str:
+    """The strategy behind an engine book's entry. ``intraday_orb@AAPL.US``
+    is ``intraday_orb`` trading AAPL.US: the intraday strategies trade one
+    ticker each, so a book on several tickers runs one of each."""
+    return name.partition("@")[0]
+
+
 class EngineBookSettings(BaseModel):
     """One intraday book: a portfolio, its strategies and its broker."""
 
@@ -41,7 +48,8 @@ class EngineBookSettings(BaseModel):
     id: str = Field(min_length=1, pattern=r"^[A-Za-z0-9_.-]+$")
     #: The portfolio its orders and fills belong to in the ledger.
     portfolio_id: str = Field(min_length=1)
-    #: Registry strategy ids (their stored params) or catalog names (defaults).
+    #: Registry strategy ids (their stored params) or catalog names
+    #: (defaults), with ``@TICKER`` to trade another ticker with it.
     strategies: list[str] = Field(min_length=1)
     broker: EngineBrokerKind = "simulated"
     #: Starting cash of a simulated book. A restart rebuilds the book from
@@ -54,19 +62,32 @@ class EngineBookSettings(BaseModel):
     #: daily follow trades the same portfolio. When one does, the daily
     #: trading run leaves these tickers to the engine book.
     tickers: list[str] = Field(default_factory=list)
+    #: The book's own daily loss limit: this far under the session's high it
+    #: sends no new order. It only tightens the intraday rules every book
+    #: runs under (``engine/book_defaults.py``).
+    loss_limit: float | None = Field(default=None, gt=0.0, lt=1.0)
+    #: Close every position too once the loss limit is reached.
+    close_at_limit: bool = False
+
+    @property
+    def strategy_ids(self) -> list[str]:
+        """The strategies without their tickers, each once."""
+        return list(dict.fromkeys(strategy_base(s) for s in self.strategies))
 
 
 class EngineSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    enabled: bool = False
-    #: Run the engine inside ``stonks serve`` (REQ-ADV-STREAM-13): it reads
-    #: the lake through the app and writes its bars through the app's
-    #: ``lake_write`` lane, so it works beside the app on the DuckDB bar
-    #: table. The scheduler's ``engine_start`` and the console start it in
-    #: the app. Off: a separate ``python -m stonks.engine run`` process
-    #: opens the lake itself (the Parquet bar store beside the app).
-    run_in_app: bool = False
+    #: The install's switch for intraday trading, also in the console (System
+    #: settings). Without an intraday portfolio nothing runs.
+    enabled: bool = True
+    #: Run the engine inside ``stonks serve`` (REQ-ADV-STREAM-13): it trades
+    #: on the app's own stream and a copy of the bars in memory, so it works
+    #: beside the app on the DuckDB bar table. The scheduler's
+    #: ``engine_start`` and the console start it in the app. Off: a separate
+    #: ``python -m stonks.engine run`` process opens the lake itself (the
+    #: Parquet bar store beside the app).
+    run_in_app: bool = True
     #: The decision bar (an intraday ``Interval`` code).
     interval: str = "1m"
     #: The calendar the scheduler jobs and the auto stop follow.

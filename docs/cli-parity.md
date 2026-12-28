@@ -381,6 +381,8 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` | `stonks cash-flows reverse` |
 | `DELETE /api/portfolios/{portfolio_id}/execution-algos` | `stonks algos clear` |
 | `PUT /api/portfolios/{portfolio_id}/execution-algos` | `stonks algos set` |
+| `DELETE /api/portfolios/{portfolio_id}/intraday` | - |
+| `PUT /api/portfolios/{portfolio_id}/intraday` | - |
 | `PUT /api/portfolios/{portfolio_id}/live/account-profile` | - |
 | `PUT /api/portfolios/{portfolio_id}/live/allocation` | - |
 | `POST /api/portfolios/{portfolio_id}/live/downtime/{hold_id}/confirm` | - |

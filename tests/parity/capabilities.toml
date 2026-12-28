@@ -1264,6 +1264,15 @@ cli = { limited = "traders manage their own portfolios in the console" }
 mcp = { limited = "a person sets the limits of their book, an assistant should not" }
 
 [[capability]]
+id = "portfolios.intraday"
+domain = "portfolio"
+title = "Put an intraday strategy on a paper portfolio, change it or turn it off"
+routes = ["GET /api/portfolios/{portfolio_id}/intraday", "PUT /api/portfolios/{portfolio_id}/intraday", "DELETE /api/portfolios/{portfolio_id}/intraday"]
+console = ["getPortfolioIntraday", "setPortfolioIntraday", "turnOffPortfolioIntraday"]
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "a person lets a strategy trade by itself, an assistant should not" }
+
+[[capability]]
 id = "portfolios.status"
 domain = "portfolio"
 title = "Pause, resume or archive a portfolio, with a reason"

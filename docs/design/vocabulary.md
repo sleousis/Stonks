@@ -418,8 +418,11 @@ Add a new term here first, then in the console glossary (`web/src/app/core/help/
 | Stop this engine book | The Stop trading button on an engine book. It stops the whole portfolio, the daily trading run included, until someone resumes trading. |
 | The engine's tickers | The tickers an engine book owns when it shares a portfolio with the daily trading run. The daily run never trades them. |
 | Paused by the exchange | A ticker the exchange halted (a limit up limit down pause or a regulatory halt). It gets no orders until it trades again. |
-| Price streams on | The admin switch for live price streams. |
-| Intraday engine on | The admin switch for the intraday engine. |
+| Real-time prices on | The admin switch for real-time prices. Off, intraday trading stops too. |
+| Intraday trading on | The admin switch for everyone's intraday portfolios. |
+| Trade during the day | Put an intraday strategy on one of your own paper portfolios. |
+| The replay | After the close the day's prices go through the same strategy again. It says whether the engine decided the same. |
+| Day trading rule | What the broker applies to day trades on a margin account: the old 25,000 USD rule, the new intraday margin rule or none. |
 | Real-money options on | The admin switch for option orders with real money. Changing it needs a fresh second factor and a reason. |
 | Option chain snapshot | The job that keeps each day's option prices for what people hold or watch. |
 | GPU, CPU | Where a forecasting model runs. The assistant has the GPU first. |

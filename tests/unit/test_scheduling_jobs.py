@@ -97,6 +97,7 @@ def test_default_jobs_build():
         "restore_drill",
         "sample_check",
         "trial_reruns",
+        "stream_final",
     }
     # REQ-LEAD-GAP-9: every strategy on trial is rerun once a week
     assert by_name["trial_reruns"].trigger == DailyTrigger(time(9, 0), weekdays=frozenset({5}))
@@ -331,6 +332,7 @@ def test_idempotent_data_jobs_retry_three_times_by_default():
         "ingest_metadata",
         "calendars_refresh",
         "universes_refresh",
+        "stream_final",
         "ingest_fx",
     }
     assert {by_name[n].retries for n in retrying} == {3}

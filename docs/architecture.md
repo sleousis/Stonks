@@ -38,7 +38,7 @@ flowchart LR
     LV[live: tickets, reconcile, stages]
   end
 
-  subgraph INTRA[Intraday, off by default]
+  subgraph INTRA[Intraday, runs when a portfolio needs it]
     STR[streaming: 1m bars]
     ENG[engine: decide on each bar close]
   end
@@ -85,7 +85,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `core` | Types (`Bar`, `Order`, `Fill`, `Portfolio`), intervals, parameter specs, protocols, instruments, the `Clock` seam, stream events and plugin discovery. No dependencies. |
 | `ingest` | `DataSource` adapters (`eodhd`, `yahoo`, `defillama`), IBKR's short stock files (`ibkr_borrow`), bar quality checks and quarantine, idempotent upserts, on-demand fetching of missing bars (`ensure.py`). |
 | `streaming` | Live quotes into 1-minute bars behind the `StreamingSource` seam (EODHD websockets, IBKR quotes, replay), recordings, reconnect and gap backfill. Off by default. See [intraday](design/intraday.md). |
-| `engine` | The intraday event engine: event driver, decision step on each bar close, session rules, intraday router, crash recovery, monitoring. Its own process, off by default. |
+| `engine` | The intraday event engine: event driver, decision step on each bar close, session rules, intraday router, crash recovery, monitoring, the replay after the close. Runs inside the app while a portfolio trades during the day, or in its own process. |
 | `auth` | Sign-in, sessions, TOTP 2FA, recovery codes, API tokens and role permissions (`stonks users`). |
 | `universes` | Stored universe definitions (list, exchange, rule, index) refreshed into point-in-time membership. See [universes](universes.md). |
 | `screener` | Screens on price and fundamental metrics, point in time, behind a metric registry. A `rule` universe runs a screen at each rebalance. See [universes](universes.md#screener). |

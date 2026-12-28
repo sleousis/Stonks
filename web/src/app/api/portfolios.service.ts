@@ -4,18 +4,23 @@ import { SILENT_HEADERS } from '../core/http/interceptors';
 import { allItems, unwrap } from './api-call';
 import {
   createPortfolio,
+  getPortfolioIntraday,
   getPortfolioRiskLimits,
   getPortfolioTradingScope,
   listPortfolioShares,
   listPortfolios,
   renamePortfolio,
+  setPortfolioIntraday,
   setPortfolioRiskLimits,
   setPortfolioStatus,
   setPortfolioTradingScope,
   sharePortfolio,
+  turnOffPortfolioIntraday,
   unsharePortfolio,
 } from './generated/sdk.gen';
 import type {
+  IntradayPlan,
+  IntradaySetupView,
   PortfolioCreate,
   PortfolioLimitsView,
   PortfolioShareView,
@@ -70,6 +75,21 @@ export class PortfoliosService {
 
   setScope(id: string, body: TradingScopeUpdate): Promise<TradingScopeView> {
     return unwrap(setPortfolioTradingScope({ path: { portfolio_id: id }, body }));
+  }
+
+  /** Trading during the day on a paper portfolio: what is set up, or why it cannot. Silent, like `scope`. */
+  intraday(id: string): Promise<IntradaySetupView> {
+    return unwrap(getPortfolioIntraday({ path: { portfolio_id: id }, headers: SILENT_HEADERS }));
+  }
+
+  /** Set it up, or change it, and turn it on from the next open. */
+  setIntraday(id: string, body: IntradayPlan): Promise<IntradaySetupView> {
+    return unwrap(setPortfolioIntraday({ path: { portfolio_id: id }, body }));
+  }
+
+  /** Off from the next open. The set-up stays. */
+  turnOffIntraday(id: string): Promise<IntradaySetupView> {
+    return unwrap(turnOffPortfolioIntraday({ path: { portfolio_id: id } }));
   }
 
   /** A portfolio's own risk limits, next to what it follows. Silent, like `scope`. */

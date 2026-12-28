@@ -92,6 +92,8 @@ const MARGIN_CASH: MarginView = {
     max_day_trades: 3,
     window_days: 5,
     day_trades_remaining: null,
+    rule: 'pattern_day_trader',
+    confirmed: false,
   },
   latest_check: null,
 };
@@ -144,6 +146,8 @@ describe('live settings helpers', () => {
       fx_policy: 'convert',
       wash_sale_mode: 'block',
       allow_short: false,
+      day_trading_rule: null,
+      day_trading_confirmed_on: null,
     });
     expect(
       profileBody(null, { jurisdiction: 'uk', account_type: 'cash', client_class: 'retail' }, 'GBP')
@@ -152,6 +156,23 @@ describe('live settings helpers', () => {
     expect(profileText({ jurisdiction: 'eu', account_type: 'margin' })).toBe(
       'EU, margin account, retail client',
     );
+  });
+
+  it('keeps the day trading rule of a margin account only', () => {
+    const draft = {
+      jurisdiction: 'us' as const,
+      client_class: 'retail' as const,
+      day_trading_rule: 'intraday_margin' as const,
+      day_trading_confirmed_on: '2026-12-20',
+    };
+    expect(profileBody(null, { ...draft, account_type: 'margin' }, 'USD')).toMatchObject({
+      day_trading_rule: 'intraday_margin',
+      day_trading_confirmed_on: '2026-12-20',
+    });
+    expect(profileBody(null, { ...draft, account_type: 'cash' }, 'USD')).toMatchObject({
+      day_trading_rule: null,
+      day_trading_confirmed_on: null,
+    });
   });
 
   it('asks for the margin risks only on a switch to margin', () => {
@@ -410,6 +431,46 @@ describe('LiveSettings', () => {
     fixture.detectChanges();
     expect(el.textContent).toContain('UK, cash account, retail client');
     expect(el.textContent).toContain('Settled cash only');
+  });
+
+  it('records the day trading rule of the broker on a margin account', async () => {
+    const stored = {
+      portfolio_id: 'pf_live',
+      jurisdiction: 'us',
+      account_type: 'margin',
+      client_class: 'retail',
+      base_currency: 'USD',
+      fx_policy: 'refuse',
+      wash_sale_mode: 'warn',
+      allow_short: false,
+      day_trading_rule: null,
+      day_trading_confirmed_on: null,
+    };
+    const el = await render('pf_live', stored);
+    const select = el.querySelector<HTMLSelectElement>('#day-trading-rule')!;
+    expect(select.value).toBe('');
+    expect(el.querySelector('#day-trading-hint')?.textContent).toContain('Ask your broker');
+    expect(el.querySelector('#day-trading-confirmed')).toBeNull();
+    select.value = 'intraday_margin';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    type(el, '#day-trading-confirmed', '2026-12-01');
+    fixture.detectChanges();
+    button(el, 'Save profile').click();
+    const put = await nextRequest(http, '/api/portfolios/pf_live/live/account-profile', 'PUT');
+    expect(put.request.body).toMatchObject({
+      account_type: 'margin',
+      day_trading_rule: 'intraday_margin',
+      day_trading_confirmed_on: '2026-12-01',
+    });
+    put.flush({ ...stored, ...put.request.body });
+    (await nextRequest(http, '/api/portfolios/pf_live/live/rules')).flush(RULES);
+    await tick();
+    fixture.detectChanges();
+    const { ticket } = confirm.mock.calls[0][0] as {
+      ticket: { lines: { label: string; value: string }[] };
+    };
+    expect(ticket.lines.at(-1)?.value).toContain('The new intraday margin rule, confirmed on');
   });
 
   it('shows the risks of margin and needs them ticked before a switch', async () => {

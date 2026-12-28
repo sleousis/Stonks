@@ -41,7 +41,7 @@ from stonks.backtest.fills import (
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.interval import Interval
-from stonks.core.stream import QuoteTick
+from stonks.core.stream import QuoteTick, StreamBar
 from stonks.core.types import AssetClass, Fill, Order, Portfolio
 from stonks.engine.driver import BarClose
 from stonks.execution.brokers.base import (
@@ -52,6 +52,7 @@ from stonks.execution.brokers.base import (
     OrderState,
 )
 from stonks.execution.order_state import TERMINAL, ledger_status
+from stonks.features.usual_volume import effective_volume
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.engine.sim_broker")
@@ -157,8 +158,13 @@ class IntradaySimBroker:
         session_key: SessionKey | None = calendar_session_key,
         clock: Clock = SYSTEM_CLOCK,
         order_prefix: str = "sim",
+        usual_volume: Callable[[str, datetime], float | None] | None = None,
     ) -> None:
         self.clock = clock
+        #: The full-market volume a ticker usually trades in a minute, for
+        #: bars whose own volume covers one venue or nothing
+        #: (``features/usual_volume.py``, REQ-LEAD-LIVE-11).
+        self._usual_volume = usual_volume
         #: Broker order ids (and so execution ids) start with this. A book
         #: that restarts needs a new prefix, or its new execution ids would
         #: repeat the ones already booked (21.2.5).
@@ -207,7 +213,7 @@ class IntradaySimBroker:
         self._sim.set_prices(
             {t: b.open for t, b in bars.items()},
             start,
-            {t: float(b.volume) for t, b in bars.items()},
+            {t: self._volume(b) for t, b in bars.items()},
             highs={t: b.high for t, b in bars.items()},
             lows={t: b.low for t, b in bars.items()},
         )
@@ -220,6 +226,14 @@ class IntradaySimBroker:
             if execution is not None:
                 new.append(execution)
         return new
+
+    def _volume(self, bar: StreamBar) -> float:
+        """What the participation cap (P20) reads: the bar's own volume, or
+        the ticker's usual one when the feed saw a part of the market."""
+        if bar.coverage == "full" or self._usual_volume is None:
+            return float(bar.volume)
+        usual = self._usual_volume(bar.ticker, bar.timestamp)
+        return effective_volume(float(bar.volume), bar.coverage, usual)
 
     # ---- Broker ----------------------------------------------------------------------
 

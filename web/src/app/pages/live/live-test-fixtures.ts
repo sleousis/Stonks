@@ -71,7 +71,7 @@ export function status(over: Partial<StreamStatusView> = {}): StreamStatusView {
     engine_note: 'Minutes close on time and decisions go out.',
     engine_problem: null,
     streaming_enabled: true,
-    streaming_note: 'Price streams are turned on.',
+    streaming_note: 'Real-time prices are turned on.',
     source: 'eodhd',
     deadman_minutes: 5,
     stale_after_seconds: 120,

@@ -91,6 +91,8 @@ from stonks.scheduling.jobs import (
     retention_outcome,
     retrain_body,
     retrain_outcome,
+    stream_final_body,
+    stream_off,
     universes_outcome,
 )
 
@@ -327,6 +329,27 @@ def ingest_borrow_action(ctx: RunContext) -> JobOutcome:
         "tickers_failed": result.tickers_failed,
     }
     return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
+@register_action("stream_final")
+def stream_final_action(ctx: RunContext) -> JobOutcome:
+    """The vendor's final minutes for the days the stream wrote
+    (REQ-LEAD-LIVE-11), in this process."""
+    from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.store.lake import DuckDBLake
+    from stonks.streaming.final_bars import finalize
+
+    body = stream_final_body(ctx)
+    if body is None:
+        return stream_off()
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        source = build_source(body["source"], ctx.settings.sources)
+        results = finalize(build_ingest_pipeline(ctx.settings, source, lake), lake, ctx.now)
+    ok = sum(r.tickers_ok for r in results)
+    failed = sum(r.tickers_failed for r in results)
+    detail = {"tickers_ok": ok, "tickers_failed": failed}
+    return JobOutcome("failed" if failed and not ok else "succeeded", detail)
 
 
 @register_action("options_chain_snapshot")
@@ -639,14 +662,14 @@ def price_alerts_action(ctx: RunContext) -> JobOutcome:
     the latest 1m bars instead, and skips while streaming is off. The lake
     is opened read only and closed before the run writes
     (REQ-NOTIF-PRICE-16)."""
-    from stonks.app.price_alerts import STREAMING_OFF, streaming_on
+    from stonks.app.price_alerts import intraday_check_off
     from stonks.notify.router import configured_router
     from stonks.price_alerts import run_price_alerts_from
     from stonks.store.state import SqliteState
 
     intraday = bool(ctx.params.get("intraday"))
-    if intraday and not streaming_on(ctx.settings):
-        return JobOutcome("skipped", {"reason": STREAMING_OFF})
+    if intraday and (off := intraday_check_off(ctx.settings)):
+        return JobOutcome("skipped", {"reason": off})
     state = SqliteState(ctx.settings.state.path)
     try:
         out = run_price_alerts_from(

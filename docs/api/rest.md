@@ -815,6 +815,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/portfolios/{portfolio_id}/cash-flows` | List Cash Flows | sign-in |  | [Page_CashFlowView_](#page_cashflowview_) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows` | Record Cash Flow | `portfolio.manage` | [CashFlowCreate](#cashflowcreate) | [CashFlowView](#cashflowview) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` | Reverse Cash Flow | `portfolio.manage` | [CashFlowReverse](#cashflowreverse) | [CashFlowView](#cashflowview) |
+| GET | `/api/portfolios/{portfolio_id}/intraday` | Get Intraday | `data.read` |  | [IntradaySetupView](#intradaysetupview) |
+| PUT | `/api/portfolios/{portfolio_id}/intraday` | Set Intraday | `paper.manage` | [IntradayPlan](#intradayplan) | [IntradaySetupView](#intradaysetupview) |
+| DELETE | `/api/portfolios/{portfolio_id}/intraday` | Turn Off Intraday | `paper.manage` |  | [IntradaySetupView](#intradaysetupview) |
 | GET | `/api/portfolios/{portfolio_id}/risk-limits` | Get Portfolio Risk Limits | `data.read` |  | [PortfolioLimitsView](#portfoliolimitsview) |
 | PUT | `/api/portfolios/{portfolio_id}/risk-limits` | Set Portfolio Risk Limits | `paper.manage` | [PortfolioLimitsUpdate](#portfoliolimitsupdate) | [PortfolioLimitsView](#portfoliolimitsview) |
 | GET | `/api/portfolios/{portfolio_id}/shares` | List Shares | `data.read` |  | [Page_PortfolioShareView_](#page_portfolioshareview_) |
@@ -1396,6 +1399,8 @@ The last request for trader access.
 | `allow_short` | boolean | no |  |
 | `base_currency` | string | no |  |
 | `client_class` | "retail" \| "professional" | no |  |
+| `day_trading_confirmed_on` | date \| null | no |  |
+| `day_trading_rule` | "pattern_day_trader" \| "intraday_margin" \| "none" \| null | no |  |
 | `fx_policy` | "refuse" \| "convert" | no |  |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `wash_sale_mode` | "warn" \| "block" | no |  |
@@ -1408,6 +1413,8 @@ The last request for trader access.
 | `allow_short` | boolean | no |  |
 | `base_currency` | string | no |  |
 | `client_class` | "retail" \| "professional" | no |  |
+| `day_trading_confirmed_on` | date \| null | no |  |
+| `day_trading_rule` | "pattern_day_trader" \| "intraday_margin" \| "none" \| null | no |  |
 | `fx_policy` | "refuse" \| "convert" | no |  |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `portfolio_id` | string | yes |  |
@@ -5860,7 +5867,7 @@ A run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what was
 | `indicators` | list[string] | no |  |
 | `interval` | string \| null | no |  |
 | `intraday_since` | date \| null | no |  |
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" \| "estimates" | yes |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" \| "stream_final" \| "estimates" | yes |  |
 | `markets` | list[string] | no |  |
 | `pairs` | list[string] | no |  |
 | `parts` | list["profile" \| "dividends" \| "splits" \| "market_cap" \| "news" \| "sentiment" \| "insiders"] | no |  |
@@ -5990,6 +5997,26 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `is_intraday` | boolean | yes |  |
 | `seconds` | integer | yes |  |
 
+### IntradayCheckView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `name` | "intraday_sessions" \| "intraday_orders" \| "intraday_no_drift" \| "intraday_fill_cost" | yes |  |
+| `passed` | boolean | yes |  |
+| `required` | number \| null | yes |  |
+| `value` | number \| null | yes |  |
+
+### IntradayDayView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `check` | "waiting" \| "same" \| "differs" \| "not_checked" | yes |  |
+| `day` | date | yes |  |
+| `details` | list[string] | yes |  |
+| `filled_orders` | integer | yes |  |
+| `finished` | boolean | yes |  |
+| `orders` | integer | yes |  |
+
 ### IntradayDrawdownSettings
 
 ``(drawdown from the day's high, size)`` levels; ``None`` is off.
@@ -6014,6 +6041,20 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `max_orders_per_day` | integer \| null | no |  |
 | `max_orders_per_minute` | integer \| null | no |  |
 
+### IntradayPlan
+
+What to trade during the day, and within which limits.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `close_at_limit` | boolean | no |  |
+| `entry_cutoff_minutes` | integer | no |  |
+| `entry_delay_minutes` | integer | no |  |
+| `flatten_at_close` | boolean | no |  |
+| `loss_limit` | number | yes |  |
+| `strategy_id` | string | yes |  |
+| `tickers` | list[string] | yes |  |
+
 ### IntradayPnlView
 
 | Field | Type | Required | Description |
@@ -6021,6 +6062,23 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `available` | boolean | yes |  |
 | `note` | string | yes |  |
 | `snapshot_minutes` | integer | yes |  |
+
+### IntradaySetupView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blocked` | string \| null | no |  |
+| `checklist` | list[[IntradayCheckView](#intradaycheckview)] | no |  |
+| `days` | list[[IntradayDayView](#intradaydayview)] | no |  |
+| `largest_loss_limit` | number | yes |  |
+| `max_tickers` | integer | no |  |
+| `next_open` | date-time \| null | no |  |
+| `on` | boolean | no |  |
+| `plan` | [IntradayPlan](#intradayplan) \| null | no |  |
+| `portfolio_id` | string | yes |  |
+| `strategies` | list[[IntradayStrategyView](#intradaystrategyview)] | yes |  |
+| `trading_now` | boolean | no |  |
+| `usual_loss_limit` | number | yes |  |
 
 ### IntradaySnapshotPage
 
@@ -6064,6 +6122,14 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `max_bar_age_seconds` | integer \| null | no |  |
+
+### IntradayStrategyView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `summary` | string | yes |  |
+| `title` | string | yes |  |
 
 ### InviteAcceptRequest
 
@@ -9223,9 +9289,11 @@ Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an hour, eight h
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `applies` | boolean | yes |  |
+| `confirmed` | boolean | yes |  |
 | `day_trades_remaining` | integer \| null | yes |  |
 | `equity_threshold` | number | yes |  |
 | `max_day_trades` | integer | yes |  |
+| `rule` | "pattern_day_trader" \| "intraday_margin" \| "none" \| null | yes |  |
 | `window_days` | integer | yes |  |
 
 ### PeriodBenchmarkView
@@ -10165,6 +10233,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `check_minutes_after_close` | integer \| null | no |  |
+| `checked_during_day` | boolean | no |  |
 | `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" | yes |  |
 | `cooldown_hours` | integer \| null | no |  |
 | `created_at` | date-time | yes |  |
@@ -11911,7 +11980,7 @@ Rename, replace the spec, or both. Unset fields stay.
 | `name` | string | yes |  |
 | `next_as_of` | date \| null | yes |  |
 | `next_run_at` | date-time \| null | yes |  |
-| `off_reason` | "engine_off" \| "streaming_off" \| "options_off" \| "no_gateway" \| "no_live_portfolio" \| "no_connections" \| "no_learning_strategies" \| "offsite_off" \| null | no |  |
+| `off_reason` | "engine_off" \| "live_prices_off" \| "no_intraday_portfolio" \| "checked_in_app" \| "options_off" \| "no_gateway" \| "no_live_portfolio" \| "no_connections" \| "no_learning_strategies" \| "offsite_off" \| null | no |  |
 | `trigger` | string | yes |  |
 | `trigger_text` | string | no |  |
 

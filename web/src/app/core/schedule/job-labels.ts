@@ -41,6 +41,7 @@ export const JOB_LABELS: Readonly<Record<string, string>> = {
   live_margin: msg('Margin check'),
   engine_start: msg('Intraday engine start'),
   engine_stop: msg('Intraday engine stop'),
+  stream_final: msg('Final prices of the day'),
   controls_review: msg('Controls review reminder'),
 };
 

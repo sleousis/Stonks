@@ -17,10 +17,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import asdict
+from datetime import date
 from typing import Any
 
 from stonks.accounts.audit import AuditLog
 from stonks.accounts.rules import AccountProfile
+from stonks.accounts.rules.day_trading import DAY_TRADING_RULES
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
 from stonks.core.jurisdictions import JURISDICTIONS
 from stonks.store.state import SqliteState
@@ -64,16 +66,38 @@ def get_profile(state: SqliteState, portfolio_id: str) -> AccountProfile | None:
         wash_sale_mode=r["wash_sale_mode"],
         allow_short=bool(r["allow_short"]),
         wash_sales=bool(r["wash_sales"]),
+        day_trading_rule=r["day_trading_rule"],
+        day_trading_confirmed_on=r["day_trading_confirmed_on"],
     )
 
 
-def validate_profile(profile: AccountProfile) -> None:
+def validate_profile(profile: AccountProfile, *, today: date | None = None) -> None:
     if profile.jurisdiction not in _JURISDICTIONS:
         raise ProfileError(f"jurisdiction must be one of {_JURISDICTIONS}")
     if profile.allow_short and profile.account_type != "margin":
         raise ProfileError("shorts need a margin account")
     if len(profile.base_currency) != 3:
         raise ProfileError("base_currency must be a three-letter code")
+    _validate_day_trading(profile, today or SYSTEM_CLOCK.now().date())
+
+
+def _validate_day_trading(profile: AccountProfile, today: date) -> None:
+    """A day trading rule is the broker's word, so it needs its date."""
+    rule, on = profile.day_trading_rule, profile.day_trading_confirmed_on
+    if rule is None:
+        if on is not None:
+            raise ProfileError("pick the day trading rule your broker confirmed")
+        return
+    if rule not in DAY_TRADING_RULES:
+        raise ProfileError(f"day_trading_rule must be one of {DAY_TRADING_RULES}")
+    if on is None:
+        raise ProfileError("give the day your broker confirmed the day trading rule")
+    try:
+        confirmed = date.fromisoformat(on)
+    except ValueError as exc:
+        raise ProfileError("day_trading_confirmed_on must be a date") from exc
+    if confirmed > today:
+        raise ProfileError("the day your broker confirmed the rule is in the future")
 
 
 def set_profile(
@@ -90,17 +114,19 @@ def set_profile(
     jurisdiction goes to the tax settings and the base currency to the
     portfolio (their one home). ``wash_sales`` is read, never written here:
     it is a tax setting."""
-    validate_profile(profile)
+    validate_profile(profile, today=clock.now().date())
     now = iso_now(clock)
     with state.transaction():
         old = get_profile(state, profile.portfolio_id)
         state.execute(
             f"INSERT INTO {TABLE} (portfolio_id, account_type, client_class, fx_policy,"
-            " wash_sale_mode, allow_short, updated_at, updated_by)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            " wash_sale_mode, allow_short, day_trading_rule, day_trading_confirmed_on,"
+            " updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT (portfolio_id) DO UPDATE SET account_type = excluded.account_type,"
             " client_class = excluded.client_class, fx_policy = excluded.fx_policy,"
             " wash_sale_mode = excluded.wash_sale_mode, allow_short = excluded.allow_short,"
+            " day_trading_rule = excluded.day_trading_rule,"
+            " day_trading_confirmed_on = excluded.day_trading_confirmed_on,"
             " updated_at = excluded.updated_at, updated_by = excluded.updated_by",
             [
                 profile.portfolio_id,
@@ -109,6 +135,8 @@ def set_profile(
                 profile.fx_policy,
                 profile.wash_sale_mode,
                 int(profile.allow_short),
+                profile.day_trading_rule,
+                profile.day_trading_confirmed_on,
                 now,
                 actor,
             ],

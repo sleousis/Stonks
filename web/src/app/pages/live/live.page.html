@@ -38,16 +38,16 @@
             }
           </app-empty-state>
           @if (none.kind === 'off' || none.kind === 'no-books') {
-            <!-- First time: what an admin does, in order (REQ-ADV-IMON-10). -->
+            <!-- First time: what to do, in order (REQ-ADV-IMON-10). -->
             <ol class="first-steps">
               <li>
-                {{
-                  'On the server, add an intraday portfolio and its strategies to the configuration. The Intraday trading page of the docs shows how.'
-                    | t
-                }}
+                {{ 'On Portfolios, open a paper portfolio and choose Trade during the day.' | t }}
+                <a routerLink="/portfolios">{{ 'Open portfolios' | t }}</a>
               </li>
               <li>
-                {{ 'In System settings, turn on Price streams on, then Intraday engine on.' | t }}
+                {{
+                  'In System settings, turn on Real-time prices on, then Intraday trading on.' | t
+                }}
                 <a routerLink="/ops/settings">{{ 'Open System settings' | t }}</a>
               </li>
               <li>

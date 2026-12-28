@@ -75,8 +75,9 @@ def _run(lake: Any, **fields: Any) -> IngestRunResult:
 
 def test_every_kind_is_one_the_request_accepts():
     assert set(ingest_kinds.RUNS) <= set(get_args(IngestKind))
-    # these pick their own names, estimates by REQ-LEAD-HIST-6
-    own = {"statement_audit", "fx", "estimates"}
+    # these pick their own names, estimates by REQ-LEAD-HIST-6 and
+    # stream_final by the bars the stream wrote (REQ-LEAD-LIVE-11)
+    own = {"statement_audit", "fx", "estimates", "stream_final"}
     assert set(ingest_kinds.NEEDS) | own == set(ingest_kinds.RUNS)
     assert set(ingest_kinds.RUNS) >= ingest_kinds.USES_SOURCE
 

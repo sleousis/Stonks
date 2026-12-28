@@ -30,6 +30,7 @@ from dataclasses import dataclass
 
 from stonks.app.errors import ConfigurationError, LakeUnavailableError, ValidationError
 from stonks.config import Settings
+from stonks.engine.settings import EngineBookSettings
 from stonks.ingest.sources.base import DataSource
 from stonks.ingest.sources.registry import (
     DEFAULT_SOURCE_ID,
@@ -89,6 +90,8 @@ class AppContext:
         self._effective: Settings | None = None
         self._read_at = 0.0
         self._override_problems: dict[str, str] = {}
+        #: The console's intraday portfolios as last read.
+        self._books: list[EngineBookSettings] = []
         self._lock = threading.Lock()
         self._source_factory = source_factory
         self._anchor: DuckDBLake | None = None
@@ -146,12 +149,23 @@ class AppContext:
             return self._effective or self._base
         if not values:
             self._override_problems = {}
-            return base
+            return self._with_books(base)
         effective, problems = apply_overrides(base, values)
         if problems and problems != self._override_problems:
             _log.warning("app.context.overrides_skipped", keys=sorted(problems))
         self._override_problems = problems
-        return effective
+        return self._with_books(effective)
+
+    def _with_books(self, settings: Settings) -> Settings:
+        """``settings`` with the intraday portfolios people set up in the
+        console (:mod:`stonks.engine.stored_books`)."""
+        from stonks.engine.stored_books import load_stored_books, merge_books
+
+        try:
+            self._books = load_stored_books(self._base.state.path)
+        except Exception:  # keep the last list: a book must not vanish for a busy file
+            _log.warning("app.context.books_unreadable", exc_info=True)
+        return merge_books(settings, self._books)
 
     # ---- lifecycle ---------------------------------------------------------
 

@@ -218,7 +218,7 @@ class _StopAfter:
 def test_a_stop_request_ends_the_run_cleanly(lake, state, recording, tmp_path) -> None:
     control = EngineControl(tmp_path / "engine")
     process = replay_process(lake, state, recording, [book(PF)], control=control)
-    process._on_decision = _StopAfter(control, 30)
+    process.decision_subscribers.append(_StopAfter(control, 30))
     stats = process.run()
     assert stats.bar_closes < 40
     assert process.stop_reason == "test"
