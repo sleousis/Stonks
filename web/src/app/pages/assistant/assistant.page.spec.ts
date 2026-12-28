@@ -521,6 +521,26 @@ describe('AssistantPage', () => {
     expect(conversations['update']).toHaveBeenCalledWith('c9', { skillId: 'sk1' });
   });
 
+  it('CHAT-CONV-20: a chat stored while another one is open joins the list and you stay', async () => {
+    await mount('/assistant/c1');
+    const upsert = vi.spyOn(page['list'], 'upsert');
+    const chat = { id: 'c9', title: 'Waited', temporary: false } as never;
+    vi.spyOn(page['conversations'], 'get').mockResolvedValue(chat);
+    page['pendingSkill'].set({ id: 'sk1', name: 'review' } as never);
+    await page['onStored']('c9');
+    expect(upsert).toHaveBeenCalledWith(chat);
+    expect(conversations['update']).toHaveBeenCalledWith('c9', { skillId: 'sk1' });
+    expect(page['pendingSkill']()).toBeNull();
+    expect(page.id()).toBe('c1');
+    upsert.mockClear();
+    vi.spyOn(page['conversations'], 'get').mockResolvedValue({
+      id: 'c10',
+      temporary: true,
+    } as never);
+    await page['onStored']('c10');
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
   it('CHAT-FAIL-30: a chat deleted in another tab shows C-LIST-8 with Undo', async () => {
     await mount('/assistant/c1');
     page['list'].goneElsewhere.set('c1');
