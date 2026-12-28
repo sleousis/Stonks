@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
@@ -21,10 +22,11 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, RateLimitedError, ValidationError
 from stonks.app.serialize import UtcDatetime
 from stonks.calendars.importance import Importance
-from stonks.notify import digest, resend
+from stonks.notify import digest, history, resend
 from stonks.notify import service as notify
 from stonks.notify.channels import build_channels
 from stonks.notify.events import Audience, Category, Event
+from stonks.notify.pause import PauseChoice
 from stonks.notify.prefs import EconomicAlertPrefs, Preference
 from stonks.notify.router import NotificationRouter
 from stonks.notify.service import ENDPOINT_MAX, FEED_LIMIT_MAX, USER_AGENT_MAX, WEBHOOK_MAX
@@ -52,6 +54,12 @@ class PushSubscriptionRequest(BaseModel):
     keys: PushKeys
     expirationTime: float | None = None  # the browser's field name
     user_agent: str | None = Field(default=None, max_length=USER_AGENT_MAX)
+    replaces_endpoint: str | None = Field(
+        default=None,
+        max_length=ENDPOINT_MAX,
+        description="This browser's earlier subscription, made with an older server key."
+        " It is retired (REQ-NOTIF-PUSH-13).",
+    )
 
 
 class PushUnsubscribeRequest(BaseModel):
@@ -127,6 +135,23 @@ class AlertEmailUpdate(BaseModel):
     address: str = Field(min_length=3, max_length=320)
 
 
+class PauseUpdate(BaseModel):
+    """Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an
+    hour, eight hours, until the next market open after today, or until
+    you resume. ``null`` resumes now."""
+
+    model_config = ConfigDict(extra="forbid")
+    pause: PauseChoice | None = None
+
+
+class StrategyMuteUpdate(BaseModel):
+    """Mute or unmute one strategy's alerts on push, Telegram, email and
+    the webhook (REQ-NOTIF-PREF-2). The Inbox still gets them."""
+
+    model_config = ConfigDict(extra="forbid")
+    muted: bool
+
+
 class MarkReadRequest(BaseModel):
     #: Notification ids to mark read; omitted: all of them.
     ids: list[int] | None = Field(default=None, max_length=FEED_LIMIT_MAX)
@@ -152,6 +177,21 @@ class DigestUpdate(BaseModel):
 class VapidKeyView(BaseModel):
     #: base64url VAPID public key, or null when the server can't send Web Push.
     public_key: str | None
+
+
+class PushStatusView(BaseModel):
+    """Where this browser's subscription stands (REQ-NOTIF-PUSH-11)."""
+
+    state: Literal["live", "revoked", "unknown"] = Field(
+        description="live: push reaches this browser. revoked: turned off. unknown: not on"
+        " file for you."
+    )
+    reason: str | None = Field(
+        default=None, description="Why it was turned off: user, gone, failures or replaced."
+    )
+    resubscribe: bool = Field(
+        description="The server turned it off (gone or failures), so offer a one-tap re-subscribe."
+    )
 
 
 class PushDeviceView(BaseModel):
@@ -201,6 +241,21 @@ class EconomicAlertsView(BaseModel):
     importance_options: list[ChoiceOption] = Field(default_factory=list)
 
 
+class OutsideChannelView(BaseModel):
+    """Whether this server can send on one outside channel, and what an
+    admin must set when it cannot (REQ-NOTIF-PREF-14). Names settings,
+    never their values."""
+
+    channel: str
+    available: bool
+    needs: str
+
+
+class MutedStrategyView(BaseModel):
+    strategy_id: str
+    until: UtcDatetime
+
+
 class PreferencesView(BaseModel):
     preferences: list[PreferenceItem]
     quiet_start: str | None
@@ -230,6 +285,24 @@ class PreferencesView(BaseModel):
     #: Money amounts are masked in what the channels send you. The in-app
     #: feed keeps them (REQ-BOOKS-INT-5).
     hide_amounts: bool = False
+    #: Alerts that are not high urgency reach the Inbox only until then.
+    paused_until: UtcDatetime | None = None
+    #: The one-time "where should alerts reach you" card shows.
+    show_setup: bool = False
+    #: Strategies whose alerts reach the Inbox only.
+    muted_strategies: list[MutedStrategyView] = Field(default_factory=list)
+    #: Push, email and Telegram: whether this server can send on each.
+    outside_channels: list[OutsideChannelView] = Field(default_factory=list)
+
+
+class ChannelHealthView(BaseModel):
+    """The last delivery that went and the last that failed on one channel,
+    with a plain reason (REQ-NOTIF-OPS-4)."""
+
+    channel: str
+    last_sent_at: UtcDatetime | None
+    last_failed_at: UtcDatetime | None
+    last_failed_reason: str | None
 
 
 class FeedItemView(BaseModel):
@@ -243,6 +316,10 @@ class FeedItemView(BaseModel):
     read_at: UtcDatetime | None
     portfolio_id: str | None = Field(
         default=None, description="The portfolio the notification is about, if any."
+    )
+    urgent: bool = Field(
+        default=False,
+        description="High urgency: the console announces a new one to screen readers.",
     )
     live: bool | None = Field(
         default=None,
@@ -263,6 +340,7 @@ def _feed_view(i: notify.FeedItem) -> FeedItemView:
         read_at=i.read_at,  # type: ignore[arg-type]
         portfolio_id=i.portfolio_id,
         live=i.live,
+        urgent=i.urgent,
     )
 
 
@@ -308,6 +386,27 @@ class FailedDeliveryView(BaseModel):
     title: str
     created_at: UtcDatetime
     failed_at: UtcDatetime
+
+
+class DeliveryView(BaseModel):
+    """One message to one channel, and what became of it (REQ-NOTIF-DELIV-14)."""
+
+    id: int
+    #: ``webpush``, ``email``, ``telegram`` or ``webhook``.
+    channel: str
+    category: str
+    title: str
+    #: ``pending``, ``deferred``, ``sending``, ``failed``, ``sent``, ``dead``,
+    #: ``cancelled``, ``expired`` or ``skipped``.
+    status: str
+    #: Tries so far.
+    attempts: int
+    created_at: UtcDatetime
+    sent_at: UtcDatetime | None
+    #: When it was sent, given up, cancelled or expired. Empty while queued.
+    ended_at: UtcDatetime | None
+    #: Why it has not gone, or did not go, in plain words. Empty once sent.
+    reason: str | None
 
 
 class ResendView(BaseModel):
@@ -376,6 +475,12 @@ def _prefs(p: notify.NotificationPreferences) -> PreferencesView:
         alert_email=p.alert_email,
         alert_email_pending=p.alert_email_pending,
         hide_amounts=p.hide_amounts,
+        paused_until=p.paused_until,  # type: ignore[arg-type]
+        show_setup=p.show_setup,
+        muted_strategies=[
+            MutedStrategyView(strategy_id=sid, until=until)  # type: ignore[arg-type]
+            for sid, until in p.muted_strategies
+        ],
     )
 
 
@@ -442,8 +547,15 @@ class NotificationsAppService:
                 auth=request.keys.auth,
                 user_agent=request.user_agent,
                 settings=self.settings.outbox,
+                vapid_key=vapid_public_key(self.settings),
+                replaces_endpoint=request.replaces_endpoint,
             )
         return _device(device)
+
+    def push_status(self, scope: Scope, endpoint: str) -> PushStatusView:
+        with self._state() as state:
+            found = notify.push_subscription_standing(state, scope, endpoint)
+        return PushStatusView(state=found.state, reason=found.reason, resubscribe=found.resubscribe)
 
     def unsubscribe(self, scope: Scope, endpoint: str) -> None:
         with self._state() as state:
@@ -460,9 +572,57 @@ class NotificationsAppService:
 
     # ---- preferences --------------------------------------------------------------
 
+    def outside_channels(self) -> list[OutsideChannelView]:
+        """Push, email and Telegram, each with whether this server can send
+        on it (REQ-NOTIF-PREF-14)."""
+        from stonks.telegram.settings import TOKEN_ENV, bot_token
+
+        s = self.settings
+        return [
+            OutsideChannelView(
+                channel="webpush",
+                available=vapid_public_key(s) is not None,
+                needs="STONKS_VAPID_PUBLIC_KEY and STONKS_VAPID_PRIVATE_KEY",
+            ),
+            OutsideChannelView(
+                channel="email",
+                available=s.smtp.configured,
+                needs="STONKS_SMTP_HOST and STONKS_SMTP_FROM",
+            ),
+            OutsideChannelView(
+                channel="telegram", available=bot_token() is not None, needs=TOKEN_ENV
+            ),
+        ]
+
+    def _view(self, p: notify.NotificationPreferences) -> PreferencesView:
+        return _prefs(p).model_copy(update={"outside_channels": self.outside_channels()})
+
+    def set_pause(self, scope: Scope, request: PauseUpdate) -> PreferencesView:
+        with self._state() as state:
+            return self._view(notify.set_pause(state, scope, request.pause))
+
+    def dismiss_setup(self, scope: Scope) -> PreferencesView:
+        with self._state() as state:
+            return self._view(notify.dismiss_setup(state, scope))
+
+    def set_strategy_mute(
+        self, scope: Scope, strategy_id: str, request: StrategyMuteUpdate
+    ) -> PreferencesView:
+        with self._state() as state:
+            return self._view(
+                notify.set_strategy_mute(state, scope, strategy_id, muted=request.muted)
+            )
+
+    def channel_health(self, scope: Scope) -> list[ChannelHealthView]:
+        with self._state() as state:
+            return [
+                ChannelHealthView.model_validate(h, from_attributes=True)
+                for h in notify.channel_health(state, scope)
+            ]
+
     def preferences(self, scope: Scope) -> PreferencesView:
         with self._state() as state:
-            return _prefs(notify.get_preferences(state, scope))
+            return self._view(notify.get_preferences(state, scope))
 
     def update_preferences(self, scope: Scope, request: PreferencesUpdate) -> PreferencesView:
         with self._state() as state:
@@ -486,7 +646,7 @@ class NotificationsAppService:
                 if econ is not None
                 else None
             )
-            return _prefs(
+            return self._view(
                 notify.update_preferences(
                     state, scope, prefs, event_alerts=switches, economic=change
                 )
@@ -494,26 +654,28 @@ class NotificationsAppService:
 
     def set_quiet_hours(self, scope: Scope, request: QuietHoursUpdate) -> PreferencesView:
         with self._state() as state:
-            return _prefs(notify.set_quiet_hours(state, scope, request.start, request.end))
+            return self._view(notify.set_quiet_hours(state, scope, request.start, request.end))
 
     def set_privacy(self, scope: Scope, request: PrivacyUpdate) -> PreferencesView:
         with self._state() as state:
-            return _prefs(notify.set_hide_amounts(state, scope, request.hide_amounts))
+            return self._view(notify.set_hide_amounts(state, scope, request.hide_amounts))
 
     def set_webhook(self, scope: Scope, request: WebhookUpdate) -> PreferencesView:
         url = request.url.get_secret_value() if request.url is not None else None
         with self._state() as state:
-            return _prefs(notify.set_webhook(state, scope, url))
+            return self._view(notify.set_webhook(state, scope, url))
 
     def set_alert_email(self, scope: Scope, request: AlertEmailUpdate) -> PreferencesView:
         from stonks.signup.mailer import mailer_from_env
 
         with self._state() as state:
-            return _prefs(notify.set_alert_email(state, scope, request.address, mailer_from_env()))
+            return self._view(
+                notify.set_alert_email(state, scope, request.address, mailer_from_env())
+            )
 
     def clear_alert_email(self, scope: Scope) -> PreferencesView:
         with self._state() as state:
-            return _prefs(notify.clear_alert_email(state, scope))
+            return self._view(notify.clear_alert_email(state, scope))
 
     def confirm_alert_email(self, token: str, *, ip: str | None = None) -> None:
         with self._state() as state:
@@ -560,6 +722,14 @@ class NotificationsAppService:
                 for f in resend.failed_deliveries(state, scope)
             ]
 
+    def deliveries(self, scope: Scope) -> list[DeliveryView]:
+        """Your deliveries of the last 30 days, newest first."""
+        with self._state() as state:
+            return [
+                DeliveryView.model_validate(d, from_attributes=True)
+                for d in history.deliveries(state, scope)
+            ]
+
     def resend(self, scope: Scope, delivery_id: int) -> ResendView:
         """Send one failed message again. One a minute, like the test."""
         with self._state() as state:
@@ -583,11 +753,22 @@ class NotificationsAppService:
     # ---- feed ----------------------------------------------------------------------
 
     def feed(
-        self, scope: Scope, *, unread_only: bool, limit: int, before_id: int | None
+        self,
+        scope: Scope,
+        *,
+        unread_only: bool,
+        limit: int,
+        before_id: int | None,
+        categories: list[str] | None = None,
     ) -> FeedView:
         with self._state() as state:
             items = notify.list_notifications(
-                state, scope, unread_only=unread_only, limit=limit, before_id=before_id
+                state,
+                scope,
+                unread_only=unread_only,
+                limit=limit,
+                before_id=before_id,
+                categories=categories,
             )
             unread = notify.unread_count(state, scope)
         return FeedView(

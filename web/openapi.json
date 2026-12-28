@@ -5014,6 +5014,11 @@
             "title": "As Of",
             "type": "string"
           },
+          "closed": {
+            "default": 0,
+            "title": "Closed",
+            "type": "integer"
+          },
           "failed": {
             "default": 0,
             "title": "Failed",
@@ -6937,6 +6942,58 @@
           "fallback"
         ],
         "title": "ChannelDefaultView",
+        "type": "object"
+      },
+      "ChannelHealthView": {
+        "description": "The last delivery that went and the last that failed on one channel,\nwith a plain reason (REQ-NOTIF-OPS-4).",
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "last_failed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failed At"
+          },
+          "last_failed_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failed Reason"
+          },
+          "last_sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sent At"
+          }
+        },
+        "required": [
+          "channel",
+          "last_sent_at",
+          "last_failed_at",
+          "last_failed_reason"
+        ],
+        "title": "ChannelHealthView",
         "type": "object"
       },
       "ChannelStateView": {
@@ -10985,6 +11042,89 @@
           "loaded"
         ],
         "title": "DelistedMatchRow",
+        "type": "object"
+      },
+      "DeliveryView": {
+        "description": "One message to one channel, and what became of it (REQ-NOTIF-DELIV-14).",
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "category",
+          "title",
+          "status",
+          "attempts",
+          "created_at",
+          "sent_at",
+          "ended_at",
+          "reason"
+        ],
+        "title": "DeliveryView",
         "type": "object"
       },
       "DemoPointView": {
@@ -17328,6 +17468,12 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "urgent": {
+            "default": false,
+            "description": "High urgency: the console announces a new one to screen readers.",
+            "title": "Urgent",
+            "type": "boolean"
           }
         },
         "required": [
@@ -20582,6 +20728,12 @@
             "default": "pool.ntp.org",
             "title": "Clock Server",
             "type": "string"
+          },
+          "delivery_stalled_minutes": {
+            "default": 30,
+            "minimum": 1.0,
+            "title": "Delivery Stalled Minutes",
+            "type": "integer"
           },
           "delivery_waiting_minutes": {
             "default": 5,
@@ -32674,6 +32826,25 @@
         "title": "MonthlyReturn",
         "type": "object"
       },
+      "MutedStrategyView": {
+        "properties": {
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy_id",
+          "until"
+        ],
+        "title": "MutedStrategyView",
+        "type": "object"
+      },
       "NetExposureSettings": {
         "additionalProperties": false,
         "properties": {
@@ -35912,6 +36083,30 @@
         "title": "OutagesView",
         "type": "object"
       },
+      "OutsideChannelView": {
+        "description": "Whether this server can send on one outside channel, and what an\nadmin must set when it cannot (REQ-NOTIF-PREF-14). Names settings,\nnever their values.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "needs": {
+            "title": "Needs",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "available",
+          "needs"
+        ],
+        "title": "OutsideChannelView",
+        "type": "object"
+      },
       "OvertradingView": {
         "properties": {
           "active_days": {
@@ -36356,6 +36551,37 @@
           "offset"
         ],
         "title": "Page[CoverageRow]",
+        "type": "object"
+      },
+      "Page_DeliveryView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeliveryView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[DeliveryView]",
         "type": "object"
       },
       "Page_Draft_": {
@@ -38950,6 +39176,31 @@
           "at"
         ],
         "title": "PauseInfo",
+        "type": "object"
+      },
+      "PauseUpdate": {
+        "additionalProperties": false,
+        "description": "Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an\nhour, eight hours, until the next market open after today, or until\nyou resume. ``null`` resumes now.",
+        "properties": {
+          "pause": {
+            "anyOf": [
+              {
+                "enum": [
+                  "1h",
+                  "8h",
+                  "next_open",
+                  "until_resumed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause"
+          }
+        },
+        "title": "PauseUpdate",
         "type": "object"
       },
       "PausedBookView": {
@@ -43261,6 +43512,32 @@
             "title": "Hide Amounts",
             "type": "boolean"
           },
+          "muted_strategies": {
+            "items": {
+              "$ref": "#/components/schemas/MutedStrategyView"
+            },
+            "title": "Muted Strategies",
+            "type": "array"
+          },
+          "outside_channels": {
+            "items": {
+              "$ref": "#/components/schemas/OutsideChannelView"
+            },
+            "title": "Outside Channels",
+            "type": "array"
+          },
+          "paused_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Until"
+          },
           "preferences": {
             "items": {
               "$ref": "#/components/schemas/PreferenceItem"
@@ -43289,6 +43566,11 @@
               }
             ],
             "title": "Quiet Start"
+          },
+          "show_setup": {
+            "default": false,
+            "title": "Show Setup",
+            "type": "boolean"
           },
           "timezone": {
             "title": "Timezone",
@@ -43849,6 +44131,17 @@
             "description": "The last day the alert is checked; null for no end.",
             "title": "Expires On"
           },
+          "if_no_prices": {
+            "default": "refuse",
+            "description": "When the ticker has no daily closes in Stonks yet: refuse (the default), fetch them in a job and save, or save anyway.",
+            "enum": [
+              "refuse",
+              "fetch",
+              "save"
+            ],
+            "title": "If No Prices",
+            "type": "string"
+          },
           "level": {
             "anyOf": [
               {
@@ -43887,6 +44180,20 @@
             ],
             "description": "Percent move, either way (moves_pct).",
             "title": "Pct"
+          },
+          "rearm_pct": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Percent the price must move back past the level before a crossing fires again; null for the default 0.5.",
+            "title": "Rearm Pct"
           },
           "ticker": {
             "anyOf": [
@@ -43997,6 +44304,64 @@
         "title": "PriceAlertEventView",
         "type": "object"
       },
+      "PriceAlertQuote": {
+        "description": "The last daily close of a ticker, shown next to an alert's level.",
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "has_prices": {
+            "title": "Has Prices",
+            "type": "boolean"
+          },
+          "known": {
+            "default": true,
+            "title": "Known",
+            "type": "boolean"
+          },
+          "last_close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Close"
+          },
+          "last_close_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Close On"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "has_prices"
+        ],
+        "title": "PriceAlertQuote",
+        "type": "object"
+      },
       "PriceAlertRunRequest": {
         "additionalProperties": false,
         "properties": {
@@ -44011,6 +44376,11 @@
               }
             ],
             "title": "As Of"
+          },
+          "intraday": {
+            "default": false,
+            "title": "Intraday",
+            "type": "boolean"
           }
         },
         "title": "PriceAlertRunRequest",
@@ -44041,6 +44411,23 @@
             "title": "Fired",
             "type": "integer"
           },
+          "flagged_no_price": {
+            "default": 0,
+            "title": "Flagged No Price",
+            "type": "integer"
+          },
+          "intraday": {
+            "default": false,
+            "title": "Intraday",
+            "type": "boolean"
+          },
+          "no_price_tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "No Price Tickers",
+            "type": "array"
+          },
           "published": {
             "title": "Published",
             "type": "integer"
@@ -44048,6 +44435,17 @@
           "rules": {
             "title": "Rules",
             "type": "integer"
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped"
           },
           "skipped_no_price": {
             "title": "Skipped No Price",
@@ -44145,6 +44543,20 @@
             ],
             "description": "Percent move, either way (moves_pct).",
             "title": "Pct"
+          },
+          "rearm_pct": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Percent the price must move back past the level before a crossing fires again; null for the default 0.5.",
+            "title": "Rearm Pct"
           },
           "trigger_mode": {
             "anyOf": [
@@ -44244,6 +44656,17 @@
             ],
             "title": "Expires On"
           },
+          "fetch_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetch Job Id"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -44279,6 +44702,11 @@
             ],
             "title": "Level"
           },
+          "missing_prices": {
+            "default": false,
+            "title": "Missing Prices",
+            "type": "boolean"
+          },
           "name": {
             "anyOf": [
               {
@@ -44290,6 +44718,18 @@
             ],
             "title": "Name"
           },
+          "no_price_runs": {
+            "default": 0,
+            "title": "No Price Runs",
+            "type": "integer"
+          },
+          "no_price_tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "No Price Tickers",
+            "type": "array"
+          },
           "pct": {
             "anyOf": [
               {
@@ -44300,6 +44740,11 @@
               }
             ],
             "title": "Pct"
+          },
+          "rearm_pct": {
+            "default": 0.5,
+            "title": "Rearm Pct",
+            "type": "number"
           },
           "target_kind": {
             "enum": [
@@ -45888,6 +46333,44 @@
         "title": "PushKeys",
         "type": "object"
       },
+      "PushStatusView": {
+        "description": "Where this browser's subscription stands (REQ-NOTIF-PUSH-11).",
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it was turned off: user, gone, failures or replaced.",
+            "title": "Reason"
+          },
+          "resubscribe": {
+            "description": "The server turned it off (gone or failures), so offer a one-tap re-subscribe.",
+            "title": "Resubscribe",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "live: push reaches this browser. revoked: turned off. unknown: not on file for you.",
+            "enum": [
+              "live",
+              "revoked",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "resubscribe"
+        ],
+        "title": "PushStatusView",
+        "type": "object"
+      },
       "PushSubscriptionRequest": {
         "description": "The browser's ``PushSubscription.toJSON()`` plus its user agent.",
         "properties": {
@@ -45910,6 +46393,19 @@
           },
           "keys": {
             "$ref": "#/components/schemas/PushKeys"
+          },
+          "replaces_endpoint": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This browser's earlier subscription, made with an older server key. It is retired (REQ-NOTIF-PUSH-13).",
+            "title": "Replaces Endpoint"
           },
           "user_agent": {
             "anyOf": [
@@ -51657,6 +52153,7 @@
               {
                 "enum": [
                   "engine_off",
+                  "streaming_off",
                   "options_off",
                   "no_gateway",
                   "no_live_portfolio",
@@ -52018,6 +52515,11 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "failures": {
+            "default": 0,
+            "title": "Failures",
+            "type": "integer"
+          },
           "last_as_of": {
             "anyOf": [
               {
@@ -52041,9 +52543,32 @@
             ],
             "title": "Last Error"
           },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
           "matched": {
             "title": "Matched",
             "type": "integer"
+          },
+          "paused": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused"
           },
           "screen_id": {
             "title": "Screen Id",
@@ -57376,6 +57901,21 @@
         "title": "StrategyMetadataView",
         "type": "object"
       },
+      "StrategyMuteUpdate": {
+        "additionalProperties": false,
+        "description": "Mute or unmute one strategy's alerts on push, Telegram, email and\nthe webhook (REQ-NOTIF-PREF-2). The Inbox still gets them.",
+        "properties": {
+          "muted": {
+            "title": "Muted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "muted"
+        ],
+        "title": "StrategyMuteUpdate",
+        "type": "object"
+      },
       "StrategyProvenance": {
         "description": "Where a strategy came from: the lab run that registered it. Every\nfield is null when nothing is on record.",
         "properties": {
@@ -62013,6 +62553,12 @@
           "bot_enabled": {
             "description": "The server answers commands ([telegram].enabled).",
             "title": "Bot Enabled",
+            "type": "boolean"
+          },
+          "bot_refused": {
+            "default": false,
+            "description": "Telegram refused the server's bot token, so nothing is sent until an admin sets a working one (REQ-NOTIF-TG-14).",
+            "title": "Bot Refused",
             "type": "boolean"
           },
           "bot_username": {
@@ -107376,7 +107922,7 @@
     },
     "/api/notifications": {
       "get": {
-        "description": "Your in-app feed, newest first, with the unread count.",
+        "description": "Your in-app feed, newest first, with the unread count. The unread\ncount is always over the whole feed, whatever the filter.",
         "operationId": "listNotifications",
         "parameters": [
           {
@@ -107418,6 +107964,40 @@
               ],
               "description": "page: ids below this",
               "title": "Before Id"
+            }
+          },
+          {
+            "description": "only these categories",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "signal",
+                      "order",
+                      "risk",
+                      "system",
+                      "price_alert",
+                      "event_alert",
+                      "screen_alert",
+                      "briefing",
+                      "fill",
+                      "deploy"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only these categories",
+              "title": "Category"
             }
           }
         ],
@@ -107658,6 +108238,87 @@
         "x-permission": "notifications.self"
       }
     },
+    "/api/notifications/channels/health": {
+      "get": {
+        "description": "For each channel that has sent you something: the last delivery that\nwent, the last that failed and why, in plain words.",
+        "operationId": "getNotificationChannelHealth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelHealthView"
+                  },
+                  "title": "Response Getnotificationchannelhealth",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Channel Health",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
     "/api/notifications/clear": {
       "post": {
         "description": "Clear your feed: every notification is hidden from you. Stonks keeps\nits copy for the audit trail until the 180 day retention. Only touches\nyour own rows, so viewers may do it too.",
@@ -107734,6 +108395,115 @@
           "notifications"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/notifications/deliveries": {
+      "get": {
+        "description": "Every message sent or queued to you on push, email, Telegram or your\nwebhook in the last 30 days, newest first: its status, tries, when it\nwent out or ended, and why it did not go.",
+        "operationId": "listNotificationDeliveries",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DeliveryView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Deliveries",
+        "tags": [
+          "notifications"
+        ]
       }
     },
     "/api/notifications/digest": {
@@ -108106,6 +108876,94 @@
           "notifications"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/notifications/pause": {
+      "put": {
+        "description": "Pause every alert that is not high urgency for an hour, eight hours,\nuntil the next market open after today, or until you resume. The Inbox\nstill gets each one, and halts, rejected orders and failures on real\nmoney still come. ``pause: null`` resumes. Every role may set its own.",
+        "operationId": "setNotificationPause",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PauseUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Pause",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "notifications.self"
       }
     },
     "/api/notifications/preferences": {
@@ -108532,6 +109390,185 @@
           "notifications"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/notifications/setup/dismiss": {
+      "post": {
+        "description": "Skip the first-time card that asks where alerts should reach you. It\ndoes not come back.",
+        "operationId": "dismissNotificationSetup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dismiss Setup",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "notifications.self"
+      }
+    },
+    "/api/notifications/strategies/{strategy_id}/mute": {
+      "put": {
+        "description": "Mute one strategy's alerts on push, Telegram, email and your webhook\nuntil you unmute it. The Inbox still gets them, and high urgency alerts\nstill come. 404 for an unknown strategy. Every role may set its own.",
+        "operationId": "setStrategyMute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyMuteUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Strategy Mute",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "notifications.self"
       }
     },
     "/api/notifications/test": {
@@ -118532,7 +119569,7 @@
         ]
       },
       "post": {
-        "description": "A new rule: crosses_above or crosses_below a level, or moves_pct by a\npercent over window_days, on a ticker or on one of your watchlists.",
+        "description": "A new rule: crosses_above or crosses_below a level, or moves_pct by a\npercent over window_days, on a ticker or on one of your watchlists. A\nticker with no daily closes yet is a 422 unless ``if_no_prices`` asks to\nfetch them (``fetch_job_id`` names the job) or to save the rule anyway.",
         "operationId": "createPriceAlert",
         "requestBody": {
           "content": {
@@ -118834,6 +119871,96 @@
           }
         ],
         "summary": "List Price Alert Events",
+        "tags": [
+          "price-alerts"
+        ]
+      }
+    },
+    "/api/price-alerts/quote": {
+      "get": {
+        "description": "The ticker's last daily close with its day and currency, shown next to\nan alert's level. ``has_prices`` false: Stonks has no close of it yet,\nso an alert on it could never fire until its prices are fetched.",
+        "operationId": "getPriceAlertQuote",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "title": "Ticker",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceAlertQuote"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Price Alert Quote",
         "tags": [
           "price-alerts"
         ]
@@ -119377,6 +120504,94 @@
           "push"
         ],
         "x-permission": "notifications.self"
+      }
+    },
+    "/api/push/subscriptions/status": {
+      "post": {
+        "description": "Where this browser's subscription stands. The console asks on each\nvisit and offers a one-tap re-subscribe when the server turned the\ndevice off (REQ-NOTIF-PUSH-11). The endpoint goes in the body, never\nthe address, because it is a capability URL.",
+        "operationId": "getPushSubscriptionStatus",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushUnsubscribeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushStatusView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Push Subscription Status",
+        "tags": [
+          "push"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/push/subscriptions/{device_id}": {
