@@ -402,7 +402,7 @@ def test_list_cost_models(client):
     by_name = {m["name"]: m for m in client.get("/api/lab/cost-models").json()}
     assert {"zero", "realistic"} <= set(by_name)
     realistic = by_name["realistic"]["settings"]
-    assert realistic["asset_classes"]["crypto"]["fee_bps"] == 10.0
+    assert realistic["asset_classes"]["crypto"]["fee_bps"] == 80.0
     assert by_name["zero"]["settings"]["impact_bps"] == 0.0
 
 

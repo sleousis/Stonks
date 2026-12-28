@@ -444,10 +444,26 @@ def api_backup(ctx: RunContext) -> JobOutcome:
 def api_price_alerts(ctx: RunContext) -> JobOutcome:
     """The server holds the lake, so it checks the rules
     (``POST /api/price-alerts/evaluate``)."""
-    view = _executor(ctx).client.post(
-        "/api/price-alerts/evaluate", {"as_of": ctx.fire.as_of.isoformat()}
-    )
-    keys = ("rules", "checked", "fired", "published", "skipped_no_price")
+    from stonks.app.price_alerts import STREAMING_OFF, streaming_on
+
+    body: dict[str, Any] = {"as_of": ctx.fire.as_of.isoformat()}
+    if ctx.params.get("intraday"):
+        if not streaming_on(ctx.settings):
+            return JobOutcome("skipped", {"reason": STREAMING_OFF})
+        body["intraday"] = True
+    view = _executor(ctx).client.post("/api/price-alerts/evaluate", body)
+    if view.get("skipped"):
+        return JobOutcome("skipped", {"reason": view["skipped"]})
+    keys = ("rules", "checked", "fired", "published", "skipped_no_price", "flagged_no_price")
+    return JobOutcome("succeeded", {k: view.get(k) for k in keys})
+
+
+@API_ACTIONS.register("plans")
+def api_plans(ctx: RunContext) -> JobOutcome:
+    """The server holds the lake and the order path, so it works the plans
+    (``POST /api/plans/run``)."""
+    view = _executor(ctx).client.post("/api/plans/run", {"as_of": ctx.fire.as_of.isoformat()})
+    keys = ("plans", "worked", "skipped", "missed", "waiting", "failed")
     return JobOutcome("succeeded", {k: view.get(k) for k in keys})
 
 
@@ -579,6 +595,22 @@ def api_lab_verify(ctx: RunContext) -> JobOutcome:
     if status != "succeeded" or result is None:
         return JobOutcome("failed", {"job_id": job_id, "error": error})
     return verify_outcome(result, job_id)
+
+
+@API_ACTIONS.register("ideas_recheck")
+def api_ideas_recheck(ctx: RunContext) -> JobOutcome:
+    """The server holds the lake, so it checks (``POST /api/ideas/recheck``)."""
+    from stonks.scheduling.jobs import recheck_body, recheck_outcome
+
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ideas/recheck",
+        recheck_body(ctx),
+        "/api/ideas/recheck/jobs/{job_id}/result",
+    )
+    if status != "succeeded" or result is None:
+        return JobOutcome("failed", {"job_id": job_id, "error": error})
+    return recheck_outcome(result, job_id)
 
 
 @API_ACTIONS.register("connections_sync")

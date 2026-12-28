@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 
-import { SILENT_HEADERS } from '../core/http/interceptors';
+import { MONEY_WRITE_HEADERS, SILENT_HEADERS } from '../core/http/interceptors';
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
 
 import { unwrap } from './api-call';
@@ -28,7 +28,8 @@ import type {
  *
  * Preview, place and change are silent: the order ticket shows every failure
  * inline next to the order, with the rules' adjustments, so no toast repeats
- * it. Cancel toasts its failure like any other action.
+ * it. Only a place or change whose result is not known is a toast too. Cancel
+ * toasts its failure like any other action.
  */
 @Injectable({ providedIn: 'root' })
 export class ManualOrdersService {
@@ -44,7 +45,9 @@ export class ManualOrdersService {
   }
 
   place(body: ManualOrderRequest) {
-    return unwrap(placeManualOrder({ body: this.withPortfolio(body), headers: SILENT_HEADERS }));
+    return unwrap(
+      placeManualOrder({ body: this.withPortfolio(body), headers: MONEY_WRITE_HEADERS }),
+    );
   }
 
   change(clientId: string, body: ManualOrderChange) {
@@ -52,7 +55,7 @@ export class ManualOrdersService {
       changeManualOrder({
         path: { client_id: clientId },
         body: this.withPortfolio(body),
-        headers: SILENT_HEADERS,
+        headers: MONEY_WRITE_HEADERS,
       }),
     );
   }

@@ -58,6 +58,8 @@ CATALOGS = {
     # The calendars the person can write to at Google: a short list Google
     # returns whole, never paged.
     "/api/calendars/push/calendars",
+    # One row per channel that sent the person something: set by the code.
+    "/api/notifications/channels/health",
     # One row per scheduled job that fills the lake: set by the config.
     "/api/data/jobs",
     # One row per retention rule: set by the code (docs/retention.md).
@@ -75,6 +77,8 @@ CATALOGS = {
     "/api/statement-imports/mappings",
     # One row per day of the asked window, at most 366 (the route caps it).
     "/api/data/quality/days",
+    # The newest check of each built-in idea: one row per idea, set by the code.
+    "/api/ideas/checks",
 }
 
 #: Record lists that were plain lists before AS-17 (a route with no id in

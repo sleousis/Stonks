@@ -1,0 +1,9 @@
+kind = "fixed"
+
+[title]
+en = "A lost network keeps your page"
+el = "Αν χαθεί το δίκτυο, η σελίδα σας μένει"
+
+[body]
+en = "When your phone loses its connection for a moment, what you typed is still there when it comes back. If it drops just as you send an order, a message tells you when it is not known whether the order went through, so you can check before you send it again."
+el = "Όταν το κινητό χάνει για λίγο τη σύνδεση, ό,τι γράψατε είναι ακόμα εκεί μόλις επανέλθει. Αν χαθεί την ώρα που στέλνετε μια εντολή, ένα μήνυμα σας λέει όταν δεν είναι γνωστό αν πέρασε, ώστε να ελέγξετε πριν την ξαναστείλετε."

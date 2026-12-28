@@ -1520,6 +1520,19 @@
             "title": "Fee Flat",
             "type": "number"
           },
+          "fee_min": {
+            "default": 0.0,
+            "minimum": 0.0,
+            "title": "Fee Min",
+            "type": "number"
+          },
+          "fee_min_share": {
+            "default": 0.01,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Fee Min Share",
+            "type": "number"
+          },
           "half_spread_bps": {
             "default": 0.0,
             "minimum": 0.0,
@@ -2849,6 +2862,112 @@
         "title": "BackfillTopupView",
         "type": "object"
       },
+      "BacktestCostsView": {
+        "description": "What a backtest's trades cost and which fee rules priced them.",
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of every amount here, the same as the result's. Null when the basket mixes currencies or one is unknown.",
+            "title": "Currency"
+          },
+          "fees": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Commissions, percentage fees and regulatory fees.",
+            "title": "Fees"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The preset's name, such as ibkr_tiered, when one was picked.",
+            "title": "Preset"
+          },
+          "schedules": {
+            "default": [],
+            "description": "Broker fee schedules that priced at least one trade, such as ibkr_tiered. Empty when the trades paid a percentage or a flat fee.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Schedules",
+            "type": "array"
+          },
+          "share_of_start": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The total as a share of the starting cash (0.01 is 1%).",
+            "title": "Share Of Start"
+          },
+          "source": {
+            "description": "Where the rules came from: configured (the admin's default costs), preset (a named cost model), flat (a flat slippage and fee) or custom (settings in the request).",
+            "enum": [
+              "configured",
+              "preset",
+              "flat",
+              "custom"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "spread_and_impact": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the spread and the price impact of the orders took.",
+            "title": "Spread And Impact"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Everything the trades cost.",
+            "title": "Total"
+          }
+        },
+        "required": [
+          "source",
+          "total",
+          "fees",
+          "spread_and_impact",
+          "share_of_start"
+        ],
+        "title": "BacktestCostsView",
+        "type": "object"
+      },
       "BacktestRequest": {
         "description": "Give ``universe`` (tickers) or ``universe_id``: a stored universe,\nevery member at some point in the window, delisted names included.",
         "properties": {
@@ -3005,6 +3124,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/TestCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "costs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BacktestCostsView"
               },
               {
                 "type": "null"
@@ -5224,6 +5353,11 @@
             "title": "As Of",
             "type": "string"
           },
+          "closed": {
+            "default": 0,
+            "title": "Closed",
+            "type": "integer"
+          },
           "failed": {
             "default": 0,
             "title": "Failed",
@@ -7149,6 +7283,58 @@
         "title": "ChannelDefaultView",
         "type": "object"
       },
+      "ChannelHealthView": {
+        "description": "The last delivery that went and the last that failed on one channel,\nwith a plain reason (REQ-NOTIF-OPS-4).",
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "last_failed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failed At"
+          },
+          "last_failed_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failed Reason"
+          },
+          "last_sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sent At"
+          }
+        },
+        "required": [
+          "channel",
+          "last_sent_at",
+          "last_failed_at",
+          "last_failed_reason"
+        ],
+        "title": "ChannelHealthView",
+        "type": "object"
+      },
       "ChannelStateView": {
         "properties": {
           "channel": {
@@ -7926,6 +8112,12 @@
             "minimum": 0.0,
             "title": "Commission Multiplier",
             "type": "number"
+          },
+          "crypto": {
+            "$ref": "#/components/schemas/CryptoExchangeChoice",
+            "default": {
+              "liquidity": "taker"
+            }
           },
           "ibkr_fixed": {
             "$ref": "#/components/schemas/IbkrFixedFees",
@@ -9927,6 +10119,9 @@
             "$ref": "#/components/schemas/CommissionSettings",
             "default": {
               "commission_multiplier": 1.0,
+              "crypto": {
+                "liquidity": "taker"
+              },
               "ibkr_fixed": {
                 "max_fraction": 0.01,
                 "minimum": 1.0,
@@ -9975,6 +10170,8 @@
               "commission": "none",
               "fee_bps": 0.0,
               "fee_flat": 0.0,
+              "fee_min": 0.0,
+              "fee_min_share": 0.01,
               "half_spread_bps": 0.0,
               "us_sell_fees": false
             }
@@ -10426,6 +10623,34 @@
           "createdAt"
         ],
         "title": "CreatedObjectView",
+        "type": "object"
+      },
+      "CryptoExchangeChoice": {
+        "additionalProperties": false,
+        "description": "``[backtest.costs.commissions.crypto]``: the crypto route whose fees\nthe ``crypto_exchange`` schedule charges (REQ-LEAD-COIN-1).\n\n``exchange`` names a route in :mod:`stonks.backtest.crypto_fees`.\n``None`` charges the highest first-tier taker fee among the planned\nroutes. ``liquidity`` says whether fills take liquidity (market orders,\nthe simulator's fills) or add it (resting limit orders).",
+        "properties": {
+          "exchange": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange"
+          },
+          "liquidity": {
+            "default": "taker",
+            "enum": [
+              "taker",
+              "maker"
+            ],
+            "title": "Liquidity",
+            "type": "string"
+          }
+        },
+        "title": "CryptoExchangeChoice",
         "type": "object"
       },
       "CursorPage_AuditEntryView_": {
@@ -11275,6 +11500,89 @@
           "loaded"
         ],
         "title": "DelistedMatchRow",
+        "type": "object"
+      },
+      "DeliveryView": {
+        "description": "One message to one channel, and what became of it (REQ-NOTIF-DELIV-14).",
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "category",
+          "title",
+          "status",
+          "attempts",
+          "created_at",
+          "sent_at",
+          "ended_at",
+          "reason"
+        ],
+        "title": "DeliveryView",
         "type": "object"
       },
       "DemoPointView": {
@@ -16745,6 +17053,14 @@
       "ExternalView": {
         "description": "The owner's own holdings and hand-placed orders: never drift.",
         "properties": {
+          "fractions": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "The part below one share of each holding at a broker that takes whole shares only (REQ-LEAD-BUY-10). It was bought outside Stonks, is never drift, and only the broker can sell it, so it is to be marked Sell this part at your broker.",
+            "title": "Fractions",
+            "type": "object"
+          },
           "orders": {
             "items": {
               "$ref": "#/components/schemas/ExternalOrderView"
@@ -17618,6 +17934,12 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "urgent": {
+            "default": false,
+            "description": "High urgency: the console announces a new one to screen readers.",
+            "title": "Urgent",
+            "type": "boolean"
           }
         },
         "required": [
@@ -20912,6 +21234,12 @@
             "title": "Clock Server",
             "type": "string"
           },
+          "delivery_stalled_minutes": {
+            "default": 30,
+            "minimum": 1.0,
+            "title": "Delivery Stalled Minutes",
+            "type": "integer"
+          },
           "delivery_waiting_minutes": {
             "default": 5,
             "minimum": 1.0,
@@ -20970,6 +21298,12 @@
             "exclusiveMinimum": 0.0,
             "title": "Max Clock Skew Seconds",
             "type": "number"
+          },
+          "max_coin_bar_age_days": {
+            "default": 2,
+            "minimum": 1.0,
+            "title": "Max Coin Bar Age Days",
+            "type": "integer"
           },
           "max_data_job_age_days": {
             "default": 4,
@@ -22317,6 +22651,91 @@
           }
         },
         "title": "IbkrTieredFees",
+        "type": "object"
+      },
+      "IdeaCheckView": {
+        "properties": {
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "idea_id": {
+            "title": "Idea Id",
+            "type": "string"
+          },
+          "moved": {
+            "title": "Moved",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "no_result",
+              "held_up",
+              "did_not_hold_up"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tolerance": {
+            "title": "Tolerance",
+            "type": "number"
+          },
+          "window_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window End"
+          },
+          "window_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Start"
+          }
+        },
+        "required": [
+          "idea_id",
+          "checked_at",
+          "state",
+          "moved",
+          "changes",
+          "tolerance",
+          "window_start",
+          "window_end",
+          "error"
+        ],
+        "title": "IdeaCheckView",
         "type": "object"
       },
       "ImageUpload": {
@@ -27385,6 +27804,16 @@
       },
       "LeaderboardRow": {
         "properties": {
+          "almost_same_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyTwin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "book_trades": {
             "title": "Book Trades",
             "type": "integer"
@@ -27512,6 +27941,16 @@
             ],
             "title": "Sort",
             "type": "string"
+          },
+          "track_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrackRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -32518,6 +32957,31 @@
         "title": "MistakeFlagsView",
         "type": "object"
       },
+      "MixTarget": {
+        "additionalProperties": false,
+        "description": "A fixed mix: each ticker's share of the plan, adding up to 100%.",
+        "properties": {
+          "kind": {
+            "const": "mix",
+            "default": "mix",
+            "title": "Kind",
+            "type": "string"
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Ticker to its share of the plan, as a fraction (0.6 is 60%). The shares add up to 1.",
+            "title": "Weights",
+            "type": "object"
+          }
+        },
+        "required": [
+          "weights"
+        ],
+        "title": "MixTarget",
+        "type": "object"
+      },
       "ModelAdminAction": {
         "additionalProperties": false,
         "properties": {
@@ -33170,6 +33634,25 @@
           "risk_share"
         ],
         "title": "MoveGroup",
+        "type": "object"
+      },
+      "MutedStrategyView": {
+        "properties": {
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy_id",
+          "until"
+        ],
+        "title": "MutedStrategyView",
         "type": "object"
       },
       "NetExposureSettings": {
@@ -36510,6 +36993,30 @@
         "title": "OutagesView",
         "type": "object"
       },
+      "OutsideChannelView": {
+        "description": "Whether this server can send on one outside channel, and what an\nadmin must set when it cannot (REQ-NOTIF-PREF-14). Names settings,\nnever their values.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "needs": {
+            "title": "Needs",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "available",
+          "needs"
+        ],
+        "title": "OutsideChannelView",
+        "type": "object"
+      },
       "OvertradingView": {
         "properties": {
           "active_days": {
@@ -36954,6 +37461,37 @@
           "offset"
         ],
         "title": "Page[CoverageRow]",
+        "type": "object"
+      },
+      "Page_DeliveryView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeliveryView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[DeliveryView]",
         "type": "object"
       },
       "Page_Draft_": {
@@ -37481,6 +38019,68 @@
           "offset"
         ],
         "title": "Page[PasskeyView]",
+        "type": "object"
+      },
+      "Page_PlanDateView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanDateView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[PlanDateView]",
+        "type": "object"
+      },
+      "Page_PlanView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[PlanView]",
         "type": "object"
       },
       "Page_PlaybookView_": {
@@ -39599,6 +40199,31 @@
         "title": "PauseInfo",
         "type": "object"
       },
+      "PauseUpdate": {
+        "additionalProperties": false,
+        "description": "Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an\nhour, eight hours, until the next market open after today, or until\nyou resume. ``null`` resumes now.",
+        "properties": {
+          "pause": {
+            "anyOf": [
+              {
+                "enum": [
+                  "1h",
+                  "8h",
+                  "next_open",
+                  "until_resumed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause"
+          }
+        },
+        "title": "PauseUpdate",
+        "type": "object"
+      },
       "PausedBookView": {
         "properties": {
           "portfolio_id": {
@@ -40621,6 +41246,212 @@
         "title": "PersonView",
         "type": "object"
       },
+      "PlanActionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "pause",
+              "resume",
+              "skip",
+              "end"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "PlanActionRequest",
+        "type": "object"
+      },
+      "PlanBuyLineView": {
+        "properties": {
+          "currency": {
+            "description": "The currency of every money figure here, the plan's.",
+            "title": "Currency",
+            "type": "string"
+          },
+          "entered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entered At"
+          },
+          "entered_by_you": {
+            "default": false,
+            "description": "The person typed what they bought. Their own record, never a Stonks fill.",
+            "title": "Entered By You",
+            "type": "boolean"
+          },
+          "entered_fee": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entered Fee"
+          },
+          "entered_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entered Price"
+          },
+          "entered_shares": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entered Shares"
+          },
+          "fill_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fill Price"
+          },
+          "filled_shares": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filled Shares"
+          },
+          "money": {
+            "description": "The money of the line, in the plan's currency.",
+            "title": "Money",
+            "type": "number"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "order_client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order of a simulated portfolio for the line.",
+            "title": "Order Client Id"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The price the shares were worked out at.",
+            "title": "Price"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The date of that price.",
+            "title": "Price Date"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the line buys nothing.",
+            "title": "Reason"
+          },
+          "shares": {
+            "description": "About how many whole shares to buy.",
+            "title": "Shares",
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "done",
+              "changed",
+              "skipped",
+              "ordered",
+              "refused"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "trade_date": {
+            "description": "The open day of the ticker's exchange for the date.",
+            "format": "date",
+            "title": "Trade Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "currency",
+          "trade_date",
+          "shares",
+          "money",
+          "price",
+          "price_date",
+          "status"
+        ],
+        "title": "PlanBuyLineView",
+        "type": "object"
+      },
       "PlanConfirm": {
         "additionalProperties": false,
         "properties": {
@@ -40747,6 +41578,268 @@
           "written"
         ],
         "title": "PlanConfirmResult",
+        "type": "object"
+      },
+      "PlanCreate": {
+        "additionalProperties": false,
+        "description": "A new plan: its terms and the portfolio it puts money into.",
+        "properties": {
+          "amount": {
+            "description": "The money of each due date.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000000.0,
+            "title": "Amount",
+            "type": "number"
+          },
+          "cadence": {
+            "enum": [
+              "weekly",
+              "monthly",
+              "quarterly"
+            ],
+            "title": "Cadence",
+            "type": "string"
+          },
+          "currency": {
+            "description": "The currency of amount.",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "first_date": {
+            "description": "The first due date. Later dates keep its day.",
+            "format": "date",
+            "title": "First Date",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "portfolio_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "runs_as": {
+            "default": "remind",
+            "description": "simulated: the plan deposits and buys on a simulated portfolio. remind: you get a list on the due date and buy at your own broker.",
+            "enum": [
+              "simulated",
+              "remind"
+            ],
+            "title": "Runs As",
+            "type": "string"
+          },
+          "target": {
+            "discriminator": {
+              "mapping": {
+                "mix": "#/components/schemas/MixTarget",
+                "strategy": "#/components/schemas/StrategyTarget"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MixTarget"
+              },
+              {
+                "$ref": "#/components/schemas/StrategyTarget"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "amount",
+          "currency",
+          "cadence",
+          "first_date",
+          "target",
+          "portfolio_id"
+        ],
+        "title": "PlanCreate",
+        "type": "object"
+      },
+      "PlanDateView": {
+        "properties": {
+          "amount": {
+            "description": "The plan's amount put in on this date.",
+            "title": "Amount",
+            "type": "number"
+          },
+          "carried_in": {
+            "description": "What earlier dates carried into this one.",
+            "title": "Carried In",
+            "type": "number"
+          },
+          "carried_out": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the plan carries after it.",
+            "title": "Carried Out"
+          },
+          "currency": {
+            "description": "The currency of every money figure here, the plan's.",
+            "title": "Currency",
+            "type": "string"
+          },
+          "due_date": {
+            "format": "date",
+            "title": "Due Date",
+            "type": "string"
+          },
+          "late_days": {
+            "default": 0,
+            "title": "Late Days",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PlanBuyLineView"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "state": {
+            "enum": [
+              "working",
+              "bought",
+              "reminded",
+              "carried",
+              "skipped",
+              "missed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Date"
+          }
+        },
+        "required": [
+          "due_date",
+          "state",
+          "version",
+          "currency",
+          "amount",
+          "carried_in"
+        ],
+        "title": "PlanDateView",
+        "type": "object"
+      },
+      "PlanLineMark": {
+        "additionalProperties": false,
+        "description": "What you did with one line of a list.",
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of price and fee. It must be the plan's, which is the default.",
+            "title": "Currency"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "maximum": 1000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fee you paid.",
+            "title": "Fee"
+          },
+          "mark": {
+            "enum": [
+              "done",
+              "changed",
+              "skipped"
+            ],
+            "title": "Mark",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The price you paid.",
+            "title": "Price"
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Shares bought (changed; done defaults to the list).",
+            "title": "Shares"
+          }
+        },
+        "required": [
+          "mark"
+        ],
+        "title": "PlanLineMark",
         "type": "object"
       },
       "PlanLineView": {
@@ -40877,6 +41970,89 @@
         "title": "PlanLineView",
         "type": "object"
       },
+      "PlanNextView": {
+        "description": "What the next date will do, worked out with today's prices.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "carried": {
+            "description": "Money earlier dates carry into it.",
+            "title": "Carried",
+            "type": "number"
+          },
+          "currency": {
+            "description": "The currency of every money figure here, the plan's.",
+            "title": "Currency",
+            "type": "string"
+          },
+          "due_date": {
+            "description": "The next due date.",
+            "format": "date",
+            "title": "Due Date",
+            "type": "string"
+          },
+          "estimated_fees": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cost model's fees and spread for the listed buys.",
+            "title": "Estimated Fees"
+          },
+          "fee_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "estimated_fees over the amount.",
+            "title": "Fee Share"
+          },
+          "fee_warning": {
+            "default": false,
+            "description": "The fees are above 1% of the amount.",
+            "title": "Fee Warning",
+            "type": "boolean"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PlanBuyLineView"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "skipped": {
+            "description": "You chose to skip this date.",
+            "title": "Skipped",
+            "type": "boolean"
+          },
+          "trade_date": {
+            "description": "The day it is worked: the next open day of the tickers.",
+            "format": "date",
+            "title": "Trade Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "due_date",
+          "trade_date",
+          "skipped",
+          "currency",
+          "amount",
+          "carried"
+        ],
+        "title": "PlanNextView",
+        "type": "object"
+      },
       "PlanRequest": {
         "additionalProperties": false,
         "properties": {
@@ -40954,6 +42130,69 @@
         "title": "PlanRequest",
         "type": "object"
       },
+      "PlanRunRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          }
+        },
+        "title": "PlanRunRequest",
+        "type": "object"
+      },
+      "PlanRunView": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "missed": {
+            "title": "Missed",
+            "type": "integer"
+          },
+          "plans": {
+            "title": "Plans",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          },
+          "worked": {
+            "title": "Worked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "as_of",
+          "plans",
+          "worked",
+          "skipped",
+          "missed",
+          "waiting",
+          "failed"
+        ],
+        "title": "PlanRunView",
+        "type": "object"
+      },
       "PlanTarget": {
         "additionalProperties": false,
         "properties": {
@@ -41017,6 +42256,195 @@
           "estimated_tax"
         ],
         "title": "PlanTaxView",
+        "type": "object"
+      },
+      "PlanTerms": {
+        "additionalProperties": false,
+        "description": "Everything a plan does on a due date.",
+        "properties": {
+          "amount": {
+            "description": "The money of each due date.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000000.0,
+            "title": "Amount",
+            "type": "number"
+          },
+          "cadence": {
+            "enum": [
+              "weekly",
+              "monthly",
+              "quarterly"
+            ],
+            "title": "Cadence",
+            "type": "string"
+          },
+          "currency": {
+            "description": "The currency of amount.",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "first_date": {
+            "description": "The first due date. Later dates keep its day.",
+            "format": "date",
+            "title": "First Date",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "runs_as": {
+            "default": "remind",
+            "description": "simulated: the plan deposits and buys on a simulated portfolio. remind: you get a list on the due date and buy at your own broker.",
+            "enum": [
+              "simulated",
+              "remind"
+            ],
+            "title": "Runs As",
+            "type": "string"
+          },
+          "target": {
+            "discriminator": {
+              "mapping": {
+                "mix": "#/components/schemas/MixTarget",
+                "strategy": "#/components/schemas/StrategyTarget"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MixTarget"
+              },
+              {
+                "$ref": "#/components/schemas/StrategyTarget"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "amount",
+          "currency",
+          "cadence",
+          "first_date",
+          "target"
+        ],
+        "title": "PlanTerms",
+        "type": "object"
+      },
+      "PlanView": {
+        "properties": {
+          "carried": {
+            "description": "What the plan carries into its next date.",
+            "title": "Carried",
+            "type": "number"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "holdings": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Shares the plan bought so far, per ticker.",
+            "title": "Holdings",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "money": {
+            "description": "paper: a simulated portfolio, no real money moves. real: you buy at your own broker with your own money.",
+            "enum": [
+              "paper",
+              "real"
+            ],
+            "title": "Money",
+            "type": "string"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanNextView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "portfolio_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Name"
+          },
+          "skip_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Date"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "paused",
+              "ended"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/PlanTerms"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "portfolio_id",
+          "status",
+          "version",
+          "terms",
+          "money",
+          "carried",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PlanView",
         "type": "object"
       },
       "PlateauOverlayView": {
@@ -43908,6 +45336,32 @@
             "title": "Hide Amounts",
             "type": "boolean"
           },
+          "muted_strategies": {
+            "items": {
+              "$ref": "#/components/schemas/MutedStrategyView"
+            },
+            "title": "Muted Strategies",
+            "type": "array"
+          },
+          "outside_channels": {
+            "items": {
+              "$ref": "#/components/schemas/OutsideChannelView"
+            },
+            "title": "Outside Channels",
+            "type": "array"
+          },
+          "paused_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Until"
+          },
           "preferences": {
             "items": {
               "$ref": "#/components/schemas/PreferenceItem"
@@ -43936,6 +45390,11 @@
               }
             ],
             "title": "Quiet Start"
+          },
+          "show_setup": {
+            "default": false,
+            "title": "Show Setup",
+            "type": "boolean"
           },
           "timezone": {
             "title": "Timezone",
@@ -44496,6 +45955,17 @@
             "description": "The last day the alert is checked; null for no end.",
             "title": "Expires On"
           },
+          "if_no_prices": {
+            "default": "refuse",
+            "description": "When the ticker has no daily closes in Stonks yet: refuse (the default), fetch them in a job and save, or save anyway.",
+            "enum": [
+              "refuse",
+              "fetch",
+              "save"
+            ],
+            "title": "If No Prices",
+            "type": "string"
+          },
           "level": {
             "anyOf": [
               {
@@ -44534,6 +46004,20 @@
             ],
             "description": "Percent move, either way (moves_pct).",
             "title": "Pct"
+          },
+          "rearm_pct": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Percent the price must move back past the level before a crossing fires again; null for the default 0.5.",
+            "title": "Rearm Pct"
           },
           "ticker": {
             "anyOf": [
@@ -44644,6 +46128,64 @@
         "title": "PriceAlertEventView",
         "type": "object"
       },
+      "PriceAlertQuote": {
+        "description": "The last daily close of a ticker, shown next to an alert's level.",
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "has_prices": {
+            "title": "Has Prices",
+            "type": "boolean"
+          },
+          "known": {
+            "default": true,
+            "title": "Known",
+            "type": "boolean"
+          },
+          "last_close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Close"
+          },
+          "last_close_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Close On"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "has_prices"
+        ],
+        "title": "PriceAlertQuote",
+        "type": "object"
+      },
       "PriceAlertRunRequest": {
         "additionalProperties": false,
         "properties": {
@@ -44658,6 +46200,11 @@
               }
             ],
             "title": "As Of"
+          },
+          "intraday": {
+            "default": false,
+            "title": "Intraday",
+            "type": "boolean"
           }
         },
         "title": "PriceAlertRunRequest",
@@ -44688,6 +46235,23 @@
             "title": "Fired",
             "type": "integer"
           },
+          "flagged_no_price": {
+            "default": 0,
+            "title": "Flagged No Price",
+            "type": "integer"
+          },
+          "intraday": {
+            "default": false,
+            "title": "Intraday",
+            "type": "boolean"
+          },
+          "no_price_tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "No Price Tickers",
+            "type": "array"
+          },
           "published": {
             "title": "Published",
             "type": "integer"
@@ -44695,6 +46259,17 @@
           "rules": {
             "title": "Rules",
             "type": "integer"
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped"
           },
           "skipped_no_price": {
             "title": "Skipped No Price",
@@ -44792,6 +46367,20 @@
             ],
             "description": "Percent move, either way (moves_pct).",
             "title": "Pct"
+          },
+          "rearm_pct": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Percent the price must move back past the level before a crossing fires again; null for the default 0.5.",
+            "title": "Rearm Pct"
           },
           "trigger_mode": {
             "anyOf": [
@@ -44891,6 +46480,17 @@
             ],
             "title": "Expires On"
           },
+          "fetch_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetch Job Id"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -44926,6 +46526,11 @@
             ],
             "title": "Level"
           },
+          "missing_prices": {
+            "default": false,
+            "title": "Missing Prices",
+            "type": "boolean"
+          },
           "name": {
             "anyOf": [
               {
@@ -44937,6 +46542,18 @@
             ],
             "title": "Name"
           },
+          "no_price_runs": {
+            "default": 0,
+            "title": "No Price Runs",
+            "type": "integer"
+          },
+          "no_price_tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "No Price Tickers",
+            "type": "array"
+          },
           "pct": {
             "anyOf": [
               {
@@ -44947,6 +46564,11 @@
               }
             ],
             "title": "Pct"
+          },
+          "rearm_pct": {
+            "default": 0.5,
+            "title": "Rearm Pct",
+            "type": "number"
           },
           "target_kind": {
             "enum": [
@@ -46535,6 +48157,44 @@
         "title": "PushKeys",
         "type": "object"
       },
+      "PushStatusView": {
+        "description": "Where this browser's subscription stands (REQ-NOTIF-PUSH-11).",
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it was turned off: user, gone, failures or replaced.",
+            "title": "Reason"
+          },
+          "resubscribe": {
+            "description": "The server turned it off (gone or failures), so offer a one-tap re-subscribe.",
+            "title": "Resubscribe",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "live: push reaches this browser. revoked: turned off. unknown: not on file for you.",
+            "enum": [
+              "live",
+              "revoked",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "resubscribe"
+        ],
+        "title": "PushStatusView",
+        "type": "object"
+      },
       "PushSubscriptionRequest": {
         "description": "The browser's ``PushSubscription.toJSON()`` plus its user agent.",
         "properties": {
@@ -46557,6 +48217,19 @@
           },
           "keys": {
             "$ref": "#/components/schemas/PushKeys"
+          },
+          "replaces_endpoint": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This browser's earlier subscription, made with an older server key. It is retired (REQ-NOTIF-PUSH-13).",
+            "title": "Replaces Endpoint"
           },
           "user_agent": {
             "anyOf": [
@@ -48064,6 +49737,104 @@
           "notes"
         ],
         "title": "RebalancePlanView",
+        "type": "object"
+      },
+      "RecheckRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "alert": {
+            "default": false,
+            "title": "Alert",
+            "type": "boolean"
+          },
+          "every_days": {
+            "default": 30,
+            "maximum": 366.0,
+            "minimum": 1.0,
+            "title": "Every Days",
+            "type": "integer"
+          },
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Ids",
+            "type": "array"
+          },
+          "limit": {
+            "default": 10,
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tolerance"
+          }
+        },
+        "title": "RecheckRequest",
+        "type": "object"
+      },
+      "RecheckResultView": {
+        "properties": {
+          "alerted": {
+            "default": false,
+            "title": "Alerted",
+            "type": "boolean"
+          },
+          "checked": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Checked",
+            "type": "array"
+          },
+          "failed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "left_for_next_run": {
+            "default": 0,
+            "title": "Left For Next Run",
+            "type": "integer"
+          },
+          "moved": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Moved",
+            "type": "array"
+          },
+          "no_result": {
+            "default": 0,
+            "title": "No Result",
+            "type": "integer"
+          },
+          "not_due": {
+            "default": 0,
+            "title": "Not Due",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked",
+          "moved",
+          "failed"
+        ],
+        "title": "RecheckResultView",
         "type": "object"
       },
       "ReconcileReportView": {
@@ -52304,6 +54075,7 @@
               {
                 "enum": [
                   "engine_off",
+                  "streaming_off",
                   "options_off",
                   "no_gateway",
                   "no_live_portfolio",
@@ -52665,6 +54437,11 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "failures": {
+            "default": 0,
+            "title": "Failures",
+            "type": "integer"
+          },
           "last_as_of": {
             "anyOf": [
               {
@@ -52688,9 +54465,32 @@
             ],
             "title": "Last Error"
           },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
           "matched": {
             "title": "Matched",
             "type": "integer"
+          },
+          "paused": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused"
           },
           "screen_id": {
             "title": "Screen Id",
@@ -58023,6 +59823,21 @@
         "title": "StrategyMetadataView",
         "type": "object"
       },
+      "StrategyMuteUpdate": {
+        "additionalProperties": false,
+        "description": "Mute or unmute one strategy's alerts on push, Telegram, email and\nthe webhook (REQ-NOTIF-PREF-2). The Inbox still gets them.",
+        "properties": {
+          "muted": {
+            "title": "Muted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "muted"
+        ],
+        "title": "StrategyMuteUpdate",
+        "type": "object"
+      },
       "StrategyProvenance": {
         "description": "Where a strategy came from: the lab run that registered it. Every\nfield is null when nothing is on record.",
         "properties": {
@@ -58663,6 +60478,78 @@
           "updated_at"
         ],
         "title": "StrategySummary",
+        "type": "object"
+      },
+      "StrategyTarget": {
+        "additionalProperties": false,
+        "description": "One strategy the portfolio follows: the plan only adds money for it\nto invest (REQ-LEAD-PLAN-9).",
+        "properties": {
+          "kind": {
+            "const": "strategy",
+            "default": "strategy",
+            "title": "Kind",
+            "type": "string"
+          },
+          "strategy_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Strategy Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy_id"
+        ],
+        "title": "StrategyTarget",
+        "type": "object"
+      },
+      "StrategyTwin": {
+        "description": "The entry a strategy folds under, and why.",
+        "properties": {
+          "correlation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The correlation of their daily test returns, when it counted.",
+            "title": "Correlation"
+          },
+          "reason": {
+            "description": "same_rules: the same rules. correlated: daily test returns moved together.",
+            "enum": [
+              "same_rules",
+              "correlated"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "shared_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Test days both have, when the correlation counted.",
+            "title": "Shared Days"
+          },
+          "strategy_id": {
+            "description": "The strategy this one is almost the same as.",
+            "title": "Strategy Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy_id",
+          "reason"
+        ],
+        "title": "StrategyTwin",
         "type": "object"
       },
       "StreamHealthView": {
@@ -62662,6 +64549,12 @@
             "title": "Bot Enabled",
             "type": "boolean"
           },
+          "bot_refused": {
+            "default": false,
+            "description": "Telegram refused the server's bot token, so nothing is sent until an admin sets a working one (REQ-NOTIF-TG-14).",
+            "title": "Bot Refused",
+            "type": "boolean"
+          },
           "bot_username": {
             "anyOf": [
               {
@@ -64983,6 +66876,46 @@
           "durationMs"
         ],
         "title": "TraceStepView",
+        "type": "object"
+      },
+      "TrackRecord": {
+        "description": "Strategies that finished their paper period, and how many held up.",
+        "properties": {
+          "finished": {
+            "description": "Strategies of every status that finished their paper period.",
+            "title": "Finished",
+            "type": "integer"
+          },
+          "held_up": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many of them did as well as their test suggested. Null below min_shown finished.",
+            "title": "Held Up"
+          },
+          "min_shown": {
+            "default": 10,
+            "description": "Finished paper periods needed before a share is shown.",
+            "title": "Min Shown",
+            "type": "integer"
+          },
+          "shown": {
+            "description": "True from min_shown finished paper periods.",
+            "title": "Shown",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "finished",
+          "held_up",
+          "shown"
+        ],
+        "title": "TrackRecord",
         "type": "object"
       },
       "TradableScopeSettings": {
@@ -98297,6 +100230,270 @@
         "x-permission": "operations.run"
       }
     },
+    "/api/ideas/checks": {
+      "get": {
+        "description": "The newest check of each built-in idea: its date, how it stands and,\nwhen its result moved, what changed.",
+        "operationId": "listIdeaChecks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IdeaCheckView"
+                  },
+                  "title": "Response Listideachecks",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Checks",
+        "tags": [
+          "lab"
+        ]
+      }
+    },
+    "/api/ideas/recheck": {
+      "post": {
+        "description": "Queue a check of the built-in ideas on current data: every idea not\nchecked in ``every_days`` days, or the ideas of ``ids`` now. Fetch the\nresult from ``GET /api/ideas/recheck/jobs/{job_id}/result``.",
+        "operationId": "startIdeasRecheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RecheckRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Recheck",
+        "tags": [
+          "lab"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/ideas/recheck/jobs/{job_id}/result": {
+      "get": {
+        "description": "The result of a succeeded check job (409 until it has succeeded):\nthe ideas checked, moved and failed.",
+        "operationId": "getIdeasRecheckResult",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecheckResultView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Recheck Result",
+        "tags": [
+          "lab"
+        ]
+      }
+    },
     "/api/ingest/backfill/failed": {
       "get": {
         "description": "The parts of the backfill given up on, each with its last error, by\nphase and newest first. ``phase`` limits them to one phase.",
@@ -108600,7 +110797,7 @@
     },
     "/api/notifications": {
       "get": {
-        "description": "Your in-app feed, newest first, with the unread count.",
+        "description": "Your in-app feed, newest first, with the unread count. The unread\ncount is always over the whole feed, whatever the filter.",
         "operationId": "listNotifications",
         "parameters": [
           {
@@ -108642,6 +110839,40 @@
               ],
               "description": "page: ids below this",
               "title": "Before Id"
+            }
+          },
+          {
+            "description": "only these categories",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "signal",
+                      "order",
+                      "risk",
+                      "system",
+                      "price_alert",
+                      "event_alert",
+                      "screen_alert",
+                      "briefing",
+                      "fill",
+                      "deploy"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only these categories",
+              "title": "Category"
             }
           }
         ],
@@ -108882,6 +111113,87 @@
         "x-permission": "notifications.self"
       }
     },
+    "/api/notifications/channels/health": {
+      "get": {
+        "description": "For each channel that has sent you something: the last delivery that\nwent, the last that failed and why, in plain words.",
+        "operationId": "getNotificationChannelHealth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelHealthView"
+                  },
+                  "title": "Response Getnotificationchannelhealth",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Channel Health",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
     "/api/notifications/clear": {
       "post": {
         "description": "Clear your feed: every notification is hidden from you. Stonks keeps\nits copy for the audit trail until the 180 day retention. Only touches\nyour own rows, so viewers may do it too.",
@@ -108958,6 +111270,115 @@
           "notifications"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/notifications/deliveries": {
+      "get": {
+        "description": "Every message sent or queued to you on push, email, Telegram or your\nwebhook in the last 30 days, newest first: its status, tries, when it\nwent out or ended, and why it did not go.",
+        "operationId": "listNotificationDeliveries",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DeliveryView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Deliveries",
+        "tags": [
+          "notifications"
+        ]
       }
     },
     "/api/notifications/digest": {
@@ -109330,6 +111751,94 @@
           "notifications"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/notifications/pause": {
+      "put": {
+        "description": "Pause every alert that is not high urgency for an hour, eight hours,\nuntil the next market open after today, or until you resume. The Inbox\nstill gets each one, and halts, rejected orders and failures on real\nmoney still come. ``pause: null`` resumes. Every role may set its own.",
+        "operationId": "setNotificationPause",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PauseUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Pause",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "notifications.self"
       }
     },
     "/api/notifications/preferences": {
@@ -109756,6 +112265,185 @@
           "notifications"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/notifications/setup/dismiss": {
+      "post": {
+        "description": "Skip the first-time card that asks where alerts should reach you. It\ndoes not come back.",
+        "operationId": "dismissNotificationSetup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dismiss Setup",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "notifications.self"
+      }
+    },
+    "/api/notifications/strategies/{strategy_id}/mute": {
+      "put": {
+        "description": "Mute one strategy's alerts on push, Telegram, email and your webhook\nuntil you unmute it. The Inbox still gets them, and high urgency alerts\nstill come. 404 for an unknown strategy. Every role may set its own.",
+        "operationId": "setStrategyMute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyMuteUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Strategy Mute",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "notifications.self"
       }
     },
     "/api/notifications/test": {
@@ -114640,6 +117328,922 @@
           "execution"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/plans": {
+      "get": {
+        "description": "Your plans, ended ones last, each with its next date.",
+        "operationId": "listPlans",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PlanView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Plans",
+        "tags": [
+          "plans"
+        ]
+      },
+      "post": {
+        "description": "A new plan: an amount, a currency, a cadence, a first date, one of your\nportfolios and a target (a fixed mix with weights, or a strategy the\nportfolio follows). It runs on a simulated portfolio or as reminders.",
+        "operationId": "createPlan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Plan",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/plans/run": {
+      "post": {
+        "description": "Work every due plan date of every person now (the scheduler runs this\nafter the closes are in, before the trading run).",
+        "operationId": "runPlans",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PlanRunRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanRunView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Run Plans",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/plans/{plan_id}": {
+      "get": {
+        "description": "One plan with what its next date will buy at today's prices.",
+        "operationId": "getPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Plan",
+        "tags": [
+          "plans"
+        ]
+      },
+      "put": {
+        "description": "New terms from the next due date. The old version is kept.",
+        "operationId": "changePlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanTerms"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change Plan",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/plans/{plan_id}/actions": {
+      "post": {
+        "description": "pause, resume, skip (the next date only) or end.",
+        "operationId": "actOnPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Act On Plan",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/plans/{plan_id}/dates": {
+      "get": {
+        "description": "Every date of the plan, newest first: what happened and why, with its list.",
+        "operationId": "listPlanDates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PlanDateView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Plan Dates",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/api/plans/{plan_id}/dates/{due_date}/catch-up": {
+      "post": {
+        "description": "Buy a missed date after all. Works once.",
+        "operationId": "catchUpPlanDate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "due_date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Due Date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Catch Up Plan Date",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/plans/{plan_id}/dates/{due_date}/lines/{ticker}": {
+      "post": {
+        "description": "Mark a line of a list done (bought as listed at the price you type),\nchanged (another number of shares) or skipped. What you type is your own\nrecord, never a Stonks fill.",
+        "operationId": "markPlanLine",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "due_date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Due Date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "title": "Ticker",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanLineMark"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanBuyLineView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Mark Plan Line",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
       }
     },
     "/api/platform": {
@@ -119756,7 +123360,7 @@
         ]
       },
       "post": {
-        "description": "A new rule: crosses_above or crosses_below a level, or moves_pct by a\npercent over window_days, on a ticker or on one of your watchlists.",
+        "description": "A new rule: crosses_above or crosses_below a level, or moves_pct by a\npercent over window_days, on a ticker or on one of your watchlists. A\nticker with no daily closes yet is a 422 unless ``if_no_prices`` asks to\nfetch them (``fetch_job_id`` names the job) or to save the rule anyway.",
         "operationId": "createPriceAlert",
         "requestBody": {
           "content": {
@@ -120058,6 +123662,96 @@
           }
         ],
         "summary": "List Price Alert Events",
+        "tags": [
+          "price-alerts"
+        ]
+      }
+    },
+    "/api/price-alerts/quote": {
+      "get": {
+        "description": "The ticker's last daily close with its day and currency, shown next to\nan alert's level. ``has_prices`` false: Stonks has no close of it yet,\nso an alert on it could never fire until its prices are fetched.",
+        "operationId": "getPriceAlertQuote",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "title": "Ticker",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceAlertQuote"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Price Alert Quote",
         "tags": [
           "price-alerts"
         ]
@@ -120601,6 +124295,94 @@
           "push"
         ],
         "x-permission": "notifications.self"
+      }
+    },
+    "/api/push/subscriptions/status": {
+      "post": {
+        "description": "Where this browser's subscription stands. The console asks on each\nvisit and offers a one-tap re-subscribe when the server turned the\ndevice off (REQ-NOTIF-PUSH-11). The endpoint goes in the body, never\nthe address, because it is a capability URL.",
+        "operationId": "getPushSubscriptionStatus",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushUnsubscribeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushStatusView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Push Subscription Status",
+        "tags": [
+          "push"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/push/subscriptions/{device_id}": {

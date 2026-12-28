@@ -2,6 +2,8 @@
 
 - Stonks stops answering: within 10 s one line says so and from when the
   figures are, the page stays, and it recovers on its own (REQ-QUAL-RES-12).
+- The network goes for a moment under a half-filled order: the page waits out
+  of sight and comes back as it was (REQ-UX-RESIL-1).
 - The session ends under a half-filled form: sign-in leads back to the same
   page with the text in place, and nothing was sent (REQ-ACCT-SESS-13).
 - A slow action says what it is doing (REQ-UX-PERF-4).
@@ -45,6 +47,34 @@ def test_losing_stonks_says_so_and_keeps_the_page(browse, stack: Stack):
     v.context.unroute(API)
     expect(notice).to_have_count(0, timeout=10_000)
     expect(page.get_by_role("heading", name="My portfolio")).to_be_visible()
+
+
+def test_a_half_filled_order_survives_a_short_loss_of_network(browse, stack: Stack):
+    person = _trader(stack, "tunnel")
+    _portfolio(stack, person, "Tunnel")
+    v = browse(person)
+    page = v.go("/orders/new")
+    quantity = page.get_by_label("Quantity")
+    quantity.fill("7")
+    page.get_by_label("Why this trade").fill("half a thought")
+    quantity.focus()
+    # Low on the screen: the line about old figures pushes it down on return.
+    page.evaluate("() => scrollTo(0, 0)")
+
+    v.context.set_offline(True)
+    offline = page.get_by_role("heading", name="You're offline")
+    expect(offline).to_be_visible()
+    # No figure from before, and nothing under the notice to fill or press.
+    expect(quantity).to_be_hidden()
+    v.check_page("offline-over-a-kept-page")
+
+    v.context.set_offline(False)
+    expect(offline).to_have_count(0)
+    expect(quantity).to_have_value("7")
+    expect(quantity).to_be_focused()
+    expect(quantity).to_be_in_viewport(ratio=1)
+    expect(page.get_by_label("Why this trade")).to_have_value("half a thought")
+    expect(page.locator("[data-notice='stale']")).to_contain_text("kept as you left it")
 
 
 def test_a_half_filled_form_survives_the_end_of_the_session(browse, stack: Stack):
