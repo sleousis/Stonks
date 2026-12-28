@@ -1,23 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 import type { CostModelPreset } from '../../api/models';
-import { msg, t } from '../../core/i18n/translate';
+import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { presetWord } from '../../shared/cost-words';
 import { type CostForm, type FormErrors, costHint } from './lab-requests';
-
-/** Cost presets in words, never their ids (NB-07). */
-const PRESET_WORDS: Readonly<Record<string, string>> = {
-  zero: msg('No costs'),
-  realistic: msg('Typical'),
-  ibkr_tiered: msg('IBKR tiered fees'),
-  ibkr_fixed: msg('IBKR fixed fees'),
-};
-
-export function presetWord(name: string): string {
-  const word = PRESET_WORDS[name];
-  if (word) return t(word);
-  return name.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
-}
 
 /**
  * The cost model of a backtest: the configured costs (the default), a named

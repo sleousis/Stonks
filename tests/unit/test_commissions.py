@@ -127,10 +127,10 @@ def test_asset_class_commission_is_added_to_the_fee():
     assert sell.fee == pytest.approx(5.0 + 0.1)
 
 
-def test_default_settings_are_unchanged():
+def test_the_typical_costs_use_no_commission_schedule():
     model = CostModelSettings.realistic().build()
-    cost = model.cost(_trade())
-    assert cost.fee == pytest.approx(0.5 / 10_000 * cost.fill_price * 100)
+    cost = model.cost(_trade(quantity=100_000))
+    assert cost.fee == pytest.approx(0.5 / 10_000 * cost.fill_price * 100_000)
 
 
 def test_unknown_commission_is_refused():

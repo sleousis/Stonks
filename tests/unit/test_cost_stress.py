@@ -42,17 +42,22 @@ def test_multipliers_must_include_zero_one_and_the_stress_level():
 def test_scale_costs_scales_every_cost_field():
     base = CostModelSettings(
         default=AssetClassCosts(fee_flat=1.0, fee_bps=2.0, half_spread_bps=3.0),
-        asset_classes={"crypto": AssetClassCosts(fee_bps=10.0, half_spread_bps=5.0)},
+        asset_classes={
+            "crypto": AssetClassCosts(fee_bps=10.0, half_spread_bps=5.0),
+            "bond": AssetClassCosts(fee_min=1.0, fee_min_share=0.01),
+        },
         impact_bps=100.0,
         max_impact_bps=500.0,
     )
     s = scale_costs(base, 3.0)
     assert s.default == AssetClassCosts(fee_flat=3.0, fee_bps=6.0, half_spread_bps=9.0)
     assert s.asset_classes["crypto"] == AssetClassCosts(fee_bps=30.0, half_spread_bps=15.0)
+    assert s.asset_classes["bond"] == AssetClassCosts(fee_min=3.0, fee_min_share=0.03)
     assert s.impact_bps == 300.0
     assert s.max_impact_bps == 1500.0
     zero = scale_costs(base, 0.0)
     assert zero.default == AssetClassCosts()
+    assert zero.asset_classes["bond"] == AssetClassCosts()
     assert zero.impact_bps == 0.0
     assert base.impact_bps == 100.0  # the input is never edited
 
