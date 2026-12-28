@@ -33,6 +33,22 @@
             }}
           </p>
         }
+        @if (ownList(); as list) {
+          <p class="hint">
+            {{
+              'The daily trading run scores it over the members of {list}, and no other strategy sees them.'
+                | t: { list }
+            }}
+          </p>
+        }
+        @if (offSteps(); as text) {
+          <p class="callout off-steps" data-tone="warn">{{ text }}</p>
+        }
+        @if (slower(); as text) {
+          <p class="callout slower" data-tone="warn">
+            {{ text }} {{ 'Use the daily version in Build before you put it on trial.' | t }}
+          </p>
+        }
         <div>
           <button
             type="button"

@@ -126,7 +126,7 @@
                     <span class="block-sentence">{{ sentence(n) }}</span>
                     <span class="block-foot">
                       <app-block-state [state]="st" [label]="stateWords(n)" />
-                      @if (live?.byId()?.get(n.id); as v) {
+                      @if (st !== 'off' && live?.byId()?.get(n.id); as v) {
                         <app-block-value
                           class="block-value"
                           [value]="v"

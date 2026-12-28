@@ -4062,6 +4062,17 @@
             "description": "One value per day of `days`, for the chosen stock.",
             "title": "Chart"
           },
+          "corrections": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Said when Stonks first loaded the reports behind this value after the day."
+          },
           "count": {
             "anyOf": [
               {
@@ -4119,10 +4130,36 @@
             ],
             "title": "Kind"
           },
+          "known_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When this value became known, never earlier than what it reads.",
+            "title": "Known At"
+          },
           "not_used": {
             "default": false,
             "title": "Not Used",
             "type": "boolean"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A company figure: the day its newest report came out.",
+            "title": "Published"
           },
           "reason": {
             "anyOf": [
@@ -6511,7 +6548,9 @@
                   "yes_no",
                   "score",
                   "picks",
-                  "targets"
+                  "targets",
+                  "market",
+                  "days"
                 ],
                 "type": "string"
               },
@@ -6521,6 +6560,14 @@
             ],
             "description": "Also takes any number of inputs of this type, each under a name of its own.",
             "title": "Named Inputs"
+          },
+          "named_suggested": {
+            "description": "At most 6 kinds to connect under a new name, most likely first.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Named Suggested",
+            "type": "array"
           },
           "offered": {
             "description": "In the Add list. Others only open older strategies.",
@@ -6536,7 +6583,9 @@
                 "yes_no",
                 "score",
                 "picks",
-                "targets"
+                "targets",
+                "market",
+                "days"
               ],
               "type": "string"
             },
@@ -6558,6 +6607,12 @@
             "title": "Settings",
             "type": "array"
           },
+          "start": {
+            "additionalProperties": true,
+            "description": "Settings to send with a new block of this kind.",
+            "title": "Start",
+            "type": "object"
+          },
           "trade_name": {
             "$ref": "#/components/schemas/Text"
           },
@@ -6578,6 +6633,8 @@
           "outputs",
           "inputs",
           "named_inputs",
+          "named_suggested",
+          "start",
           "settings",
           "asset_class",
           "hindsight"
@@ -6616,6 +6673,14 @@
             "title": "Required",
             "type": "boolean"
           },
+          "suggested": {
+            "description": "At most 6 kinds that fit here and work as soon as they are added, most likely first.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Suggested",
+            "type": "array"
+          },
           "takes": {
             "enum": [
               "names",
@@ -6624,7 +6689,9 @@
               "yes_no",
               "score",
               "picks",
-              "targets"
+              "targets",
+              "market",
+              "days"
             ],
             "title": "Takes",
             "type": "string"
@@ -6634,7 +6701,8 @@
           "name",
           "takes",
           "label",
-          "required"
+          "required",
+          "suggested"
         ],
         "title": "CatalogueInput",
         "type": "object"
@@ -6864,7 +6932,9 @@
               "yes_no",
               "score",
               "picks",
-              "targets"
+              "targets",
+              "market",
+              "days"
             ],
             "title": "Id",
             "type": "string"
@@ -12947,16 +13017,28 @@
             "type": "number"
           },
           "universe": {
+            "description": "The names to test. Leave it out for rules that choose from a stored universe: the test then reads its members as of each day.",
             "items": {
               "type": "string"
             },
-            "minItems": 1,
             "title": "Universe",
             "type": "array"
+          },
+          "universe_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A stored universe. Stonks fills in the one the rules choose from.",
+            "title": "Universe Id"
           }
         },
         "required": [
-          "universe",
           "start",
           "end"
         ],
@@ -13670,12 +13752,25 @@
             "title": "Tuner Options"
           },
           "universe": {
+            "description": "The names to test. Leave it out for rules that choose from a stored universe: the test then reads its members as of each day.",
             "items": {
               "type": "string"
             },
-            "minItems": 1,
             "title": "Universe",
             "type": "array"
+          },
+          "universe_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A stored universe. Stonks fills in the one the rules choose from.",
+            "title": "Universe Id"
           },
           "walk_forward": {
             "anyOf": [
@@ -13689,7 +13784,6 @@
           }
         },
         "required": [
-          "universe",
           "start",
           "end"
         ],
@@ -17830,6 +17924,12 @@
             "title": "Kind",
             "type": "string"
           },
+          "off": {
+            "default": false,
+            "description": "Switched off: the strategy runs as if the block were not there. It keeps its settings and connections (REQ-FLOW-WIRE-6).",
+            "title": "Off",
+            "type": "boolean"
+          },
           "set": {
             "additionalProperties": true,
             "description": "Settings. One that is left out has its default.",
@@ -17865,6 +17965,33 @@
             "description": "A code of what the strategy does. Layout, order, ids and texts do not change it.",
             "title": "Meaning"
           },
+          "needs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlowNeedsView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it needs, or null while it cannot be tested."
+          },
+          "off": {
+            "description": "Blocks that are switched off. The strategy runs as if they were not there.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Off",
+            "type": "array"
+          },
+          "optional": {
+            "description": "Blocks a `set_off` edit can switch off and the strategy still works.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Optional",
+            "type": "array"
+          },
           "problems": {
             "items": {
               "$ref": "#/components/schemas/FlowProblem"
@@ -17889,6 +18016,17 @@
             ],
             "description": "The version 1 rule spec it runs as, or null while it cannot be tested.",
             "title": "Rules"
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The scale of the score it gives a shared portfolio."
           },
           "unused": {
             "description": "Blocks that do not reach Holdings.",
@@ -18190,6 +18328,7 @@
                   "remove_block": "#/components/schemas/RemoveBlock",
                   "set_fields": "#/components/schemas/SetFields",
                   "set_interval": "#/components/schemas/SetInterval",
+                  "set_off": "#/components/schemas/SetOff",
                   "set_text": "#/components/schemas/SetText",
                   "set_view": "#/components/schemas/SetView"
                 },
@@ -18210,6 +18349,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/Disconnect"
+                },
+                {
+                  "$ref": "#/components/schemas/SetOff"
                 },
                 {
                   "$ref": "#/components/schemas/SetText"
@@ -18286,6 +18428,75 @@
           "tries"
         ],
         "title": "FlowLuck",
+        "type": "object"
+      },
+      "FlowNeedsView": {
+        "description": "What the strategy needs, worked out from its blocks.",
+        "properties": {
+          "asset_classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Asset Classes",
+            "type": "array"
+          },
+          "history_bars": {
+            "description": "Candles it needs before its first decision.",
+            "title": "History Bars",
+            "type": "integer"
+          },
+          "label_horizon_bars": {
+            "description": "Candles a learned label looks ahead. 0: none.",
+            "title": "Label Horizon Bars",
+            "type": "integer"
+          },
+          "models": {
+            "description": "Forecast models it asks.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "tables": {
+            "description": "Tables of the lake it reads.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tables",
+            "type": "array"
+          },
+          "tickers": {
+            "description": "Tickers it reads and never buys.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tickers",
+            "type": "array"
+          },
+          "universe_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stored universe it chooses from.",
+            "title": "Universe Id"
+          }
+        },
+        "required": [
+          "tables",
+          "tickers",
+          "history_bars",
+          "label_horizon_bars",
+          "models",
+          "asset_classes",
+          "universe_id"
+        ],
+        "title": "FlowNeedsView",
         "type": "object"
       },
       "FlowNext": {
@@ -19062,6 +19273,14 @@
       "FollowNotes": {
         "description": "One entry per portfolio of yours where following the strategy needs a\nword. Empty when there is nothing to say.",
         "properties": {
+          "off": {
+            "description": "Each stop, gate or other step its author switched off before the trial.",
+            "items": {
+              "$ref": "#/components/schemas/Text"
+            },
+            "title": "Off",
+            "type": "array"
+          },
           "portfolios": {
             "items": {
               "$ref": "#/components/schemas/PortfolioNotes"
@@ -32904,6 +33123,11 @@
             "pattern": "^[a-z][a-z0-9_.]{0,63}$",
             "title": "Kind",
             "type": "string"
+          },
+          "off": {
+            "default": false,
+            "title": "Off",
+            "type": "boolean"
           },
           "set": {
             "additionalProperties": true,
@@ -53853,6 +54077,33 @@
         "title": "SetInterval",
         "type": "object"
       },
+      "SetOff": {
+        "additionalProperties": false,
+        "description": "Switch a block off or on again. A block that is off keeps its settings\nand connections, and the strategy runs as if it were not there.",
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "off": {
+            "title": "Off",
+            "type": "boolean"
+          },
+          "op": {
+            "const": "set_off",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "id",
+          "off"
+        ],
+        "title": "SetOff",
+        "type": "object"
+      },
       "SetText": {
         "additionalProperties": false,
         "description": "Change the name, the description or the hypothesis.",
@@ -65317,6 +65568,37 @@
             "description": "How many of them the daily trading run does not trade.",
             "title": "N Untraded",
             "type": "integer"
+          },
+          "off": {
+            "description": "Each stop, gate or other step that is switched off.",
+            "items": {
+              "$ref": "#/components/schemas/Text"
+            },
+            "title": "Off",
+            "type": "array"
+          },
+          "own_list": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stored universe the rules choose from. The daily trading run scores the strategy over its members of the day instead of its own list.",
+            "title": "Own List"
+          },
+          "slower": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Said when the rules decide more than once a day: the daily trading run decides once, so it would not trade them as tested."
           },
           "untraded": {
             "description": "Up to 5 of those.",

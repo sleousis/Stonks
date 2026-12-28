@@ -113,9 +113,10 @@ export function problemsOf(check: FlowCheck | null, id: string): FlowProblem[] {
 
 /**
  * The one state a block shows, the first that applies (design section 15).
- * Off, Failed and Updating join with the stages that can cause them.
+ * Failed and Updating join with the stages that can cause them.
  */
 export function stateOf(check: FlowCheck | null, id: string): BlockState {
+  if (check?.off?.includes(id)) return 'off';
   if (check?.unused.includes(id)) return 'not_used';
   const problems = problemsOf(check, id);
   if (problems.some((p) => p.weight !== 'warning')) return 'needs_setup';
@@ -152,7 +153,9 @@ export function shortName(
   const period = block.set?.['period'];
   // Two averages read apart by their length: "Average price, 50 days".
   const same = blocksOf(doc).filter((b) => b.kind === block.kind).length > 1;
-  if (same && typeof period === 'number') return `${name}, ${lengthWords(period, doc)}`;
+  if (same && typeof period === 'number') {
+    return `${name}, ${lengthWords(period, doc, block.set?.['every'])}`;
+  }
   if (same) return `${name} (${id})`;
   return name;
 }
@@ -161,14 +164,22 @@ function interval(doc: FlowDocument | null): string {
   return doc?.decides?.interval ?? '1d';
 }
 
-/** "14 days" on a daily strategy, "14 candles" on any other. */
-export function lengthWords(n: number, doc: FlowDocument | null): string {
+/** "14 days" on a daily strategy, "14 candles" on any other, and "14 weeks"
+ * for a measure that reads weekly candles (REQ-FLOW-BLOCK-5). */
+export function lengthWords(n: number, doc: FlowDocument | null, every?: unknown): string {
+  if (every === '1w') return n === 1 ? t('1 week') : t('{n} weeks', { n });
+  if (every === '1mo') return n === 1 ? t('1 month') : t('{n} months', { n });
   if (interval(doc) === '1d') return n === 1 ? t('1 day') : t('{n} days', { n });
   return n === 1 ? t('1 candle') : t('{n} candles', { n });
 }
 
 /** "over the last 14 days", whole, so each language can say it its own way. */
-function overTheLast(n: number, doc: FlowDocument | null): string {
+function overTheLast(n: number, doc: FlowDocument | null, every: unknown): string {
+  if (every === '1w')
+    return n === 1 ? t('over the last week') : t('over the last {n} weeks', { n });
+  if (every === '1mo') {
+    return n === 1 ? t('over the last month') : t('over the last {n} months', { n });
+  }
   if (interval(doc) === '1d') {
     return n === 1 ? t('over the last day') : t('over the last {n} days', { n });
   }
@@ -337,6 +348,12 @@ export function sentenceOf(
   switch (kind.lane) {
     case 'choose_from': {
       const classes = kind.settings.find((s) => s.name === 'asset_classes');
+      if (block.kind === 'names.stored') {
+        const list = value('universe');
+        return typeof list === 'string' && list
+          ? t('The members of {list}, as they were on each day.', { list })
+          : t('No list picked yet.');
+      }
       const tickers = value('tickers');
       const what = classes ? valueWords(classes, value('asset_classes'), doc) : '';
       if (Array.isArray(tickers)) {
@@ -347,12 +364,26 @@ export function sentenceOf(
       return t('Everything the daily trading run trades: {what}.', { what });
     }
     case 'measure': {
+      const every = value('every');
+      if (block.kind === 'measure.formula')
+        return formulaWords(value('factor'), value('expression'), every);
+      if (block.kind === 'measure.score') {
+        const from = source(block, 'number');
+        if (!from) return say(kind.sentence);
+        const what = shortName(doc, catalogue, from);
+        return value('how') === 'distance'
+          ? t('How far “{what}” stands from the average of all names that day.', { what })
+          : t('The place of “{what}” among all names that day, from 0 to 1.', { what });
+      }
       // "Over the last 14 days", then any setting changed from its default.
       const parts: string[] = [];
       for (const st of kind.settings.filter((x) => !x.stamped)) {
         const v = value(st.name);
-        if (st.unit === 'candles' && typeof v === 'number' && st.name === 'period') {
-          parts.push(overTheLast(v, doc));
+        if (st.name === 'every') {
+          // The length already says it: "over the last 14 weeks".
+          if (v && !kind.settings.some((x) => x.name === 'period')) parts.push(everyWords(v));
+        } else if (st.unit === 'candles' && typeof v === 'number' && st.name === 'period') {
+          parts.push(overTheLast(v, doc, every));
         } else if (v !== st.default) {
           parts.push(`${say(st.label).toLowerCase()} ${valueWords(st, v, doc).toLowerCase()}`);
         }
@@ -371,6 +402,39 @@ export function sentenceOf(
         return `${capital(groupWords(form, rows, block, doc, catalogue, false))}.`;
       }
       if (block.kind === 'decide.hold') return holdWords(block, kind, doc, catalogue);
+      if (block.kind === 'decide.market') {
+        const words = marketWords({
+          market_above_average: value('above_average'),
+          market_ticker: value('ticker'),
+          market_average: value('average'),
+          calm_vix_at_most: value('vix_at_most'),
+        });
+        const also = source(block, 'also');
+        const more = also ? shortName(doc, catalogue, also) : '';
+        if (!words)
+          return more ? t('It buys only while “{more}”.', { more }) : t('No condition yet.');
+        return more ? `${words} ${t('And only while “{more}”.', { more })}` : words;
+      }
+      if (block.kind === 'decide.share') {
+        const least = value('at_least');
+        const from = source(block, 'says');
+        const share = percent(typeof least === 'number' ? least : 0.5);
+        if (!from) return say(kind.sentence);
+        return t('It buys only while at least {share} of all names say yes to “{rule}”.', {
+          share,
+          rule: ruleName(doc, catalogue, from),
+        });
+      }
+      if (block.kind === 'decide.schedule') {
+        switch (value('every')) {
+          case 'day':
+            return t('Decides once a day. Stops act on every candle.');
+          case 'week':
+            return t('Decides on the last trading day of the week. Stops act every day.');
+          default:
+            return t('Decides on the last trading day of the month. Stops act every day.');
+        }
+      }
       return say(kind.sentence);
     }
     case 'how_much': {
@@ -385,6 +449,28 @@ export function sentenceOf(
     default:
       return say(kind.sentence);
   }
+}
+
+/** A rule by what it feeds: "Buy when", else its own name. */
+function ruleName(doc: FlowDocument | null, catalogue: BlockCatalogue | null, id: string): string {
+  const role = roleOf(doc, id);
+  if (role === 'buy') return t('Buy when');
+  if (role === 'sell') return t('Sell when');
+  return shortName(doc, catalogue, id);
+}
+
+function everyWords(every: unknown): string {
+  return every === '1mo' ? t('on monthly candles') : t('on weekly candles');
+}
+
+/** "The factor mom_12_1.", or the formula as it was typed. */
+function formulaWords(factor: unknown, expression: unknown, every: unknown): string {
+  const on = every ? `, ${everyWords(every)}` : '';
+  if (typeof factor === 'string' && factor) {
+    return `${t('The factor {factor}', { factor })}${on}.`;
+  }
+  const text = typeof expression === 'string' ? expression.trim() : '';
+  return text ? `${text}${on}` : t('No formula yet.');
 }
 
 function capital(s: string): string {
@@ -505,6 +591,7 @@ export function addEdits(
 ): { id: string; edits: FlowEdit[] } {
   const taken = new Set(blocksOf(doc).map((b) => b.id));
   const id = freeId(kind.kind.split('.').pop() ?? 'block', taken);
+  const set = { ...(kind.start ?? {}), ...(options.set ?? {}) };
   const inputs: Record<string, string> = {};
   // Two inputs of one type take two blocks: Hold's buy and sell never read the same rule.
   for (const input of kind.inputs) {
@@ -518,7 +605,7 @@ export function addEdits(
       block: {
         id,
         kind: kind.kind,
-        ...(options.set ? { set: options.set } : {}),
+        ...(Object.keys(set).length ? { set } : {}),
         ...(Object.keys(inputs).length ? { in: inputs } : {}),
       },
     },
@@ -538,8 +625,40 @@ export function addEdits(
       edits.push({ op: 'connect', to: target.to, input: target.input, from: id });
       break;
     }
+    // Nothing is free: a block that passes the same kind on goes in between,
+    // so a second market check joins the first instead of replacing it.
+    const own = kind.inputs.find((i) => i.takes === out && inputs[i.name]);
+    const reader = own && readerOf(doc, inputs[own.name]);
+    if (reader) {
+      edits.push({ op: 'connect', to: reader.to, input: reader.input, from: id });
+      break;
+    }
   }
   return { id, edits };
+}
+
+/** The first connection that reads `id`. */
+function readerOf(doc: FlowDocument | null, id: string): { to: string; input: string } | null {
+  for (const b of blocksOf(doc)) {
+    const at = inputsOf(b).find(([, from]) => from === id);
+    if (at) return { to: b.id, input: at[0] };
+  }
+  return null;
+}
+
+/**
+ * The edits that add `kind` for one open connection, `input` of `to`
+ * (REQ-FLOW-WIRE-4). It lands connected there and nowhere else.
+ */
+export function suggestedEdits(
+  kind: CatalogueBlock,
+  doc: FlowDocument | null,
+  catalogue: BlockCatalogue | null,
+  to: string,
+  input: string,
+): { id: string; edits: FlowEdit[] } {
+  const { id, edits } = addEdits(kind, doc, catalogue);
+  return { id, edits: [edits[0], { op: 'connect', to, input, from: id }] };
 }
 
 /**
@@ -614,6 +733,12 @@ export function applyLocally(doc: FlowDocument, edits: readonly FlowEdit[]): Flo
       case 'disconnect': {
         const b = find(edit.to);
         if (b) b.in = merge(b.in, { [edit.input]: null });
+        break;
+      }
+      case 'set_off': {
+        const b = find(edit.id);
+        if (b && edit.off) b.off = true;
+        else if (b) delete b.off;
         break;
       }
       case 'set_text':

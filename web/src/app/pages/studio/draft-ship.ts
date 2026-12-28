@@ -26,9 +26,11 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { demoteOptions, followerBooks, promoteThroughGate } from '../../shared/governance';
 import { LIFECYCLE } from '../../shared/governance-labels';
+import { say } from './flow/flow-model';
 import { StageBar } from '../strategies/stage-bar';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { StatusChangeDialog, type TicketBook } from '../../shared/ui/status-change-dialog';
+import { offText } from '../../shared/off-steps';
 import { StatusPill } from '../../shared/ui/status-pill';
 
 /** How many of the names will never trade, and up to 5 of them. Null when all do. */
@@ -113,6 +115,16 @@ export class DraftShip {
   protected readonly untraded = computed(() =>
     this.trialCheck.hasValue() ? untradedText(this.trialCheck.value()) : null,
   );
+  /** Its own list, what is off and a pace the daily run does not keep. */
+  protected readonly ownList = computed(() =>
+    this.trialCheck.hasValue() ? (this.trialCheck.value().own_list ?? null) : null,
+  );
+  protected readonly offSteps = computed(() =>
+    this.trialCheck.hasValue() ? offText(this.trialCheck.value().off) : null,
+  );
+  protected readonly slower = computed(() =>
+    this.trialCheck.hasValue() ? say(this.trialCheck.value().slower) : '',
+  );
   protected readonly trialCheckFailed = computed(() => !!this.trialCheck.error());
   /** When the next trading run reads a strategy on trial (REQ-FLOW-TEST-9). */
   protected readonly nextRun = computed(() =>
@@ -129,6 +141,8 @@ export class DraftShip {
       ),
       points: [
         ...(this.untraded() ? [this.untraded()!] : []),
+        ...(this.offSteps() ? [this.offSteps()!] : []),
+        ...(this.slower() ? [this.slower()] : []),
         t(
           'Everyone on this install will see its name, rules and results. Your draft stays private.',
         ),

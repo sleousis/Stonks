@@ -9,10 +9,13 @@ import {
   inject,
   input,
   output,
+  resource,
   signal,
 } from '@angular/core';
 
-import type { CatalogueSetting, FlowProblem } from '../../../api/models';
+import { FactorsService } from '../../../api/factors.service';
+import type { CatalogueBlock, CatalogueSetting, FlowProblem } from '../../../api/models';
+import { UniversesService } from '../../../api/universes.service';
 import { formatDate } from '../../../core/format/format';
 import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
@@ -35,6 +38,7 @@ import {
   source,
   stateName,
   stateOf,
+  suggestedEdits,
   valueWords,
 } from './flow-model';
 import { FlowLive } from './flow-live';
@@ -109,6 +113,7 @@ export class BlockForm {
     (this.kind()?.inputs ?? []).map((i) => ({
       input: i,
       from: this.block() ? source(this.block()!, i.name) : null,
+      add: i.suggested.flatMap((k) => kinds(this.catalogue()).get(k) ?? []),
       options: givers(this.doc(), this.catalogue(), i.takes, this.blockId()).map((b) => ({
         id: b.id,
         label: shortName(this.doc(), this.catalogue(), b.id),
@@ -134,6 +139,31 @@ export class BlockForm {
 
   /** What this block says on the day shown. */
   protected readonly value = computed(() => this.live?.byId().get(this.blockId()));
+  /** Switched off by a person: the strategy works as if it was not there. */
+  protected readonly off = computed(() => this.block()?.off === true);
+  /** The server says which blocks a strategy still works without. */
+  protected readonly canSwitchOff = computed(
+    () => !this.off() && !!this.editor.check()?.optional?.includes(this.blockId()),
+  );
+  /** What the score is worth beside other strategies, on the block that ranks. */
+  protected readonly scale = computed(() =>
+    this.block()?.kind === 'decide.hold' ? say(this.editor.check()?.scale) : '',
+  );
+  /**
+   * When the value became known: the day of its last candle, or the day the
+   * company published. Left out when that is simply the day shown.
+   */
+  protected readonly knownText = computed(() => {
+    const v = this.value();
+    if (!v) return '';
+    if (v.published) {
+      return t('From the report published on {day}.', { day: formatDate(v.published) });
+    }
+    const known = v.known_at?.slice(0, 10);
+    return known && known !== this.live?.answer()?.day?.slice(0, 10)
+      ? t('Known since {day}.', { day: formatDate(known) })
+      : '';
+  });
   /** The day the values are for, in the person's date style. */
   protected readonly dayText = computed(() => formatDate(this.live?.answer()?.day ?? null));
   /** "Yes for 7 of 20 stocks", beside the limit line. */
@@ -335,6 +365,73 @@ export class BlockForm {
     );
   }
 
+  // ---- lists, factors and formulas -------------------------------------------
+  private readonly universes = inject(UniversesService);
+  private readonly factorLibrary = inject(FactorsService);
+
+  protected isList(s: CatalogueSetting): boolean {
+    return this.block()?.kind === 'names.stored' && s.name === 'universe';
+  }
+
+  protected isFormula(s: CatalogueSetting): boolean {
+    return this.block()?.kind === 'measure.formula' && s.name === 'expression';
+  }
+
+  protected isFactor(s: CatalogueSetting): boolean {
+    return this.block()?.kind === 'measure.formula' && s.name === 'factor';
+  }
+
+  /** The stored lists this person may read. */
+  protected readonly lists = resource({
+    params: () => (this.block()?.kind === 'names.stored' ? {} : undefined),
+    loader: () => this.universes.list(),
+  });
+  protected readonly listOptions = computed(() => {
+    const found = this.lists.hasValue()
+      ? this.lists.value().map((u) => ({
+          id: u.id,
+          label: u.name && u.name !== u.id ? `${u.name} (${u.id})` : u.id,
+        }))
+      : [];
+    const now = this.block()?.set?.['universe'];
+    // The list in use always shows, also while the others load.
+    if (typeof now === 'string' && now && !found.some((u) => u.id === now)) {
+      found.unshift({ id: now, label: now });
+    }
+    return found;
+  });
+
+  /** Factors with a formula: one from company reports has none to run here. */
+  private readonly factors = resource({
+    params: () => (this.block()?.kind === 'measure.formula' ? {} : undefined),
+    loader: () => this.factorLibrary.list(),
+  });
+  protected readonly factorOptions = computed(() =>
+    this.factors.hasValue() ? this.factors.value().factors.filter((f) => !!f.expression) : [],
+  );
+
+  /** A factor takes the place of a typed formula, and the other way round. */
+  protected setEither(s: CatalogueSetting, value: string): void {
+    const other = s.name === 'factor' ? 'expression' : 'factor';
+    const block = this.block();
+    if (!block) return;
+    this.apply(
+      [
+        {
+          op: 'set_fields',
+          id: block.id,
+          set: value ? { [s.name]: value, [other]: null } : { [s.name]: null },
+        },
+      ],
+      t('{what} of {name}', { what: say(s.label).toLowerCase(), name: this.name() }),
+    );
+  }
+
+  /** The words of a choice nobody made. */
+  protected emptyChoice(s: CatalogueSetting): string {
+    return s.name === 'every' ? t('The candles of the strategy') : t('Not set');
+  }
+
   protected words(s: CatalogueSetting): string {
     return valueWords(s, this.current(s), this.doc());
   }
@@ -354,6 +451,25 @@ export class BlockForm {
   // ---- problems and removing -------------------------------------------------
   protected fix(p: FlowProblem): void {
     this.apply(p.fix.edits as FlowEdit[], say(p.fix.text));
+  }
+
+  /** One action, and one Undo (REQ-FLOW-WIRE-6). */
+  protected setOff(off: boolean): void {
+    const block = this.block();
+    if (!block) return;
+    const name = this.name();
+    this.apply(
+      [{ op: 'set_off', id: block.id, off }],
+      off ? t('switch off {name}', { name }) : t('switch on {name}', { name }),
+    );
+  }
+
+  /** Add a block that fits an open connection, and connect it there. */
+  protected addFor(input: string, kind: CatalogueBlock): void {
+    const block = this.block();
+    if (!block) return;
+    const { edits } = suggestedEdits(kind, this.doc(), this.catalogue(), block.id, input);
+    this.apply(edits, t('add {name}', { name: say(kind.name) }));
   }
 
   protected remove(): void {

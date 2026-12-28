@@ -225,7 +225,8 @@
     background: var(--warn-soft);
   }
 
-  &[data-state='not_used'] {
+  &[data-state='not_used'],
+  &[data-state='off'] {
     border-style: dashed;
     background: color-mix(in srgb, var(--raise) 55%, var(--sunk));
 

@@ -194,6 +194,8 @@ export class DraftTest {
   readonly spec = input<RuleSpecDoc | null>(null);
   readonly specInterval = input('1d');
   readonly specTickers = input<readonly string[] | null>(null);
+  /** The stored list the strategy chooses from: its tests read that one. */
+  readonly ownList = input<string | null>(null);
   readonly assetClass = input('equity');
   /** Why a rule draft should work: it belongs to the spec, so the page keeps it. */
   readonly hypothesis = input('');
@@ -296,12 +298,13 @@ export class DraftTest {
   protected readonly tickers = computed(() => parseTickers(this.tickersText()));
   /** Typed codes the ticker field could not match; they hold the submit. */
   protected readonly unresolved = signal<string[]>([]);
-  protected readonly tickersError = computed(
-    () =>
-      withUnresolved(
-        this.tickers().length ? {} : { tickers: t('Enter at least one ticker.') },
-        this.unresolved(),
-      )['tickers'] ?? null,
+  protected readonly tickersError = computed(() =>
+    this.ownList()
+      ? null
+      : (withUnresolved(
+          this.tickers().length ? {} : { tickers: t('Enter at least one ticker.') },
+          this.unresolved(),
+        )['tickers'] ?? null),
   );
   protected readonly tickersHint = computed(() =>
     this.usesStarterTickers()
@@ -412,7 +415,9 @@ export class DraftTest {
 
   private window() {
     return {
-      universe: this.tickers(),
+      ...(this.ownList()
+        ? { universe: [], universe_id: this.ownList() }
+        : { universe: this.tickers() }),
       start: this.start(),
       end: this.end(),
       interval: this.interval(),

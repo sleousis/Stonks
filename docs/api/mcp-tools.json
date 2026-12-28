@@ -2597,7 +2597,7 @@
             "type": "string"
           },
           "edits": {
-            "description": "in order, each with op: add_block {block: {id, kind, set, in}}, remove_block {id}, set_fields {id, set} (null is the default), connect {to, input, from}, disconnect {to, input}, set_text {name, description, hypothesis}, set_interval {interval}, set_view {id, view: {x, y, colour, collapsed}} (layout only)",
+            "description": "in order, each with op: add_block {block: {id, kind, set, in}}, remove_block {id}, set_fields {id, set} (null is the default), connect {to, input, from}, disconnect {to, input}, set_off {id, off} (a block that is off does nothing), set_text {name, description, hypothesis}, set_interval {interval}, set_view {id, view: {x, y, colour, collapsed}} (layout only)",
             "items": {
               "additionalProperties": true,
               "type": "object"

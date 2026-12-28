@@ -107,6 +107,29 @@ describe('DraftShip', () => {
     expect(said).not.toContain('newest lab run');
   });
 
+  it('lists what is off, its own list and the pace before the trial (REQ-FLOW-WIRE-6, REQ-FLOW-TEST-6)', async () => {
+    setup(makeDraft(), false);
+    (await nextRequest(controller, TRIAL_CHECK)).flush({
+      n_names: 2,
+      n_untraded: 0,
+      untraded: [],
+      n_traded_daily: 2,
+      own_list: 'mine',
+      off: [{ en: 'Market is calm', el: '' }],
+      slower: { en: 'The daily trading run decides once a day.', el: '' },
+    });
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('over the members of mine');
+    expect(el.querySelector('.off-steps')?.textContent).toContain('Market is calm');
+    expect(el.querySelector('.slower')?.textContent).toContain('Use the daily version in Build');
+    buttonNamed(LIFECYCLE.paper.label).click();
+    await tick();
+    const said = confirm.mock.calls[0][0].points.join(' ');
+    expect(said).toContain('This step is off, so it will not act: Market is calm.');
+    expect(said).toContain('once a day');
+  });
+
   it('names the stocks the daily run does not trade before the trial (REQ-FLOW-TEST-10)', async () => {
     setup(makeDraft());
     (await nextRequest(controller, TRIAL_CHECK)).flush({

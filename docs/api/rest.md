@@ -2140,12 +2140,15 @@ Everything a client needs to draw, label and check blocks.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `chart` | list[number \| boolean \| null] \| null | no | One value per day of `days`, for the chosen stock. |
+| `corrections` | [Text](#text) \| null | no | Said when Stonks first loaded the reports behind this value after the day. |
 | `count` | [ValueCount](#valuecount) \| null | no |  |
 | `current` | number \| boolean \| null | no | What the block says on the day: a number or yes and no. Never money: a measure of price is in the stock's own units. |
 | `holdings` | [HoldingsValue](#holdingsvalue) \| null | no |  |
 | `id` | string | yes |  |
 | `kind` | "number" \| "yes_no" \| "picks" \| "holdings" \| "names" \| null | no |  |
+| `known_at` | date-time \| null | no | When this value became known, never earlier than what it reads. |
 | `not_used` | boolean | no |  |
+| `published` | date \| null | no | A company figure: the day its newest report came out. |
 | `reason` | string \| null | no | Why there is no value. About the stock and the day: warming_up, not_published, stale, missing, not_member. About the flow: unfinished, upstream or error. |
 | `reason_text` | [Text](#text) \| null | no |  |
 | `rows` | list[[LimitRow](#limitrow)] \| null | no |  |
@@ -2614,12 +2617,14 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 | `kind` | string | yes |  |
 | `lane` | "choose_from" \| "measure" \| "decide" \| "how_much" \| "holdings" | yes |  |
 | `name` | [Text](#text) | yes |  |
-| `named_inputs` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" \| null | yes | Also takes any number of inputs of this type, each under a name of its own. |
+| `named_inputs` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" \| "market" \| "days" \| null | yes | Also takes any number of inputs of this type, each under a name of its own. |
+| `named_suggested` | list[string] | yes | At most 6 kinds to connect under a new name, most likely first. |
 | `offered` | boolean | yes | In the Add list. Others only open older strategies. |
-| `outputs` | list["names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets"] | yes |  |
+| `outputs` | list["names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" \| "market" \| "days"] | yes |  |
 | `question` | string | yes | Id of the question it answers. |
 | `sentence` | [Text](#text) | yes |  |
 | `settings` | list[[CatalogueSetting](#cataloguesetting)] | yes |  |
+| `start` | object | yes | Settings to send with a new block of this kind. |
 | `trade_name` | [Text](#text) | yes |  |
 | `version` | integer | yes |  |
 
@@ -2637,7 +2642,8 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 | `label` | [Text](#text) | yes |  |
 | `name` | string | yes |  |
 | `required` | boolean | yes |  |
-| `takes` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" | yes |  |
+| `suggested` | list[string] | yes | At most 6 kinds that fit here and work as soon as they are added, most likely first. |
+| `takes` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" \| "market" \| "days" | yes |  |
 
 ### CatalogueLane
 
@@ -2683,7 +2689,7 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `gives` | [Text](#text) | yes | Ends a sentence: "The average price is a number". |
-| `id` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" | yes |  |
+| `id` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" \| "market" \| "days" | yes |  |
 | `name` | [Text](#text) | yes |  |
 | `needs` | [Text](#text) | yes | Ends a sentence: "Buy needs a yes or no". |
 
@@ -3901,7 +3907,8 @@ A :class:`~stonks.app.lab.BacktestRequest` without the strategy (the draft is th
 | `slippage_bps` | number | no |  |
 | `start` | date | yes |  |
 | `threshold` | number | no |  |
-| `universe` | list[string] | yes |  |
+| `universe` | list[string] | no | The names to test. Leave it out for rules that choose from a stored universe: the test then reads its members as of each day. |
+| `universe_id` | string \| null | no | A stored universe. Stonks fills in the one the rules choose from. |
 
 ### DraftBacktestRow
 
@@ -4015,7 +4022,8 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 | `train_ratio` | number | no |  |
 | `tuner` | "grid" \| "optuna" \| "prescreen" \| "random" | no |  |
 | `tuner_options` | object \| null | no |  |
-| `universe` | list[string] | yes |  |
+| `universe` | list[string] | no | The names to test. Leave it out for rules that choose from a stored universe: the test then reads its members as of each day. |
+| `universe_id` | string \| null | no | A stored universe. Stonks fills in the one the rules choose from. |
 | `walk_forward` | [WalkForwardConfig](#walkforwardconfig) \| null | no |  |
 
 ### DraftRefView
@@ -4913,6 +4921,7 @@ One block: what it is, its settings, and which blocks feed it.
 | `id` | string | yes |  |
 | `in` | object | no | What it reads: the name of the input and the id of the block that feeds it. |
 | `kind` | string | yes |  |
+| `off` | boolean | no | Switched off: the strategy runs as if the block were not there. It keeps its settings and connections (REQ-FLOW-WIRE-6). |
 | `set` | object | no | Settings. One that is left out has its default. |
 | `v` | integer | no | Version of the block's maths. |
 
@@ -4921,9 +4930,13 @@ One block: what it is, its settings, and which blocks feed it.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `meaning` | string \| null | yes | A code of what the strategy does. Layout, order, ids and texts do not change it. |
+| `needs` | [FlowNeedsView](#flowneedsview) \| null | no | What it needs, or null while it cannot be tested. |
+| `off` | list[string] | no | Blocks that are switched off. The strategy runs as if they were not there. |
+| `optional` | list[string] | no | Blocks a `set_off` edit can switch off and the strategy still works. |
 | `problems` | list[[FlowProblem](#flowproblem)] | yes |  |
 | `ready` | boolean | yes | It can be tested. |
 | `rules` | object \| null | yes | The version 1 rule spec it runs as, or null while it cannot be tested. |
+| `scale` | [Text](#text) \| null | no | The scale of the score it gives a shared portfolio. |
 | `unused` | list[string] | yes | Blocks that do not reach Holdings. |
 
 ### FlowCheckRequest
@@ -4981,7 +4994,7 @@ A strategy as blocks.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `edits` | list[[AddBlock](#addblock) \| [RemoveBlock](#removeblock) \| [SetFields](#setfields) \| [Connect](#connect) \| [Disconnect](#disconnect) \| [SetText](#settext) \| [SetInterval](#setinterval) \| [SetView](#setview)] | yes |  |
+| `edits` | list[[AddBlock](#addblock) \| [RemoveBlock](#removeblock) \| [SetFields](#setfields) \| [Connect](#connect) \| [Disconnect](#disconnect) \| [SetOff](#setoff) \| [SetText](#settext) \| [SetInterval](#setinterval) \| [SetView](#setview)] | yes |  |
 | `revision` | string | yes | The revision the edits were made on. |
 
 ### FlowFix
@@ -5000,6 +5013,20 @@ The Sharpe of the strategy beside the best one that ``tries`` strategies with no
 | `luck_sharpe` | number | yes |  |
 | `sharpe` | number | yes |  |
 | `tries` | integer | yes |  |
+
+### FlowNeedsView
+
+What the strategy needs, worked out from its blocks.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_classes` | list[string] | yes |  |
+| `history_bars` | integer | yes | Candles it needs before its first decision. |
+| `label_horizon_bars` | integer | yes | Candles a learned label looks ahead. 0: none. |
+| `models` | list[string] | yes | Forecast models it asks. |
+| `tables` | list[string] | yes | Tables of the lake it reads. |
+| `tickers` | list[string] | yes | Tickers it reads and never buys. |
+| `universe_id` | string \| null | yes | The stored universe it chooses from. |
 
 ### FlowNext
 
@@ -5134,6 +5161,7 @@ One entry per portfolio of yours where following the strategy needs a word. Empt
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `off` | list[[Text](#text)] | no | Each stop, gate or other step its author switched off before the trial. |
 | `portfolios` | list[[PortfolioNotes](#portfolionotes)] | yes |  |
 
 ### ForecastFanView
@@ -7666,6 +7694,7 @@ The block to add. Without an ``id`` the server picks one.
 | `id` | string \| null | no |  |
 | `in` | object | no |  |
 | `kind` | string | yes |  |
+| `off` | boolean | no |  |
 | `set` | object | no |  |
 | `v` | integer \| null | no | Default: the newest version. |
 
@@ -12003,6 +12032,16 @@ Change how often the strategy decides, such as ``1d``.
 | `interval` | string | yes |  |
 | `op` | "set_interval" | yes |  |
 
+### SetOff
+
+Switch a block off or on again. A block that is off keeps its settings and connections, and the strategy runs as if it were not there.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `off` | boolean | yes |  |
+| `op` | "set_off" | yes |  |
+
 ### SetText
 
 Change the name, the description or the hypothesis.
@@ -14248,6 +14287,9 @@ Which of a draft's names the daily trading run trades (REQ-FLOW-TEST-10).
 | `n_names` | integer | yes | The names the rules list, else the ones its newest test used. 0 when it has neither: it then picks from the trading run's own list. |
 | `n_traded_daily` | integer | yes | How many names the daily trading run trades. |
 | `n_untraded` | integer | yes | How many of them the daily trading run does not trade. |
+| `off` | list[[Text](#text)] | no | Each stop, gate or other step that is switched off. |
+| `own_list` | string \| null | no | The stored universe the rules choose from. The daily trading run scores the strategy over its members of the day instead of its own list. |
+| `slower` | [Text](#text) \| null | no | Said when the rules decide more than once a day: the daily trading run decides once, so it would not trade them as tested. |
 | `untraded` | list[string] | yes | Up to 5 of those. |
 
 ### TripLineView

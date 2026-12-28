@@ -259,10 +259,11 @@ This is the strategy of the sketches:
 | Choose from | The names the daily trading run trades, by asset class. A typed list, marked "Chosen knowing what happened later" | 1 |
 | Choose from | A stored universe, with its members as of each day | 3 |
 | Measure | Every version 1 indicator and company figure | 1 |
-| Measure | Formula and library factor, longer interval | 3 |
+| Measure | Formula and library factor. Every price measure can read weekly or monthly candles | 3 |
 | Measure | Forecast | 4 |
 | Decide | Buy when, Sell when, Hold (most names, ranking, stops) | 1 |
-| Decide | Score across names, market gate, schedule | 3 |
+| Measure | Score: each name's place among all names of the day | 3 |
+| Decide | Market is calm, Enough names say yes, Decide once a week or month | 3 |
 | Decide | Pairs, shorts | 4 |
 | How much | Equal parts as in version 1 | 1 |
 | How much | Own sizes: by volatility, by score, by risk | 4 |
@@ -272,13 +273,15 @@ This is the strategy of the sketches:
 
 **One module adds one block everywhere.** It brings its words in English and Greek, its types, its bounds, its history need and its tests.
 
-**Why a stored universe waits for stage 3.** The trading run scores one production list for every strategy today. A strategy drawn on another list would test well and never trade. Stage 3 lets the trading run score a strategy over its own list, and only then does the block ship.
+**A stored universe ships with its trading run.** A strategy drawn on another list than the daily one would test well and never trade. So the trading run scores such a strategy over the members of its own list on the day (`production/own_lists.py`), loads their bars and leaves every other strategy alone. A list with no members on the day is not scored, so nothing is sold by mistake.
+
+**A block can be off.** One action switches off a block the strategy works without. It then runs, tests and trades as if the block was not there. Every view says Off, and Put on trial and the follow step name what is off.
 
 From stage 3 each block has a version. When its maths changes, strategies already built keep the old version until a person upgrades them.
 
 ## 8. Connections
 
-Seven types. Each is for single names or for the whole market. People never see this table, only the sentence when something does not fit.
+Nine types. Seven are for single names, and two stand for one answer for everybody. People never see this table, only the sentence when something does not fit.
 
 | Type | Example | Goes into |
 |---|---|---|
@@ -287,12 +290,14 @@ Seven types. Each is for single names or for the whole market. People never see 
 | Number | RSI is 41 | Conditions, Score, Formula |
 | Yes or no | RSI is under 30: yes, no or unknown | Hold, gates |
 | Score | Place among all names, on one scale | Hold, How much |
+| For the market | The market is above its average: one yes or no | Hold's "Buy only while" |
+| Days | The last trading day of the month | Hold's "Decide on" |
 | Picks | The names to hold, with entry price and stops | How much |
 | Targets | 20% of the money in each | Holdings |
 
 A connection that does not fit is refused at once, in words: "The average price is a number. Buy needs a yes or no. Add a comparison?" The last part is a button.
 
-A whole-market value may feed a per-name block. The other way needs a block that combines names.
+A whole-market value may feed a per-name block. The other way needs a block that combines names: "Enough names say yes" asks every name and gives one answer, and a refused connection offers to put it in between.
 
 **Why it ends in holdings.** Limits, risk rules, halts, the paper period and the go-live check belong to the portfolio and the platform. A strategy says what it would like to hold. It cannot order, and it cannot loosen a limit.
 
@@ -516,7 +521,7 @@ Templates are titled by idea: Buy the dip, Ride the trend, Buy a new high, Good 
 - Indicators become Measure blocks. Entry and exit trees become Buy when and Sell when. Ranking, stops and slots become Hold and How much.
 - **There is no new engine in stages 1 and 2.** A flow compiles to a version 1 spec and runs on `RuleStrategy`. At least 50 golden specs open as flows and compile back to an equal spec. Same spec and same engine mean the same orders.
 - The version 1 spec stays stored until the owner first edits the strategy as a flow.
-- **The block engine arrives in stage 3**, with the first blocks version 1 cannot express. Block versions come with it, and a flow that uses only old blocks must give the same orders in both engines before it moves.
+- **The block engine of stage 3 grows the same rules** instead of adding a second engine. Formulas, scores, longer candles, the market share, the schedule and a stored list are optional parts of the version 1 spec, left out of its JSON when unused. So an old strategy keeps its spec, its hash and its orders bit for bit, and there are no two engines to compare. The registered spec records the version of each block.
 - Registered strategies keep their class, files and status.
 - The old form goes away once the step list passes its journey tests.
 

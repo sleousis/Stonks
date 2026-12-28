@@ -261,9 +261,10 @@ describe('FlowBuild, the map', () => {
     await settle();
     choice('Add how many it holds').click();
     edits.push(...(await sent()));
-    // Only a sell rule is left to add: one tap adds it.
-    expect(addIn('decide').textContent).toContain('Add a sell rule');
+    // A sell rule is left, and the steps that hold back buys or wait for a day.
     addIn('decide').click();
+    await settle();
+    choice('Add a sell rule').click();
     edits.push(...(await sent()));
 
     addIn('how_much').click();
@@ -312,6 +313,12 @@ describe('FlowBuild, the map', () => {
     await settle();
     let form = el.querySelector<HTMLElement>('aside.panel app-block-form')!;
     change(form.querySelector<HTMLInputElement>('#set-period')!, '10');
+    note(await sent());
+
+    block('Sell when').click();
+    await settle();
+    form = el.querySelector<HTMLElement>('aside.panel app-block-form')!;
+    form.querySelector<HTMLButtonElement>('#block-switch')!.click();
     note(await sent());
 
     block('Hold').click();

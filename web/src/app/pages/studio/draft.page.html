@@ -434,6 +434,7 @@
         (goTo)="goTo($event)"
         [specInterval]="spec()?.interval ?? '1d'"
         [specTickers]="spec()?.universe?.tickers ?? null"
+        [ownList]="spec()?.universe?.universe_id ?? null"
         [assetClass]="spec()?.universe?.asset_classes?.[0] ?? 'equity'"
         [hypothesis]="hypothesis()"
         (hypothesisChange)="setHypothesis($event)"

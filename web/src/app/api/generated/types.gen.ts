@@ -2254,6 +2254,10 @@ export type BlockValue = {
      * One value per day of `days`, for the chosen stock.
      */
     chart?: Array<number | boolean | null> | null;
+    /**
+     * Said when Stonks first loaded the reports behind this value after the day.
+     */
+    corrections?: Text | null;
     count?: ValueCount | null;
     /**
      * Current
@@ -2271,9 +2275,21 @@ export type BlockValue = {
      */
     kind?: 'number' | 'yes_no' | 'picks' | 'holdings' | 'names' | null;
     /**
+     * Known At
+     *
+     * When this value became known, never earlier than what it reads.
+     */
+    known_at?: string | null;
+    /**
      * Not Used
      */
     not_used?: boolean;
+    /**
+     * Published
+     *
+     * A company figure: the day its newest report came out.
+     */
+    published?: string | null;
     /**
      * Reason
      *
@@ -3566,7 +3582,13 @@ export type CatalogueBlock = {
      *
      * Also takes any number of inputs of this type, each under a name of its own.
      */
-    named_inputs: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets' | null;
+    named_inputs: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets' | 'market' | 'days' | null;
+    /**
+     * Named Suggested
+     *
+     * At most 6 kinds to connect under a new name, most likely first.
+     */
+    named_suggested: Array<string>;
     /**
      * Offered
      *
@@ -3576,7 +3598,7 @@ export type CatalogueBlock = {
     /**
      * Outputs
      */
-    outputs: Array<'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets'>;
+    outputs: Array<'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets' | 'market' | 'days'>;
     /**
      * Question
      *
@@ -3588,6 +3610,14 @@ export type CatalogueBlock = {
      * Settings
      */
     settings: Array<CatalogueSetting>;
+    /**
+     * Start
+     *
+     * Settings to send with a new block of this kind.
+     */
+    start: {
+        [key: string]: unknown;
+    };
     trade_name: Text;
     /**
      * Version
@@ -3622,9 +3652,15 @@ export type CatalogueInput = {
      */
     required: boolean;
     /**
+     * Suggested
+     *
+     * At most 6 kinds that fit here and work as soon as they are added, most likely first.
+     */
+    suggested: Array<string>;
+    /**
      * Takes
      */
-    takes: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets';
+    takes: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets' | 'market' | 'days';
 };
 
 /**
@@ -3733,7 +3769,7 @@ export type CatalogueType = {
     /**
      * Id
      */
-    id: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets';
+    id: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets' | 'market' | 'days';
     name: Text;
     /**
      * Ends a sentence: "Buy needs a yes or no".
@@ -7049,8 +7085,16 @@ export type DraftBacktestRequest = {
     threshold?: number;
     /**
      * Universe
+     *
+     * The names to test. Leave it out for rules that choose from a stored universe: the test then reads its members as of each day.
      */
-    universe: Array<string>;
+    universe?: Array<string>;
+    /**
+     * Universe Id
+     *
+     * A stored universe. Stonks fills in the one the rules choose from.
+     */
+    universe_id?: string | null;
 };
 
 /**
@@ -7408,8 +7452,16 @@ export type DraftLabRunRequest = {
     } | null;
     /**
      * Universe
+     *
+     * The names to test. Leave it out for rules that choose from a stored universe: the test then reads its members as of each day.
      */
-    universe: Array<string>;
+    universe?: Array<string>;
+    /**
+     * Universe Id
+     *
+     * A stored universe. Stonks fills in the one the rules choose from.
+     */
+    universe_id?: string | null;
     walk_forward?: WalkForwardConfig | null;
 };
 
@@ -9788,6 +9840,12 @@ export type FlowBlock = {
      */
     kind: string;
     /**
+     * Off
+     *
+     * Switched off: the strategy runs as if the block were not there. It keeps its settings and connections (REQ-FLOW-WIRE-6).
+     */
+    off?: boolean;
+    /**
      * Set
      *
      * Settings. One that is left out has its default.
@@ -9814,6 +9872,22 @@ export type FlowCheck = {
      */
     meaning: string | null;
     /**
+     * What it needs, or null while it cannot be tested.
+     */
+    needs?: FlowNeedsView | null;
+    /**
+     * Off
+     *
+     * Blocks that are switched off. The strategy runs as if they were not there.
+     */
+    off?: Array<string>;
+    /**
+     * Optional
+     *
+     * Blocks a `set_off` edit can switch off and the strategy still works.
+     */
+    optional?: Array<string>;
+    /**
      * Problems
      */
     problems: Array<FlowProblem>;
@@ -9831,6 +9905,10 @@ export type FlowCheck = {
     rules: {
         [key: string]: unknown;
     } | null;
+    /**
+     * The scale of the score it gives a shared portfolio.
+     */
+    scale?: Text | null;
     /**
      * Unused
      *
@@ -10006,7 +10084,7 @@ export type FlowEditRequest = {
     /**
      * Edits
      */
-    edits: Array<AddBlock | RemoveBlock | SetFields | Connect | Disconnect | SetText | SetInterval | SetView>;
+    edits: Array<AddBlock | RemoveBlock | SetFields | Connect | Disconnect | SetOff | SetText | SetInterval | SetView>;
     /**
      * Revision
      *
@@ -10050,6 +10128,54 @@ export type FlowLuck = {
      * Tries
      */
     tries: number;
+};
+
+/**
+ * FlowNeedsView
+ *
+ * What the strategy needs, worked out from its blocks.
+ */
+export type FlowNeedsView = {
+    /**
+     * Asset Classes
+     */
+    asset_classes: Array<string>;
+    /**
+     * History Bars
+     *
+     * Candles it needs before its first decision.
+     */
+    history_bars: number;
+    /**
+     * Label Horizon Bars
+     *
+     * Candles a learned label looks ahead. 0: none.
+     */
+    label_horizon_bars: number;
+    /**
+     * Models
+     *
+     * Forecast models it asks.
+     */
+    models: Array<string>;
+    /**
+     * Tables
+     *
+     * Tables of the lake it reads.
+     */
+    tables: Array<string>;
+    /**
+     * Tickers
+     *
+     * Tickers it reads and never buys.
+     */
+    tickers: Array<string>;
+    /**
+     * Universe Id
+     *
+     * The stored universe it chooses from.
+     */
+    universe_id: string | null;
 };
 
 /**
@@ -10453,6 +10579,12 @@ export type FlowVerdict = {
  * word. Empty when there is nothing to say.
  */
 export type FollowNotes = {
+    /**
+     * Off
+     *
+     * Each stop, gate or other step its author switched off before the trial.
+     */
+    off?: Array<Text>;
     /**
      * Portfolios
      */
@@ -17882,6 +18014,10 @@ export type NewBlock = {
      * Kind
      */
     kind: string;
+    /**
+     * Off
+     */
+    off?: boolean;
     /**
      * Set
      */
@@ -29632,6 +29768,27 @@ export type SetInterval = {
 };
 
 /**
+ * SetOff
+ *
+ * Switch a block off or on again. A block that is off keeps its settings
+ * and connections, and the strategy runs as if it were not there.
+ */
+export type SetOff = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Off
+     */
+    off: boolean;
+    /**
+     * Op
+     */
+    op: 'set_off';
+};
+
+/**
  * SetText
  *
  * Change the name, the description or the hypothesis.
@@ -36039,6 +36196,22 @@ export type TrialCheckView = {
      * How many of them the daily trading run does not trade.
      */
     n_untraded: number;
+    /**
+     * Off
+     *
+     * Each stop, gate or other step that is switched off.
+     */
+    off?: Array<Text>;
+    /**
+     * Own List
+     *
+     * The stored universe the rules choose from. The daily trading run scores the strategy over its members of the day instead of its own list.
+     */
+    own_list?: string | null;
+    /**
+     * Said when the rules decide more than once a day: the daily trading run decides once, so it would not trade them as tested.
+     */
+    slower?: Text | null;
     /**
      * Untraded
      *
