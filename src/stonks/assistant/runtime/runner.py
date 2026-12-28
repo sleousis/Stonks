@@ -59,7 +59,7 @@ HOLD_FOR: dict[str, str] = {
 WAITING = ("awaiting_confirm", "awaiting_input")
 #: Endings a later run goes on from, for the same message: it must know what
 #: this one read (CHAT-SAFE-5) and could not check (CHAT-TOOL-17).
-GOES_ON = (*WAITING, "max_steps", "length")
+GOES_ON = (*WAITING, "max_steps", "deadline", "length")
 
 #: What an older client shows for a paused turn (the console has its own copy).
 PAUSED_TEXT = "Paused for an update, continues by itself"
@@ -447,6 +447,7 @@ class AssistantRuntime:
                     running.turn = turn
                     turn.take_steered = lambda leaf: self._take_steered(running, leaf)
                     turn.pause_due = lambda: self._pause_due(running)
+                    turn.give_way = lambda: running.steer_requested or self._pause_due(running)
                     await turn.run()
             except anyio.get_cancelled_exc_class():
                 raise
