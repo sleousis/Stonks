@@ -134,6 +134,12 @@ describe('lab requests', () => {
       expect(costFields(backtestForm({ cost }))).toEqual({ cost_model: 'tomorrow' });
     });
 
+    it('charges nothing when a person sets both flat costs to 0', () => {
+      // 0 and 0 look like "no costs given" to the server, which then charges the defaults.
+      const cost = { cost: 'flat', slippageBps: 0, feePerTrade: 0 } as const;
+      expect(costFields(backtestForm(cost))).toEqual({ cost_model: 'zero' });
+    });
+
     it('sends no cost with a lab run for the default and for flat costs', () => {
       expect(labCostFields(backtestForm({ cost: 'configured' }))).toEqual({});
       expect(labCostFields(backtestForm({ cost: 'flat', slippageBps: 5 }))).toEqual({});

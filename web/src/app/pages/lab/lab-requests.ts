@@ -391,9 +391,10 @@ export function costErrors(f: CostForm): FormErrors {
 export function costFields(
   f: CostForm,
 ): Pick<BacktestRequest, 'cost_model' | 'slippage_bps' | 'fee_per_trade'> {
-  if (f.cost === 'flat')
-    return { slippage_bps: f.slippageBps ?? 0, fee_per_trade: f.feePerTrade ?? 0 };
-  return labCostFields(f);
+  if (f.cost !== 'flat') return labCostFields(f);
+  // The server reads 0 and 0 as "not given" and charges the defaults.
+  if (!f.slippageBps && !f.feePerTrade) return { cost_model: 'zero' };
+  return { slippage_bps: f.slippageBps ?? 0, fee_per_trade: f.feePerTrade ?? 0 };
 }
 
 /** The cost part of a lab run's body. A lab run takes no flat costs. */
