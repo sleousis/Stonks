@@ -16,12 +16,14 @@ from stonks.mcp.tools.common import (
     READ,
     AssetClass,
     IsoDate,
+    JobId,
     JobStatus,
     Limit,
     Offset,
     PortfolioId,
     RouteRead,
     Since,
+    StrategyId,
     StrategyStatus,
     Ticker,
     ToolContext,
@@ -131,7 +133,10 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_strategies(
-        status: StrategyStatus | None = None,
+        status: Annotated[
+            StrategyStatus | None,
+            Field(description="active (traded), shadow (on trial) or retired; default all"),
+        ] = None,
         q: Annotated[
             str | None, Field(description="case-insensitive substring of the id or class path")
         ] = None,
@@ -145,12 +150,12 @@ def register(t: ToolContext) -> None:
         )
 
     @server.tool(annotations=READ)
-    async def get_strategy(strategy_id: str) -> dict[str, Any]:
+    async def get_strategy(strategy_id: StrategyId) -> dict[str, Any]:
         """One registered strategy with its survival-test reports (pass/fail and metrics)."""
         return await t.get(f"/api/strategies/{seg(strategy_id)}")
 
     @server.tool(annotations=READ)
-    async def get_strategy_history(strategy_id: str) -> dict[str, Any]:
+    async def get_strategy_history(strategy_id: StrategyId) -> dict[str, Any]:
         """A strategy's audited status changes (actor, reason, override, approval
         check result), oldest first."""
         return items(await t.get(f"/api/strategies/{seg(strategy_id)}/history"))
@@ -158,9 +163,13 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def search_instruments(
         q: Annotated[str | None, Field(description="substring of id or name")] = None,
-        asset_class: AssetClass | None = None,
+        asset_class: Annotated[
+            AssetClass | None, Field(description="only this asset class; default all")
+        ] = None,
         exchange: Annotated[str | None, Field(description="exchange code, e.g. US")] = None,
-        include_delisted: bool = False,
+        include_delisted: Annotated[
+            bool, Field(description="also search names no longer traded")
+        ] = False,
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
@@ -206,7 +215,9 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def get_index_members(
         index_id: Annotated[str, Field(description="index id from list_indices, e.g. sp500")],
-        as_of: IsoDate | None = None,
+        as_of: Annotated[
+            IsoDate | None, Field(description="YYYY-MM-DD; the members on this day; default today")
+        ] = None,
     ) -> dict[str, Any]:
         """The members of one index on a day (default today) as instrument
         ids. An index not stored yet is refused: run fetch_index first."""
@@ -216,8 +227,14 @@ def register(t: ToolContext) -> None:
     async def get_bars(
         ticker: Ticker,
         interval: Annotated[str, Field(description="bar interval, e.g. 1d, 1h, 5m")] = "1d",
-        start: IsoDate | None = None,
-        end: IsoDate | None = None,
+        start: Annotated[
+            IsoDate | None,
+            Field(description="YYYY-MM-DD; first day to include; default the first stored"),
+        ] = None,
+        end: Annotated[
+            IsoDate | None,
+            Field(description="YYYY-MM-DD; last day to include; default the latest stored"),
+        ] = None,
         limit: Annotated[int | None, Field(ge=1, description="max bars")] = None,
     ) -> dict[str, Any]:
         """OHLCV bars for one instrument at one interval."""
@@ -234,8 +251,12 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_coverage(
-        ticker: str | None = None,
-        interval: str | None = None,
+        ticker: Annotated[
+            str | None, Field(description="only this instrument, e.g. AAPL.US")
+        ] = None,
+        interval: Annotated[
+            str | None, Field(description="only this bar interval, e.g. 1d or 1h; default all")
+        ] = None,
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
@@ -246,7 +267,12 @@ def register(t: ToolContext) -> None:
         )
 
     @server.tool(annotations=READ)
-    async def get_market_breadth(as_of: IsoDate | None = None) -> dict[str, Any]:
+    async def get_market_breadth(
+        as_of: Annotated[
+            IsoDate | None,
+            Field(description="YYYY-MM-DD; breadth on this day; default the latest stored session"),
+        ] = None,
+    ) -> dict[str, Any]:
         """Market breadth from the lake, display only: advances and declines,
         the share of stocks above their 50 and 200 day averages, new one year
         highs and lows, and distribution days on the index (falls of 0.2% or
@@ -256,10 +282,19 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def list_orders(
         portfolio_id: PortfolioId = None,
-        tick_id: str | None = None,
-        strategy_id: str | None = None,
-        ticker: str | None = None,
-        status: str | None = None,
+        tick_id: Annotated[
+            str | None, Field(description="only orders of this trading run (list_ticks)")
+        ] = None,
+        strategy_id: Annotated[
+            str | None, Field(description="only orders of this strategy")
+        ] = None,
+        ticker: Annotated[
+            str | None, Field(description="only this instrument, e.g. AAPL.US")
+        ] = None,
+        status: Annotated[
+            str | None,
+            Field(description="pending, filled, partially_filled, rejected or cancelled"),
+        ] = None,
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
@@ -280,9 +315,15 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def list_fills(
         portfolio_id: PortfolioId = None,
-        tick_id: str | None = None,
-        ticker: str | None = None,
-        order_client_id: str | None = None,
+        tick_id: Annotated[
+            str | None, Field(description="only fills of this trading run (list_ticks)")
+        ] = None,
+        ticker: Annotated[
+            str | None, Field(description="only this instrument, e.g. AAPL.US")
+        ] = None,
+        order_client_id: Annotated[
+            str | None, Field(description="only the fills of this order (its client_id)")
+        ] = None,
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
@@ -301,22 +342,31 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_ticks(
-        status: str | None = None, limit: Limit = 50, offset: Offset = 0
+        status: Annotated[str | None, Field(description="running, ok, partial or error")] = None,
+        limit: Limit = 50,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """Trading runs, newest first. Summaries show the global
         outcome and the parts about your own portfolios only."""
         return await t.get("/api/ticks", {"status": status, "limit": limit, "offset": offset})
 
     @server.tool(annotations=READ)
-    async def get_tick(tick_id: str, portfolio_id: PortfolioId = None) -> dict[str, Any]:
+    async def get_tick(
+        tick_id: Annotated[str, Field(description="a trading run id from list_ticks")],
+        portfolio_id: PortfolioId = None,
+    ) -> dict[str, Any]:
         """One trading run with the orders it placed in your
         portfolios (or in ``portfolio_id`` only)."""
         return await t.get(f"/api/ticks/{seg(tick_id)}", {"portfolio_id": portfolio_id})
 
     @server.tool(annotations=READ)
     async def list_ingest_runs(
-        kind: str | None = None,
-        status: str | None = None,
+        kind: Annotated[
+            str | None, Field(description="only this kind of update, e.g. prices or fundamentals")
+        ] = None,
+        status: Annotated[
+            str | None, Field(description="running, ok, partial, error or cancelled")
+        ] = None,
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
@@ -327,13 +377,17 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_quarantined_bars(
-        ticker: Ticker | None = None,
+        ticker: Annotated[
+            Ticker | None, Field(description="only this instrument, e.g. AAPL.US")
+        ] = None,
         start: Annotated[str | None, Field(description="bars of this day or later")] = None,
         end: Annotated[str | None, Field(description="bars of this day or earlier")] = None,
         reason: Annotated[
             QuarantineReason | None, Field(description="only bars set aside for this reason")
         ] = None,
-        include_released: bool = False,
+        include_released: Annotated[
+            bool, Field(description="also list bars an admin put back")
+        ] = False,
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
@@ -355,7 +409,9 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_statement_flags(
-        ticker: Ticker | None = None,
+        ticker: Annotated[
+            Ticker | None, Field(description="only this instrument, e.g. AAPL.US")
+        ] = None,
         severity: Annotated[
             Literal["error", "warning"] | None, Field(description="only this severity")
         ] = None,
@@ -392,7 +448,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_jobs(
-        status: JobStatus | None = None,
+        status: Annotated[JobStatus | None, Field(description="only jobs in this state")] = None,
         kind: Annotated[
             str | None,
             Field(
@@ -409,7 +465,7 @@ def register(t: ToolContext) -> None:
         )
 
     @server.tool(annotations=READ)
-    async def get_job(job_id: str) -> dict[str, Any]:
+    async def get_job(job_id: JobId) -> dict[str, Any]:
         """One background job: status, progress, and its result once finished."""
         return await t.get(f"/api/jobs/{seg(job_id)}")
 
@@ -424,9 +480,13 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_shadow_decisions(
-        strategy_id: str | None = None,
-        ticker: str | None = None,
-        as_of: IsoDate | None = None,
+        strategy_id: Annotated[str | None, Field(description="only this strategy on trial")] = None,
+        ticker: Annotated[
+            str | None, Field(description="only this instrument, e.g. AAPL.US")
+        ] = None,
+        as_of: Annotated[
+            IsoDate | None, Field(description="YYYY-MM-DD; only the decisions of this day")
+        ] = None,
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
@@ -454,13 +514,13 @@ def register(t: ToolContext) -> None:
         )
 
     @server.tool(annotations=READ)
-    async def get_shadow_pnl(strategy_id: str, since: Since = None) -> dict[str, Any]:
+    async def get_shadow_pnl(strategy_id: StrategyId, since: Since = None) -> dict[str, Any]:
         """Daily P&L of the test book of one strategy on trial."""
         return await t.get(f"/api/shadow/strategies/{seg(strategy_id)}/pnl", {"since": iso(since)})
 
     @server.tool(annotations=READ)
     async def get_golive_report(
-        strategy_id: str,
+        strategy_id: StrategyId,
         since: Annotated[
             IsoDate | None, Field(description="first day of the paper period, default all")
         ] = None,
@@ -489,7 +549,9 @@ def register(t: ToolContext) -> None:
         )
 
     @server.tool(annotations=READ)
-    async def get_ledger_run(run_id: str) -> dict[str, Any]:
+    async def get_ledger_run(
+        run_id: Annotated[str, Field(description="a lab run id from list_ledger_runs")],
+    ) -> dict[str, Any]:
         """One recorded lab run with every trial (parameters, score, status)
         and the trial count of its strategy class across all runs, plus the
         test results and benchmark figures of a finished run. Read two runs to
@@ -511,7 +573,10 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_alerts(
-        level: Literal["info", "warning", "error"] | None = None,
+        level: Annotated[
+            Literal["info", "warning", "error"] | None,
+            Field(description="only alerts of this level"),
+        ] = None,
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:

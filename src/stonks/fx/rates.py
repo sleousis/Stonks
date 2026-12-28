@@ -43,6 +43,17 @@ def normalize_currency(code: str) -> tuple[str, float]:
     return upper, 1.0
 
 
+def quote_code(currency: object) -> str | None:
+    """The code the lake keeps for a currency a source reported: three
+    capitals, a minor unit under its own code. Yahoo writes pence ``GBp``,
+    which upper-cased would be pounds, a hundred times too much. ``None``
+    when it names none."""
+    if not isinstance(currency, str) or not currency.strip():
+        return None
+    raw = currency.strip()
+    return "GBX" if raw == "GBp" else raw.upper()
+
+
 class FxRates:
     """Rates per pair, each a date-sorted series. Pure: no lake access."""
 
