@@ -2684,6 +2684,20 @@ export const listFanModels = <ThrowOnError extends boolean = false>(options?: Op
 });
 
 /**
+ * Return Lines
+ *
+ * Up to four tickers or strategies as growth of 1 over exactly the
+ * dates of a return chart: a ticker's adjusted price, a strategy's test
+ * book. One with no value on the first day is in ``missing`` with the
+ * reason.
+ */
+export const getReturnLines = <ThrowOnError extends boolean = false>(options: Options<GetReturnLinesData, ThrowOnError>): RequestResult<GetReturnLinesResponses, GetReturnLinesErrors, ThrowOnError> => (options.client ?? client).get<GetReturnLinesResponses, GetReturnLinesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/charts/returns',
+    ...options
+});
+
+/**
  * Get Chart
  *
  * Bars of one ticker (the latest ``limit`` in the window), your fills
@@ -3810,6 +3824,23 @@ export const runPriceCheck = <ThrowOnError extends boolean = false>(options: Opt
 export const getReadiness = <ThrowOnError extends boolean = false>(options?: Options<GetReadinessData, ThrowOnError>): RequestResult<GetReadinessResponses, GetReadinessErrors, ThrowOnError> => (options?.client ?? client).get<GetReadinessResponses, GetReadinessErrors, ThrowOnError>({ url: '/api/health/ready', ...options });
 
 /**
+ * Run Real Money Records
+ *
+ * The scheduled record of each real-money portfolio after a session:
+ * its own return, its model book's and its replayed test's, with the gap
+ * between them split by cause (REQ-LEAD-GAP-1, -10). It sends no order.
+ */
+export const runRealMoneyRecords = <ThrowOnError extends boolean = false>(options: Options<RunRealMoneyRecordsData, ThrowOnError>): RequestResult<RunRealMoneyRecordsResponses, RunRealMoneyRecordsErrors, ThrowOnError> => (options.client ?? client).post<RunRealMoneyRecordsResponses, RunRealMoneyRecordsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/health/real-money-records/run',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Health Report
  *
  * Every ``stonks health`` check: bar freshness, stuck ticks and ingest
@@ -3866,6 +3897,22 @@ export const getSampleCheck = <ThrowOnError extends boolean = false>(options?: O
 export const runSampleCheck = <ThrowOnError extends boolean = false>(options: Options<RunSampleCheckData, ThrowOnError>): RequestResult<RunSampleCheckResponses, RunSampleCheckErrors, ThrowOnError> => (options.client ?? client).post<RunSampleCheckResponses, RunSampleCheckErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/health/sample-check/run',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Run Trial Reruns
+ *
+ * The weekly rerun of each strategy on trial over its days on trial
+ * (REQ-LEAD-GAP-9). It counts no look and changes no strategy.
+ */
+export const runTrialReruns = <ThrowOnError extends boolean = false>(options: Options<RunTrialRerunsData, ThrowOnError>): RequestResult<RunTrialRerunsResponses, RunTrialRerunsErrors, ThrowOnError> => (options.client ?? client).post<RunTrialRerunsResponses, RunTrialRerunsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/health/trial-reruns/run',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -6676,6 +6723,19 @@ export const chooseLiveStops = <ThrowOnError extends boolean = false>(options: O
 });
 
 /**
+ * List Records
+ *
+ * The declared records of your portfolio, each with its progress to a
+ * full year, its reports, its outside timestamps and whether it is
+ * public. Another person's portfolio is a 404.
+ */
+export const listRecords = <ThrowOnError extends boolean = false>(options: Options<ListRecordsData, ThrowOnError>): RequestResult<ListRecordsResponses, ListRecordsErrors, ThrowOnError> => (options.client ?? client).get<ListRecordsResponses, ListRecordsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/portfolios/{portfolio_id}/records',
+    ...options
+});
+
+/**
  * Get Portfolio Risk Limits
  *
  * One of your portfolios' own risk limits, next to the system and
@@ -7000,6 +7060,112 @@ export const listReconcileReports = <ThrowOnError extends boolean = false>(optio
 export const getReconcileReport = <ThrowOnError extends boolean = false>(options: Options<GetReconcileReportData, ThrowOnError>): RequestResult<GetReconcileReportResponses, GetReconcileReportErrors, ThrowOnError> => (options.client ?? client).get<GetReconcileReportResponses, GetReconcileReportErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/reconcile/reports/{report_id}',
+    ...options
+});
+
+/**
+ * Get Publishing
+ *
+ * Whether this install may publish records, and what still keeps it
+ * off: the legal check, outside timestamps, a host and an address.
+ */
+export const getRecordPublishing = <ThrowOnError extends boolean = false>(options?: Options<GetRecordPublishingData, ThrowOnError>): RequestResult<GetRecordPublishingResponses, GetRecordPublishingErrors, ThrowOnError> => (options?.client ?? client).get<GetRecordPublishingResponses, GetRecordPublishingErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/records/publishing',
+    ...options
+});
+
+/**
+ * Add Publish Check
+ *
+ * Record the date and outcome of the legal check on public results, or
+ * of the data vendor's written agreement. Admins with a fresh second
+ * factor. It publishes nothing.
+ */
+export const addRecordPublishCheck = <ThrowOnError extends boolean = false>(options: Options<AddRecordPublishCheckData, ThrowOnError>): RequestResult<AddRecordPublishCheckResponses, AddRecordPublishCheckErrors, ThrowOnError> => (options.client ?? client).post<AddRecordPublishCheckResponses, AddRecordPublishCheckErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/records/publishing/checks',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set Publish Switch
+ *
+ * Turn the install's publish switch. On is refused (409) while a
+ * passed legal check, outside timestamps, a host or an address is
+ * missing. Each record still waits for its own owner.
+ */
+export const setRecordPublishSwitch = <ThrowOnError extends boolean = false>(options: Options<SetRecordPublishSwitchData, ThrowOnError>): RequestResult<SetRecordPublishSwitchResponses, SetRecordPublishSwitchErrors, ThrowOnError> => (options.client ?? client).put<SetRecordPublishSwitchResponses, SetRecordPublishSwitchErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/records/publishing/switch',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Preview Files
+ *
+ * The exact files that would be public under this label, with one hash
+ * over all of them. Nothing leaves this install. Refused (422) when a
+ * file would hold something private.
+ */
+export const previewRecordFiles = <ThrowOnError extends boolean = false>(options: Options<PreviewRecordFilesData, ThrowOnError>): RequestResult<PreviewRecordFilesResponses, PreviewRecordFilesErrors, ThrowOnError> => (options.client ?? client).get<PreviewRecordFilesResponses, PreviewRecordFilesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/records/{record_id}/public-files',
+    ...options
+});
+
+/**
+ * Publish Record
+ *
+ * Publish exactly the files you saw (their ``files_hash``). Only the
+ * portfolio's own owner, in a signed-in browser with a fresh second
+ * factor. Refused (409) while publishing is off for the install, or when
+ * the files changed since you looked.
+ */
+export const publishRecord = <ThrowOnError extends boolean = false>(options: Options<PublishRecordData, ThrowOnError>): RequestResult<PublishRecordResponses, PublishRecordErrors, ThrowOnError> => (options.client ?? client).post<PublishRecordResponses, PublishRecordErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/records/{record_id}/publish',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set Timestamps
+ *
+ * Turn outside timestamps of your record on or off. Only the hash of
+ * its newest public entry is ever sent.
+ */
+export const setRecordTimestamps = <ThrowOnError extends boolean = false>(options: Options<SetRecordTimestampsData, ThrowOnError>): RequestResult<SetRecordTimestampsResponses, SetRecordTimestampsErrors, ThrowOnError> => (options.client ?? client).put<SetRecordTimestampsResponses, SetRecordTimestampsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/records/{record_id}/timestamps',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Withdraw Record
+ *
+ * Take your public record down. The page keeps its label, its dates
+ * and the word Withdrawn. Copies others saved stay with them. It works
+ * while publishing is off for the install.
+ */
+export const withdrawRecord = <ThrowOnError extends boolean = false>(options: Options<WithdrawRecordData, ThrowOnError>): RequestResult<WithdrawRecordResponses, WithdrawRecordErrors, ThrowOnError> => (options.client ?? client).post<WithdrawRecordResponses, WithdrawRecordErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/records/{record_id}/withdraw',
     ...options
 });
 

@@ -63,6 +63,7 @@ from stonks.api.routers import (
     price_alerts,
     ranking,
     reconcile,
+    records,
     requests,
     retirement_choices,
     risk,
@@ -186,6 +187,7 @@ TOKEN_ROUTERS: list[APIRouter] = [
     people.router,
     access_requests.router,
     requests.router,
+    records.router,
 ]
 
 #: Routers that run their own auth dependency instead of :func:`authorize`

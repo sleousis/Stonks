@@ -14,6 +14,13 @@ import { LivePathCard } from './live-path-card';
 import { LiveRecordCard } from './live-record-card';
 import { LiveSettings, type SettingsChange } from './live-settings';
 import { rememberPreview } from './preview-memory';
+import { SealedRecordsCard } from './sealed-records-card';
+
+/** The sealed records, stubbed: they have their own spec. */
+@Component({ selector: 'app-sealed-records-card', template: 'sealed of {{ portfolioId() }}' })
+class StubSealed {
+  readonly portfolioId = input.required<string>();
+}
 
 /** The real-money settings, stubbed: they have their own spec. */
 @Component({ selector: 'app-live-settings', template: 'settings of {{ id() }}' })
@@ -56,8 +63,10 @@ describe('GoingLivePage', () => {
       providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
     });
     TestBed.overrideComponent(GoingLivePage, {
-      remove: { imports: [LiveSettings, RiskLimitsPanel, LivePathCard, LiveRecordCard] },
-      add: { imports: [StubSettings, StubLimits, StubPath, StubRecord] },
+      remove: {
+        imports: [LiveSettings, RiskLimitsPanel, LivePathCard, LiveRecordCard, SealedRecordsCard],
+      },
+      add: { imports: [StubSettings, StubLimits, StubPath, StubRecord, StubSealed] },
     });
     http = TestBed.inject(HttpTestingController);
     const session = TestBed.inject(SessionService);

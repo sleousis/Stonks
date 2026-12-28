@@ -355,6 +355,14 @@ enabled = true
 fills = 20                         # newest filled real-money orders measured
 band_bps = 5.0                     # bps of traded value that are still fine
 
+[production.live.return_gap_alert]
+# Tell a portfolio's owner when the part of the gap between its real result
+# and its replayed test that no cause explains passes limit_pct of its value
+# over a run of sessions. An alarm only, trading goes on (REQ-LEAD-GAP-11).
+enabled = true
+sessions = 20                      # sessions added up
+limit_pct = 0.5                    # percent of the value at the start of the run
+
 [production.live.reconcile]
 # The end-of-day check's cash and statement comparisons (roadmap 19.15).
 compare_cash = true
@@ -714,6 +722,17 @@ calendars = [
 timeout_seconds = 10.0
 retry_minutes = 60
 due_hours = 24
+
+[records.publish]
+# Where the public files of a published record go (docs/public-records.md).
+# This only names the place. Publishing stays off until an admin records a
+# passed legal check and turns the switch on, and then each record waits
+# for its own owner. The folder host writes static files into `folder`,
+# which a web host apart from Stonks serves at `base_url`. The address must
+# be https and must not carry an account's name (never *.github.io).
+host = "folder"
+folder = ""
+base_url = ""
 
 [screener]
 # Screens at scale (roadmap 20.11, docs/universes.md#screener). A screen whose

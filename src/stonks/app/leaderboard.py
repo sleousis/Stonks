@@ -33,7 +33,7 @@ from stonks.app.errors import NotFoundError
 from stonks.app.golive import GoLiveReport, GoLiveService
 from stonks.app.operations import PnlRowView, ShadowDecisionView
 from stonks.app.price_currency import model_book_currencies, price_views
-from stonks.app.serialize import UtcDatetime, finite
+from stonks.app.serialize import UtcDatetime, UtcText, finite
 from stonks.app.strategies import StatusChangeView, StrategyDetail, StrategyService
 from stonks.app.strategy_figures import FigureReader, StrategyFigures, may_read_details
 from stonks.app.strategy_names import StrategyNamed
@@ -44,6 +44,7 @@ from stonks.core.protocols import needed
 from stonks.insights.models import MonthlyReturn
 from stonks.logging import get_logger
 from stonks.production.pnl import PnlRow, load_pnl
+from stonks.production.trial_rerun import latest_rerun
 from stonks.registry.reviews import review_states
 from stonks.registry.store import StatusChange, StrategyHandle, StrategyRegistry
 from stonks.store.state import SqliteState
@@ -103,6 +104,35 @@ class LeaderboardView(BaseModel):
     as_of: date | None
 
 
+class RerunPointView(BaseModel):
+    day: date
+    #: Growth of 1 since it went on trial.
+    value: float
+
+
+class RerunMoveView(BaseModel):
+    """A past value that revised data moved."""
+
+    day: date
+    old: float
+    new: float
+    found_at: UtcText
+
+
+class TrialRerunView(BaseModel):
+    """The exact version on trial, rerun over its days on trial with today's
+    data (REQ-LEAD-GAP-9). It counts no look."""
+
+    since: date
+    #: The last session it covers, null when the rerun failed.
+    through: date | None
+    ran_at: UtcText
+    #: Why the last rerun failed, null when it did not.
+    missing: str | None
+    points: list[RerunPointView]
+    moves: list[RerunMoveView]
+
+
 class TearSheetView(BaseModel):
     strategy: StrategyDetail
     paper: PaperFigures
@@ -118,6 +148,25 @@ class TearSheetView(BaseModel):
     live_since: UtcDatetime | None
     golive: GoLiveReport | None
     status_history: list[StatusChangeView]
+    #: The weekly rerun of the version on trial, null before the first one.
+    rerun: TrialRerunView | None = None
+
+
+def _rerun_view(state: SqliteState, strategy_id: str) -> TrialRerunView | None:
+    found = latest_rerun(state, strategy_id)
+    if found is None:
+        return None
+    return TrialRerunView(
+        since=found.on_trial_since,
+        through=found.through,
+        ran_at=found.ran_at,
+        missing=found.missing,
+        points=[RerunPointView(day=d, value=v) for d, v in found.points],
+        moves=[
+            RerunMoveView(day=m.day, old=m.old_growth, new=m.new_growth, found_at=m.found_at)
+            for m in found.moves
+        ],
+    )
 
 
 def paper_figures(rows: Sequence[PnlRow], trades: int) -> PaperFigures:
@@ -308,6 +357,7 @@ class LeaderboardService:
                 [strategy_id],
             )
             currency = model_book_currencies(self._ctx, state, [strategy_id]).get(strategy_id)
+            rerun = _rerun_view(state, strategy_id)
         golive = None
         if detail.status != "retired":
             try:
@@ -332,6 +382,7 @@ class LeaderboardService:
             live_since=_live_since(detail.status, history),
             golive=golive,
             status_history=detail.status_history,
+            rerun=rerun,
         )
 
     def _golive_passed(self, strategy_id: str) -> bool | None:

@@ -21,6 +21,7 @@ from stonks.app.charts import (
     ChartService,
     ChartView,
     CompareView,
+    ReturnLinesView,
 )
 from stonks.app.errors import NotFoundError
 from stonks.app.forecast_fan import (
@@ -71,6 +72,32 @@ def compare_charts(
     Tickers without prices are listed in ``missing``."""
     return ChartService(services.context).compare(
         tickers.split(","), start=start, end=end, limit=limit, window=window
+    )
+
+
+@router.get(
+    "/returns",
+    response_model=ReturnLinesView,
+    operation_id="getReturnLines",
+    dependencies=needs(Permission.READ),
+)
+def return_lines(
+    services: ServicesDep,
+    start: Annotated[date, Query(description="the first day of the chart the lines join")],
+    end: Annotated[date, Query(description="its last day")],
+    tickers: Annotated[
+        str, Query(max_length=400, description="comma-separated instrument ids")
+    ] = "",
+    strategies: Annotated[
+        str, Query(max_length=1000, description="comma-separated strategy ids")
+    ] = "",
+) -> ReturnLinesView:
+    """Up to four tickers or strategies as growth of 1 over exactly the
+    dates of a return chart: a ticker's adjusted price, a strategy's test
+    book. One with no value on the first day is in ``missing`` with the
+    reason."""
+    return ChartService(services.context).returns(
+        tickers.split(","), strategies.split(","), start=start, end=end
     )
 
 

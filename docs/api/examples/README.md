@@ -56,6 +56,7 @@ Every tag:
 - [price-alerts](price-alerts.md)
 - [push](push.md)
 - [reconcile](reconcile.md)
+- [records](records.md)
 - [requests](requests.md)
 - [retirement-choices](retirement-choices.md)
 - [risk](risk.md)
