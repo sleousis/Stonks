@@ -154,6 +154,8 @@ The vendor's own count of today's calls is read first (free on EODHD), so the ba
 
 Each area that stores a person's rows has one hook module in `src/stonks/accounts/hooks/` (notify, assistant, journal, screener, imports, connections, universes and more). A deletion request calls every hook's stop step at once (follows, working orders, ways in), the erasure calls every hook's erase step and the export calls every hook's export step. A new area adds one module and edits no list. A test fails when a table with a `user_id` or `owner_id` column is named by no hook.
 
+The erasure is all or nothing. When a table refuses a write, nothing is deleted, an `account.deletion_incomplete` row in the audit log names the table, and the daily cleanup tries again until it works.
+
 ## Error codes
 
 `signup_closed`, `captcha_failed`, `rate_limited`, `email_invalid`, `email_domain_blocked`, `name_invalid`, `password_too_short`, `password_too_long`, `password_common`, `consent_missing`, `link_used`, `link_invalid`, `second_factor_required`, `email_unavailable`, `email_unverified`, `awaiting_approval`, `consent_required`, `quota_exceeded`, `real_money_locked`, `last_admin`, `live_portfolio`. Field errors are 422 with `errors: [{field, code, message}]`.
