@@ -9,9 +9,11 @@ the lab waits for the lake writer.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -240,6 +242,12 @@ def test_a_passing_run_goes_on_trial_once(services, client, verdict):
     assert shown["registered_strategy_id"] == sid and shown["fitted_sha256"] is None
     artifacts = services.context.settings.registry.artifacts_dir
     assert not (artifacts / FITTED_SUBDIR / result["run_id"]).exists()
+    # REQ-LEAD-LIB-8: it keeps the test's daily returns, as a run that
+    # registers at its end does, so a list can fold it
+    with services.context.state() as state:
+        (row,) = state.sql("SELECT artifact_path FROM strategies WHERE id = ?", [sid])
+    meta = json.loads((Path(artifacts) / row["artifact_path"] / "meta.json").read_text())
+    assert meta["test_returns"]["days"]
 
 
 def test_a_failing_run_cannot_go_on_trial(services, client, verdict):
