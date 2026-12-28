@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable, Iterable
 from typing import Any, Literal, Protocol
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from stonks.accounts import DEFAULT_PORTFOLIO_ID, NotFound, owned_portfolio
 from stonks.app.context import AppContext
@@ -53,8 +53,13 @@ class BrokerInfo(BaseModel):
     credentials_configured: bool
     #: Portfolios at a real-money stage (live_small, live_scale) with an
     #: approve or automatic follow: a trading run sends them real orders
-    #: through their own broker even when this one is paper.
-    real_money_books: int = 0
+    #: through their own broker even when this one is paper. Null when they
+    #: could not be counted.
+    real_money_books: int | None
+    trades_real_money: bool | None = Field(
+        description="Whether a trading run now sends real-money orders, through this broker or "
+        "a portfolio's own. Null when that could not be read: treat it as real money."
+    )
 
 
 class BrokerAccountView(BaseModel):
@@ -117,24 +122,29 @@ class BrokerService:
         )
 
     def info(self) -> BrokerInfo:
-        b = self._ctx.settings.brokers
+        from stonks.production.live.real_money import run_trades_real_money
+
+        settings = self._ctx.settings
+        b = settings.brokers
+        books = self._real_money_books()
         return BrokerInfo(
             kind=b.kind,
             paper=b.alpaca.paper,
             allow_live=b.alpaca.allow_live,
             credentials_configured=bool(b.alpaca.api_key and b.alpaca.secret_key),
-            real_money_books=self._real_money_books(),
+            real_money_books=books,
+            trades_real_money=run_trades_real_money(settings, books),
         )
 
-    def _real_money_books(self) -> int:
+    def _real_money_books(self) -> int | None:
         from stonks.production.live.stages import real_money_books
 
         try:
             with self._ctx.state() as state:
                 return real_money_books(state)
-        except Exception as exc:  # the info page must load; the count is a guard
+        except Exception as exc:  # the info page must load; a failed count is unknown, not 0
             _log.warning("brokers.real_money_books_failed", error=str(exc))
-            return 0
+            return None
 
     def alpaca_status(self, principal: Principal) -> AlpacaStatus:
         """Connect and read the account and market clock (read-only calls).

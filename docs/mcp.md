@@ -287,7 +287,7 @@ Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`,
 | `list_universes`, `get_universe`, `get_universe_members` | `GET /api/universes/...` |
 | `list_survival_tests`, `list_survival_presets` | `GET /api/lab/survival-tests`, `GET /api/lab/survival-presets` |
 | `list_lab_objectives`, `list_lab_tuners` (the names `objective` and `tuner` take, with labels and tuner options) | `GET /api/lab/objectives`, `GET /api/lab/tuners` |
-| `get_broker` (kind, paper, allow_live, credentials configured; never keys) | `GET /api/brokers` |
+| `get_broker` (kind, paper, allow_live, credentials configured, whether a run trades real money; never keys) | `GET /api/brokers` |
 | `list_strategies`, `get_strategy` (with survival reports) | `GET /api/strategies[/{id}]` |
 | `list_shadow_decisions`, `list_shadow_pnl` | `GET /api/shadow/decisions`, `GET /api/shadow/pnl` |
 | `get_shadow_pnl` | `GET /api/shadow/strategies/{id}/pnl` |
@@ -431,8 +431,10 @@ These stay out of MCP on purpose. The parity test
   or the tick request, active strategies and broker mode) and sends nothing
   mutating. Clients should show the preview to the user before confirming.
 - `run_tick` defaults to `dry_run: true`. A real tick (`dry_run: false`) needs
-  a `reason`, kept in the audit log, and is allowed only when `GET /api/brokers` reports `kind: "simulated"`, or
-  `kind: "alpaca"` with `paper: true`. A non-paper Alpaca broker is refused
+  a `reason`, kept in the audit log, and is allowed only when `GET /api/brokers`
+  reports `trades_real_money: false`, `real_money_books: 0`, and
+  `kind: "simulated"` or `kind: "alpaca"` with `paper: true`. A portfolio that
+  trades real money through its own broker is enough to refuse it. A non-paper Alpaca broker is refused
   whatever `allow_live` says. So is any other or unreadable answer, including
   the route failing. Live ticks belong in the CLI or UI.
 - Every id put into a URL path (strategy, tick, job, draft, connection) is

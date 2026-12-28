@@ -2431,7 +2431,8 @@ One broker capability the portfolio needs (REQ-EXEC-BRK-18).
 | `credentials_configured` | boolean | yes |  |
 | `kind` | "simulated" \| "alpaca" \| "ibkr" | yes |  |
 | `paper` | boolean | yes |  |
-| `real_money_books` | integer | no |  |
+| `real_money_books` | integer \| null | yes |  |
+| `trades_real_money` | boolean \| null | yes | Whether a trading run now sends real-money orders, through this broker or a portfolio's own. Null when that could not be read: treat it as real money. |
 
 ### BrokerPreviewView
 

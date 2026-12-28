@@ -19,6 +19,8 @@ const BROKER: BrokerInfo = {
   paper: true,
   allow_live: false,
   credentials_configured: false,
+  real_money_books: 0,
+  trades_real_money: false,
 };
 const SOURCES: DataSourceInfo[] = [
   { id: 'eodhd', configured: true, default: true, detail: null, licence: 'personal' },
