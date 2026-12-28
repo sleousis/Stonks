@@ -2,7 +2,7 @@
 
 While the app streams prices, the key holder's alerts are checked against
 the latest price every few seconds in market hours, with the same rules as
-the daily check (:func:`~stonks.price_alerts.evaluate.check`). The daily
+the daily check (:func:`~stonks.price_alerts.evaluate.look`). The daily
 check after the close still runs for everyone: it sees the official close
 even when a rule saw a live price that day.
 
@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Protocol
 
+from stonks.fx.units import quote_units
 from stonks.logging import get_logger
 from stonks.price_alerts.evaluate import (
     HISTORY_PAD_DAYS,
@@ -24,11 +25,13 @@ from stonks.price_alerts.evaluate import (
     Firing,
     Observation,
     Publish,
-    check,
+    already_seen,
     last_seen,
     load_history,
     load_rules,
-    settle_observation,
+    look,
+    minute_stamp,
+    settle,
     split_factors,
 )
 from stonks.store.corporate_actions import LakeCorporateActions
@@ -58,6 +61,8 @@ class _Past:
     closes: Closes
     #: What a price of a day is divided by to be in today's share terms.
     factor: Callable[[date], float]
+    #: The unit its prices are quoted in.
+    currency: str | None
 
 
 @dataclass
@@ -102,54 +107,33 @@ class LivePriceAlerts:
             publish = self._publisher(state)
             fired: list[Firing] = []
             for rule in rules:
+                outcomes: list[Firing] = []
+                remember: list[tuple[str, Observation, bool]] = []
                 for ticker in rule.tickers:
                     quote = latest.get(ticker)
                     if quote is None:
                         continue
-                    observation = Observation(
-                        ticker, quote.at.astimezone(UTC).isoformat(timespec="seconds"), quote.price
-                    )
+                    observation = Observation(ticker, minute_stamp(quote.at), quote.price)
                     last = seen.get((rule.id, ticker))
-                    if last is not None and last[1] >= observation.observed_at:
+                    if last is not None and already_seen(last.at, observation.observed_at):
                         continue
-                    if last is not None:
-                        factor = past[ticker].factor(date.fromisoformat(last[1][:10]))
-                        last = (last[0] / factor, last[1])
-                    firing = self._check(rule, observation, last, past[ticker].closes, today)
-                    out = settle_observation(state, rule, observation, firing, publish, now)
-                    if out.fired and firing is not None:
-                        fired.append(firing)
+                    before = past[ticker]
+                    firing, armed = look(
+                        rule,
+                        observation,
+                        [*before.closes, (today, quote.price)],
+                        last.rescaled(before.factor) if last is not None else None,
+                        currency=before.currency,
+                    )
+                    remember.append((ticker, observation, armed))
+                    if firing is not None:
+                        outcomes.append(firing)
+                if remember:
+                    with state.transaction():
+                        fired += settle(state, rule, outcomes, remember, publish, now).fired
             if fired:
                 _log.info("price_alerts.live", fired=len(fired))
             return fired
-
-    @staticmethod
-    def _check(
-        rule: AlertRule,
-        observation: Observation,
-        last: tuple[float, str] | None,
-        before: Closes,
-        today: date,
-    ) -> Firing | None:
-        previous = last[0] if last is not None else (before[-1][1] if before else None)
-        if (
-            rule.condition == "moves_pct"
-            and last is not None
-            and last[1][:10] == today.isoformat()
-            and check(
-                rule,
-                Observation(observation.ticker, last[1], last[0]),
-                previous_price=None,
-                history=[*before, (today, last[0])],
-            )
-        ):
-            return None  # that large at the last look today too: it fired then
-        return check(
-            rule,
-            observation,
-            previous_price=previous,
-            history=[*before, (today, observation.price)],
-        )
 
     def _past(
         self, rules: Sequence[AlertRule], latest: Mapping[str, LiveQuote], today: date
@@ -165,8 +149,9 @@ class LivePriceAlerts:
             with self._open_lake() as lake:
                 found = load_history(lake, missing, today, days)
                 splits = LakeCorporateActions(lake).load(missing)
+                units = quote_units(lake, missing)
             for ticker in missing:
                 factor = split_factors(splits.for_ticker(ticker), today)
                 closes = [(d, c / factor(d)) for d, c in found.get(ticker, []) if d < today]
-                cached.past[ticker] = _Past(closes, factor)
+                cached.past[ticker] = _Past(closes, factor, units.get(ticker))
         return cached.past

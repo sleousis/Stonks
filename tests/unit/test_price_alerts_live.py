@@ -93,11 +93,11 @@ def test_the_close_of_a_day_that_fired_live_fires_no_second_time(setup):
         trigger_mode="every",
     )
     assert setup.price(101.0)
-    assert setup.price(99.5, 5) == []  # back under it
+    assert setup.price(99.8, 5) == []  # back under it, inside the band
     run = setup.close("2026-04-02", 102.0)
     assert (run.checked, run.fired) == (1, 0)
     assert len(setup.sent) == 1
-    # the next day starts from that close
+    # the next day starts from that close, far enough under it to fire again
     assert setup.close("2026-04-03", 98.0).fired == 0
     assert setup.close("2026-04-06", 101.0).fired == 1
 
@@ -130,6 +130,7 @@ def test_a_move_in_percent_fires_once_a_day_on_the_way(setup, lake):
     assert setup.price(103.0) == []
     assert setup.price(106.0, 1)
     assert setup.price(107.0, 2) == []
+    assert setup.price(104.0, 3) == [] and setup.price(108.0, 4) == []  # once a day
 
 
 def test_a_split_since_the_last_look_never_fires(setup, lake):
