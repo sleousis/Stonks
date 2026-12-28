@@ -2734,7 +2734,7 @@ class DuckDBLake:
         self.con.execute(
             f"INSERT INTO insider_transactions_replaced ({cols}, replaced_at)"
             f" SELECT {cols}, ? FROM insider_transactions WHERE id = ANY(?)",
-            [datetime.now(UTC).replace(tzinfo=None), ids],
+            [SYSTEM_CLOCK.now().replace(tzinfo=None), ids],
         )
         self.con.execute("DELETE FROM insider_transactions WHERE id = ANY(?)", [ids])
 
