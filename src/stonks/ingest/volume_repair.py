@@ -32,12 +32,14 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
 from contextlib import closing
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
 import pandas as pd
 
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import today as utc_today
 from stonks.core.interval import Interval
 from stonks.ingest.schemas import RawPriceBar
 from stonks.ingest.share_volume import refuse_other_basis
@@ -141,7 +143,7 @@ def series_with_split(
 ) -> tuple[list[str], list[str]]:
     """The stored daily series with a split after their first bar, and the
     ones among them whose volume basis is not on record."""
-    splits = _split_series(lake, tickers, today or datetime.now(UTC).date())
+    splits = _split_series(lake, tickers, today or utc_today(SYSTEM_CLOCK))
     last_split = {
         str(ticker): pd.Timestamp(day)
         for ticker, day in zip(splits["ticker"], splits["last_split"], strict=True)
@@ -163,7 +165,7 @@ def measured_splits(
 ) -> list[MeasuredSplit]:
     """The money traded per day before and after each split, over the bars on
     both sides up to the next split."""
-    today = today or datetime.now(UTC).date()
+    today = today or utc_today(SYSTEM_CLOCK)
     names = [str(t) for t in _split_series(lake, tickers, today)["ticker"]]
     out: list[MeasuredSplit] = []
     for start in range(0, len(names), _CHUNK):
@@ -226,7 +228,7 @@ def correct_volume(lake: DuckDBLake, ticker: str, rows: Iterable[RawPriceBar]) -
     bar that differs is written, after the backup. Running it again, or after
     a stop at any point, comes to the same result."""
     sent = {r.date: r.volume for r in refuse_other_basis(rows)}
-    splits = _split_series(lake, [ticker], datetime.now(UTC).date())
+    splits = _split_series(lake, [ticker], utc_today(SYSTEM_CLOCK))
     stored = lake.get_bars(ticker, Interval.DAY_1, _START, _END)
     if splits.empty or stored.empty:
         return Correction(0, 0)
@@ -265,7 +267,7 @@ def _write_backup(folder: Path, bars: pd.DataFrame, volumes: pd.Series) -> Path:
         }
     )
     # the name sorts by time, and a second run never replaces a first backup
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f")
+    stamp = SYSTEM_CLOCK.now().strftime("%Y%m%dT%H%M%S%f")
     path = folder / f"{stamp}-{uuid.uuid4().hex[:8]}.parquet"
     part = path.with_suffix(".part")
     target = str(part).replace("'", "''")

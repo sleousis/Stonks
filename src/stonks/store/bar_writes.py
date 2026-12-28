@@ -30,12 +30,13 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Any, NamedTuple
 
 import duckdb
 import pandas as pd
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.corporate_actions import VolumeBasis
 from stonks.store.duck import registered
 
@@ -136,7 +137,7 @@ def record(
     spans = keys.groupby(["ticker", "interval"], as_index=False, sort=False).agg(
         first_bar=("timestamp", "min"), last_bar=("timestamp", "max")
     )
-    stamp = datetime.now(UTC).replace(tzinfo=None)
+    stamp = SYSTEM_CLOCK.now().replace(tzinfo=None)
     if not own_transaction:
         _write(con, spans, tag, stamp, stored_span)
         return
@@ -210,7 +211,7 @@ def label_series(
     known, written_at = row or (None, None)
     if basis is None or (known is not None and known <= first):
         return
-    stamp = written_at or datetime.now(UTC).replace(tzinfo=None)
+    stamp = written_at or SYSTEM_CLOCK.now().replace(tzinfo=None)
     con.execute(
         f"INSERT INTO {TABLE} ({_COLUMNS}) VALUES (?, ?, ?, NULL, ?, ?, ?, ?)"
         " ON CONFLICT (ticker, interval, source) DO UPDATE SET"
