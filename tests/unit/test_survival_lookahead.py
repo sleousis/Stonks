@@ -364,6 +364,26 @@ def test_a_rare_signal_is_found_and_checked(lake):
     assert not _test(n_cuts=3).run(RarePeek({}), ds).passed
 
 
+class LatePeek(_LakeBars):
+    """Honest in the first part of the window, scored by tomorrow's close
+    in the rest."""
+
+    id = "late_peek_fake"
+
+    def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+        frame, i = self.position(ticker, as_of, lake)
+        if i is None:
+            return None
+        ahead = 1 if i >= 215 and i + 1 < len(frame) else 0
+        return float(frame["close"].iloc[i + ahead] / frame["close"].iloc[i - 1])
+
+
+def test_no_day_is_spent_on_the_last_bar(lake):
+    """The window ends with the data, so its last day has nothing to hide
+    and would pass any strategy."""
+    assert not _test(n_cuts=2).run(LatePeek({}), dataset_for(lake, TICKERS)).passed
+
+
 def test_a_strategy_that_only_raises_gives_no_signal(lake):
     class Broken(_LakeBars):
         id = "broken_fake"
@@ -386,7 +406,7 @@ class HourlyClose(_LakeBars):
     id = "hourly_close_fake"
 
     def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
-        bars = lake.get_bars(ticker, Interval.HOUR_1, pd.Timestamp("1900-01-01"), "2200-01-01")
+        bars = lake.get_bars(ticker, Interval.HOUR_1, pd.Timestamp("1900-01-01"), None)
         return None if bars.empty else float(bars["close"].iloc[-1])
 
 

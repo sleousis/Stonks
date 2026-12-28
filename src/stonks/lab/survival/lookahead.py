@@ -9,7 +9,8 @@ the view, or learn future prices while fitting. This test catches all of
 them from the outside, without reading the strategy's code:
 
 1. Pick ``n_cuts`` decision bars spread evenly over the scoring window
-   (the validation window by default). When none of them has a signal, look
+   (the validation window by default), from its first bar and without its
+   last, which often has no later data to remove. When none of them has a signal, look
    through up to 500 bars of the window (:data:`_PROBE_BARS`) for days that
    have one, so a strategy that rarely acts is checked where it acts.
 2. For each cut point ``t``, build a fresh copy of the strategy on the
@@ -516,10 +517,12 @@ def _decision_stamps(
 
 
 def _spread(stamps: Sequence[datetime], n: int) -> list[datetime]:
-    """Up to ``n`` stamps spread evenly from the first to the last."""
+    """Up to ``n`` stamps spread evenly from the first on. The last one is
+    in only when every stamp is: it often ends the data, and a day with
+    nothing after it to remove proves nothing."""
     if not stamps:
         return []
-    picks = np.unique(np.linspace(0, len(stamps) - 1, min(n, len(stamps))).round().astype(int))
+    picks = np.linspace(0, len(stamps), min(n, len(stamps)), endpoint=False).astype(int)
     return [stamps[int(i)] for i in picks]
 
 

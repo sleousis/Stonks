@@ -15,10 +15,9 @@ import pytest
 from stonks.lab.dataset import LabDataset
 from stonks.lab.survival.registry import build_survival_test, preset_options
 from stonks.store.lake import DuckDBLake
-from tests.fixtures.planted_lake import DATES, TICKERS, build_lake
+from tests.fixtures.planted_lake import DATES, N_PAST, TICKERS, D, build_lake
 from tests.integration.pit.test_catalog_decisions import (
     CATALOG,
-    FIT,
     MINUTE_TICKERS,
     QUIET,
     SESSIONS,
@@ -46,20 +45,17 @@ def minutes() -> Iterator[DuckDBLake]:
 def test_no_catalogued_strategy_is_accused(name: str, request) -> None:
     factory = _factory(name)
     interval = _interval(factory)
-    if interval.is_intraday:
-        dataset = LabDataset(
-            request.getfixturevalue("minutes"),
-            list(MINUTE_TICKERS),
-            SESSIONS[0],
-            SESSIONS[-1],
-            train_end=SESSIONS[1],
-            interval=interval,
-        )
-    else:
-        lake = request.getfixturevalue("daily")
-        dataset = LabDataset(lake, list(TICKERS), DATES[0].date(), DATES[-1].date(), train_end=FIT)
     strategy = factory()
-    dataset = dataset.for_strategy(strategy)
+    if interval.is_intraday:
+        lake, names = request.getfixturevalue("minutes"), MINUTE_TICKERS
+        start, train_end, end = SESSIONS[0], SESSIONS[1], SESSIONS[-1]
+    else:
+        lake, names = request.getfixturevalue("daily"), TICKERS
+        # 60 decisions up to the last one before the jump, after the embargo
+        fit = N_PAST - 61 - int(strategy.label_horizon_bars)
+        start, train_end, end = DATES[0].date(), DATES[fit].date(), D.date()
+    dataset = LabDataset(lake, list(names), start, end, train_end=train_end, interval=interval)
+    dataset = dataset.with_sessions().for_strategy(strategy)
     test = build_survival_test("lookahead", preset_options("quick")["lookahead"])
     report = test.run(strategy, dataset)
     assert report.metrics["lookahead_mismatches"] == 0, report.notes
