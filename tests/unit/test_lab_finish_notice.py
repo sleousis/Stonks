@@ -1,5 +1,5 @@
-"""A long lab run, sweep or verify tells its owner when it ends
-(REQ-LAB-PROG-11): one notice with the verdict in words and a link, only
+"""A long job tells its owner when it ends
+(REQ-LAB-PROG-11, REQ-LAB-PROG-14): one notice with the verdict in words and a link, only
 past the set time, never for a cancel or a job nobody owns."""
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from stonks.app.jobs import Job, JobRunner, JobStore
-from stonks.app.lab_jobs import LabFinishNotices, finish_event
+from stonks.app.lab_jobs import JobFinishNotices, finish_event
 from stonks.store.state import SqliteState
 
 T0 = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
@@ -95,11 +95,52 @@ def test_a_failed_job_says_so_in_its_plain_words():
         _job(minutes=1.0, result={"verdict": "pass"}),  # short: the person is still watching
         _job(status="cancelled"),  # the person stopped it
         _job(owner=None, result={"verdict": "pass"}),  # the scheduler's weekly verify
-        _job("backtest", result={}),  # not a kind that tells
+        _job("lab_ensure", result={}),  # not a kind that tells
     ],
 )
 def test_no_notice_for_short_cancelled_ownerless_or_other_jobs(job):
     assert finish_event(job, threshold_seconds=120) is None
+
+
+@pytest.mark.parametrize(
+    ("kind", "result", "title", "words", "link"),
+    [
+        ("backtest", {}, "Your backtest has finished", "does not show", "/lab?job=job_1"),
+        ("signal_ic", {}, "Your signal check has finished", "ready", "/lab?job=job_1"),
+        (
+            "assistant_research",
+            None,
+            "Your research session has finished",
+            "ready",
+            "/ops/jobs?job=job_1",
+        ),
+        (
+            "ingest",
+            {"tickers_ok": 7, "tickers_failed": 3},
+            "Your data update has finished",
+            "3 of 10 tickers could not be updated.",
+            "/ops/jobs?job=job_1",
+        ),
+        (
+            "ingest",
+            {"tickers_ok": 7, "tickers_failed": 0},
+            "Your data update has finished",
+            "The result is ready.",
+            "/ops/jobs?job=job_1",
+        ),
+    ],
+)
+def test_other_long_jobs_tell_too(kind, result, title, words, link):
+    event = finish_event(_job(kind, result=result), threshold_seconds=120)
+    assert event is not None
+    assert event.title == title and words in event.body and event.deep_link == link
+
+
+def test_a_failed_backtest_tells_why():
+    job = _job("backtest", status="failed", error="No prices for UP.US.")
+    event = finish_event(job, threshold_seconds=120)
+    assert event is not None
+    assert (event.title, event.body) == ("Your backtest stopped", "No prices for UP.US.")
 
 
 def test_zero_minutes_turns_the_notice_off():
@@ -113,7 +154,7 @@ def test_the_runner_tells_the_owner_once_when_a_long_job_ends(tmp_path):
     store = JobStore(path)
     runner = JobRunner(store, max_workers=1)
     sent: list = []
-    notices = LabFinishNotices(store, threshold_seconds=lambda: 0.0001, publish=sent.append)
+    notices = JobFinishNotices(store, threshold_seconds=lambda: 0.0001, publish=sent.append)
     runner.add_finish_listener(notices)
     runner.register("lab_run", lambda p, c: {"verdict": "pass"}, cancellable=True, restart="wait")
     try:
@@ -135,7 +176,7 @@ def test_a_broken_publisher_never_fails_the_job(tmp_path):
         raise RuntimeError("push service down")
 
     runner.add_finish_listener(
-        LabFinishNotices(store, threshold_seconds=lambda: 0.0001, publish=boom)
+        JobFinishNotices(store, threshold_seconds=lambda: 0.0001, publish=boom)
     )
     runner.register("lab_run", lambda p, c: {"verdict": "pass"}, cancellable=True, restart="wait")
     try:
@@ -154,7 +195,7 @@ def test_a_worker_job_finished_through_the_store_tells_too(tmp_path):
     runner = JobRunner(store, max_workers=1)
     sent: list = []
     runner.add_finish_listener(
-        LabFinishNotices(store, threshold_seconds=lambda: 0.0001, publish=sent.append)
+        JobFinishNotices(store, threshold_seconds=lambda: 0.0001, publish=sent.append)
     )
     try:
         job = store.create("lab_sweep", {}, owner_id="u1", executor="worker")

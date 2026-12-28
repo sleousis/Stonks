@@ -4,6 +4,7 @@ import type { AssistantStreamEvent } from '../../../api/assistant-events';
 import { ANNOUNCER } from '../contracts';
 import type { ChatState, ThinkingPart } from './chat-state';
 import { COPY } from './copy';
+import { jobReportLine } from './job-report';
 import { formatDuration } from './live-clock';
 import { outcomeText } from './outcome-line';
 
@@ -50,6 +51,9 @@ export function announcementFor(
       }
       if ((e.name as string) === 'stonks.plan') return planChange(before, after);
       if ((e.name as string) === 'stonks.stop_ack') return COPY['C-STAT-14'];
+      // A job of this chat ended (CHAT-FAIL-36).
+      if (e.name === 'stonks.notice')
+        return e.value.kind === 'job_finished' ? jobReportLine(e.value) : null;
       // A draft, an alert or a run started: its confirmation line (CHAT-STATE-7).
       if (e.name === 'stonks.outcome') {
         const o = e.value;

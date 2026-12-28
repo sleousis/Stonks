@@ -321,7 +321,9 @@ function updateAnswerByMessageId(
   const i = state.messages.findIndex(
     (m) =>
       m.role === 'assistant' &&
-      (m.id === messageId || m.parts.some((p) => p.kind === 'text' && p.messageId === messageId)),
+      (m.id === messageId ||
+        m.rowIds.includes(messageId) ||
+        m.parts.some((p) => p.kind === 'text' && p.messageId === messageId)),
   );
   if (i < 0) return state;
   return { ...state, messages: replaceAt(state.messages, i, update(state.messages[i])) };

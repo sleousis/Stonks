@@ -41,6 +41,7 @@ from stonks.app.assistant_chat_journal import ChatJournalMixin
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_share import ChatShareMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
+from stonks.app.assistant_job_reports import JobReports, ended_jobs_note
 from stonks.app.assistant_refs import gone_refs, mark_gone
 from stonks.app.assistant_safety import across_users, chat_halts
 from stonks.app.assistant_shaped import shaped_by
@@ -94,6 +95,7 @@ from stonks.app.assistant_views import (
     WriteRefView,
 )
 from stonks.app.context import AppContext
+from stonks.app.jobs import JobStore
 from stonks.app.last_known import SLOW_READ_WAIT_SECONDS, AsyncSingleFlight
 from stonks.app.pagination import Page, PageWindow, page_of
 from stonks.assistant import catalog, disclaimer, guard, suggested
@@ -312,6 +314,10 @@ class AssistantChatService(
         #: (REQ-QUAL-RES-3): callers that arrive meanwhile share its answer.
         self._probes = AsyncSingleFlight()
         self._warmed_at = 0.0
+        #: Shows the end of a job in the chat that started it (CHAT-FAIL-36).
+        self.job_reports = JobReports(
+            self.store, self.events, JobStore(context.settings.state.path)
+        )
 
     @property
     def config(self) -> AssistantConfig:
@@ -348,6 +354,7 @@ class AssistantChatService(
         none of them holds the start."""
         async with self.runtime.serve(), self.accept_continues(), anyio.create_task_group() as tg:
             tg.start_soon(self.check_server_version)
+            tg.start_soon(self.job_reports.follow)
             if self.config.enabled:
                 self.runtime.spawn(self._startup_context_check, "context_check")
                 self.runtime.spawn(self._startup_tool_index, "tool_index")
@@ -2083,15 +2090,17 @@ class AssistantChatService(
     def _standing_notes(self, plan: TurnPlan) -> tuple[str, ...]:
         """Changes earlier versions made still stand: tell the model, so it
         does not make them again, and keep the count for the answer's notice
-        (CHAT-QUEUE-12)."""
+        (CHAT-QUEUE-12). Jobs of this chat that ended since are named too
+        (CHAT-FAIL-36)."""
         turns = versions_of.earlier_turns(
             self.store, plan.conversation_id, plan.user_message_id, plan.kind, plan.turn_id
         )
         changes = versions_of.standing_changes(self.store, turns)
+        ended = ended_jobs_note(self.store, plan.conversation_id, plan.user_message_id)
         if not changes:
-            return ()
+            return ended
         plan.extra["standing"] = len(changes)
-        return (versions_of.standing_note(changes),)
+        return (versions_of.standing_note(changes), *ended)
 
     async def _finished(
         self,

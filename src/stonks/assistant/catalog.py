@@ -1339,6 +1339,15 @@ _CREATES: dict[str, str] = {
     "run_lab": "job",
     "run_sweep": "job",
     "run_signal_ic": "job",
+    "run_draft_backtest": "job",
+    "run_draft_lab": "job",
+    "run_options_backtest": "job",
+    "run_factor_tearsheet": "job",
+    "verify_lab_results": "job",
+    "retrain_models": "job",
+    "run_ingest": "job",
+    "ensure_universe_data": "job",
+    "start_research": "job",
     "create_watchlist": "watchlist",
 }
 CREATED_KINDS: frozenset[str] = frozenset(_CREATES.values())
