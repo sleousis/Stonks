@@ -13,7 +13,7 @@ exactly the minute's volume, also for fractions of a coin.
 
 from __future__ import annotations
 
-from typing import Literal, get_args
+from typing import Any, Literal, get_args
 
 import numpy as np
 import pandas as pd
@@ -41,8 +41,8 @@ def bars_from_trades(trades: pd.DataFrame, seconds: int) -> pd.DataFrame:
     frame = pd.DataFrame(
         {"timestamp": start, "price": trades["price"].astype(float), "units": units}
     )
-    grouped = frame.groupby("timestamp", sort=True)
-    bars = grouped["price"].agg(open="first", high="max", low="min", close="last")
+    grouped: Any = frame.groupby("timestamp", sort=True)
+    bars: Any = grouped["price"].agg(open="first", high="max", low="min", close="last")
     bars["volume"] = grouped["units"].sum() * _UNIT
     bars["volume"] = bars["volume"].round(8)
     bars["trades"] = grouped.size()
@@ -57,8 +57,8 @@ def merge_bars(bars: pd.DataFrame, seconds: int) -> pd.DataFrame:
     start = pd.to_datetime(bars["timestamp"]).dt.floor(f"{seconds}s")
     units = np.rint(bars["volume"].to_numpy(dtype=float) / _UNIT).astype("int64")
     frame = bars.assign(timestamp=start, units=units)
-    grouped = frame.groupby("timestamp", sort=True)
-    out = pd.DataFrame(
+    grouped: Any = frame.groupby("timestamp", sort=True)
+    out: Any = pd.DataFrame(
         {
             "open": grouped["open"].first(),
             "high": grouped["high"].max(),

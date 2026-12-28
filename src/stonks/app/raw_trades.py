@@ -352,9 +352,10 @@ class RawTradeService:
         except LakeLocked:
             _log.info("raw_trades.plan_without_volumes", ticker=ticker)
             return {}
+        rows: Any = prices.itertuples(index=False)
         return {
             row.date: float(row.volume)
-            for row in prices.itertuples(index=False)
+            for row in rows
             if row.volume is not None and row.volume == row.volume
         }
 
@@ -401,6 +402,7 @@ class RawTradeService:
         trades = self._store().trades(ticker.strip().upper(), start, end)
         bars = bars_from_trades(trades, seconds)
         shown = bars.head(MAX_SECOND_BARS)
+        rows: Any = shown.itertuples(index=False)
         return SecondBarsView(
             ticker=ticker.strip().upper(),
             seconds=seconds,
@@ -414,7 +416,7 @@ class RawTradeService:
                     volume=row.volume,
                     trades=int(row.trades),
                 )
-                for row in shown.itertuples(index=False)
+                for row in rows
             ],
             truncated=len(bars) > len(shown),
         )

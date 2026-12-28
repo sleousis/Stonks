@@ -173,6 +173,7 @@ describe('RawTradesPanel', () => {
       end: '2026-12-18',
     });
     expect(el.querySelector('.job-result')!.textContent).toContain('1,950,000 trades of 4 days');
+    await settle();
     expect(api.view).toHaveBeenCalledTimes(2);
   });
 

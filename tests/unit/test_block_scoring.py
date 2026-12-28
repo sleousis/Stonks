@@ -294,5 +294,5 @@ def test_a_block_counts_as_scoring_in_the_time_split(tmp_path, monkeypatch):
     with DuckDBLake(tmp_path / "lake.duckdb") as lake:
         lake.migrate()
         _seed(lake, 3, split=False)
-        report, _ = _run(lake, MACrossoverStrategy(), block=True)
+        report, _ = _run(lake, MACrossoverStrategy({"fast": 5, "slow": 20}), block=True)
     assert report.timing is not None and report.timing.scoring >= 0.2

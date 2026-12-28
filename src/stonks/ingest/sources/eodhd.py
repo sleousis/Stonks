@@ -66,6 +66,7 @@ from datetime import UTC, date, datetime
 from types import MappingProxyType
 from typing import Any, ClassVar, Literal
 
+import numpy as np
 import pandas as pd
 import requests
 from pydantic import ValidationError
@@ -562,7 +563,7 @@ def parse_ticks_response(ticker: str, payload: Any) -> pd.DataFrame:
         }
     )
     sound = raw["ts"].notna() & (raw["price"] > 0) & (raw["shares"] > 0)
-    dropped = int((~sound).sum())
+    dropped = len(raw) - int(np.count_nonzero(sound))
     if dropped:
         _PARSER_LOG.info("eodhd.ticks.rows_dropped", ticker=ticker, dropped=dropped, of=len(raw))
     raw = raw.loc[sound].reset_index(drop=True)

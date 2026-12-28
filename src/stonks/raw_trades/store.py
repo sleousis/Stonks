@@ -174,17 +174,14 @@ class RawTradeStore:
         files = [f for f in self._files(folder) if _is_live(f)]
         if not files:
             return {}
-        rows = self._query(
+        counts = self._query(
             files,
             "SELECT ticker, COUNT(*) FILTER (kind = 'trade') AS trades,"
             " COUNT(*) FILTER (kind = 'quote') AS quotes FROM {source} GROUP BY ticker",
             [],
         )
-        return {
-            str(r.ticker): (int(r.trades), int(r.quotes))  # type: ignore[arg-type]
-            for r in rows.itertuples(index=False)
-            if r.ticker is not None
-        }
+        rows: Any = counts.itertuples(index=False)
+        return {str(r.ticker): (int(r.trades), int(r.quotes)) for r in rows if r.ticker is not None}
 
     def _rows_in(self, file: Path) -> int:
         return int(self._query([file], "SELECT COUNT(*) AS n FROM {source}", [])["n"].iloc[0])
@@ -234,7 +231,7 @@ class RawTradeStore:
             return pd.DataFrame(columns=list(QUOTE_COLUMNS))
         found = pd.concat(frames, ignore_index=True)
         found = found.sort_values(["timestamp", "seq"], kind="stable", ignore_index=True)
-        return found[list(QUOTE_COLUMNS)]
+        return found.loc[:, list(QUOTE_COLUMNS)]
 
     def _between(self, lo: datetime, hi: datetime) -> list[Path]:
         last = (hi - timedelta(microseconds=1)).date()
