@@ -1858,7 +1858,12 @@ class ModelSlot:
 
 
 def _ollama_server(config: AssistantConfig) -> ModelServer:
-    return OllamaServer(config.base_url or "", api_key=AssistantConfig.api_key())
+    return OllamaServer(
+        config.base_url or "",
+        num_ctx=config.num_ctx,
+        keep_alive=config.keep_alive,
+        api_key=AssistantConfig.api_key(),
+    )
 
 
 def _placement(model: LoadedModel) -> Placement:

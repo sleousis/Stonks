@@ -782,7 +782,12 @@ class AssistantChatService(
             # busy server it did not know about (2026-12-08, CHAT-FAIL-32)
             slot.warm(cfg.model_name, requester_id=principal.user_id)
             return
-        if await self._probe().warm(cfg.model_name, cfg.keep_alive, wait_seconds=WARM_WAIT_SECONDS):
+        if await self._probe().warm(
+            cfg.model_name,
+            cfg.keep_alive,
+            num_ctx=cfg.num_ctx,
+            wait_seconds=WARM_WAIT_SECONDS,
+        ):
             self._info_cache = None
 
     def starters(self, principal: Principal) -> list[StarterView]:
@@ -1945,7 +1950,7 @@ class AssistantChatService(
         )
         system_tail += pin_note
         context_tokens = effective_context(
-            cfg.num_ctx, info.loaded_context if info is not None else None
+            cfg.num_ctx, info.context_length if info is not None else None
         )
         reserve = cfg.max_tokens + (cfg.reasoning_budget if thinking else 0)
         self._turn_context[plan.turn_id] = (

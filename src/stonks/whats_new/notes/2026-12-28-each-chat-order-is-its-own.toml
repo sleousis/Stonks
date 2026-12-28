@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/assistant"
+
+[title]
+en = "The order card matches what you asked for"
+el = "Η κάρτα εντολής δείχνει αυτό που ζητήσατε"
+
+[body]
+en = "When the assistant suggests an order, the card now always shows that order and never an older suggestion. Nothing is placed until you approve it. The assistant also no longer refuses your first message because its model started with too little room."
+el = "Όταν ο βοηθός προτείνει μια εντολή, η κάρτα δείχνει πλέον πάντα αυτήν την εντολή και ποτέ μια παλαιότερη πρόταση. Τίποτα δεν εκτελείται αν δεν το εγκρίνετε. Επίσης, ο βοηθός δεν απορρίπτει πια το πρώτο σας μήνυμα επειδή το μοντέλο του ξεκίνησε με πολύ λίγο χώρο."
