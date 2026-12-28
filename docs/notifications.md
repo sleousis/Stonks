@@ -125,6 +125,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `ops/restored_tokens.py` | your API tokens after a restore | system | info | default | users | `restore:{backup id}:{time}` |
 | `options/live/notices.py` | option orders and option events | order, risk | warning | normal, high | owner | `option_ticket:{portfolio}:{key}:{status}`, `option_event:{order}` |
 | `options/live/run.py` | an options check on a live book | risk | warning, error | high | owner | `options:{key}:{portfolio}:{as of}` |
+| `plans/runner.py` | a plan's date is due, was worked or was missed | order | info, warning | low, normal | users, owner | `plan:{id}:{due date}`, `plan:{id}:missed:{due date}` |
 | `platform_alerts/service.py` | platform alerts and when they clear | system | info, warning | default | admins | `platform:{alert}`, `platform:backup_late:{time}` |
 | `price_alerts/evaluate.py` | a price alert fired, or has no recent price | price_alert | info | default | users | `price:{rule}:{ticker}:{observed at}`, `price-stale:{user}:{week}` |
 | `production/absence.py` | you have been away while real money trades | risk | warning | high | users | `trader_away:{user}:{last seen}:{week}` |
@@ -144,6 +145,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `production/live/unprotected.py` | a position at a broker has no confirmed stop | risk | warning | high | owner | `stop_missing:{hash of portfolio, entry and stop}` |
 | `production/new_strategy_watch.py` | a new strategy's first fill | fill | info | normal | users, admins | `fill:{client order id}` |
 | `production/new_strategy_watch.py` | a new strategy broke a watch rule | risk | warning | normal | users, admins | `watch_rule:{day}:{strategy hash}:{digest}` |
+| `production/plan_login.py` | a plan waits because the broker login lapsed, or missed its date | order | warning | high, normal | owner | `plan:{id}:login:{due date}:{day}`, `plan:{id}:missed:{due date}` |
 | `production/quit_rule.py` | a strategy met its quit rule | risk | error | default | admins | `quit_rule:{strategy}` |
 | `production/risk_metrics.py` | a risk limit was breached | risk | warning | default | owner | `{kind}:{portfolio}:{strategy}:{as of}` |
 | `production/status_notices.py` | a strategy you follow changed status | risk, order | error, warning, info | default | users | `strategy_status:{strategy}:{change}` |

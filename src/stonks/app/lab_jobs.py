@@ -70,6 +70,7 @@ FINISH_NOTICE_KINDS: dict[str, str] = {
     "calendars_refresh": "calendar update",
     "factor_tearsheet": "factor report",
     "factor_values": "factor values",
+    "ideas_recheck": "check of the built-in ideas",
     "index_fetch": "index update",
     "ingest": "data update",
     "lab_run": "lab run",

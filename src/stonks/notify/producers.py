@@ -341,6 +341,15 @@ PRODUCERS: tuple[Producer, ...] = (
         "`options:{key}:{portfolio}:{as of}`",
     ),
     _p(
+        "plans/runner.py",
+        "a plan's date is due, was worked or was missed",
+        "order",
+        ("info", "warning"),
+        ("low", "normal"),
+        ("users", "owner"),
+        "`plan:{id}:{due date}`, `plan:{id}:missed:{due date}`",
+    ),
+    _p(
         "platform_alerts/service.py",
         "platform alerts and when they clear",
         "system",
@@ -510,6 +519,15 @@ PRODUCERS: tuple[Producer, ...] = (
         "normal",
         ("users", "admins"),
         "`watch_rule:{day}:{strategy hash}:{digest}`",
+    ),
+    _p(
+        "production/plan_login.py",
+        "a plan waits because the broker login lapsed, or missed its date",
+        "order",
+        "warning",
+        ("high", "normal"),
+        "owner",
+        "`plan:{id}:login:{due date}:{day}`, `plan:{id}:missed:{due date}`",
     ),
     _p(
         "production/quit_rule.py",

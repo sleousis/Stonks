@@ -35,6 +35,7 @@ from stonks.app.jobs import Job, JobStore
 from stonks.app.lab_jobs import job_outcome
 from stonks.assistant.chat_store import ChatStore, CreatedObjectRow, MessageRow, path_to
 from stonks.assistant.events import ChatEvent
+from stonks.assistant.job_wait import JOB_READERS
 from stonks.logging import get_logger
 
 if TYPE_CHECKING:
@@ -54,8 +55,6 @@ RETRY_SECONDS = 30.0
 MAX_ERROR = 300
 #: The model hears about at most this many ended jobs.
 MAX_NOTED = 5
-#: Tools whose result tells the assistant how a job ended.
-_READERS = frozenset({"get_job", "wait_for_job"})
 _ENDED = frozenset({"succeeded", "failed", "cancelled", "interrupted"})
 
 
@@ -84,7 +83,7 @@ def job_notice(job: Job) -> dict[str, Any]:
 def _already_told(messages: Sequence[MessageRow], job_id: str) -> bool:
     """Whether a tool of this chat already returned the ended job."""
     for m in messages:
-        if m.role != "tool" or m.tool_name not in _READERS or job_id not in (m.content or ""):
+        if m.role != "tool" or m.tool_name not in JOB_READERS or job_id not in (m.content or ""):
             continue
         try:
             payload = json.loads(m.content)
