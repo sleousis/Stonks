@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any
 from stonks.core.types import Order
 from stonks.execution.brokers.base import OrderRejectedError
 from stonks.execution.brokers.ibkr.client import (
+    CASH,
     IbAction,
     IbApiError,
     IbContractQuery,
@@ -64,8 +65,6 @@ _log = get_logger("stonks.execution.brokers.ibkr.fx")
 FX_SUFFIX = "/fx"
 #: IBKR's interbank FX venue.
 FX_EXCHANGE = "IDEALPRO"
-#: The security type of a currency pair.
-CASH = "CASH"
 #: Seconds between looks at a conversion that has not filled yet.
 POLL_SECONDS = 0.5
 _FAILED = frozenset({"Cancelled", "ApiCancelled", "Inactive"})
@@ -256,7 +255,7 @@ def _pair_contract(broker: IbkrBroker, first: str, second: str) -> IbContract:
         raise OrderRejectedError(
             f"IBKR has no {first}.{second} pair: {exc}", reason="currency"
         ) from exc
-    pairs = [d.contract for d in found if d.contract.sec_type == CASH]
+    pairs = [d.contract for d in found if d.contract.is_currency]
     if not pairs:
         raise OrderRejectedError(f"IBKR has no {first}.{second} pair", reason="currency")
     return pairs[0]

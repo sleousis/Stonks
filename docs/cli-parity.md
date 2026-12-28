@@ -78,6 +78,10 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks price-alerts delete` | `DELETE /api/price-alerts/{alert_id}` |
 | `stonks price-alerts run` | `POST /api/price-alerts/evaluate` |
 | `stonks reconcile run` | `POST /api/schedule/{job}/run-now` |
+| `stonks record publishing data-agreement` | `POST /api/records/publishing/checks` |
+| `stonks record publishing legal-check` | `POST /api/records/publishing/checks` |
+| `stonks record publishing switch` | `PUT /api/records/publishing/switch` |
+| `stonks record timestamps` | `PUT /api/records/{record_id}/timestamps` |
 | `stonks registry promote` | `POST /api/strategies/{strategy_id}/promote` |
 | `stonks registry reject` | `POST /api/strategies/{strategy_id}/versions/{version}/reject` |
 | `stonks registry retire` | `POST /api/strategies/{strategy_id}/retire` |
@@ -145,7 +149,6 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks record declare` | The app has no page for declared records yet. The operator declares one. |
 | `stonks record seal` | The app seals every record itself after each session. |
 | `stonks record stamp` | The app sends the due timestamps itself every hour. |
-| `stonks record timestamps` | The operator decides whether a hash leaves the server. |
 | `stonks security rewrap` | It needs the old and the new master key, which only the server has. |
 | `stonks serve` | It is the app. |
 | `stonks telegram poll` | The app runs the bot itself. |
@@ -427,10 +430,10 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/push/subscriptions` | - |
 | `POST /api/push/subscriptions/status` | - |
 | `DELETE /api/push/subscriptions/{device_id}` | - |
-| `POST /api/records/publishing/checks` | - |
-| `PUT /api/records/publishing/switch` | - |
+| `POST /api/records/publishing/checks` | `stonks record publishing legal-check`, `stonks record publishing data-agreement` |
+| `PUT /api/records/publishing/switch` | `stonks record publishing switch` |
 | `POST /api/records/{record_id}/publish` | - |
-| `PUT /api/records/{record_id}/timestamps` | - |
+| `PUT /api/records/{record_id}/timestamps` | `stonks record timestamps` |
 | `POST /api/records/{record_id}/withdraw` | - |
 | `POST /api/retirement-choices/{choice_id}/answer` | - |
 | `PUT /api/risk/limits` | - |

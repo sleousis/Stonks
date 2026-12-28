@@ -149,6 +149,10 @@ ROUTES: dict[str, tuple[str, ...]] = {
     "ops cancel": ("POST /api/ops/drain/cancel",),
     "retention run": ("POST /api/ops/retention",),
     "data quarantine release": ("POST /api/data/quarantine/{bar_id}/release",),
+    "record timestamps": ("PUT /api/records/{record_id}/timestamps",),
+    "record publishing legal-check": ("POST /api/records/publishing/checks",),
+    "record publishing data-agreement": ("POST /api/records/publishing/checks",),
+    "record publishing switch": ("PUT /api/records/publishing/switch",),
 }
 
 #: Commands that change something and have no route on purpose.
@@ -168,7 +172,6 @@ SHELL_ONLY: dict[str, str] = {
     "record correct": "The operator writes the reason for a changed session.",
     "record seal": "The app seals every record itself after each session.",
     "record stamp": "The app sends the due timestamps itself every hour.",
-    "record timestamps": "The operator decides whether a hash leaves the server.",
     "ideas run": "It tests the shipped ideas on a copy of the lake. The results are files of the source code.",
     "assistant eval": "It is a developer check. `--record` writes a file of the source code.",
     "serve": "It is the app.",
@@ -205,7 +208,8 @@ READS: frozenset[str] = frozenset({
     "tax lots", "tax pack", "tax files", "cash-flows list", "imports preview", "imports presets",
     "imports list", "imports mappings", "live soak-report", "live journal", "live preview",
     "live stage show", "live stage report", "live stage path", "live rehearsal list",
-    "live downtime", "settings list", "starter list",
+    "live downtime", "live route-report", "record progress", "record reports", "record preview",
+    "record publishing show", "settings list", "starter list",
     "ops away", "ops status", "retention show", "data quarantine list",
 })  # fmt: skip
 

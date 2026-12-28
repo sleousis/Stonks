@@ -36,8 +36,11 @@ def test_split_ticker():
 def test_query_maps_share_class_and_market():
     q = build_query("BRK-B.US", None, by_isin=False)
     assert (q.symbol, q.currency, q.exchange, q.primary_exchange) == ("BRK B", "USD", "SMART", None)
+    paris = build_query("AIR.PA", None, by_isin=False)
+    assert (paris.symbol, paris.currency, paris.primary_exchange) == ("AIR", "EUR", "SBF")
+    # London lists shares and funds apart, so the query names neither
     lse = build_query("BT-A.LSE", None, by_isin=False)
-    assert (lse.symbol, lse.currency, lse.primary_exchange) == ("BT.A", "GBP", "LSE")
+    assert (lse.symbol, lse.currency, lse.primary_exchange) == ("BT.A", "GBP", None)
 
 
 def test_query_uses_the_profile():
@@ -109,6 +112,58 @@ def test_primary_exchange_filter_picks_one_listing():
     gw = gateway(stock(1, "DUP", primary="NYSE"), stock(2, "DUP", primary="ARCA"))
     lookup = {"DUP.US": InstrumentProfile("DUP.US", exchange="NYSE ARCA")}.get
     assert ContractResolver(gw, lookup=lookup).resolve("DUP.US").con_id == 2
+
+
+VUSA = stock(501, "VUSA", currency="GBP", primary="LSEETF", isin="IE00B3XXRP09", magnifier=100)
+SXR8 = stock(502, "SXR8", currency="EUR", primary="IBIS2", isin="IE00B5BMR087")
+
+
+@pytest.mark.parametrize(
+    ("listed", "ticker"),
+    [
+        (VUSA, "VUSA.LSE"),
+        (SXR8, "SXR8.XETRA"),
+        (stock(503, "SWDA", currency="EUR", primary="BVME.ETF"), "SWDA.MI"),
+        (VOD, "VOD.LSE"),
+        (stock(504, "SAP", currency="EUR", primary="IBIS"), "SAP.XETRA"),
+        (stock(505, "SHOP", currency="CAD", primary="TSE"), "SHOP.TO"),
+    ],
+)
+def test_shares_and_funds_of_a_market_resolve(listed, ticker):
+    from stonks.execution.brokers.ibkr.contracts import ticker_for_contract
+
+    found = ContractResolver(gateway(listed)).resolve(ticker)
+    assert (found.con_id, found.price_magnifier) == (
+        listed.contract.con_id, listed.price_magnifier,
+    )  # fmt: skip
+    assert ticker_for_contract(listed.contract) == ticker
+
+
+def test_a_fund_resolves_by_isin():
+    gw = gateway(VUSA, stock(601, "VUSA", currency="EUR", primary="AEB", isin="IE00B3XXRP09"))
+    lookup = {"VUSA.LSE": InstrumentProfile("VUSA.LSE", isin="IE00B3XXRP09", currency="GBX")}.get
+    assert ContractResolver(gw, lookup=lookup).resolve("VUSA.LSE").con_id == 501
+    assert len(gw.lookups) == 1
+
+
+def test_a_listing_in_another_market_is_refused():
+    gw = gateway(stock(1, "SAP", currency="EUR", primary="SBF"))
+    with pytest.raises(UnsupportedTickerError, match="no IBKR contract"):
+        ContractResolver(gw).resolve("SAP.XETRA")
+
+
+def test_a_contract_without_a_listing_is_refused_where_the_query_named_none():
+    gw = gateway(stock(1, "VUSA", currency="GBP", primary=None))
+    with pytest.raises(UnsupportedTickerError, match="no IBKR contract"):
+        ContractResolver(gw).resolve("VUSA.LSE")
+    one = gateway(stock(1, "AIR", currency="EUR", primary=None))
+    assert ContractResolver(one).resolve("AIR.PA").con_id == 1
+
+
+def test_a_share_and_a_fund_with_one_symbol_are_ambiguous():
+    gw = gateway(VUSA, stock(602, "VUSA", currency="GBP", primary="LSE"))
+    with pytest.raises(UnsupportedTickerError, match="2 IBKR contracts"):
+        ContractResolver(gw).resolve("VUSA.LSE")
 
 
 def test_currency_disagreement_is_refused():
