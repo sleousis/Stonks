@@ -64,13 +64,13 @@ def test_a_chat_shows_how_its_backtest_ended(app, client, people, model, monkeyp
     model.turns = [Script(text="Let me look.")]
     asked = _send(client, alice["headers"], cid, "How did it go?", "c-00000009").json()
     _wait(app, asked["turn"]["id"])
-    said = [m.content for m in model.requests[-1] if m.role == "system"]
+    said = [m.content for m in model.requests[-1][0] if m.role == "system"]
     assert any(line["data"]["jobId"] in text for text in said)
 
 
 def test_every_job_kind_tells_or_says_why_not(app):
     """A new job kind joins FINISH_NOTICE_KINDS, or SILENT_KINDS with a reason."""
-    kinds = set(app.state.services.jobs._handlers)
+    kinds = set(app.state.services.jobs.kinds)
     assert kinds, "no job kind is registered"
     assert not set(FINISH_NOTICE_KINDS) & set(SILENT_KINDS)
     assert kinds - set(FINISH_NOTICE_KINDS) - set(SILENT_KINDS) == set()

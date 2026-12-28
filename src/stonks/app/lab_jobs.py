@@ -89,7 +89,6 @@ FINISH_NOTICE_KINDS: dict[str, str] = {
 #: Kinds that send no finish notice, and why.
 SILENT_KINDS: dict[str, str] = {
     "account_export": "accounts/data_export.py tells the person when the file is ready",
-    "backfill": "nobody starts it and waits: its own page shows the progress",
     "backup_prepare": "the app's own work before a backup",
     "backup_restore": "the app restarts on the restored data, so there is no one to tell",
     "calendar_push": "a short copy of your calendar, and its page shows the state",
