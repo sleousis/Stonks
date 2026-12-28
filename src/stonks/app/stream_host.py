@@ -28,7 +28,6 @@ and its health says why. ``GET /api/stream/status`` shows it as
 
 from __future__ import annotations
 
-import hashlib
 import os
 import threading
 from collections.abc import Callable, Sequence
@@ -348,11 +347,12 @@ class StreamHostService:
     def _source_key(self, cfg: StreamingSettings) -> str:
         """Changes when another try makes sense: another source or key."""
         from stonks.config import secret_value
+        from stonks.ingest.key_refusals import key_fingerprint
 
         key = secret_value(self._ctx.settings.sources.eodhd.api_key) or os.environ.get(
             "EODHD_API_KEY", ""
         )
-        return hashlib.sha256(f"{cfg.source}|{key}".encode()).hexdigest()
+        return f"{cfg.source}|{key_fingerprint(key)}"
 
     # ---- end of day only ----------------------------------------------------------------
 

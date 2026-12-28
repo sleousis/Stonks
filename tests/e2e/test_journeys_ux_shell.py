@@ -315,7 +315,9 @@ def test_a_follow_changed_on_another_device_shows_without_a_reload(browse, stack
 
     off = v.api("PATCH", f"/api/subscriptions/{made.json()['id']}", data={"enabled": False})
     assert off.status == 200, off.text()
-    expect(panel.get_by_role("switch")).to_have_attribute("aria-checked", "false", timeout=5_000)
+    expect(panel.locator("app-follow-control").get_by_role("switch")).to_have_attribute(
+        "aria-checked", "false", timeout=5_000
+    )
     assert page.evaluate("window.sameDocument") is True
     v.check_page("follow-changed-elsewhere", live=True)
 
