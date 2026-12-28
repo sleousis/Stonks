@@ -13,6 +13,7 @@ trimmed it:
 - ``lots``: the lot rule (roadmap 23.1) rounded the order, or skipped it
   as smaller than one tradable lot;
 - ``picked``: ``single_winner`` picked it, but no order bought it this run;
+- ``unscored``: held because a strategy that owns it could not score it;
 - ``held``: held, and nothing asked for a trade;
 - ``traded``: the order went through untouched.
 
@@ -45,6 +46,7 @@ DecisionStep = Literal[
     "external",
     "halt",
     "picked",
+    "unscored",
     "held",
     "traded",
 ]
@@ -63,6 +65,7 @@ STEP_TEXT: dict[str, str] = {
     "external": "the trade would cross a holding outside Stonks",
     "halt": "a halt blocked new positions",
     "picked": "picked, but not bought this run",
+    "unscored": "could not be scored today, so it was held",
     "held": "held, no trade needed",
     "traded": "traded as planned",
 }
@@ -274,6 +277,8 @@ def _decide(
             outcome="traded",
             detail={"side": order.side, "quantity": order.quantity},
         )
+    if ticker in result.held_unscored:
+        return replace(base, step="unscored", outcome="held")
     if ticker in result.stale_buys:
         return replace(base, step="stale_price", outcome="kept_out")
     if any(o.ticker == ticker for o in result.proposed):

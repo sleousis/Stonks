@@ -24,6 +24,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { AgoPipe } from '../../shared/format.pipes';
+import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-origin';
 import { JobFailure } from '../../shared/ui/job-failure';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -35,6 +36,8 @@ import { DraftShip } from './draft-ship';
 import { DraftTest } from './draft-test';
 import { FlowBuild } from './flow/flow-build';
 import { FlowEditor } from './flow/flow-editor';
+import { FlowWhy } from './flow/flow-why';
+import { shortName } from './flow/flow-model';
 import { type RuleSpecDoc, toDoc } from './rule-spec';
 import { SpecJson } from './spec-json';
 
@@ -57,6 +60,7 @@ function isMoved(err: unknown): boolean {
   selector: 'app-draft-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AssistantOrigin,
     GuardedSection,
     RouterLink,
     JobFailure,
@@ -77,7 +81,7 @@ function isMoved(err: unknown): boolean {
   templateUrl: './draft.page.html',
   styleUrl: './draft.page.scss',
   host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
-  providers: [FlowEditor],
+  providers: [FlowEditor, FlowWhy],
 })
 export class DraftPage {
   private readonly studio = inject(StudioService);
@@ -110,6 +114,8 @@ export class DraftPage {
   protected readonly draft = linkedSignal<Draft | null>(() =>
     this.draftRes.hasValue() ? this.draftRes.value() : null,
   );
+  /** Drafts a chat made, for their Created by assistant line (CHAT-TOOL-10). */
+  protected readonly origins = assistantOrigins('strategy_draft');
   protected readonly isCode = computed(() => this.draft()?.kind === 'code');
   protected readonly isRule = computed(() => this.draft()?.kind === 'rule');
 
@@ -185,7 +191,16 @@ export class DraftPage {
   protected readonly renaming = signal(false);
   protected readonly nameDraft = signal('');
 
-  /** Problems that stop a test of the blocks. */
+  /**
+   * Blocks that do not reach Holdings, named before a test so nothing is
+   * left out in silence (REQ-FLOW-WIRE-5).
+   */
+  protected readonly unusedNames = computed(() => {
+    const doc = this.flow.document();
+    const catalogue = this.flow.catalogue();
+    return (this.flow.check()?.unused ?? []).map((id) => shortName(doc, catalogue, id));
+  });
+
   protected readonly problemCount = computed(() =>
     this.isRule() ? this.flow.blocking().length : 0,
   );

@@ -172,6 +172,19 @@ class TreasuryRateCurve(RateCurve):
         knots = self._knots_for(as_of)
         return knots if isinstance(knots, str) else None
 
+    def fallback_note(self, as_of: date) -> str | None:
+        """One plain line for a view priced at the flat fallback rate on
+        ``as_of`` (REQ-ADV-OPTPRICE-11), ``None`` when the curve has yields."""
+        reason = self.fallback_reason(as_of)
+        if reason is None:
+            return None
+        why = (
+            f"the stored Treasury yields are more than {self._settings.max_age_days} days old"
+            if reason.startswith("treasury yields stale")
+            else "no Treasury yields are stored for this day"
+        )
+        return f"Priced at a flat {self._settings.fallback_rate:.2%} interest rate: {why}."
+
     def zero_rate(self, as_of: date, time: float) -> float:
         knots = self._knots_for(as_of)
         if isinstance(knots, str):

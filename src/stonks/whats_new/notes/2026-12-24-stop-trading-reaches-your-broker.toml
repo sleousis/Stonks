@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/ops/halts"
+
+[title]
+en = "Stop trading reaches your linked broker"
+el = "Η διακοπή συναλλαγών φτάνει στον χρηματιστή σας"
+
+[body]
+en = "Stop trading now also cancels the orders waiting at a broker account you linked to Stonks. If an order could not be cancelled, Stonks tells you at once and keeps trying every few minutes."
+el = "Η διακοπή συναλλαγών ακυρώνει πλέον και τις εντολές που περιμένουν σε λογαριασμό χρηματιστή που έχετε συνδέσει με το Stonks. Αν μια εντολή δεν ακυρώθηκε, το Stonks σας το λέει αμέσως και συνεχίζει να προσπαθεί κάθε λίγα λεπτά."

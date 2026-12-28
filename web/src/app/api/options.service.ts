@@ -7,6 +7,7 @@ import {
   getCoveredCallYields,
   getOptionChain,
   getOptionPayoff,
+  getOptionVolatility,
   getOptionsBacktestResult,
   listOptionStrategies,
   listOptionStructures,
@@ -32,6 +33,16 @@ export class OptionsService {
   chain(underlying: string, asOf?: string | null, expiry?: string | null) {
     return unwrap(
       getOptionChain({
+        path: { underlying },
+        query: { as_of: asOf || undefined, expiry: expiry || undefined },
+      }),
+    );
+  }
+
+  /** The at-the-money term structure, expected moves and one expiry's skew. */
+  volatility(underlying: string, asOf?: string | null, expiry?: string | null) {
+    return unwrap(
+      getOptionVolatility({
         path: { underlying },
         query: { as_of: asOf || undefined, expiry: expiry || undefined },
       }),

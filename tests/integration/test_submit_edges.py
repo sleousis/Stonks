@@ -236,6 +236,15 @@ def test_the_live_quote_at_the_send_is_kept_with_the_order(world, wrap):
         assert tuple(row) == (None, None, None)
 
 
+def test_a_quote_that_cannot_be_kept_never_strands_a_claimed_order(world, monkeypatch):
+    def broken(*args):
+        raise RuntimeError("no such column")
+
+    monkeypatch.setattr("stonks.production.submit.record_arrival_quote", broken)
+    assert submit(world).sent == 1
+    assert ticket(world).status in ("submitted", "filled")
+
+
 # ---- the send path under races (findings 164, 165, 171) ----------------------------
 
 

@@ -84,6 +84,9 @@ def test_halts_drill_prints_every_step(runner, workdir):
         assert name in result.output
     assert "drill passed" in result.output
     assert "recorded for every portfolio" in result.output
+    # REQ-EXEC-BRK-17: the send time and its 95th percentile against 1 s
+    assert "cancels sent" in result.output
+    assert "95th percentile of cancel send times over 1 drill" in result.output
     with SqliteState(workdir / "data" / "state.sqlite") as state:
         rows = state.sql("SELECT ran_by, portfolio_id, passed FROM kill_switch_drills")
     assert len(rows) == 1
@@ -178,6 +181,19 @@ def test_live_reconcile_without_an_external_broker(runner, workdir):
     result = runner.invoke(app, ["live", "reconcile"])
     assert result.exit_code == 0, result.output
     assert "no external broker" in result.output
+
+
+def test_live_reconcile_says_when_the_broker_cannot_be_opened(runner, workdir):
+    """A linked portfolio whose connection is gone is a failure, not a
+    portfolio with nothing to reconcile."""
+    path = workdir / "data" / "state.sqlite"
+    with SqliteState(path) as state:
+        state.migrate()
+        state.execute("UPDATE portfolios SET kind = 'broker' WHERE id = 'pf_default'")
+    result = runner.invoke(app, ["live", "reconcile"])
+    assert result.exit_code == 1, result.output
+    said = " ".join(result.output.split())
+    assert "pf_default was not reconciled" in said and "not linked" in said
 
 
 def test_reconcile_portfolio_syncs_open_orders(tmp_path):

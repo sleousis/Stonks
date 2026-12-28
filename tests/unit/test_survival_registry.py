@@ -84,6 +84,12 @@ def test_promotion_contains_walk_forward_and_permutation_test():
     assert "oos" in names and "walk_forward" in names and "mcpt" in names
 
 
+def test_promotion_includes_the_pool_correlation_test():
+    """REQ-STRAT-GATE-15 (P17): a strategy that adds no breadth to the
+    active pool fails the promotion suite unless overridden."""
+    assert "pool_correlation" in registry.resolve_preset("promotion")
+
+
 def test_integration_2_preset_contents():
     assert registry.resolve_preset("quick") == ["oos", "period_stability"]
     assert registry.resolve_preset("standard") == [

@@ -244,3 +244,46 @@ def test_fetch_metadata_log_lines_carry_ticker_and_endpoint(capsys):
     line = matches[0]
     assert '"ticker": "AAPL.US"' in line
     assert '"endpoint": "news"' in line
+
+
+@pytest.mark.parametrize(
+    "answer", [_Response(500, "try later"), _Response(403, "Only EOD data allowed.")]
+)
+def test_unread_splits_and_dividends_are_named_not_taken_for_none(answer):
+    """A held position waits for its split: "could not ask" and "your plan
+    lacks it" must differ from "there was none"."""
+    session = _RoutingSession(
+        {
+            "/fundamentals/": _Response(200, _load("aapl_fundamentals.json")),
+            "/div/": answer,
+            "/splits/": answer,
+        }
+    )
+    source = EodhdDataSource(  # type: ignore[arg-type]
+        api_key="k", max_retries=1, session=session
+    )
+    bundle = source.fetch_metadata("AAPL.US")
+    assert bundle.profile is not None
+    assert bundle.splits == () and bundle.dividends == ()
+    assert set(bundle.failed_parts) == {"splits", "dividends"}
+
+
+def test_only_the_parts_asked_for_are_requested():
+    session = _RoutingSession(
+        {
+            "/fundamentals/": _Response(200, _load("aapl_fundamentals.json")),
+            "/div/": _Response(200, _load("aapl_dividends.json")),
+            "/splits/": _Response(200, _load("aapl_splits.json")),
+        }
+    )
+    source = EodhdDataSource(api_key="k", session=session)  # type: ignore[arg-type]
+    bundle = source.fetch_metadata_parts("AAPL.US", ("profile", "dividends", "splits"))
+    assert bundle.profile is not None and bundle.splits and bundle.dividends
+    assert bundle.failed_parts == ()
+    asked = {
+        part
+        for url in session.calls
+        for part in ("/fundamentals/", "/div/", "/splits/")
+        if part in url
+    }
+    assert len(session.calls) == len(asked) == 3

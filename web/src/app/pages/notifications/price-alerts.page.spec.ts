@@ -87,9 +87,10 @@ describe('PriceAlertsPage', () => {
     }
   }
 
-  async function render(rules = RULES, events = [firing()]) {
+  async function render(rules = RULES, events = [firing()], made: object[] = []) {
     fixture = TestBed.createComponent(PriceAlertsPage);
     fixture.detectChanges();
+    (await nextRequest(http, '/api/assistant/created-objects')).flush(made);
     (await nextRequest(http, '/api/price-alerts')).flush(page(rules));
     (await nextRequest(http, '/api/watchlists')).flush(
       page([
@@ -191,6 +192,25 @@ describe('PriceAlertsPage', () => {
     const table = details(el, rows(el)[0]);
     expect(button(table, 'Change')).toBeDefined();
     expect(table.textContent).toContain('Fires when');
+  });
+
+  it('says which alerts a chat created, with a link back to it (CHAT-TOOL-10)', async () => {
+    const made = {
+      kind: 'price_alert',
+      objectId: 'pa_1',
+      conversationId: 'cnv_1',
+      conversationTitle: 'Apple levels',
+      toolCallId: 'w1',
+      createdAt: '2026-12-19T10:00:00Z',
+    };
+    const el = await render(RULES, [firing()], [made]);
+    const first = details(el, rows(el)[0]);
+    const origin = first.querySelector('app-assistant-origin')!;
+    expect(origin.textContent).toContain('Created by assistant');
+    expect(origin.querySelector('a')!.getAttribute('href')).toBe('/assistant/cnv_1');
+    details(el, rows(el)[0]);
+    const second = details(el, rows(el)[1]);
+    expect(second.querySelector('app-assistant-origin')!.textContent!.trim()).toBe('');
   });
 
   it('meets the table bar', async () => {
