@@ -18,6 +18,12 @@ positions and orders can drift (ownership by attribution,
   external, or drift when manual trades are off. A reference the ledger
   never wrote, a working order the ledger closed, and a working ledger
   order the broker does not list are always drift.
+- **Fractions at a whole-shares broker** (REQ-LEAD-BUY-10). A broker whose
+  API takes whole shares only (Interactive Brokers for retail clients) can
+  still hold a fraction the person bought outside Stonks, for example
+  through the broker's own recurring plan. Stonks can never have made that
+  part, so it is the person's, never drift, even with manual trades off.
+  :func:`fractions_below_one` names it, because only the broker can sell it.
 
 Items that are not material (a stuck order at the end of the day, a
 missing commission, an order still ``unknown``) raise an alert but never
@@ -42,7 +48,8 @@ is worth and its likeliest cause (REQ-EXEC-REC-13).
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+import math
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date
 from typing import Any, Literal, cast
@@ -66,6 +73,7 @@ __all__ = [
     "cash_drift",
     "cash_tolerance",
     "eod_items",
+    "fractions_below_one",
     "order_drift",
     "position_drift",
     "report_status",
@@ -204,9 +212,13 @@ def position_drift(
     broker: Mapping[str, float],
     *,
     allow_manual: bool,
+    whole_shares: Collection[str] = frozenset(),
 ) -> tuple[list[DriftItem], dict[str, float]]:
     """``(items, external quantity per ticker)`` for Stonks' ``owned``
-    positions against the broker's ``broker`` positions (both signed)."""
+    positions against the broker's ``broker`` positions (both signed).
+    ``whole_shares``: the tickers the broker takes whole shares of only.
+    Beside a whole number Stonks owns, the fraction the broker holds of one
+    of them is external (see the module doc)."""
     items: list[DriftItem] = []
     external: dict[str, float] = {}
     for ticker in sorted(set(owned) | set(broker)):
@@ -215,7 +227,10 @@ def position_drift(
         if abs(mine) <= _EPS and abs(held) <= _EPS:
             continue
         if not allow_manual:
-            if abs(held - mine) <= _EPS:
+            part = _fraction(held) if ticker in whole_shares and _is_whole(mine) else 0.0
+            if abs(held - part - mine) <= _EPS:
+                if abs(part) > _EPS:
+                    external[ticker] = part
                 continue
             kind: DriftKind = "position_qty" if abs(mine) > _EPS else "unknown_position"
             items.append(_position_item(kind, ticker, mine, held))
@@ -233,6 +248,30 @@ def position_drift(
         if abs(rest) > _EPS:
             external[ticker] = rest
     return items, external
+
+
+def _is_whole(quantity: float) -> bool:
+    return abs(quantity - round(quantity)) <= 1e-6
+
+
+def _fraction(quantity: float) -> float:
+    """The part of ``quantity`` below one share, with its sign (0 for a
+    whole number)."""
+    part = quantity - math.trunc(quantity)
+    return 0.0 if abs(part) <= 1e-6 or abs(part) >= 1 - 1e-6 else part
+
+
+def fractions_below_one(
+    broker: Mapping[str, float], whole_shares: Collection[str]
+) -> dict[str, float]:
+    """The part below one share of each holding of a ticker in
+    ``whole_shares`` (REQ-LEAD-BUY-10). Stonks sells whole shares only
+    there, so this part is the one to mark Sell this part at your broker."""
+    out: dict[str, float] = {}
+    for ticker, quantity in sorted(broker.items()):
+        if ticker in whole_shares and (part := _fraction(float(quantity))):
+            out[ticker] = part
+    return out
 
 
 def _position_item(kind: DriftKind, ticker: str, mine: float, held: float) -> DriftItem:

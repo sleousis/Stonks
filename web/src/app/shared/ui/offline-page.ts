@@ -7,8 +7,9 @@ import { ConnectivityService } from '../../core/pwa/connectivity.service';
 /**
  * Shown by the shell in place of the page while the browser is offline.
  * The service worker caches only the app shell, never API data, so there is
- * nothing trustworthy to show; the page comes back, freshly loaded, as soon
- * as the connection does.
+ * nothing trustworthy to show. The page waits out of sight and comes back as
+ * soon as the connection does: as it was when someone worked on it, else
+ * freshly loaded.
  */
 @Component({
   selector: 'app-offline-page',
@@ -29,7 +30,7 @@ import { ConnectivityService } from '../../core/pwa/connectivity.service';
       <h1 id="offline-title" tabindex="-1">{{ "You're offline" | t }}</h1>
       <p>
         {{
-          'Figures and actions need the Stonks API. Nothing is shown from an old copy, so every number you see is current. This page comes back on its own when you reconnect.'
+          'Figures and actions need the Stonks API. Nothing is shown from an old copy, so every number you see is current. This page comes back on its own when you reconnect, and what you typed on it is kept.'
             | t
         }}
       </p>
@@ -70,8 +71,8 @@ export class OfflinePage {
   protected readonly still = signal('');
 
   protected retry(): void {
-    const online = globalThis.navigator?.onLine ?? true;
-    this.connectivity.online.set(online);
-    if (!online) this.still.set(t('Still offline. Check Wi-Fi or mobile data.'));
+    if (!this.connectivity.look()) {
+      this.still.set(t('Still offline. Check Wi-Fi or mobile data.'));
+    }
   }
 }
