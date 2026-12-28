@@ -54,7 +54,16 @@
             </div>
             <div>
               <dt>{{ 'Signed up from' | t }}</dt>
-              <dd>{{ u.signup_place ? (u.signup_place | t) : ('Unknown' | t) }}</dd>
+              <dd>
+                @if (u.signup_country) {
+                  {{ formatCountry(u.signup_country) }}
+                  <span class="muted"
+                    >({{ u.signup_place ? (u.signup_place | t) : ('Internet' | t) }})</span
+                  >
+                } @else {
+                  {{ u.signup_place ? (u.signup_place | t) : ('Unknown' | t) }}
+                }
+              </dd>
             </div>
             <div>
               <dt>{{ 'Last sign-in' | t }}</dt>

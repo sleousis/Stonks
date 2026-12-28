@@ -55,11 +55,13 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks lab run` | `POST /api/lab/runs` |
 | `stonks lab sweep` | `POST /api/lab/sweeps` |
 | `stonks lab verify` | `POST /api/lab/verify` |
+| `stonks live rehearsal record` | `POST /api/portfolios/{portfolio_id}/live/rehearsals` |
 | `stonks live stage demote` | `POST /api/portfolios/{portfolio_id}/live/stage/demote` |
 | `stonks live stage promote` | `POST /api/portfolios/{portfolio_id}/live/stage/promote` |
 | `stonks ops cancel` | `POST /api/ops/drain/cancel` |
 | `stonks ops drain` | `POST /api/ops/drain` |
 | `stonks ops restart` | `POST /api/ops/drain` |
+| `stonks options backtest` | `POST /api/options/backtests` |
 | `stonks options ingest` | `POST /api/ingest/runs` |
 | `stonks orders cancel` | `POST /api/orders/{client_id}/cancel` |
 | `stonks orders change` | `POST /api/orders/{client_id}/change` |
@@ -183,6 +185,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `DELETE /api/assistant/conversations/{conversation_id}/share` | - |
 | `POST /api/assistant/conversations/{conversation_id}/share` | - |
 | `POST /api/assistant/conversations/{conversation_id}/summarize` | - |
+| `POST /api/assistant/conversations/{conversation_id}/tool-calls/{tool_call_id}/undo` | - |
 | `DELETE /api/assistant/freeze` | - |
 | `POST /api/assistant/memories` | - |
 | `DELETE /api/assistant/memories/{memory_id}` | - |
@@ -351,7 +354,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/ops/drain/force` | - |
 | `POST /api/ops/drain/release` | - |
 | `POST /api/ops/retention` | `stonks retention run` |
-| `POST /api/options/backtests` | - |
+| `POST /api/options/backtests` | `stonks options backtest` |
 | `POST /api/options/payoff` | - |
 | `POST /api/orders/drafts` | - |
 | `POST /api/orders/drafts/{draft_id}/approve` | - |
@@ -377,9 +380,11 @@ A dash means no command: the console, MCP or another program calls the route.
 | `PUT /api/portfolios/{portfolio_id}/execution-algos` | `stonks algos set` |
 | `PUT /api/portfolios/{portfolio_id}/live/account-profile` | - |
 | `PUT /api/portfolios/{portfolio_id}/live/allocation` | - |
+| `POST /api/portfolios/{portfolio_id}/live/downtime/{hold_id}/confirm` | - |
 | `PUT /api/portfolios/{portfolio_id}/live/options/approval` | - |
 | `PUT /api/portfolios/{portfolio_id}/live/path/steps/{step}` | - |
 | `POST /api/portfolios/{portfolio_id}/live/preview` | - |
+| `POST /api/portfolios/{portfolio_id}/live/rehearsals` | `stonks live rehearsal record` |
 | `POST /api/portfolios/{portfolio_id}/live/stage/demote` | `stonks live stage demote` |
 | `POST /api/portfolios/{portfolio_id}/live/stage/promote` | `stonks live stage promote` |
 | `PUT /api/portfolios/{portfolio_id}/live/stops` | - |
@@ -437,9 +442,13 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/studio/drafts/{draft_id}/disable` | - |
 | `POST /api/studio/drafts/{draft_id}/duplicate` | - |
 | `POST /api/studio/drafts/{draft_id}/enable` | - |
+| `POST /api/studio/drafts/{draft_id}/estimate` | - |
 | `POST /api/studio/drafts/{draft_id}/flow/edits` | - |
+| `POST /api/studio/drafts/{draft_id}/flow/values` | - |
+| `POST /api/studio/drafts/{draft_id}/flow/values/fetch` | - |
 | `POST /api/studio/drafts/{draft_id}/lab-runs` | - |
 | `POST /api/studio/drafts/{draft_id}/practice-end` | - |
+| `POST /api/studio/drafts/{draft_id}/quick-test` | - |
 | `POST /api/studio/drafts/{draft_id}/register` | - |
 | `POST /api/studio/drafts/{draft_id}/revisions/{number}/restore` | - |
 | `POST /api/studio/drafts/{draft_id}/validate` | - |

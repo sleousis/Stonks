@@ -28,6 +28,13 @@ from stonks.reporting.html import table as _table
 from stonks.reporting.html import tile as _tile
 from stonks.reporting.tearsheet import render_tear_sheet
 
+#: Whose results a strategy's period shows, by ``PaperPeriod.source``.
+_ORIGINS = {
+    "shadow": "Paper",
+    "sleeve": "Its own part of the main portfolio",
+    "portfolio": "Combined portfolio",
+}
+
 
 def _portfolio_section(data: ReportData) -> str:
     rows = data.portfolio
@@ -147,6 +154,8 @@ def _strategy_section(panel: StrategyPanel) -> str:
     )
     if paper.source == "shadow":
         paper_title = "Test book P&L vs backtest expectation"
+    elif paper.source == "sleeve":
+        paper_title = "Live vs backtest drift (its own part of the main portfolio)"
     elif paper.source == "portfolio":
         paper_title = "Live vs backtest drift (combined real portfolio)"
     else:
@@ -169,7 +178,7 @@ def _strategy_section(panel: StrategyPanel) -> str:
         ]
     )
     # Every return says where it comes from and for which days (REQ-UX-DATA-5).
-    origin = "Paper" if paper.source == "shadow" else "Combined portfolio"
+    origin = _ORIGINS.get(paper.source, "Combined portfolio")
     period = (
         f'<p class="muted">{origin}, {paper.rows[0].day} to {paper.rows[-1].day}</p>'
         if paper.rows

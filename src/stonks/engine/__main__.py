@@ -278,6 +278,14 @@ def main(
         if not settings.engine.enabled:
             print("the engine is off: set [engine] enabled = true first", file=sys.stderr)
             return 2
+        if settings.engine.run_in_app:
+            # the app holds the lake and runs the engine itself (REQ-ADV-STREAM-13)
+            print(
+                "[engine] run_in_app is on: stonks serve runs the engine."
+                " Start it from the console or the scheduler",
+                file=sys.stderr,
+            )
+            return 2
         return _serve(settings, _session(args.session), strategies=strategies)
     return _serve(
         settings,

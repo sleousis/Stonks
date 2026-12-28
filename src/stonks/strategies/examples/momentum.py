@@ -19,7 +19,7 @@ Old param sets: a param set that sets ``lookback_days`` but not
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 import numpy as np
@@ -30,6 +30,7 @@ from stonks.core.params import ParameterSpec
 from stonks.core.types import Features, Order, Portfolio
 from stonks.strategies._common import LakeBarCaches
 from stonks.strategies.base import BaseStrategy
+from stonks.strategies.block import block_is_current, per_bar_block, stamp_cutoffs
 
 
 class Momentum(BaseStrategy):
@@ -197,6 +198,33 @@ class Momentum(BaseStrategy):
         return pd.DataFrame(weights, index=closes.index, columns=closes.columns)
 
     # ---- internals ---------------------------------------------------------
+
+    def score_block(
+        self, tickers: Sequence[str], stamps: Sequence[datetime], lake: Any
+    ) -> dict[str, np.ndarray] | None:
+        """:meth:`estimate_return` for every ticker and stamp at once
+        (REQ-LEAD-SPEED-5, ``strategies/block.py``)."""
+        if lake is None or not block_is_current(type(self), "score_block", "_lookback_return"):
+            return None
+        lookback = int(self.params["lookback_days"])
+        skip = int(self.params["skip_days"])
+        threshold = float(self.params["threshold"])
+        need = lookback + skip + 1
+
+        def per_bar(closes: np.ndarray) -> np.ndarray:
+            out = np.full(len(closes), np.nan)
+            if len(closes) < need:
+                return out
+            past = closes[: len(closes) - need + 1]
+            now = closes[lookback : len(closes) - skip]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                r = np.where(past > 0, now / past - 1.0, np.nan)
+            out[need - 1 :] = np.where(r > threshold, r, np.nan)
+            return out
+
+        cache = self._bar_caches.for_lake(lake)
+        cutoffs = stamp_cutoffs(stamps, Interval.DAY_1)
+        return per_bar_block(cache, tickers, Interval.DAY_1, cutoffs, per_bar)
 
     def _lookback_return(self, ticker: str, as_of: date, lake: Any) -> float | None:
         if lake is None:

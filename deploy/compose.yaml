@@ -57,12 +57,12 @@ x-app: &app
       max-file: "10"
 
 # Shared by both IB Gateway services (ghcr.io/gnzsnz/ib-gateway, IBC inside).
-# Pinned to a version tag. To pin the digest as well, run
+# Pinned by version tag and digest. For a new version, run
 #   docker buildx imagetools inspect ghcr.io/gnzsnz/ib-gateway:<tag>
 # and write the image as ghcr.io/gnzsnz/ib-gateway:<tag>@sha256:<digest>.
 # Update it on purpose, like the Stonks image, and test on paper first.
 x-ib-gateway: &ib-gateway
-  image: ghcr.io/gnzsnz/ib-gateway:10.53.1c
+  image: ghcr.io/gnzsnz/ib-gateway:10.54.1b@sha256:f06d8f2d2ae13b869fe3797fbecb4b79aa0f628969e1480e406da5d4f4484cc5
   restart: unless-stopped
   # The image has TWS_PASSWORD_FILE but no file variant for the user id.
   # Read it from its secret file here, so no credential sits in the Compose
@@ -368,8 +368,9 @@ services:
   # env: Docker returns container env to anything that can inspect it.
   # socket-proxy: the Docker API, read only, on an internal network that no
   # host port reaches. No POST, no exec, no images, no volumes.
+  # The tag is the HAProxy series: the project no longer publishes v0.x tags.
   socket-proxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    image: tecnativa/docker-socket-proxy:3.4@sha256:c515059ceacd2c91caae8c89476d2bdd16d5380cd87fd408dabc11a1ba106c78
     profiles: ["monitoring"]
     restart: unless-stopped
     environment:
