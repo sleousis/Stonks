@@ -51,7 +51,7 @@ __all__ = [
     "ScorecardTable",
 ]
 
-FactorKind = Literal["expression", "fundamental", "ranking", "model"]
+FactorKind = Literal["expression", "fundamental", "screen", "ranking", "model"]
 #: Where a date falls against a paper: before its sample, inside it, after
 #: the sample but before publication, or after publication.
 Period = Literal["pre_sample", "in_sample", "post_sample", "post_publication"]

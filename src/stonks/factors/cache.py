@@ -91,6 +91,10 @@ def slot_of(
     return _digest([token, list(universe), window_, interval, extra, ENGINE_VERSION, source_hash()])
 
 
+#: Tables with no ticker: every row may feed every name.
+SHARED_TABLES = frozenset({"fx_rates"})
+
+
 def data_fingerprint(
     lake: Any,
     tickers: Sequence[str],
@@ -104,7 +108,8 @@ def data_fingerprint(
     """A digest of the rows a panel reads, or ``None`` when ``lake`` cannot
     run the checksum queries (a point-in-time view, a test double): then the
     panel is not cached. ``tables`` are extra lake tables with a ``ticker``
-    column the factor reads (statements, share counts)."""
+    column the factor reads (statements, share counts), or
+    :data:`SHARED_TABLES`."""
     if isinstance(lake, PointInTimeLake) or not callable(getattr(lake, "sql", None)):
         return None
     sql: Callable[..., pd.DataFrame] = lake.sql
@@ -121,10 +126,11 @@ def data_fingerprint(
         if callable(getattr(lake, "get_corporate_actions", None)):
             parts.append(_frame_digest(lake.get_corporate_actions(tickers)))
         for table in tables:
-            row = sql(
-                f"SELECT COUNT(*) AS n, COALESCE(SUM(hash(t)), 0) AS h FROM {table} t "
-                "WHERE ticker = ANY(?)",
-                [tickers],
+            every = f"SELECT COUNT(*) AS n, COALESCE(SUM(hash(t)), 0) AS h FROM {table} t"
+            row = (
+                sql(every)
+                if table in SHARED_TABLES
+                else sql(f"{every} WHERE ticker = ANY(?)", [tickers])
             )
             parts.append([table, int(row["n"].iloc[0]), str(row["h"].iloc[0])])
     except Exception as exc:  # a missing table or a lake without bars
