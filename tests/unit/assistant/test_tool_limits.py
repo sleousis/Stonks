@@ -28,6 +28,7 @@ COMPUTE = {
     "run_screen",
     "explain_ranking_score",
     "get_ranking_scores",
+    "get_moves_together",
 }
 
 
