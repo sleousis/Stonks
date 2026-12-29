@@ -740,6 +740,7 @@ LABELS: dict[str, str] = {
     "list_portfolios": "List your portfolios",
     "get_pnl": "Read your profit and loss",
     "get_insights": "Read portfolio insights",
+    "get_value_change": "Read why the value changed",
     "list_portfolio_snapshots": "Read portfolio history",
     "get_strategy_agreement": "Check which strategies agree",
     "get_moves_together": "Check what moves together",
@@ -1430,8 +1431,17 @@ _CREATES: dict[str, str] = {
     "run_lab": "job",
     "run_sweep": "job",
     "run_signal_ic": "job",
+    "run_draft_backtest": "job",
+    "run_draft_lab": "job",
+    "verify_lab_results": "job",
+    "get_factor_values": "job",
+    "run_screen": "job",
+    "start_research": "job",
     "create_watchlist": "watchlist",
 }
+#: Reads that answer at once, or start a job when the work is too slow for
+#: one call. Only their ``job`` counts: an ``id`` beside it names something else.
+_JOB_WHEN_SLOW: frozenset[str] = frozenset({"get_factor_values", "run_screen"})
 CREATED_KINDS: frozenset[str] = frozenset(_CREATES.values())
 
 
@@ -1443,6 +1453,8 @@ def created_object(name: str, result: Any) -> tuple[str, str] | None:
         return None
     # A confirmed lab run answers {"applied": true, "job": {...}}.
     inner = result.get("job")
+    if name in _JOB_WHEN_SLOW and not isinstance(inner, Mapping):
+        return None
     oid = inner.get("id") if isinstance(inner, Mapping) else result.get("id")
     if not isinstance(oid, str) or not oid:
         return None

@@ -216,12 +216,6 @@ def timed_out(message_id: int) -> dict[str, Any]:
     }
 
 
-def known_values(tools: Sequence[ToolData], user_texts: Sequence[str] = ()) -> list[float]:
-    """Every number the turn's tool data and the person's messages hold:
-    what the compute tool accepts as inputs (CHAT-GRND-15)."""
-    return [f.size for f in (*walk_tools(tools).facts, *walk_texts(user_texts))]
-
-
 def grounding_metrics(grounding: Mapping[str, Any]) -> dict[str, Any]:
     """The turn's ``unverified_share`` and ``grounding_outcome`` columns
     (admin metrics, CHAT-OBS-2): ``ok``, ``flagged`` (some figure came from

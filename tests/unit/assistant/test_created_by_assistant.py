@@ -14,10 +14,10 @@ from stonks.assistant.fake import FakeChatModel, Script, call
 from .chat_support import OTHER, OWNER, harness, run
 
 
-def _go(h, cid) -> None:
+def _go(h, cid, text: str = "hello") -> None:
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, text)
             await h.runtime.wait(tid)
 
     run(go)
@@ -57,7 +57,7 @@ def test_a_chat_that_creates_an_alert_records_where_it_came_from(tmp_path):
     cid = h.conversation(categories=["alerts"])
     h.store.allow_tool(cid, "create_price_alert")
     h.store.update(cid, title="Alerts for Apple")
-    _go(h, cid)
+    _go(h, cid, text="look at $A")
     rows = h.store.created_objects(OWNER, "price_alert")
     assert [(r.object_id, r.conversation_id, r.title) for r in rows] == [
         ("alr_1", cid, "Alerts for Apple")
@@ -75,7 +75,7 @@ def test_another_person_never_sees_the_link(tmp_path):
     h = harness(tmp_path, model)
     cid = h.conversation(categories=["alerts"])
     h.store.allow_tool(cid, "create_price_alert")
-    _go(h, cid)
+    _go(h, cid, text="look at $A")
     assert [r.object_id for r in h.store.created_objects(OWNER, "price_alert")] == ["alr_1"]
     assert h.store.created_objects(OTHER, "price_alert") == []
     assert h.store.created_objects(OWNER, "job") == []

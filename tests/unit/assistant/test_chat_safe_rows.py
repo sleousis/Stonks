@@ -363,7 +363,7 @@ def test_chat_safe_9_an_unnamed_owner_is_refused_and_a_named_one_is_flagged(tmp_
     bridge = SafeBridge()
     h = harness(tmp_path, model, bridge=bridge, turn_kw={"cross_user": cross_user})
     cid = h.conversation()
-    tid = _turn(h, cid, "look")
+    tid = _turn(h, cid, "look at $X NAMED")
     assert [n for n, _ in bridge.calls] == ["get_bars"]
     rows = {r["tool"]: r for r in h.store.audit_rows(turn_ids=[tid])}
     assert rows["get_portfolio"]["status"] == "not_run"

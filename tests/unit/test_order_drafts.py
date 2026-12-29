@@ -56,9 +56,26 @@ def test_the_server_prices_the_draft(state, lake, owner, portfolio_id):
 def test_the_same_retry_key_returns_the_same_draft(state, lake, owner, portfolio_id):
     first, _ = create_draft(state, lake, _req(owner, portfolio_id), Envelope(), now=NOW)
     again, created = create_draft(
-        state, lake, _req(owner, portfolio_id, quantity=99.0), Envelope(), now=NOW
+        state, lake, _req(owner, portfolio_id, ticker=" up.us", reason="again"), Envelope(), now=NOW
     )
     assert not created and again.id == first.id and again.quantity == 10.0
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        {"ticker": "FLAT.US"},
+        {"side": "sell"},
+        {"quantity": 99.0},
+        {"portfolio_id": "pf_other"},
+        {"order_type": "limit", "limit_price": 98.0},
+    ],
+)
+def test_a_used_retry_key_never_stands_for_another_order(state, lake, owner, portfolio_id, other):
+    create_draft(state, lake, _req(owner, portfolio_id), Envelope(), now=NOW)
+    with pytest.raises(DraftRefused, match="different order"):
+        create_draft(state, lake, _req(owner, portfolio_id, **other), Envelope(), now=NOW)
+    assert state.sql("SELECT COUNT(*) AS n FROM order_drafts")[0]["n"] == 1
 
 
 @pytest.mark.parametrize(

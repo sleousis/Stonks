@@ -463,6 +463,38 @@ def test_a_turn_through_native_ollama(app, client, people, ollama):
     assert body["options"]["num_ctx"] == 32768 and body["think"] is False
 
 
+def _ask(app, client, headers, client_id: str) -> str | None:
+    cid = _chat(client, headers)
+    tid = _send(client, headers, cid, "cash?", client_id).json()["turn"]["id"]
+    _wait(app, tid)
+    return client.get(f"{API}/{cid}", headers=headers).json()["messages"][-1]["content"]
+
+
+def test_warming_the_model_and_then_asking_answers_with_one_load(app, client, people, ollama):
+    """The warm-up asks for the chat's window, so the first message fits and
+    the model is not loaded a second time."""
+    alice = people["alice"]["headers"]
+    assert client.post("/api/assistant/warm", headers=alice).status_code == 204
+    model = "qwen3.5:9b-q4_K_M"
+    deadline = time.monotonic() + 5
+    while model not in ollama.loaded and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert ollama.loaded[model]["context_length"] == 32768
+    assert _ask(app, client, alice, "c-00000001") == "ok"
+    assert ollama.loads == 1
+
+
+def test_a_small_window_another_program_loaded_does_not_refuse_the_message(
+    app, client, people, ollama
+):
+    """The chat's own request brings its window, so a model left loaded with
+    a small one is loaded again, not a reason to refuse."""
+    model = "qwen3.5:9b-q4_K_M"
+    ollama.loaded[model] = {"size": 10, "size_vram": 10, "context_length": 4096}
+    assert _ask(app, client, people["alice"]["headers"], "c-00000001") == "ok"
+    assert ollama.loaded[model]["context_length"] == 32768
+
+
 def test_a_missing_model_is_a_plain_error(app, client, people, ollama):
     ollama.models.clear()
     alice = people["alice"]

@@ -10,7 +10,7 @@ missing rate."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
@@ -155,24 +155,50 @@ def external_flows(
     math. ``fx_loader`` is asked for rates (with the currencies involved)
     only when a flow is in another currency. A flow with no rate raises
     :class:`FxRateMissing`: a guessed flow would bend TWR and MWR."""
-    recorded = recorded_flows(state, portfolio_id)
+    out: list[Flow] = []
+    for recorded, flow in _converted(recorded_flows(state, portfolio_id), fx_loader):
+        if flow is None:
+            raise FxRateMissing(recorded.currency, recorded.account_currency, recorded.day)
+        out.append(flow)
+    return out
+
+
+def flows_between(
+    state: SqliteState,
+    portfolio_id: str,
+    after: date,
+    through: date,
+    *,
+    fx_loader: FxLoader | None = None,
+) -> tuple[list[Flow], list[str]]:
+    """The flows with ``after < day <= through`` that can be converted, and
+    the currencies of those that cannot. A flow outside those days plays no
+    part, whatever its currency."""
+    recorded = [f for f in recorded_flows(state, portfolio_id) if after < f.day <= through]
+    flows: list[Flow] = []
+    missing: set[str] = set()
+    for f, flow in _converted(recorded, fx_loader):
+        if flow is None:
+            missing.add(f.currency)
+        else:
+            flows.append(flow)
+    return flows, sorted(missing)
+
+
+def _converted(
+    recorded: list[RecordedFlow], fx_loader: FxLoader | None
+) -> Iterator[tuple[RecordedFlow, Flow | None]]:
+    """Each flow in its account's currency, ``None`` where no rate gives it."""
     foreign = [f for f in recorded if not _same(f.currency, f.account_currency)]
     fx: FxRates | None = None
     if foreign:
-        if fx_loader is None:
-            f = foreign[0]
-            raise FxRateMissing(f.currency, f.account_currency, f.day)
         codes = {f.currency for f in foreign} | {f.account_currency for f in foreign}
-        fx = fx_loader(sorted(codes))
-    out: list[Flow] = []
+        fx = fx_loader(sorted(codes)) if fx_loader is not None else FxRates([])
     for f in recorded:
-        if fx is None or _same(f.currency, f.account_currency):
-            out.append(Flow(f.day, f.signed))
-            continue
-        out.append(
-            Flow(f.day, fx.convert_or_raise(f.signed, f.currency, f.account_currency, f.day))
-        )
-    return out
+        amount: float | None = f.signed
+        if fx is not None and not _same(f.currency, f.account_currency):
+            amount = fx.convert(f.signed, f.currency, f.account_currency, f.day)
+        yield f, None if amount is None else Flow(f.day, amount)
 
 
 def lake_fx_loader(open_lake: Callable[[], AbstractContextManager[Any]]) -> FxLoader:

@@ -9,6 +9,7 @@ from stonks.assistant.model import ToolCall
 from stonks.assistant.tools import ToolInfo
 from stonks.assistant.turn.cards import Cards
 from stonks.assistant.turn.context import TurnContext
+from stonks.assistant.turn.fill import Fill
 from stonks.assistant.turn.offers import Offers
 from stonks.assistant.turn.results import Results
 from stonks.assistant.turn.tool_run import ToolRunner
@@ -42,6 +43,7 @@ class Resumed:
         ctx: TurnContext,
         *,
         offers: Offers,
+        fill: Fill,
         cards: Cards,
         results: Results,
         runner: ToolRunner,
@@ -49,6 +51,7 @@ class Resumed:
     ) -> None:
         self.ctx = ctx
         self._offers = offers
+        self._fill = fill
         self._cards = cards
         self._results = results
         self._runner = runner
@@ -110,7 +113,7 @@ class Resumed:
         if self._offers.research_only():
             self._results.refuse(call, RESEARCH_ONLY, badge="changes")
             return
-        arguments = dict(call.arguments)
+        arguments = self._fill.retry_key(call, info, dict(call.arguments))
         if info.takes_confirm:
             arguments["confirm"] = True
         await self._runner.run(

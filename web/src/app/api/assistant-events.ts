@@ -477,7 +477,8 @@ export type NoticeKind =
   | 'summarized'
   | 'context_truncated'
   | 'memory_saved'
-  | 'order_claim';
+  | 'order_claim'
+  | 'job_finished';
 
 export interface Notice {
   kind: NoticeKind;

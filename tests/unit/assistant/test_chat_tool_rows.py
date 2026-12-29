@@ -93,7 +93,7 @@ def test_chat_tool_17_a_timed_out_tool_is_named_in_words_and_never_verifies_a_fi
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at AAPL.US")
             await h.runtime.wait(tid)
 
     run(go)
@@ -132,7 +132,7 @@ def test_chat_tool_17_a_retry_that_worked_takes_the_line_back(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at $x")
             await h.runtime.wait(tid)
 
     run(go)
