@@ -385,6 +385,11 @@
   .block-sentence {
     max-height: 1.4em;
   }
+
+  // Room for the note's second line, where the day of the list stands.
+  .noted {
+    padding-block: var(--space-1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

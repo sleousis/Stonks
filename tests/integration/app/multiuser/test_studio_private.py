@@ -10,6 +10,7 @@ import pytest
 
 from stonks.app.studio_values import StudioValues
 from tests.integration.app.multiuser.test_studio_flow_api import DRAFTS, WINDOW, _Caller, _stored
+from tests.integration.app.stepup import allow_step_up
 
 DAY = {"own": ["UP.US"], "ticker": "UP.US", "day": "2026-03-31"}
 
@@ -64,6 +65,7 @@ def bob(client, people):
 
 
 def test_every_route_of_a_draft_is_not_found_for_another_person(alice, bob, client, settings):
+    allow_step_up(client.app)  # so the answer is about the draft, not the second factor
     draft_id = alice.draft()
     before = _stored(settings, draft_id)
     routes = _routes(client)
