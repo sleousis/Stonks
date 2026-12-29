@@ -84,6 +84,7 @@ _DEFAULT_TOPIC: dict[str, str] = {
     "list_portfolios": "portfolio",
     "get_pnl": "portfolio",
     "get_insights": "portfolio",
+    "get_value_change": "portfolio",
     "list_fills": "journal",
     "list_orders": "journal",
     "search_instruments": "market",
