@@ -340,7 +340,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def compare_draft_versions(
-        draft_id: str,
+        draft_id: DraftId,
         first: Annotated[int, Field(ge=1, description="number of one version")],
         second: Annotated[int, Field(ge=1, description="number of the other version")],
     ) -> dict[str, Any]:
@@ -352,7 +352,7 @@ def register(t: ToolContext) -> None:
         return await t.get(draft_path(draft_id, "compare"), query, hints=HINTS)
 
     @server.tool(annotations=READ)
-    async def get_draft_upgrades(draft_id: str) -> dict[str, Any]:
+    async def get_draft_upgrades(draft_id: DraftId) -> dict[str, Any]:
         """Blocks of a rule draft that have a newer version of their maths, and
         how the buy signals would differ. A strategy keeps the version it was
         built on until edit_draft_flow sends upgrade_block. No result is
