@@ -548,6 +548,8 @@ class _Rates:
     half_spread_bps: np.ndarray
     fee_flat: np.ndarray
     fee_bps: np.ndarray
+    fee_min: np.ndarray
+    fee_min_share: np.ndarray
     impact_bps: float
     max_impact_bps: float
     spread_factor: float
@@ -559,6 +561,8 @@ class _Rates:
             half_spread_bps=self.half_spread_bps[cols],
             fee_flat=self.fee_flat[cols],
             fee_bps=self.fee_bps[cols],
+            fee_min=self.fee_min[cols],
+            fee_min_share=self.fee_min_share[cols],
             impact_bps=self.impact_bps,
             max_impact_bps=self.max_impact_bps,
             spread_factor=self.spread_factor,
@@ -582,6 +586,8 @@ def _array_rates(model: CostModel, classes: Sequence[AssetClass]) -> _Rates | No
         half_spread_bps=np.array([c.half_spread_bps for c in per_class], dtype=float),
         fee_flat=np.array([c.fee_flat for c in per_class], dtype=float),
         fee_bps=np.array([c.fee_bps for c in per_class], dtype=float),
+        fee_min=np.array([c.fee_min for c in per_class], dtype=float),
+        fee_min_share=np.array([c.fee_min_share for c in per_class], dtype=float),
         impact_bps=s.impact_bps,
         max_impact_bps=s.max_impact_bps,
         spread_factor=1.0 if algo is None else algo.spread_factor,
@@ -605,8 +611,9 @@ def _price_arrays(
     adverse = r.half_spread_bps * r.spread_factor + impact * r.impact_factor + r.timing_bps
     shift = p * adverse / 10_000.0
     fill = p + shift if side == "buy" else p - shift
-    fee = r.fee_flat + r.fee_bps / 10_000.0 * fill * q
-    return fill, fee
+    value = fill * q
+    least = np.minimum(r.fee_min, r.fee_min_share * value)
+    return fill, np.maximum(r.fee_flat + r.fee_bps / 10_000.0 * value, least)
 
 
 # ---- the simulation ------------------------------------------------------------------
