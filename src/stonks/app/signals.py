@@ -95,6 +95,9 @@ class SignalICView(BaseModel):
     horizons: list[HorizonICView] = Field(default_factory=list)
     score_turnover: float | None = None
     top_quantile_turnover: float | None = None
+    #: Sampled dates on which too few distinct scores filled every bucket.
+    #: Names with the same score then share the buckets between them.
+    tied_dates: int = 0
     ic_horizon: int | None = None
     #: Mean IC at ``ic_horizon``: the strategy's IC estimate.
     ic_estimate: float | None = None

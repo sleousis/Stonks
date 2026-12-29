@@ -110,6 +110,7 @@ from stonks.app.studio_flow import (
     stored_list,
 )
 from stonks.app.studio_lockbox import StudioLockbox
+from stonks.app.studio_tradingview import StudioTradingView
 from stonks.app.studio_values import (
     RunNames,
     StudioValues,
@@ -609,6 +610,7 @@ class StudioService:
         self._lab = lab
         self._runner = runner
         self.flow = StudioFlow(context)
+        self.tradingview = StudioTradingView(context)
         #: Block values as you edit, worked out in their own process (FLOW12).
         self.values = StudioValues(
             context,

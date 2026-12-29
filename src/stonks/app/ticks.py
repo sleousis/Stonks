@@ -160,7 +160,7 @@ class TickService:
         self, who: Who, *, status: TickStatus | None = None, limit: int, offset: int
     ) -> Page[TickRunView]:
         """Every tick run, newest first, each summary cut to what ``who``
-        may see (:func:`scope_summary`)."""
+        may see (:func:`scope_summary`) and without :data:`DETAIL_KEYS`."""
         clause = " WHERE status = ?" if status else ""
         params: list[Any] = [status] if status else []
         visible = self._visible(who)
@@ -173,7 +173,7 @@ class TickService:
                 [*params, limit, offset],
             )
         return Page[TickRunView](
-            items=[_row_to_view(r, visible, show_overrides=overrides) for r in rows],
+            items=[_row_to_view(r, visible, show_overrides=overrides, listed=True) for r in rows],
             total=total,
             limit=limit,
             offset=offset,
@@ -413,25 +413,44 @@ def _reads_settings(who: Who) -> bool:
 
 
 def _row_to_view(
-    row: Any, visible: set[str] | None, *, show_overrides: bool = False
+    row: Any, visible: set[str] | None, *, show_overrides: bool = False, listed: bool = False
 ) -> TickRunView:
-    summary = row["summary_json"]
-    if summary is not None:
-        parsed = json.loads(summary)
-        parsed.pop("owner", None)  # the running row's host and process (BE-44)
-        summary = json.dumps(parsed) if parsed else None
+    raw = row["summary_json"]
+    summary = json.loads(raw) if raw is not None else None
+    if summary:
+        summary.pop("owner", None)  # the running row's host and process (BE-44)
+    if summary and listed:
+        summary = _without_details(summary)
     return TickRunView(
         id=row["id"],
         as_of=_as_of(row),
         started_at=row["started_at"],
         finished_at=row["finished_at"],
         status=row["status"],
-        summary=None if summary is None else scope_summary(json.loads(summary), visible),
+        summary=scope_summary(summary, visible) if summary else None,
         settings_hash=_column(row, "settings_hash"),
         settings_overrides=(
             _overrides(_column(row, "settings_overrides_json")) if show_overrides else None
         ),
     )
+
+
+#: What only one run's own page needs: every limit the book applied and the
+#: price day of every holding. They are most of a summary's bytes, so a list
+#: of runs leaves them out, for the run and for each of its portfolios.
+DETAIL_KEYS = frozenset({"risk_limits", "bar_sessions"})
+
+
+def _without_details(summary: dict[str, Any]) -> dict[str, Any]:
+    out = {k: v for k, v in summary.items() if k not in DETAIL_KEYS}
+    if isinstance(books := out.get("portfolios"), dict):
+        out["portfolios"] = {
+            pid: {k: v for k, v in book.items() if k not in DETAIL_KEYS}
+            if isinstance(book, dict)
+            else book
+            for pid, book in books.items()
+        }
+    return out
 
 
 def _column(row: Any, name: str) -> Any:

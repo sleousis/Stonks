@@ -8,6 +8,7 @@ import math
 from typing import Any
 
 from stonks.reporting.html import CSS, badge, disclaimer_footer, e, table, tile
+from stonks.stats.buckets import tied_note
 
 
 def _f(x: float | None, fmt: str = "{:+.4f}") -> str:
@@ -20,6 +21,13 @@ def _f(x: float | None, fmt: str = "{:+.4f}") -> str:
 
 def _p(x: float | None) -> str:
     return _f(x, "{:+.3%}")
+
+
+def tied_line(result: Any) -> str:
+    """The sentence under the buckets of a result with ties, or nothing."""
+    if not result.tied_dates:
+        return ""
+    return f'<p class="muted">{e(tied_note(result.tied_dates, result.n_dates))}</p>'
 
 
 def render_signal_ic_section(result: Any) -> str:
@@ -78,7 +86,7 @@ def render_signal_ic_section(result: Any) -> str:
     return (
         f'<section>{head}<div class="tiles">{tiles}</div>'
         f"<h3>IC by horizon (decay)</h3>{ic_table}"
-        f"<h3>Mean forward return by score bucket (Q1 lowest)</h3>{quantiles}</section>"
+        f"<h3>Mean forward return by score bucket (Q1 lowest)</h3>{quantiles}{tied_line(result)}</section>"
     )
 
 

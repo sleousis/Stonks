@@ -38,8 +38,8 @@ import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.factors.base import ExpressionFactor
-from stonks.factors.engine import PanelRequest, membership_spans
-from stonks.factors.groups import day_index, sector_labels, sectors_of, sectors_on
+from stonks.factors.engine import PanelRequest, member_grid
+from stonks.factors.groups import sector_labels, sectors_of, sectors_on
 from stonks.factors.registry import get_factor
 from stonks.logging import get_logger
 from stonks.portfolio.factor_model import (
@@ -135,21 +135,6 @@ def _month_ends(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
     return pd.DatetimeIndex(np.asarray(last, dtype="datetime64[ns]"))
 
 
-def _members(
-    membership: pd.DataFrame | None, names: Sequence[str], dates: pd.DatetimeIndex
-) -> pd.DataFrame | None:
-    """Dates by names, true where the name was a member (``end_date``
-    exclusive); ``None`` without membership."""
-    if membership is None:
-        return None
-    days = day_index(dates)
-    mask = pd.DataFrame(False, index=days, columns=pd.Index(list(names), dtype=object))
-    for ticker, lo, hi in membership_spans(membership):
-        if ticker in mask.columns:
-            mask.loc[(days >= lo.floor("D")) & (days < hi), ticker] = True
-    return mask
-
-
 def style_factor_returns(
     lake: Any,
     universe: Sequence[str],
@@ -195,16 +180,14 @@ def style_factor_returns(
         panels[style] = panel.reindex(index=dates, columns=list(request.universe))
     names = list(request.universe)
     labels = sector_labels(lake, names, dates) if sectors else None
-    members = _members(membership, names, dates)
+    members = member_grid(membership, names, dates)
     rows: dict[Any, dict[str, float]] = {}
     for i in range(1, len(dates)):
         before = dates[i - 1]
-        counted = names
-        if members is not None:
-            both = members.iloc[i - 1] & members.iloc[i]
-            counted = [t for t in names if both[t]]
-            if not counted:
-                continue
+        both = members[i - 1] & members[i]
+        counted = [t for t, member in zip(names, both, strict=True) if member]
+        if not counted:
+            continue
         raw = pd.DataFrame(
             {style: panel.loc[before, counted] for style, panel in panels.items()},
             index=counted,

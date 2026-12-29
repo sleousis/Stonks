@@ -18,7 +18,7 @@ The metrics here are the published definitions the library ports:
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from datetime import date, datetime
 from typing import Any
 
@@ -175,10 +175,11 @@ class StatementFactor(FundamentalFactor):
         self._metric = metric
         self.tables = tuple(tables)
 
-    def _values(self, scorer: Any, view: Any, tickers: Sequence[str], as_of: datetime) -> dict:
-        out: dict[str, float] = {}
-        for ticker in tickers:
-            value = self._metric(view, ticker, as_of)
-            if value is not None and math.isfinite(value):
-                out[ticker] = float(value)
-        return out
+    @property
+    def scorecard(self) -> Hashable:
+        return self  # one metric, shared with no other factor
+
+    def _score(
+        self, scorer: Any, view: Any, ticker: str, as_of: datetime
+    ) -> Mapping[str, float | None]:
+        return {self.metric: self._metric(view, ticker, as_of)}

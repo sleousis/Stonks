@@ -120,6 +120,13 @@ def _on_or_before(column: pd.Series, day: date) -> pd.Series:
     return (stamps.notna() & (stamps <= pd.Timestamp(day))).astype(bool)
 
 
+def _stamps(frame: pd.DataFrame, column: str) -> np.ndarray:
+    """``column`` as numpy timestamps, NaT where there is none."""
+    if frame.empty:  # a lake without the table gives a frame without columns
+        return np.empty(0, dtype="datetime64[us]")
+    return pd.to_datetime(pd.Series(frame[column]), errors="coerce").to_numpy("datetime64[us]")
+
+
 def _rows(frame: pd.DataFrame | None, mask: pd.Series) -> pd.DataFrame:
     if frame is None:
         return pd.DataFrame()
@@ -410,19 +417,22 @@ class PointInTimeLake:
         then, and seen by then unless it is the first version."""
         if self._versioned():
             full = self._versions(statement, ticker, missing_filing_lag_days, True)
-            filed = _on_or_before(pd.Series(full["available_date"]), self._filed_by)
+            available, seen_at = self._cached(
+                ("history_stamps", statement, ticker, missing_filing_lag_days),
+                lambda: (_stamps(full, "available_date"), _stamps(full, KNOWN_AT)),
+            )
+            filed = available <= np.datetime64(self._filed_by)
+            facts = self._sec_facts(ticker)
 
             def known() -> pd.DataFrame:
-                picked = known_versions(full, self._reach, filed)
-                return picked.drop(columns=[GRADE], errors="ignore")
+                picked = known_versions(full, self._reach, pd.Series(filed))
+                picked = picked.drop(columns=[GRADE], errors="ignore")
+                return picked if facts is None else self._with_sec(statement, picked, facts.known())
 
-            facts = self._sec_facts(ticker)
-            if facts is None:
-                return known()
             return self._session.latest(
-                ("history_with_sec", statement, ticker, missing_filing_lag_days),
-                self._statement_state(full, filed, facts),
-                lambda: self._with_sec(statement, known(), facts.known()),
+                ("statement_history_known", statement, ticker, missing_filing_lag_days),
+                self._statement_state(filed, seen_at, facts),
+                known,
             ).copy()
         full = self._cached(
             ("statement_history", statement, ticker, missing_filing_lag_days),
@@ -494,11 +504,17 @@ class PointInTimeLake:
         from stonks.store.statement_sources import overlay_sec_figures, sec_figures
 
         full = self._versions(table, ticker, 90, False)
-        filed = self._filed(full)
+        filing, ends, seen_at = self._cached(
+            ("statement_stamps", table, ticker),
+            lambda: tuple(_stamps(full, c) for c in ("filing_date", "period_end", KNOWN_AT)),
+        )
+        # as _filed: filed before the decision day, and the period has ended
+        day_before = np.datetime64(self._filed_by - timedelta(days=1))
+        filed = (filing <= day_before) & (ends <= np.datetime64(self._filed_by))
         facts = self._sec_facts(ticker)
 
         def merge() -> tuple[pd.DataFrame, pd.DataFrame | None]:
-            known = known_versions(full, self._reach, filed)
+            known = known_versions(full, self._reach, pd.Series(filed))
             grades = pd.Series(known[GRADE]) if GRADE in known.columns else None
             picked = known.drop(columns=["available_date", GRADE], errors="ignore")
             figures = (
@@ -510,24 +526,21 @@ class PointInTimeLake:
                 picked, figures, vendor_grades=grades, with_sources=with_sources
             )
 
-        if facts is None or with_sources:
+        if with_sources:
             return merge()
         merged, _ = self._session.latest(
-            ("statement_with_sec", table, ticker), self._statement_state(full, filed, facts), merge
+            ("statement_known", table, ticker), self._statement_state(filed, seen_at, facts), merge
         )
         return merged.copy(), None
 
     def _statement_state(
-        self, full: pd.DataFrame, filed: pd.Series, facts: _KnownFacts
+        self, filed: np.ndarray, seen_at: np.ndarray, facts: _KnownFacts | None
     ) -> tuple[bytes, ...]:
         """What a decision may read of one statement: the same state gives
-        the same merged rows, so a run merges once per filing."""
-        seen = pd.to_datetime(full[KNOWN_AT]) <= pd.Timestamp(self._reach)
-        return (
-            filed.to_numpy(dtype=bool).tobytes(),
-            seen.to_numpy(dtype=bool).tobytes(),
-            facts.mask.tobytes(),
-        )
+        the same rows, so a run picks and merges them once per filing or
+        new version, not once per decision."""
+        seen = seen_at <= np.datetime64(self._reach)
+        return (filed.tobytes(), seen.tobytes(), b"" if facts is None else facts.mask.tobytes())
 
     def _with_sec(self, table: str, rows: pd.DataFrame, facts: pd.DataFrame) -> pd.DataFrame:
         """``rows`` of the statement history with the SEC's figures as filed

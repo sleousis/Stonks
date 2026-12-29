@@ -208,6 +208,11 @@ app-stage-bar {
   overflow-wrap: anywhere;
 }
 
+.fact-list.params dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .class-name {
   font-weight: var(--weight-label);
 }
