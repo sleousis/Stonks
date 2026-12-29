@@ -109,8 +109,11 @@ def test_adj_close_fallback_when_no_events():
     adj = SeriesAdjustment.build(frame, events=())
     assert not adj.is_identity
     assert adj.apply(frame, 0, 4)["close"].tolist() == pytest.approx([100, 101, 101, 102])
+    # the as-traded volume follows, so no jump is left at the split
+    assert adj.apply(frame, 0, 4)["volume"].tolist() == pytest.approx([2_000, 2_000, 1_000, 1_000])
     # causal: as of bar 1 the history is raw
     assert adj.apply(frame, 0, 2)["close"].tolist() == pytest.approx([200, 202])
+    assert adj.apply(frame, 0, 2)["volume"].tolist() == [1_000.0] * 2
 
 
 def test_events_take_precedence_over_adj_close_no_double_adjustment():

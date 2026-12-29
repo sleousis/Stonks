@@ -11,6 +11,7 @@ import pyotp
 
 from stonks.accounts import Role, UserRepository
 from stonks.auth import AuthService, AuthSettings, PasswordHasher, Principal
+from stonks.auth.notices import SecurityNotifier
 from stonks.auth.principal import ROLE_SCOPES
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
@@ -39,6 +40,7 @@ def make_service(
     box: SecretBox | None = None,
     settings: AuthSettings | None = None,
     version: Callable[[], str] | None = None,
+    notifier: SecurityNotifier | None = None,
 ) -> AuthService:
     @contextmanager
     def factory():
@@ -53,6 +55,7 @@ def make_service(
         legacy_token=lambda: legacy,
         clock=clock or Clock(),
         version=version,
+        notifier=notifier,
     )
 
 

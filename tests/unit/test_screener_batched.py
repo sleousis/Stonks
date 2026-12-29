@@ -319,7 +319,11 @@ def _reference_relative_volume(data: ScreenData) -> dict[str, float]:
     priced = bars.loc[bars["adj_close"].notna() | bars["close"].notna()]
     out: dict[str, float] = {}
     for t, rows in priced.groupby("ticker"):
-        volume = rows["volume"].to_numpy(dtype=float)
+        # counted in the shares of the adjusted prices, so a split is no surge
+        close, adj = rows["close"].to_numpy(dtype=float), rows["adj_close"].to_numpy(dtype=float)
+        both = (close > 0) & (adj > 0)
+        shares = np.divide(close, adj, out=np.ones(len(rows)), where=both)
+        volume = rows["volume"].to_numpy(dtype=float) * shares
         before = volume[-21:-1]
         if len(volume) < 2 or np.count_nonzero(~np.isnan(before)) < 20:
             continue

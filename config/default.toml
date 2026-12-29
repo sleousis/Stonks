@@ -782,17 +782,23 @@ timeout_seconds = 10.0
 enabled = false
 source = "eodhd"          # eodhd | ibkr | replay
 tickers = []
-calendar = "XNYS"         # when a silent stream counts as stale
+calendar = "XNYS"         # the startup gap, and tickers whose exchange has no known calendar
 bar_mode = "auto"         # auto | trades | quotes
 accept_delayed_quotes = false  # bars from delayed quotes (IBKR paper), kept out of the lake
 delayed_lag_seconds = 900 # how far a delayed feed runs behind
 delayed_backfill_seconds = 300  # REST backfill of the minutes delayed bars leave out
-stale_after_seconds = 60
+stale_after_seconds = 60  # a feed silent this long while its market is open is reconnected
 backfill = true           # fill gaps from the REST intraday ingest
 backfill_source = "eodhd"
 max_symbols = 50          # subscribe at most this many, refuse and log the rest
 quality = true            # [ingest.quality] checks on streamed bars, rejects to quarantined_bars
 future_tolerance_seconds = 5  # a tick stamped further ahead of the clock is dropped and counted
+# How long a failed bar write waits before the next try. The bars stay buffered.
+write_retry = { initial_seconds = 5, multiplier = 2, max_seconds = 60, jitter = 0 }
+# How long a failed gap backfill waits before the next try, and for how many
+# hours after the gap it is tried. The status counts the gap as open until filled.
+refill_retry = { initial_seconds = 120, multiplier = 2, max_seconds = 900, jitter = 0 }
+refill_retry_hours = 8
 run_in_app = false        # run inside `stonks serve`, writing through the lake_write lane
 
 [streaming.record]
