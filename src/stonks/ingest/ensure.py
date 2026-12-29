@@ -905,30 +905,45 @@ class _Prefetcher:
         self._futures: dict[str, Future] = {}
         self._position = {t: i for i, t in enumerate(order)}
         self._next = 0
+        #: The last ticker asked for ahead of its turn, once it answered.
+        self._jumped: int | None = None
+        self._ahead: set[str] = set()
         self._submit_until(window)
 
     def _submit_until(self, index: int) -> None:
         while self._next < min(index, len(self._order)):
             t = self._order[self._next]
             self._next += 1
-            if t in self._todo:
+            if t in self._todo and t not in self._ahead:
                 self._futures[t] = self._pool.submit(self._work, t)
 
     def get(self, ticker: str) -> list[Any]:
-        if ticker in self._ready:
-            rows = self._ready.pop(ticker)
-        else:
-            if ticker not in self._futures:
-                self._submit_until(self._position[ticker] + 1)
-            future = self._futures.pop(ticker, None)
-            if future is None:
-                raise DataSourceError(f"{ticker} was not scheduled for fetching")
-            try:
-                rows = future.result()
-            finally:
-                self._submit_until(self._position[ticker] + 1 + self._window)
+        rows = self._ready.pop(ticker) if ticker in self._ready else self._result(ticker)
         self._fetched[ticker] = rows
         return rows
+
+    def _result(self, ticker: str) -> list[Any]:
+        if ticker not in self._todo:
+            raise DataSourceError(f"{ticker} was not scheduled for fetching")
+        at = self._position[ticker]
+        if self._jumped is not None and at == self._jumped + 1:
+            # the writer goes on from the ticker it jumped to
+            self._next = max(self._next, at)
+        self._jumped = None
+        if at > self._next:
+            # a check whether the source answers: one ticker, not the
+            # whole list before it
+            self._ahead.add(ticker)
+            rows = self._pool.submit(self._work, ticker).result()
+            self._jumped = at
+            return rows
+        if ticker not in self._futures:
+            self._submit_until(at + 1)
+        future = self._futures.pop(ticker, None) or self._pool.submit(self._work, ticker)
+        try:
+            return future.result()
+        finally:
+            self._submit_until(at + 1 + self._window)
 
     def cancel(self) -> None:
         for future in self._futures.values():

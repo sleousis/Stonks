@@ -24,6 +24,7 @@ class SymbolsPhase(BackfillPhase):
     order = 10
     title = "Exchanges and symbol lists"
     batch_size = 2
+    refresh_after = timedelta(days=7)
 
     def listing_ttl(self, ctx: BackfillContext) -> timedelta | None:
         return timedelta(days=ctx.settings.symbols_relist_days)
