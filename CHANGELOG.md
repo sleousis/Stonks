@@ -57,7 +57,7 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 Response fields that gained a value since 1.0.0. Clients show a value they do not know as plain text (REQ-API-CONTRACT-9), and `uv run python -m tools.openapi_diff` fails while a new value is missing here.
 
 - Job `status`: `interrupted`.
-- Live stages (`stage`, `next_stage`, `from_stage`, `to_stage`, `target`, `live_stage`): `gateway_readonly`.
+- Live stages (`stage`, `next_stage`, `from_stage`, `to_stage`, `target`, `live_stage`): `gateway_readonly`, `exchange_practice`.
 - Halt `kind`: `day_loss`.
 - Order drafts `status`: `needs_recheck`, `voided`, `withdrawn`.
 - Manual order `order_type`: `stop`, `stop_limit`.

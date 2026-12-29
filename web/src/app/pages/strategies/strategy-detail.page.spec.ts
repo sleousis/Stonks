@@ -896,9 +896,15 @@ describe('StrategyDetailPage', () => {
       strategy_id: 'momentum-v3',
     });
     (await nextRequest(controller, '/api/studio/blocks')).flush(CATALOGUE);
-    await settle();
-    expect(el.querySelector('app-strategy-rules')!.textContent).toContain('Buy when');
-  });
+    // the map is a chunk of its own, so how long it takes to load is not ours to say
+    await vi.waitFor(
+      async () => {
+        await settle();
+        expect(el.querySelector('app-strategy-rules')!.textContent).toContain('Buy when');
+      },
+      { timeout: 20_000 },
+    );
+  }, 30_000);
 
   it('gives a strategy of any other kind no Rules tab', async () => {
     await load();
