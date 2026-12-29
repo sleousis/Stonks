@@ -1,14 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import type { Mover } from '../../api/models';
+import type { Mover, TodayMarketsView } from '../../api/models';
 import { oldestDay } from '../../core/format/data-day';
 import { formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { HomeStore } from './home-store';
-import { type MoveRow, USUAL_LANE, moveRow } from './markets-view';
+import { type MoveRow, UNREAD, USUAL_LANE, moveRow } from './markets-view';
 
 interface MoveGroup {
   id: string;
@@ -138,7 +138,9 @@ interface MoveGroup {
                 }}
               </p>
             }
-            @if (!groups().length) {
+            @if (unread('prices')) {
+              <p>{{ unreadText | t }}</p>
+            } @else if (!groups().length) {
               <p>
                 {{
                   'There are no recent prices for what you hold and watch, so nothing shows here yet.'
@@ -146,7 +148,9 @@ interface MoveGroup {
                 }}
               </p>
             }
-            @if (noDates()) {
+            @if (unread('calendars')) {
+              <p>{{ 'Could not read the dates around these moves. Reload the page to try again.' | t }}</p>
+            } @else if (noDates()) {
               <p>
                 {{
                   'No earnings or dividend dates are stored. They come with a data plan that includes calendars.'
@@ -362,9 +366,13 @@ interface MoveGroup {
         padding: var(--space-3) 0;
       }
       .against {
-        grid-template-columns: minmax(0, 1fr) auto;
+        /* A set width for the words, so the lane stands at one place in every row. */
+        grid-template-columns: minmax(0, 1fr) 8.5rem;
         align-items: center;
         gap: var(--space-3);
+      }
+      .gauge + .compare {
+        text-align: right;
       }
       .change {
         font-size: var(--text-lead);
@@ -407,6 +415,10 @@ export class MovesSection {
   protected readonly priceDay = computed(() =>
     oldestDay((this.view()?.movers ?? []).map((m) => m.day)),
   );
+  protected readonly unreadText = UNREAD;
+  protected unread(kind: TodayMarketsView['unread'][number]): boolean {
+    return !!this.view()?.unread.includes(kind);
+  }
   protected readonly noDates = computed(() => !!this.view()?.missing.includes('calendars'));
   protected readonly rest = computed(() => {
     const n = this.view()?.quiet ?? 0;

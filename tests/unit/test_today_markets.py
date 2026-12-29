@@ -96,6 +96,15 @@ def test_a_price_that_stopped_is_never_called_todays_move():
     assert recent_moves({}, max_gap_days=7) == {}
 
 
+def test_two_closes_with_a_hole_between_them_are_no_move():
+    """A month of missing prices is not what the instrument did in a day."""
+    day = date(2026, 12, 21)
+    hole = _move("HOLE.US", previous_day=day - timedelta(days=30))
+    new_year = _move("LUNAR.SHG", previous_day=day - timedelta(days=11))
+    recent = recent_moves({"HOLE.US": hole, "LUNAR.SHG": new_year}, max_gap_days=7)
+    assert set(recent) == {"LUNAR.SHG"}
+
+
 def test_the_most_unusual_move_comes_first_not_the_biggest_percent():
     from stonks.today.moves import unusualness
 

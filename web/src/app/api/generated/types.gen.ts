@@ -36497,6 +36497,12 @@ export type TodayMarketsView = {
      */
     unpriced_count: number;
     /**
+     * Unread
+     *
+     * Kinds of data whose read broke this time. They may well be stored, so nothing here says there are none.
+     */
+    unread: Array<'prices' | 'calendars' | 'news' | 'indices'>;
+    /**
      * Watched
      *
      * Instruments only on your watchlists.
@@ -40333,6 +40339,12 @@ export type TodayMarketsViewWritable = {
      * Unpriced Count
      */
     unpriced_count: number;
+    /**
+     * Unread
+     *
+     * Kinds of data whose read broke this time. They may well be stored, so nothing here says there are none.
+     */
+    unread: Array<'prices' | 'calendars' | 'news' | 'indices'>;
     /**
      * Watched
      *

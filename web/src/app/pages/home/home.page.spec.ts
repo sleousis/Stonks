@@ -2,7 +2,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { PnlSeries, PortfolioView } from '../../api/models';
+import type { PnlSeries, PortfolioView, TodayMarketsView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { activeFormat, browserFormat, formatDate, formatLongDay } from '../../core/format/format';
@@ -11,7 +11,7 @@ import { AUTO_REFRESH_MS } from '../../shared/auto-refresh';
 import { ADMIN, TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
-import { exchange, markets } from '../../../testing/today-markets-fixtures';
+import { exchange, markets, mover } from '../../../testing/today-markets-fixtures';
 import { HomePage, pricesFreshness, sessionDayName, standfirst } from './home.page';
 
 const PORTFOLIO: PortfolioView = {
@@ -86,7 +86,7 @@ describe('HomePage', () => {
     await loading;
   }
 
-  async function flushCommon() {
+  async function flushCommon(over: Partial<TodayMarketsView> = { held: 2 }) {
     (await nextRequest(controller, '/api/notifications')).flush({ items: [], unread_count: 0 });
     (await nextRequest(controller, '/api/subscriptions')).flush(page([]));
     (await nextRequest(controller, '/api/ticks')).flush(page([]));
@@ -94,17 +94,17 @@ describe('HomePage', () => {
     (await nextRequest(controller, '/api/tickets')).flush(page([]));
     (await nextRequest(controller, '/api/orders/drafts')).flush(page([]));
     (await nextRequest(controller, '/api/health/price-check')).flush(null);
-    await flushMarkets();
+    await flushMarkets(over);
   }
 
   /** The parts that load once the page is idle. */
-  async function flushMarkets() {
+  async function flushMarkets(over: Partial<TodayMarketsView> = { held: 2 }) {
     (await nextRequest(controller, '/api/today/markets')).flush(
       markets({
-        held: 2,
         exchanges: [
           exchange({ calendar: '24/7', always_open: true, opens_at: null, closes_at: null }),
         ],
+        ...over,
       }),
     );
     (await nextRequest(controller, '/api/market/breadth')).flush(EMPTY_BREADTH);
@@ -333,7 +333,7 @@ describe('HomePage', () => {
   describe('first use and failures (REQ-UX-TODAY-10, REQ-UX-TODAY-11, REQ-UX-PAGE-10)', () => {
     const VIEWER_ONLY = { ...TRADER, role: 'viewer', scopes: ['read'] } as typeof TRADER;
 
-    async function firstVisit(me: typeof TRADER, prices: number | null) {
+    async function firstVisit(me: typeof TRADER, prices: number | null, watched = 0) {
       await signIn(me);
       const fixture = TestBed.createComponent(HomePage);
       fixture.detectChanges();
@@ -345,7 +345,7 @@ describe('HomePage', () => {
           currency: 'EUR',
         });
       }
-      await flushCommon();
+      await flushCommon({ watched, movers: watched ? [mover({ held: false })] : [] });
       (await nextRequest(controller, '/api/retirement-choices')).flush(page([]));
       await tick(5);
       fixture.detectChanges();
@@ -395,6 +395,12 @@ describe('HomePage', () => {
       controller.expectNone('/api/portfolio');
       controller.expectNone('/api/pnl');
       controller.expectNone('/api/orders/fills');
+    });
+
+    it('REQ-UX-TODAY-12: shows what moved on a watchlist before there is a portfolio', async () => {
+      const el = await firstVisit(TRADER, null, 1);
+      expect(el.querySelector('app-first-use')).not.toBeNull();
+      expect(el.querySelector('app-moves-section .move')?.textContent).toContain('AAPL.US');
     });
 
     it('sends an admin of an empty install to load prices first', async () => {

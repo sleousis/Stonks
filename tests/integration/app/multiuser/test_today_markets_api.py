@@ -135,6 +135,28 @@ def test_one_broken_part_never_costs_the_page(client, people, told, monkeypatch)
     body = got.json()
     assert [(m["ticker"], m["reasons"]) for m in body["movers"]] == [("UP.US", [])]
     assert (body["headlines"], body["indices"]) == ([], [])
+    # named as unread, never as something the data does not hold
+    assert body["unread"] == ["calendars", "news", "indices"]
+    assert body["missing"] == []
+
+
+def test_prices_that_could_not_be_read_are_not_called_missing(client, people, told, monkeypatch):
+    def broken(*_args, **_kw):
+        raise OSError("the disk was busy")
+
+    monkeypatch.setattr("stonks.app.today_markets.read_closes", broken)
+    body = client.get(URL, headers=people["alice"]["headers"]).json()
+    assert (body["movers"], body["unpriced"], body["unpriced_count"]) == ([], [], 0)
+    assert body["unread"] == ["prices", "indices"]
+    assert body["missing"] == []
+    assert [h["title"] for h in body["headlines"]] == ["Flat and Up", "Up beats"]
+
+
+def test_a_headline_from_the_future_waits(client, people, told, settings):
+    with DuckDBLake(settings.lake.path) as lake:
+        _news(lake, "UP.US", "Tomorrow", NOW + timedelta(hours=9), None)
+    body = client.get(URL, headers=people["alice"]["headers"]).json()
+    assert [h["title"] for h in body["headlines"]] == ["Flat and Up", "Up beats"]
 
 
 def test_a_busy_evening_never_costs_a_move_its_facts(client, people, told, settings):
@@ -238,6 +260,7 @@ def test_a_lake_without_news_or_calendar_tables_leaves_only_those_parts_empty(
     assert [m["ticker"] for m in body["movers"]] == ["UP.US"]
     assert body["movers"][0]["reasons"] == []
     assert body["missing"] == ["calendars", "news", "indices"]
+    assert body["unread"] == []
 
 
 def test_it_rides_on_the_first_screen_and_needs_a_sign_in(client):

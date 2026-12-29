@@ -10,6 +10,7 @@ import { oldestDay } from '../../core/format/data-day';
 import { Sparkline } from '../../shared/chart/sparkline';
 import { AsOf, LoadingState } from '../../shared/ui/states';
 import { HomeStore } from './home-store';
+import { UNREAD } from './markets-view';
 
 interface IndexCell {
   ticker: string;
@@ -62,6 +63,8 @@ export function indexCell(line: IndexLine): IndexCell {
           <div class="section-body">
             <app-loading-state [label]="'Loading the index charts' | t" [rows]="3" />
           </div>
+        } @else if (unread()) {
+          <p class="hint">{{ unreadText | t }}</p>
         } @else if (cells().length === 0) {
           <p class="hint">
             {{
@@ -194,5 +197,7 @@ export class IndexCharts {
   protected readonly day = computed(() =>
     oldestDay((this.view()?.indices ?? []).map((i) => i.as_of)),
   );
+  protected readonly unreadText = UNREAD;
+  protected readonly unread = computed(() => !!this.view()?.unread.includes('indices'));
   protected readonly canLoad = computed(() => this.session.can('operations.run'));
 }

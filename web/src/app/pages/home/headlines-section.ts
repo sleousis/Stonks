@@ -15,7 +15,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PLAN_COPY } from '../../shared/ui/data-plan-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { HomeStore } from './home-store';
-import { httpsUrl } from './markets-view';
+import { UNREAD, httpsUrl } from './markets-view';
 
 /** Headlines shown before "Show more". */
 export const HEADLINES_SHOWN = 5;
@@ -50,7 +50,9 @@ export const HEADLINES_SHOWN = 5;
           </div>
         } @else if (all().length === 0) {
           <p class="hint">
-            @if (noSource()) {
+            @if (unread()) {
+              {{ unreadText | t }}
+            } @else if (noSource()) {
               {{ plan.what | t }}
               @if (canLoad()) {
                 {{ plan.admin | t }}
@@ -205,5 +207,7 @@ export class HeadlinesSection {
     this.open() ? this.all() : this.all().slice(0, HEADLINES_SHOWN),
   );
   protected readonly noSource = computed(() => !!this.view()?.missing.includes('news'));
+  protected readonly unreadText = UNREAD;
+  protected readonly unread = computed(() => !!this.view()?.unread.includes('news'));
   protected readonly canLoad = computed(() => this.session.can('operations.run'));
 }

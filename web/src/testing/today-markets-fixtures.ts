@@ -54,6 +54,7 @@ export function markets(over: Partial<TodayMarketsView> = {}): TodayMarketsView 
     headlines: [],
     headlines_about: 'market',
     missing: [],
+    unread: [],
     data_as_of: null,
     ...over,
   };

@@ -66085,6 +66085,20 @@
             "title": "Unpriced Count",
             "type": "integer"
           },
+          "unread": {
+            "description": "Kinds of data whose read broke this time. They may well be stored, so nothing here says there are none.",
+            "items": {
+              "enum": [
+                "prices",
+                "calendars",
+                "news",
+                "indices"
+              ],
+              "type": "string"
+            },
+            "title": "Unread",
+            "type": "array"
+          },
           "watched": {
             "description": "Instruments only on your watchlists.",
             "title": "Watched",
@@ -66105,6 +66119,7 @@
           "headlines",
           "headlines_about",
           "missing",
+          "unread",
           "data_as_of"
         ],
         "title": "TodayMarketsView",

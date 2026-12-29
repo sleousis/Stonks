@@ -300,7 +300,11 @@ const MARKETS_REFRESH_MS = 5 * 60_000;
     @if (store.firstUse()) {
       <app-first-use />
       @defer (on idle) {
-        <div class="start">
+        <div class="start" [class.with-moves]="followsNames()">
+          <!-- No portfolio yet, but a watchlist: its moves are theirs already. -->
+          @if (followsNames()) {
+            <app-moves-section class="moves" *appSection />
+          }
           <app-exchanges-section class="exchanges" *appSection />
           <app-index-charts class="indices" *appSection />
           <app-headlines-section class="news" lead *appSection />
@@ -405,6 +409,15 @@ const MARKETS_REFRESH_MS = 5 * 60_000;
       .start {
         grid-template: 'indices exchanges' auto 'news exchanges' 1fr / minmax(0, 1fr) 380px;
       }
+      .start.with-moves {
+        grid-template: 'moves exchanges' auto 'indices exchanges' auto 'news exchanges' 1fr / minmax(
+            0,
+            1fr
+          ) 380px;
+      }
+      .start > .moves {
+        grid-area: moves;
+      }
       .exchanges {
         grid-area: exchanges;
       }
@@ -461,6 +474,12 @@ export class HomePage {
   /** The strategy switches stay fresh too (UX-12). */
   protected readonly strategiesAuto = autoRefresh(() => [this.store.subs], {
     triggers: [this.day.runsPassed],
+  });
+
+  /** Someone without a portfolio can still watch names. */
+  protected readonly followsNames = computed(() => {
+    const markets = this.store.markets;
+    return markets.hasValue() && markets.value().held + markets.value().watched > 0;
   });
 
   /** New closes and headlines arrive with the data updates, and after a trading run. */

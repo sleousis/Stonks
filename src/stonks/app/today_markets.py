@@ -10,7 +10,8 @@ Everything comes from what is stored. Nothing is fetched from a vendor, and
 nothing is guessed: ``missing`` names each kind of data the lake does not
 hold, so the page can say so. Every part is read on its own. One missing
 table (an older lake, a free data plan) leaves that part empty and never
-fails the page (P49).
+fails the page (P49). A read that broke is named in ``unread`` instead, so
+the page never says that stored data does not exist.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
+import duckdb
 import pandas as pd
 from pydantic import BaseModel, Field, computed_field
 
@@ -60,6 +62,7 @@ NEWS_ROWS = 300
 NEWS_PER_MOVE = 3
 
 MissingKind = Literal["prices", "calendars", "news", "indices"]
+_KINDS: tuple[MissingKind, ...] = ("prices", "calendars", "news", "indices")
 
 
 class Mover(BaseModel):
@@ -107,6 +110,10 @@ class TodayMarketsView(BaseModel):
     missing: list[MissingKind] = Field(
         description="Kinds of data the lake holds nothing of, so the page can say so."
     )
+    unread: list[MissingKind] = Field(
+        description="Kinds of data whose read broke this time. They may well be stored, so "
+        "nothing here says there are none."
+    )
 
     @computed_field(
         description="The last price day behind the moves and the charts; null without any "
@@ -147,6 +154,7 @@ def _view(
     followed: list[str],
     now: datetime,
 ) -> TodayMarketsView:
+    parts = _Parts()
     classes: dict[str, str] = _part(lambda: lake.get_asset_classes(followed), {})
     exchanges = _part(
         lambda: exchange_states(
@@ -161,7 +169,9 @@ def _view(
     uses = any(s.instruments for s in exchanges)
     specs = wanted_indices(settings.indices, [s.calendar for s in exchanges] if uses else [])
     index_tickers = [t for spec in specs for t in spec.tickers]
-    closes = _part(lambda: _closes(lake, [*followed, *index_tickers], settings, now), _NO_CLOSES)
+    closes = parts.read(
+        "prices", lambda: _closes(lake, [*followed, *index_tickers], settings, now), _NO_CLOSES
+    )
     recent = recent_moves(
         measure_moves(
             closes.loc[closes["ticker"].isin(followed), :], usual_days=settings.usual_days
@@ -169,7 +179,8 @@ def _view(
         max_gap_days=settings.max_gap_days,
     )
     picked = _picked(recent, held, watched, settings)
-    lines: list[IndexLine] = _part(
+    lines: list[IndexLine] = parts.read(
+        "indices",
         lambda: index_lines(
             specs,
             closes,
@@ -182,30 +193,42 @@ def _view(
     about = followed or [line.ticker for line in lines] or index_tickers
     store = CalendarStore(lake)
     since = now.date() - timedelta(days=settings.headline_days)
-    news: list[NewsItem] = _part(
+    news: list[NewsItem] = parts.read(
+        "news",
         lambda: store.news(about, limit=NEWS_ROWS, since=since, per_ticker=settings.max_headlines),
         [],
     )
-    unpriced = [t for t in followed if t not in recent]
+    stories: list[Headline] = parts.read(
+        "news",
+        lambda: headlines(
+            [n for n in news if n.published_at <= now],  # a source's clock can run ahead
+            limit=settings.max_headlines,
+            per_ticker=settings.headlines_per_ticker,
+        ),
+        [],
+    )
+    movers = _movers(lake, store, picked, set(held), classes, parts)
+    if "prices" in parts.unread:  # the charts are drawn from the same read
+        parts.unread.add("indices")
+        unpriced = []
+    else:
+        unpriced = [t for t in followed if t not in recent]
+    missing = _missing(lake, parts, priced=bool(recent) or not followed, drawn=bool(lines))
     return TodayMarketsView(
         read_at=now,
         held=len(held),
         watched=len(watched),
-        movers=_movers(lake, store, picked, set(held), classes),
+        movers=movers,
         quiet=len(recent) - len(picked),
         unpriced=unpriced[:MAX_UNPRICED],
         unpriced_count=len(unpriced),
         exchanges=exchanges,
         follows_exchanges=uses,
         indices=lines,
-        headlines=_part(
-            lambda: headlines(
-                news, limit=settings.max_headlines, per_ticker=settings.headlines_per_ticker
-            ),
-            [],
-        ),
+        headlines=stories,
         headlines_about="followed" if followed else "market",
-        missing=_missing(lake, priced=bool(recent) or not followed, drawn=bool(lines)),
+        missing=missing,
+        unread=[kind for kind in _KINDS if kind in parts.unread],
     )
 
 
@@ -238,6 +261,7 @@ def _movers(
     picked: list[Move],
     held: set[str],
     classes: dict[str, str],
+    parts: _Parts,
 ) -> list[Mover]:
     """``picked`` with names and the dated facts between their two closes."""
     if not picked:
@@ -245,16 +269,24 @@ def _movers(
     tickers = [m.ticker for m in picked]
     start, end = min(m.previous_day for m in picked), max(m.day for m in picked)
     facts = _part(lambda: _facts(lake, tickers), {})
-    earnings: list[EarningsEvent] = _part(lambda: store.earnings(start, end, tickers=tickers), [])
-    dividends: list[DividendEvent] = _part(lambda: store.dividends(start, end, tickers=tickers), [])
-    filings: list[FilingEvent] = _part(lambda: store.filings(start, end, tickers=tickers), [])
+    earnings: list[EarningsEvent] = parts.read(
+        "calendars", lambda: store.earnings(start, end, tickers=tickers), []
+    )
+    dividends: list[DividendEvent] = parts.read(
+        "calendars", lambda: store.dividends(start, end, tickers=tickers), []
+    )
+    filings: list[FilingEvent] = parts.read(
+        "calendars", lambda: store.filings(start, end, tickers=tickers), []
+    )
     windows = {
         m.ticker: move_window(
             m, _part(lambda t=m.ticker: calendar_for_ticker(t, classes.get(t)), None)
         )
         for m in picked
     }
-    news: list[NewsItem] = _part(lambda: store.news_in(windows, per_ticker=NEWS_PER_MOVE), [])
+    news: list[NewsItem] = parts.read(
+        "news", lambda: store.news_in(windows, per_ticker=NEWS_PER_MOVE), []
+    )
 
     def reasons(move: Move, after: datetime, until: datetime) -> list[MoveReason]:
         return move_reasons(
@@ -282,7 +314,9 @@ def _movers(
                 usual_pct=move.usual,
                 previous_day=move.previous_day,
                 day=move.day,
-                reasons=_part(lambda m=move, a=after, u=until: reasons(m, a, u), []),
+                reasons=parts.read(
+                    "calendars", lambda m=move, a=after, u=until: reasons(m, a, u), []
+                ),
             )
         )
     return out
@@ -301,23 +335,24 @@ def _text(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _missing(lake: Any, *, priced: bool, drawn: bool) -> list[MissingKind]:
-    """The kinds of data the lake holds nothing of."""
-    out: list[MissingKind] = []
-    if not priced:
-        out.append("prices")
-    if not (_stored(lake, "earnings_calendar") or _stored(lake, "dividend_calendar")):
-        out.append("calendars")
-    if not _stored(lake, "news"):
-        out.append("news")
-    if not drawn:
-        out.append("indices")
-    return out
+def _missing(lake: Any, parts: _Parts, *, priced: bool, drawn: bool) -> list[MissingKind]:
+    """The kinds of data the lake holds nothing of. One that could not be read
+    is not among them."""
+
+    def stored(kind: MissingKind, *tables: str) -> bool:
+        return any(parts.read(kind, lambda t=t: _has_rows(lake, t), False) for t in tables)
+
+    there: dict[MissingKind, bool] = {
+        "prices": priced,
+        "calendars": stored("calendars", "earnings_calendar", "dividend_calendar"),
+        "news": stored("news", "news"),
+        "indices": drawn,
+    }
+    return [kind for kind in _KINDS if not there[kind] and kind not in parts.unread]
 
 
-def _stored(lake: Any, table: str) -> bool:
-    """Whether ``table`` holds a row. A table an older lake lacks holds none."""
-    return _part(lambda: bool(len(lake.sql(f"SELECT 1 AS x FROM {table} LIMIT 1"))), False)
+def _has_rows(lake: Any, table: str) -> bool:
+    return bool(len(lake.sql(f"SELECT 1 AS x FROM {table} LIMIT 1")))
 
 
 def _instruments(tickers: list[str]) -> list[str]:
@@ -330,6 +365,23 @@ def _instruments(tickers: list[str]) -> list[str]:
         except ValueError:
             out.append(ticker)
     return list(dict.fromkeys(out))
+
+
+class _Parts:
+    """Reads each part on its own and keeps which kinds of data broke."""
+
+    def __init__(self) -> None:
+        self.unread: set[MissingKind] = set()
+
+    def read[T](self, kind: MissingKind, read: Callable[[], T], default: T) -> T:
+        try:
+            return read()
+        except duckdb.CatalogException:  # an older lake without the table holds none of it
+            return default
+        except Exception as exc:
+            _log.warning("today.part_failed", part=kind, error_type=type(exc).__name__)
+            self.unread.add(kind)
+            return default
 
 
 def _part[T](read: Callable[[], T], default: T) -> T:

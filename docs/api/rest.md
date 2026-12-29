@@ -14410,6 +14410,7 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `read_at` | date-time | yes |  |
 | `unpriced` | list[string] | yes | Followed instruments without a recent price, the first few. |
 | `unpriced_count` | integer | yes |  |
+| `unread` | list["prices" \| "calendars" \| "news" \| "indices"] | yes | Kinds of data whose read broke this time. They may well be stored, so nothing here says there are none. |
 | `watched` | integer | yes | Instruments only on your watchlists. |
 
 ### TokenCreateRequest

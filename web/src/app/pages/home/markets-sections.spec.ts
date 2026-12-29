@@ -145,6 +145,17 @@ describe('the markets sections of Today', () => {
       expect(text(el)).not.toContain('They may explain the move');
     });
 
+    it('never says stored data does not exist when only its read broke', async () => {
+      const { el } = await render(
+        MovesSection,
+        markets({ held: 1, unread: ['prices', 'calendars', 'indices'] }),
+      );
+      expect(text(el)).toContain('Could not read this just now.');
+      expect(text(el)).toContain('Could not read the dates around these moves.');
+      expect(text(el)).not.toContain('There are no recent prices');
+      expect(text(el)).not.toContain('are stored');
+    });
+
     it('says so when the read fails, and asks again', async () => {
       const fixture = TestBed.createComponent(MovesSection);
       fixture.detectChanges();
@@ -229,6 +240,12 @@ describe('the markets sections of Today', () => {
       expect(el.querySelector('a')).toBeNull();
     });
 
+    it('says when the charts could not be read', async () => {
+      const { el } = await render(IndexCharts, markets({ unread: ['indices'] }));
+      expect(text(el)).toContain('Could not read this just now.');
+      expect(text(el)).not.toContain('No index prices');
+    });
+
     it('offers an admin the data page', async () => {
       const { el } = await render(IndexCharts, markets({ missing: ['indices'] }), ADMIN);
       expect(el.querySelector('a')?.getAttribute('href')).toBe('/data');
@@ -286,6 +303,12 @@ describe('the markets sections of Today', () => {
       const { el } = await render(HeadlinesSection, markets({ missing: ['news'] }));
       expect(text(el)).toContain('come with a paid data plan, and none are stored yet.');
       expect(el.querySelector('.hint a')).toBeNull();
+    });
+
+    it('a read that broke is not a quiet week', async () => {
+      const { el } = await render(HeadlinesSection, markets({ unread: ['news'] }));
+      expect(text(el)).toContain('Could not read this just now.');
+      expect(text(el)).not.toContain('No headlines');
     });
 
     it('a quiet week is not a missing source', async () => {

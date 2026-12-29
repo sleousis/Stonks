@@ -2804,6 +2804,10 @@ flowchart LR
     with a link to Data for an admin. Someone with no portfolio and no
     watchlist sees the usual exchanges, the index charts and headlines about
     those indices under their first step.
+  - A read that broke says "Could not read this just now" (`unread` in the
+    answer), never that the data is not there.
+  - Someone with a watchlist but no portfolio sees What moved too, above the
+    index charts.
   - Counts, days and the list of indices are set in `[today]`
     (`config/default.toml`).
 - **Dashboard** (admins, `pages/dashboard/`): a standfirst from the checks

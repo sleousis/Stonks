@@ -154,6 +154,10 @@ describe('markets-view', () => {
       expect(factLine(reason({ kind: 'filing', items: ['Departure of directors'] }))?.text).toBe(
         'SEC filing 2026-12-21: Departure of directors',
       );
+      // Accepted at 23:30 UTC on the 21st: already the 22nd in Berlin.
+      expect(factLine(reason({ kind: 'filing', at: '2026-12-21T23:30:00Z' }))?.text).toBe(
+        'SEC filing 2026-12-22',
+      );
       expect(
         factLine(reason({ kind: 'news', title: 'Up beats', source_name: 'Wire' })),
       ).toMatchObject({ text: 'Up beats', source: 'Wire', url: null });

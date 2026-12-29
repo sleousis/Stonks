@@ -34,6 +34,9 @@ MIN_USUAL_DAYS = 5
 #: say, and the smallest one that counts.
 TYPICAL_DAY = 0.02
 CALM_DAY = 0.0025
+#: Calendar days between two closes that still make one move. The longest
+#: holiday closures (Lunar New Year) are shorter, so more is a hole in the data.
+MAX_CLOSE_GAP_DAYS = 14
 #: The 8-K items that only carry the results themselves.
 RESULTS_ITEMS = frozenset({"2.02", "7.01", "9.01"})
 #: Item names listed for one filing.
@@ -114,11 +117,16 @@ def measure_moves(closes: pd.DataFrame, *, usual_days: int) -> dict[str, Move]:
 
 def recent_moves(moves: dict[str, Move], *, max_gap_days: int) -> dict[str, Move]:
     """The moves that belong to the newest session or close to it. A ticker
-    whose price stopped before that has none."""
+    whose price stopped before that has none, and so has one whose two closes
+    lie so far apart that prices between them are missing."""
     if not moves:
         return {}
     edge = max(m.day for m in moves.values()) - timedelta(days=max_gap_days)
-    return {t: m for t, m in moves.items() if m.day >= edge}
+    return {
+        t: m
+        for t, m in moves.items()
+        if m.day >= edge and (m.day - m.previous_day).days <= MAX_CLOSE_GAP_DAYS
+    }
 
 
 def move_window(move: Move, calendar: MarketCalendar | None) -> tuple[datetime, datetime]:

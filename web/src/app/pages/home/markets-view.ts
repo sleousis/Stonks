@@ -157,6 +157,9 @@ export function compareText(m: Pick<Mover, 'change_pct' | 'usual_pct'>): string 
   });
 }
 
+/** Said in place of a part whose read broke: the data may well be there. */
+export const UNREAD = msg('Could not read this just now. Reload the page to try again.');
+
 /** A dated fact between the two closes, ready to show. */
 export interface FactLine {
   kind: MoveReason['kind'];
@@ -173,7 +176,8 @@ export function httpsUrl(url: string | null | undefined): string | null {
 }
 
 export function factLine(r: MoveReason): FactLine | null {
-  const day = formatDate(r.day);
+  // A filing late in New York can be the next day here: its time decides.
+  const day = formatDate(r.at ?? r.day);
   const line = (text: string): FactLine => ({
     kind: r.kind,
     text,
