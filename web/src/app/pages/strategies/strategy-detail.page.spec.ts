@@ -166,12 +166,16 @@ const SIMULATED: BrokerInfo = {
   paper: true,
   allow_live: false,
   credentials_configured: false,
+  real_money_books: 0,
+  trades_real_money: false,
 };
 const REAL: BrokerInfo = {
   kind: 'alpaca',
   paper: false,
   allow_live: true,
   credentials_configured: true,
+  real_money_books: 0,
+  trades_real_money: true,
 };
 
 const page = <T>(items: T[]) => ({ items, total: items.length, limit: 10, offset: 0 });

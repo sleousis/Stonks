@@ -1,5 +1,6 @@
 import type { PortfolioRef } from '../../api/portfolios.service';
 import { MISSING, formatNumber } from '../../core/format/format';
+import { liveIn } from '../../core/portfolio/portfolio-context.service';
 import { humanize } from '../../shared/ui/param-form/param-spec';
 import { msg, t } from '../../core/i18n/translate';
 
@@ -43,7 +44,5 @@ export function portfolioLive(
   id: string | null | undefined,
   options: readonly PortfolioRef[],
 ): boolean | null {
-  const p = id ? options.find((o) => o.id === id) : options.find((o) => o.is_default);
-  if (!p?.trading) return null;
-  return p.trading === 'live';
+  return liveIn(options, id);
 }

@@ -29,8 +29,8 @@ from stonks.mcp.tools.common import (
     step_up_refusal,
 )
 
-#: Broker the production tick trades through (``BrokerInfo``). A
-#: non-dry-run tick needs it to report a simulated or paper broker.
+#: What a trading run trades through (``BrokerInfo``). A non-dry-run tick
+#: needs it to report a simulated or paper broker and no real-money portfolio.
 BROKER_STATUS_PATH = "/api/brokers"
 
 
@@ -106,7 +106,8 @@ def register(t: ToolContext) -> None:
         """Queue one trading run (rank active strategies, then trade the winner).
         Dry run by default. Without confirm=true returns a preview and queues
         nothing. A real trading run (dry_run=false) needs a reason, and is refused unless
-        GET /api/brokers reports a simulated or paper broker."""
+        GET /api/brokers reports a simulated or paper broker and no portfolio
+        that trades real money."""
         body = drop_none(
             {
                 "dry_run": dry_run,
@@ -152,10 +153,10 @@ async def _broker_live_state(api: ApiClient) -> str:
 def _live_refusal(state: str) -> str:
     if state == "on":
         return (
-            "refusing a real trading run: the API's broker is not simulated or paper, "
-            "so it trades real money. Start it from the command line or the web app, not through MCP."
+            "refusing a real trading run: it would send real-money orders, through the system "
+            "broker or a portfolio's own. This tool cannot trade real money. Start it from the command line or the web app, not through MCP."
         )
     return (
-        "refusing a real trading run: the API did not report a simulated or paper broker, so "
-        "MCP cannot rule out live trading. Use dry_run=true, or the CLI/UI."
+        "refusing a real trading run: the API did not report a simulated or paper broker and no "
+        "real-money portfolio, so MCP cannot rule out live trading. Use dry_run=true, or the CLI/UI."
     )
