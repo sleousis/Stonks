@@ -1286,7 +1286,7 @@ Rules the code enforces, whatever the model says:
 - Models remember prices from before their training cutoff. So a trial runs only when its validation window starts after `model_cutoff`. Without a cutoff the loop is off.
 - A trial never reads the lockbox (the last `[lab.lockbox] months`, see the lab governance table). The prompt names the lockbox start and the last allowed end date. A window that ends on or after the lockbox start is rejected with that date, and the lab checks again before it runs anything. A session never opens the lockbox, even for an admin.
 - The validation window must fit between the cutoff and the lockbox, with at least 60 days between them. When it does not, the session is refused at start ("no validation window fits"), and a queued session whose room ran out stops before it asks the model anything. Fix it with a model whose cutoff is earlier, or a shorter lockbox.
-- The suite holds only tests that judge the validation window or the run's own trials (`oos`, `deflated_sharpe`, `pbo`, `period_stability`, `perturbation`, `runs_test`, `forecast_skill`). Walk-forward and permutation tests score older folds, so they are left out.
+- The suite holds only tests that judge the validation window or the run's own trials (`oos`, `deflated_sharpe`, `pbo`, `period_stability`, `perturbation`, `runs_test`, `forecast_skill`, `lookahead`). Walk-forward and permutation tests score older folds, so they are left out.
 - Every lab run is a normal ledgered run in the session's trial family. Deflated Sharpe counts the larger of the class's trials and the session's trials. A run stopped half way counts its whole budget as failed trials.
 - It never registers or promotes. A proposal that asks to is rejected. A person registers a result and promotes it through the go-live check as usual.
 - A frozen assistant starts no session, and a freeze stops a running one.
@@ -1300,7 +1300,7 @@ Settings under `[assistant.research]`:
 | `max_proposals` | 10 | Proposals per session, rejected ones too. |
 | `max_cpu_seconds` | 3600 | Compute per session: lab wall time times the lab's worker count. Checked between trials. |
 | `max_budget_per_proposal` | 50 | Tuning trials per proposal. |
-| `survival_tests` | oos, deflated_sharpe, pbo | The suite of every research run. |
+| `survival_tests` | oos, lookahead, deflated_sharpe, pbo | The suite of every research run. |
 | `min_hypothesis_chars`, `min_premortem_chars` | 40, 20 | Shortest hypothesis and premortem. |
 
 A request may lower the budgets but never raise them.

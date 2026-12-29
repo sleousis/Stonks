@@ -112,6 +112,16 @@ These rows are one process from start to end. Earlier rows here were lower becau
 
 With pools of 4 processes for the survival tests, the same promotion run took 82 s. The target is under 120 s on 4 processes (REQ-QUAL-PERF-6). On 2026-12-13 it took 119.4 s while other heavy work ran on the PC, so it has no margin left and needs a new reading on an idle machine. The quick and standard runs were no faster with a pool, because starting it costs as much as it saves. The pool pays off once one task takes seconds.
 
+The rows above are from before every preset ran the look-ahead check (REQ-LAB-SURV-18). It adds this to a quick run, measured with and without it on 2026-12-28, one process, while other work ran on the PC:
+
+| Strategy | Tickers x days | Trials | Quick run without | Quick run with |
+|----------|----------------|--------|-------------------|----------------|
+| momentum | 10 x 500 | 10 | 1.6 s | 2.2 to 2.5 s |
+| momentum | 100 x 1,250 | 10 | 16.7 s | 22.7 s |
+| learning_ranker (trains a model) | 10 x 500 | 5 | 910 s | 956 s |
+
+The added time is the same in every preset, so it is a small part of a standard or promotion run. It depends on tickers and history, not on trials. A strategy that learns is trained twice on each of its 2 days, so its check costs about four fits plus the scoring.
+
 Run time grows with tickers, bars and trials. A promotion run on 100 tickers over 5 years with 50 trials is more than 100 times the work of the promotion row, many hours on one core (estimate). Give lab work several cores.
 
 ### Memory and API latency
