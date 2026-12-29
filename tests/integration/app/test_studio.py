@@ -401,7 +401,9 @@ def test_a_hypothesis_sent_with_the_run_is_kept_on_the_draft(svc, studio):
     svc.jobs.wait(job.id, timeout=120)
     # The rules are kept as blocks, so they come back with every setting written out.
     kept = validate_spec(studio.get_draft(draft.id).spec)
-    assert kept.model_dump() == validate_spec({**TREND, "name": "t", "hypothesis": WHY}).model_dump()
+    assert (
+        kept.model_dump() == validate_spec({**TREND, "name": "t", "hypothesis": WHY}).model_dump()
+    )
 
 
 def test_a_code_lab_run_needs_the_class_to_say_why(svc, studio, code_on):

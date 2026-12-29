@@ -1,6 +1,7 @@
 import type { BacktestResult, Job } from '../../api/models';
 import { formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
+import { presetWord } from '../../shared/cost-words';
 import {
   type CompareGroup,
   type CompareRow,
@@ -34,7 +35,7 @@ function requestOf(job: Job): Request {
 }
 
 function costWords(r: Request): string {
-  if (typeof r.cost_model === 'string') return settingText(r.cost_model);
+  if (typeof r.cost_model === 'string') return presetWord(r.cost_model);
   if (r.cost_model) return t('Custom');
   if (r.slippage_bps || r.fee_per_trade)
     return t("{bps} bps slippage, {fee} per trade in each price's currency", {

@@ -35,7 +35,7 @@ import json
 import uuid
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, fields
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, get_args
 
 from stonks.accounts.audit import AuditLog
@@ -43,8 +43,9 @@ from stonks.accounts.timezones import user_zone_name
 from stonks.core.types import Order
 from stonks.core.zones import DEFAULT_ZONE, moment_text
 from stonks.execution.borrow import BorrowSource, is_hard_to_borrow
+from stonks.execution.brokers.symbols import is_crypto_ticker as has_coin_suffix
 from stonks.logging import get_logger
-from stonks.production.live.settings import SubmitSettings
+from stonks.production.live.settings import CryptoSubmitSettings, SubmitSettings
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.production.tickets")
@@ -108,7 +109,7 @@ def submit_calendar(settings: SubmitSettings, ticker: str | None = None) -> str:
     """The calendar whose open a ticket of ``ticker`` leads up to: its own
     exchange's (REQ-LEAD-START-5), else ``settings.calendar`` (no ticker,
     ``per_exchange`` off, an option, a suffix no calendar knows, or a market
-    that never closes)."""
+    that never closes). A coin's window is :func:`crypto_submit_window`."""
     from stonks.core.options import is_option_id
     from stonks.scheduling.calendar import EXCHANGE_CALENDARS, NO_OPENING
 
@@ -128,6 +129,55 @@ def submit_window(as_of: date, settings: SubmitSettings, ticker: str | None = No
         submit_after=session.open - timedelta(minutes=settings.window_minutes),
         expires_at=session.open - timedelta(minutes=settings.deadline_minutes),
     )
+
+
+def crypto_submit_window(decided_at: datetime, settings: CryptoSubmitSettings) -> SubmitWindow:
+    """The first coin window that is still open at ``decided_at``: from
+    ``after_close_minutes`` past a 00:00 UTC close for ``window_minutes``,
+    on every day of the week (REQ-LEAD-COIN-2). A ticket decided on a
+    Friday night goes out on Saturday. A decision inside today's window is
+    sent in it."""
+    moment = decided_at.astimezone(UTC)
+    midnight = datetime(moment.year, moment.month, moment.day, tzinfo=UTC)
+    opens = timedelta(minutes=settings.after_close_minutes)
+    closes = opens + timedelta(minutes=settings.window_minutes)
+    if midnight + closes <= moment:
+        midnight += timedelta(days=1)
+    return SubmitWindow(submit_after=midnight + opens, expires_at=midnight + closes)
+
+
+def is_crypto_ticker(ticker: str, asset_class: str | None = None) -> bool:
+    """A coin: its asset class says so, or (no class known) its EODHD
+    ``.CC`` suffix does."""
+    if asset_class is not None:
+        return asset_class == "crypto"
+    return has_coin_suffix(ticker)
+
+
+def ticket_calendar(settings: SubmitSettings, ticker: str) -> str:
+    """The calendar a ticket of ``ticker`` trades on: a coin's is always
+    open (REQ-LEAD-COIN-3), any other ticket's is :func:`submit_calendar`."""
+    return "24/7" if is_crypto_ticker(ticker) else submit_calendar(settings, ticker)
+
+
+def order_windows(
+    as_of: date,
+    decided_at: datetime,
+    settings: SubmitSettings,
+    asset_classes: Mapping[str, str] | None = None,
+) -> Callable[[Order], SubmitWindow]:
+    """Each order's own window (REQ-LEAD-COIN-3): coins after the 00:00 UTC
+    close, everything else before the next open of its own exchange
+    (:func:`submit_window`, REQ-LEAD-START-5). So in a book of stocks and
+    coins no order waits for, or expires in, the other calendar's window."""
+    classes = asset_classes or {}
+
+    def window_of(order: Order) -> SubmitWindow:
+        if is_crypto_ticker(order.ticker, classes.get(order.ticker)):
+            return crypto_submit_window(decided_at, settings.crypto)
+        return submit_window(as_of, settings, order.ticker)
+
+    return window_of
 
 
 @dataclass(frozen=True)
@@ -308,11 +358,13 @@ def write_tickets(
     previews: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[Ticket]:
     """One ticket per order. ``window``: one for every order, or the window
-    of each order (its own exchange's, REQ-LEAD-START-5). ``hold(order)`` names why it waits for a
+    of each order (:func:`order_windows`). ``hold(order)`` names why it waits for a
     person, or ``None`` (approved by the system). ``rules``: the risk
     adjustments that touched each order, by client id. ``previews``: extra
     preview fields (a what-if answer) by client id. An order whose client
-    id has a ticket already is left out. Returns the tickets written."""
+    id has a ticket already is left out. ``window``: one window for every
+    order, or each order's own (:func:`order_windows`). Returns the
+    tickets written."""
     from stonks.execution.algos.settings import attach_algos, settings_recorded
 
     if settings_recorded(state):  # roadmap 23.16: how each order is worked

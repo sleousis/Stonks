@@ -38,6 +38,8 @@ const PRESETS: CostModelPreset[] = [
       impact_bps: 0,
     },
   },
+  { name: 'ibkr_tiered', description: 'IBKR Pro Tiered commissions.', settings: {} },
+  { name: 'ibkr_fixed', description: 'IBKR Pro Fixed commissions.', settings: {} },
 ];
 
 const RESULT: BacktestResult = {
@@ -393,6 +395,23 @@ describe('DraftTest', () => {
     expect((req.request.body as Record<string, unknown>)['cost_model']).toBeUndefined();
     req.flush({ ...job('job_bt', null), status: 'queued', progress: 0 });
     (await nextRequest(controller, '/api/jobs/job_bt')).flush(job('job_bt', RESULT));
+    await settle();
+  });
+
+  it('charges the IBKR fees a person picked, in the backtest and the lab run', async () => {
+    set('#t-cost', 'ibkr_fixed');
+    buttonNamed('Run backtest').click();
+    const test = await nextRequest(controller, '/api/studio/drafts/draft_abc123/backtests', 'POST');
+    expect(test.request.body).toMatchObject({ cost_model: 'ibkr_fixed' });
+    test.flush({ ...job('job_bt', null), status: 'queued', progress: 0 });
+    (await nextRequest(controller, '/api/jobs/job_bt')).flush(job('job_bt', RESULT));
+    await settle();
+
+    buttonNamed('Run lab').click();
+    const lab = await nextRequest(controller, '/api/studio/drafts/draft_abc123/lab-runs', 'POST');
+    expect(lab.request.body).toMatchObject({ cost_model: 'ibkr_fixed' });
+    lab.flush({ ...job('job_lab', null), status: 'queued', progress: 0 });
+    (await nextRequest(controller, '/api/jobs/job_lab')).flush(job('job_lab', LAB));
     await settle();
   });
 

@@ -8,10 +8,12 @@ arguments:
     required: true
   - name: strategy_id
     description: A strategy or lab run of yours to show it on.
+allowed-tools: [list_strategies, get_strategy, get_tear_sheet, list_ledger_runs, get_ledger_run, get_insights, get_pnl]
 metadata:
   owner: stonks
-  version: 1
+  version: 2
 ---
 
 Explain the metric in two short paragraphs, then show it on one of the
-person's strategies or runs if they name one. Say what it does not tell.
+person's strategies (get_tear_sheet), lab runs (get_ledger_run) or portfolios
+(get_insights) if they name one. Say what it does not tell.

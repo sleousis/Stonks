@@ -12,7 +12,7 @@ import { map } from 'rxjs';
 
 import { IngestService } from '../../api/ingest.service';
 import { LabService } from '../../api/lab.service';
-import type { AssetClassCosts, CostModelPreset } from '../../api/models';
+import type { AssetClassCosts, CostModelPreset, CostModelSettings } from '../../api/models';
 import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
 import { FeatureFlagsService } from '../../core/features/feature-flags.service';
@@ -41,6 +41,7 @@ interface CostRow {
   fee: string;
   spread: string;
   flat: string;
+  least: string;
 }
 
 /**
@@ -259,15 +260,19 @@ export class SettingsPage {
 
   protected costRows(preset: CostModelPreset): CostRow[] {
     const s = preset.settings;
-    const rows: CostRow[] = [costRow(t('Default'), s.default)];
+    const rows: CostRow[] = [costRow(t('Default'), s.default, s)];
     for (const [cls, costs] of Object.entries(s.asset_classes ?? {})) {
       rows.push(
-        costRow(ASSET_CLASS_WORDS[cls] ? t(ASSET_CLASS_WORDS[cls]) : capitalize(cls), costs),
+        costRow(ASSET_CLASS_WORDS[cls] ? t(ASSET_CLASS_WORDS[cls]) : capitalize(cls), costs, s),
       );
     }
     // The same costs everywhere read once, not once per asset class.
     const same = rows.every(
-      (r) => r.fee === rows[0].fee && r.spread === rows[0].spread && r.flat === rows[0].flat,
+      (r) =>
+        r.fee === rows[0].fee &&
+        r.spread === rows[0].spread &&
+        r.flat === rows[0].flat &&
+        r.least === rows[0].least,
     );
     return same && rows.length > 1 ? [{ ...rows[0], scope: t('Every asset class') }] : rows;
   }
@@ -320,13 +325,26 @@ const LICENCE_TEXT: Record<'personal' | 'commercial', string> = {
   commercial: msg('Commercial plan'),
 };
 
-function costRow(scope: string, c: AssetClassCosts | undefined): CostRow {
+/** The least fee of one order: a broker schedule brings its own minimum. */
+function leastFee(c: AssetClassCosts | undefined, s: CostModelSettings): number {
+  const own = c?.fee_min ?? 0;
+  if (c?.commission === 'ibkr_fixed') return own + (s.commissions?.ibkr_fixed?.minimum ?? 0);
+  if (c?.commission === 'ibkr_tiered') return own + (s.commissions?.ibkr_tiered?.minimum ?? 0);
+  return own;
+}
+
+function costRow(
+  scope: string,
+  c: AssetClassCosts | undefined,
+  settings: CostModelSettings,
+): CostRow {
   return {
     scope,
     // Units sit in the column headers: the cells hold figures only.
     fee: formatNumber(c?.fee_bps ?? 0),
     spread: formatNumber(c?.half_spread_bps ?? 0),
     flat: formatNumber(c?.fee_flat ?? 0, { digits: 2, fixed: true }),
+    least: formatNumber(leastFee(c, settings), { digits: 2, fixed: true }),
   };
 }
 
