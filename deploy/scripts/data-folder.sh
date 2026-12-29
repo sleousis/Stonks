@@ -15,8 +15,9 @@
 #
 # A restore is an unpack and a swap. In between, lib.sh makes the unpacked state
 # DB safe to start on. It never deletes data. It unpacks into
-# DATA/.restore/unpacking, renames that to DATA/.restore/new, renames the old files into DATA/.restore/old, renames that folder to
-# DATA/pre-restore-TIME, then renames the new files into place. DATA itself
+# DATA/.restore/unpacking, renames that to DATA/.restore/new, renames the old
+# files into DATA/.restore/old, renames that folder to DATA/pre-restore-TIME,
+# then renames the new files into place. DATA itself
 # stays the same folder, because the Compose volume is bound to it. backups/
 # and earlier pre-restore-* folders stay where they are.
 #

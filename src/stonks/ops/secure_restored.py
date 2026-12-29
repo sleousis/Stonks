@@ -30,7 +30,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--replaced", type=Path, required=True, help="the state DB it replaces (read only)"
     )
-    parser.add_argument("--data-dir", type=Path, required=True, help="the live data folder")
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        required=True,
+        help="the folder whose files go live with --state (a deleted account's leave it)",
+    )
     parser.add_argument("--backup-id", required=True, help="named in the halts and notices")
     args = parser.parse_args(argv)
     if not args.state.is_file() or args.state.stat().st_size == 0:

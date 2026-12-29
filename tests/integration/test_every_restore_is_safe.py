@@ -101,14 +101,23 @@ def _server_script(tmp_path: Path, data: DataPaths, later: Callable[[], None]) -
     unpacked = data.state.parent / ".restore" / "unpacking" / "state.sqlite"
     unpacked.parent.mkdir(parents=True)
     shutil.copyfile(data.state, unpacked)
+    # The snapshot is the whole folder, with the files people exported.
+    with SqliteState(data.state) as state:
+        people = {r["email"]: r["id"] for r in state.sql("SELECT id, email FROM users")}
+    exports = unpacked.parent / "exports"
+    gone, kept = (exports / people[f"{name}@example.com"] for name in ("gone", "kept"))
+    for folder in (gone, kept):
+        folder.mkdir(parents=True)
+        (folder / "export.zip").write_bytes(b"zip")
     later()
     import stonks.ops.secure_restored as step
 
     code = step.main(
         ["--state", str(unpacked), "--replaced", str(data.state)]
-        + ["--data-dir", str(data.state.parent), "--backup-id", "pre-v1"]
+        + ["--data-dir", str(unpacked.parent), "--backup-id", "pre-v1"]
     )
     assert code == 0
+    assert not gone.exists() and (kept / "export.zip").exists()
     assert not unpacked.with_name("state.sqlite-wal").exists()
     shutil.move(unpacked, data.state)
 

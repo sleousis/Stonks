@@ -156,7 +156,8 @@ def restore_state_snapshot(
             path.rename(aside)
             moved.append(aside)
     os.replace(tmp, state)
-    _remove_copy(tmp)
+    with contextlib.suppress(OSError):  # it is in place, a leftover goes next time
+        _remove_copy(tmp)
     return moved
 
 

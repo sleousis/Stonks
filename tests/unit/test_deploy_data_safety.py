@@ -224,6 +224,8 @@ def test_rollback_with_data_makes_the_state_safe_before_it_is_live(server):
     at = calls.index("secure-tag v0.9.0")
     paths = "--state /data/.restore/unpacking/state.sqlite --replaced /data/state.sqlite"
     assert paths in calls[at - 1]
+    # Files of an account deleted since leave the copy that goes live.
+    assert "--data-dir /data/.restore/unpacking " in calls[at - 1]
     assert _index(calls, " up -d") > at
 
 

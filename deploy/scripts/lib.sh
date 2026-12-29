@@ -413,7 +413,8 @@ can_secure() {
 # The same safety step every restore runs, on the unpacked state DB and before
 # it is the live one: sessions end, account deletions and token revocations made
 # since the snapshot are applied again, and each book at a broker is halted
-# until a reconcile passes. secure_unpacked state|no-state SNAPSHOT TAG
+# until a reconcile passes. The snapshot is the whole folder, so the files of a
+# deleted account leave the unpacked copy too. secure_unpacked state|no-state SNAPSHOT TAG
 secure_unpacked() {
 	case "$1" in
 	state) ;;
@@ -425,7 +426,7 @@ secure_unpacked() {
 	esac
 	STONKS_IMAGE_TAG="$3" compose run --rm --no-deps -T api \
 		python -m stonks.ops.secure_restored --state /data/.restore/unpacking/state.sqlite \
-		--replaced /data/state.sqlite --data-dir /data --backup-id "${2%.tar.gz}" </dev/null >&2 ||
+		--replaced /data/state.sqlite --data-dir /data/.restore/unpacking --backup-id "${2%.tar.gz}" </dev/null >&2 ||
 		{
 			log "$3 could not make the state DB of $2 safe to start on, so it is not put back"
 			return 1
