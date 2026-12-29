@@ -196,7 +196,7 @@ def live(monkeypatch, tmp_path):
 
 
 def _eval(*args: str):
-    return CliRunner().invoke(app, ["eval", "--no-shared", *args])
+    return CliRunner().invoke(app, ["--no-shared", *args])
 
 
 def test_the_default_model_run_is_stored_by_name_with_every_case(live):
@@ -234,12 +234,13 @@ def test_a_dead_server_ends_the_command_without_a_result(live, tmp_path):
 
 def test_a_part_run_is_never_recorded():
     """One easy case used to be stored as a 100% result of the whole set."""
-    for args in (
-        ["--case", "portfolio_value", "--record"],
-        ["--resume", "x.jsonl"],
-        ["--resume", "x.jsonl", "--base-url", URL, "--case", "portfolio_value"],
+    for option, args in (
+        ("--record", ["--case", "portfolio_value", "--record"]),
+        ("--resume", ["--resume", "x.jsonl"]),
+        ("--resume", ["--resume", "x.jsonl", "--base-url", URL, "--case", "portfolio_value"]),
     ):
-        assert _eval(*args).exit_code == 2
+        result = _eval(*args)
+        assert result.exit_code == 2 and f"{option} needs" in result.output, result.output
 
 
 def test_a_chat_case_can_be_picked_by_name():

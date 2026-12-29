@@ -4,6 +4,7 @@ default model change only with a recorded eval that is not worse."""
 from __future__ import annotations
 
 import json
+from itertools import pairwise
 
 from stonks.assistant.eval_gate import (
     RETIRED_CASES,
@@ -75,7 +76,7 @@ def test_the_default_model_scores_no_lower_than_its_last_result():
         (e for e in load_baseline(BASELINE_PATH) if e["model"] == model),
         key=lambda e: e["run_at"],
     )
-    for before, after in zip(mine[-2:-1], mine[-1:], strict=True):
+    for before, after in pairwise(mine[-2:]):
         assert worse(after, before) is None, newly_failing(after, before)
 
 
