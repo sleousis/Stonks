@@ -135,7 +135,7 @@ Phases run in this order. Each is one module in `src/stonks/ingest/backfill/phas
 | `fundamentals` | each common stock, ETF and fund | profile, analysts, holders, officers, shares outstanding, ESG, statements with versions (stocks), fund holdings (ETFs, funds), market cap (active stocks), insider trades (only on `insider_exchanges`) | 10 to 30 |
 | `index_constituents` | each index on `INDX` (about 1,700) | `index_constituent_snapshots` and `index_constituent_changes`: members today and every past member with its dates, delisted names too | 10 |
 | `exchange_details` | each exchange | `exchange_details` (hours, time zone, MICs, with versions) and `exchange_holidays` (from `exchange_holidays_start` to a few years ahead, early closes too) | 1 |
-| `treasury` | each Treasury curve and year from `treasury_start_year`, the current year once a month | `treasury_rates` with versions: bill rates, nominal and real par yield curves, long-term rates | 1 |
+| `treasury` | each Treasury curve and year from `treasury_start_year` | `treasury_rates` with versions: bill rates, nominal and real par yield curves, long-term rates | 1 |
 | `calendar_extra` | IPOs, splits | `ipo_calendar` and `split_calendar` with versions, from `calendar_start`, a month a step | 1 a month |
 | `id_mapping` | each exchange with instruments | ISIN, CUSIP, CIK, FIGI and LEI on `instruments`, a page of 1,000 a step (a NULL never clears a value) | 1 a page |
 | `calendars` | earnings, dividends, economic | the three calendars from `calendar_start`, a month a step | about 1 to 6 a month |
@@ -144,8 +144,8 @@ Phases run in this order. Each is one module in `src/stonks/ingest/backfill/phas
 | `news` | each active stock and ETF | `news`, `news_sentiment` | 10 |
 | `intraday_1h`, `intraday_5m`, `intraday_1m` | each common stock and ETF on `intraday_exchanges` | `bars` at that interval, a request window a step | 5 a step |
 | `edgar` | each active US stock, each manager in `edgar_filers` | `corporate_filings` (every form), insider trades from Form 4, `institutional_holdings` from 13F, each with its acceptance time | free |
-| `borrow` | each IBKR short stock market, each day | `borrow_rates` (the files hold today only) | free |
-| `tvl` | each DefiLlama chain, each day | `defi_tvl`, the whole series each time | free |
+| `borrow` | each IBKR short stock market | `borrow_rates` (the files hold today only) | free |
+| `tvl` | each DefiLlama chain | `defi_tvl`, the whole series each time | free |
 | `insider_lines` (only on request) | each ticker with insider reports stored before their lines had numbers | `insider_transactions` line by line, the old rows kept in `insider_transactions_replaced` ([edgar.md](edgar.md#insider-trades-and-amendments)) | free |
 
 `daily_volume` and `insider_lines` repair rows stored earlier. They never run with the others: name them in `--phases`. Look first at what they would do: [Volume before splits](#volume-before-splits) for the first, `stonks ingest backfill preview` for the second. In the app, start the backfill without `--phases` afterwards, since the app keeps the phases it was last started with.
@@ -156,7 +156,7 @@ Within a phase, stocks run first, then ETFs, then funds, and active names before
 
 `edgar`, `borrow` and `tvl` read free sources with their own rate limits. EDGAR waits at least 0.125 seconds between requests and DefiLlama 0.5 seconds (`[sources.defillama] min_request_interval_seconds`), across both fetch threads. When EDGAR answers 403 or 429 for going too fast, the run pauses a minute (longer after each refusal in a row) with no attempt counted. A chain DefiLlama does not track is done with nothing stored. They spend no EODHD calls. They run in order after the intraday phases, and also whenever the day's budget is used up: then they keep going until the reset and give way to the EODHD phases again.
 
-`edgar` skips with a message until `[sources.edgar] user_agent` (or `STONKS_EDGAR_USER_AGENT`) holds a name and a contact address, as the SEC asks. See [edgar.md](edgar.md). A ticker EDGAR does not list is done with nothing stored. `borrow` and `tvl` list one unit per market or chain each day. A unit from a day that passed is done without a fetch, since today's unit reads the same file or series.
+`edgar` skips with a message until `[sources.edgar] user_agent` (or `STONKS_EDGAR_USER_AGENT`) holds a name and a contact address, as the SEC asks. See [edgar.md](edgar.md). A ticker EDGAR does not list is done with nothing stored. `borrow` and `tvl` have one unit per market or chain and fetch it again every day.
 
 ## Budget
 
@@ -183,13 +183,13 @@ Before each request the budget:
 - reads the account's count from `/user` at the start and every 10 minutes, so other processes on the same key count too,
 - refuses a request that would pass `daily_budget` (95000) or the plan's own limit.
 
-A refused request never leaves. The unit stays as it was and the next run picks it up. An HTTP 402 (allowance used) stops the day the same way. An HTTP 429 (too fast) is retried by the source after `Retry-After`. If the vendor still refuses, the unit is left as it was with no attempt counted, and the run pauses a minute, then twice as long for each refusal in a row, up to 15 minutes. The day starts again at midnight UTC, when EODHD resets its counter.
+A refused request never leaves. The unit stays as it was and the next run picks it up. An HTTP 402 (allowance used) stops the day the same way. An HTTP 429 (too fast) is retried by the source after `Retry-After`. If the vendor still refuses, the unit is left as it was with no attempt counted, and the run pauses a minute, then twice as long for each refusal in a row, up to 15 minutes. A unit refused three times in a row waits 30 minutes and lets the others go first. It is never given up on. When a source refuses five batches in a row, its phase waits half an hour and the other phases run. The day starts again at midnight UTC, when EODHD resets its counter.
 
 The next batch is fetched while the last one is stored, so it leaves room for the calls the batch in flight may still spend. A unit is never cut off half way by the budget.
 
 ## Failures
 
-A unit that fails is tried again later, waiting 30 minutes and then twice as long each time. After 4 attempts it is marked failed. `stonks ingest backfill failed` and the console's Backfill page (admins) list the failed units with their last error, and `retry` or the page's Try again button gives a phase's failed units new attempts. A ticker the vendor does not know (HTTP 404) is done with nothing stored and never asked again. A phase whose listing fails (the exchange list is down, say) is skipped for this pass and listed again on the next run. A write that raises is tried again one unit at a time, so only the unit that cannot be stored fails. The calls spent are stored however the run ends, Ctrl+C included. Every write goes through the ingest pipeline, so bars get the usual quality checks and quarantine, and each batch has an `ingest_runs` row.
+A unit that fails is tried again later, waiting 30 minutes and then twice as long each time. After 4 attempts it is marked failed. `stonks ingest backfill failed` and the console's Backfill page (admins) list the failed units with their last error, and `retry` or the page's Try again button gives a phase's failed units new attempts. A ticker the vendor does not know (HTTP 404) is done with nothing stored. A phase whose listing fails (the exchange list is down, say) is skipped for this pass and listed again on the next run. A write that raises is tried again one unit at a time, so only the unit that cannot be stored fails. The calls spent are stored however the run ends, Ctrl+C included. Every write goes through the ingest pipeline, so bars get the usual quality checks and quarantine, and each batch has an `ingest_runs` row.
 
 ## If the process crashes
 
@@ -211,6 +211,28 @@ uv run stonks ingest backfill retry --phases edgar --reason "DuckDB upgrade"
 ## Keeping it current
 
 The `backfill_topup` scheduler job (off by default) runs the `daily_topup` phase each day at 03:30 UTC through the running server, so prices stay current once the backfill is done. To move the app onto the backfill lake and turn the job on, follow [runbooks/switch-lake.md](runbooks/switch-lake.md).
+
+Everything else that changes is fetched again once it is old enough:
+
+| Phase | Fetched again after |
+|---|---|
+| `borrow`, `tvl` | 18 hours, so every day |
+| `symbols`, `actions`, `index_constituents`, `treasury`, `calendar_extra`, `fx`, `edgar` | 7 days |
+| `exchange_details`, `id_mapping`, `macro`, `news` | 30 days |
+| `fundamentals` | 90 days |
+| `daily`, intraday bars, `calendars` | never. Prices have the top-up, the calendars their own daily job |
+
+- When a phase starts, its units that are due go back in the queue. Within a phase, units never fetched go first. The phases keep their order, so while a long first fill still runs, a refresh of an early phase (statements, dividends) spends part of the day before the later ones (intraday bars) go on.
+- A refresh spends the same `daily_budget`. What does not fit today waits for tomorrow.
+- Delisted names, and Treasury years before last year, are fetched once.
+- `edgar` asks only for the filings since its last fetch, a week over. A kind you add to `edgar_kinds` later therefore starts from there. `stonks ingest edgar` fills its older years.
+- `calendar_extra` starts a month before its last fetch.
+- A refresh that fails is tried again like any unit. One that is given up on is due again after the same time. The stored data stays as it was.
+- `refresh_days` under [Settings](#settings) changes the days of a phase or turns it off.
+
+On a full lake of about 100,000 active names the refresh takes roughly half of the daily allowance, most of it for news, company facts and corporate actions.
+
+The backfill does this whenever it runs. Once it has finished, the `backfill_refresh` scheduler job starts it again each day at 04:15 UTC. The job is off by default, because it spends the vendor's allowance. An admin turns it on under Schedule. It needs the backfill inside the app (`run_in_app`) and the All-in-one plan. It leaves a paused backfill paused, and it never starts the first fill. It runs the phases the backfill was last started with, so start it once without `--phases` after a run of named ones. Without the app, `stonks ingest backfill run` fetches what is due.
 
 ## Volume before splits
 
@@ -265,7 +287,7 @@ Prices for trading do not wait for this. The daily `ingest_prices` job looks bac
 
 ## Status
 
-`status` reads only the state database, or the running app with `--server` (see above). Per phase it shows units done, failed, waiting to retry and left, the calls spent, and the calls the rest should take at the average cost of the done units. It also shows today's calls and the days left at the daily budget.
+`status` reads only the state database, or the running app with `--server` (see above). Per phase it shows units done, failed, waiting to retry and left, the calls spent, and the calls the rest should take at the average cost of the done units. It shows when the phase last fetched a unit, how many of the units left are waiting for a new fetch, and after how many days it fetches them again. It also shows today's calls and the days left at the daily budget.
 
 ## Settings
 
@@ -273,6 +295,7 @@ Under `[ingest.backfill]`, all optional:
 
 | Key | Default | Meaning |
 |---|---|---|
+| `refresh_days` | none | days before a phase fetches its units again, by phase, e.g. `{ news = 90, macro = 0 }`. 0 turns that phase's refresh off |
 | `daily_budget` | 95000 | calls a UTC day may reach |
 | `run_in_app` | false | the app (`stonks serve`) runs the backfill and `start` works |
 | `auto_start` | false | with `run_in_app`, start it when the app starts |
@@ -311,6 +334,6 @@ Under `[ingest.backfill]`, all optional:
 
 Lake migration 026 adds `exchange_details`, `exchange_holidays`, `treasury_rates`, `ipo_calendar` and `split_calendar`. All but the holidays keep a `_versions` twin with `known_at`, so a revised value never shows at a decision made before Stonks saw it (P12). A Treasury rate's first version counts from the day after its date, so a curve loaded years later still serves backtests. A revision counts only from when Stonks saw it. Index members use the tables of migration 016 and identifiers the `instruments` columns.
 
-The Treasury phase reads each past year once and the current year once a month, so its newest days arrive monthly. The IPO and split calendars, like the other calendars, stop at the day they reach.
+The Treasury phase reads this year and the last one again every week, and older years once. The earnings, dividend and economic calendars stop at the day they reach, and the daily `calendars_refresh` job goes on from there.
 
-State migration 061 adds `backfill_units` (one row per unit with status, attempts, calls, rows, cursor and last error), `backfill_phases` (when each phase last listed its units) and `backfill_calls` (calls per UTC day and the vendor's own count). State migration 063 adds `in_flight_at` and `crashes` to `backfill_units` for the in-flight guard. State migration 065 adds a covering index for the status counts and a partial index on the units in flight.
+State migration 061 adds `backfill_units` (one row per unit with status, attempts, calls, rows, cursor and last error), `backfill_phases` (when each phase last listed its units) and `backfill_calls` (calls per UTC day and the vendor's own count). State migration 063 adds `in_flight_at` and `crashes` to `backfill_units` for the in-flight guard. State migration 065 adds a covering index for the status counts and a partial index on the units in flight. State migration 162 adds `fetched_at`, the day a unit was last fetched in full.

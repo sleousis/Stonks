@@ -49,6 +49,12 @@ MAX_VOL = 5.0
 #: Price tolerance of the implied-volatility solve.
 IV_TOLERANCE = 1e-8
 
+#: :func:`solve_implied_vol_near` stops when a step moves the vol by less.
+#: A step this small leaves an error far below it, and both are far below
+#: what one cent of price is worth in vol.
+NEAR_VOL_STEP = 1e-4
+_NEAR_VOL_STEPS = 8
+
 #: Bumps of the finite-difference Greeks.
 _SPOT_BUMP = 0.01  # relative
 _VOL_BUMP = 1e-3
@@ -203,10 +209,25 @@ class PricingModel(ABC):
         override this."""
         return finite_difference_greeks(self.price, inputs)
 
+    def delta(self, inputs: PricingInputs) -> float:
+        """The delta of :meth:`greeks` alone. A model that prices slowly
+        overrides it to skip the other Greeks."""
+        return self.greeks(inputs).delta
+
     def implied_vol(self, inputs: PricingInputs, price: float) -> float | None:
         """The vol at which :meth:`price` equals ``price``, or ``None`` when
         no vol in ``[MIN_VOL, MAX_VOL]`` does."""
         return solve_implied_vol(self.price, inputs, price)
+
+
+def finite_difference_delta(
+    price_fn: Callable[[PricingInputs], float], inputs: PricingInputs
+) -> float:
+    """The delta of :func:`finite_difference_greeks`, two prices instead of eight."""
+    ds = inputs.spot * _SPOT_BUMP
+    up = price_fn(inputs.moved(spot=inputs.spot + ds))
+    down = price_fn(inputs.moved(spot=inputs.spot - ds))
+    return (up - down) / (2 * ds)
 
 
 def finite_difference_greeks(
@@ -251,6 +272,35 @@ def solve_implied_vol(
 
     root: Any = brentq(lambda v: price_fn(inputs.with_vol(v)) - price, MIN_VOL, MAX_VOL, xtol=1e-10)
     return float(root)
+
+
+def solve_implied_vol_near(
+    price_fn: Callable[[PricingInputs], float],
+    inputs: PricingInputs,
+    price: float,
+    *,
+    start: float,
+    vega: float,
+) -> float | None:
+    """Secant steps to ``price_fn(vol) = price`` from a close guess
+    ``start`` whose price moves by about ``vega`` per 1.00 of vol. Takes two
+    or three prices where the bracketed solve takes a dozen. ``None`` when
+    it does not settle: the caller then runs :func:`solve_implied_vol`."""
+    vol, slope = start, vega
+    miss = price_fn(inputs.with_vol(vol)) - price
+    for _ in range(_NEAR_VOL_STEPS):
+        if not slope > 0:
+            return None
+        # far in the money the first slope can be much too flat: never more
+        # than halve or double the vol in one step
+        step = min(max(-miss / slope, -vol / 2), vol)
+        if not MIN_VOL < vol + step < MAX_VOL:
+            return None
+        if abs(step) <= NEAR_VOL_STEP:
+            return vol + step
+        next_miss = price_fn(inputs.with_vol(vol + step)) - price
+        vol, slope, miss = vol + step, (next_miss - miss) / step, next_miss
+    return None
 
 
 # ---- registry -----------------------------------------------------------------

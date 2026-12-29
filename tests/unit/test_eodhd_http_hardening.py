@@ -202,11 +202,19 @@ def test_programming_errors_are_not_retried(no_sleep):
     assert no_sleep == []
 
 
-def test_non_json_body_is_not_retried(no_sleep):
-    session = _ScriptedSession([_Response(200, "<html>not json</html>")])
+def test_an_answer_that_cannot_be_read_is_asked_again(no_sleep):
+    """A maintenance page comes with status 200 and lasts a few seconds."""
+    session = _ScriptedSession([_Response(200, "<html>back soon</html>"), _status(200, [])])
+    assert list(_source(session).fetch_prices("AAPL.US")) == []
+    assert session.calls == 2
+    assert no_sleep == [1.0]
+
+
+def test_an_answer_that_stays_unreadable_fails_after_the_retries(no_sleep):
+    session = _ScriptedSession([_Response(200, "<html>back soon</html>")])
     with pytest.raises(ValueError):
         _source(session).fetch_prices("AAPL.US")
-    assert session.calls == 1
+    assert session.calls == 3
 
 
 # ---------------------------------------------------------------- executor reuse
@@ -256,3 +264,15 @@ def test_an_error_object_about_the_plan_is_the_free_tier_answer(no_sleep):
     body = {"message": "Only EOD data allowed for free users"}
     with pytest.raises(eodhd.EodhdFreeTierError, match="free users"):
         _source(_ScriptedSession([_Response(200, body)])).fetch_prices("AAPL.US")
+
+
+@pytest.mark.parametrize(("status", "outage"), [(503, True), (404, False)])
+def test_a_ticker_with_no_endpoint_answered_is_an_outage_only_when_the_vendor_is_down(
+    no_sleep, status, outage
+):
+    from stonks.ingest.sources.base import is_transient
+
+    source = _source(_ScriptedSession([_status(status)]))
+    with pytest.raises(eodhd.EodhdAllEndpointsFailedError) as info:
+        source.fetch_metadata("AAPL.US")
+    assert is_transient(info.value) is outage

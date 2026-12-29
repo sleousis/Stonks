@@ -2346,6 +2346,18 @@
             "title": "Failed",
             "type": "integer"
           },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
           "listed": {
             "title": "Listed",
             "type": "boolean"
@@ -2353,6 +2365,22 @@
           "phase": {
             "title": "Phase",
             "type": "string"
+          },
+          "refresh_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refresh Days"
+          },
+          "refresh_left": {
+            "default": 0,
+            "title": "Refresh Left",
+            "type": "integer"
           },
           "remaining": {
             "title": "Remaining",
@@ -23224,6 +23252,11 @@
           "kind": {
             "title": "Kind",
             "type": "string"
+          },
+          "outage": {
+            "default": false,
+            "title": "Outage",
+            "type": "boolean"
           },
           "quality": {
             "anyOf": [

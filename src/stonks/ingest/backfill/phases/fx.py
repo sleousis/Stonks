@@ -28,6 +28,7 @@ class FxPhase(BackfillPhase):
     order = 52
     title = "Currency pairs"
     batch_size = 20
+    refresh_after = timedelta(days=7)
 
     def listing_ttl(self, ctx: BackfillContext) -> timedelta | None:
         return timedelta(days=ctx.settings.symbols_relist_days)
@@ -40,7 +41,8 @@ class FxPhase(BackfillPhase):
             if pair is None or code.upper() in seen:
                 continue
             seen.add(code.upper())
-            yield UnitSpec(code.upper(), FOREX, priority=1 if listing.is_delisted else 0)
+            gone = listing.is_delisted
+            yield UnitSpec(code.upper(), FOREX, priority=1 if gone else 0, refresh=not gone)
 
     def estimate(self, unit: Unit) -> int:
         return 1
