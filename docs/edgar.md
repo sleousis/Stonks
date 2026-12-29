@@ -5,7 +5,7 @@ SEC EDGAR is the primary source for US company filings. It is free and needs no 
 | What | Lake table | Used by |
 |------|------------|---------|
 | Filings: form, acceptance time, 8-K item codes | `corporate_filings` | the calendar, the `filing_events` strategy and the event study |
-| Form 4 insider trades | `insider_transactions` (with `known_at`) | the `insider_net_buying` factor |
+| Form 4 insider trades, one row per line of the report | `insider_transactions` (with `known_at`) | the `insider_net_buying` factor, the swing strategies |
 | 13F holdings of institutional managers | `institutional_holdings` | your own research |
 | Statement figures as filed, each correction a new version | `filed_fact_versions` | point-in-time statement research, the load check |
 
@@ -112,6 +112,33 @@ min_price_rate = 0.99
 min_statement_rate = 0.97
 ```
 
+## Insider trades and amendments
+
+A Form 4 lists one line per lot, and a big sale is often many lots of one size at different prices. Stonks stores every line, known by the report's accession number and the line's place in it, so reading a report again changes nothing.
+
+An amendment (Form 4/A) is a report of its own. The SEC asks for only the lines it adds or corrects in it, each in full. So Stonks stores it beside the first report and works out what it changes, line by line:
+
+- A line with the same day and code, and the same price or the same holding after the trade, takes the place of the earlier line. So does one with the same size and price when the day or the code was corrected.
+- Any other line is a trade the first report left out. It is added. So is a line of another size whose holding goes on from the earlier line, since that is the next lot.
+- Every line the amendment does not name stays.
+
+A decision made before the amendment was accepted still sees the first report. A source without line numbers is told apart by day, person, code, size, price and holding.
+
+An amendment that only takes a line out does not say which one, so that line stays.
+
+### Bring back trades stored before the lines had numbers
+
+A lake filled before lake migration 043 kept only one of several lots of one size in a report. The migration changes no stored trade. The missing lots come back when the reports are read again, which you start yourself:
+
+```bash
+uv run stonks ingest backfill preview                       # how much there is and about how long it takes
+uv run stonks ingest backfill run --phases insider_lines    # read those reports again
+```
+
+While the app holds the lake, `preview` asks the app, and `run` starts the phase there. It goes ticker by ticker, needs no EODHD calls and carries on where it stopped. The old rows are not lost: each moves to the table `insider_transactions_replaced`. A ticker with a report that could not be read keeps that report's old rows and is tried again, then listed by `stonks ingest backfill failed`.
+
+Do it when no lab run is waiting to be compared. The insider figures change, so `stonks lab verify` reports runs that used them.
+
 ## In the backfill
 
 The `edgar` phase of the [backfill](backfill.md) pulls the full history of every active US stock in the lake: filings of every form and the Form 4 insider trades (and the statement figures as filed when `edgar_kinds` holds `facts`), plus the 13F holdings of the managers in `[ingest.backfill] edgar_filers`. It spends no EODHD calls and skips with a message until `user_agent` is set. A ticker EDGAR does not list is done with nothing stored.
@@ -129,6 +156,7 @@ The acceptance time is when the SEC accepted a filing, the earliest moment anyon
 - A filing is hidden from any decision made before its acceptance.
 - An insider trade counts from the acceptance of its Form 4, not the trade date. The trade date is often two days earlier.
 - An insider row from another vendor without an acceptance time counts from the day after its filing date.
+- An amended insider trade counts from the acceptance of the amendment, and the first report counts until then.
 - An Apple earnings 8-K accepted at 20:30 UTC is the 16:30 New York release, after the close. It is traded at the next open.
 
 ## Limits

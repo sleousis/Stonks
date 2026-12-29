@@ -13,7 +13,10 @@ Layers, applied by :mod:`stonks.sandbox.worker` before any user code runs:
    and, for a non-root user, ``RLIMIT_NPROC = 0`` (no new processes). On
    Linux it also tries a fresh network namespace (no interfaces at all)
    when unprivileged user namespaces are allowed.
-3. **An audit hook** (:func:`install_audit_guard`, PEP 578). It refuses
+3. **The kernel layer** (:mod:`stonks.sandbox.kernel`, Linux only): Landlock
+   file rules and a seccomp system call filter, applied before the libraries
+   load.
+4. **An audit hook** (:func:`install_audit_guard`, PEP 578). It refuses
    sockets, every way of starting a process, ``ctypes``, the registry, the
    Win32 API module, ``gc`` object walks, raising the OS limits, reads
    outside the Python install, the code on ``sys.path`` and the worker's
@@ -23,8 +26,8 @@ Layers, applied by :mod:`stonks.sandbox.worker` before any user code runs:
    is installed, so user code cannot patch what it checks against.
 
 An audit hook alone is not a security boundary (the CPython docs say so);
-the OS limits and the separate process with no secrets are what make the
-whole a sandbox. docs/security.md#code-strategies lists what is left.
+the OS limits, the kernel layer and the separate process with no secrets are
+what make the whole a sandbox. docs/security.md#code-strategies lists what is left.
 """
 
 from __future__ import annotations
