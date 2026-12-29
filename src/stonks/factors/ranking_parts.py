@@ -206,5 +206,5 @@ def used_whole_universe(
     )
     actions = LakeCorporateActions(lake).load(list(tickers))
     long = evaluate_long(factor.node, prepare_bars(raw, actions, sectors=sectors))
-    mine = long[long["ticker"] == ticker].sort_values("timestamp")
+    mine = pd.DataFrame(long[long["ticker"] == ticker]).sort_values("timestamp")
     return bool(len(mine)) and bool(mine["group_fallback"].fillna(False).iloc[-1])

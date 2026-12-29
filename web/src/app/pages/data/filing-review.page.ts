@@ -519,7 +519,7 @@ export class FilingReviewPage {
       for (const g of figures) {
         const value = fullAmount(readAmount(this.typed()[g.id])!, g, this.scale());
         this.shown.set(await this.api.readFilingFigure(g.id, value));
-        this.typed.update(({ [g.id]: _saved, ...rest }) => rest);
+        this.type(g.id, '');
       }
     } catch (err) {
       this.failed.set(err);

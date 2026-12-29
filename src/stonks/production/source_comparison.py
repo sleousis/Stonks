@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
@@ -133,7 +133,7 @@ def _filed_values(facts: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(columns=["ticker", "frequency", "period_end", "line_item"])
     first = facts[facts["version"] == 1] if "version" in facts else facts
     ends = pd.to_datetime(first["period_end"])
-    days = (ends - pd.to_datetime(first["period_start"])).dt.days
+    days = pd.Series(ends - pd.to_datetime(first["period_start"])).dt.days
     parts = []
     for frequency, mask in (
         ("Q", days.isna() | days.between(75, 105)),
@@ -182,15 +182,15 @@ def compare_candidate(
     if "known_on" in theirs.columns:
         known = pd.to_datetime(theirs["known_on"], errors="coerce")
         lag = known - pd.to_datetime(theirs["period_end"])
-        timely = theirs[(lag >= pd.Timedelta(0)) & (lag <= _TIMELY)]
-    first = filed[filed["version"] == 1] if "version" in filed else filed
+        timely = pd.DataFrame(theirs[(lag >= pd.Timedelta(0)) & (lag <= _TIMELY)])
+    first = pd.DataFrame(filed[filed["version"] == 1]) if "version" in filed else filed
     theirs_vs = compare_statement_values(theirs, first)
     ours_vs = compare_statement_values(ours, first)
-    years = pd.to_datetime(theirs["period_end"]).dt.year
+    years = [d.year for d in pd.to_datetime(theirs["period_end"])]
     return ComparisonCounts(
         companies=int(theirs["ticker"].nunique()),
-        first_year=int(years.min()) if len(years) else None,
-        last_year=int(years.max()) if len(years) else None,
+        first_year=min(years) if len(years) else None,
+        last_year=max(years) if len(years) else None,
         held_now=len(held),
         candidate=len(have),
         only_candidate=len(have - held),
@@ -263,5 +263,5 @@ def render_comparison(record: SourceComparison) -> str:
 
 def candidate_frame(path: Path) -> pd.DataFrame:
     """A candidate's export (CSV) with its ticker and labels as text."""
-    text: dict[str, Any] = {"ticker": str, "frequency": str, "line_item": str}
-    return pd.read_csv(path, dtype=text)
+    frame = pd.read_csv(path, dtype={"ticker": str, "frequency": str, "line_item": str})
+    return pd.DataFrame(frame)

@@ -99,7 +99,7 @@ def draw_filings(
         str(acc): bool(flag)
         for acc, flag in marked.groupby("accession_number")["corrected"].any().items()
     }
-    sizes = marked.groupby("accession_number").size()
+    sizes = marked["accession_number"].value_counts().to_dict()
     fixed = sorted(acc for acc, flag in by_filing.items() if flag)
     clean = sorted(acc for acc, flag in by_filing.items() if not flag)
     whole_fixed = [acc for acc in fixed if sizes[acc] >= figures]

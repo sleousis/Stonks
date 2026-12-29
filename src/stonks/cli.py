@@ -2407,7 +2407,7 @@ def audit_source_compare_cmd(
             }
         )
         frame = sc.candidate_frame(candidate)
-        names = sorted({t for t in frame.get("ticker", []) if isinstance(t, str)})
+        names = sorted(set(frame["ticker"].dropna())) if "ticker" in frame else []
         lake = DuckDBLake(lake_path or _settings().lake.path, read_only=True)
         try:
             counts = sc.compare_candidate(

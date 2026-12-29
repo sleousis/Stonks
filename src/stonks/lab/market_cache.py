@@ -58,7 +58,10 @@ class MarketPanelCache:
             }
             stats = {k[6:]: v for k, v in tables.items() if k.startswith("stats_")}
             panel = MarketPanel(
-                **{name: tables.get(name) for name in _TABLES},
+                opens=tables["opens"],
+                closes=tables["closes"],
+                volumes=tables.get("volumes"),
+                price_factor=tables.get("price_factor"),
                 asset_classes=classes,
                 stats=stats or None,
                 interval=interval,

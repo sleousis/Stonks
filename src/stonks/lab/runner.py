@@ -782,7 +782,7 @@ class LabRunner:
             [params],
             self._objective,
             dataset,
-            parallel=self._parallel,
+            parallel=self._parallel or ParallelSettings(),
             root_seed=seed if isinstance(seed, int) else 0,
             log_prefix="rank_gap",
         )

@@ -83,7 +83,7 @@ import math
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 import pandas as pd
 
@@ -574,7 +574,7 @@ def _with_sell_band(
         band_scores = getattr(strategies(sid), "band_scores", None)
         if not callable(band_scores):
             continue
-        band = band_scores(market.as_of)
+        band = cast(dict[str, float], band_scores(market.as_of))
         kept = {
             t: band[t]
             for t, quantity in book.portfolio.positions.items()

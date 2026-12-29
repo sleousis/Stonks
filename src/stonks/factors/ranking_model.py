@@ -33,6 +33,7 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
+from stonks.core.timeutil import as_datetime
 from stonks.factors.base import Factor, FactorKind
 from stonks.factors.engine import PanelRequest
 from stonks.features.ranking import cross_sectional_ranks
@@ -137,7 +138,7 @@ class RankingModelFactor(Factor):
             stamps = pd.DatetimeIndex(sorted({d for p in panels.values() for d in p.index}))
         out = pd.DataFrame(np.nan, index=stamps, columns=list(request.universe), dtype=float)
         for stamp in stamps:
-            version = version_for(self.versions, pd.Timestamp(stamp).date())
+            version = version_for(self.versions, stamp.to_pydatetime().date())
             if version is None:
                 continue
             rows = {
@@ -154,7 +155,7 @@ class RankingModelFactor(Factor):
         as_of: datetime,
         interval: Interval = Interval.DAY_1,
     ) -> dict[str, float]:
-        version = version_for(self.versions, pd.Timestamp(as_of).date())
+        version = version_for(self.versions, as_datetime(as_of).date())
         if version is None or not tickers:
             return {}
         rows = {
