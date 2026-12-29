@@ -83,6 +83,8 @@ def returns[F: Callable[..., Any]](**properties: dict[str, Any]) -> Callable[[F]
 # --- shared parameter types ------------------------------------------------------
 
 Limit = Annotated[int, Field(ge=1, le=500, description="page size")]
+#: For the lists whose routes give at most 200 rows a page.
+ShortLimit = Annotated[int, Field(ge=1, le=200, description="page size")]
 Offset = Annotated[int, Field(ge=0, description="rows to skip")]
 PortfolioId = Annotated[
     str | None,
@@ -91,6 +93,11 @@ PortfolioId = Annotated[
         description="one of your portfolios (not found otherwise); default: your own book",
     ),
 ]
+OwnPortfolioId = Annotated[str, Field(description="one of your portfolios (not found otherwise)")]
+StrategyId = Annotated[str, Field(description="a registered strategy id from list_strategies")]
+DraftId = Annotated[str, Field(description="a Studio draft id from list_drafts")]
+JobId = Annotated[str, Field(description="a job id from list_jobs or the tool that queued it")]
+BarInterval = Annotated[str, Field(description="bar interval, e.g. 1d, 1h or 5m")]
 Ticker = Annotated[str, Field(description="instrument id, e.g. AAPL.US or BTC-USD.CC")]
 Tickers = Annotated[list[str], Field(min_length=1, description="instrument ids")]
 IsoDate = Annotated[date, Field(description="YYYY-MM-DD")]

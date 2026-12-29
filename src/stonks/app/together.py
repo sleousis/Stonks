@@ -386,7 +386,7 @@ class TogetherService:
             raise ValidationError("the first day must come before the last one")
         asked = self._asked(principal, request)
         with self._ctx.lake() as lake:
-            money = _value(asked, lake, today)
+            money = _value(asked, lake)
             bought = {line.ticker: line.amount for line in request.basket}
             tickers = sorted({*money.values, *bought})
             meta = _meta(lake, tickers)
@@ -577,9 +577,9 @@ class TogetherService:
         )
 
 
-def _value(asked: _Asked, lake: Any, today: date) -> _Money:
+def _value(asked: _Asked, lake: Any) -> _Money:
     if asked.book is not None:
-        money = _book_money(asked.book, lake, today)
+        money = _book_money(asked.book)
         money.portfolio_id = asked.portfolio_id
         return money
     tickers = list(asked.amounts)[:MAX_NAMES]
@@ -600,23 +600,18 @@ def _shared_currency(lake: Any, tickers: list[str]) -> str | None:
     return found.pop() if len(found) == 1 else None
 
 
-def _book_money(book: Book, lake: Any, today: date) -> _Money:
-    """Each holding's money in the portfolio's currency at the latest rate,
-    the ones that cannot be counted apart with their reason."""
-    base = book.base_currency
-    money = _Money(currency=base, cash=book.cash)
-    codes = {h.currency for h in book.priced if h.currency and h.currency != base}
-    fx = load_fx_rates(lake, codes | {base}) if codes else FxRates([])
+def _book_money(book: Book) -> _Money:
+    """Each holding's money in the portfolio's currency (the book has it at
+    the latest rate), the ones that cannot be counted apart with their reason."""
+    money = _Money(currency=book.base_currency, cash=book.cash)
+    unconverted = set(book.unconverted)
     for h in book.holdings:
         value = h.market_value
-        if value is None:
-            money.out.append((NoFigureView(ticker=h.symbol, reason="no_value"), None))
-            continue
-        if h.currency and h.currency != base:
-            value = fx.convert(value, h.currency, base, today)
-        if value is None:
+        if h in unconverted:
             gone = NoFigureView(ticker=h.symbol, reason="no_rate", currency=h.currency)
             money.out.append((gone, None))
+        elif value is None:
+            money.out.append((NoFigureView(ticker=h.symbol, reason="no_value"), None))
         elif h.ticker is None:
             money.out.append((NoFigureView(ticker=h.symbol, reason="no_ticker"), value))
         else:

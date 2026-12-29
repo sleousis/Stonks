@@ -19,6 +19,7 @@ from stonks.mcp.tools.common import (
     Limit,
     Offset,
     Reason,
+    StrategyId,
     ToolContext,
     drop_none,
     iso,
@@ -47,7 +48,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_model_versions(
-        strategy_id: str, limit: Limit = 100, offset: Offset = 0
+        strategy_id: StrategyId, limit: Limit = 100, offset: Offset = 0
     ) -> dict[str, Any]:
         """A strategy's model versions, oldest first: the one in use, candidates
         running as test books beside it, and archived, rejected or failed fits."""
@@ -56,7 +57,7 @@ def register(t: ToolContext) -> None:
         )
 
     @server.tool(annotations=READ)
-    async def get_model_version_history(strategy_id: str) -> dict[str, Any]:
+    async def get_model_version_history(strategy_id: StrategyId) -> dict[str, Any]:
         """A strategy's append-only version log (baseline, candidate, swap,
         reject, supersede, fail), with actor, reason and swap check result."""
         return items(await t.get(f"/api/strategies/{seg(strategy_id)}/versions/history"))
@@ -67,7 +68,7 @@ def register(t: ToolContext) -> None:
         return await t.get("/api/model-versions/candidates", {"limit": limit, "offset": offset})
 
     @server.tool(annotations=READ)
-    async def check_model_swap(strategy_id: str, version: Version) -> dict[str, Any]:
+    async def check_model_swap(strategy_id: StrategyId, version: Version) -> dict[str, Any]:
         """The swap check of a candidate against the version in use: test
         book days, drawdown and return against the model in use over the same
         days, each with value, limit and pass or fail. Read it before
@@ -75,7 +76,7 @@ def register(t: ToolContext) -> None:
         return await t.get(f"/api/strategies/{seg(strategy_id)}/versions/{int(version)}/check")
 
     @server.tool(annotations=READ)
-    async def get_model_calibration(strategy_id: str, version: Version) -> dict[str, Any]:
+    async def get_model_calibration(strategy_id: StrategyId, version: Version) -> dict[str, Any]:
         """Calibration since the swap of a classifier version's probability forecasts:
         Brier score against the base rate, skill, expected calibration error
         and the reliability table. Empty for a model with no forecasts."""
@@ -121,7 +122,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=STATUS_CHANGE)
     async def swap_model_version(
-        strategy_id: str,
+        strategy_id: StrategyId,
         version: Version,
         confirm: Confirm = False,
         reason: Reason = None,
@@ -148,7 +149,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=STATUS_CHANGE)
     async def reject_model_version(
-        strategy_id: str, version: Version, confirm: Confirm = False, reason: Reason = None
+        strategy_id: StrategyId, version: Version, confirm: Confirm = False, reason: Reason = None
     ) -> dict[str, Any]:
         """Drop a candidate version: its test book stops and it can never
         swap in. Needs a reason. Without confirm=true returns a preview and

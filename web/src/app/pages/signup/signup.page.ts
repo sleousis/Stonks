@@ -14,6 +14,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { anyEmail } from '../../core/auth/email';
 
 import type { LegalKind } from '../../api/account.service';
 import { AuthService } from '../../api/auth.service';
@@ -84,10 +85,7 @@ export class SignupPage {
   );
 
   protected readonly form = this.fb.group({
-    email: [
-      this.state.email() ?? '',
-      [Validators.required, Validators.email, Validators.maxLength(320)],
-    ],
+    email: [this.state.email() ?? '', [Validators.required, anyEmail, Validators.maxLength(320)]],
     display_name: [
       this.state.name() ?? '',
       [Validators.required, Validators.maxLength(80), notBlank],
