@@ -90,11 +90,11 @@ describe('TradingViewScriptPanel', () => {
     let blob: Blob | null = null;
     const create = vi.fn((b: Blob) => ((blob = b), 'blob:x'));
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }));
-    const click = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        made.push({ name: this.download, blob: blob! });
-      });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      made.push({ name: this.download, blob: blob! });
+    });
     button('Download the script')!.click();
     expect(made[0].name).toBe('dip-v3.pine');
     expect(await made[0].blob.text()).toBe(SCRIPT);
