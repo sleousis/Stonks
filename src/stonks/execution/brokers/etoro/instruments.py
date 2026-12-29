@@ -129,7 +129,7 @@ class InstrumentCatalog:
             known = self._by_ticker.get(key)
             if known is not None:
                 return self._by_id[known]
-        candidates = _symbol_candidates(key)
+        candidates = symbol_candidates(key)
         if not candidates:
             raise UnsupportedTickerError(f"{ticker} cannot be traded at eToro through Stonks")
         rows = self._search(client, {"symbols": ",".join(candidates)})
@@ -197,7 +197,7 @@ class InstrumentCatalog:
         return names
 
 
-def _symbol_candidates(ticker: str) -> list[str]:
+def symbol_candidates(ticker: str) -> list[str]:
     """The symbols eToro may list our ``ticker`` under."""
     base, _, suffix = ticker.rpartition(".")
     if not base:

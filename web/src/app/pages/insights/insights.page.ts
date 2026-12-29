@@ -44,6 +44,7 @@ import { LeftOutNote, STALE_FIGURES, STALE_RATE, StaleNote } from '../../shared/
 import { HelpTip } from '../../shared/ui/help-tip';
 import { MonthlyReturns } from '../../shared/ui/monthly-returns';
 import { ExportButton } from '../../shared/ui/export-button';
+import { AskAssistant } from '../../shared/ui/ask-assistant';
 import { PageHeader } from '../../shared/ui/page-header';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { StatTile } from '../../shared/ui/stat-tile';
@@ -128,6 +129,7 @@ const SHADES = [
   selector: 'app-insights-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AskAssistant,
     GuardedSection,
     BrokerSyncNote,
     BookStamp,
@@ -164,6 +166,7 @@ export class InsightsPage {
 
   /** Real money: the headline figure turns brass. */
   protected readonly live = this.portfolioCtx.live;
+  protected readonly shownBook = this.portfolioCtx.current;
   protected readonly canSeeTotals = computed(() => this.session.can('portfolio.totals'));
 
   /** With no portfolio at all (UX-13) nothing asks for one. */

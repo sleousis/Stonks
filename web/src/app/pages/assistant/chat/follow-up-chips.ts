@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
 import type { FollowUp } from '../../../api/assistant-events';
 import { msg, t } from '../../../core/i18n/translate';
+import type { ChatMessage } from './chat-state';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 /**
@@ -37,6 +38,26 @@ export const FOLLOW_UP_TEXTS: readonly string[] = [
 ];
 
 let nextId = 0;
+
+/** What a message must show for its chips to count (kept small, so tests need no whole message). */
+type Answer = Pick<ChatMessage, 'key' | 'role' | 'streaming' | 'ending' | 'followUps'>;
+
+/**
+ * The answer whose chips show: the newest message, once it is a finished
+ * answer and nothing runs. The transcript and the message box both ask here,
+ * so Tab never takes a chip that is not on screen (CHAT-KEY-8).
+ */
+export function chipsAnswer<T extends Answer>(messages: readonly T[], running: boolean): T | null {
+  if (running) return null;
+  const last = messages.at(-1);
+  return last?.role === 'assistant' && !last.streaming && last.ending === 'answered' ? last : null;
+}
+
+/** The first chip on screen, in the desk's language, or null (CHAT-KEY-8). */
+export function firstChipText(messages: readonly Answer[], running: boolean): string | null {
+  const first = shownChips(chipsAnswer(messages, running)?.followUps ?? [])[0];
+  return first ? t(first.text) : null;
+}
 
 /** At most three chips, the checking prompt first (CHAT-CONV-17). */
 export function shownChips(items: readonly FollowUp[]): FollowUp[] {

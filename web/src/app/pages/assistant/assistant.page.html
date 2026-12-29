@@ -1,4 +1,6 @@
-<h1 class="page-h1">{{ 'Assistant' | t }}</h1>
+@if (!place.beside) {
+  <h1 class="page-h1">{{ 'Assistant' | t }}</h1>
+}
 
 @if (!connectivity.online()) {
   <p class="callout banner" data-tone="warn" role="status" data-copy="C-OFF-1">{{ offlineText }}</p>

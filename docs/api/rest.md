@@ -7627,6 +7627,10 @@ Keep a ticker when ``min <= value <= max``. A ticker with no value for the metri
 | `ttftP50Ms` | number \| null | no |  |
 | `turns` | integer | yes |  |
 | `unverifiedShare` | number \| null | no |  |
+| `warmAnswers` | integer | no |  |
+| `warmOnGoal` | boolean \| null | no |  |
+| `warmTtftP50Ms` | number \| null | no |  |
+| `warmTtftP95Ms` | number \| null | no |  |
 
 ### MfaCodeRequest
 

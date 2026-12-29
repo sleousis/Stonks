@@ -393,6 +393,7 @@ def default_model(
         spec.model,
         api_key=AssistantConfig.api_key(),
         timeout=config.deadline_seconds,
+        connect_timeout=config.connect_timeout_seconds,
         thinking=config.thinking_on,
         supports_thinking=spec.supports_thinking,
         keep_alive=None if kind == "openai" else config.keep_alive,

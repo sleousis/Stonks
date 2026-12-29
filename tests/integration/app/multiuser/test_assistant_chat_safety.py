@@ -215,8 +215,37 @@ def test_chat_safe_11_a_draft_outside_the_books_markets_is_refused_with_why(app,
     with pytest.raises(ConflictError, match="trades on market US, and this portfolio trades only"):
         services.order_drafts.create(principal, OrderDraftCreate(**_body(pid)))
     # the same check a manual order runs
-    why = services.manual_orders.scope_refusal(principal, pid, "UP.US", "buy", 5)
+    why = services.manual_orders.instrument_refusal(principal, pid, "UP.US", "buy", 5)
     assert why is not None and "only LSE" in why
-    assert services.manual_orders.scope_refusal(principal, pid, "UP.LSE", "buy", 5) is None
+    assert services.manual_orders.instrument_refusal(principal, pid, "UP.LSE", "buy", 5) is None
     # a sell of what the book holds (no shorts) only closes: it passes
-    assert services.manual_orders.scope_refusal(principal, pid, "UP.US", "sell", 5) is None
+    assert services.manual_orders.instrument_refusal(principal, pid, "UP.US", "sell", 5) is None
+
+
+def test_chat_safe_11_a_draft_the_broker_route_cannot_trade_is_refused_with_why(
+    app, people, settings
+):
+    alice = people["alice"]
+    pid = _book(settings, alice["id"])
+    services = app.state.services
+    services.context.settings.assistant.envelope.order_tools = True
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO broker_connections (id, user_id, provider, label, status, created_at,"
+            " updated_at) VALUES ('conn_a', ?, 'alpaca', 'Alpaca', 'active', '2026-01-01',"
+            " '2026-01-01')",
+            [alice["id"]],
+        )
+        state.execute(
+            "UPDATE portfolios SET kind = 'broker', broker_connection_id = 'conn_a' WHERE id = ?",
+            [pid],
+        )
+    principal = _assistant(alice)
+    body = _body(pid) | {"ticker": "SAP.XETRA"}
+    with pytest.raises(ConflictError, match=r"SAP\.XETRA cannot be traded at Alpaca"):
+        services.order_drafts.create(principal, OrderDraftCreate(**body))
+    # the one check of a manual order, with no broker opened
+    check = services.manual_orders.instrument_refusal
+    assert "cannot be traded at Alpaca" in check(principal, pid, "SAP.XETRA", "buy", 5)
+    assert check(principal, pid, "UP.US", "buy", 5) is None
+    assert check(principal, pid, "SAP.XETRA", "sell", 5) is None  # only closes

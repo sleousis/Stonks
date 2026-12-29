@@ -193,6 +193,27 @@ describe('stk-chat-view', () => {
     expect(recallScroll('cnv_b')).toBeNull();
   });
 
+  it('CHAT-PERF-10: scrolling notes the reading place at once, then at most every 150 ms', async () => {
+    const { el, f } = setup();
+    await f.whenStable();
+    const note = vi.spyOn(ReadingAnchor.prototype, 'note').mockImplementation(() => undefined);
+    const scroller = el.querySelector<HTMLElement>('.scroller')!;
+    vi.useFakeTimers();
+    try {
+      for (let i = 0; i < 20; i++) scroller.dispatchEvent(new Event('scroll'));
+      expect(note).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(150);
+      expect(note).toHaveBeenCalledTimes(2); // the place where it came to rest
+      vi.advanceTimersByTime(1000);
+      expect(note).toHaveBeenCalledTimes(2);
+      scroller.dispatchEvent(new Event('scroll'));
+      expect(note).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+      note.mockRestore();
+    }
+  });
+
   it('CHAT-PHONE-15: a resize (rotation, split screen, keyboard) keeps the reading position, or the end while following', async () => {
     const callbacks: ResizeObserverCallback[] = [];
     const real = globalThis.ResizeObserver;

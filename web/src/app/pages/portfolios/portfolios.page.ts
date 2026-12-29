@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ChangeHistory } from '../../shared/ui/change-history';
+import { AskAssistant } from '../../shared/ui/ask-assistant';
 import { PageHeader } from '../../shared/ui/page-header';
 import { ConstructionPanel } from './construction-panel';
 import { EngineBooksPanel } from './engine-books-panel';
@@ -21,6 +22,7 @@ import { UnprotectedPanel } from './unprotected-panel';
   selector: 'app-portfolios-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AskAssistant,
     TranslatePipe,
     PageHeader,
     PortfoliosPanel,
@@ -36,7 +38,11 @@ import { UnprotectedPanel } from './unprotected-panel';
       [description]="
         'Each portfolio is its own book of cash and holdings. Paper ones trade pretend money.' | t
       "
-    />
+    >
+      @if (ctx.current(); as p) {
+        <app-ask-assistant actions kind="portfolio" [itemId]="p.id" [label]="p.name" />
+      }
+    </app-page-header>
     <app-portfolios-panel />
     <app-downtime-panel />
     <app-unprotected-panel />

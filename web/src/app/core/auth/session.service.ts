@@ -4,6 +4,7 @@ import { type ConsentItem, type LegalKind, dueConsents } from '../../api/account
 import { AuthService } from '../../api/auth.service';
 import type { AccessRequestView, MeView, MfaCodeRequest } from '../../api/models';
 import { forgetKeptForm } from '../forms/kept-form';
+import { clearSharedItems } from '../pwa/shared-files';
 import { ApiError } from '../http/api-error';
 import { t } from '../i18n/translate';
 import { ToastService } from '../notify/toast.service';
@@ -315,6 +316,7 @@ export class SessionService {
       // Already signed out on the server: nothing to undo.
     }
     if (to === '/login') forgetKeptForm();
+    await clearSharedItems();
     this.tokens.clear();
     this.csrf.set(null);
     this.markSignedOut();

@@ -11,9 +11,6 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router } from '@angular/router';
-import { filter, map } from 'rxjs';
 
 import {
   AssistantConversationsService,
@@ -26,6 +23,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { takeSharedItems } from '../../core/pwa/shared-files';
 import { ConnectivityService } from '../../core/pwa/connectivity.service';
 import { saveFile } from '../../shared/ui/export-button';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -58,7 +56,13 @@ import { EnvelopeSheet, haltScope } from './shell/envelope-sheet';
 import { type ChipRemoval, type ChipSheet, HeaderChips } from './shell/header-chips';
 import { KeyboardViewport } from './shell/keyboard-viewport';
 import { PresenceReporter } from './shell/presence';
-import { hasShareParams, mergeShared, sharedText } from './shell/share-target';
+import {
+  SHARE_ID,
+  SHARE_PARAMS,
+  hasShareParams,
+  mergeShared,
+  sharedText,
+} from './shell/share-target';
 import { DraftStore } from './chat/draft-store';
 import type { ChatSummary, Prefs, SearchHit, Starter } from './shell/models';
 import { NotSetUp } from './shell/not-set-up';
@@ -72,6 +76,7 @@ import { lastAnswerText } from './shell/last-answer';
 import { nextRegion } from './shell/regions';
 import { type PageShortcut, isMac, matchPageShortcut } from './shell/shortcuts';
 import { ModelSlotStore } from './shell/model-slot-store';
+import { CHAT_PLACE } from './shell/chat-place';
 import { StatusStore } from './shell/status-store';
 import { type ToolsChange, ToolsSheet } from './shell/tools-sheet';
 import { TraceSheet } from './shell/trace-sheet';
@@ -139,7 +144,7 @@ type PageSheet = ChipSheet | 'settings' | 'shortcuts' | 'share' | null;
     { provide: SHEET_STACK, useExisting: SheetStack },
     { provide: SKILL_PORT, useExisting: SkillMenuState },
   ],
-  host: { '[attr.data-view]': 'phoneView()' },
+  host: { '[attr.data-view]': 'phoneView()', '[class.beside]': 'place.beside' },
   templateUrl: './assistant.page.html',
   styleUrl: './assistant.page.scss',
 })
@@ -165,35 +170,24 @@ export class AssistantPage {
   private readonly toasts = inject(ToastService);
   private readonly announcer = inject(ANNOUNCER);
   protected readonly connectivity = inject(ConnectivityService);
-  private readonly router = inject(Router);
   private readonly doc = inject(DOCUMENT);
   private readonly host = inject(ElementRef<HTMLElement>);
 
   private readonly chatList = viewChild(ChatList);
   private readonly chatView = viewChild(ChatView);
 
-  private readonly url = toSignal(
-    this.router.events.pipe(
-      filter((e) => e instanceof NavigationEnd),
-      map(() => this.router.url),
-    ),
-    { initialValue: this.router.url },
-  );
-  private readonly tree = computed(() => this.router.parseUrl(this.url()));
-  /** The open chat from the URL (/assistant/<id>), or null for a new chat. */
-  readonly id = computed(() => {
-    const segs = this.tree().root.children['primary']?.segments ?? [];
-    const at = segs.findIndex((s) => s.path === 'assistant');
-    return at >= 0 ? (segs[at + 1]?.path ?? null) : null;
-  });
+  /** On its own page the open chat is in the address; beside a page it is not (CHAT-CONV-13). */
+  protected readonly place = inject(CHAT_PLACE);
+  /** The open chat, or null for a new one. */
+  readonly id = this.place.chatId;
   /** A message to open at (a search hit, an Approvals link). */
   readonly focusMessageId = computed(() => {
-    const m = Number(this.tree().queryParams['m']);
+    const m = Number(this.place.query()['m']);
     return Number.isFinite(m) && m > 0 ? m : null;
   });
   /** The search words of a message search hit, marked in the opened message (CHAT-LIST-6). */
   readonly focusQuery = computed(() => {
-    const q = this.tree().queryParams['q'];
+    const q = this.place.query()['q'];
     return typeof q === 'string' && q.trim() && this.focusMessageId() !== null
       ? q.trim().slice(0, 200)
       : null;
@@ -260,8 +254,11 @@ export class AssistantPage {
 
   /** The status check after the connection returned is under way. */
   private readonly rechecking = signal(false);
+  /** A share from another app is being read from the worker's cache. */
+  private readonly readingShare = signal(false);
 
   readonly phase = computed<'checking' | 'error' | 'off' | 'ready'>(() => {
+    if (this.readingShare()) return 'checking';
     const s = this.status.status();
     // Offline the status check fails too: the cached chats still open read-only,
     // under the offline banner (CHAT-PHONE-17).
@@ -344,6 +341,7 @@ export class AssistantPage {
     this.presence.attach();
     inject(DestroyRef).onDestroy(() => {
       this.presence.detach();
+      this.place.dropItem();
       this.doc.removeEventListener('keydown', onKey, true);
       this.doc.removeEventListener('touchstart', onTouchStart);
       this.doc.removeEventListener('touchend', onTouchEnd);
@@ -353,19 +351,51 @@ export class AssistantPage {
   }
 
   /**
-   * Text or a link shared from another app (CHAT-PHONE-12) goes into the new
-   * chat's draft under any unsent text. Nothing is sent: the person reads it
+   * Text, a link or files shared from another app (CHAT-PHONE-12) go into the
+   * new chat's draft under any unsent text. Nothing is sent: the person reads it
    * and presses Send. The share params leave the URL so a reload adds nothing.
    */
   private takeShare(): void {
-    const params = this.tree().queryParams;
+    const params = this.place.query();
     if (!hasShareParams(params)) return;
-    const shared = sharedText(params);
-    if (shared) {
-      const d = this.drafts.load('new');
-      this.drafts.saveNow('new', { ...d, text: mergeShared(d.text, shared) });
+    const id = params[SHARE_ID];
+    if (typeof id === 'string') void this.takeKeptShare(id);
+    else this.draftShared(sharedText(params));
+    void this.place.open(null, { replace: true });
+  }
+
+  private draftShared(shared: string | null): void {
+    if (!shared) return;
+    const d = this.drafts.load('new');
+    this.drafts.saveNow('new', { ...d, text: mergeShared(d.text, shared) });
+  }
+
+  /** The share the service worker kept: its text in the draft, its files as attachments. */
+  private async takeKeptShare(id: string): Promise<void> {
+    // The message box reads its draft when it appears, so it waits for the share.
+    this.readingShare.set(true);
+    try {
+      const share = await takeSharedItems(id);
+      if (!share) {
+        this.toasts.error(
+          t('Could not take what you shared. Go back to the other app and share it again.'),
+        );
+        return;
+      }
+      this.draftShared(
+        sharedText({
+          [SHARE_PARAMS.title]: share.title,
+          [SHARE_PARAMS.text]: share.text,
+          [SHARE_PARAMS.url]: share.url,
+        }),
+      );
+      this.attachments.addFiles('new', share.files);
+      if (share.left) {
+        this.toasts.info(t('Some shared files were left out. Share fewer or smaller files.'));
+      }
+    } finally {
+      this.readingShare.set(false);
     }
-    void this.router.navigate(['/assistant'], { replaceUrl: true });
   }
 
   protected fetchOpenAgain(): void {
@@ -448,25 +478,27 @@ export class AssistantPage {
     this.pendingSkill.set(null);
     this.temporaryNew.set(false);
     this.phoneView.set('chat');
-    void this.router.navigate(['/assistant']).then(() => this.focusComposer());
+    this.place.dropItem();
+    void this.place.open(null).then(() => this.focusComposer());
   }
 
   protected openChat(id: string): void {
     this.phoneView.set('chat');
-    void this.router.navigate(['/assistant', id]);
+    void this.place.open(id);
   }
 
   protected openHit(hit: SearchHit): void {
     this.phoneView.set('chat');
-    void this.router.navigate(['/assistant', hit.conversationId], {
-      queryParams: hit.query ? { m: hit.messageId, q: hit.query } : { m: hit.messageId },
+    void this.place.open(hit.conversationId, {
+      messageId: hit.messageId,
+      query: hit.query || undefined,
     });
   }
 
   protected async onCreated(id: string): Promise<void> {
     const skill = this.pendingSkill();
     this.pendingSkill.set(null);
-    await this.router.navigate(['/assistant', id], { replaceUrl: true });
+    await this.place.open(id, { replace: true });
     try {
       const c = await this.conversations.get(id);
       // a temporary chat never joins the list (CHAT-PRIV-9)
@@ -673,6 +705,8 @@ export class AssistantPage {
   onKey(e: KeyboardEvent): void {
     const action = matchPageShortcut(e, { singleKeys: this.singleKeys(), mac: this.mac });
     if (!action) return;
+    // Beside another page the keys are that page's until the focus is in the chat.
+    if (this.place.beside && !this.host.nativeElement.contains(e.target as Node | null)) return;
     // Keys inside an open sheet belong to the sheet, except the sheet of keys itself.
     if (this.sheets.openCount() > 0 && action !== 'shortcut-sheet') return;
     e.preventDefault();

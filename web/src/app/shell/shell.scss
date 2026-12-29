@@ -85,6 +85,24 @@ main {
   }
 }
 
+// The assistant beside the page (CHAT-CONV-13): the page and the strips over it
+// give up its width, so nothing is covered. The header keeps the full width.
+:host(.has-beside) {
+  --beside-w: clamp(320px, 32vw, 440px);
+
+  main {
+    --rest: max(0px, (100% - var(--beside-w) - var(--content-max)) / 2);
+
+    margin: 0 calc(var(--beside-w) + var(--rest)) 0 var(--rest);
+  }
+
+  app-shell-notices,
+  app-push-revoked,
+  app-opened-notice {
+    margin-right: var(--beside-w);
+  }
+}
+
 // Sign-in and other frameless pages: the page owns its whole layout.
 main.bare {
   display: block;

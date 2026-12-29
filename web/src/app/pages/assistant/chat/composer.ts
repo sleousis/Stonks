@@ -15,6 +15,7 @@ import {
 
 import type { ChatMode } from '../../../api/assistant-events';
 import { AssistantKeysService, type MentionItem } from '../../../api/assistant-keys.service';
+import type { PageItem } from '../../../core/assistant/assistant-beside.service';
 import { SessionService } from '../../../core/auth/session.service';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
 import {
@@ -29,6 +30,7 @@ import { SkillStore } from '../skills/skill-store';
 import { COPY as KEYS_COPY, copy as keysCopy } from '../shell/copy';
 import type { SkillSummary } from '../shell/models';
 import { RewindSheet, type RewindAction, type RewindRow } from '../shell/rewind-sheet';
+import { CHAT_PLACE } from '../shell/chat-place';
 import { isMac } from '../shell/shortcuts';
 import { BtwPopover, type BtwState } from './btw-popover';
 import { ChatSession } from './chat-session';
@@ -53,6 +55,7 @@ import {
   isComposing,
 } from './composer-keys';
 import { COPY } from './copy';
+import { firstChipText } from './follow-up-chips';
 import { HistorySearch } from './history-search';
 import { MentionPicker, type MentionRow, mentionRows } from './mention-picker';
 import { HistoryWalker, PromptHistory, type SavedDraft } from './prompt-history';
@@ -210,7 +213,7 @@ type Popover = 'palette' | 'mention' | 'history' | 'btw' | null;
           [attr.aria-activedescendant]="
             listOpen() && active() >= 0 ? id + '-list-opt-' + active() : null
           "
-          [placeholder]="placeholder"
+          [placeholder]="placeholder()"
           [value]="text()"
           (input)="onInput($event)"
           (keydown)="onKey($event)"
@@ -322,7 +325,7 @@ type Popover = 'palette' | 'mention' | 'history' | 'btw' | null;
       (expand)="toggleExpand()"
     />
     <p class="why" [id]="id + '-why'" [class.hidden]="!whyShown()">{{ whyText() }}</p>
-    <p class="visually-hidden" [id]="id + '-keys'">{{ keysText }}</p>
+    <p class="visually-hidden" [id]="id + '-keys'">{{ keysText }} {{ ghostHelp() }}</p>
     <app-rewind-sheet
       [open]="rewindOpen()"
       [messages]="rewindRows()"
@@ -664,6 +667,7 @@ export class Composer {
   private readonly sheets = inject(SHEET_STACK);
   private readonly announcer = inject(ANNOUNCER);
   private readonly drafts = inject(DraftStore);
+  private readonly place = inject(CHAT_PLACE);
   private readonly confirm = inject(ConfirmService, { optional: true });
   private readonly field = viewChild<ElementRef<HTMLTextAreaElement>>('field');
 
@@ -740,7 +744,19 @@ export class Composer {
   });
 
   protected readonly id = `composer-${Math.random().toString(36).slice(2, 8)}`;
-  protected readonly placeholder = COPY['C-SEND-13'];
+  /** The first follow-up chip on screen: Tab in an empty box takes it, unsent (CHAT-KEY-8). */
+  protected readonly ghost = computed(() =>
+    firstChipText(this.session.messages(), this.session.isRunning()),
+  );
+  /** The empty box names the key where there is one: a touch keyboard has no Tab. */
+  protected readonly placeholder = computed(() => {
+    const ghost = this.touchKeyboard() ? null : this.ghost();
+    return ghost ? t('{text} (Tab)', { text: ghost }) : COPY['C-SEND-13'];
+  });
+  protected readonly ghostHelp = computed(() => {
+    const ghost = this.ghost();
+    return ghost ? t('In an empty box, Tab writes: {text}', { text: ghost }) : '';
+  });
   protected readonly queueWord = COPY['C-SEND-queue'];
   protected readonly kind = new KeyboardKind();
   protected readonly focused = signal(false);
@@ -897,13 +913,25 @@ export class Composer {
         });
     });
     // A stash and the picked items belong to each chat's box.
+    let shownKey: string | null = null;
     effect(() => {
       const key = this.draftKey();
+      const item = this.place.item();
       untracked(() => {
-        this.stashed.set(this.readStash(key) !== null);
-        this.refs.set([]);
-        this.closePopover(false);
-        this.walker = null;
+        const first = shownKey === null;
+        const moved = shownKey !== key;
+        if (moved) {
+          shownKey = key;
+          this.stashed.set(this.readStash(key) !== null);
+          this.refs.set([]);
+          this.closePopover(false);
+          this.walker = null;
+        }
+        // The page's own item (CHAT-CONV-13): on opening, in a new chat, and when
+        // the page beside the chat changes. Removed by hand, it stays removed.
+        const other = item?.kind !== this.pageItem?.kind || item?.id !== this.pageItem?.id;
+        if (other) this.dropPageItem();
+        if (item && (first || other || (moved && key === 'new'))) this.addPageItem(item);
       });
     });
     const offBus = this.bus.listen((r) => this.onCommand(r));
@@ -1071,7 +1099,7 @@ export class Composer {
       selectionEmpty: (box?.selectionStart ?? 0) === (box?.selectionEnd ?? 0),
       charBeforeCaret: place.before,
       browsingHistory: this.walker?.browsing ?? false,
-      ghost: false,
+      ghost: this.ghost() !== null,
       singleKeys: this.statusRef.prefs().singleKeyShortcuts,
       shiftTabMode: this.shiftTabMode(),
     });
@@ -1174,8 +1202,13 @@ export class Composer {
       case 'shortcut_sheet':
         this.bus.run({ id: 'shortcuts', arg: '' });
         return;
-      case 'accept_ghost':
+      case 'accept_ghost': {
+        const ghost = this.ghost();
+        if (!ghost) return;
+        this.setText(ghost);
+        this.setCaret(ghost.length);
         return;
+      }
       case 'list_prev':
       case 'list_next':
       case 'list_first':
@@ -1283,6 +1316,21 @@ export class Composer {
     }
     this.closePopover(false);
     this.focus();
+  }
+
+  private pageItem: PageItem | null = null;
+
+  private addPageItem(item: PageItem): void {
+    this.pageItem = item;
+    if (this.refs().some((r) => r.kind === item.kind && r.id === item.id)) return;
+    this.refs.update((list) => [...list, { ...item }].slice(0, 10));
+  }
+
+  private dropPageItem(): void {
+    const item = this.pageItem;
+    this.pageItem = null;
+    if (!item) return;
+    this.refs.update((list) => list.filter((r) => !(r.kind === item.kind && r.id === item.id)));
   }
 
   protected removeRef(r: ContextRefChip): void {

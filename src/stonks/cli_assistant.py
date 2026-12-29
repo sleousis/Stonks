@@ -162,6 +162,7 @@ def _run_matrix(base_url: str | None, case: list[str], record: bool, shared: boo
             spec.model,
             api_key=AssistantConfig.api_key(),
             timeout=config.deadline_seconds,
+            connect_timeout=config.connect_timeout_seconds,
             thinking=think,
             supports_thinking=spec.supports_thinking,
         )
@@ -232,6 +233,7 @@ def _endpoint(base_url: str, model: str, config: Any, thinking: bool | None) -> 
         model,
         api_key=AssistantConfig.api_key(),
         timeout=config.deadline_seconds,
+        connect_timeout=config.connect_timeout_seconds,
         thinking=bool(thinking),
         supports_thinking=thinking is not None,
     )

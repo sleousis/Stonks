@@ -32484,6 +32484,44 @@
               }
             ],
             "title": "Unverifiedshare"
+          },
+          "warmAnswers": {
+            "default": 0,
+            "title": "Warmanswers",
+            "type": "integer"
+          },
+          "warmOnGoal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warmongoal"
+          },
+          "warmTtftP50Ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warmttftp50Ms"
+          },
+          "warmTtftP95Ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warmttftp95Ms"
           }
         },
         "required": [

@@ -11725,5 +11725,16 @@
   "Coin prices are up to date": "Οι τιμές των κρυπτονομισμάτων είναι ενημερωμένες",
   "Each coin held with real money has a recent daily price. Coins trade every day, so this counts weekends too.": "Κάθε κρυπτονόμισμα που κρατιέται με πραγματικά χρήματα έχει πρόσφατη ημερήσια τιμή. Τα κρυπτονομίσματα διαπραγματεύονται κάθε μέρα, οπότε μετρούν και τα σαββατοκύριακα.",
   "Latest price at most {n} day old": "Τελευταία τιμή το πολύ {n} ημέρας",
-  "Latest price at most {n} days old": "Τελευταία τιμή το πολύ {n} ημερών"
+  "Latest price at most {n} days old": "Τελευταία τιμή το πολύ {n} ημερών",
+  "{model}, {prompt}: once loaded, half the answers start within {p50} and 19 in 20 within {p95}. The goal is 3 s and 8 s.": "{model}, {prompt}: αφού φορτωθεί, οι μισές απαντήσεις ξεκινούν μέσα σε {p50} και οι 19 στις 20 μέσα σε {p95}. Ο στόχος είναι 3 s και 8 s.",
+  "Too few answers to judge yet: {n} so far.": "Πολύ λίγες απαντήσεις για να κριθεί ακόμα: {n} ως τώρα.",
+  "Fast enough": "Αρκετά γρήγορο",
+  "Slower than the goal": "Πιο αργό από τον στόχο",
+  "Could not take what you shared. Go back to the other app and share it again.": "Δεν ήταν δυνατή η λήψη όσων μοιραστήκατε. Επιστρέψτε στην άλλη εφαρμογή και μοιραστείτε τα ξανά.",
+  "Some shared files were left out. Share fewer or smaller files.": "Μερικά αρχεία που μοιραστήκατε έμειναν έξω. Μοιραστείτε λιγότερα ή μικρότερα αρχεία.",
+  "Open full page": "Άνοιγμα σε όλη τη σελίδα",
+  "{text} (Tab)": "{text} (Tab)",
+  "In an empty box, Tab writes: {text}": "Σε άδειο πλαίσιο, το Tab γράφει: {text}",
+  "Ask the assistant": "Ρωτήστε τον βοηθό",
+  "In an empty message box it writes the first follow-up question.": "Σε άδειο πλαίσιο μηνύματος γράφει την πρώτη προτεινόμενη ερώτηση."
 }

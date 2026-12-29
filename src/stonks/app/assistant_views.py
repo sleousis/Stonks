@@ -943,6 +943,12 @@ class MetricsRowView(Camel):
     thumbs_down_rate: float | None = None
     unverified_share: float | None = None
     ttft_p50_ms: float | None = None
+    #: The same with the model already in memory, against the goal of
+    #: CHAT-PERF-14. ``warm_on_goal`` is null while there are too few answers.
+    warm_answers: int = 0
+    warm_ttft_p50_ms: float | None = None
+    warm_ttft_p95_ms: float | None = None
+    warm_on_goal: bool | None = None
     tokens_per_second: float | None = None
     failed_share: float | None = None
 

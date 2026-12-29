@@ -103,6 +103,16 @@
     }
   </main>
 
+  @defer (when beside.shown()) {
+    @if (beside.shown()) {
+      @boundary {
+        <app-assistant-beside-panel />
+      } @error (let again = $reset) {
+        <app-section-error (again)="again()" />
+      }
+    }
+  }
+
   <app-bottom-nav />
 }
 

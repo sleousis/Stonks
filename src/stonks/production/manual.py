@@ -75,6 +75,7 @@ from stonks.execution.brokers.base import (
     OrderStateSource,
     refuses_stops,
 )
+from stonks.execution.instrument_routes import route_refusal
 from stonks.execution.order_state import mark_unknown, unknown_orders, write_state
 from stonks.execution.orders import classify_all
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order, reconcile_orders
@@ -256,6 +257,11 @@ class ManualBook:
     currency: str | None = None
     #: The fat-finger confirmation (REQ-PORT-PRE-14); ``None`` is off.
     fat_finger: FatFingerSettings | None = None
+    #: The broker kind or provider orders go through, ``None`` for simulated
+    #: fills, and the tickers pinned to an id there
+    #: (:mod:`stonks.execution.instrument_routes`).
+    route: str | None = None
+    route_pins: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -676,16 +682,32 @@ def _kind(order_type: str) -> str:
 def _check_scope(
     order: ManualOrder, book: ManualBook, portfolio: Portfolio, asset_classes: Mapping[str, str]
 ) -> None:
-    """A ticker outside the book's asset classes or markets is refused at
-    once, before its price is read (REQ-EXEC-MAN-16). An order that only
-    closes a position passes: a book can always leave what it holds."""
+    """A ticker outside the book's asset classes or markets, or one its
+    broker route or trading hours rule out, is refused at once, before its
+    price is read (REQ-EXEC-MAN-16). An order that only closes a position
+    passes: a book can always leave what it holds."""
     held = float(portfolio.positions.get(order.ticker, 0.0))
     left = held if order.side == "sell" else -held
     if order.quantity <= left + _QTY_EPS:
         return
-    why = outside_scope(order.ticker, asset_classes, settings_of(book.risk, "tradable_scope"))
+    why = instrument_refusal(book.risk, order.ticker, asset_classes, book.route, book.route_pins)
     if why is not None:
         raise ManualOrderRefused(why, field="ticker")
+
+
+def instrument_refusal(
+    risk: RiskPolicy,
+    ticker: str,
+    asset_classes: Mapping[str, str],
+    route: str | None,
+    pinned: frozenset[str] = frozenset(),
+) -> str | None:
+    """Why a book may not open ``ticker``: its tradable scope, then its
+    broker route and the exchange's hours. The one check of a manual order
+    and of an order the assistant suggests (CHAT-SAFE-11)."""
+    return outside_scope(
+        ticker, asset_classes, settings_of(risk, "tradable_scope")
+    ) or route_refusal(route, ticker, asset_classes.get(ticker), pinned=pinned)
 
 
 def _no_price(ticker: str, last: date | None, tick: TickSettings) -> ManualOrderRefused:

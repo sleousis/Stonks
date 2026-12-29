@@ -4,6 +4,9 @@
   <!-- Also while the portfolio loads, so the header keeps its height. -->
   @if (book() !== 'none') {
     <ng-container ngProjectAs="[actions]">
+      @if (shownBook(); as p) {
+        <app-ask-assistant kind="portfolio" [itemId]="p.id" [label]="p.name" />
+      }
       <app-export-button kind="pnl" label="P&amp;L CSV" [ghost]="true" />
       <app-export-button kind="positions" [label]="'Positions CSV' | t" [ghost]="true" />
       <app-export-button kind="snapshots" [label]="'Snapshots CSV' | t" [ghost]="true" />

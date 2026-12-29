@@ -17,7 +17,7 @@ import { PageHeader } from '../../../shared/ui/page-header';
 import { GuardedSection } from '../../../shared/ui/guarded-section';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { StatusPill } from '../../../shared/ui/status-pill';
-import type { AssistantMetrics } from '../shell/models';
+import type { AssistantMetrics, WarmStart } from '../shell/models';
 
 /** "12.5%", or a dash when there is nothing to divide. */
 export function pct(v: number | null | undefined): string {
@@ -26,6 +26,17 @@ export function pct(v: number | null | undefined): string {
 
 export function secs(v: number | null): string {
   return v === null ? '–' : `${v.toFixed(1)} s`;
+}
+
+/** How fast a loaded model starts to answer, next to the goal (CHAT-PERF-14). */
+export function warmWords(model: string, prompt: string, w: WarmStart): string {
+  const said = t(
+    '{model}, {prompt}: once loaded, half the answers start within {p50} and 19 in 20 within {p95}. The goal is 3 s and 8 s.',
+    { model, prompt, p50: secs(w.p50S), p95: secs(w.p95S) },
+  );
+  return w.onGoal === null
+    ? `${said} ${t('Too few answers to judge yet: {n} so far.', { n: w.answers })}`
+    : said;
 }
 
 /** "32,768 tokens", or a dash. */
@@ -223,6 +234,20 @@ export function evalWords(s: AssistantStatusView): string {
             </tbody>
           </table>
         </div>
+        @for (r of metrics()!.rows; track r.model + r.promptVersion) {
+          @if (r.warm?.answers) {
+            <!-- Against the goal of CHAT-PERF-14: 3 s for half the answers, 8 s for 19 in 20. -->
+            <p class="check" data-testid="speed-goal">
+              @if (r.warm!.onGoal !== null) {
+                <app-status-pill
+                  [status]="r.warm!.onGoal ? 'pass' : 'warn'"
+                  [label]="r.warm!.onGoal ? ('Fast enough' | t) : ('Slower than the goal' | t)"
+                />
+              }
+              <span>{{ warmWords(r.model, r.promptVersion, r.warm!) }}</span>
+            </p>
+          }
+        }
       }
     </section>
 
@@ -554,6 +579,7 @@ export class AssistantMetricsPage {
   protected readonly busy = signal<string | null>(null);
   protected readonly pct = pct;
   protected readonly secs = secs;
+  protected readonly warmWords = warmWords;
   protected readonly tokens = tokens;
   protected readonly evalWords = evalWords;
   protected readonly roleWords = roleWords;

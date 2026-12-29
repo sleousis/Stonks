@@ -1,0 +1,10 @@
+kind = "new"
+link = "/charts"
+
+[title]
+en = "Ask the assistant without leaving the page"
+el = "Ρωτήστε τον βοηθό χωρίς να φύγετε από τη σελίδα"
+
+[body]
+en = "Charts, strategies, lab runs and portfolios now have an Ask the assistant button. The chat opens next to the page and already knows what you are looking at. On a phone it opens on its own screen, and Back returns you."
+el = "Τα γραφήματα, οι στρατηγικές, οι δοκιμές στο εργαστήριο και τα χαρτοφυλάκια έχουν πλέον το κουμπί Ρωτήστε τον βοηθό. Η συνομιλία ανοίγει δίπλα στη σελίδα και ξέρει ήδη τι κοιτάτε. Στο κινητό ανοίγει σε δική της οθόνη και με το Πίσω επιστρέφετε."

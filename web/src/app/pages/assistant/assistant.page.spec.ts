@@ -15,7 +15,9 @@ import { tick } from '../../../testing/http';
 import { AssistantPage, WARM_EVERY_MS } from './assistant.page';
 import { ChatView } from './chat/chat-view';
 import { ChatViewSlot } from './shell/chat-view-slot';
+import { AttachmentStore } from './attachments/attachment-store';
 import { CHAT_TABS } from './shell/chat-list-store';
+import { CHAT_PLACE } from './shell/chat-place';
 import { COPY, copy } from './shell/copy';
 import type { AssistantStatus } from './shell/models';
 import { chat, status } from './shell/testing';
@@ -48,7 +50,7 @@ describe('AssistantPage', () => {
     }
   }
 
-  async function mount(url = '/assistant'): Promise<void> {
+  async function mount(url = '/assistant', place?: object): Promise<void> {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
@@ -89,6 +91,7 @@ describe('AssistantPage', () => {
         },
         { provide: ConnectivityService, useValue: { online } },
         { provide: CHAT_TABS, useValue: null },
+        ...(place ? [{ provide: CHAT_PLACE, useValue: place }] : []),
       ],
     });
     // The chat view is CONSOLE-CORE's and has its own specs: the page runs
@@ -311,6 +314,100 @@ describe('AssistantPage', () => {
     expect(TestBed.inject(Router).url).toBe('/assistant');
     expect(page.id()).toBeNull();
     localStorage.removeItem('stonks.assistant.draft.me.new');
+  });
+
+  describe('CHAT-PHONE-12: files shared from another app', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      localStorage.removeItem('stonks.assistant.draft.me.new');
+    });
+
+    it('a kept screenshot is attached to a new chat with its text, unsent, and the cache is cleared', async () => {
+      const kept = new Map<string, Response>([
+        [
+          '/share-target/s1',
+          new Response(
+            JSON.stringify({
+              at: Date.now(),
+              text: 'Look at this',
+              files: [{ name: 'shot.png', type: 'image/png' }],
+            }),
+          ),
+        ],
+        ['/share-target/s1/0', new Response('png bytes')],
+      ]);
+      const drop = vi.fn(async () => true);
+      vi.stubGlobal('caches', {
+        open: async () => ({ match: async (k: string) => kept.get(k) }),
+        delete: drop,
+      });
+      const add = vi
+        .spyOn(AttachmentStore.prototype, 'addFiles')
+        .mockImplementation(() => undefined);
+      await mount('/assistant?share_id=s1');
+      await settle();
+      expect(add).toHaveBeenCalledTimes(1);
+      const [key, files] = add.mock.calls[0];
+      expect(key).toBe('new');
+      expect(files.map((f) => [f.name, f.type])).toEqual([['shot.png', 'image/png']]);
+      expect(JSON.parse(localStorage.getItem('stonks.assistant.draft.me.new')!).text).toBe(
+        'Look at this',
+      );
+      expect(drop).toHaveBeenCalledWith('stonks-share');
+      expect(TestBed.inject(Router).url).toBe('/assistant');
+      add.mockRestore();
+    });
+
+    it('a share that was lost says so and still opens the chat', async () => {
+      vi.stubGlobal('caches', {
+        open: async () => ({ match: async () => undefined }),
+        delete: async () => true,
+      });
+      const error = vi.spyOn(ToastService.prototype, 'error');
+      await mount('/assistant?share_id=lost');
+      await settle();
+      expect(error).toHaveBeenCalledWith(
+        'Could not take what you shared. Go back to the other app and share it again.',
+      );
+      expect(el.querySelector('app-chat-list')).not.toBeNull();
+    });
+  });
+
+  describe('CHAT-CONV-13: beside another page', () => {
+    const beside = () => ({
+      beside: true,
+      chatId: signal<string | null>(null),
+      query: signal({}),
+      item: signal(null),
+      open: vi.fn(async function (this: { chatId: { set(v: string | null): void } }, id) {
+        this.chatId.set(id);
+      }),
+      dropItem: vi.fn(),
+    });
+
+    it('opens chats without touching the address and adds no second page heading', async () => {
+      const place = beside();
+      await mount('/', place);
+      expect(el.querySelector('h1')).toBeNull();
+      expect(el.classList).toContain('beside');
+      const go = vi.spyOn(TestBed.inject(Router), 'navigate');
+      page.newChat();
+      (page as unknown as { openChat(id: string): void }).openChat('c1');
+      await settle();
+      expect(page.id()).toBe('c1');
+      expect(go).not.toHaveBeenCalled();
+    });
+
+    it('takes keys only while the focus is in the chat', async () => {
+      await mount('/', beside());
+      const run = vi.spyOn(page, 'run');
+      const slash = () => new KeyboardEvent('keydown', { key: '?', bubbles: true });
+      document.body.dispatchEvent(slash());
+      expect(run).not.toHaveBeenCalled();
+      document.body.append(el);
+      el.querySelector('button')!.dispatchEvent(slash());
+      expect(run).toHaveBeenCalledWith('shortcut-sheet');
+    });
   });
 
   it('CHAT-CONV-10: Thinking the chat view saved shows in the header chip and the Tools sheet', async () => {

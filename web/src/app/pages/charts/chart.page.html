@@ -1,6 +1,7 @@
 <app-page-header [title]="symbol() || ('Charts' | t)" [description]="standfirst()">
   @if (symbol()) {
     <app-watch-button actions [ticker]="symbol()" />
+    <app-ask-assistant actions kind="ticker" [itemId]="symbol()" />
   }
   <app-watchlist-filter actions [ariaLabel]="'List to jump between' | t" />
 </app-page-header>

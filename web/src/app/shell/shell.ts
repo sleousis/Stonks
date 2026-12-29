@@ -58,6 +58,8 @@ import { LiveRegionOutlet } from '../shared/live-region/live-region';
 import { VersionStamp } from '../shared/ui/version-stamp';
 import { ZoneNote } from '../shared/ui/zone-note';
 import { DataCredit } from '../shared/ui/data-credit';
+import { AssistantBeside } from '../core/assistant/assistant-beside.service';
+import { AssistantBesidePanel } from '../pages/assistant/beside/assistant-beside-panel';
 import { AccountMenu } from './account-menu';
 import { BottomNav } from './bottom-nav';
 import { IdleWarning } from './idle-warning';
@@ -109,6 +111,7 @@ import { LEGAL_LINKS } from '../pages/legal/legal-links';
     OpenedNotice,
     ShellNotices,
     WorkingLine,
+    AssistantBesidePanel,
     StepUpDialog,
     IdleWarning,
     // ops
@@ -125,6 +128,7 @@ import { LEGAL_LINKS } from '../pages/legal/legal-links';
   host: {
     '(document:keydown)': 'onKeydown($event)',
     '[class.has-bottom-nav]': '!bare()',
+    '[class.has-beside]': 'beside.shown() && !bare()',
   },
 })
 export class Shell {
@@ -136,6 +140,8 @@ export class Shell {
   protected readonly stepUp = inject(StepUpService);
   protected readonly shortcuts = inject(ShortcutsService);
   protected readonly connectivity = inject(ConnectivityService);
+  /** The assistant beside the page: it loads on the first opening (CHAT-CONV-13). */
+  protected readonly beside = inject(AssistantBeside);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly main = viewChild<ElementRef<HTMLElement>>('main');
