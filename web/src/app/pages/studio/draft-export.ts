@@ -239,6 +239,8 @@ export class DraftExport {
     this.busy.set(true);
     const name = this.preview.value().name;
     try {
+      // An edit made while this stood open belongs in the file too.
+      if (!(await this.ensureSaved()())) return;
       const file = await this.studio.export(this.draftId(), this.notes());
       const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
       saveFile(this.doc, { blob, filename: fileName(name) });

@@ -9,8 +9,11 @@ import json
 
 import pytest
 
+from stonks.app.errors import SaidError
+from stonks.app.lab import LabRunView
 from stonks.store.state import SqliteState
-from tests.integration.app.multiuser.test_studio_flow_api import DRAFTS, _Caller
+from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH
+from tests.integration.app.multiuser.test_studio_flow_api import DRAFTS, WINDOW, _Caller
 from tests.integration.app.stepup import allow_step_up
 from tests.integration.app.test_studio import TREND
 
@@ -135,6 +138,24 @@ def test_another_persons_file_brings_its_count_and_a_changed_one_proves_nothing(
     assert bob.send("POST", IMPORTS, 201, file=unsigned)["earlier_unknown"]
 
 
+def test_an_older_file_takes_no_earlier_check_back(alice, bob):
+    draft = alice.draft(spec={}, flow=_flow("UP.US", "DOWN.US"))
+    first = alice.send("POST", f"{DRAFTS}/{draft}/export", notes=False)
+    alice.backtest(draft)
+    later = alice.send("POST", f"{DRAFTS}/{draft}/export", notes=False)
+
+    assert bob.send("POST", IMPORTS, 201, file=later)["earlier_checks"] == 1
+    again = bob.send("POST", IMPORTS, 201, file=first)
+    assert (again["earlier_checks"], again["earlier_unknown"]) == (1, False)
+    # nor does one that proves nothing, once the drafts are gone
+    for row in bob.send("GET", DRAFTS)["items"]:
+        bob.client.delete(f"{DRAFTS}/{row['id']}", headers=bob.headers)
+    unproven = bob.send("POST", IMPORTS, 201, file=first | {"checks": None})
+    assert unproven["earlier_checks"] == 1 and unproven["earlier_unknown"]
+    # and what was unknown once stays unknown
+    assert bob.send("POST", IMPORTS, 201, file=later)["earlier_unknown"]
+
+
 @pytest.mark.parametrize(
     ("file", "said"),
     [
@@ -164,7 +185,7 @@ def test_a_private_list_goes_only_as_a_number(alice, bob):
     file = alice.send("POST", f"{DRAFTS}/{draft}/export", notes=False)
     text = json.dumps(file)
     assert "mine" not in text and "My picks" not in text and "UP.US" not in text
-    assert file["private_lists"][0]["text"]["en"] == "private list, 1 names"
+    assert file["private_lists"][0]["text"]["en"] == "private list, 1 name"
     back = bob.send("POST", IMPORTS, 201, file=file)
     assert [m["n_names"] for m in back["missing_lists"]] == [1]
     assert not bob.flow(back["draft_id"])["check"]["ready"], "it asks for a list first"
@@ -246,6 +267,55 @@ def test_a_guessed_id_opens_nothing(alice, bob, settings):
     bob.send("POST", "/api/subscriptions", 404, strategy_id=sid, mode="notify")
     alice.send("POST", "/api/subscriptions", 201, strategy_id=sid, mode="notify")
     bob.send("GET", "/api/universes/mine", 404)
+
+
+def _rules(universe: str) -> dict:
+    spec = copy.deepcopy(TREND) | {"hypothesis": WHY, "universe": {"universe_id": universe}}
+    return {"class_path": RULE_STRATEGY_CLASS_PATH, "params": {"spec": spec}}
+
+
+@pytest.mark.parametrize(
+    ("path", "more"),
+    [
+        ("/api/lab/backtests", {}),
+        ("/api/lab/runs", {"budget": 1, "hypothesis": WHY}),
+        ("/api/lab/signal-ic", {}),
+    ],
+)
+def test_rules_sent_to_a_test_cannot_probe_a_private_list(alice, bob, path, more):
+    """A trade of a name would say it is on the list."""
+    _list(alice)
+    for uid in ("mine", "nowhere"):
+        answer = bob.send("POST", path, 404, strategy=_rules(uid), **WINDOW, **more)
+        assert answer["detail"].replace(uid, "?") == "no universe '?'"
+    alice.send("POST", path, 202, strategy=_rules("mine"), **WINDOW, **more)
+
+
+def test_a_lab_run_puts_no_private_list_on_trial(alice):
+    _list(alice)
+    body = {"budget": 1, "hypothesis": WHY, "premortem": "Chop", "register_strategy": True}
+    refused = alice.send("POST", "/api/lab/runs", 422, strategy=_rules("mine"), **WINDOW, **body)
+    assert "private list" in refused["detail"] and refused["said"]["el"]
+
+
+def test_a_finished_run_puts_no_private_list_on_trial_later(alice, app):
+    _list(alice)
+    body = {"budget": 1, "hypothesis": WHY, "preset": "quick"}
+    job = alice.send("POST", "/api/lab/runs", 202, strategy=_rules("mine"), **WINDOW, **body)
+    services = app.state.services
+    done = services.runner.wait(job["id"], timeout=120)
+    assert done.status == "succeeded", done.error
+    view = LabRunView.model_validate(done.result)
+    with pytest.raises(SaidError, match="private list"):
+        services.lab.register_run(job["id"], view)
+
+
+def test_a_list_longer_than_a_test_takes_does_not_go_on_trial(alice, app):
+    _list(alice)
+    app.state.services.context.settings.lab.limits.max_tickers = 0
+    draft = alice.draft(spec={}, flow=_flow(universe="mine"))
+    refused = alice.send("POST", f"{DRAFTS}/{draft}/register", 422, open_lists=["mine"])
+    assert "Choose a shorter list" in refused["detail"] and refused["said"]["el"]
 
 
 def test_the_final_check_needs_a_person_in_a_browser(alice, app, settings):

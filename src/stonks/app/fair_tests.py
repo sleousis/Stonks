@@ -392,7 +392,9 @@ class FairTests:
                     [lineage.id, draft_id],
                 )
                 if not others and self._store.n_looks(lineage.id) == 0:
-                    self._store.came_from_file(lineage.id, checks=0, unknown=True)
+                    self._store.came_from_file(
+                        lineage.id, checks=lineage.earlier_checks, unknown=True
+                    )
                 return
             try:
                 source = self._store.get(past.lineage_id)
@@ -403,7 +405,12 @@ class FairTests:
                     older, newer = sorted((source, lineage), key=lambda x: (x.created_at, x.id))
                     self._store.join(newer, older)
                 return
-            self._store.came_from_file(lineage.id, checks=past.n_checks, unknown=False)
+            # an older file of the same strategy takes nothing back
+            self._store.came_from_file(
+                lineage.id,
+                checks=max(lineage.earlier_checks, past.n_checks),
+                unknown=lineage.earlier_unknown,
+            )
             if past.seen_until is not None:
                 self._store.saw_until(lineage.id, past.seen_until)
 

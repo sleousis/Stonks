@@ -19,7 +19,7 @@ one in the audit log, with who and why and never the rules.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field
@@ -39,6 +39,7 @@ from stonks.app.serialize import FiniteFloat, UtcDatetime
 from stonks.app.strategies import StrategyRef
 from stonks.app.studio_flow import Text
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.lab.backtesting import LAB_INITIAL_CASH
 from stonks.lab.final_check import MIN_DAYS, MIN_TRADES, FinalAnswer, FinalCheck, day_ends, judge
 from stonks.lab.governance import says_too_little
@@ -422,7 +423,7 @@ class StudioLockbox:
         state.execute(
             "UPDATE flow_lockbox SET status = 'returned' WHERE status = 'open'"
             " AND job_id IS NULL AND opened_at < ?",
-            [(datetime.now(UTC) - _QUEUE_GRACE).isoformat(timespec="seconds")],
+            [(SYSTEM_CLOCK.now() - _QUEUE_GRACE).isoformat(timespec="seconds")],
         )
 
     def _standard_run(self, draft_id: str, rules: dict[str, Any]) -> dict[str, Any] | None:
@@ -612,7 +613,7 @@ def _newest(state: Any, draft_id: str) -> int | None:
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    return SYSTEM_CLOCK.now().isoformat(timespec="seconds")
 
 
 __all__ = [

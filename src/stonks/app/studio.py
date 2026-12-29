@@ -1342,7 +1342,9 @@ class StudioService:
                 "αυτούς.",
             )
         if request.registers and draft.kind == "rule":
-            self._refuse_unconfirmed_list(_own_list(self._rules(draft)))
+            own_list = _own_list(self._rules(draft))
+            UniverseAccess(self._ctx).refuse_unconfirmed(own_list)
+            UniverseAccess(self._ctx).refuse_huge(own_list)
         if request.registers and draft.status == "registered":
             raise ConflictError(
                 f"draft {draft_id} is already registered as {draft.registered_strategy_id}"
@@ -1492,17 +1494,6 @@ class StudioService:
             )
         ]
 
-    def _refuse_unconfirmed_list(self, own_list: str | None) -> None:
-        if own_list is not None and UniverseAccess(self._ctx).is_private(own_list):
-            raise SaidError(
-                "This strategy chooses from your private list, and everyone could see it once it "
-                "is on trial. Run the lab without putting it on trial, then say yes to that under "
-                "Put on trial.",
-                "Η στρατηγική επιλέγει από την ιδιωτική σας λίστα, και όλοι θα μπορούσαν να τη "
-                "δουν μόλις μπει σε δοκιμή. Τρέξτε το εργαστήριο χωρίς αυτό και "
-                "μετά δώστε την έγκρισή σας εκεί που μπαίνει σε δοκιμή.",
-            )
-
     def _lists_to_open(
         self, own_list: str | None, confirmed: Sequence[str], user_id: str | None
     ) -> list[str]:
@@ -1582,6 +1573,7 @@ class StudioService:
         if draft.kind == "rule":
             rules = self._rules(draft)
             opens = self._lists_to_open(_own_list(rules), open_lists, user_id)
+            UniverseAccess(self._ctx).refuse_huge(_own_list(rules))
             strategy: Any = RuleStrategy({"spec": rules})
             tested = self._passed_lab_run(draft.id, rules)
         else:

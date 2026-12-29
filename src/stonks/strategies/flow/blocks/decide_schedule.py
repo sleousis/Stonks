@@ -11,13 +11,15 @@ from stonks.strategies.flow.types import FlowType
 from stonks.strategies.flow.words import Words
 from stonks.strategies.rules.rhythm import Rhythm
 
-#: "It decides on the last trading day of the week", for a trace.
+#: "The rules decide on the last trading day of the week", for a trace.
 RHYTHM_WORDS: dict[str, Words] = {
-    "day": Words("the end of each trading day", "το τέλος κάθε ημέρας συναλλαγών"),
+    "day": Words("at the end of each trading day", "στο τέλος κάθε ημέρας συναλλαγών"),
     "week": Words(
-        "the last trading day of the week", "την τελευταία ημέρα συναλλαγών της εβδομάδας"
+        "on the last trading day of the week", "την τελευταία ημέρα συναλλαγών της εβδομάδας"
     ),
-    "month": Words("the last trading day of the month", "την τελευταία ημέρα συναλλαγών του μήνα"),
+    "month": Words(
+        "on the last trading day of the month", "την τελευταία ημέρα συναλλαγών του μήνα"
+    ),
 }
 
 

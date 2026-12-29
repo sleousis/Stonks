@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field
@@ -29,6 +29,7 @@ from stonks.app.fair_tests import FairTests, Past
 from stonks.app.studio_flow import Text, stored_list
 from stonks.app.universe_access import UniverseAccess
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.security.signing import LineSigner
 from stonks.strategies.flow import FlowDocument, meaning_of
 from stonks.strategies.flow.blocks.names_stored import NamesStored
@@ -45,6 +46,7 @@ MAX_FILE_BYTES = 512 * 1024
 _PURPOSE = "strategy-file"
 
 _PRIVATE = Words("private list, {n} names", "ιδιωτική λίστα, {n} τίτλοι")
+_PRIVATE_ONE = Words("private list, 1 name", "ιδιωτική λίστα, 1 τίτλος")
 _PRIVATE_PLAIN = Words("private list", "ιδιωτική λίστα")
 _NOT_A_FILE = Words(
     "This is not a strategy file from Stonks.", "Αυτό δεν είναι αρχείο στρατηγικής του Stonks."
@@ -163,7 +165,7 @@ class StudioFiles:
                     "seen_until": past.seen_until.isoformat() if past.seen_until else None,
                     # bound to these rules, so the line fits no other file
                     "rules": _bound_to(going.document),
-                    "on": datetime.now(UTC).date().isoformat(),
+                    "on": today(SYSTEM_CLOCK).isoformat(),
                 }
             )
         return StrategyFile(document=going.document, private_lists=going.private, checks=line)
@@ -187,9 +189,9 @@ class StudioFiles:
         if named is None or not UniverseAccess(self._ctx).is_private(named):
             return None
         with self._ctx.lake() as lake:
-            n = len(lake.members_as_of(named, datetime.now(UTC).date()))
+            n = len(lake.members_as_of(named, today(SYSTEM_CLOCK)))
         block = next(b.id for b in document.blocks if b.kind == NamesStored.kind)
-        return PrivateList(block=block, text=Text.of(_PRIVATE.fill(n=n)), n_names=n)
+        return PrivateList(block=block, text=Text.of(_private(n)), n_names=n)
 
     # ---- in -------------------------------------------------------------------------
 
@@ -259,11 +261,15 @@ class StudioFiles:
             missing.append(
                 PrivateList(
                     block=str(b.get("id")),
-                    text=Text.of(_PRIVATE.fill(n=n) if n else _PRIVATE_PLAIN),
+                    text=Text.of(_private(n) if n else _PRIVATE_PLAIN),
                     n_names=n,
                 )
             )
         return missing
+
+
+def _private(n: int) -> Words:
+    return _PRIVATE_ONE if n == 1 else _PRIVATE.fill(n=n)
 
 
 def typed_names(document: FlowDocument) -> list[str]:
@@ -281,7 +287,7 @@ def list_size(ctx: Any, universe_id: str) -> tuple[str, int]:
     with ctx.lake() as lake:
         store = UniverseStore(lake)
         name = store.get(universe_id).name if store.exists(universe_id) else None
-        n = len(lake.members_as_of(universe_id, datetime.now(UTC).date()))
+        n = len(lake.members_as_of(universe_id, today(SYSTEM_CLOCK)))
     return name or universe_id, n
 
 

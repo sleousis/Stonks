@@ -74,6 +74,16 @@ describe('DraftExport (REQ-FLOW-SHARE-1, -3)', () => {
     expect(closed).toHaveBeenCalled();
   });
 
+  it('makes no file while an edit could not be saved', async () => {
+    await create(PREVIEW);
+    fixture.componentRef.setInput('ensureSaved', () => Promise.resolve(false));
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('#export-save')!.click();
+    await tick(5);
+    controller.expectNone({ url: URL, method: 'POST' });
+    expect(saved).toEqual([]);
+  });
+
   it('says so when the server cannot sign the count', async () => {
     await create({ ...PREVIEW, signed: false, notes: '' });
     expect(el.textContent).toContain('Earlier checks unknown');

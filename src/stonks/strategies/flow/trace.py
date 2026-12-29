@@ -477,7 +477,7 @@ class Tracer:
         if "days" in outputs:
             when = RHYTHM_WORDS[node.settings.every]
             return Words(
-                "The rules decide at {w}, and stops act on every candle.",
+                "The rules decide {w}, and stops act on every candle.",
                 "Οι κανόνες αποφασίζουν {w}, και τα stop ενεργούν σε κάθε κερί.",
             ).fill(w=when)
         if "picks" in outputs:
@@ -715,7 +715,7 @@ class Tracer:
             node = self._blocker(blocked)
             when = RHYTHM_WORDS[node.settings.every if node is not None else "day"]
             return Words(
-                "Not bought: the buy rule said yes, but the rules decide only at {w}.",
+                "Not bought: the buy rule said yes, but the rules decide only {w}.",
                 "Δεν αγοράστηκε: ο κανόνας αγοράς είπε ναι, αλλά οι κανόνες αποφασίζουν μόνο {w}.",
             ).fill(w=when)
         if blocked == "market" and day.share is not None:
