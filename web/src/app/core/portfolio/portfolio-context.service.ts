@@ -21,6 +21,21 @@ const RETRY_BASE_MS = 2000;
 const RETRY_MAX_MS = 60_000;
 
 /**
+ * Whether portfolio `id` (none: the default one) trades real money, by the
+ * list. Null when the list does not say: it has not loaded, its read failed,
+ * or the portfolio is not the reader's own. Never read null as paper: a view
+ * that can only show one of the two shows the LIVE side, so real money is
+ * never hidden. A view that carries the server's own `live` uses that.
+ */
+export function liveIn(
+  options: readonly { id: string; trading?: string | null; is_default?: boolean }[],
+  id: string | null | undefined,
+): boolean | null {
+  const p = options.find((o) => (id ? o.id === id : o.is_default));
+  return p?.trading ? p.trading === 'live' : null;
+}
+
+/**
  * Which portfolio the portfolio, orders, fills, P&L and trade-cost reads
  * show. `PortfolioService`, `OrdersService` and `TcaService` add
  * `portfolio_id` to their queries from here; pages put `selectedId()` in

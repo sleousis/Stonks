@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/options"
+
+[title]
+en = "Options tests use the real price of the stock"
+el = "Οι δοκιμές δικαιωμάτων χρησιμοποιούν την πραγματική τιμή της μετοχής"
+
+[body]
+en = "A test of an options strategy could buy the wrong number of shares, or not trade at all, when the stock had split or paid dividends. It now uses the price of the day, and can close a trade early even when its cheapest options have no buyer left. An old test you run again can give a new result."
+el = "Μια δοκιμή στρατηγικής δικαιωμάτων μπορούσε να αγοράσει λάθος αριθμό μετοχών ή να μην κάνει καμία συναλλαγή, αν η μετοχή είχε διασπαστεί ή δώσει μερίσματα. Τώρα χρησιμοποιεί την τιμή της ημέρας και κλείνει νωρίς μια συναλλαγή ακόμη κι αν τα φθηνότερα δικαιώματά της δεν έχουν αγοραστή. Μια παλιά δοκιμή που ξανατρέχετε μπορεί να δώσει νέο αποτέλεσμα."

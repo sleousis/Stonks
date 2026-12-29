@@ -40,6 +40,8 @@ from stonks.assistant.model import (
 )
 from stonks.assistant.model_load import LOADS, ModelLoads
 
+#: The HTTP seam tests replace. Named here so other modules need no HTTP client.
+Transport = httpx2.AsyncBaseTransport
 _MAX_ERROR = 300
 
 
@@ -310,6 +312,17 @@ class OllamaProbe:
                             out.gpu_share = round(vram / size, 3) if size else None
                             out.loaded_context = entry.get("context_length")
                             out.digest = out.digest or entry.get("digest")
+                if out.installed and out.digest is None:
+                    # ``/api/show`` sends no digest (seen on Ollama 0.40.21) and
+                    # ``/api/ps`` only that of a loaded model, so an idle model
+                    # is looked up in the list (CHAT-OBS-9)
+                    tags = await http.get(f"{self.base_url}/api/tags")
+                    if tags.status_code == 200:
+                        # a name without a tag is listed as ``name:latest``
+                        names = {model, f"{model}:latest"}
+                        for entry in tags.json().get("models") or []:
+                            if names & {entry.get("name"), entry.get("model")}:
+                                out.digest = entry.get("digest")
         except httpx2.HTTPError as exc:
             out.error = type(exc).__name__
         except ValueError:

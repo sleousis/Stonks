@@ -17,17 +17,30 @@ export function totalCosts(
   return known.length ? known.reduce((sum, e) => sum + e.total, 0) : null;
 }
 
+/** The part of the orders' costs that a market takes as tax. */
+export function totalTaxes(estimates: readonly (OrderCostEstimate | null | undefined)[]): number {
+  return estimates.reduce((sum, e) => sum + (e?.taxes ?? 0), 0);
+}
+
 /**
  * "Costs and fees: about $1.23" for an order ticket, paper included
  * (REQ-UX-MONEY-8). Without an estimate the line still shows, so a ticket
- * never looks free when nobody could say.
+ * never looks free when nobody could say. A market tax, such as UK stamp
+ * duty, is named, because it is often most of the cost.
  */
-export function costsLine(total: number | null, currency: string | null | undefined): TicketLine {
+export function costsLine(
+  total: number | null,
+  currency: string | null | undefined,
+  taxes = 0,
+): TicketLine {
+  const money = (v: number) => formatMoney(v, { currency });
   return {
     label: COSTS_LABEL,
     value:
       total === null
         ? t('Not known')
-        : t('about {amount}', { amount: formatMoney(total, { currency }) }),
+        : taxes > 0
+          ? t('about {amount}, of which {tax} is tax', { amount: money(total), tax: money(taxes) })
+          : t('about {amount}', { amount: money(total) }),
   };
 }

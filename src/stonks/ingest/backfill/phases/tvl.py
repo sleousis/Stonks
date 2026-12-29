@@ -1,25 +1,19 @@
 """DeFi total value locked per chain from DefiLlama, a free source (no
-EODHD budget). Each fetch returns a chain's whole daily series, so each
-chain is one unit a day and a rerun only adds the newest days; a unit from
-a day that passed is done with nothing fetched."""
+EODHD budget). Each fetch returns a chain's whole daily series, so a chain
+is one unit, fetched again every day."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Any
 
-from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, Outcome
+from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, Outcome, passed_day
 from stonks.ingest.backfill.replay import ReplaySource
 from stonks.ingest.backfill.state import Unit, UnitSpec
 from stonks.ingest.sources.base import DataSourceError
 
 SOURCE = "defillama"
-
-
-def split_key(key: str) -> tuple[str, date]:
-    chain, _, day = key.rpartition(":")
-    return chain, date.fromisoformat(day)
 
 
 class TvlPhase(BackfillPhase):
@@ -29,6 +23,8 @@ class TvlPhase(BackfillPhase):
     batch_size = 10
     metered = False
     relist_after = timedelta(hours=6)
+    #: under a day, so a run at the same hour every day finds it due
+    refresh_after = timedelta(hours=18)
 
     def ready(self, ctx: BackfillContext) -> str | None:
         try:
@@ -43,16 +39,15 @@ class TvlPhase(BackfillPhase):
             chains = list(ctx.source_for(SOURCE).list_tvl_chains())
         for rank, chain in enumerate(dict.fromkeys(c.strip().lower() for c in chains if c.strip())):
             # the largest chains first
-            yield UnitSpec(f"{chain}:{ctx.today.isoformat()}", None, priority=min(rank // 50, 9))
+            yield UnitSpec(chain, None, priority=min(rank // 50, 9))
 
     def estimate(self, unit: Unit) -> int:
         return 0  # free
 
     def fetch(self, ctx: BackfillContext, unit: Unit) -> list[Any] | None:
-        chain, day = split_key(unit.key)
-        if day != ctx.today:
-            return None  # today's unit fetches the same series
-        return list(ctx.source_for(SOURCE).fetch_chain_tvl(chain))
+        if passed_day(unit.key):
+            return None
+        return list(ctx.source_for(SOURCE).fetch_chain_tvl(unit.key))
 
     def write(
         self, ctx: BackfillContext, fetched: Sequence[tuple[Unit, Any]]
@@ -60,11 +55,10 @@ class TvlPhase(BackfillPhase):
         out: dict[str, Outcome] = {}
         for unit, rows in fetched:
             if rows is None:
-                out[unit.key] = Outcome(note="a later day fetches it")
+                out[unit.key] = Outcome(note="fetched without the day")
                 continue
-            chain, _ = split_key(unit.key)
-            pipeline = ctx.make_pipeline(ReplaySource(SOURCE, {chain: rows}))
-            result = pipeline.run_defi_tvl([chain])
+            pipeline = ctx.make_pipeline(ReplaySource(SOURCE, {unit.key: rows}))
+            result = pipeline.run_defi_tvl([unit.key])
             if result.tickers_failed:
                 out[unit.key] = Outcome(error=f"ingest run {result.run_id} failed")
             else:

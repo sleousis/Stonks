@@ -1408,6 +1408,10 @@ export type BackfillPhaseView = {
      */
     failed: number;
     /**
+     * Fetched At
+     */
+    fetched_at?: string | null;
+    /**
      * Listed
      */
     listed: boolean;
@@ -1415,6 +1419,14 @@ export type BackfillPhaseView = {
      * Phase
      */
     phase: string;
+    /**
+     * Refresh Days
+     */
+    refresh_days?: number | null;
+    /**
+     * Refresh Left
+     */
+    refresh_left?: number;
     /**
      * Remaining
      */
@@ -1744,6 +1756,18 @@ export type BacktestCostsView = {
      * What the spread and the price impact of the orders took.
      */
     spread_and_impact: number | null;
+    /**
+     * Tax Gaps
+     *
+     * Traded tickers whose tax rests on something the data lacks.
+     */
+    tax_gaps?: Array<MarketTaxGapView>;
+    /**
+     * Taxes
+     *
+     * Taxes markets took on the trades, such as UK stamp duty, largest first. They are in the total and not in the fees.
+     */
+    taxes?: Array<MarketTaxPaidView>;
     /**
      * Total
      *
@@ -3094,7 +3118,13 @@ export type BrokerInfo = {
     /**
      * Real Money Books
      */
-    real_money_books?: number;
+    real_money_books: number | null;
+    /**
+     * Trades Real Money
+     *
+     * Whether a trading run now sends real-money orders, through this broker or a portfolio's own. Null when that could not be read: treat it as real money.
+     */
+    trades_real_money: boolean | null;
 };
 
 /**
@@ -5624,6 +5654,7 @@ export type CostModelSettings = {
      */
     impact_model?: 'sqrt' | 'sqrt_vol' | 'istar';
     istar?: IStarSettings;
+    market_taxes?: MarketTaxSettings;
     /**
      * Max Half Spread Bps
      */
@@ -12966,6 +12997,10 @@ export type IngestResultView = {
      * Kind
      */
     kind: string;
+    /**
+     * Outage
+     */
+    outage?: boolean;
     quality?: IngestQualityView | null;
     /**
      * Run Id
@@ -17577,6 +17612,118 @@ export type MarketSessionsView = {
 };
 
 /**
+ * MarketTaxGapView
+ *
+ * A traded ticker whose tax rests on something the data lacks.
+ */
+export type MarketTaxGapView = {
+    /**
+     * Reason
+     *
+     * company_unknown: nothing says where the company is based, so no tax was charged. size_unknown: small companies are spared and this one's value is not known, so it was charged. kind_unknown: nothing says it is a share, so it was charged.
+     */
+    reason: 'company_unknown' | 'size_unknown' | 'kind_unknown';
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * MarketTaxPaidView
+ *
+ * What one market took as tax from a backtest's trades.
+ */
+export type MarketTaxPaidView = {
+    /**
+     * Amount
+     *
+     * The money it took.
+     */
+    amount: number | null;
+    /**
+     * Country
+     *
+     * The country of the companies it covers, as an ISO code.
+     */
+    country: string;
+    /**
+     * Currency
+     *
+     * Of amount, null when it is not known.
+     */
+    currency: string | null;
+    /**
+     * Label
+     *
+     * Its name in English.
+     */
+    label: string;
+    /**
+     * Name
+     *
+     * The tax, such as uk_stamp_duty.
+     */
+    name: string;
+    /**
+     * Rates
+     *
+     * The rates that were charged, oldest first.
+     */
+    rates: Array<MarketTaxRateView>;
+};
+
+/**
+ * MarketTaxRateView
+ *
+ * A market tax's rate from the day it started.
+ */
+export type MarketTaxRateView = {
+    /**
+     * Bps
+     *
+     * The rate in basis points of the trade, 50 for 0.5%.
+     */
+    bps: number;
+    /**
+     * Since
+     */
+    since: string;
+    /**
+     * Source
+     *
+     * The official page the rate was read from.
+     */
+    source: string;
+};
+
+/**
+ * MarketTaxSettings
+ *
+ * ``[backtest.costs.market_taxes]``: taxes on share trades, by the country of the company.
+ */
+export type MarketTaxSettings = {
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Exempt
+     */
+    exempt?: Array<string>;
+    /**
+     * Facts
+     */
+    facts?: {
+        [key: string]: TaxFacts;
+    };
+    /**
+     * On
+     */
+    on?: string | null;
+};
+
+/**
  * MaxHoldingSettings
  */
 export type MaxHoldingSettings = {
@@ -19928,9 +20075,15 @@ export type OrderCostEstimate = {
      */
     spread_and_impact: number;
     /**
+     * Taxes
+     *
+     * Taxes the market takes on the trade, such as UK stamp duty.
+     */
+    taxes?: number;
+    /**
      * Total
      *
-     * spread_and_impact plus fees.
+     * spread_and_impact plus fees plus taxes.
      */
     total: number;
 };
@@ -35357,6 +35510,32 @@ export type TaxActionView = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * TaxFacts
+ *
+ * What the lake knows about one instrument that decides its tax.
+ */
+export type TaxFacts = {
+    /**
+     * Company Country
+     */
+    company_country?: string | null;
+    /**
+     * Kind
+     */
+    kind?: string | null;
+    /**
+     * Listed On
+     */
+    listed_on?: string | null;
+    /**
+     * Values Eur
+     */
+    values_eur?: {
+        [key: string]: number;
+    };
 };
 
 /**

@@ -1,6 +1,7 @@
 import type { BrokerInfo, TickRequest } from '../../api/models';
 import type { ConfirmOptions } from '../../core/confirm/confirm.service';
 import { t } from '../../core/i18n/translate';
+import { isRealMoneyBroker } from '../../shared/governance';
 
 /** "simulated", "alpaca paper" or "alpaca live": what the trader types to confirm. */
 export function brokerLabel(broker: BrokerInfo): string {
@@ -8,27 +9,36 @@ export function brokerLabel(broker: BrokerInfo): string {
   return `${broker.kind} ${broker.paper ? 'paper' : 'live'}`;
 }
 
-/** Portfolios at a real-money stage that a run sends real orders, through their own broker. */
-export function realMoneyBooks(broker: BrokerInfo): number {
-  return broker.real_money_books ?? 0;
-}
-
 /**
- * True when orders would reach a real-money account: the system broker is
- * live, or any portfolio at a real-money stage would act (a live IBKR
- * portfolio trades real money even when the system broker is paper).
+ * True when a trading run would send real-money orders. The server answers
+ * (`trades_real_money`): its broker is live, or a portfolio trades real money
+ * through its own. An answer it could not give counts as real money.
  */
 export function isLiveBroker(broker: BrokerInfo): boolean {
-  return (broker.kind !== 'simulated' && !broker.paper) || realMoneyBooks(broker) > 0;
+  return broker.trades_real_money !== false || isRealMoneyBroker(broker);
 }
 
 /** One sentence on the portfolios that trade real money through their own broker, or ''. */
 export function realMoneyBooksLine(broker: BrokerInfo): string {
-  const n = realMoneyBooks(broker);
+  const n = broker.real_money_books;
+  if (n === null)
+    return t(
+      'Could not read whether a portfolio trades real money. Reload the page to check again, or treat this run as real money.',
+    );
   if (n === 0) return '';
   return n === 1
     ? t('1 portfolio at a real-money stage sends real orders through its own broker.')
     : t('{n} portfolios at a real-money stage send real orders through their own broker.', { n });
+}
+
+/** How many portfolios trade real money through their own broker, as a ticket line. */
+export function realMoneyBooksRow(broker: BrokerInfo) {
+  const n = broker.real_money_books;
+  const label = t('Real-money portfolios');
+  // Words, not a figure: they wrap inside the ticket.
+  return n === null
+    ? { label, value: t('Could not be read'), text: true }
+    : { label, value: String(n) };
 }
 
 /**
@@ -51,7 +61,8 @@ export function tickConfirmOptions(dryRun: boolean, broker: BrokerInfo | null): 
   if (!broker) throw new Error('Load the broker before a real trading run.');
   const label = brokerLabel(broker);
   const live = isLiveBroker(broker);
-  const systemLive = broker.kind !== 'simulated' && !broker.paper;
+  const systemLive = isRealMoneyBroker(broker);
+  const unknown = broker.trades_real_money === null;
   // B2: the words follow the same PAPER or LIVE answer as the stamp.
   const where = !live
     ? t(
@@ -60,7 +71,13 @@ export function tickConfirmOptions(dryRun: boolean, broker: BrokerInfo | null): 
       )
     : systemLive
       ? `${t('Orders go to the {label} broker and trade real money.', { label })} ${realMoneyBooksLine(broker)}`.trim()
-      : `${t('Orders go to the {label} broker.', { label })} ${realMoneyBooksLine(broker)} ${t('This run trades real money.')}`;
+      : [
+          t('Orders go to the {label} broker.', { label }),
+          realMoneyBooksLine(broker),
+          unknown ? '' : t('This run trades real money.'),
+        ]
+          .filter(Boolean)
+          .join(' ');
   return {
     title: live
       ? t('Start a real-money trading run on the {label} broker?', { label })
@@ -96,9 +113,7 @@ export function tickTicket(
         { label: t('As of'), value: request.as_of ?? t('Today') },
         { label: t('Tickers'), value: request.tickers?.join(', ') ?? t('All in the universe') },
         { label: t('Strategies'), value: t('Every approved strategy') },
-        ...(realMoneyBooks(broker) > 0
-          ? [{ label: t('Real-money portfolios'), value: String(realMoneyBooks(broker)) }]
-          : []),
+        ...(broker.real_money_books === 0 ? [] : [realMoneyBooksRow(broker)]),
       ],
     },
   };

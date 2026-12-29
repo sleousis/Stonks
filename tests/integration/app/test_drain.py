@@ -211,6 +211,36 @@ def test_an_ingest_parks_between_batches_and_resumes_with_the_rest(settings, see
     assert _crash_records(settings) == 0
 
 
+def test_an_ingest_that_meets_an_outage_after_a_restart_is_an_error(settings, seeded):
+    """What was stored before the restart does not make the update look done."""
+    import requests
+
+    tickers = [f"T{i}.US" for i in range(9)]
+    source = BlockingSource(tickers, hold="T0.US")
+    svc = _fresh(settings, source)
+    try:
+        job = svc.ingest.submit(IngestRequest(kind="prices", source="eodhd", tickers=tickers))
+        assert source.waiting.wait(WAIT)
+        svc.drain.start(_request(), actor="test")
+        source.release.set()
+        assert wait_until(lambda: _drained(svc), WAIT)
+    finally:
+        source.release.set()
+
+    def no_answer(ticker, since=None, until=None):
+        raise requests.ConnectTimeout("no answer")
+
+    source.fetch_prices = no_answer  # type: ignore[method-assign]
+    fresh = _exit_and_restart(svc, settings, source)
+    try:
+        assert wait_until(lambda: fresh.runner.store.get(job.id).status == "succeeded", WAIT)
+        result = fresh.runner.store.get(job.id).result
+        assert (result["tickers_ok"], result["tickers_failed"]) == (1, 8)
+        assert (result["status"], result["outage"]) == ("error", True)
+    finally:
+        fresh.shutdown()
+
+
 # ---- a lab run (wait): the drain waits for it --------------------------------------------
 
 

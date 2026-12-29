@@ -55,10 +55,13 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.live_record import LiveRecordView
 from stonks.app.manual_orders import api_broker
+from stonks.app.order_costs import taxed_costs
 from stonks.app.portfolio import PortfolioView
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.backtest.market_taxes import MarketTaxSettings
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.core.types import Portfolio as Book
 from stonks.execution.brokers.base import AccountReader, LiveAccountState, StopSupport
@@ -1378,7 +1381,18 @@ class LiveService:
             stops_on=stop_settings_for(state, settings.production.risk, portfolio.id)(None).enabled,
             stop_support=portfolio_stop_support(state, settings, portfolio.id),
             extra_checks=(self._replay(state, portfolio.id), *self._buyable(state, portfolio)),
+            market_taxes=self._market_taxes(state, portfolio.id),
         )
+
+    def _market_taxes(self, state: SqliteState, portfolio_id: str) -> MarketTaxSettings:
+        """The taxes on what the portfolio traded. Only the gate to real money
+        prices its orders, so nothing is read before it."""
+        costs = self._ctx.settings.backtest.costs
+        if next_stage(get_stage(state, portfolio_id)) != "live_small":
+            return costs.market_taxes
+        rows = state.sql("SELECT DISTINCT ticker FROM fills WHERE portfolio_id = ?", [portfolio_id])
+        traded = [str(r["ticker"]) for r in rows]
+        return taxed_costs(self._ctx, costs, traded, SYSTEM_CLOCK.now().date()).market_taxes
 
     def _buyable(self, state: SqliteState, portfolio: Portfolio) -> tuple[GateCheck, ...]:
         """REQ-LEAD-START-3: on the way into broker paper, every instrument

@@ -9,6 +9,7 @@ import { nextRequest, tick } from '../../../testing/http';
 import { DeploysPage } from './deploys.page';
 import {
   liveImpactLine,
+  restartTouchesLive,
   phaseTone,
   phaseWords,
   releaseText,
@@ -109,6 +110,8 @@ describe('liveImpactLine (OPS-XC-7)', () => {
     paper: true,
     allow_live: false,
     credentials_configured: false,
+    real_money_books: 0,
+    trades_real_money: false,
   };
 
   it('says no live order is affected when nothing trades real money', () => {
@@ -118,18 +121,26 @@ describe('liveImpactLine (OPS-XC-7)', () => {
   });
 
   it('names the real-money portfolios and how the restart waits for them', () => {
-    const line = liveImpactLine({ ...sim, real_money_books: 2 });
+    const line = liveImpactLine({ ...sim, real_money_books: 2, trades_real_money: true });
     expect(line).toContain('Real money: 2 portfolios trade live.');
     expect(line).toContain('approved tickets');
   });
 
   it('names a live broker account', () => {
-    const line = liveImpactLine({ ...sim, kind: 'alpaca', paper: false });
+    const line = liveImpactLine({
+      ...sim,
+      kind: 'alpaca',
+      paper: false,
+      trades_real_money: true,
+    });
     expect(line).toContain('the broker is a live account');
   });
 
   it('never claims no real money when the broker could not be read', () => {
     expect(liveImpactLine(null)).toContain('Could not read');
+    const unread = { ...sim, real_money_books: null, trades_real_money: null };
+    expect(liveImpactLine(unread)).toContain('Could not read');
+    expect(restartTouchesLive(unread)).toBe(true);
   });
 });
 
@@ -253,6 +264,7 @@ describe('DeploysPage', () => {
       allow_live: false,
       credentials_configured: false,
       real_money_books: 2,
+      trades_real_money: true,
     });
     await load(view());
     typeReason('ship it');

@@ -245,5 +245,7 @@ def _tables(name: str, values: Mapping[str, Any]) -> list[str]:
 def costs_toml(settings: CostModelSettings, *, header: Sequence[str] = ()) -> str:
     """``settings`` as a ``[backtest.costs]`` TOML block, comments first."""
     lines = [f"# {line}" for line in header]
-    lines += _tables("backtest.costs", settings.model_dump())
+    # The facts of the market taxes come from the lake, never from a file.
+    values = settings.model_dump(exclude={"market_taxes": {"facts", "on"}})
+    lines += _tables("backtest.costs", values)
     return "\n".join(lines) + "\n"

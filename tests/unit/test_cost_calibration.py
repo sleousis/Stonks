@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from stonks.backtest.commissions import CommissionSettings
 from stonks.backtest.cost_calibration import FillSample, costs_toml, fit_minute_costs
 from stonks.backtest.costs import AssetClassCosts, CostModelSettings
+from stonks.backtest.market_taxes import MarketTaxSettings, TaxFacts
 
 
 def _samples(half_spread: float, impact: float, n: int = 60, seed: int = 7) -> list[FillSample]:
@@ -170,3 +171,11 @@ def test_the_proposed_block_keeps_custom_commissions():
     parsed = tomllib.loads(fit.to_toml())
     costs = CostModelSettings.model_validate(parsed["backtest"]["costs"])
     assert costs.commissions.commission_multiplier == 2.0
+
+
+def test_costs_toml_keeps_the_market_taxes_without_the_lakes_facts():
+    """A pasted block never switches the taxes off."""
+    rules = MarketTaxSettings(enabled=True, exempt=("A.LSE",), facts={"B.LSE": TaxFacts()})
+    settings = CostModelSettings.realistic().model_copy(update={"market_taxes": rules})
+    parsed = tomllib.loads(costs_toml(settings))["backtest"]["costs"]["market_taxes"]
+    assert parsed == {"enabled": True, "exempt": ["A.LSE"]}

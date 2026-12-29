@@ -33,24 +33,26 @@ def applied(**payload: Any) -> dict[str, Any]:
 
 
 def live_trading_state(info: Any) -> LiveState:
-    """Whether the server's broker would place real-money orders.
+    """Whether a trading run now would place real-money orders.
 
-    Reads the ``GET /api/brokers`` payload (``BrokerInfo``: ``kind``,
-    ``paper``, ``allow_live``, ``credentials_configured``). Only the
-    simulated broker and Alpaca's paper endpoint count as ``"off"``; a
-    non-paper Alpaca broker is ``"on"`` whatever ``allow_live`` says.
-    Anything else is ``"unknown"``, and callers treat unknown as unsafe
-    (fail closed).
+    Reads the ``GET /api/brokers`` payload (``BrokerInfo``). The server
+    answers in ``trades_real_money``, which counts the portfolios that trade
+    through their own broker (``real_money_books``) as well as the system
+    broker. ``"off"`` needs that answer to be no, and the system broker to be
+    simulated or Alpaca's paper endpoint; a non-paper Alpaca broker is
+    ``"on"`` whatever ``allow_live`` says. Anything else is ``"unknown"``,
+    and callers treat unknown as unsafe (fail closed).
     """
     if not isinstance(info, dict):
         return "unknown"
-    kind = info.get("kind")
-    if kind == "simulated":
+    kind, paper = info.get("kind"), info.get("paper")
+    real_money, books = info.get("trades_real_money"), info.get("real_money_books")
+    live_broker = kind == "alpaca" and paper is False
+    if real_money is True or live_broker or (isinstance(books, int) and books > 0):
+        return "on"
+    paper_broker = kind == "simulated" or (kind == "alpaca" and paper is True)
+    if real_money is False and books == 0 and paper_broker:
         return "off"
-    if kind == "alpaca":
-        paper = info.get("paper")
-        if isinstance(paper, bool):
-            return "off" if paper else "on"
     return "unknown"
 
 
