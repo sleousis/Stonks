@@ -50,11 +50,10 @@ from stonks.features.trend import max_gap, regression_momentum
 from stonks.logging import get_logger
 from stonks.portfolio.atr_parity import AtrConstructionInput
 from stonks.portfolio.base import get_constructor
-from stonks.strategies._common import LakeBarCaches
+from stonks.strategies._common import LakeBarCaches, is_fresh
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
     CrossSectionMemo,
-    is_fresh,
     lake_universe,
     orders_from_constructor,
     parse_universe,

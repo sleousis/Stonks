@@ -328,6 +328,7 @@ def place_manual_order(
     anything. Raises :class:`ManualOrderRefused` when a check fails."""
     now = now or _utcnow()
     as_of = now.date()
+    tick = tick.with_market_taxes(lake, [order.ticker], as_of)
     client_id = (
         manual_client_id(book.portfolio_id, order.client_key)
         if order.replaces is None

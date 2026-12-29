@@ -42,6 +42,8 @@ const PAPER_BROKER: BrokerInfo = {
   paper: true,
   allow_live: false,
   credentials_configured: false,
+  real_money_books: 0,
+  trades_real_money: false,
 };
 
 describe('ReviewView (Strategies > To review)', () => {

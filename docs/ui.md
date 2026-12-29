@@ -791,10 +791,12 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   again, never a silent "Finished".
 - Run now on the trading run is the same order ticket as the runner
   (`tickTicket()`): broker, PAPER or LIVE stamp, and the broker label
-  typed. The stamp is LIVE when the system broker is live or when
-  `GET /api/brokers` counts `real_money_books` (portfolios at a real-money
-  stage with an approve or automatic follow). The approval ticket does the
-  same with the go-live report's `real_money_books` for that strategy.
+  typed. The stamp is LIVE when `GET /api/brokers` answers
+  `trades_real_money`: the system broker is live, or `real_money_books`
+  counts portfolios at a real-money stage with an approve or automatic
+  follow. An answer the server could not give also shows LIVE and says so.
+  The approval ticket does the same with the go-live report's
+  `real_money_books` for that strategy.
   Other jobs ask plainly, named by `jobLabel()`
   (`core/schedule/job-labels.ts`: Trading run, Price update, Broker sync,
   Health check, Broker check before the open, ...). Every default job has

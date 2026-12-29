@@ -43,6 +43,7 @@ from stonks.app.manual_preview import (
     broker_preview_view,
     within_broker_deadline,
 )
+from stonks.app.order_costs import order_costs
 from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcDatetime
 from stonks.app.tick_summary import RiskAdjustmentView
@@ -51,7 +52,7 @@ from stonks.auth.policy import Permission, require, require_consent
 from stonks.auth.principal import Principal
 from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import BrokerUnavailableError, close_broker
-from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
+from stonks.execution.cost_estimate import OrderCostEstimate
 from stonks.logging import get_logger
 from stonks.production.fat_finger import LargeOrder
 from stonks.production.live.stamp import BookStamps, ModeName, book_stamp
@@ -872,7 +873,9 @@ class ManualOrdersService:
             reward_risk=result.reward_risk,
             protective_stop=result.protective_stop,
             stop_note=result.stop_note,
-            estimated_costs=OrderCostEstimator.from_settings(self._ctx.settings).estimate(
+            estimated_costs=order_costs(
+                self._ctx, [row.get("ticker") or order.ticker], self._clock().date()
+            ).estimate(
                 side=row.get("side") or order.side,
                 quantity=result.quantity,
                 price=(row["limit_price"] if row else order.limit_price)

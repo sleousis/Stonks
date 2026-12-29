@@ -39,6 +39,7 @@ from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.drain_gates import APPROVAL_HELD_MESSAGE, OrderGate
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.order_costs import order_costs
 from stonks.app.price_currency import Priced, price_views
 from stonks.app.reasons import Reason
 from stonks.app.serialize import UtcDatetime
@@ -393,9 +394,9 @@ class TicketService:
         #: or sent then (REQ-OPS-CD-51). The services share one.
         self.order_gate = OrderGate()
 
-    def _costs(self) -> OrderCostEstimator:
+    def _costs(self, tickets: Sequence[Ticket]) -> OrderCostEstimator:
         """The cost model the tickets' estimates come from (settings are re-read)."""
-        return OrderCostEstimator.from_settings(self._ctx.settings)
+        return order_costs(self._ctx, {t.ticker for t in tickets}, self._clock().date())
 
     # ---- reads ---------------------------------------------------------------------
 
@@ -422,7 +423,7 @@ class TicketService:
             ):
                 raise NotFoundError(f"portfolio {portfolio_id!r} not found")
             tickets = list_tickets(state, portfolio_ids=ids, status=status, tick_id=tick_id)
-            costs = self._costs()
+            costs = self._costs(tickets)
             stamps = BookStamps(state, self._ctx.settings)
             sure = _confirmed(state, tickets)
             views = [
@@ -449,7 +450,9 @@ class TicketService:
                 raise TicketNotFound(f"ticket {ticket_id!r} not found")
             stamps = BookStamps(state, self._ctx.settings)
             sure = _confirmed(state, [ticket])
-            view = _view(ticket, names, self._costs(), stamps=stamps, confirmed=sure, shared=theirs)
+            view = _view(
+                ticket, names, self._costs([ticket]), stamps=stamps, confirmed=sure, shared=theirs
+            )
         price_views(self._ctx, [view])
         return view
 
@@ -537,7 +540,7 @@ class TicketService:
                     now=self._clock(),
                     portfolio_ids=list(names),
                 )
-            costs = self._costs()
+            costs = self._costs(tickets)
             stamps = BookStamps(state, self._ctx.settings)
             sure = _confirmed(state, tickets)
             views = [_view(t, names, costs, stamps=stamps, confirmed=sure) for t in tickets]

@@ -606,7 +606,9 @@ class PlanService:
     # ---- helpers -----------------------------------------------------------------------
 
     def _actions(self, state: SqliteState) -> AppPlanActions:
-        return AppPlanActions(self._ctx, state, self._publish(state), self._services)
+        return AppPlanActions(
+            self._ctx, state, self._publish(state), self._services, day=self.today()
+        )
 
     def _publish(self, state: SqliteState) -> Callable[[Event], Any]:
         if self._publisher is not None:

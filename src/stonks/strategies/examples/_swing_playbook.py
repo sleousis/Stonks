@@ -39,8 +39,8 @@ from stonks.core.interval import Interval
 from stonks.core.types import Order, Portfolio
 from stonks.features.swing import ibd_weighted_return
 from stonks.logging import get_logger
-from stonks.strategies._common import as_datetime, iso
-from stonks.strategies.examples._cross_section import is_fresh, session_cutoff
+from stonks.strategies._common import as_datetime, is_fresh, iso
+from stonks.strategies.examples._cross_section import session_cutoff
 from stonks.strategies.examples._swing_types import (
     Bars,
     Evidence,

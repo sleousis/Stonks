@@ -59,6 +59,10 @@ class OffsiteConfig(BaseModel):
     #: The server's key must be in this file (OpenSSH ``known_hosts``
     #: format). Unset: ``~/.ssh/known_hosts``. An unknown server is refused.
     sftp_known_hosts: Path | None = None
+    #: Where a copy is sealed before it goes up and where a restore drill
+    #: works. Each needs about as much room as one backup, the drill from a
+    #: bucket twice that. Unset: ``offsite/work`` in the backups folder.
+    work_dir: Path | None = None
     #: Which copies the bucket keeps, the same rules as local backups.
     retention: BackupRetention = Field(default_factory=BackupRetention)
     #: Recovery point objective: at most this much data may be lost.

@@ -341,18 +341,22 @@ def session_returns(dates: Sequence[date], curve: Sequence[float]) -> dict[date,
     return out
 
 
+#: A broker over a book, for the names and the first and last day of a run.
+BrokerOf = Callable[[Book, Sequence[str], date, date], Any]
+
+
 def lake_backtest_runner(
     lake: Any,
     universe: Sequence[str] | Callable[[date, date], Sequence[str]],
     *,
-    make_broker: Callable[[Book], Any] | None = None,
+    make_broker: BrokerOf | None = None,
     options: Mapping[str, Any] | None = None,
 ) -> BacktestRunner:
     """The production :class:`BacktestRunner`: the lab's ``Backtester``
     with a simulated broker that starts from the portfolio's own book.
     ``universe`` is a list, or gives every name of a window's first and
     last day. ``make_broker`` builds the broker with the test's costs and
-    fills (default: none), ``options`` are the test's other
+    fills for a window's names (default: none), ``options`` are the test's other
     ``BacktestConfig`` settings.
 
     A strategy without a list of its own ranks these names and its
@@ -380,8 +384,11 @@ def lake_backtest_runner(
             listed_tickers=(*names, *read),
             **(options or {}),
         )
-        broker = (make_broker or SimulatedBroker)(
-            Book(cash=book.cash, positions=dict(book.positions))
+        held = Book(cash=book.cash, positions=dict(book.positions))
+        broker = (
+            SimulatedBroker(held)
+            if make_broker is None
+            else make_broker(held, names, first_day, day)
         )
         report = Backtester(list(strategies), broker, lake, config).run()
         return ReplayRun(report.equity_dates, report.equity_curve, tuple(broker.fills))

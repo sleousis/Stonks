@@ -43,9 +43,9 @@ def estimate(
     amount: float,
 ) -> PlanCostEstimate:
     """What ``buys`` (ticker to shares and price in ``currency``) should
-    cost. ``commission`` is the fees only: the spread is part of the price
-    the shares were sized at."""
-    from stonks.execution.cost_estimate import OrderCostEstimator
+    cost. ``commission`` is the fees and the share taxes: the spread is part
+    of the price the shares were sized at."""
+    from stonks.app.order_costs import order_costs
     from stonks.fx import load_fx_rates
     from stonks.fx.units import instrument_currencies
 
@@ -58,12 +58,12 @@ def estimate(
             return 1.0
         return rates.rate(code, currency, day) if rates is not None else None
 
-    model = OrderCostEstimator.from_settings(ctx.settings)
+    model = order_costs(ctx, buys, day)
     lines = []
     for ticker, (shares, price) in buys.items():
         cost = model.estimate(side="buy", quantity=shares, price=price, ticker=ticker)
         per = rate(units.get(ticker, currency)) or 1.0
-        fee = cost.fees if cost is not None else 0.0
+        fee = cost.fees + cost.taxes if cost is not None else 0.0
         lines.append(
             ContributionLine(
                 ticker=ticker,

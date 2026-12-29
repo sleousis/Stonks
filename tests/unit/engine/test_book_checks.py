@@ -254,6 +254,25 @@ def _build(settings, tmp_path):
         lake.close()
 
 
+def test_an_intraday_paper_book_pays_the_share_tax(settings, tmp_path):
+    """REQ-LAB-DATA-21: the same tax as a daily paper fill and a backtest."""
+    from stonks.backtest.costs import Trade
+    from stonks.store.lake import DuckDBLake
+
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute(
+            "INSERT OR REPLACE INTO instruments (id, asset_class, isin, security_type)"
+            " VALUES (?, 'equity', 'FR0000121014', 'common_stock')",
+            [TICKERS[0]],
+        )
+    process = _build(settings, tmp_path)
+    costs = process._expected_costs
+    assert costs is not None
+    buy = costs.cost(Trade(ticker=TICKERS[0], side="buy", quantity=100, price=100.0))
+    sell = costs.cost(Trade(ticker=TICKERS[0], side="sell", quantity=100, price=100.0))
+    assert buy.tax > 0 and sell.tax == 0
+
+
 def test_the_engine_refuses_delayed_quotes_for_a_real_money_book(settings, tmp_path):
     settings.streaming.accept_delayed_quotes = True
     with SqliteState(settings.state.path) as st:

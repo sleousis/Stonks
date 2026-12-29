@@ -1,0 +1,10 @@
+kind = "new"
+link = "/lab"
+
+[title]
+en = "See the tax you pay on European shares"
+el = "Δείτε τον φόρο που πληρώνετε σε ευρωπαϊκές μετοχές"
+
+[body]
+en = "Some countries tax you when you buy shares of their companies. Tests, paper trading and the cost shown on an order now include this tax for British, Irish, French and Italian companies. A test shows it on its own line, with a link to the official rate."
+el = "Ορισμένες χώρες χρεώνουν φόρο όταν αγοράζετε μετοχές των εταιρειών τους. Οι δοκιμές, οι εικονικές συναλλαγές και το κόστος που βλέπετε σε μια εντολή τον υπολογίζουν πλέον για βρετανικές, ιρλανδικές, γαλλικές και ιταλικές εταιρείες. Η δοκιμή τον δείχνει χωριστά, με σύνδεσμο προς τον επίσημο συντελεστή."

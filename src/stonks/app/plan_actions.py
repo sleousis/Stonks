@@ -29,6 +29,7 @@ from stonks.app import plan_costs
 from stonks.app.context import AppContext
 from stonks.app.drain_gates import OrderHeld
 from stonks.app.errors import BusyError, LakeUnavailableError
+from stonks.app.order_costs import taxed_costs
 from stonks.backtest.costs import CostModel, FixedCostModel
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.corporate_actions import Split
@@ -100,11 +101,15 @@ class AppPlanActions:
         state: SqliteState,
         publish: Callable[[Event], Any],
         services: Any | None = None,
+        *,
+        day: date | None = None,
     ) -> None:
         self._ctx = context
         self._state = state
         self._publish = publish
         self._services = services
+        #: The day whose market taxes a buy is priced with.
+        self._day = day or SYSTEM_CLOCK.now().date()
 
     # ---- prices and rules --------------------------------------------------------------
 
@@ -150,18 +155,18 @@ class AppPlanActions:
         if book in AT_BROKER:
             if self._services is not None:
                 lots = self._services.execution.plan_lots(plan.portfolio_id, list(tickers))
-            costs = self._ctx.settings.backtest.costs.build()
-            return BuyRules(lots=lots, cost_model=costs, asset_classes=classes)
-        return BuyRules(lots=lots, cost_model=self._paper_costs(), asset_classes=classes)
+            costs = taxed_costs(self._ctx, self._ctx.settings.backtest.costs, tickers, self._day)
+            return BuyRules(lots=lots, cost_model=costs.build(), asset_classes=classes)
+        return BuyRules(lots=lots, cost_model=self._paper_costs(tickers), asset_classes=classes)
 
-    def _paper_costs(self) -> CostModel:
+    def _paper_costs(self, tickers: Sequence[str]) -> CostModel:
         """What a paper fill costs, so a date never plans to spend more
         than its money."""
         from stonks.execution.brokers.simulated import SimulatedCosts
 
         costs = SimulatedCosts.from_settings(self._ctx.settings)
         if costs.model is not None:
-            return costs.model.build()
+            return taxed_costs(self._ctx, costs.model, tickers, self._day).build()
         return FixedCostModel(slippage_bps=costs.slippage_bps, fee_per_trade=costs.fee_per_trade)
 
     # ---- tickers that stop, and splits ---------------------------------------------------

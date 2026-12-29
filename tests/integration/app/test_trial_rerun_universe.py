@@ -8,8 +8,10 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 import pandas as pd
+import pytest
 
-from stonks.app.reruns import rerun_on_trial
+from stonks.app.reruns import _test_runner, rerun_on_trial
+from stonks.backtest.costs import CostModelSettings
 from stonks.core.clock import FixedClock
 from stonks.core.interval import Interval
 from stonks.core.types import Portfolio
@@ -112,3 +114,28 @@ def test_a_rerun_never_ranks_the_whole_lake(settings, seeded):
     assert len(found[0]) == 5
     assert Lister.seen
     assert {t for names in Lister.seen for t in names} == {"UP.US", "DOWN.US"}
+
+
+def test_a_rerun_pays_the_market_taxes_a_test_pays(settings, seeded):
+    """REQ-LAB-DATA-21: else the tax would read as a gap to the test book."""
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute(
+            "UPDATE instruments SET isin = 'FR0000121014', security_type = 'common_stock'"
+            " WHERE id = 'UP.US'"
+        )
+
+        def end(enabled: bool) -> float:
+            settings.backtest.costs = CostModelSettings.model_validate(
+                {"market_taxes": {"enabled": enabled}}
+            )
+            run = _test_runner(settings, lake, universe=["UP.US"])(
+                [BuyAndHold({"ticker": "UP.US", "allocation": 0.5})],
+                [1.0],
+                Portfolio(cash=100_000.0, positions={}),
+                SINCE,
+                date(2026, 3, 6),
+            )
+            assert run.fills
+            return float(run.curve[-1])
+
+        assert end(False) - end(True) == pytest.approx(50_000 * 0.004, rel=0.05)

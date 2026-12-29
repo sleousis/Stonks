@@ -11,6 +11,7 @@ from datetime import UTC, date, datetime
 import pandas as pd
 import pytest
 
+from stonks.app import plan_costs
 from stonks.app.errors import ConflictError
 from stonks.app.plan_actions import AppPlanActions
 from stonks.app.plan_views import PlanPreviewAsk
@@ -162,6 +163,34 @@ def test_the_form_shows_the_conversion_and_its_least_fee_and_warns(world):
     home = body | {"target": {"kind": "mix", "weights": {"AAA.US": 1.0}}}
     nxt = world.plans.preview(world.me(), PlanPreviewAsk.model_validate(home)).next
     assert (nxt.conversions, nxt.conversion_fee) == (0, 0.0)
+
+
+def test_the_cost_of_a_date_holds_the_share_tax(world):
+    """A plan's planned cost and its ticket charge what the fill pays."""
+
+    def fees() -> float:
+        ctx = world.plans._ctx
+        with ctx.lake() as lake:
+            buys = {"AAA.US": (10.0, 40.0)}
+            return plan_costs.estimate(ctx, lake, "USD", buys, END, amount=400.0).commission
+
+    before = fees()
+    with world.lake() as lake:
+        lake.upsert_instrument_profile(
+            _rows_to_df(
+                [
+                    TickerProfile(
+                        id="AAA.US",
+                        name="AAA",
+                        asset_class="equity",
+                        currency="USD",
+                        isin="FR0000121014",
+                        security_type="common_stock",
+                    )
+                ]
+            )
+        )
+    assert fees() - before == pytest.approx(400.0 * 0.004, rel=0.02)
 
 
 # ---- at a broker -------------------------------------------------------------------------
