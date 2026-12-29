@@ -127,6 +127,26 @@ def test_compute_figure_refuses_inputs_no_tool_returned(tmp_path):
     assert out["ok"] is False and "start_value" in out["error"]
 
 
+def test_an_input_typed_in_one_sum_is_no_data_for_the_next(tmp_path):
+    """CHAT-GRND-22: a sum repeats its inputs, and a repeat is no source."""
+    first = {"kind": "position_value", "inputs": {"quantity": 3, "price": 47.5}}
+    second = {"kind": "drawdown", "inputs": {"peak_value": 200.0, "low_value": 47.5}}
+    model = StreamModel(
+        calls=_steps(
+            "I could not.",
+            (ToolCall("p1", "get_portfolio", {}),),
+            (ToolCall("k1", "compute_figure", first),),
+            (ToolCall("k2", "compute_figure", second),),
+        )
+    )
+    h = harness(tmp_path, model, bridge=ResearchBridge())
+    cid = h.conversation()
+    _turn(h, cid, "what are 3 shares at 47.5 worth?")
+    assert _tool_result(h, cid, "k1")["result"]["value"] == 142.5
+    out = _tool_result(h, cid, "k2")
+    assert out["ok"] is False and "low_value" in out["error"]
+
+
 def test_a_chat_started_research_run_uses_the_chats_model(tmp_path):
     call = ToolCall("r1", "start_research", {"goal": "find momentum in large caps"})
     model = StreamModel(calls=_steps("Started.", (call,)), name="gemma4:12b-it-q4_K_M")

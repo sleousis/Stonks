@@ -307,7 +307,7 @@ def test_a_turn_out_of_time_answers_with_what_it_found(tmp_path):
     bridge = JobBridge(runs=1, clock=clock, read_seconds=50)
     h = harness(tmp_path, model, bridge=bridge, clock=clock, max_steps=50)
     cid = h.conversation()
-    tid = _go(h, cid)
+    tid = _go(h, cid, "look at T0 T1 T2 T3 T4 T5 T6")
     last = _last(h, cid)
     assert last["type"] == "RUN_FINISHED", last
     assert last["result"]["ending"] == "deadline"
@@ -334,7 +334,7 @@ def test_calls_the_turn_has_no_time_for_are_not_run_and_named(tmp_path):
     bridge = JobBridge(runs=1, clock=clock, read_seconds=250)
     h = harness(tmp_path, model, bridge=bridge, clock=clock)
     cid = h.conversation()
-    _go(h, cid)
+    _go(h, cid, "look at $A $B")
     assert [name for name, _ in bridge.calls] == ["get_bars"]
     assert _statuses(h, cid) == {"a": "done", "b": "not_run"}
     assert "ran out" in _tool_rows(h, cid)[1]["error"]
@@ -355,7 +355,7 @@ def test_a_slow_read_stops_when_the_time_for_work_does(tmp_path):
     model = ClockModel(clock, late)
     h = harness(tmp_path, model, bridge=FakeBridge(delay=5), clock=clock)
     cid = h.conversation()
-    _go(h, cid)
+    _go(h, cid, "look at T0 T1 T2 T3 T4 T5 T6")
     assert _statuses(h, cid)["c1"] == "timed_out"
     assert _tool_rows(h, cid)[0]["error"] == "The tool did not answer within 0.8 s."
 
@@ -370,7 +370,7 @@ def test_a_message_sent_when_the_time_is_over_waits_for_its_own_turn(tmp_path):
 
     async def go() -> None:
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at T0 T1 T2 T3 T4 T5 T6")
             original = bridge.call
 
             async def called(name: str, arguments: dict[str, Any], progress: Any = None) -> Any:
@@ -462,7 +462,7 @@ def test_the_clock_starts_without_a_streamed_token(tmp_path):
     bridge = JobBridge(runs=1, clock=clock, read_seconds=400)
     h = harness(tmp_path, model, bridge=bridge, clock=clock)
     cid = h.conversation()
-    _go(h, cid)
+    _go(h, cid, "look at T0 T1 T2 T3 T4 T5 T6")
     assert len(bridge.calls) == 1
     assert _last(h, cid)["result"]["ending"] == "deadline"
 
@@ -485,7 +485,7 @@ def test_without_a_last_answer_from_the_model_the_code_writes_it(tmp_path, failu
 
     async def go() -> None:
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at $A")
             with anyio.fail_after(15):
                 await h.runtime.wait(tid, 15)
 
@@ -503,7 +503,7 @@ def test_a_loop_whose_summary_fails_still_says_what_ran(tmp_path):
     model = FakeChatModel(turns=[same, same, same, Script(error="server busy")])
     h = harness(tmp_path, model)
     cid = h.conversation()
-    _go(h, cid)
+    _go(h, cid, "look at $A")
     assert _last(h, cid)["result"]["ending"] == "loop_detected"
     assert "Read your portfolio" in _answer(h, cid).content
 
@@ -525,7 +525,7 @@ def test_the_last_answer_passes_the_claim_check(tmp_path):
     bridge = JobBridge(runs=1, clock=clock, read_seconds=250)
     h = harness(tmp_path, model, bridge=bridge, clock=clock)
     cid = h.conversation()
-    _go(h, cid)
+    _go(h, cid, "look at T0 T1 T2 T3 T4 T5 T6")
     assert "Nothing was started" in _answer(h, cid).content
 
 
@@ -582,7 +582,7 @@ def test_a_turn_whose_results_fill_the_context_goes_on(tmp_path):
     # the prompt may take 9.8k: 3k for the instructions and tools, about 2k a result
     h = harness(tmp_path, model, bridge=bridge, num_ctx=12288, max_tokens=1024)
     cid = h.conversation()
-    _go(h, cid)
+    _go(h, cid, "look at T0 T1 T2 T3 T4 T5 T6")
     last = _last(h, cid)
     assert last["type"] == "RUN_FINISHED", last
     assert _answer(h, cid).content == "Read all five."
