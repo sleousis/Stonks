@@ -28,6 +28,10 @@ come back to life:
   either way (CHAT-PRIV-11).
 - **Chat share links.** A link stopped after the backup would open again,
   so every link is closed and its owner makes a new one (CHAT-LIST-9).
+- **Sealed records.** The sessions sealed after the backup are gone. The
+  restore is written on each record, so they show as a gap and can only
+  come back marked rebuilt (:mod:`stonks.records.restores`,
+  REQ-LEAD-SEAL-6).
 
 :func:`secure_restored_state` does all of it on the restored state DB.
 :func:`stonks.ops.restore.restore_backup` calls it after migrations. A
@@ -56,6 +60,7 @@ from stonks.production.restore_halts import (
     halt_live_books,
     hold_until_healthy,
 )
+from stonks.records.restores import note_restore
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.ops.after_restore")
@@ -82,6 +87,8 @@ class AfterRestore:
     purged_chats_kept: bool = False
     #: Read-only chat links the backup held, all closed (CHAT-LIST-9).
     share_links_closed: int = 0
+    #: Sealed records whose sessions after the backup now show as a gap.
+    records_noted: int = 0
 
 
 def secure_restored_state(
@@ -118,6 +125,7 @@ def secure_restored_state(
             state, purged_chats(deletions_from), keep=keep_purged_chats
         )
     out.share_links_closed = close_share_links(state)
+    out.records_noted = note_restore(state, backup_id=backup_id, now=stamp)
     out.halted = halt_live_books(state, backup_id=backup_id, settings=settings)
     out.health_halt_id = hold_until_healthy(state, backup_id=backup_id)
     _settle_tokens(state, out, deletions_from, backup_id=backup_id, backup_at=backup_at, now=stamp)
@@ -133,6 +141,7 @@ def secure_restored_state(
         purged_chats_back=out.purged_chats_back,
         purged_chats_kept=out.purged_chats_kept,
         share_links_closed=out.share_links_closed,
+        records_noted=out.records_noted,
     )
     return out
 

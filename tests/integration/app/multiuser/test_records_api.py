@@ -4,6 +4,7 @@ only, published by nobody but the portfolio's owner in a signed-in browser
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -128,6 +129,8 @@ def test_the_owner_publishes_exactly_the_files_shown(client, people, record, pub
     view = done.json()["publication"]
     assert view["public"] and view["address"] == f"https://records.example.org/{record.id}/"
     on_disk = {p.name: p.read_text("utf-8") for p in (public_dir / record.id).iterdir()}
+    [person] = public_dir.glob("person_*")
+    on_disk |= {f"person/{p.name}": p.read_text("utf-8") for p in person.iterdir()}
     assert on_disk == {f["name"]: f["content"] for f in shown.json()["files"]}
 
     gone = alice.post(f"/api/records/{record.id}/withdraw")
@@ -194,3 +197,45 @@ def test_the_index_line_waits_for_the_data_vendor(client, people, record):
     agreed = {"kind": "data_agreement", "done_on": TODAY.isoformat(), "passed": True, "note": "n"}
     assert ada.post("/api/records/publishing/checks", json=agreed).json()["index_allowed"] is True
     assert _files(_as(client, people["alice"]), record).json()["index_shown"] is True
+
+
+def test_the_owner_says_a_deposit_is_not_the_portfolios(client, people, record, settings):
+    """REQ-LEAD-SEAL-7: the month differs until its owner answers."""
+    month = f"{record.start_date:%Y-%m}"
+    item = {"kind": "cash_flow", "key": f"statement:{month}-20:250.00:USD", "ours": None,
+            "broker": 250.0, "detail": "d"}  # fmt: skip
+    fee = {"kind": "fee", "key": "e1", "ours": 1.0, "broker": 1.5, "detail": "d"}
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO broker_month_checks (portfolio_id, month, status, differences, pending,"
+            " compared_json, items_json, checked_at) VALUES (?, ?, 'differs', 2, 0, '{}', ?, 'x')",
+            [record.portfolio_id, month, json.dumps([item, fee])],
+        )
+    alice = people["alice"]["headers"]
+    [view] = client.get(f"/api/portfolios/{record.portfolio_id}/records", headers=alice).json()[
+        "items"
+    ]
+    [shown] = view["broker_months"]
+    assert (shown["month"], shown["status"]) == (month, "differs")
+    assert [d["can_answer"] for d in shown["differences"]] == [True, False]
+    url = f"/api/records/{record.id}/broker-months/not-mine"
+    body = {"month": month, "key": item["key"]}
+    assert client.post(url, json=body, headers=people["bob"]["headers"]).status_code == 404
+    wrong = client.post(url, json={**body, "key": "e1"}, headers=alice)
+    assert wrong.status_code == 409  # a fee is never somebody else's
+    done = client.post(url, json=body, headers=alice)
+    assert done.status_code == 200, done.text
+    [after] = done.json()["broker_months"]
+    assert after["status"] == "differs" and [d["key"] for d in after["differences"]] == ["e1"]
+    assert client.post(url, json=body, headers=alice).status_code == 409
+
+
+def test_only_an_operator_starts_the_monthly_update_and_it_makes_nothing_public(
+    client, people, record, public_dir
+):
+    url = "/api/health/public-records/run"
+    assert client.post(url, headers=people["alice"]["headers"]).status_code == 403
+    run = client.post(url, headers=people["ada"]["headers"])
+    assert run.status_code == 200, run.text
+    assert run.json() == {"updated": 0, "failed": 0, "taken_down": 0, "waiting": 0, "reason": None}
+    assert list(public_dir.iterdir()) == []

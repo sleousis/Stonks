@@ -600,3 +600,88 @@ def test_the_cli_refuses_a_start_before_tomorrow(state, cli):
     )  # fmt: skip
     assert result.exit_code == 2
     assert "starts after" in result.output
+
+
+# ---- REQ-LEAD-SEAL-6: after a restore from a backup ------------------------------------
+
+
+def _restore(state, at: datetime):
+    from stonks.records.restores import note_restore
+
+    return note_restore(state, backup_id="b1", now=at)
+
+
+def test_a_session_a_restore_lost_shows_as_a_gap_and_the_next_entry_names_it(state):
+    """The backup held Tuesday. Wednesday and Thursday were lost, and the
+    restore ran on Friday before the market closed."""
+    record = _declare(state)
+    _snapshot(state, "2027-01-04", 10_000.0)
+    _snapshot(state, "2027-01-05", 10_100.0)
+    seal_due(state, record.id, date(2027, 1, 5), clock=LATER)
+    assert _restore(state, datetime(2027, 1, 8, 9, 0, tzinfo=UTC)) == 1
+    _snapshot(state, "2027-01-08", 10_300.0)
+    [friday] = seal_due(state, record.id, date(2027, 1, 8), clock=LATER)
+    assert friday.public["missing_before"] == ["2027-01-06", "2027-01-07"]
+    assert "rebuilt_on" not in friday.public  # Friday closed after the restore
+    assert verify_record(state, record.id).ok
+
+
+def test_a_lost_session_comes_back_only_marked_rebuilt(state):
+    record = _declare(state)
+    _snapshot(state, "2027-01-04", 10_000.0)
+    _snapshot(state, "2027-01-05", 10_100.0)
+    seal_due(state, record.id, date(2027, 1, 5), clock=LATER)
+    _restore(state, datetime(2027, 1, 8, 9, 0, tzinfo=UTC))
+    _snapshot(state, "2027-01-08", 10_300.0)
+    seal_due(state, record.id, date(2027, 1, 8), clock=LATER)
+    _snapshot(state, "2027-01-07", 10_200.0)  # rebuilt by hand, after Friday was sealed
+    added = seal_due(state, record.id, date(2027, 1, 8), clock=LATER)
+    rebuilt = next(e for e in added if e.kind == "session")
+    assert rebuilt.session == "2027-01-07"
+    assert rebuilt.public["rebuilt_on"] == "2027-01-12"
+    seal_due(state, record.id, date(2027, 1, 8), clock=LATER)  # Friday's base moved
+    assert verify_record(state, record.id).ok
+
+
+def test_without_a_restore_a_late_session_is_never_sealed(state):
+    record = _declare(state)
+    _snapshot(state, "2027-01-04", 10_000.0)
+    _snapshot(state, "2027-01-05", 10_100.0)
+    _snapshot(state, "2027-01-07", 10_200.0)
+    seal_due(state, record.id, date(2027, 1, 7), clock=LATER)
+    _snapshot(state, "2027-01-06", 10_150.0)
+    assert all(
+        e.kind == "correction" for e in seal_due(state, record.id, date(2027, 1, 7), clock=LATER)
+    )
+    first = verify_record(state, record.id).first
+    assert first is not None and first.session == "2027-01-06"
+    with pytest.raises(RecordError, match="not after the last sealed session"):
+        seal_session(state, record.id, date(2027, 1, 6), clock=LATER)
+
+
+def test_a_rebuilt_mark_without_a_restore_is_found(state):
+    from stonks.records.ledger import session_facts
+    from stonks.records.seal import _append
+
+    record = _declare(state)
+    _week(state)
+    facts = session_facts(state, PF, date(2027, 1, 5), {"momentum": "v3"})
+    _append(state, record.id, {"kind": "session", "rebuilt_on": "2027-01-12", **(facts or {})},
+            "2027-01-05", LATER)  # fmt: skip
+    first = verify_record(state, record.id).first
+    assert first is not None and first.kind == "added" and "no restore lost" in first.detail
+
+
+def test_a_restore_note_is_kept_for_good_and_covers_a_record_with_no_session(state):
+    from stonks.records.restores import lost_sessions, was_lost
+
+    record = _declare(state)
+    _restore(state, datetime(2027, 1, 7, 23, 0, tzinfo=UTC))
+    assert was_lost(state, record, date(2027, 1, 7))  # closed two hours before
+    assert not was_lost(state, record, date(2027, 1, 4))  # before the record starts
+    assert [d.isoformat() for d in lost_sessions(state, record)] == [
+        "2027-01-05", "2027-01-06", "2027-01-07",
+    ]  # fmt: skip
+    for sql in ("UPDATE record_restores SET backup_id = 'x'", "DELETE FROM record_restores"):
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            state.execute(sql)

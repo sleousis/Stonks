@@ -463,7 +463,7 @@ describe('recordBooks (REQ-LEAD-GAP-2)', () => {
     { id: 'pf_4', name: 'Alerts', trading: 'live', live_stage: 'live_small' },
   ];
 
-  it('lists your real-money portfolios that trade the strategy, once each', () => {
+  it('lists your portfolios that trade the strategy once each, real money first', () => {
     const follows = [
       { strategy_id: 's1', portfolio_id: 'pf_1', mode: 'paper' },
       { strategy_id: 's1', portfolio_id: 'pf_2', mode: 'auto' },
@@ -475,10 +475,11 @@ describe('recordBooks (REQ-LEAD-GAP-2)', () => {
     expect(recordBooks('s1', follows, books)).toEqual([
       { id: 'pf_2', name: 'Real' },
       { id: 'pf_3', name: 'Scale' },
+      { id: 'pf_1', name: 'Main' },
     ]);
   });
 
-  it('is empty when no portfolio of yours trades it with real money', () => {
+  it('leaves out a portfolio you cannot see', () => {
     expect(
       recordBooks('s1', [{ strategy_id: 's1', portfolio_id: 'pf_9', mode: 'auto' }], books),
     ).toEqual([]);

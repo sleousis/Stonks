@@ -3114,6 +3114,58 @@ export type BrokerInfo = {
 };
 
 /**
+ * BrokerItemView
+ *
+ * One item of a month that does not match the broker's statement.
+ */
+export type BrokerItemView = {
+    /**
+     * Broker
+     */
+    broker: number | null;
+    /**
+     * Can Answer
+     */
+    can_answer: boolean;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Kind
+     */
+    kind: 'fill' | 'fee' | 'dividend' | 'cash_flow';
+    /**
+     * Ours
+     */
+    ours: number | null;
+};
+
+/**
+ * BrokerMonthView
+ *
+ * An ended month of a record against the broker's own statement.
+ */
+export type BrokerMonthView = {
+    /**
+     * Differences
+     */
+    differences: Array<BrokerItemView>;
+    /**
+     * Month
+     */
+    month: string;
+    /**
+     * Status
+     */
+    status: 'checked' | 'differs' | 'waiting' | 'no_statement';
+};
+
+/**
  * BrokerPreviewView
  *
  * What the broker says about the order. Nothing was sent.
@@ -9316,13 +9368,14 @@ export type ExecutionQualityView = {
 /**
  * ExpectationView
  *
- * What the tests expected at the move to real money, frozen then.
+ * What the tests expected at the move to real money, frozen then. For
+ * a paper record, what the newest tests expect, not frozen.
  */
 export type ExpectationView = {
     /**
      * Created At
      */
-    created_at: string;
+    created_at: string | null;
     /**
      * Drag Annual
      */
@@ -16398,6 +16451,10 @@ export type LiveRecordView = {
      */
     gap_sentence: string;
     /**
+     * Money
+     */
+    money?: 'real_money' | 'paper';
+    /**
      * Phrase
      */
     phrase: 'on_track' | 'below_test' | 'too_early';
@@ -18999,6 +19056,20 @@ export type NotLookedThroughView = {
      * Market value in the book.
      */
     value: number;
+};
+
+/**
+ * NotMineBody
+ */
+export type NotMineBody = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Month
+     */
+    month: string;
 };
 
 /**
@@ -27748,6 +27819,10 @@ export type PublicationView = {
      * Public
      */
     public: boolean;
+    /**
+     * Updated At
+     */
+    updated_at: string;
 };
 
 /**
@@ -28838,6 +28913,20 @@ export type RebalancePlanView = {
 };
 
 /**
+ * RebuiltSessionView
+ */
+export type RebuiltSessionView = {
+    /**
+     * Rebuilt On
+     */
+    rebuilt_on: string;
+    /**
+     * Session
+     */
+    session: string;
+};
+
+/**
  * RecheckRequest
  */
 export type RecheckRequest = {
@@ -29041,6 +29130,10 @@ export type RecordProgressView = {
      */
     months_checked: number;
     /**
+     * Rebuilt
+     */
+    rebuilt: Array<RebuiltSessionView>;
+    /**
      * Reconciled
      */
     reconciled: number;
@@ -29165,9 +29258,41 @@ export type RecordTimestampsView = {
 };
 
 /**
+ * RecordUpdatesView
+ *
+ * One run of the monthly update of public records.
+ */
+export type RecordUpdatesView = {
+    /**
+     * Failed
+     */
+    failed: number;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Taken Down
+     */
+    taken_down: number;
+    /**
+     * Updated
+     */
+    updated: number;
+    /**
+     * Waiting
+     */
+    waiting: number;
+};
+
+/**
  * RecordView
  */
 export type RecordView = {
+    /**
+     * Broker Months
+     */
+    broker_months: Array<BrokerMonthView>;
     /**
      * Declared On
      */
@@ -56244,6 +56369,47 @@ export type RunPriceCheckResponses = {
 
 export type RunPriceCheckResponse = RunPriceCheckResponses[keyof RunPriceCheckResponses];
 
+export type RunRecordUpdatesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/health/public-records/run';
+};
+
+export type RunRecordUpdatesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RunRecordUpdatesError = RunRecordUpdatesErrors[keyof RunRecordUpdatesErrors];
+
+export type RunRecordUpdatesResponses = {
+    /**
+     * Successful Response
+     */
+    200: RecordUpdatesView;
+};
+
+export type RunRecordUpdatesResponse = RunRecordUpdatesResponses[keyof RunRecordUpdatesResponses];
+
 export type GetReadinessData = {
     body?: never;
     path?: never;
@@ -68949,6 +69115,52 @@ export type SetRecordPublishSwitchResponses = {
 };
 
 export type SetRecordPublishSwitchResponse = SetRecordPublishSwitchResponses[keyof SetRecordPublishSwitchResponses];
+
+export type AnswerRecordFlowData = {
+    body: NotMineBody;
+    path: {
+        /**
+         * Record Id
+         */
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/records/{record_id}/broker-months/not-mine';
+};
+
+export type AnswerRecordFlowErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AnswerRecordFlowError = AnswerRecordFlowErrors[keyof AnswerRecordFlowErrors];
+
+export type AnswerRecordFlowResponses = {
+    /**
+     * Successful Response
+     */
+    200: RecordView;
+};
+
+export type AnswerRecordFlowResponse = AnswerRecordFlowResponses[keyof AnswerRecordFlowResponses];
 
 export type PreviewRecordFilesData = {
     body?: never;

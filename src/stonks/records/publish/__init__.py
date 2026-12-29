@@ -1,4 +1,4 @@
-"""Publishing a sealed record as static files (REQ-LEAD-PUB-1 to -3, -10).
+"""Publishing a sealed record as static files (REQ-LEAD-PUB-1 to -10).
 
 Nothing is public by itself. Three people-made decisions stand in a row:
 
@@ -13,9 +13,9 @@ Nothing is public by itself. Three people-made decisions stand in a row:
    any name, email, amount, account number, ticker, holding or order.
 
 The files go to a :class:`~stonks.records.publish.hosts.PublicHost`, a
-place apart from Stonks. They hold no script and ask Stonks for nothing,
-so the page still loads while Stonks is off, and Stonks itself gets no
-route that answers without sign-in.
+place apart from Stonks. They ask Stonks for nothing, so the page still
+loads while Stonks is off and says by itself when it is out of date, and
+Stonks itself gets no route that answers without sign-in.
 """
 
 from stonks.records.publish.files import IndexLine, PublicFile, PublicFiles
@@ -35,6 +35,7 @@ from stonks.records.publish.publishing import (
     preview_files,
     publication,
     publish_record,
+    update_published,
     withdraw_record,
 )
 
@@ -55,5 +56,6 @@ __all__ = [
     "set_publish_switch",
     "switch_blockers",
     "switch_on",
+    "update_published",
     "withdraw_record",
 ]

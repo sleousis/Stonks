@@ -89,18 +89,19 @@ export function eventMarks(
 
 /**
  * The lines of the record chart, all from the same start: the person's own
- * real result (brass: real money), the replayed test, the test book and the
+ * result (brass only for real money, never on paper), the replayed test, the test book and the
  * test's range. Each is told apart by colour, line style and its label in
  * the legend, never by colour alone (REQ-LEAD-GAP-2). Each event is a
  * numbered mark on it.
  */
 export function recordSeries(view: LiveRecordView): ChartSeries[] {
+  const paper = view.money === 'paper';
   const lines: ChartSeries[] = [
     {
       id: 'live',
-      label: t(msg('Your real money')),
+      label: t(paper ? msg('Your paper result') : msg('Your real money')),
       kind: 'line',
-      color: 'brass',
+      color: paper ? 'primary' : 'brass',
       format: 'percent',
       points: points(view.points, 'live'),
     },
@@ -147,7 +148,8 @@ export function recordSeries(view: LiveRecordView): ChartSeries[] {
 }
 
 /**
- * The real-money record of one portfolio (docs/requirements/lead.md, Gap 1):
+ * The real-money record of one portfolio, or its paper one until it first
+ * trades real money (docs/requirements/lead.md, Gap 1):
  * one chart of the real result next to the replayed test, the model book
  * and the test's range, up to four lines the person adds, the total gap in
  * one sentence and split by cause per month, one phrase by the shared rule,
@@ -198,6 +200,14 @@ export class LiveRecordCard {
     this.view.hasValue()
       ? [...recordSeries(this.view.value()), ...compareLines(this.compared())]
       : [],
+  );
+  protected readonly paper = computed(
+    () => this.view.hasValue() && this.view.value().money === 'paper',
+  );
+  protected readonly chartLabel = computed(() =>
+    this.paper()
+      ? t(msg('Your paper result next to its test'))
+      : t(msg('Your real money next to its test')),
   );
   protected readonly chartSummary = computed(() =>
     this.view.hasValue() ? this.view.value().gap_sentence : null,

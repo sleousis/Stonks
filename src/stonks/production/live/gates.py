@@ -40,7 +40,7 @@ from stonks.core.progress import counted
 from stonks.execution.brokers.base import StopSupport
 from stonks.logging import get_logger
 from stonks.plans.books import MixPlan, mix_plan_running
-from stonks.production.live.amount_costs import amount_checks
+from stonks.production.live.amount_costs import amount_checks, separate_account_check
 from stonks.production.live.paper_limits import (
     PAPER_SIMULATOR_LIMITS,
     PAPER_STAGE,
@@ -845,6 +845,7 @@ def _gate_live_small(g: GateInput) -> list[GateCheck]:
             sessions=int(metrics["sessions"]),
             settings=settings,
         ),
+        separate_account_check(),
     ]
 
 

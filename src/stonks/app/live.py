@@ -1218,7 +1218,8 @@ class LiveService:
             return _stage_view(state, portfolio_id, 30)
 
     def record(self, principal: Principal, portfolio_id: str) -> LiveRecordView:
-        """The portfolio's real-money record: three returns per session,
+        """The portfolio's real-money record, or its paper one while it never
+        traded real money: three returns per session,
         the test's range, one phrase, proof so far, the frozen expectation
         and the events (docs/requirements/lead.md, Gap 1)."""
         from stonks.app.live_record import build_record_view

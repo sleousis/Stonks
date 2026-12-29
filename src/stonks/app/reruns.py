@@ -38,7 +38,7 @@ from stonks.production.live.record import (
     real_money_portfolios,
     record_days,
 )
-from stonks.production.trial_rerun import rerun_trials
+from stonks.production.trial_rerun import rerun_trials, reruns_due
 from stonks.production.universe import EmptyUniverseError, production_tickers, window_tickers
 from stonks.registry.store import StrategyRegistry
 from stonks.registry.versions import ModelVersionRegistry
@@ -169,11 +169,12 @@ def record_real_money(
 def rerun_on_trial(
     settings: Any, state: SqliteState, through: date, *, now: datetime, open_lake: OpenLake
 ) -> TrialRerunsView:
-    """Rerun each strategy on trial over its days on trial."""
+    """Rerun each strategy on trial, and each approved one followed on
+    paper, over its days since it went on trial."""
     from stonks.lab.manifest import source_hash
 
     registry = _registry(settings, state)
-    if not registry.list_all(status="shadow"):
+    if not reruns_due(state, registry):
         return TrialRerunsView(ran=0, failed=[], moved={}, reason="nothing_on_trial")
     versions = ModelVersionRegistry.on(registry)
 

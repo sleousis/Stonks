@@ -1,9 +1,10 @@
 """The seam to the place public files live, apart from Stonks
 (REQ-LEAD-PUB-3).
 
-A :class:`PublicHost` gets the files of one record and keeps exactly
-those: a file it holds from an earlier version and is not given again is
-taken away. Hosts register with :func:`register_host` and are found in
+A :class:`PublicHost` gets the files of one or more public folders and
+keeps exactly those: a file it holds from an earlier version and is not
+given again is taken away, and a folder given no files goes. All folders of
+one call change or none does. Hosts register with :func:`register_host` and are found in
 this package's modules, so a new host is one new module.
 """
 
@@ -31,9 +32,10 @@ class PublicHost(ABC):
         """Raises :class:`PublicHostError` while it is not set up."""
 
     @abstractmethod
-    def put(self, slug: str, files: Mapping[str, bytes]) -> None:
-        """Make ``files`` the whole public content of ``slug``. Raises
-        :class:`PublicHostError` when it cannot."""
+    def put(self, folders: Mapping[str, Mapping[str, bytes]]) -> None:
+        """Make each folder's files its whole public content, and take away
+        a folder with none. Raises :class:`PublicHostError` and leaves every
+        folder as it was when it cannot."""
 
 
 _HOSTS: dict[str, type[PublicHost]] = {}

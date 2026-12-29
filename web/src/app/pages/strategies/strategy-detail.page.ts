@@ -536,14 +536,13 @@ export class StrategyDetailPage {
   );
 
   /**
-   * Your real-money portfolios that trade it, each drawn with its record
-   * next to its test (REQ-LEAD-GAP-2). Read only once the approval check
-   * counts a real-money follower. A failed read shows no record, never an
-   * error: the strategy's own results stay on the page.
+   * Your portfolios that trade it, on paper or with real money, each drawn
+   * with its result next to its test (REQ-LEAD-GAP-2). Read when the Results
+   * tab opens. A failed read shows no record, never an error: the
+   * strategy's own results stay on the page.
    */
   protected readonly records = resource({
-    params: () =>
-      (this.goliveReport()?.real_money_books ?? 0) > 0 ? { id: this.id() } : undefined,
+    params: () => (this.shownTab() === 'results' ? { id: this.id() } : undefined),
     loader: async ({ params }) => {
       const [follows, books] = await Promise.all([
         this.subscriptionsApi.list(),

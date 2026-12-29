@@ -496,6 +496,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/health/live` | Liveness probe (process and hosted scheduler) | none |  | [ProbeView](#probeview) |
 | GET | `/api/health/price-check` | Latest Price Check | sign-in |  | [PriceCheckView](#pricecheckview) \| null |
 | POST | `/api/health/price-check/run` | Run Price Check | `operations.run` | [PriceCheckRunBody](#pricecheckrunbody) | [PriceCheckRunView](#pricecheckrunview) |
+| POST | `/api/health/public-records/run` | Run Record Updates | `operations.run` |  | [RecordUpdatesView](#recordupdatesview) |
 | GET | `/api/health/ready` | Readiness probe (state migrated, lake present) | none |  | [ProbeView](#probeview) |
 | POST | `/api/health/real-money-records/run` | Run Real Money Records | `operations.run` | [RerunBody](#rerunbody) | [RealMoneyRecordsView](#realmoneyrecordsview) |
 | GET | `/api/health/report` | Health Report | sign-in |  | [HealthReportView](#healthreportview) |
@@ -938,6 +939,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/records/publishing` | Get Publishing | `data.read` |  | [PublishingView](#publishingview) |
 | POST | `/api/records/publishing/checks` | Add Publish Check | `settings.manage` | [PublishCheckBody](#publishcheckbody) | [PublishingView](#publishingview) |
 | PUT | `/api/records/publishing/switch` | Set Publish Switch | `settings.manage` | [PublishSwitchBody](#publishswitchbody) | [PublishingView](#publishingview) |
+| POST | `/api/records/{record_id}/broker-months/not-mine` | Answer Flow | `portfolio.trade` | [NotMineBody](#notminebody) | [RecordView](#recordview) |
 | GET | `/api/records/{record_id}/public-files` | Preview Files | `data.read` |  | [PublicFilesView](#publicfilesview) |
 | POST | `/api/records/{record_id}/publish` | Publish Record | `records.publish` | [PublishBody](#publishbody) | [RecordView](#recordview) |
 | PUT | `/api/records/{record_id}/timestamps` | Set Timestamps | `portfolio.trade` | [RecordTimestampsBody](#recordtimestampsbody) | [RecordView](#recordview) |
@@ -2523,6 +2525,29 @@ One broker capability the portfolio needs (REQ-EXEC-BRK-18).
 | `kind` | "simulated" \| "alpaca" \| "ibkr" | yes |  |
 | `paper` | boolean | yes |  |
 | `real_money_books` | integer | no |  |
+
+### BrokerItemView
+
+One item of a month that does not match the broker's statement.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `broker` | number \| null | yes |  |
+| `can_answer` | boolean | yes |  |
+| `detail` | string | yes |  |
+| `key` | string | yes |  |
+| `kind` | "fill" \| "fee" \| "dividend" \| "cash_flow" | yes |  |
+| `ours` | number \| null | yes |  |
+
+### BrokerMonthView
+
+An ended month of a record against the broker's own statement.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `differences` | list[[BrokerItemView](#brokeritemview)] | yes |  |
+| `month` | string | yes |  |
+| `status` | "checked" \| "differs" \| "waiting" \| "no_statement" | yes |  |
 
 ### BrokerPreviewView
 
@@ -4794,11 +4819,11 @@ One month of a portfolio's orders by order type (REQ-EXEC-TCA-3).
 
 ### ExpectationView
 
-What the tests expected at the move to real money, frozen then.
+What the tests expected at the move to real money, frozen then. For a paper record, what the newest tests expect, not frozen.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `created_at` | string | yes |  |
+| `created_at` | string \| null | yes |  |
 | `drag_annual` | number \| null | yes |  |
 | `first_day` | date | yes |  |
 | `missing` | list[string] | no |  |
@@ -7205,6 +7230,7 @@ One page of the instruments listed on ``as_of``.
 | `first_day` | date \| null | yes |  |
 | `gap_months` | list[[GapMonthView](#gapmonthview)] | no |  |
 | `gap_sentence` | string | yes |  |
+| `money` | "real_money" \| "paper" | no |  |
 | `phrase` | "on_track" \| "below_test" \| "too_early" | yes |  |
 | `phrase_reason` | string | yes |  |
 | `phrase_words` | string | yes |  |
@@ -8133,6 +8159,13 @@ A holding no ticker maps to (a synced account's fund Stonks does not know), coun
 |-------|------|----------|-------------|
 | `symbol` | string | yes | The broker's symbol. |
 | `value` | number | yes | Market value in the book. |
+
+### NotMineBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `key` | string | yes |  |
+| `month` | string | yes |  |
 
 ### NoteRequest
 
@@ -11227,6 +11260,7 @@ The exact files that would be public. Nothing is public yet.
 | `changed_at` | string | yes |  |
 | `label` | string | yes |  |
 | `public` | boolean | yes |  |
+| `updated_at` | string | yes |  |
 
 ### PublishBlockerView
 
@@ -11670,6 +11704,13 @@ Where one person stands on the way to real money.
 | `total_cost` | number | yes |  |
 | `turnover` | number | yes | Traded value over the book's value. |
 
+### RebuiltSessionView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `rebuilt_on` | date | yes |  |
+| `session` | date | yes |  |
+
 ### RecheckRequest
 
 | Field | Type | Required | Description |
@@ -11743,6 +11784,7 @@ How far the record is from a full year (REQ-LEAD-PROOF-1).
 | `gaps` | list[string] | yes |  |
 | `months` | integer | yes |  |
 | `months_checked` | integer | yes |  |
+| `rebuilt` | list[[RebuiltSessionView](#rebuiltsessionview)] | yes |  |
 | `reconciled` | integer | yes |  |
 | `reconciled_needed_pct` | number | yes |  |
 | `reconciled_pct` | number \| null | yes |  |
@@ -11785,10 +11827,23 @@ How far the record is from a full year (REQ-LEAD-PROOF-1).
 | `stamped_at` | string \| null | yes |  |
 | `stamped_seq` | integer \| null | yes |  |
 
+### RecordUpdatesView
+
+One run of the monthly update of public records.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `failed` | integer | yes |  |
+| `reason` | string \| null | yes |  |
+| `taken_down` | integer | yes |  |
+| `updated` | integer | yes |  |
+| `waiting` | integer | yes |  |
+
 ### RecordView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `broker_months` | list[[BrokerMonthView](#brokermonthview)] | yes |  |
 | `declared_on` | date | yes |  |
 | `id` | string | yes |  |
 | `name` | string | yes |  |

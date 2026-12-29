@@ -31,6 +31,7 @@ export const JOB_LABELS: Readonly<Record<string, string>> = {
   price_alerts: msg('Price alerts'),
   notification_digest: msg('Daily alert summaries'),
   model_retrain: msg('Model retraining'),
+  record_updates: msg('Monthly update of public records'),
   trial_reruns: msg('Weekly rerun of strategies on trial'),
   live_reconcile: msg('Broker check'),
   calendars_refresh: msg('Calendar update'),

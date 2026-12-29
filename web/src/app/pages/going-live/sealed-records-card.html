@@ -50,7 +50,12 @@
       <dl class="facts">
         <div>
           <dt>{{ 'Sessions missing' | t }}</dt>
-          <dd class="num">{{ r.progress.gaps.length }}</dd>
+          <dd>
+            <span class="num">{{ r.progress.gaps.length }}</span>
+            @if (r.progress.gaps.length) {
+              <span class="sub">{{ days(r.progress.gaps) }}</span>
+            }
+          </dd>
         </div>
         <div>
           <dt>{{ 'Matched with the broker' | t }}</dt>
@@ -65,7 +70,52 @@
           <dt>{{ 'Months checked against a statement' | t }}</dt>
           <dd class="num">{{ r.progress.months_checked }} / {{ r.progress.months }}</dd>
         </div>
+        @if (r.progress.rebuilt.length) {
+          <div data-testid="rebuilt">
+            <dt>{{ 'Rebuilt after a restore' | t }}</dt>
+            <dd>
+              <span class="num">{{ r.progress.rebuilt.length }}</span>
+              <span class="sub">{{ rebuilt(r) }}</span>
+            </dd>
+          </div>
+        }
       </dl>
+
+      @if (r.broker_months.length) {
+        <section class="part" [attr.aria-labelledby]="'months-' + r.id">
+          <h3 [id]="'months-' + r.id">{{ 'Against the broker statement' | t }}</h3>
+          <ol class="months">
+            @for (m of r.broker_months; track m.month) {
+              <li [attr.data-month]="m.month">
+                <span>{{ month(m.month) }}</span>
+                <span [class.differs]="m.status === 'differs'">{{ monthWords(m) }}</span>
+                @if (m.differences.length) {
+                  <ul>
+                    @for (item of m.differences; track item.key) {
+                      <li>
+                        <span class="item">{{ itemWords(item) }}</span>
+                        @if (item.can_answer) {
+                          <button
+                            type="button"
+                            class="btn btn-compact"
+                            [disabled]="busy() === r.id || !session.can('portfolio.trade')"
+                            (click)="notMine(r, m, item)"
+                          >
+                            {{ 'Not from this portfolio' | t }}
+                          </button>
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+              </li>
+            }
+          </ol>
+          @if (problem(r, 'months'); as e) {
+            <p class="error" role="alert">{{ e }}</p>
+          }
+        </section>
+      }
 
       <section class="part" [attr.aria-labelledby]="'reports-' + r.id">
         <h3 [id]="'reports-' + r.id">{{ 'Reports, fixed at the start' | t }}</h3>
@@ -151,6 +201,12 @@
               <a [href]="p.address" target="_blank" rel="noopener">{{
                 'Open the public page' | t
               }}</a>
+            </p>
+            <p class="muted" data-testid="updated">
+              {{
+                'Last updated {when}. It is updated by itself after each month ends.'
+                  | t: { when: (p.updated_at | dateTime) }
+              }}
             </p>
           } @else {
             <p>

@@ -435,6 +435,15 @@ def in_process_plans(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", out.as_dict())
 
 
+@IN_PROCESS_ACTIONS.register("record_updates")
+def in_process_record_updates(ctx: RunContext) -> JobOutcome:
+    """Each public record written again after a month end (REQ-LEAD-PUB-7)."""
+    from stonks.scheduling.local import record_updates_outcome
+
+    view = _executor(ctx).services.records.update_published()
+    return record_updates_outcome(view.model_dump(mode="json"))
+
+
 @IN_PROCESS_ACTIONS.register("record_timestamps")
 def in_process_record_timestamps(ctx: RunContext) -> JobOutcome:
     """Outside timestamps of sealed records on the server's state file

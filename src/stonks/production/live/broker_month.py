@@ -22,9 +22,11 @@ What counts as the portfolio's own:
   dividend the broker paid on a ticker Stonks traded and the ledger never
   booked differs.
 - **Cash flows.** Each deposit and withdrawal the portfolio recorded must
-  be in the statement within ``flow_lag_days``. The account may also hold
-  the owner's own money, so a statement deposit no record claims does not
-  differ. It is counted in ``MonthCheck.unclaimed_flows`` and shown.
+  be in the statement within ``flow_lag_days``, and each one of the
+  statement must be in the portfolio. The account may also hold the
+  owner's own money, so the owner can say of a statement deposit that it is
+  not this portfolio's (:func:`answer_flow`, kept for good). Until then it
+  differs.
 
 :func:`compare_month` is pure. :func:`check_closed_months` reads the
 ledger, compares the months that ended and stores a row in
@@ -37,7 +39,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any, Literal, cast
 
@@ -56,8 +58,11 @@ __all__ = [
     "MonthLedger",
     "MonthStatus",
     "MonthTolerances",
+    "answer_flow",
+    "can_answer",
     "check_closed_months",
     "compare_month",
+    "flow_key",
     "load_ledger",
     "month_label",
     "month_marks",
@@ -116,6 +121,9 @@ class MonthLedger:
     dividends: tuple[LedgerDividend, ...] = ()
     flows: tuple[LedgerFlow, ...] = ()
     refs: frozenset[str] = frozenset()
+    #: Statement deposits and withdrawals the owner said are not this
+    #: portfolio's money (:func:`flow_key`).
+    not_ours: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -176,7 +184,8 @@ class MonthCheck:
     @property
     def unclaimed_flows(self) -> int:
         """Deposits and withdrawals on the statement that the portfolio
-        never recorded. They may be the owner's own, so they do not differ."""
+        never recorded. Each differs until the owner records it or says it
+        is not this portfolio's money (:func:`answer_flow`)."""
         return int(self.compared.get(UNCLAIMED, 0))
 
 
@@ -269,6 +278,13 @@ def _payments(rows: Iterable[StatementCash], held: set[str]) -> list[_Payment]:
         for (symbol, day, _), amount in totals.items()
         if abs(amount) > _EPS
     ]
+
+
+def flow_key(day: date, amount: float, currency: str | None, nth: int = 1) -> str:
+    """Names one deposit or withdrawal of a statement, the ``nth`` of its
+    equals on that day."""
+    key = f"statement:{day.isoformat()}:{amount:.2f}:{currency or ''}"
+    return key if nth == 1 else f"{key}:{nth}"
 
 
 def compare_month(
@@ -410,7 +426,26 @@ def compare_month(
                     f"of {abs(flow.amount):g} near {flow.day.isoformat()}",
                 )
             )
-    compared[UNCLAIMED] = sum(1 for i, c in enumerate(deposits) if i not in used and inside(c.date))
+    seen: Counter[str] = Counter()
+    for i, c in enumerate(deposits):
+        if i in used or c.date is None or not inside(c.date):
+            continue
+        compared[UNCLAIMED] += 1
+        same = flow_key(c.date, c.amount, c.currency)
+        seen[same] += 1
+        key = flow_key(c.date, c.amount, c.currency, seen[same])
+        if key in ledger.not_ours:
+            continue
+        differences.append(
+            MonthDifference(
+                "cash_flow",
+                key,
+                None,
+                c.amount,
+                f"the statement lists a {'deposit' if c.amount > 0 else 'withdrawal'} of"
+                f" {abs(c.amount):g} on {c.date.isoformat()} that this portfolio never recorded",
+            )
+        )
 
     differences.sort(key=lambda d: (d.kind, d.key))
     if differences:
@@ -608,7 +643,22 @@ def load_ledger(state: SqliteState, portfolio_id: str) -> MonthLedger:
         for f in recorded_flows(state, portfolio_id)
         if f.reverses_id is None and f.reversed_by is None
     )
-    return MonthLedger(fills=fills, dividends=dividends, flows=flows, refs=frozenset(refs))
+    return MonthLedger(
+        fills=fills,
+        dividends=dividends,
+        flows=flows,
+        refs=frozenset(refs),
+        not_ours=_not_ours(state, portfolio_id),
+    )
+
+
+def _not_ours(state: SqliteState, portfolio_id: str) -> frozenset[str]:
+    if not _has_table(state, "broker_flow_answers"):
+        return frozenset()
+    rows = state.sql(
+        "SELECT flow_key FROM broker_flow_answers WHERE portfolio_id = ?", [portfolio_id]
+    )
+    return frozenset(str(r["flow_key"]) for r in rows)
 
 
 def _first_month(state: SqliteState, portfolio_id: str) -> date | None:
@@ -694,23 +744,64 @@ def check_closed_months(
         before = latest.get(check.month)
         if before is not None and _same(_from_row(before), check):
             continue
-        state.execute(
-            f"INSERT INTO {TABLE} (portfolio_id, month, status, differences, pending,"
-            " compared_json, items_json, statement_to, checked_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [
-                portfolio_id,
-                check.month,
-                check.status,
-                len(check.differences),
-                check.pending,
-                json.dumps(dict(check.compared), sort_keys=True),
-                json.dumps([d.to_dict() for d in check.differences], sort_keys=True),
-                check.statement_to.isoformat() if check.statement_to else None,
-                now,
-            ],
-        )
+        _store(state, portfolio_id, check, now)
     return out
+
+
+def _store(state: SqliteState, portfolio_id: str, check: MonthCheck, now: str) -> None:
+    state.execute(
+        f"INSERT INTO {TABLE} (portfolio_id, month, status, differences, pending,"
+        " compared_json, items_json, statement_to, checked_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            portfolio_id,
+            check.month,
+            check.status,
+            len(check.differences),
+            check.pending,
+            json.dumps(dict(check.compared), sort_keys=True),
+            json.dumps([d.to_dict() for d in check.differences], sort_keys=True),
+            check.statement_to.isoformat() if check.statement_to else None,
+            now,
+        ],
+    )
+
+
+def can_answer(item: MonthDifference) -> bool:
+    """Only a deposit or withdrawal of the statement may be somebody else's
+    money. Every other item is a real difference."""
+    return item.kind == "cash_flow" and item.ours is None and item.key.startswith("statement:")
+
+
+def answer_flow(
+    state: SqliteState,
+    portfolio_id: str,
+    month: str,
+    key: str,
+    *,
+    actor: str,
+    clock: Clock = SYSTEM_CLOCK,
+) -> MonthCheck:
+    """The owner says a deposit or withdrawal of the statement is not this
+    portfolio's money. The answer is kept for good and the month gets a new
+    result without the item. Raises ``ValueError`` when the month holds no
+    such item."""
+    current = next((m for m in month_marks(state, portfolio_id) if m.month == month), None)
+    item = next((d for d in current.differences if d.key == key), None) if current else None
+    if current is None or item is None or not can_answer(item):
+        raise ValueError(f"{month} has no such deposit or withdrawal to answer for")
+    left = tuple(d for d in current.differences if d is not item)
+    status: MonthStatus = "differs" if left else "waiting" if current.pending else "checked"
+    after = replace(current, differences=left, status=status)
+    now = clock.now().isoformat(timespec="seconds")
+    with state.transaction():
+        state.execute(
+            "INSERT OR IGNORE INTO broker_flow_answers (portfolio_id, flow_key, actor, created_at)"
+            " VALUES (?, ?, ?, ?)",
+            [portfolio_id, key, actor, now],
+        )
+        _store(state, portfolio_id, after, now)
+    return after
 
 
 def _same(a: MonthCheck, b: MonthCheck) -> bool:

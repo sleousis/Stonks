@@ -359,6 +359,8 @@ def test_gate_two_counts_clean_sessions_in_broker_paper(state):
     by = {c.name: c for c in report.checks}
     assert by["sessions"].passed and by["clean_sessions"].passed
     assert by["kill_switch_drill"].passed is True
+    # advice only: the report passes with it (REQ-LEAD-START-6)
+    assert by["separate_account"].passed is None
     assert report.passed
     assert report.as_dict()["metrics"]["sessions"] == 5
 

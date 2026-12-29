@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from stonks.production.live.stages import REAL_MONEY
+from stonks.records.restores import lost_sessions
 from stonks.records.seal import Record, effective_facts, list_entries
 from stonks.store.state import SqliteState
 
@@ -28,8 +29,12 @@ class RecordProgress:
     #: Sealed sessions with real money, and how many a full record has.
     sessions: int
     sessions_needed: int
-    #: Market sessions since the first one that no entry covers.
+    #: Market sessions since the first one that no entry covers, with the
+    #: ones a restore from a backup lost (REQ-LEAD-SEAL-6).
     gaps: tuple[str, ...]
+    #: ``(session, day it was rebuilt)`` of the sessions sealed again after
+    #: a restore lost them.
+    rebuilt: tuple[tuple[str, str], ...]
     #: Sessions the broker check found nothing unexplained in.
     reconciled: int
     reconciled_pct: float | None
@@ -60,12 +65,16 @@ def market_days(ticker: str) -> SessionDays:
 def record_progress(
     state: SqliteState, record: Record, *, session_days: SessionDays | None = None
 ) -> RecordProgress:
-    facts = effective_facts(list_entries(state, record.id))
+    entries = list_entries(state, record.id)
+    facts = effective_facts(entries)
     real = sorted(day for day, f in facts.items() if f["stage"] in REAL_MONEY)
     gaps: list[str] = []
     if real and session_days is not None:
         first, last = date.fromisoformat(real[0]), date.fromisoformat(real[-1])
         gaps = [d.isoformat() for d in session_days(first, last) if d.isoformat() not in facts]
+    if real:
+        lost = (d.isoformat() for d in lost_sessions(state, record))
+        gaps = sorted({*gaps, *(d for d in lost if d > real[0] and d not in facts)})
     matched = _reconciled(state, record.portfolio_id) & set(real)
     months = sorted({day[:7] for day in real})[:-1]  # the newest month is still running
     checked = _checked_months(state, record.portfolio_id) & set(months)
@@ -73,6 +82,11 @@ def record_progress(
         sessions=len(real),
         sessions_needed=FULL_SESSIONS,
         gaps=tuple(gaps),
+        rebuilt=tuple(
+            (e.session, str(e.private["rebuilt_on"]))
+            for e in entries
+            if e.kind == "session" and e.private.get("rebuilt_on")
+        ),
         reconciled=len(matched),
         reconciled_pct=round(100.0 * len(matched) / len(real), 2) if real else None,
         reconciled_needed_pct=RECONCILED_PCT,

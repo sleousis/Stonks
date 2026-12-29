@@ -508,6 +508,19 @@ def record_timestamps_outcome(settings: Any) -> JobOutcome:
     return JobOutcome("succeeded", out)
 
 
+def record_updates_outcome(view: Mapping[str, Any]) -> JobOutcome:
+    """A ``RecordUpdatesView`` as JSON onto the run's outcome. A record that
+    could not be written fails the run, so somebody hears of it."""
+    detail = {k: view.get(k) for k in ("updated", "failed", "taken_down", "waiting")}
+    if view.get("failed"):
+        return JobOutcome("failed", {**detail, "error": "a public record could not be updated"})
+    if view.get("reason"):
+        return JobOutcome("skipped", {**detail, "reason": view["reason"]})
+    if not any(detail.values()):
+        return JobOutcome("skipped", {"reason": "no record is public"})
+    return JobOutcome("succeeded", detail)
+
+
 def health_outcome(ctx: RunContext, report: Any) -> JobOutcome:
     """``succeeded`` or ``failed``. The health alert goes out only when the
     failing checks changed, once a day while they stay, and once more when
@@ -695,6 +708,16 @@ def plans_action(ctx: RunContext) -> JobOutcome:
 
     out = PlanService.standalone(AppContext(ctx.settings)).run(as_of=ctx.fire.as_of)
     return JobOutcome("succeeded", out.as_dict())
+
+
+@register_action("record_updates")
+def record_updates_action(ctx: RunContext) -> JobOutcome:
+    """Write each public record again after a month end (REQ-LEAD-PUB-7)."""
+    from stonks.app.context import AppContext
+    from stonks.app.records import RecordService
+
+    view = RecordService(AppContext(ctx.settings)).update_published()
+    return record_updates_outcome(view.model_dump(mode="json"))
 
 
 @register_action("record_timestamps")
