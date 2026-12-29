@@ -289,9 +289,17 @@ def _detail(resp: HttpResponse) -> str:
         data = resp.json()
     except ValueError:
         return ""
-    if isinstance(data, dict):
-        return str(data.get("detail") or data.get("title") or "")[:300]
-    return ""
+    if not isinstance(data, dict):
+        return ""
+    text = str(data.get("detail") or data.get("title") or "")[:300]
+    # Which fields were wrong, as stonks.api_http.problem_text lists them.
+    errors = data.get("errors")
+    listed = [
+        f"{'.'.join(str(p) for p in e['loc'])}: {str(e['msg'])[:300]}"
+        for e in (errors if isinstance(errors, list) else [])[:10]
+        if isinstance(e, dict) and isinstance(e.get("loc"), list) and e.get("msg")
+    ]
+    return f"{text} [{'; '.join(listed)}]" if listed else text
 
 
 def _drain_or_none(resp: HttpResponse) -> DrainStatus | None:

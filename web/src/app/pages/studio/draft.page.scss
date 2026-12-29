@@ -487,3 +487,8 @@
     justify-self: start;
   }
 }
+
+// The TradingView script stands apart from the Ship steps above it.
+.after-ship {
+  margin-top: var(--space-8);
+}

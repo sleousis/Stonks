@@ -61,6 +61,7 @@ from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.backtest.market_taxes import MarketTaxSettings
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.core.types import Portfolio as Book
 from stonks.execution.brokers.base import AccountReader, LiveAccountState, StopSupport
@@ -1391,7 +1392,7 @@ class LiveService:
             return costs.market_taxes
         rows = state.sql("SELECT DISTINCT ticker FROM fills WHERE portfolio_id = ?", [portfolio_id])
         traded = [str(r["ticker"]) for r in rows]
-        return taxed_costs(self._ctx, costs, traded, datetime.now(UTC).date()).market_taxes
+        return taxed_costs(self._ctx, costs, traded, SYSTEM_CLOCK.now().date()).market_taxes
 
     def _buyable(self, state: SqliteState, portfolio: Portfolio) -> tuple[GateCheck, ...]:
         """REQ-LEAD-START-3: on the way into broker paper, every instrument

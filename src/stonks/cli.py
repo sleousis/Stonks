@@ -3888,6 +3888,12 @@ from stonks.cli_ideas import app as ideas_app  # noqa: E402
 
 app.add_typer(ideas_app, name="ideas")
 
+# ---- strategies made in the Studio (REQ-FLOW-SHARE-4) --------------------------
+
+from stonks.cli_studio import app as studio_app  # noqa: E402
+
+app.add_typer(studio_app, name="studio")
+
 # ---- restart the running app without losing work (REQ-OPS-CD-55) ---------------
 
 from stonks.cli_ops import app as ops_app  # noqa: E402

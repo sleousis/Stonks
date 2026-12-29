@@ -94,6 +94,7 @@ from stonks.app.serialize import UtcDatetime, UtcText, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyStatus, change_status
 from stonks.app.strategy_access import record_author, require_manager
 from stonks.app.studio_flow import DraftFormat, FlowError, StudioFlow, Text, is_blocks
+from stonks.app.studio_tradingview import StudioTradingView
 from stonks.app.studio_values import (
     RunNames,
     StudioValues,
@@ -528,6 +529,7 @@ class StudioService:
         self._lab = lab
         self._runner = runner
         self.flow = StudioFlow(context)
+        self.tradingview = StudioTradingView(context)
         #: Block values as you edit, worked out in their own process (FLOW12).
         self.values = StudioValues(
             context,
