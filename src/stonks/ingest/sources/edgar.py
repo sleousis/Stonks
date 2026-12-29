@@ -59,9 +59,11 @@ from stonks.ingest.sources.base import (
     DataSource,
     DataSourceError,
     RateLimitedError,
+    SourceUnavailableError,
     UnknownSymbolError,
     UnsupportedCapabilityError,
     check_answer_size,
+    is_transient,
 )
 from stonks.ingest.sources.sec_facts import parse_company_facts
 from stonks.logging import get_logger
@@ -120,6 +122,11 @@ class EdgarUnknownTickerError(EdgarError, UnknownSymbolError):
 
 class EdgarRateLimitedError(EdgarError, RateLimitedError):
     """EDGAR refused requests for going too fast (403 or 429)."""
+
+
+class EdgarUnavailableError(EdgarError, SourceUnavailableError):
+    """EDGAR is failing (a 5xx, or a page that is not JSON), so what it did
+    not send is not known."""
 
 
 #: Statuses the SEC answers when a client goes past its request rate.
@@ -500,6 +507,8 @@ class EdgarDataSource(DataSource):
                 raise EdgarError(f"EDGAR has no {url}")
             if status in _RATE_STATUS:
                 raise EdgarRateLimitedError(f"EDGAR answered {status} (too fast) for {url}")
+            if status >= 500:
+                raise EdgarUnavailableError(f"EDGAR answered {status} for {url}")
             if status >= 400:
                 raise EdgarError(f"EDGAR answered {status} for {url}")
             check_answer_size(response, self.answer_guard.max_answer_bytes, what=url)
@@ -510,7 +519,7 @@ class EdgarDataSource(DataSource):
         try:
             return self._get(url).json()
         except ValueError:
-            raise EdgarError(f"EDGAR sent no JSON for {url}") from None
+            raise EdgarUnavailableError(f"EDGAR sent no JSON for {url}") from None
 
     def _text(self, url: str) -> bytes:
         return self._get(url).content
@@ -625,6 +634,8 @@ class EdgarDataSource(DataSource):
             try:
                 rows.extend(parse_form4(self._text(raw), ticker=ticker, filing=filing, url=raw))
             except EdgarError as exc:
+                if is_transient(exc):
+                    raise  # EDGAR is failing or refusing: not this report's fault
                 # one unreadable report never costs the ticker's other trades
                 _log.warning(
                     "edgar.form4_skipped", accession=filing.accession_number, error=str(exc)
@@ -659,6 +670,8 @@ class EdgarDataSource(DataSource):
             try:
                 rows.extend(self._holdings_report(cik, filing, name, tickers))
             except EdgarError as exc:
+                if is_transient(exc):
+                    raise
                 # one unreadable report never costs the filer's other quarters
                 _log.warning(
                     "edgar.report_skipped", accession=filing.accession_number, error=str(exc)

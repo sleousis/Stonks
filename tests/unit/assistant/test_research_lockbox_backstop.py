@@ -15,6 +15,7 @@ import pytest
 from stonks.app.assistant_research import ServiceLabExecutor
 from stonks.app.lab_lockbox import LabLockbox
 from stonks.assistant.research import ProposalRefused, TrialProposal
+from stonks.lab.survival.registry import preset_options
 
 pytestmark = pytest.mark.lockbox
 
@@ -26,10 +27,12 @@ class Ran(Exception):
     """The lab run started."""
 
 
-def _executor(months: int) -> tuple[ServiceLabExecutor, list[str]]:
+def _executor(
+    months: int, tests: tuple[str, ...] = ("oos",)
+) -> tuple[ServiceLabExecutor, list[str]]:
     settings = SimpleNamespace(
         lab=SimpleNamespace(lockbox=SimpleNamespace(months=months)),
-        assistant=SimpleNamespace(research=SimpleNamespace(survival_tests=["oos"])),
+        assistant=SimpleNamespace(research=SimpleNamespace(survival_tests=list(tests))),
     )
     context = SimpleNamespace(settings=settings)
     calls: list[str] = []
@@ -91,3 +94,14 @@ def test_the_research_request_never_carries_a_lockbox_reason():
     executor, _ = _executor(12)
     request = executor.request(_proposal("2025-08-31"), SESSION)  # type: ignore[arg-type]
     assert request.open_lockbox_reason is None
+
+
+def test_research_samples_the_look_ahead_days_as_the_presets_do():
+    """REQ-LAB-SURV-18: a strategy that learns is trained twice per day, so
+    the full number of days would eat the session's compute."""
+    executor, _ = _executor(12, ("oos", "lookahead"))
+    request = executor.request(_proposal("2025-08-31"), SESSION)  # type: ignore[arg-type]
+    assert request.test_options == {"lookahead": preset_options("quick")["lookahead"]}
+
+    without, _ = _executor(12)
+    assert not without.request(_proposal("2025-08-31"), SESSION).test_options  # type: ignore[arg-type]

@@ -71,6 +71,7 @@ def test_tearsheet_job_and_typed_result(client):
     assert resp.status_code == 202, resp.text
     job = resp.json()
     assert job["kind"] == "factor_tearsheet"
+    assert job["cancellable"] or job["status"] == "succeeded"
     assert _wait_job(client, job["id"])["status"] == "succeeded"
     result = client.get(f"/api/factors/tearsheets/{job['id']}/result")
     assert result.status_code == 200, result.text

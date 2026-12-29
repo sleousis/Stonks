@@ -135,6 +135,11 @@ class InstanceLock:
 LOCK_GRACE_SECONDS = 2.0
 
 
+def _keep_asking(spec: JobSpec, outcome: JobOutcome) -> bool:
+    """A provider that does not answer is asked again until the deadline."""
+    return spec.retry_outages and spec.deadline is not None and bool(outcome.detail.get("outage"))
+
+
 def acquire_scheduler_lock(config: SchedulerConfig, state_path: Any) -> InstanceLock:
     """Take the scheduler's instance lock with :data:`LOCK_GRACE_SECONDS`.
     Raises :class:`SchedulerAlreadyRunningError` when another scheduler
@@ -486,7 +491,8 @@ class Scheduler:
         self, spec: JobSpec, fire: Fire, run_id: str, now: datetime, log: Any
     ) -> tuple[JobOutcome, int, str | None]:
         """Run the action, then retry a failure up to ``spec.retries`` times
-        with backoff (REQ-OPS-SCHED-18). Returns the last outcome, the
+        with backoff (REQ-OPS-SCHED-18). A job with ``retry_outages`` goes on
+        until its deadline while the data provider does not answer. Returns the last outcome, the
         number of tries and why retrying stopped early (``deadline``,
         ``stopping``) or None."""
         attempts = 1
@@ -497,7 +503,7 @@ class Scheduler:
             outcome.status == "failed"
             and not outcome.alerted
             and not outcome.detail.get("timed_out")
-            and attempts <= spec.retries
+            and (attempts <= spec.retries or _keep_asking(spec, outcome))
         ):
             wait = self._backoff(attempts)
             took = self.clock.now() - begun

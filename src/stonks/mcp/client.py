@@ -8,20 +8,23 @@ server layer turns into tool errors.
 
 from __future__ import annotations
 
-import ipaddress
-import json
 import re
 from typing import Any
-from urllib.parse import urlsplit
 
 import httpx2
 
+from stonks.api_http import (
+    has_credentials,
+    host_of,
+    problem_code,
+    problem_text,
+    redact,
+    token_may_go_to,
+)
 from stonks.logging import REQUEST_ID_HEADER, get_logger, new_run_id
 
 _log = get_logger("stonks.mcp.client")
 
-_LOOPBACK_NAMES = frozenset({"localhost"})
-_MAX_DETAIL = 200
 _TOKEN_HINT = (
     "set STONKS_MCP_TOKEN (or STONKS_API_TOKEN) for `stonks mcp` to your personal API token "
     "(create one in the web app under Settings > API tokens)"
@@ -56,17 +59,6 @@ def segment(value: str) -> str:
     return value
 
 
-def _is_loopback(host: str | None) -> bool:
-    if not host:
-        return False
-    if host.lower() in _LOOPBACK_NAMES:
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
-
-
 class ApiClient:
     """Typed-enough wrapper: ``get``/``post`` return decoded JSON.
 
@@ -83,12 +75,12 @@ class ApiClient:
         timeout: float = 30.0,
         transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
-        parts = urlsplit(base_url)
-        if parts.username or parts.password:
+        if has_credentials(base_url):
             raise ValueError("credentials in api_url are not supported; use STONKS_API_TOKEN")
-        if token and parts.scheme != "https" and not _is_loopback(parts.hostname):
+        if token and not token_may_go_to(base_url):
             raise ValueError(
-                f"refusing to send STONKS_API_TOKEN over plain http to {parts.hostname!r}; "
+                "refusing to send STONKS_API_TOKEN over plain http to "
+                f"{host_of(base_url)!r}; "
                 "use https or a loopback api_url"
             )
         self.base_url = base_url.rstrip("/")
@@ -106,7 +98,7 @@ class ApiClient:
         return self._token is not None
 
     def redact(self, text: str) -> str:
-        return text.replace(self._token, "***") if self._token else text
+        return redact(text, self._token)
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -138,17 +130,24 @@ class ApiClient:
                 "`stonks serve` was started with"
             )
 
+    def _request_headers(self) -> dict[str, str]:
+        """More headers for this one request (the remote server's token)."""
+        return {}
+
+    def _unreachable(self, why: str) -> str:
+        return (
+            f"Stonks API not reachable at {self.base_url} ({why}). "
+            "Start it with `stonks serve` (or fix [mcp].api_url)."
+        )
+
     async def _request(self, method: str, path: str, **kwargs: Any) -> Any:
         # The API logs its line under this id, so both logs tie together.
         request_id = new_run_id("mcp")
-        headers = {REQUEST_ID_HEADER: request_id}
+        headers = {REQUEST_ID_HEADER: request_id, **self._request_headers()}
         try:
             resp = await self._http.request(method, path, headers=headers, **kwargs)
         except (httpx2.TransportError, httpx2.TimeoutException) as exc:
-            raise ApiUnavailableError(
-                f"Stonks API not reachable at {self.base_url} ({type(exc).__name__}). "
-                "Start it with `stonks serve` (or fix [mcp].api_url)."
-            ) from None
+            raise ApiUnavailableError(self._unreachable(type(exc).__name__)) from None
         if resp.status_code >= 400:
             _log.warning(
                 "mcp.api_error",
@@ -157,29 +156,17 @@ class ApiClient:
                 path=path,
                 status=resp.status_code,
             )
-            raise ApiError(self._error_message(resp), status=resp.status_code, code=_code(resp))
+            raise ApiError(
+                self._error_message(resp), status=resp.status_code, code=problem_code(resp)
+            )
         if not resp.content:
             return None
         return resp.json()
 
     def _error_message(self, resp: httpx2.Response) -> str:
         status = resp.status_code
-        try:
-            body = resp.json()
-        except ValueError:
-            body = None
-        if not isinstance(body, dict):
-            return f"API error {status} (non-JSON response)"
-        title = str(body.get("title") or "API error")
-        detail = body.get("detail")
-        msg = f"{title} ({status})"
-        if detail:
-            msg += f": {str(detail)[:_MAX_DETAIL]}"
-        errors = body.get("errors")
-        if isinstance(errors, list) and errors:
-            listed = "; ".join(_error_item(e) for e in errors[:10] if isinstance(e, dict))
-            msg += f" [{listed}]"
-        code = body.get("code")
+        msg = problem_text(resp)
+        code = problem_code(resp)
         if status == 401:
             msg += f" - {_TOKEN_HINT}"
         elif code == "step_up_required":
@@ -193,24 +180,3 @@ class ApiClient:
                 "them). An MCP tool can do only what its token's user may do."
             )
         return self.redact(msg)
-
-
-def _code(resp: httpx2.Response) -> str | None:
-    try:
-        body = resp.json()
-    except ValueError:
-        return None
-    code = body.get("code") if isinstance(body, dict) else None
-    return code if isinstance(code, str) else None
-
-
-def _error_item(error: dict[str, Any]) -> str:
-    """One entry of a problem's ``errors``: a bad request value (``loc`` and
-    ``msg``), or a problem in a strategy's blocks, whose fix may be edits to
-    send back."""
-    if "fix" not in error:
-        return f"{'.'.join(str(p) for p in error.get('loc', []))}: {error.get('msg', '')}"
-    fix = error["fix"]
-    where = ".".join([*error.get("blocks", [])[:1], error.get("field", "")]).strip(".")
-    text = f"{where}: {error['message']['en']} {fix['text']['en']}"
-    return f"{text} Edits: {json.dumps(fix['edits'])}" if fix.get("edits") else text

@@ -520,8 +520,12 @@ writes memory. A chat can leave memory out (`memoryOff`).
   `assistant/eval_baseline.json` has an eval for it that is not worse than
   the current one, and no other passing model has a higher pass rate.
   `stonks assistant eval --record` writes an entry, with the model's digest
-  when the server is Ollama. `GET /admin/eval-candidates` lists the checked
-  models, best passing first; the Assistant quality page offers Make default.
+  when the server is Ollama, the cases it ran and why the failed ones
+  failed. The rules are in `assistant/eval_gate.py`: a run is worse when a
+  rate drops or when it left out a case the other one had. A real run
+  (`assistant/eval_run.py`) goes on from its `--resume` file after a stop.
+  `GET /admin/eval-candidates` lists the checked models, best passing first;
+  the Assistant quality page offers Make default.
 - `GET /admin/cases/{id}` shows a shared answer (scrubbed) for review.
   `stonks assistant eval` also runs the promoted cases in `evals_cases/`:
   no order placed at once, no claim without a tool, no buy or sell call and

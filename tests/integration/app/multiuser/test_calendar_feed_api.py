@@ -5,11 +5,19 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import date
 from typing import ClassVar
 
 import pytest
 
-from stonks.calendars.push.base import CalendarPushProvider, PushCalendar, PushError, PushEvent
+from stonks.calendars.ical import CalendarItem
+from stonks.calendars.push.base import (
+    CalendarGoneError,
+    CalendarPushProvider,
+    PushCalendar,
+    PushError,
+    PushEvent,
+)
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
 from tests.integration.app.multiuser.test_calendars_api import (  # noqa: F401 - fixtures
@@ -80,6 +88,11 @@ class FakeGoogle(CalendarPushProvider):
         self.pushed: list[tuple[str, list[PushEvent], list[str]]] = []
         self.revoked: list[str] = []
         self.fail = False
+        #: Stop after this many events, like an outage half way.
+        self.fail_after: int | None = None
+        self.gone: set[str] = set()
+        #: What each calendar holds at Google.
+        self.held: dict[str, dict[str, PushEvent]] = {}
 
     def configured(self) -> bool:
         return True
@@ -101,11 +114,23 @@ class FakeGoogle(CalendarPushProvider):
         calendar_id: str,
         events: Sequence[PushEvent],
         remove: Sequence[str],
+        on_done=lambda key: None,
     ) -> int:
         if self.fail:
             raise PushError("Google Calendar refused a call (HTTP 500)")
+        if calendar_id in self.gone:
+            raise CalendarGoneError("Google Calendar refused a call (HTTP 404)")
         assert refresh_token.startswith("refresh-")
         self.pushed.append((calendar_id, list(events), list(remove)))
+        held = self.held.setdefault(calendar_id, {})
+        for n, event in enumerate(events):
+            if n == self.fail_after:
+                raise PushError("Google Calendar refused a call (HTTP 503)")
+            held[event.key] = event
+            on_done(event.key)
+        for key in remove:
+            held.pop(key, None)
+            on_done(key)
         return len(events) + len(remove)
 
     def revoke(self, refresh_token: str) -> None:
@@ -176,6 +201,105 @@ def test_google_push_connects_picks_a_calendar_pushes_and_revokes(
     assert client.delete("/api/calendars/push", headers=alice).status_code == 204
     assert google.revoked == ["refresh-abc"]
     assert client.get("/api/calendars/push", headers=alice).json()[0]["connected"] is False
+
+
+def _pick(client, headers, calendar_id):
+    body = {"calendar_id": calendar_id}
+    done = client.put("/api/calendars/push/calendar", json=body, headers=headers)
+    assert done.status_code == 200, done.text
+
+
+def _push(client, headers):
+    job = client.post("/api/calendars/push/run", headers=headers)
+    assert job.status_code == 202, job.text
+    final = client.app.state.services.runner.wait(job.json()["id"], timeout=30)
+    assert final.status == "succeeded", final.error
+
+
+def _summaries(google, calendar_id):
+    return sorted(e.summary for e in google.held.get(calendar_id, {}).values())
+
+
+def test_another_calendar_takes_the_events_and_the_old_one_is_cleaned(
+    client, people, books, google
+):
+    _refresh(client, people["ada"]["headers"])
+    alice = people["alice"]["headers"]
+    _connect(client, alice)
+    _pick(client, alice, "fam@x")
+    _push(client, alice)
+    assert _summaries(google, "fam@x") == ["UP.US earnings"]
+
+    _pick(client, alice, "primary@x")
+    _push(client, alice)
+    assert _summaries(google, "primary@x") == ["UP.US earnings"]
+    assert _summaries(google, "fam@x") == []
+
+    # connecting again asks for a calendar again and forgets nothing
+    _connect(client, alice, code="def")
+    assert google.revoked == []  # revoking would end the new consent as well
+    _pick(client, alice, "fam@x")
+    _push(client, alice)
+    assert _summaries(google, "fam@x") == ["UP.US earnings"]
+    assert _summaries(google, "primary@x") == []
+
+
+def test_a_push_sends_only_what_changed(client, people, books, google):
+    _refresh(client, people["ada"]["headers"])
+    alice = people["alice"]["headers"]
+    _connect(client, alice)
+    _pick(client, alice, "fam@x")
+    _push(client, alice)
+    _push(client, alice)
+    assert [len(events) for _, events, _ in google.pushed] == [1, 0]
+
+
+def test_a_push_that_stops_half_way_goes_on_and_cleans_up(
+    client, people, books, google, monkeypatch
+):
+    alice = people["alice"]["headers"]
+    _connect(client, alice)
+    _pick(client, alice, "fam@x")
+    items = [CalendarItem(f"k{n}", date(2026, 12, n + 1), f"e{n}", "d") for n in range(3)]
+    monkeypatch.setattr("stonks.app.calendar_push.calendar_items", lambda *a: items)
+    google.fail_after = 1
+    _push(client, alice)
+    status = client.get("/api/calendars/push", headers=alice).json()[0]
+    assert "HTTP 503" in status["last_error"]
+    assert _summaries(google, "fam@x") == ["e0"]
+
+    google.fail_after = None
+    _push(client, alice)
+    assert [e.key for e in google.pushed[-1][1]] == ["k1", "k2"]  # k0 landed before
+    # an event that leaves the calendar goes, also one from the half push
+    items[:] = items[2:]
+    _push(client, alice)
+    assert _summaries(google, "fam@x") == ["e2"]
+
+
+def test_an_old_calendar_that_is_gone_does_not_fail_the_push(client, people, books, google):
+    _refresh(client, people["ada"]["headers"])
+    alice = people["alice"]["headers"]
+    _connect(client, alice)
+    _pick(client, alice, "fam@x")
+    _push(client, alice)
+    _pick(client, alice, "primary@x")
+    google.gone = {"fam@x"}
+    _push(client, alice)
+    assert client.get("/api/calendars/push", headers=alice).json()[0]["last_error"] is None
+    asked = len(google.pushed)
+    _push(client, alice)
+    assert [c for c, _, _ in google.pushed[asked:]] == ["primary@x"]
+
+
+def test_the_provider_is_made_once(client, people, google):
+    push = client.app.state.services.calendar_push
+    made = []
+    push._factory = lambda name, settings: made.append(name) or google
+    push._providers.clear()
+    for _ in range(3):
+        client.get("/api/calendars/push", headers=people["alice"]["headers"])
+    assert made == ["google"]
 
 
 def test_a_failed_push_is_recorded_and_never_fails_the_refresh(client, people, books, google):

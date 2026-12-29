@@ -14,12 +14,16 @@ token sealed with ``STONKS_SECRET_KEYS``; the person picks a calendar
 run for everyone after each ``calendars_refresh``). :meth:`disconnect`
 revokes the grant at Google and deletes the link.
 
+A push sends only what is new or changed and records each event as Google
+takes it (:mod:`stonks.app.calendar_push_state`), so one that stops half way
+goes on where it stopped. After a change of calendar the next push deletes
+the events from the calendar used before.
+
 The provider sits behind :class:`~stonks.calendars.push.base.CalendarPushProvider`.
 """
 
 from __future__ import annotations
 
-import json
 import secrets
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -28,6 +32,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from stonks.app.calendar_feeds import CalendarFeedService
+from stonks.app.calendar_push_state import PushedState, event_hash
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
@@ -36,7 +41,7 @@ from stonks.app.upstream import call_upstream
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.calendars.ical import calendar_items
-from stonks.calendars.push.base import CalendarPushProvider, PushError
+from stonks.calendars.push.base import CalendarGoneError, CalendarPushProvider, PushError, PushEvent
 from stonks.calendars.push.registry import provider_classes
 from stonks.calendars.push.settings import CalendarPushSettings
 from stonks.calendars.tracking import tracked_tickers
@@ -127,6 +132,8 @@ class CalendarPushService:
         self._base_url = base_url or CalendarFeedService._public_base_url
         self._clock = clock
         self._runner = runner
+        #: One provider, so one HTTP client, per name and settings.
+        self._providers: dict[tuple[str, str], CalendarPushProvider] = {}
         if runner is not None:
             # One person's push is short: a restart waits for it (P49).
             runner.register(CALENDAR_PUSH_JOB, self._handle_push, restart="wait")
@@ -143,7 +150,12 @@ class CalendarPushService:
         )
 
     def _provider(self, name: str) -> CalendarPushProvider:
-        return self._factory(name, self._ctx.settings.calendar_push)
+        settings = self._ctx.settings.calendar_push
+        key = (name, settings.model_dump_json())
+        provider = self._providers.get(key)
+        if provider is None:
+            provider = self._providers.setdefault(key, self._factory(name, settings))
+        return provider
 
     def _redirect_uri(self, name: str) -> str | None:
         base = self._base_url()
@@ -255,15 +267,24 @@ class CalendarPushService:
         except PushError as exc:
             raise ConflictError(str(exc)) from None
         sealed = box.seal(token.encode(), aad=push_link_aad(principal.user_id, name)).token
-        old = self._link(principal.user_id)
-        with self._ctx.state() as state:
+        with self._ctx.state() as state, state.transaction():
+            rows = state.sql(
+                "SELECT * FROM calendar_push_links WHERE user_id = ?", [principal.user_id]
+            )
+            old = rows[0] if rows else None
+            pushed = PushedState()
+            if old is not None and old["provider"] == name:
+                pushed = PushedState.parse(old["pushed_json"])
+                pushed.move(old["calendar_id"], None)
             state.execute("DELETE FROM calendar_push_links WHERE user_id = ?", [principal.user_id])
             state.execute(
                 "INSERT INTO calendar_push_links (user_id, provider, refresh_token_enc,"
-                " connected_at) VALUES (?, ?, ?, ?)",
-                [principal.user_id, name, sealed, now.isoformat()],
+                " connected_at, pushed_json) VALUES (?, ?, ?, ?, ?)",
+                [principal.user_id, name, sealed, now.isoformat(), pushed.dump()],
             )
-        if old is not None:
+        # At one provider the old and the new grant are one authorization:
+        # revoking the old token would end the new one too.
+        if old is not None and old["provider"] != name:
             self._revoke_quietly(old)
 
     # ---- calendar choice ------------------------------------------------------
@@ -289,11 +310,24 @@ class CalendarPushService:
         known = {c.id: c for c in self.calendars(principal)}
         if body.calendar_id not in known:
             raise ValidationError("pick one of the calendars you can write to")
-        with self._ctx.state() as state:
+        with self._ctx.state() as state, state.transaction():
+            rows = state.sql(
+                "SELECT calendar_id, pushed_json FROM calendar_push_links WHERE user_id = ?",
+                [principal.user_id],
+            )
+            if not rows:
+                raise NotFoundError("connect a calendar first")
+            pushed = PushedState.parse(rows[0]["pushed_json"])
+            pushed.move(rows[0]["calendar_id"], body.calendar_id)
             state.execute(
                 "UPDATE calendar_push_links SET calendar_id = ?, calendar_name = ?,"
-                " pushed_json = '[]' WHERE user_id = ?",
-                [body.calendar_id, known[body.calendar_id].name, principal.user_id],
+                " pushed_json = ? WHERE user_id = ?",
+                [
+                    body.calendar_id,
+                    known[body.calendar_id].name,
+                    pushed.dump(),
+                    principal.user_id,
+                ],
             )
         return next(s for s in self.status(principal) if s.provider == link["provider"])
 
@@ -362,17 +396,76 @@ class CalendarPushService:
             tickers = tracked_tickers(state, link["user_id"])
         earnings, dividends = self._feeds.events(tickers, self._clock())
         events = calendar_items(earnings, dividends)
-        keys = [e.key for e in events]
-        before = set(json.loads(link["pushed_json"] or "[]"))
-        remove = sorted(before - set(keys))
+        hashes = {e.key: event_hash(e) for e in events}
+        pushed = PushedState.parse(link["pushed_json"])
+        send = [e for e in events if pushed.events.get(e.key) != hashes[e.key]]
+        remove = sorted(set(pushed.events) - set(hashes))
+
+        # Named before they are sent: whatever stops this push, the next one
+        # knows every event that may be in the calendar.
+        def expect(now: PushedState) -> None:
+            now.events.update({e.key: "" for e in send})
+
+        if not self._update_pushed(link, expect):
+            return 0  # another calendar was picked meanwhile
+        self._push_to(link, link["calendar_id"], send, remove, hashes)
+        for calendar_id, keys in pushed.leave.items():
+            if not self._update_pushed(link, lambda now: None):
+                break  # it may be the calendar picked just now
+            try:
+                self._push_to(link, calendar_id, [], keys, {})
+            except CalendarGoneError as exc:
+                # deleted at Google, or of an account that is not linked any more
+                _log.warning("calendar_push.old_calendar_gone", error=str(exc))
+                self._update_pushed(link, lambda now, c=calendar_id, k=keys: now.left(c, k))
+        return len(events)
+
+    def _push_to(
+        self,
+        link: Any,
+        calendar_id: str,
+        send: list[PushEvent],
+        remove: list[str],
+        hashes: dict[str, str],
+    ) -> None:
+        """One push to one calendar, recorded also when it stops half way."""
+        done: list[str] = []
+
+        def record(now: PushedState) -> None:
+            if calendar_id != link["calendar_id"]:
+                now.left(calendar_id, done)
+                return
+            for key in done:
+                if key in hashes:
+                    now.events[key] = hashes[key]
+                else:
+                    now.events.pop(key, None)
+
         provider = self._provider(link["provider"])
-        provider.push(self._refresh_token(link), link["calendar_id"], events, remove)
-        with self._ctx.state() as state:
+        try:
+            provider.push(self._refresh_token(link), calendar_id, send, remove, done.append)
+        finally:
+            self._update_pushed(link, record)
+
+    def _update_pushed(self, link: Any, change: Callable[[PushedState], None]) -> bool:
+        """Apply ``change`` to what is stored now. False, and nothing is
+        written, when the person picked another calendar, connected again or
+        disconnected since ``link`` was read: that already moved the keys."""
+        with self._ctx.state() as state, state.transaction():
+            rows = state.sql(
+                "SELECT pushed_json FROM calendar_push_links"
+                " WHERE user_id = ? AND calendar_id = ? AND connected_at = ?",
+                [link["user_id"], link["calendar_id"], link["connected_at"]],
+            )
+            if not rows:
+                return False
+            pushed = PushedState.parse(rows[0]["pushed_json"])
+            change(pushed)
             state.execute(
                 "UPDATE calendar_push_links SET pushed_json = ? WHERE user_id = ?",
-                [json.dumps(sorted(keys)), link["user_id"]],
+                [pushed.dump(), link["user_id"]],
             )
-        return len(events)
+        return True
 
 
 def _env_box() -> SecretBox | None:

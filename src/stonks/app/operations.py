@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -83,20 +83,33 @@ class PnlCorrectionView(BaseModel):
     recorded_at: UtcDatetime
 
 
+#: ``overview`` is the small answer for a first screen: every figure over the
+#: whole history, but only the last :data:`OVERVIEW_DAYS` of ``rows``.
+PnlView = Literal["full", "overview"]
+OVERVIEW_DAYS = 93
+
+
 class PnlSeries(BaseModel):
     """One row per day. ``strategy_id`` is ``None`` for the real portfolio
     and a shadow strategy's id for its virtual portfolio."""
 
     strategy_id: str | None
     rows: list[PnlRowView]
+    #: The first day of the history. Earlier than the first of ``rows`` when
+    #: the answer holds only the end of it (real portfolios only).
+    first_day: date | None = None
+    #: The worst ``drawdown`` of the whole range asked for, also when ``rows``
+    #: holds only the end of it (real portfolios only).
+    max_drawdown: float | None = None
     #: The portfolio's base currency (real portfolios only, roadmap 20.5).
     base_currency: str | None = None
     #: The book trades real money (LIVE); false is paper money (PAPER).
     #: ``None`` for a shadow book, which is never money (CHAT-GENUI-7).
     live: bool | None = None
     #: ``rows`` revalued in the base currency: cash as is, each holding at
-    #: that day's close and FX rate. ``None`` for shadow books, or when a
-    #: held currency has no FX rate on some day (see ``fx_missing``).
+    #: that day's close and FX rate. ``None`` for shadow books, or when
+    #: a held currency has no FX rate on some day (see ``fx_missing``). The
+    #: ``overview`` does not work them out: null there says nothing about rates.
     base_rows: list[PnlRowView] | None = None
     fx_missing: list[str] = []
     #: Deposits less withdrawals inside the range of the rows (real portfolios).
@@ -430,7 +443,11 @@ class OperationsService:
     # ---- P&L ---------------------------------------------------------------
 
     def pnl(
-        self, since: date | None = None, *, portfolio_id: str = DEFAULT_PORTFOLIO_ID
+        self,
+        since: date | None = None,
+        *,
+        portfolio_id: str = DEFAULT_PORTFOLIO_ID,
+        view: PnlView = "full",
     ) -> PnlSeries:
         """One portfolio's daily P&L. Callers resolve ``portfolio_id``
         through ``PortfolioService.resolve`` first."""
@@ -453,7 +470,12 @@ class OperationsService:
             corrections = load_corrections(state, portfolio_id, since=since)
             old_prices = old_price_day(state, portfolio_id, SYSTEM_CLOCK.now())
             live = BookStamps(state, self._ctx.settings).live(portfolio_id)
-        base_rows, missing, fx_as_of = self._base_rows(snapshots, base, since)
+        shown = rows
+        base_rows, missing, fx_as_of = None, list[str](), None
+        if view == "overview":
+            shown = [r for r in rows if r.day >= rows[-1].day - timedelta(days=OVERVIEW_DAYS)]
+        else:
+            base_rows, missing, fx_as_of = self._base_rows(snapshots, base, since)
         if flow_missing:
             missing = sorted({*missing, flow_missing})
         money_weighted = None if flow_missing else mwr(points, flows)
@@ -461,7 +483,9 @@ class OperationsService:
         headline = DayChangeView.of(rows, today=today, old_prices=old_prices)
         return PnlSeries(
             strategy_id=None,
-            rows=[_pnl_view(r) for r in rows],
+            rows=[_pnl_view(r) for r in shown],
+            first_day=snapshots[0].day if snapshots else None,
+            max_drawdown=min((finite(r.drawdown) or 0.0 for r in rows), default=None),
             base_currency=base,
             live=live,
             base_rows=base_rows,

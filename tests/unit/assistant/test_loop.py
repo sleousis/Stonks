@@ -250,7 +250,9 @@ def test_tool_results_are_capped(store):
         max_tool_result_chars=300,
     )
     events = _run(loop.send(conv.id, "x"))
-    assert "truncated" in next(e for e in events if e.kind == "tool_result").data["result"]
+    # cut by structure: still valid JSON, and it says how much is missing
+    shown = json.loads(next(e for e in events if e.kind == "tool_result").data["result"])
+    assert "more characters" in shown["blob"]
     assert len(model.requests[1][0][-1].content) < 400
 
 

@@ -39,7 +39,7 @@ uv run stonks ingest edgar --kinds holdings --filers 1067983 --since 2025-01-01
 - `--kinds` takes `filings`, `insiders`, `holdings` and `facts` (default `filings,insiders`).
 - Filings keep the forms in `[sources.edgar] forms` (8-K, 10-Q and 10-K by default).
 - Holdings name managers by CIK. A holding gets a ticker when the lake knows its CUSIP.
-- Each ticker or filer is one unit of the `ingest_runs` row. One bad document is skipped with a warning. The rest of the ticker still lands.
+- Each ticker or filer is one unit of the `ingest_runs` row. A document EDGAR does not have is skipped with a warning and the rest of the ticker still lands. When EDGAR refuses or fails half way through, the whole ticker is tried again, so no report goes missing without a word.
 
 ## Statement figures as filed
 
@@ -141,7 +141,7 @@ Do it when no lab run is waiting to be compared. The insider figures change, so 
 
 ## In the backfill
 
-The `edgar` phase of the [backfill](backfill.md) pulls the full history of every active US stock in the lake: filings of every form and the Form 4 insider trades (and the statement figures as filed when `edgar_kinds` holds `facts`), plus the 13F holdings of the managers in `[ingest.backfill] edgar_filers`. It spends no EODHD calls and skips with a message until `user_agent` is set. A ticker EDGAR does not list is done with nothing stored.
+The `edgar` phase of the [backfill](backfill.md) pulls the full history of every active US stock in the lake: filings of every form and the Form 4 insider trades (and the statement figures as filed when `edgar_kinds` holds `facts`), plus the 13F holdings of the managers in `[ingest.backfill] edgar_filers`. It spends no EODHD calls and skips with a message until `user_agent` is set. A ticker EDGAR does not list is done with nothing stored. Every week the phase asks again for what was filed since its last fetch.
 
 ## Fair access
 

@@ -266,7 +266,7 @@ const WEEKDAYS = [
           </div>
         }
         @if (canWrite()) {
-          <app-journal-day-note #note [picked]="picked()" (saved)="calendar.reload()" />
+          <app-journal-day-note #note [(picked)]="picked" (saved)="calendar.reload()" />
         } @else {
           <app-journal-day-note-view [picked]="picked()" />
         }

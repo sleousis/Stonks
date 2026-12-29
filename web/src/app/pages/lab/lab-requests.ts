@@ -136,9 +136,9 @@ export const SUITES: readonly SuiteInfo[] = [
     id: 'quick',
     label: msg('Quick'),
     description: msg(
-      'The everyday check: does it hold up on unseen data and in each sub-period? Fast.',
+      'The everyday check: does it hold up on unseen data and in each sub-period, without peeking ahead? Fast.',
     ),
-    tests: ['oos', 'period_stability'],
+    tests: ['oos', 'lookahead', 'period_stability'],
   },
   {
     id: 'standard',
@@ -148,6 +148,7 @@ export const SUITES: readonly SuiteInfo[] = [
     ),
     tests: [
       'oos',
+      'lookahead',
       'period_stability',
       'perturbation',
       'walk_forward',
@@ -160,10 +161,11 @@ export const SUITES: readonly SuiteInfo[] = [
     id: 'promotion',
     label: msg('Full'),
     description: msg(
-      'Every test the approval check asks for: the luckiest setting, shuffled trades and prices, nearby settings, other tickers, the benchmark, random data and past crises. Slow.',
+      'Every test the approval check asks for: peeking ahead, the luckiest setting, shuffled trades and prices, nearby settings, other tickers, the benchmark, random data and past crises. Slow.',
     ),
     tests: [
       'oos',
+      'lookahead',
       'walk_forward',
       'deflated_sharpe',
       'pbo',
@@ -267,7 +269,7 @@ export function defaultLabRunForm(today?: Date, lockboxStart?: string | null): L
     trainRatio: 0.7,
     embargoBars: null,
     suite: 'quick',
-    tests: ['oos', 'period_stability'],
+    tests: ['oos', 'lookahead', 'period_stability'],
     wfSplits: null,
     wfTestDays: null,
     wfAnchored: false,
