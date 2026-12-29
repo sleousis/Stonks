@@ -78,7 +78,9 @@ def portfolio_route(state: SqliteState, settings: Any, portfolio_id: str) -> Bro
     )
     if not rows:
         return BrokerRoute()
-    return provider_route(str(rows[0]["provider"]), settings.connections)
+    from stonks.connections.settings import ConnectionsConfig
+
+    return provider_route(str(rows[0]["provider"]), ConnectionsConfig.load())
 
 
 def practice_enabled(state: SqliteState) -> bool:

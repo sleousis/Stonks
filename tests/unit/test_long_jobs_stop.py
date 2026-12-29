@@ -76,7 +76,7 @@ def test_a_cancelled_option_ingest_keeps_what_it_stored_and_says_so(lake):
 def test_the_forecast_skill_test_reports_and_stops():
     tickers = [f"F{i:02d}" for i in range(3)]
     lk = ar_lake(":memory:", tickers, periods=400)
-    skill = build_survival_test("forecast_skill", {"horizon": 1, "every_bars": 5})
+    skill = build_survival_test("forecast_skill", {"horizon": 1, "every_bars": 1})
     data = dataset_for(lk, tickers)
     tracker = ProgressTracker()
     with step("job", "Job", tracker=tracker):

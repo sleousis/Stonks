@@ -100,6 +100,8 @@ def hold_first_orders[B](broker: B, left: Callable[[], int]) -> B:
 
     def place_order(order: Order, *args: Any, **kwargs: Any) -> Any:
         if not order_closes(order):
+            # a stopped key or exchange is the better answer, so it comes first
+            venue.check_rules(order)
             _check(order)
         return send(order, *args, **kwargs)
 

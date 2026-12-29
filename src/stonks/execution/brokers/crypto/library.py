@@ -185,12 +185,14 @@ class LibraryClient:
         """What the exchange asks of an order in ``market``: its minimums,
         steps and first-tier fees. ``None``: it did not say."""
         found = self.markets()[market]
-        limits = found.get("limits") or {}
-        precision = found.get("precision") or {}
+        limits = cast("dict[str, Any]", found.get("limits") or {})
+        amount = cast("dict[str, Any]", limits.get("amount") or {})
+        cost = cast("dict[str, Any]", limits.get("cost") or {})
+        precision = cast("dict[str, Any]", found.get("precision") or {})
         ticks = self._x.precisionMode == _library().TICK_SIZE
         return {
-            "min_quantity": _number((limits.get("amount") or {}).get("min")),
-            "min_cost": _number((limits.get("cost") or {}).get("min")),
+            "min_quantity": _number(amount.get("min")),
+            "min_cost": _number(cost.get("min")),
             "quantity_step": _step(precision.get("amount"), ticks),
             "price_step": _step(precision.get("price"), ticks),
             "maker_fee": _number(found.get("maker")),

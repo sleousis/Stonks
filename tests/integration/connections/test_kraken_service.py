@@ -73,7 +73,8 @@ def connected(state, box, clock, alice, fake, **settings):
 
 
 def buy(cid="b1", side="buy") -> Order:
-    return Order(client_id=cid, ticker="BTC-EUR.CC", side=side, quantity=0.01)
+    # the smallest size Kraken takes: the first real orders stay there
+    return Order(client_id=cid, ticker="BTC-EUR.CC", side=side, quantity=0.0001)
 
 
 def nothing_stored(state) -> bool:
