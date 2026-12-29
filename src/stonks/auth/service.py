@@ -770,12 +770,21 @@ class AuthService:
             row = self._auth_row(state, user.id)
             enrolled = row["mfa_enrolled_at"] is not None
             passkey = enrolled and bool(self._known_passkeys(state, user.id))
+            # Hashed before the write lock is taken: a hash is slow on
+            # purpose, and every other write would wait for it.
+            upgraded = (
+                self._hasher.hash(password)
+                if stored and (match == "legacy" or self._hasher.needs_rehash(stored))
+                else None
+            )
             with state.transaction():
                 self._succeeded(state, attempt)
-                if stored and (match == "legacy" or self._hasher.needs_rehash(stored)):
+                if upgraded is not None:
+                    # Only over the hash that was checked: a password changed
+                    # meanwhile stays.
                     state.execute(
-                        "UPDATE users SET password_hash = ? WHERE id = ?",
-                        [self._hasher.hash(password), user.id],
+                        "UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?",
+                        [upgraded, user.id, stored],
                     )
                 session = self._open_session(
                     state, user.id, mfa_verified=False, ip=ip, user_agent=user_agent
