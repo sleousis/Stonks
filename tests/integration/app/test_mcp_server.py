@@ -216,6 +216,7 @@ READ_TOOLS = {
     "list_option_underlyings",
     "get_option_chain",
     "list_option_strategies",
+    "list_option_runs",
     "list_option_structures",
     "get_option_payoff",
     "get_option_volatility",

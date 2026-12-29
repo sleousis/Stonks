@@ -1,4 +1,4 @@
-"""With streaming, the engine and live options off (the default), every
+"""With streaming, the engine and live options off, every
 route and MCP tool of the area answers with a plain "turned off" state and
 never an error (REQ-ADV-XC-11)."""
 
@@ -25,6 +25,7 @@ def anyio_backend():
 
 @pytest.fixture
 def test_client(settings, seeded, fake_source):
+    settings.production.options.live = False  # an admin's off switch
     app = create_app(settings, source_factory=lambda: fake_source, sse_poll_seconds=0.02)
     with TestClient(app, base_url=BASE, client=("127.0.0.1", 50000)) as tc:
         yield tc

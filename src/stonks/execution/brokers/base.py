@@ -140,6 +140,8 @@ class BrokerOrderState:
     #: The fine state when the broker reports one (``status`` is the
     #: coarse one every broker gives).
     state: OrderState | None = None
+    #: The order's cumulative fee, when the broker reports it with the state.
+    fee: float = 0.0
 
 
 QTY_EPSILON = 1e-9

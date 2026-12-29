@@ -45,11 +45,14 @@ stateDiagram-v2
   [*] --> sim_paper
   sim_paper --> gateway_readonly: gate 1 passes + owner promotes
   gateway_readonly --> broker_paper: read-only gate passes + owner promotes
+  gateway_readonly --> exchange_practice: the same gate, at an exchange with no test account
   broker_paper --> live_small: gate 2 passes + owner promotes
+  exchange_practice --> live_small: gate 2 and the check of each order type pass + owner promotes
   live_small --> live_scale: gate 3 passes + owner promotes
   live_scale --> live_scale: owner raises the allocation by hand
   live_small --> broker_paper: drift, repeated rejects or owner
   broker_paper --> sim_paper: owner
+  exchange_practice --> sim_paper: owner
   gateway_readonly --> sim_paper: owner
 ```
 
@@ -58,6 +61,7 @@ stateDiagram-v2
 | 0. `sim_paper` | none | `SimulatedBroker` | the tick, as today |
 | 0b. `gateway_readonly` | none | IB Gateway (paper or live), read only | nobody: sync, reconcile and preview read the account, and no order is sent, not even a close (REQ-EXEC-STAGE-14) |
 | 1. `broker_paper` | none | IBKR paper account (`DU...` id) through IB Gateway in paper mode | the tick, auto mode |
+| 1b. `exchange_practice` | none | the exchange's quotes, fees and rules, with fills inside Stonks. Only at an exchange with no test account ([crypto exchanges](crypto-exchanges.md#practice)) | the tick, auto mode |
 | 2. `live_small` | a small allocation the owner sets | IBKR live account (`U...` id) | auto (approve mode is optional) |
 | 3. `live_scale` | the owner raises the allocation by hand | same | auto |
 
@@ -805,7 +809,7 @@ flowchart LR
   S --> I[IBKR adapter: live opens<br/>need live_small or up]
 ```
 
-- **Stages.** `portfolios.live_stage` in {`sim_paper`, `gateway_readonly`, `broker_paper`, `live_small`, `live_scale`} (`gateway_readonly` since migration 072), default `sim_paper`. `production/live/stages.py` is the only writer. Every change writes an append-only `live_stage_changes` row first, then an `audit_log` row, and a trigger refuses a stage write without its log row. Moving up goes one stage at a time with a passing gate report embedded in the row. Moving down goes to any lower stage with a reason.
+- **Stages.** `portfolios.live_stage` in {`sim_paper`, `gateway_readonly`, `broker_paper` or `exchange_practice`, `live_small`, `live_scale`} (`gateway_readonly` since migration 072, `exchange_practice` since 164). The broker's class says which of the two practice stages a portfolio takes (`BrokerConnection.test_account`), never the person, default `sim_paper`. `production/live/stages.py` is the only writer. Every change writes an append-only `live_stage_changes` row first, then an `audit_log` row, and a trigger refuses a stage write without its log row. Moving up goes one stage at a time with a passing gate report embedded in the row. Moving down goes to any lower stage with a reason.
 - **Who.** Moving up needs `live.manage` (a fresh second factor) and the target stage typed in `confirm`. The shell (`stonks live stage promote`) is trusted like `stonks users`: it asks for the typed stage and still needs a passing report. Moving down needs `portfolio.trade` only. MCP reads the stage and the gate report, and never changes them.
 - **No automatic moves.** Owner decisions win over section 1 and section 6: there is no ramp, no mandatory approve stage, and a dirty week, drift or a gate that breaks never demotes. A dirty week sends a normal-urgency push. The halts and the kill switch still stop trading.
 - **Gate days.** `live_gate_days` (migration 037), one row per portfolio past `sim_paper` per session, written by the `live_gate_days` job after the tick: orders sent, filled, rejected by the broker, refused by our own rules (read from the tick's risk adjustments, not failures), stuck, fills and fills with no commission, the session's mean TCA gap, the book's return and its model book's return, and drift.

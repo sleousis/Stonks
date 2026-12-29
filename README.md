@@ -135,6 +135,7 @@ Server sizes and limits are in [Capacity and cost](docs/capacity.md). For the fu
 | **Simulated broker** | The default. Paper trading with no account. |
 | **Interactive Brokers** | Live trading, staged from paper to small live amounts. |
 | **eToro** | Through its official API. |
+| **Kraken** | Reads coins and cash with a key that cannot withdraw. No real buys yet. |
 | **DEGIRO** | CSV statement import only. |
 | **Alerts** | Web Push, email, Telegram and your own webhook. |
 

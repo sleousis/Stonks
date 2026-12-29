@@ -26,7 +26,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from stonks.production.live.settings import StageGateSettings
-from stonks.production.live.stages import LiveStage, stage_index
+from stonks.production.live.stages import PRACTICE, LiveStage, stage_index
 from stonks.scheduling.calendar import MarketCalendar
 
 
@@ -112,7 +112,11 @@ def path_sessions(
         out["stage_broker_paper"] = gate2
     if here <= stage_index("broker_paper"):
         need, clean = settings.min_broker_paper_sessions, settings.broker_paper_clean_sessions
-        left = stage_left(metrics, need, clean) if stage == "broker_paper" else max(need, clean)
+        left = (
+            stage_left(metrics, need, clean)
+            if stage in ("broker_paper", PRACTICE)
+            else max(need, clean)
+        )
         gate3 = gate2 + left
         if left:
             out["broker_paper_sessions"] = gate3

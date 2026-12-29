@@ -132,6 +132,19 @@
     </div>
   </section>
 
+  <!-- A crypto exchange: what its key may do and who runs it ----------------->
+  @if (connection.hasValue() && connection.value().exchange; as exchange) {
+    <app-exchange-panel
+      class="page-section"
+      role="region"
+      aria-labelledby="exchange-title"
+      [connectionId]="id()"
+      [name]="name()"
+      [exchange]="exchange"
+      (changed)="connection.set($event)"
+    />
+  }
+
   <!-- Accounts -------------------------------------------------------------->
   <section *appSection class="page-section" aria-labelledby="accounts-title">
     <div class="section-head">

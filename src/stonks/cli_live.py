@@ -300,7 +300,9 @@ def _print_cancel_figure(portfolio: str | None) -> None:
 
 _REASON = typer.Option(..., "--reason", help="why (logged with the change)")
 _TO = typer.Option(
-    ..., "--to", help="sim_paper, gateway_readonly, broker_paper, live_small or live_scale"
+    ...,
+    "--to",
+    help="sim_paper, gateway_readonly, broker_paper (or exchange_practice), live_small, live_scale",
 )
 
 
@@ -367,6 +369,19 @@ def _print_stage(view: Any) -> None:
                 "[green]yes[/green]" if d.clean else "[red]no[/red]",
             )
         console.print(table)
+    if view.order_checks is not None:
+        done = {c.order_type: c for c in view.order_checks.checks}
+        if not view.order_checks.order_types:
+            console.print(f"{view.order_checks.broker} has no check-only mode", markup=False)
+        for kind in view.order_checks.order_types:
+            c = done.get(kind)
+            said = "not checked yet" if c is None else c.detail
+            console.print(f"check of a {kind} order: {said}", markup=False)
+    if view.first_orders_left:
+        console.print(
+            f"the next {counted(view.first_orders_left, 'real order')} stay at the exchange's"
+            " smallest size"
+        )
     for w in view.warnings:
         console.print(f"[yellow]warning[/yellow]: {w}")
     for c in view.history[:10]:
@@ -472,6 +487,23 @@ def stage_path(
         console.print(f"  {tick} {step.title}: {step.detail} ({step.guide})")
     if view.ready:
         console.print("[green]every gate is passed[/green]")
+
+
+@stage_app.command("check-orders")
+def stage_check_orders(
+    portfolio: str = typer.Argument(..., help="portfolio id"),
+    ticker: str | None = typer.Option(
+        None, "--ticker", help="the coin to check with (default: the last one practised)"
+    ),
+) -> None:
+    """Send each order type to the exchange in its check-only mode. Nothing trades."""
+    from stonks.app.live import OrderChecksBody
+
+    body = _call(lambda: _body(OrderChecksBody, ticker=ticker))
+    view = _call(lambda: _service().check_orders(_operator(), portfolio, body, actor=_actor()))
+    _print_stage(view)
+    if view.order_checks is None or not all(c.passed for c in view.order_checks.checks):
+        raise typer.Exit(code=1)
 
 
 @app.command("record")

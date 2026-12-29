@@ -42,7 +42,15 @@ const PATH_TITLES: Record<string, string> = {
   stage_live_small: msg('Real money stage (small)'),
 };
 
+/** The same two steps at an exchange with no paper account, by the server's title. */
+const PRACTICE_TITLES: Record<string, string> = {
+  'Practice stage': msg('Practice stage'),
+  'Practice sessions': msg('Practice sessions'),
+};
+
 export function pathTitle(item: Pick<PathItemView, 'key' | 'title'>): string {
+  const practice = PRACTICE_TITLES[item.title];
+  if (practice) return t(practice);
   const known = PATH_TITLES[item.key];
   return known ? t(known) : item.title;
 }

@@ -411,12 +411,15 @@ def _entry_dates(
     if not held:
         return {}
     marks = ",".join("?" for _ in held)
+    from stonks.production.live.practice import own_fills  # the live package imports us
+
     where, params = ledger_filter(state, "fills", portfolio_id, alias="f")
     rows = state.sql(
         f"""
         SELECT f.ticker, f.quantity, f.filled_at, o.side
           FROM fills f JOIN orders o ON o.client_id = f.order_client_id
          WHERE f.ticker IN ({marks}) AND substr(f.filled_at, 1, 10) <= ? AND {where}
+               {own_fills(state, portfolio_id)}
          ORDER BY f.filled_at, f.id
         """,
         [*held, as_of.isoformat(), *params],

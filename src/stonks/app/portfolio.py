@@ -41,6 +41,7 @@ from stonks.insights.labels import return_label
 from stonks.insights.returns import twr
 from stonks.options.live.events import settled_fills
 from stonks.production.ledger import ledger_filter
+from stonks.production.live.practice import own_fills
 from stonks.production.live.stages import (
     DEFAULT_STAGE,
     STAGES,
@@ -418,7 +419,7 @@ class PortfolioSummaryView(BookStamped):
     )
     trading: Trading
     #: Where the portfolio stands on the way to real money (``sim_paper``, ``gateway_readonly``,
-    #: ``broker_paper``, ``live_small``, ``live_scale``).
+    #: ``broker_paper`` or ``exchange_practice``, ``live_small``, ``live_scale``).
     live_stage: LiveStage = "sim_paper"
     created_at: UtcDatetime
     #: The portfolio reads use when no ``portfolio_id`` is sent.
@@ -1028,7 +1029,7 @@ class PortfolioService:
                 f"""
                 SELECT f.id, f.ticker, {AS_TRADED}, f.fee, f.filled_at, o.side
                   FROM fills f JOIN orders o ON o.client_id = f.order_client_id
-                 WHERE {where}
+                 WHERE {where}{own_fills(state, portfolio_id)}
                  ORDER BY f.filled_at, f.id
                 """,
                 params,

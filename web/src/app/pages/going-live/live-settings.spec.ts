@@ -54,6 +54,7 @@ const RULES: LiveRulesView = {
 const STAGE: LiveStageView = {
   portfolio_id: 'pf_live',
   stage: 'sim_paper',
+  path: ['sim_paper', 'gateway_readonly', 'broker_paper', 'live_small', 'live_scale'],
   next_stage: 'broker_paper',
   real_money: false,
   history: [],
@@ -254,6 +255,11 @@ describe('LiveSettings', () => {
       await tick();
       fixture.detectChanges();
       (await nextRequest(http, '/api/portfolios/pf_live/live/options')).flush(OPTIONS_OFF);
+      (await nextRequest(http, '/api/options/runs')).flush(page([]));
+      (await nextRequest(http, '/api/portfolios/pf_live/live/options/documents')).flush({
+        needed: null,
+        documents: [],
+      });
       await tick();
       fixture.detectChanges();
     }

@@ -87,6 +87,10 @@ class StageGateSettings(BaseModel):
     min_broker_paper_sessions: int = Field(default=20, ge=0)
     #: ... and the last this many sessions all clean (4 weeks).
     broker_paper_clean_sessions: int = Field(default=20, ge=0)
+    #: At an exchange with no test account the practice stage counts the
+    #: same sessions, and each order type must have passed the exchange's
+    #: check-only mode this many days ago at most (REQ-LEAD-COIN-18).
+    order_check_max_age_days: int = Field(default=7, ge=1)
     #: Gate 3 (live_small to live_scale): sessions recorded in live_small (8 weeks).
     min_live_small_sessions: int = Field(default=40, ge=0)
     #: ... the last this many sessions all clean (6 weeks).

@@ -502,9 +502,9 @@ _INTRADAY: tuple[EditableSetting, ...] = (
     EditableSetting(
         "production.options.live",
         "intraday",
-        "Real-money options on",
-        "Lets option orders open at the broker for portfolios at a real-money stage with an "
-        "options approval level. Closes always go out.",
+        "Real-money options allowed",
+        "Each trader turns real-money options on for their own portfolio. Off stops every new "
+        "option position on this install. Closes always go out.",
     ),
 )
 

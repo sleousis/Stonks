@@ -477,6 +477,15 @@ def api_record_timestamps(ctx: RunContext) -> JobOutcome:
     return record_timestamps_outcome(ctx.settings)
 
 
+@API_ACTIONS.register("exchange_checks")
+def api_exchange_checks(ctx: RunContext) -> JobOutcome:
+    """Crypto exchange keys and the EU register (REQ-LEAD-COIN-7, -9).
+    State only, so it runs here like in every backend."""
+    from stonks.scheduling.local import exchange_checks_outcome
+
+    return exchange_checks_outcome(ctx.settings, ctx.now)
+
+
 @API_ACTIONS.register("account_cleanup")
 def api_account_cleanup(ctx: RunContext) -> JobOutcome:
     """Open sign-up housekeeping. State only (SQLite takes several writers),
@@ -838,6 +847,20 @@ def api_options_live(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import options_live_action
 
     return options_live_action(ctx)
+
+
+@API_ACTIONS.register("options_strategies")
+def api_options_strategies(ctx: RunContext) -> JobOutcome:
+    """The options strategies that run each day (REQ-LEAD-OPT-1). The
+    server holds the lake, so it runs them (``POST
+    /api/options/runs/evaluate``)."""
+    view = _executor(ctx).client.post(
+        "/api/options/runs/evaluate", {"as_of": ctx.fire.as_of.isoformat()}
+    )
+    if view.get("skipped"):
+        return JobOutcome("skipped", {"reason": "no_option_strategies"})
+    detail = {k: view.get(k) for k in ("runs", "failed")} | {"strategies": view.get("detail")}
+    return JobOutcome("failed" if view.get("failed") else "succeeded", detail)
 
 
 @API_ACTIONS.register("stop_watch")

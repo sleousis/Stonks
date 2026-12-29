@@ -2197,6 +2197,15 @@ cli = ["python -m stonks.connections connect", "python -m stonks.connections syn
 mcp = { limited = "keys and step-up: a token cannot pass a second factor" }
 
 [[capability]]
+id = "connections.exchange"
+domain = "connections"
+title = "Check a crypto exchange key and confirm that withdrawal is off"
+routes = ["POST /api/connections/{connection_id}/key-check", "POST /api/connections/{connection_id}/withdrawal-off"]
+console = ["checkConnectionKey", "confirmWithdrawalOff"]
+cli = ["python -m stonks.connections check-key", "python -m stonks.connections confirm-withdrawal-off"]
+mcp = { limited = "keys and a typed confirmation: a person does both" }
+
+[[capability]]
 id = "connections.link"
 domain = "connections"
 title = "Link an account to a portfolio"
@@ -3046,6 +3055,33 @@ console = ["startOptionsBacktest", "getOptionsBacktestResult"]
 cli = "stonks options backtest"
 mcp = "run_options_backtest"
 
+[[capability]]
+id = "options.runs"
+domain = "options"
+title = "Options strategies that run each day, their orders and what is missing before real money"
+routes = ["GET /api/options/runs", "GET /api/options/runs/{run_id}"]
+console = ["listOptionRuns", "getOptionRun"]
+cli = "stonks options runs"
+mcp = "list_option_runs"
+
+[[capability]]
+id = "options.paper_run"
+domain = "options"
+title = "Start and stop an options strategy that runs on paper each day"
+routes = ["POST /api/options/runs", "POST /api/options/runs/{run_id}/stop"]
+console = ["startOptionPaperRun", "stopOptionRun"]
+cli = ["stonks options paper-start", "stonks options paper-stop"]
+mcp = { limited = "a person starts and stops a strategy, in the web app or on the command line" }
+
+[[capability]]
+id = "options.day"
+domain = "options"
+title = "Run one day of every running options strategy now"
+routes = ["POST /api/options/runs/evaluate"]
+console = { limited = "the scheduler runs it, and the Schedule page can run that job now" }
+cli = "stonks options paper-day"
+mcp = { limited = "the scheduler runs it, and the Schedule page can run that job now" }
+
 # ---- Phase 20: complete product -------------------------------------------------
 
 [[capability]]
@@ -3680,6 +3716,24 @@ cli = { limited = "owner settings live in the console, the API has them now" }
 mcp = "get_options_live"
 
 [[capability]]
+id = "live.options.strategy"
+domain = "trading"
+title = "Run a tested options strategy with real money (step-up)"
+routes = ["POST /api/portfolios/{portfolio_id}/live/options/strategy"]
+console = "startOptionRealRun"
+cli = { limited = "needs a fresh second factor, done in the web app" }
+mcp = { limited = "needs a fresh second factor, done in the web app" }
+
+[[capability]]
+id = "live.options.documents"
+domain = "trading"
+title = "Key information documents known for option buys (step-up to record one)"
+routes = ["GET /api/portfolios/{portfolio_id}/live/options/documents", "POST /api/portfolios/{portfolio_id}/live/options/documents"]
+console = ["getOptionDocuments", "recordOptionDocument"]
+cli = { limited = "needs a fresh second factor, done in the web app" }
+mcp = { limited = "needs a fresh second factor, done in the web app" }
+
+[[capability]]
 id = "live.options.approval"
 domain = "trading"
 title = "Set a portfolio's options approval level (step-up)"
@@ -3770,6 +3824,15 @@ routes = ["POST /api/portfolios/{portfolio_id}/live/stage/demote"]
 console = "demoteLiveStage"
 cli = "stonks live stage demote"
 mcp = { limited = "a stage change stays with a person in the console or the shell" }
+
+[[capability]]
+id = "live.stage.check_orders"
+domain = "trading"
+title = "Have an exchange with no paper account check each order type, nothing placed"
+routes = ["POST /api/portfolios/{portfolio_id}/live/order-checks"]
+console = "checkLiveOrders"
+cli = "stonks live stage check-orders"
+mcp = { limited = "part of the way to real money, done by a person in the console or the shell" }
 
 [[capability]]
 id = "live.preview"

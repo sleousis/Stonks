@@ -146,6 +146,9 @@
                 }
               </p>
               <p class="muted">{{ flow(p) }}</p>
+              @if (p.exchange; as e) {
+                <p class="muted">{{ company(e) }}</p>
+              }
             </div>
             @if (canManage()) {
               <div class="provider-action">
@@ -213,6 +216,18 @@
       </p>
       @if (keyHint(p); as hint) {
         <p class="callout">{{ hint | t }}</p>
+      }
+      @if (p.exchange; as e) {
+        <p class="callout">
+          {{
+            'Make a key for Stonks alone, with every withdrawal permission off. Stonks refuses a key that can move money out.'
+              | t
+          }}
+          <a class="touch-link" [href]="e.keys_url" target="_blank" rel="noopener noreferrer"
+            >{{ 'Make a key at {broker}' | t: { broker: p.display_name }
+            }}<span class="visually-hidden"> {{ '(opens in a new tab)' | t }}</span></a
+          >
+        </p>
       }
       @for (f of p.credential_fields; track f) {
         <div class="field">

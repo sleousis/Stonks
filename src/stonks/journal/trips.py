@@ -66,6 +66,7 @@ from stonks.core.give_way import give_way
 from stonks.core.instruments import InstrumentBook
 from stonks.core.types import Fill, OrderSide
 from stonks.journal.stops import FoundStop, StopSource, find_stop
+from stonks.production.live.practice import own_fills
 from stonks.store.fills import AS_TRADED
 
 if TYPE_CHECKING:
@@ -550,7 +551,7 @@ def load_ledger(state: SqliteState, portfolio_id: str) -> Ledger:
         f"SELECT f.id, f.order_client_id, f.ticker, {AS_TRADED}, f.fee, f.filled_at,"
         " o.side, o.strategy_id, o.origin FROM fills f"
         " JOIN orders o ON o.client_id = f.order_client_id"
-        " WHERE COALESCE(f.portfolio_id, o.portfolio_id) = ?"
+        f" WHERE COALESCE(f.portfolio_id, o.portfolio_id) = ?{own_fills(state, portfolio_id)}"
         " ORDER BY f.filled_at, f.id",
         [portfolio_id],
     )

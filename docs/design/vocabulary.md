@@ -22,7 +22,7 @@ flowchart LR
   end
   subgraph P[Your portfolio's stage]
     direction LR
-    p0[Simulated] --> pr[Broker read-only] --> p1[Broker paper] --> p2[Real money, small] --> p3[Real money, full]
+    p0[Simulated] --> pr[Broker read-only] --> p1[Broker paper or Practice] --> p2[Real money, small] --> p3[Real money, full]
   end
 ```
 
@@ -39,6 +39,7 @@ flowchart LR
 | Portfolio stage | `sim_paper` | Simulated | Simulated fills only. |
 | | `gateway_readonly` | Broker read-only | Connected to the broker to read holdings, cash and prices and to reconcile. No order is sent. |
 | | `broker_paper` | Broker paper | The broker's paper account. No real money. |
+| | `exchange_practice` | Practice | Only at an exchange with no paper account: Stonks fills orders at the exchange's current prices. No real money. Greek: Εξάσκηση. |
 | | `live_small` | Real money, small | Real money with the allocation you set and tight caps. |
 | | `live_scale` | Real money, full | Real money at your full allocation. |
 

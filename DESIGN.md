@@ -427,6 +427,9 @@ Every list of checks uses `<app-check-list>` over `shared/check-status`: each ch
 ### Evidence Rung
 The Library groups its entries under rungs, best first. A rung head is five 8px squares in a row, filled in ink up to the rung reached and hairline for the rest, then its name in Archivo and one ink-2 sentence on what it means. The squares are never cobalt, brass or green: a level is evidence, not an action, real money or a gain, and the name carries the meaning for a screen reader. Entries are rows split by hairlines, never cards. No return stands on a row. Fell short of its test takes the orange warning tone in words.
 
+### Paper Tape
+How far a paper run has come, as a strip that prints one cell per trading day (`option-run.ts` on the Options page). Every day it needs is a cell from the start: empty cells are sunk with a hairline edge, a day that counted is solid ink, and the newest one is cobalt. The strip is 20px high, at most 36rem wide and shrinks to its column, with 3px between cells. It never moves on its own and is never brass, because paper is not real money. The PAPER stamp stands in the title above it, the count stands in words in the check list below it, and a screen reader hears the strip once as one sentence. A day that did not count leaves no cell: a line of text says how many and why.
+
 ### Resume Ticket
 `<app-resume-sheet>` is the one ticket for resuming a kill switch (`resume`) and clearing a breaker (`clear`), from the red bar for every role and from Stop and resume. A paper resume goes in one tap with the reason filled in. A live book gets the LIVE stamp, the 2px brass frame and the brass button, never red, and asks for a reason, the typed words RESUME TRADING and the resume checks above them. A stale code is asked inside the ticket, which sends itself at the sixth digit. A clear asks for a reason only. From the red bar it also links "See all halts".
 

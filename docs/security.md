@@ -345,6 +345,7 @@ A trader's own webhook URL points at a host they chose. So it must be `https`, i
 - Keys a provider refuses at connect are never stored. Errors are scrubbed of every credential value before they are logged, stored or shown.
 - eToro: the public API key and the user key travel only in the `x-api-key` and `x-user-key` headers, never in a URL, and request headers are never logged. Stonks keeps only the account id from eToro's profile answer, never the name or birth date it also returns.
 - eToro's terms say keys may not be shared. Each person connects their own keys, for their own account only. Give a key Read permission unless the account should trade, and an expiry date. If a key leaks, delete it in eToro, tell eToro within 24 hours and disconnect it in Stonks.
+- Crypto exchanges: a key that can move money out is refused, and every key is asked about again each day ([crypto exchanges](design/crypto-exchanges.md)). Only listed endpoints can be called, so no code path can withdraw. The exchange library logs nothing, and its errors reach a log as our own sentence and the exchange's code.
 
 ## Email unsubscribe links
 

@@ -868,7 +868,7 @@ top of Settings, System. It reads `GET /api/settings/system` through
 | Page | Route | What it does |
 |---|---|---|
 | Notifications | `/notifications` | The in-app feed, unread first marks, Mark read and Mark all read, deep links, and "Your devices" (push devices, Remove) |
-| Broker connections | `/connections`, `/connections/:id`, `/connections/callback` | Provider cards (reads only, or reads and trades when you allow it), "When Stonks trades", connect by keys or the provider's sign-in page, accounts, Link to a portfolio, Sync now, Disconnect |
+| Broker connections | `/connections`, `/connections/:id`, `/connections/callback` | Provider cards (a crypto exchange names the company behind it, and its page lists the safety checks of the key and the EU register, `exchange-panel.ts`) (reads only, or reads and trades when you allow it), "When Stonks trades", connect by keys or the provider's sign-in page, accounts, Link to a portfolio, Sync now, Disconnect |
 | Trade costs | `/trades`, `/trades/orders/:clientId` | A tab of the Trade workspace with its own title: a summary strip of totals, the breakdown by strategy, ticker or portfolio beside a How to read this callout, the trade journal, and each order as a ticket with notes |
 | Journal | `/journal`, `/journal/trades/:tradeId` | A tab of the Trade workspace, its views as a tab row. Round trips from fills with excursions, R and exit efficiency, the P&L calendar, results by plan, tag, mistake, playbook, strategy or exit, playbooks, and a review per trade |
 | Sweep, Signal check | `/lab/sweeps`, `/lab/signal-ic` | See Lab form above |
@@ -1203,7 +1203,8 @@ from the data, a summary strip, then sections on ink rules.
   `/go-live?strategy=<id>` link opens that Review tab for anyone, before
   the admin check.
 - **Going live** (`/going-live`). The stage path as a horizontal stepper
-  (Simulated, Broker paper, Real money small, Real money full): the current
+  (Simulated, Broker read-only, Broker paper or Practice, Real money small,
+  Real money full), read from the API's `path`: the current
   stage in accent, the real-money stages in brass. The steps are rows on an
   ink rule.
 
@@ -1411,7 +1412,7 @@ flowchart LR
 | Page | Route | What it does |
 |---|---|---|
 | Going live | `/going-live?portfolio=` | The checklist of every step from paper to real money for one portfolio, in order, each done or not with a link (F52) |
-| Real-money settings | `/profile/live/:id` | A broker portfolio's stage, allocation and account profile, which safeguards and account rules act on it, the dry-run preview, and its options state ("Options live: off" by default) with the options approval level |
+| Real-money settings | `/profile/live/:id` | A broker portfolio's stage, allocation and account profile, which safeguards and account rules act on it, the dry-run preview, and its options state ("Real-money options: off" by default) with the options approval level, the options strategy that runs there and the key information documents |
 | Broker gateways | `/health` (a panel) | Each IB Gateway: connected or down, the last good check, the fault, today's order messages per filled order against the broker's limit, and the auto strategies it paused |
 
 ```mermaid
@@ -1457,7 +1458,10 @@ flowchart LR
   lacks reads "Not available at this broker" with what happens to opening
   orders (REQ-EXEC-BRK-18).
 - **Stage words** (`shared/live-stages.ts`, docs/design/vocabulary.md):
-  Simulated, Broker paper, Real money, small, Real money, full. The typed
+  Simulated, Broker read-only, Broker paper, Practice, Real money, small,
+  Real money, full. Practice takes the place of Broker paper at an exchange
+  with no paper account. There the Stage card has "Ask the exchange", which
+  checks each order type and places nothing (REQ-LEAD-COIN-18). The typed
   confirmation to move up is the next stage's name ("Broker paper"). Server
   sentences with stage ids go through `stageText()`.
 - **Getting there.** Portfolios (`/portfolios`) lists "Real-money settings" next to each broker
@@ -1466,7 +1470,7 @@ flowchart LR
 - **Brass only for real money.** The page reads the stage from the stage
   card (`(stageChange)`). The header stamp, the brass allocation frame and
   red buttons show only at Real money, small or Real money, full. At
-  Simulated or Broker paper the stamp is PAPER and the tickets are PAPER.
+  Simulated, Broker paper or Practice the stamp is PAPER and the tickets are PAPER.
 - **Stage everywhere.** `GET /api/portfolios` and `.../trading-modes` send
   `live_stage`, and a broker portfolio's `trading` is `live` only at
   `live_small` or `live_scale`. So the portfolio picker, Portfolios, ticket
@@ -1496,15 +1500,24 @@ flowchart LR
   each account rule with whether it applies to the profile. Words for every
   rule live in `shared/live-rules.ts`.
 - **Options** (roadmap 17.8, `live-options-card.ts`). A lamp reads
-  "Options live: off" until the admin's switch, a `live_small` stage and an
-  approval level all hold, and the card lists every missing one. While
-  the server's switch is off the card shows one line, "Not available on
-  this server yet", with the rest folded under "Why, and the approval
-  level" (F58). The owner
+  "Real-money options: off" until the portfolio's own trader has set an
+  approval level and it is at `live_small` or higher, and the card lists
+  what is missing. While an admin has turned options off for the whole
+  server the card shows one line, "An admin has turned off new option
+  positions on this server", with the rest folded under "Why, and the
+  approval level" (F58). The owner
   picks the level (None, Covered, Spreads, Naked) with a reason, then the
   order ticket (LIVE) and a fresh code. `GET` and `PUT
   /api/portfolios/{id}/live/options[/approval]`, permission `live.manage`
   for the change.
+- **Options strategy** (`live-option-strategy.ts`, REQ-LEAD-OPT-2 and -4).
+  Under the options card: the strategy that runs with real money, or the
+  paper runs with complete evidence to pick from, or one line on what is
+  missing with a link to the Options page. Starting one asks for a live
+  ticket, a reason and a fresh code. **Key information documents** lists
+  what the trader found per underlying and what the broker refused, with
+  a form to record an answer. It opens by itself when the account needs
+  documents.
 - **Trading run detail.** A risk adjustment tagged `account_rules.<rule>`
   reads "Account rule: Settled cash only", a live safeguard its own name
   (`liveAdjustmentLabel()`).
@@ -1835,7 +1848,7 @@ flowchart LR
 
 | Page | Route | What it does |
 |---|---|---|
-| Options | `/options` | Read a stored chain with IV and Greeks, draw a structure's payoff, list the options strategies and backtest one. Research only |
+| Options | `/options` | Read a stored chain with IV and Greeks, draw a structure's payoff, list the options strategies, backtest one and run one on paper each day |
 
 ```mermaid
 flowchart LR
@@ -1845,7 +1858,8 @@ flowchart LR
   B[Backtest form] --> J[POST /api/options/backtests] --> R[Equity, figures, checks]
 ```
 
-- **Research note.** The page opens with "Research only, nothing trades options." No order, paper portfolio or real-money portfolio uses anything on it. With no chains stored it shows the data-plan note.
+- **Note.** The page opens with "What you start on this page trades on paper." With no chains stored it shows the data-plan note.
+- **Strategies that run each day.** `<app-option-runs>` (`option-runs.ts`) lists each run (`option-run.ts`): the PAPER stamp, the paper tape (one cell per trading day it needs, printed for each day that counted), its last day in one sentence, the three checks before real money and its orders with the worst loss in euro. Stop asks for a reason. The start form picks a strategy, underlyings, settings and paper money, and is open until there is a first run. Words come from the codes the API sends, so they are in Greek too (`option-runs-view.ts`).
 - **Plain names.** Options strategies show their names in words (`optionsStrategyName`), pricing models by name ("Barone-Adesi Whaley (American)", `pricingModelName`), and chain columns keep short forms in capitals ("Call IV"). IV, delta, gamma, theta, vega and open interest carry glossary tips.
 - **Chain.** `pages/options/options.page.ts`. Underlying, date (empty means the latest stored day), expiry and a Show switch for both sides, calls or puts. A dense table with calls and puts mirrored around the strike column (calls read outward from the strike), in-the-money cells shaded in accent soft and the underlying's price marked between two strikes. Phones keep bid, ask and delta each side. A hint names the units: theta per share per day, vega per share per vol point. Generated chains carry a tag, "Generated chains, not market quotes".
 - **Payoff.** Pick a structure from `GET /api/options/structures`. Its fields follow the parameters it reads (days to expiry, delta, long leg, short leg or wing delta). `<app-payoff-diagram>` (`payoff-diagram.ts`) draws the profit at expiry in SVG: the line, gain and loss shaded on either side of zero, today's price dashed. The cost, max loss, max gain ("Unlimited" when there is no bound) and breakevens sit above it and the legs below. The SVG has `role="img"` and a one sentence summary. A payoff the chain cannot supply shows inline with Retry.

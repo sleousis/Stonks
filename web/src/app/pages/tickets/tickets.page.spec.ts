@@ -303,6 +303,23 @@ describe('TicketsPage', () => {
     expect(success).toHaveBeenCalledWith(expect.stringContaining('before the open'));
   });
 
+  it('shows the most an options strategy can lose, and which strategy asked', async () => {
+    const el = await render([
+      ticket({
+        strategy_id: null,
+        option_strategy: 'cash_secured_put',
+        worst_loss: { amount: 180, currency: 'USD', eur: 163.64, covered_by: 'cash' },
+      }),
+      MSFT,
+    ]);
+    const [option, stock] = [...el.querySelectorAll('article.ticket')];
+    expect(option.querySelector('[data-testid="worst-loss"]')!.textContent).toContain(
+      '€163.64, covered by cash',
+    );
+    expect(option.textContent).toContain('Suggested by Cash secured put');
+    expect(stock.querySelector('[data-testid="worst-loss"]')).toBeNull();
+  });
+
   it('sends one approval for a double click while the code check runs', async () => {
     let pass!: (ok: boolean) => void;
     vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockReturnValue(

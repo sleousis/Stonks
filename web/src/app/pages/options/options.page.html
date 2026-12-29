@@ -4,12 +4,21 @@
 <app-data-plan-note kind="options" />
 
 <p class="research-note callout" role="note">
-  <strong>{{ 'Research only, nothing on this page trades options.' | t }}</strong>
+  <strong>{{ 'What you start on this page trades on paper.' | t }}</strong>
   {{
-    'No orders, paper portfolios or real-money portfolios use anything here. Trading options with real money is off by default: each real-money portfolio shows whether it is on in its Real-money settings.'
+    'You turn on options with real money yourself, in the Real-money settings of your own portfolio.'
       | t
   }}
 </p>
+
+<app-option-runs
+  *appSection
+  class="page-section runs"
+  role="region"
+  aria-labelledby="runs-title"
+  [strategies]="strategies.hasValue() ? strategies.value() : []"
+  [underlyings]="underlyings.hasValue() ? underlyings.value() : []"
+/>
 
 @if (underlyings.error(); as err) {
   <app-error-state

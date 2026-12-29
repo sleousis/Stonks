@@ -50,6 +50,17 @@ const PATH: RealMoneyPathView = {
   ],
 };
 
+describe('pathTitle', () => {
+  it('names the practice stage at an exchange with no paper account', () => {
+    expect(pathTitle({ key: 'stage_broker_paper', title: 'Practice stage' })).toBe(
+      'Practice stage',
+    );
+    expect(pathTitle({ key: 'stage_broker_paper', title: 'Broker paper stage' })).toBe(
+      'Broker paper stage',
+    );
+  });
+});
+
 describe('path helpers', () => {
   it('maps each place to a console route, and an admin step to none', () => {
     expect(pathLink('follows', 'pf_b')).toEqual({ path: '/' });

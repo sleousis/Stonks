@@ -83,8 +83,8 @@ def test_the_live_options_gate_reads_the_console_override(tmp_path, monkeypatch)
         f'[state]\npath = "{state_path.as_posix()}"\n'
         f'[lake]\npath = "{(tmp_path / "lake.duckdb").as_posix()}"\n'
     )
-    assert configured_live() is False
+    assert configured_live() is True  # on for everyone until an admin turns it off (LEAD23)
     with SqliteState(state_path) as state:
         state.migrate()
-        OverrideStore(state).set("production.options.live", True, actor="user:ada", reason="go")
-    assert configured_live() is True
+        OverrideStore(state).set("production.options.live", False, actor="user:ada", reason="stop")
+    assert configured_live() is False

@@ -99,6 +99,31 @@ def _scope(who: Who) -> Scope:
     return who.scope if isinstance(who, Principal) else who
 
 
+class WorstLoss(BaseModel):
+    """The most the position an options strategy opens can lose, known
+    before entry (REQ-LEAD-OPT-3). One figure for the whole order: every
+    leg's ticket carries the same one."""
+
+    amount: float
+    currency: str
+    eur: float
+    covered_by: Literal["cash", "shares"] = Field(
+        description="What pays for it: free cash, or the shares the account holds."
+    )
+
+
+def _worst_loss(t: Ticket) -> WorstLoss | None:
+    p = t.preview
+    if p.get("max_loss") is None or p.get("max_loss_eur") is None:
+        return None
+    return WorstLoss(
+        amount=p["max_loss"],
+        currency=p["max_loss_currency"],
+        eur=p["max_loss_eur"],
+        covered_by=p["covered_by"],
+    )
+
+
 class TicketView(StrategyNamed, BookStamped, Priced):
     """One order ticket: the order a live book decided, why, and what
     became of it."""
@@ -120,6 +145,12 @@ class TicketView(StrategyNamed, BookStamped, Priced):
     notional: float | None = Field(description="quantity x (limit, else the reference price).")
     what_if: dict[str, Any] | None = Field(
         description="The broker's preview: commission and margin (when it has one)."
+    )
+    option_strategy: str | None = Field(
+        default=None, description="The options strategy that asked for it (REQ-LEAD-OPT-1)."
+    )
+    worst_loss: WorstLoss | None = Field(
+        default=None, description="Set on an order an options strategy opens."
     )
     reason: dict[str, Any] = Field(description="Signal score, rank, target weight, trigger.")
     rules: list[dict[str, Any]] = Field(description="The risk and account rules that touched it.")
@@ -249,6 +280,8 @@ def _view(
         reference_price=reference,
         notional=t.preview.get("notional"),
         what_if=None if shared else t.preview.get("what_if"),
+        option_strategy=t.preview.get("option_strategy"),
+        worst_loss=None if shared else _worst_loss(t),
         shared_by=shared.owner_name if shared else None,
         shared_currency=shared.base_currency if shared else None,
         reason=reason,

@@ -13,7 +13,9 @@
 - **Margin** (19.13): buying power and margin use, read from the broker
   now, with the latest margin check and the pattern day trader state.
 - **Stage** (19.9): ``sim_paper``, ``gateway_readonly``, ``broker_paper``, ``live_small``,
-  ``live_scale``. A promotion goes one stage up with a passing gate report
+  ``live_scale``. An exchange with no test account has ``exchange_practice``
+  in place of ``broker_paper``, where each order type also goes through the
+  exchange's check-only mode (REQ-LEAD-COIN-18). A promotion goes one stage up with a passing gate report
   computed now, a typed confirmation and ``live.manage`` (a fresh second
   factor). A demotion goes down with a reason and ``portfolio.trade``.
 - **Stops** (REQ-EXEC-DOWN-2, DOWN-3, DOWN-10): which real-money positions
@@ -52,7 +54,7 @@ from stonks.accounts.rules.profiles import ProfileError, get_profile, set_profil
 from stonks.app.actors import actor_names
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
-from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
 from stonks.app.live_record import LiveRecordView
 from stonks.app.manual_orders import api_broker
 from stonks.app.portfolio import PortfolioView
@@ -62,16 +64,33 @@ from stonks.auth.principal import Principal
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.core.types import Portfolio as Book
 from stonks.execution.brokers.base import AccountReader, LiveAccountState, StopSupport
+from stonks.execution.brokers.practice import PracticeBroker
 from stonks.logging import get_logger
 from stonks.production.live.alerts import notify_stage_change
 from stonks.production.live.allocation import AllocationError, get_allocation, set_allocation
-from stonks.production.live.gates import GateCheck, GateFacts, GateReport, gate_days, gate_report
+from stonks.production.live.first_orders import first_orders_left
+from stonks.production.live.gates import (
+    GateCheck,
+    GateFacts,
+    GateReport,
+    gate_days,
+    gate_report,
+    stage_since,
+)
+from stonks.production.live.order_checks import (
+    OrderCheck,
+    latest_order_checks,
+    practised_ticker,
+    run_order_checks,
+)
 from stonks.production.live.owner_steps import UnknownStepError, owner_steps, tick_step
 from stonks.production.live.paper_limits import paper_algo_warnings
 from stonks.production.live.path import PathPlace, PathState, RealMoneyPath, real_money_path
 from stonks.production.live.path_dates import PathTimeline, StrategyPaper
+from stonks.production.live.practice import BrokerRoute, portfolio_route
 from stonks.production.live.preview import LivePreview, PreviewError, live_book, run_preview
 from stonks.production.live.stages import (
+    PRACTICE,
     LiveStage,
     StageError,
     change_stage,
@@ -79,6 +98,7 @@ from stonks.production.live.stages import (
     next_stage,
     stage_history,
     stage_index,
+    stage_path,
     trades_real_money,
 )
 from stonks.production.live.stamp import BookStamp, BookStamps
@@ -348,9 +368,45 @@ class StageChangeView(BaseModel):
     created_at: UtcDatetime
 
 
+class OrderCheckView(BaseModel):
+    order_type: Literal["market", "limit"]
+    ticker: str
+    quantity: float
+    #: Whether the exchange would take such an order.
+    passed: bool
+    detail: str
+    checked_at: UtcDatetime
+
+
+class OrderChecksView(BaseModel):
+    """The exchange's check-only mode: it reads an order and places
+    nothing (REQ-LEAD-COIN-18)."""
+
+    broker: str
+    #: The order types that have to pass. Empty: the exchange has no such mode.
+    order_types: list[str]
+    #: The newest answer per order type in this stay at the stage.
+    checks: list[OrderCheckView]
+
+
+class OrderChecksBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: The coin to check with. Left out: the last one traded in practice.
+    ticker: str | None = Field(default=None, min_length=1, max_length=40)
+
+
 class LiveStageView(BaseModel):
     portfolio_id: str
     stage: LiveStage
+    #: The stages this portfolio walks, lowest first. An exchange with no
+    #: test account has ``exchange_practice`` in place of ``broker_paper``.
+    path: list[LiveStage]
+    #: At the practice stage only.
+    order_checks: OrderChecksView | None = None
+    #: How many of the first real orders are still held to the exchange's
+    #: smallest size. ``None``: this broker holds none.
+    first_orders_left: int | None = None
     #: Where a promotion leads (``None`` at the top).
     next_stage: LiveStage | None
     #: Whether this stage trades real money.
@@ -652,7 +708,7 @@ class LiveService:
             if trades_real_money(stage):
                 raise ConflictError(
                     "the account profile is locked while the portfolio trades real money"
-                    f" ({stage}): demote it to broker_paper to change it"
+                    f" ({stage}): move it down to a stage without real money to change it"
                 )
             details: dict[str, Any] = {}
             if profile.account_type == "margin":
@@ -1054,8 +1110,8 @@ class LiveService:
     def stage(self, principal: Principal, portfolio_id: str, days: int = 30) -> LiveStageView:
         require(principal, Permission.READ)
         with self._ctx.state() as state:
-            self._owned(state, principal, portfolio_id)
-            return _stage_view(state, portfolio_id, days)
+            portfolio = self._portfolio(state, principal, portfolio_id)
+            return self._stage_view(state, portfolio, days)
 
     def gate_report(self, principal: Principal, portfolio_id: str) -> GateReportView:
         """What a promotion to the next stage needs, checked now."""
@@ -1192,13 +1248,16 @@ class LiveService:
                     actor=actor,
                     reason=body.reason,
                     gate_report={**report.as_dict(), "preview": kept.model_dump(mode="json")},
+                    test_account=portfolio_route(
+                        state, self._ctx.settings, portfolio.id
+                    ).test_account,
                 )
             except StageError as exc:
                 raise ConflictError(str(exc)) from exc
             if body.to_stage == "live_small":
                 self._freeze_expectation(state, portfolio, change.id)
             notify_stage_change(state, change)
-            return _stage_view(state, portfolio_id, 30)
+            return self._stage_view(state, portfolio, 30)
 
     def record(self, principal: Principal, portfolio_id: str) -> LiveRecordView:
         """The portfolio's real-money record: three returns per session,
@@ -1300,7 +1359,8 @@ class LiveService:
         second factor and no report. ``actor``: the shell's own name."""
         require(principal, Permission.PORTFOLIO_TRADE)
         with self._ctx.state() as state:
-            self._owned(state, principal, portfolio_id)
+            portfolio = self._portfolio(state, principal, portfolio_id)
+            route = portfolio_route(state, self._ctx.settings, portfolio.id)
             current = get_stage(state, portfolio_id)
             if stage_index(body.to_stage) >= stage_index(current):
                 raise ConflictError(f"the portfolio is in {current}: demote to a lower stage")
@@ -1311,11 +1371,12 @@ class LiveService:
                     body.to_stage,
                     actor=actor or principal.actor,
                     reason=body.reason,
+                    test_account=route.test_account,
                 )
             except StageError as exc:
                 raise ConflictError(str(exc)) from exc
             notify_stage_change(state, change)
-            return _stage_view(state, portfolio_id, 30)
+            return self._stage_view(state, portfolio, 30)
 
     def preview(self, principal: Principal, portfolio_id: str) -> LivePreviewView:
         """The live book's decision as a dry run, through the broker's
@@ -1361,6 +1422,64 @@ class LiveService:
             stamp = BookStamps(state, self._ctx.settings).get(portfolio_id)
         return _preview_view(result, stamp)
 
+    def check_orders(
+        self,
+        principal: Principal,
+        portfolio_id: str,
+        body: OrderChecksBody,
+        *,
+        actor: str | None = None,
+    ) -> LiveStageView:
+        """Send one smallest buy of each order type to the exchange in its
+        check-only mode (REQ-LEAD-COIN-18). Nothing trades. Only at the
+        practice stage."""
+        require(principal, Permission.PORTFOLIO_TRADE)
+        with self._ctx.state() as state:
+            portfolio = self._portfolio(state, principal, portfolio_id)
+            route = portfolio_route(state, self._ctx.settings, portfolio.id)
+            if get_stage(state, portfolio_id) != PRACTICE:
+                raise ConflictError("order types are checked at the practice stage")
+            if not route.checked_orders:
+                raise ConflictError(f"{route.name} has no check-only mode")
+            ticker = (body.ticker or practised_ticker(state, portfolio_id) or "").strip().upper()
+            if not ticker:
+                raise ValidationError(
+                    "nothing was practised yet: let the portfolio trade in practice first,"
+                    " or name a coin to check with"
+                )
+        broker: Any = None
+        try:
+            broker = (
+                self._brokers(portfolio)
+                if self._brokers is not None
+                else api_broker(self._ctx, portfolio)
+            )
+            if not isinstance(broker, PracticeBroker):
+                raise ConflictError("the portfolio does not practise at an exchange")
+            with self._ctx.state() as state:
+                run_order_checks(
+                    state,
+                    portfolio_id,
+                    broker.venue,
+                    ticker,
+                    route.checked_orders,
+                    by=actor or principal.actor,
+                )
+        except AppError:
+            raise
+        except Exception as exc:
+            raise ConflictError(f"the check could not run: {exc}") from exc
+        finally:
+            close = getattr(broker, "close", None)
+            if callable(close):
+                with contextlib.suppress(Exception):  # a close that fails is ignored
+                    close()
+        return self.stage(principal, portfolio_id)
+
+    def _stage_view(self, state: SqliteState, portfolio: Portfolio, days: int) -> LiveStageView:
+        route = portfolio_route(state, self._ctx.settings, portfolio.id)
+        return _stage_view(state, portfolio.id, days, route)
+
     def _report(self, state: SqliteState, portfolio: Portfolio) -> GateReport:
         return gate_report(
             state,
@@ -1377,13 +1496,14 @@ class LiveService:
             profile_set=get_profile(state, portfolio.id) is not None,
             stops_on=stop_settings_for(state, settings.production.risk, portfolio.id)(None).enabled,
             stop_support=portfolio_stop_support(state, settings, portfolio.id),
+            route=portfolio_route(state, settings, portfolio.id),
             extra_checks=(self._replay(state, portfolio.id), *self._buyable(state, portfolio)),
         )
 
     def _buyable(self, state: SqliteState, portfolio: Portfolio) -> tuple[GateCheck, ...]:
-        """REQ-LEAD-START-3: on the way into broker paper, every instrument
+        """REQ-LEAD-START-3: on the way into broker paper or practice, every instrument
         a followed strategy can choose must be one the account may buy."""
-        if next_stage(get_stage(state, portfolio.id)) != "broker_paper":
+        if get_stage(state, portfolio.id) != "gateway_readonly":
             return ()
         try:
             return (self._buyable_check(state, portfolio),)
@@ -1559,14 +1679,41 @@ def _kept_preview(report: dict[str, Any] | None) -> PromotionPreviewView | None:
         return None
 
 
-def _stage_view(state: SqliteState, portfolio_id: str, days: int) -> LiveStageView:
+def _order_check_view(c: OrderCheck) -> OrderCheckView:
+    return OrderCheckView(
+        order_type=c.order_type,  # type: ignore[arg-type]
+        ticker=c.ticker,
+        quantity=c.quantity,
+        passed=c.passed,
+        detail=c.detail,
+        checked_at=c.checked_at,
+    )
+
+
+def _stage_view(
+    state: SqliteState, portfolio_id: str, days: int, route: BrokerRoute
+) -> LiveStageView:
     stage = get_stage(state, portfolio_id)
+    stay = stage_since(state, portfolio_id) if stage == PRACTICE else None
+    checks = latest_order_checks(state, portfolio_id, since=stay) if stay is not None else {}
+    held = not route.test_account and trades_real_money(stage)
     changes = stage_history(state, portfolio_id, limit=50)
     names = actor_names(state, (c.actor for c in changes))
     return LiveStageView(
         portfolio_id=portfolio_id,
         stage=stage,
-        next_stage=next_stage(stage),
+        next_stage=next_stage(stage, test_account=route.test_account),
+        path=list(stage_path(test_account=route.test_account)),
+        order_checks=(
+            OrderChecksView(
+                broker=route.name,
+                order_types=list(route.checked_orders),
+                checks=[_order_check_view(checks[k]) for k in route.checked_orders if k in checks],
+            )
+            if stage == PRACTICE
+            else None
+        ),
+        first_orders_left=first_orders_left(state, portfolio_id) if held else None,
         real_money=trades_real_money(stage),
         history=[
             StageChangeView(

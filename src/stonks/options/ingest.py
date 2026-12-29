@@ -29,6 +29,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING
 
+from stonks.core.cancel import Cancelled, checkpoint
+from stonks.core.progress import step
 from stonks.ingest.backfill.budget import BudgetExhausted
 from stonks.ingest.option_schemas import OptionQuoteRow
 from stonks.ingest.redact import format_exception
@@ -127,7 +129,11 @@ def ingest_option_quotes(
     ``left`` (a restart runs them later). With ``budget`` the run first
     asks for ``calls_needed`` calls (one per underlying when unset) and
     does not start without them; underlyings the allowance does not reach
-    are failed with a plain reason, so a restart does not spin on them."""
+    are failed with a plain reason, so a restart does not spin on them.
+
+    Progress counts the underlyings, and a cancelled job stops before the
+    next one: what is stored stays and the row ends ``cancelled``
+    (REQ-ADV-XC-6)."""
     store = OptionStore(lake)
     run_id = lake.open_ingest_run(source.source_id, "options")
     if budget is not None:
@@ -142,63 +148,82 @@ def ingest_option_quotes(
     total = 0
     left: tuple[str, ...] = ()
     finished = False
+    cancelled = False
     out_of_calls: str | None = None
     tally = QualityTally()
     market = lake_market(lake) if iv_history else None
+    fetching = step("fetch", "Fetching", total=len(underlyings), unit="ticker")
     try:
-        for i, underlying in enumerate(underlyings):
-            if i and stop is not None and stop():
-                left = tuple(underlyings[i:])
-                break
-            try:
-                rows = list(source.fetch_option_quotes(underlying, since, until))
-                closes = (
-                    _closes(lake, underlying, since, until) if strike_band is not None else None
-                )
-                rows = filter_rows(
-                    rows, max_expiry_days=max_expiry_days, strike_band=strike_band, closes=closes
-                )
-                total += store.upsert_quotes(rows, source.source_id)
-            except (BudgetExhausted, QuotaExceededError) as exc:
-                # the allowance is spent: this and every later underlying wait
-                if isinstance(exc, QuotaExceededError) and budget is not None:
-                    budget.exhaust()
-                out_of_calls = (
-                    stopped_sentence(len(underlyings) - i, exc)
-                    if isinstance(exc, BudgetExhausted)
-                    else QUOTA_MESSAGE
-                )
-                for rest in underlyings[i:]:
-                    failed[rest] = format_exception(exc)
-                last_exc = exc
-                _log.warning(
-                    "options.ingest.out_of_calls",
-                    underlying=underlying,
-                    left=len(underlyings) - i,
-                    run_id=run_id,
-                )
-                break
-            except Exception as exc:  # one underlying never stops the others
-                failed[underlying] = format_exception(exc)
-                last_exc = exc
-                _log.warning(
-                    "options.ingest.failed",
-                    underlying=underlying,
-                    error=failed[underlying],
-                    run_id=run_id,
-                )
-                continue
-            ok.append(underlying)
-            tally.add(quote_flag(r.contract, r.bid, r.ask, _spot(r, closes)) for r in rows)
-            if iv_history and rows:
-                _record_history(lake, underlying, rows, market, run_id)
-            _log.info("options.ingest.ok", underlying=underlying, rows=len(rows), run_id=run_id)
+        with fetching as progress:
+            for i, underlying in enumerate(underlyings):
+                if i and stop is not None and stop():
+                    left = tuple(underlyings[i:])
+                    break
+                checkpoint()
+                progress.update(done=i, detail=underlying)
+                try:
+                    rows = list(source.fetch_option_quotes(underlying, since, until))
+                    closes = (
+                        _closes(lake, underlying, since, until) if strike_band is not None else None
+                    )
+                    rows = filter_rows(
+                        rows,
+                        max_expiry_days=max_expiry_days,
+                        strike_band=strike_band,
+                        closes=closes,
+                    )
+                    total += store.upsert_quotes(rows, source.source_id)
+                except (BudgetExhausted, QuotaExceededError) as exc:
+                    # the allowance is spent: this and every later underlying wait
+                    if isinstance(exc, QuotaExceededError) and budget is not None:
+                        budget.exhaust()
+                    out_of_calls = (
+                        stopped_sentence(len(underlyings) - i, exc)
+                        if isinstance(exc, BudgetExhausted)
+                        else QUOTA_MESSAGE
+                    )
+                    for rest in underlyings[i:]:
+                        failed[rest] = format_exception(exc)
+                    last_exc = exc
+                    _log.warning(
+                        "options.ingest.out_of_calls",
+                        underlying=underlying,
+                        left=len(underlyings) - i,
+                        run_id=run_id,
+                    )
+                    break
+                except Exception as exc:  # one underlying never stops the others
+                    failed[underlying] = format_exception(exc)
+                    last_exc = exc
+                    _log.warning(
+                        "options.ingest.failed",
+                        underlying=underlying,
+                        error=failed[underlying],
+                        run_id=run_id,
+                    )
+                    continue
+                ok.append(underlying)
+                tally.add(quote_flag(r.contract, r.bid, r.ask, _spot(r, closes)) for r in rows)
+                if iv_history and rows:
+                    _record_history(lake, underlying, rows, market, run_id)
+                _log.info("options.ingest.ok", underlying=underlying, rows=len(rows), run_id=run_id)
         finished = True
+    except Cancelled:
+        cancelled = True
+        raise
     finally:
         if budget is not None:
             source.set_request_meter(None)
         # a cancel or a shutdown still closes the row
-        status = "error" if not finished or (failed and not ok) else "partial" if failed else "ok"
+        status = (
+            "cancelled"
+            if cancelled
+            else "error"
+            if not finished or (failed and not ok)
+            else "partial"
+            if failed
+            else "ok"
+        )
         quality = json.dumps(tally.as_dict())
         _store_quality(lake, run_id, quality)
         lake.close_ingest_run(
@@ -207,7 +232,9 @@ def ingest_option_quotes(
             len(failed),
             status,
             # a plain sentence for everyone, the raw errors for admins (REQ-DATA-ING-10)
-            error=out_of_calls or _run_error(failed, len(ok) + len(failed), finished, last_exc),
+            error="cancelled"
+            if cancelled
+            else out_of_calls or _run_error(failed, len(ok) + len(failed), finished, last_exc),
             error_detail="\n".join(f"{u}: {e}" for u, e in failed.items()) or None,
             rows_written=total,
         )
