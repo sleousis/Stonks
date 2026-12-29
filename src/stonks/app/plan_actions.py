@@ -389,7 +389,14 @@ class AppPlanActions:
 
     def rate_into(self, plan: PlanRow, currency: str, day: date) -> float | None:
         """Units of the plan's currency per unit of ``currency``."""
-        return self._to_plan(plan, "", day)(currency)
+        from stonks.fx import load_fx_rates
+
+        target = plan.terms.currency
+        if currency == target:
+            return 1.0
+        with self._ctx.lake() as lake:
+            rates = load_fx_rates(lake, {currency, target, "USD"}, end=day)
+        return rates.rate(currency, target, day)
 
     # ---- at the broker -----------------------------------------------------------------
 

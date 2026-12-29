@@ -28,13 +28,11 @@ import { CADENCE_WORDS, type PlanActs } from './plan-text';
     <p class="first">
       @if (o.running) {
         {{
-          t(
-            "{broker}'s own plan buys this. Stonks lists each date, fills it in from your synced trades and sends no order.",
-            { broker: o.broker }
-          )
+          "Your broker's own plan buys this. Stonks lists each date, fills it in from your synced trades and sends no order."
+            | t
         }}
       } @else if (o.better) {
-        <strong>{{ t("{broker}'s own plan fits this better.", { broker: o.broker }) }}</strong>
+        <strong>{{ "Your broker's own plan fits this better." | t }}</strong>
         {{ why() }}
       } @else {
         {{ why() }}
@@ -86,9 +84,7 @@ import { CADENCE_WORDS, type PlanActs } from './plan-text';
             [checked]="brokerPlan()"
             (change)="brokerPlan.set($any($event.target).checked)"
           />
-          <span>{{
-            t("{broker}'s own plan buys this. Stonks sends no order.", { broker: o.broker })
-          }}</span>
+          <span>{{ "Your broker's own plan buys this. Stonks sends no order." | t }}</span>
         </label>
       } @else {
         <p>{{ 'Pick Remind me above to use it.' | t }}</p>

@@ -80,18 +80,18 @@ def test_one_broad_fund_is_the_whole_plan_only_after_the_yes(world):
     _holdings(world, "VT.US", [0.0125] * 80)
     pid = world.portfolio("Fund")
     world.at(START)
-    plan = world.plan(pid, {"VT.US": 1.0}, amount=1_000.0, cadence="weekly")
+    plan = world.plan(pid, {"VT.US": 1.0}, amount=4_000.0, cadence="weekly")
     seen = world.plans.get(world.me(), plan.id).whole_fund
     assert (seen.names, seen.cap, seen.problem, seen.confirmed_at) == (80, 0.25, None, None)
     world.run(START)
     first = _bought(world, plan.id)
-    # the book starts with no money of its own: the cap leaves a quarter
-    assert 0 < first <= 3
+    # 10,000 to start with and 4,000 from the plan: the cap leaves a quarter
+    assert 0 < first <= 35
 
     after = world.plans.set_whole_fund(world.me(), plan.id, "vt.us", yes=True)
     assert after.whole_fund.confirmed_at is not None
-    world.run(date(2025, 1, 9))
-    assert _bought(world, plan.id) - first >= 9
+    world.run(date(2025, 1, 10))  # the 9th was a market holiday
+    assert _bought(world, plan.id) > 45  # a quarter of the 18,000 now in it
 
     world.plans.set_whole_fund(world.me(), plan.id, "VT.US", yes=False)
     held = _bought(world, plan.id)

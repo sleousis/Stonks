@@ -171,6 +171,9 @@ const RECENT = 6;
     thead .num {
       text-align: right;
     }
+    tr > :last-child {
+      padding-right: 0;
+    }
     .words {
       display: block;
       color: var(--muted);

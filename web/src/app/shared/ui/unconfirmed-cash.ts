@@ -49,7 +49,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
       min-width: 0;
     }
     .callout {
-      margin-top: var(--space-3);
+      margin: var(--space-3) 0;
       font-size: var(--text-sm);
     }
     ul {

@@ -318,9 +318,11 @@ def own_plan_view(
         return None
     broker, own = offer
     weights = terms.target.weights
-    rate = 1.0
-    if own.currency != terms.currency:
+    try:
         rate = actions.rate_into(plan, own.currency, today) or 0.0
+    except Exception as exc:  # the steps stand, but nothing is called better
+        _log.warning("plans.own_plan.no_rate", error=type(exc).__name__)
+        rate = 0.0
     least = own.min_amount * rate
     lines = [
         PlanOwnPlanLine(

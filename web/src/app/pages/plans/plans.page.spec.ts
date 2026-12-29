@@ -143,7 +143,7 @@ describe('PlansPage', () => {
     await tick();
     fixture.detectChanges();
     const said = el.querySelector('app-plan-own')!;
-    expect(said.textContent).toContain("Interactive Brokers's own plan fits this better.");
+    expect(said.textContent).toContain("Your broker's own plan fits this better.");
     expect(said.textContent).toContain('about 80% of each amount would wait');
     expect(said.querySelector('details')!.open).toBe(true);
     said.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();

@@ -456,7 +456,7 @@
                       @if (p.twr !== null && p.twr !== undefined) {
                         <span class="twr">{{ twrText(p) }}</span>
                       }
-                      @if (p.not_final) {
+                      @if (p.not_final && iv.enough_history !== false && p.change !== null) {
                         <span class="twr not-final">{{ 'Not final' | t }}</span>
                       }
                       @if (benchmarkText(iv, p); as bench) {
