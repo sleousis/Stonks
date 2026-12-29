@@ -135,6 +135,31 @@ def test_a_part_that_cannot_be_right_is_not_stated():
     assert _texts(html, "4", "II") == []
 
 
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Part II, Item 7 of this report describes our liquidity.",
+        "Part I, Item 1A, \u201cRisk Factors\u201d has more on this.",
+    ],
+)
+def test_a_sentence_that_names_a_part_is_quoted_and_ends_nothing(said):
+    html = f"<h2>PART I</h2><h2>Item 1. Business</h2><p>First.</p><p>{said}</p><p>Last.</p>"
+    assert _texts(html, "1") == ["First.", said, "Last."]
+
+
+def test_a_part_and_its_item_in_one_heading():
+    html = (
+        "<p>PART I. Item 1. Financial Statements 3</p>"
+        "<h2>PART I. Item 1. Financial Statements</h2><p>Balance sheet.</p>"
+        "<h2>PART I \u2013 Item 2. Discussion</h2><p>Sales rose.</p>"
+        "<h2>PART II - Item 1. Legal Proceedings</h2><p>A claim.</p>"
+    )
+    assert _texts(html, "1", "I") == ["Balance sheet."]
+    assert _texts(html, "2", "I") == ["Sales rose."]
+    assert _texts(html, "1", "II") == ["A claim."]
+    assert _texts("<h2>PART II. Item 5</h2><p>None sold.</p>", "5", "II") == ["None sold."]
+
+
 def test_a_section_is_listed_under_its_own_title():
     html = "<h2>Item 1. Business</h2><h3>Company Background</h3><p>We make phones.</p>"
     assert sections(read_passages(html))[0].heading == "Item 1. Business"

@@ -266,21 +266,29 @@ def read_passages(html: str) -> list[Passage]:
         short = len(text) <= _MAX_HEADING
         found = _ITEM_HEADING.match(text) if short else None
         found_part = _PART_HEADING.match(text) if short else None
+        label = text
+        if found_part:
+            rest = text[found_part.end() :].lstrip(" .:,\u2013\u2014-")
+            if rest[:5].casefold() == "item ":
+                # one heading for both, or a sentence that points to another item
+                found, label = _ITEM_HEADING.match(rest), rest
+                if found is None:
+                    found_part, label = None, text
         named = found or found_part
-        if named and (linked or _PAGE_NUMBER.search(text[named.end() :])):
+        if named and (linked or _PAGE_NUMBER.search(label[named.end() :])):
             continue  # a line of the contents table
         if found_part:
-            if found_part.group(1).upper() == part:
-                continue  # printed at the top of every page
-            part, item, heading, number = found_part.group(1).upper(), None, text, 0
-            continue
+            if found_part.group(1).upper() != part:  # else printed on every page
+                part, item, heading, number = found_part.group(1).upper(), None, text, 0
+            if found is None:
+                continue
         if found:
             if found.group(1).upper() != item:
                 named_item = found.group(1).upper()
-                item, number, title = named_item, 0, text
+                item, number, title = named_item, 0, label
                 if part and int(re.split(r"\D", named_item)[0]) > _LAST_ITEM[part]:
                     part = None  # the filing names its parts, but not this one
-            heading = text
+            heading = label
             continue
         signs = _SIGNATURE_ATTESTATION.match(text) or (
             text.casefold().rstrip(":.") in {"signature", "signatures"}
