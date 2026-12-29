@@ -349,7 +349,10 @@ def progress(
 
 
 @app.command("reports")
-def reports(record_id: str = typer.Argument(..., help="the record id")) -> None:
+def reports(
+    record_id: str = typer.Argument(..., help="the record id"),
+    as_json: bool = JSON_FLAG,
+) -> None:
     """The reports written after 20, 60, 120 and 252 sessions."""
     from stonks.records import get_record
     from stonks.records.reports import record_reports
@@ -357,6 +360,9 @@ def reports(record_id: str = typer.Argument(..., help="the record id")) -> None:
     with _state() as state:
         record = cli_common.call(lambda: get_record(state, record_id))
         written = record_reports(state, record.id)
+    if as_json:
+        print_json(written)
+        return
     due = record.rules.get("reports_after_sessions") or []
     if not written:
         console.print(f"no report yet: due after {', '.join(str(n) for n in due)} sessions")
@@ -405,7 +411,7 @@ app.add_typer(publishing, name="publishing")
 
 
 @publishing.command("show")
-def publishing_show() -> None:
+def publishing_show(as_json: bool = JSON_FLAG) -> None:
     """The switch, what still keeps it off, and the recorded checks."""
     from stonks.records.publish import latest_check, publishing_open, switch_blockers, switch_on
 
@@ -414,6 +420,10 @@ def publishing_show() -> None:
         opened, on = publishing_open(state, settings), switch_on(state)
         blockers = switch_blockers(state, settings)
         checks = {k: latest_check(state, k) for k in ("legal_check", "data_agreement")}
+    if as_json:
+        waits = [b.text for b in blockers]
+        print_json({"open": opened, "switch_on": on, "waits_for": waits, **checks})
+        return
     console.print(f"publishing is {'open' if opened else 'off'} (switch {'on' if on else 'off'})")
     for b in blockers:
         console.print(f"  waits: {b.text}", markup=False)
