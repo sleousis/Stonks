@@ -35,7 +35,7 @@ from stonks.sandbox import SandboxTimeout
 from stonks.store.pit import PitSession
 from stonks.strategies._wrapping import import_strategy_class
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH
-from stonks.strategies.rules import TEMPLATES
+from stonks.strategies.rules import TEMPLATES, validate_spec
 
 SMA = TEMPLATES["sma_trend_following"].spec
 
@@ -399,7 +399,9 @@ def test_a_hypothesis_sent_with_the_run_is_kept_on_the_draft(svc, studio):
     draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
     job = studio.submit_lab_run(draft.id, _lab(hypothesis=f"  {WHY} "))
     svc.jobs.wait(job.id, timeout=120)
-    assert studio.get_draft(draft.id).spec == {**TREND, "hypothesis": WHY}
+    # The rules are kept as blocks, so they come back with every setting written out.
+    kept = validate_spec(studio.get_draft(draft.id).spec)
+    assert kept.model_dump() == validate_spec({**TREND, "name": "t", "hypothesis": WHY}).model_dump()
 
 
 def test_a_code_lab_run_needs_the_class_to_say_why(svc, studio, code_on):

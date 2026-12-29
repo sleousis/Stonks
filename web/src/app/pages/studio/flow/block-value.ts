@@ -20,6 +20,7 @@ const H = 16;
   host: {
     '[class.stale]': 'stale()',
     '[class.empty]': '!text()',
+    '[class.short]': '!showCount()',
     '[attr.data-kind]': 'value()?.kind ?? null',
     '[attr.data-reason]': 'value()?.reason ?? (value()?.not_used ? "not_used" : null)',
   },
@@ -88,6 +89,12 @@ const H = 16;
       font-weight: var(--weight-medium);
       white-space: normal;
       color: var(--muted);
+    }
+    /* On the map a reason has one line, so it never covers the sentence. */
+    :host(.short[data-reason]) .said {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .trace,
     .ticks {

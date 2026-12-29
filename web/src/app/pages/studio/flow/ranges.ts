@@ -55,13 +55,18 @@ function numbered(set: Record<string, unknown>): { at: string; row: unknown[]; v
     if (isRow(part)) {
       const sides = [part[0], part[2]].filter((v): v is number => typeof v === 'number');
       if (sides.length === 1) out.push({ at, row: part, value: sides[0] });
-    } else if (Array.isArray(part)) {
-      part.forEach((p, i) => read(p, `${at}[${i}]`));
     } else if (part && typeof part === 'object') {
-      for (const inner of Object.values(part)) read(inner, at);
+      for (const [form, inner] of Object.entries(part)) open(form, inner, at);
     }
   };
-  for (const form of ['all', 'any', 'not', 'is']) if (set[form] != null) read(set[form], form);
+  // The form says whether a list holds rows: three rows look like one row.
+  const open = (form: string, value: unknown, at: string): void => {
+    if (form !== 'all' && form !== 'any') read(value, at);
+    else if (Array.isArray(value)) value.forEach((p, i) => read(p, `${at}[${i}]`));
+  };
+  for (const form of ['all', 'any', 'not', 'is']) {
+    if (set[form] != null) open(form, set[form], form);
+  }
   return out;
 }
 

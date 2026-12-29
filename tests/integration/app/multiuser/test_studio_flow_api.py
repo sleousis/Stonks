@@ -389,7 +389,7 @@ def test_the_catalogue_has_every_block_with_bounds_and_both_languages(alice):
     assert period["type"] == "whole" and (period["minimum"], period["maximum"]) == (2, 1000)
     assert period["default"] == 14 and period["label"]["el"]
     assert found["types"][0]["id"] == "names" and len(found["types"]) == 7
-    assert found["limits"] == {"blocks": 100, "connections": 250, "bytes": 524288}
+    assert found["limits"] == {"blocks": 100, "connections": 250, "bytes": 524288, "tries": 3}
     assert {b["question"] for b in found["blocks"]} == {q["id"] for q in found["questions"]}
 
     def texts(value: Any):

@@ -11447,7 +11447,7 @@
   "Its rules could not load. Reload the page to try again.": "Οι κανόνες της δεν φορτώθηκαν. Φορτώστε ξανά τη σελίδα για να δοκιμάσετε πάλι.",
   "This strategy is not made of rules, so it has no map.": "Αυτή η στρατηγική δεν είναι φτιαγμένη από κανόνες, γι' αυτό δεν έχει χάρτη.",
   "Could not load its rules": "Δεν φορτώθηκαν οι κανόνες της",
-  "The rules it runs, to read. They never change here: copy it into a new draft to try something else.": "Οι κανόνες που εκτελεί, για ανάγνωση. Δεν αλλάζουν ποτέ εδώ: αντιγράψτε τη σε νέο πρόχειρο για να δοκιμάσετε κάτι άλλο.",
+  "You can only read the rules here. To try something else, copy the strategy into a new draft.": "Εδώ μόνο διαβάζετε τους κανόνες. Για να δοκιμάσετε κάτι άλλο, αντιγράψτε τη στρατηγική σε νέο πρόχειρο.",
   "Pick a block to read all of it here.": "Επιλέξτε ένα μπλοκ για να το διαβάσετε ολόκληρο εδώ.",
   "This strategy was changed somewhere else, so it now shows the newer version. Make your change again. To go back to an earlier one, use Versions.": "Η στρατηγική άλλαξε από αλλού, γι' αυτό δείχνει τώρα τη νεότερη εκδοχή. Κάντε ξανά την αλλαγή σας. Για να γυρίσετε σε παλιότερη, δείτε τις «Εκδόσεις».",
   "The lab tries {range} for “{what}”.": "Το εργαστήριο δοκιμάζει {range} για «{what}».",

@@ -29,7 +29,7 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("post", "/{draft_id}/validate"): {},
     ("post", "/{draft_id}/backtests"): WINDOW,
     ("post", "/{draft_id}/quick-test"): {"own": []},
-    ("put", "/{draft_id}/practice-end"): {"practice_end": "2026-01-01"},
+    ("post", "/{draft_id}/practice-end"): {"practice_end": "2026-01-01"},
     ("post", "/{draft_id}/lab-runs"): {
         **WINDOW,
         "hypothesis": "Winners keep winning for months",

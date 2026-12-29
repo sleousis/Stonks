@@ -340,11 +340,12 @@ def open_tunables(
     whole = True
     for item in raw if isinstance(raw, list) else [None]:
         found = where.get(str(item.get("path"))) if isinstance(item, dict) else None
-        span = [item.get("low"), item.get("high")] if isinstance(item, dict) else []
-        if found is None or not all(conditions.is_number(v) for v in span):
+        ends = [item.get("low"), item.get("high")] if isinstance(item, dict) else []
+        span = [float(v) for v in ends if conditions.is_number(v)]
+        if found is None or len(span) != 2:
             whole = False
             continue
-        found[0].setdefault("try", {})[found[1]] = [float(v) for v in span]
+        found[0].setdefault("try", {})[found[1]] = span
     return whole
 
 

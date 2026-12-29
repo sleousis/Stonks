@@ -52,7 +52,7 @@ const VIEWS: readonly SegmentOption<FlowView>[] = [
       <div class="head">
         <p class="lead">
           {{
-            'The rules it runs, to read. They never change here: copy it into a new draft to try something else.'
+            'You can only read the rules here. To try something else, copy the strategy into a new draft.'
               | t
           }}
         </p>

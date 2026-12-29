@@ -229,7 +229,7 @@ describe('StrategyDetailPage', () => {
   let chart: FakeChartEngine;
   const allowed = signal(true);
 
-  beforeEach(() => {
+  beforeEach(async () => {
     allowed.set(true);
     chart = new FakeChartEngine();
     TestBed.configureTestingModule({
@@ -245,6 +245,8 @@ describe('StrategyDetailPage', () => {
       remove: { imports: [FollowPanel, WhyNotPanel, LiveRecordCard] },
       add: { imports: [FollowPanelStub, WhyNotPanelStub, LiveRecordCardStub] },
     });
+    // The Rules tab loads on demand.
+    await TestBed.compileComponents();
     const session = TestBed.inject(SessionService);
     vi.spyOn(session, 'can').mockImplementation(() => allowed());
     vi.spyOn(session, 'whyNot').mockImplementation(() => (allowed() ? null : 'Admins only.'));
