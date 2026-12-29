@@ -368,3 +368,68 @@ def test_margin_pass_with_share_orders_in_it():
     kept, adj = OptionMargin().apply(shares + csp, ctx_for(rules, v, cash=10_500.0))
     # 10 shares take 1,000 of the cash first, so 9,700 is left for a 10,000 put
     assert ids(kept) == ["sh"] and adj
+
+
+# ---- cover and expiry -------------------------------------------------------------
+
+NEAR, FAR = date(2025, 7, 3), date(2025, 10, 17)
+BOTH_RULES = {
+    "short_option_guard": {"enabled": True, "approval_level": 3},
+    "option_max_loss": {"max_loss_per_group": 1.0},
+}
+
+
+def refused_by(orders: list[Order], ctx) -> set[str]:
+    """The rules that drop ``orders``, each run on its own."""
+    return {r.name for r in (ShortOptionGuard(), OptionMaxLoss()) if not r.apply(orders, ctx)[0]}
+
+
+def test_a_long_call_that_expires_first_covers_nothing():
+    near, far = c(100, expiry=NEAR), c(110, expiry=FAR)
+    v = view(near, far)
+    unit = combo("d", ComboLeg("buy", 1, near), ComboLeg("sell", 1, far))
+    assert refused_by(unit, ctx_for(BOTH_RULES, v, cash=1_000.0)) == {
+        "short_option_guard",
+        "option_max_loss",
+    }
+    # held shares are cover at any date
+    assert refused_by(unit, ctx_for(BOTH_RULES, v, positions={"X.US": 100})) == set()
+
+
+def test_a_long_call_that_expires_later_covers():
+    near, far = c(110, expiry=NEAR), c(100, expiry=FAR)
+    v = view(near, far)
+    unit = combo("cal", ComboLeg("sell", 1, near), ComboLeg("buy", 1, far))
+    assert refused_by(unit, ctx_for(BOTH_RULES, v)) == set()
+
+
+def test_shares_are_not_freed_by_a_held_long_call_that_expires_first():
+    near, far = c(100, expiry=NEAR), c(110, expiry=FAR)
+    book = {"X.US": 100.0, near.contract_id: 1.0, far.contract_id: -1.0}
+    v = view(near, far, c(120, expiry=FAR))
+    assert free_cover(book, v, "X.US") == 0
+    second = combo("n", ComboLeg("sell", 1, c(120, expiry=FAR)))
+    assert "short_option_guard" in refused_by(second, ctx_for(BOTH_RULES, v, positions=book))
+
+
+def test_puts_pair_by_the_same_expiry_rule():
+    near, far = c(90, "put", NEAR), c(100, "put", FAR)
+    v = view(near, far)
+    early = combo("e", ComboLeg("sell", 1, far), ComboLeg("buy", 1, near))
+    assert "short_option_guard" in refused_by(early, ctx_for(BOTH_RULES, v, cash=5_000.0))
+    # a long put that lives on past the short one covers it
+    near, far = c(100, "put", NEAR), c(90, "put", FAR)
+    v = view(near, far)
+    late = combo("l", ComboLeg("sell", 1, near), ComboLeg("buy", 1, far))
+    assert refused_by(late, ctx_for(BOTH_RULES, v, cash=5_000.0)) == set()
+
+
+def test_one_long_put_covers_one_short_put():
+    v = view(c(100, "put"), c(95, "put"), c(90, "put"))
+    unit = combo(
+        "u",
+        ComboLeg("sell", 1, c(100, "put")),
+        ComboLeg("sell", 1, c(95, "put")),
+        ComboLeg("buy", 1, c(90, "put")),
+    )
+    assert "short_option_guard" in refused_by(unit, ctx_for(BOTH_RULES, v, cash=5_000.0))

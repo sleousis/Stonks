@@ -22,7 +22,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from stonks.options.risk import OptionRiskView, current_value, max_loss
+from stonks.options.risk import OptionRiskView, current_value, max_loss, uncovered_shorts
 from stonks.production.rules import Breach, RiskContext, register_rule
 from stonks.production.rules._options import OptionRiskRule, Unit, equity, unit_positions
 
@@ -39,14 +39,15 @@ class OptionMaxLossSettings(BaseModel):
 
 
 def free_cover(book: Mapping[str, float], view: OptionRiskView, underlying: str) -> float:
-    """Shares of ``underlying`` held and not pledged to short calls."""
-    held = book.get(underlying, 0.0)
-    pledged = 0.0
-    for instrument, qty in book.items():
-        contract = view.contract(instrument)
-        if contract is not None and contract.underlying == underlying and contract.is_call:
-            pledged -= qty * contract.multiplier  # short calls pledge, long calls free
-    return max(held - max(pledged, 0.0), 0.0)
+    """Shares of ``underlying`` held and not pledged to short calls. A long
+    call frees shares only when it expires on or after the short one."""
+    legs = [
+        (c, qty)
+        for instrument, qty in book.items()
+        if (c := view.contract(instrument)) is not None and c.underlying == underlying
+    ]
+    pledged = sum(units for _, units in uncovered_shorts(legs, "call"))
+    return max(book.get(underlying, 0.0) - pledged, 0.0)
 
 
 def incremental_max_loss(
@@ -56,14 +57,14 @@ def incremental_max_loss(
     base = max_loss(positions, view)
     if not math.isinf(base):
         return base
+    legs = [(c, q) for k, q in positions.items() if (c := view.contract(k)) is not None]
     cover: dict[str, float] = {}
-    for instrument, qty in positions.items():
-        contract = view.contract(instrument)
-        if contract is None or not contract.is_call or qty >= 0:
-            continue
-        need = -qty * contract.multiplier
-        free = free_cover(book, view, contract.underlying) - cover.get(contract.underlying, 0.0)
-        cover[contract.underlying] = cover.get(contract.underlying, 0.0) + min(need, free)
+    for underlying in {c.underlying for c, _ in legs}:
+        own = [(c, q) for c, q in legs if c.underlying == underlying]
+        shorts = uncovered_shorts(own, "call", positions.get(underlying, 0.0))
+        if shorts:
+            need = sum(units for _, units in shorts)
+            cover[underlying] = min(need, free_cover(book, view, underlying))
     if not cover:
         return math.inf
     covered = dict(positions)

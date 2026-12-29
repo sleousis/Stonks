@@ -187,7 +187,7 @@ The build follows the sections above, with these differences.
 - Position groups live in the backtest ledger. There is no SQLite table: a live combo is one ledger order per leg that carries its combo id (section 11).
 
 **Risk.**
-- Four rules at order 9: `option_greek_limits`, `option_max_loss`, `option_margin` (Reg T strategy-based or a risk-based estimate) and `short_option_guard` (approval levels 1 to 4, no naked calls, cash-secured puts). Liquidity is a leg selector filter and expiry handling is each strategy's `roll_dte`, not separate rules.
+- Four rules at order 9: `option_greek_limits`, `option_max_loss`, `option_margin` (Reg T strategy-based or a risk-based estimate) and `short_option_guard` (approval levels 1 to 4, no naked calls, cash-secured puts). A long option covers a short one of the same right only when it expires on or after it (`uncovered_shorts` in `options/risk.py`, one pairing for the guard, the loss cap and the margin). Liquidity is a leg selector filter and expiry handling is each strategy's `roll_dte`, not separate rules.
 - The rules read the day's option market from a new `RiskContext.options` field and keep or drop a combo as one unit.
 
 **Strategies and validation.**

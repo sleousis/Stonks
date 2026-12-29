@@ -19,8 +19,18 @@ price with kinks at the strikes, so its minimum sits at zero, at a strike,
 or runs off to minus infinity when the slope above the last strike is
 negative (a naked short call). ``max_loss`` is the worst payoff minus
 what the legs are worth now, so a new structure's max loss includes the
-premium paid, and a credit received offsets it. Legs of different expiries
-are all valued at intrinsic, an approximation for calendars.
+premium paid, and a credit received offsets it.
+
+Cover and expiry
+----------------
+A long option covers a short one of the same right only when it expires on
+or after it: bought cover that expires first leaves the short leg naked.
+``settlement_sets`` is the one place that pairs them. It splits the legs by
+the day they settle and moves a spare long leg to the earlier short leg it
+covers. Each set has its own worst case and the worst cases add up, since
+two expiries can settle at different prices. A long leg that covers an
+earlier short one is valued at intrinsic on that day, an approximation for
+calendars.
 
 Margin
 ------
@@ -47,11 +57,11 @@ now (REQ-ADV-OPTRISK-6). Research only: it changes nothing.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
-from stonks.core.options import OptionContract, is_option_id, parse_contract_id
+from stonks.core.options import OptionContract, OptionRight, is_option_id, parse_contract_id
 from stonks.options.market import PricingMarket, market_or_flat
 from stonks.options.pricing import (
     ZERO_GREEKS,
@@ -168,10 +178,15 @@ def portfolio_greeks(
 # ---- payoff and max loss --------------------------------------------------------
 
 
+#: One option leg: the contract and its signed quantity.
+OptionLeg = tuple[OptionContract, float]
+_EPS = 1e-9
+
+
 def _legs(
     positions: Mapping[str, float], view: OptionRiskView
-) -> tuple[list[tuple[OptionContract, float]], dict[str, float]]:
-    options: list[tuple[OptionContract, float]] = []
+) -> tuple[list[OptionLeg], dict[str, float]]:
+    options: list[OptionLeg] = []
     shares: dict[str, float] = {}
     for instrument, qty in positions.items():
         contract = view.contract(instrument)
@@ -182,23 +197,104 @@ def _legs(
     return options, shares
 
 
+def _net_units(legs: Sequence[OptionLeg], right: OptionRight) -> float:
+    """Long less short units (contracts times multiplier) of one right."""
+    return sum(q * c.multiplier for c, q in legs if c.right == right)
+
+
+def _take_longs(legs: list[OptionLeg], right: OptionRight, units: float) -> list[OptionLeg]:
+    """Take ``units`` of long legs of ``right`` out of ``legs``."""
+    taken: list[OptionLeg] = []
+    for i, (contract, qty) in enumerate(legs):
+        if contract.right != right or qty <= 0 or units <= _EPS:
+            continue
+        part = min(qty, units / contract.multiplier)
+        units -= part * contract.multiplier
+        taken.append((contract, part))
+        legs[i] = (contract, qty - part)
+    return taken
+
+
+def settlement_sets(options: Iterable[OptionLeg]) -> list[list[OptionLeg]]:
+    """One underlying's option legs by the day they settle, the latest day
+    first (see Cover and expiry in the module doc)."""
+    by_day: dict[date, list[OptionLeg]] = {}
+    for contract, qty in options:
+        if abs(qty) > _EPS:
+            by_day.setdefault(contract.expiry, []).append((contract, qty))
+    days = sorted(by_day, reverse=True)
+    rights: tuple[OptionRight, ...] = ("call", "put")
+    for i, day in enumerate(days):
+        for right in rights:
+            for later in days[:i]:
+                units = min(-_net_units(by_day[day], right), _net_units(by_day[later], right))
+                if units > _EPS:
+                    by_day[day] += _take_longs(by_day[later], right, units)
+    return [by_day[day] for day in days]
+
+
+def _with_shares(
+    options: Iterable[OptionLeg], shares: float
+) -> Iterator[tuple[list[OptionLeg], float]]:
+    """Each settlement set with the shares that stand behind it: what its
+    short calls need, all of them when everything settles on one day. Sold
+    short shares sit with the set that settles last."""
+    sets = settlement_sets(options)
+    if len(sets) <= 1:
+        yield (sets[0] if sets else []), shares
+        return
+    left = shares
+    for legs in sets:
+        part = min(left, max(-_net_units(legs, "call"), 0.0))
+        left -= part
+        yield legs, part
+
+
+def uncovered_shorts(
+    options: Iterable[OptionLeg], right: OptionRight, shares: float = 0.0
+) -> list[tuple[OptionContract, float]]:
+    """The short legs of ``right`` that no long leg covers, with the units
+    left open. ``shares`` cover calls too. Cover goes to the lowest call
+    strike and the highest put strike first, the pairing that needs least."""
+    open_legs: list[tuple[OptionContract, float]] = []
+    for legs, held in _with_shares(options, shares):
+        cover = sum(q * c.multiplier for c, q in legs if c.right == right and q > 0)
+        if right == "call":
+            cover += held
+        shorts = [(c, -q * c.multiplier) for c, q in legs if c.right == right and q < 0]
+        shorts.sort(key=lambda leg: leg[0].strike, reverse=right == "put")
+        for contract, units in shorts:
+            covered = min(max(cover, 0.0), units)
+            cover -= covered
+            if units - covered > _EPS:
+                open_legs.append((contract, units - covered))
+    return open_legs
+
+
+def _settled_value(legs: Sequence[OptionLeg], shares: float, spot: float) -> float:
+    return shares * spot + sum(q * c.multiplier * c.intrinsic(spot) for c, q in legs)
+
+
 def expiry_value(positions: Mapping[str, float], view: OptionRiskView, spot: float) -> float:
     """What the legs are worth at expiry with the underlying at ``spot``
     (one underlying: shares of any ticker are valued at ``spot``)."""
     options, shares = _legs(positions, view)
-    value = sum(q * spot for q in shares.values())
-    return value + sum(q * c.multiplier * c.intrinsic(spot) for c, q in options)
+    return _settled_value(options, sum(shares.values()), spot)
+
+
+def _worst_settled(legs: Sequence[OptionLeg], shares: float) -> float:
+    if shares + _net_units(legs, "call") < -1e-9:
+        return -math.inf
+    points = [0.0] + sorted({c.strike for c, _ in legs})
+    return min(_settled_value(legs, shares, s) for s in points)
 
 
 def worst_expiry_value(positions: Mapping[str, float], view: OptionRiskView) -> float:
-    """The minimum of :func:`expiry_value` over every underlying price, or
-    ``-inf`` when it falls without bound."""
+    """The least the legs can be worth once they settle, over every
+    underlying price, or ``-inf`` when it falls without bound. The worst
+    cases of legs that settle on different days add up."""
     options, shares = _legs(positions, view)
-    slope_up = sum(shares.values()) + sum(q * c.multiplier for c, q in options if c.right == "call")
-    if slope_up < -1e-9:
-        return -math.inf
-    points = [0.0] + sorted({c.strike for c, _ in options})
-    return min(expiry_value(positions, view, s) for s in points)
+    return sum(_worst_settled(legs, n) for legs, n in _with_shares(options, sum(shares.values())))
 
 
 def current_value(positions: Mapping[str, float], view: OptionRiskView) -> float | None:
@@ -261,24 +357,16 @@ def reg_t_requirement(positions: Mapping[str, float], view: OptionRiskView) -> f
     if not math.isinf(worst):
         return max(-worst, 0.0)
     options, shares = _legs(positions, view)
-    cover = sum(shares.values()) + sum(q * c.multiplier for c, q in options if c.is_call and q > 0)
-    bounded = dict(positions)
+    bounded = {c.contract_id: q for c, q in options} | shares
     naked = 0.0
-    for contract, qty in sorted(
-        ((c, q) for c, q in options if c.is_call and q < 0), key=lambda cq: cq[0].strike
-    ):
-        need = -qty * contract.multiplier
-        covered = min(max(cover, 0.0), need)
-        cover -= covered
-        uncovered = (need - covered) / contract.multiplier
-        if uncovered <= 1e-12:
-            continue
+    for contract, units in uncovered_shorts(options, "call", sum(shares.values())):
+        uncovered = units / contract.multiplier
         spot = view.spot_of(contract)
         if spot is None:
             return math.inf
         mark = view.marks.get(contract.contract_id, 0.0)
         naked += naked_requirement(contract, uncovered, spot, mark)
-        bounded[contract.contract_id] = qty + uncovered
+        bounded[contract.contract_id] += uncovered
     rest = worst_expiry_value(bounded, view)
     return max(-rest, 0.0) + naked
 
@@ -441,5 +529,7 @@ __all__ = [
     "position_greeks",
     "reg_t_requirement",
     "risk_based_requirement",
+    "settlement_sets",
+    "uncovered_shorts",
     "worst_expiry_value",
 ]
