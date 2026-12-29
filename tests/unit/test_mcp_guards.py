@@ -23,9 +23,11 @@ STRATEGY = {
 }
 
 
-def _broker(kind="simulated", paper=True, allow_live=False, creds=False):
+def _broker(kind="simulated", paper=True, allow_live=False, creds=False, real_money=False, books=0):
     """The GET /api/brokers payload (``BrokerInfo``)."""
     return {
+        "trades_real_money": real_money,
+        "real_money_books": books,
         "kind": kind,
         "paper": paper,
         "allow_live": allow_live,
@@ -44,6 +46,15 @@ def _broker(kind="simulated", paper=True, allow_live=False, creds=False):
         # a non-paper Alpaca endpoint is refused whatever allow_live says
         (_broker("alpaca", paper=False, allow_live=True, creds=True), "on"),
         (_broker("alpaca", paper=False, allow_live=False), "on"),
+        # portfolios with their own broker trade real money whatever the system broker is
+        (_broker("simulated", real_money=True, books=2), "on"),
+        (_broker("simulated", real_money=False, books=1), "on"),
+        (_broker("alpaca", paper=True, real_money=True), "on"),
+        # the server could not tell, or did not say
+        (_broker("simulated", real_money=None, books=None), "unknown"),
+        (_broker("simulated", real_money=False, books=None), "unknown"),
+        ({"kind": "simulated", "paper": True}, "unknown"),
+        ({"kind": "simulated", "paper": True, "real_money_books": 0}, "unknown"),
         ({"kind": "alpaca"}, "unknown"),
         ({"kind": "alpaca", "paper": "yes"}, "unknown"),
         ({"kind": "somethingelse", "paper": True}, "unknown"),

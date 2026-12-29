@@ -47,12 +47,16 @@ const SIMULATED: BrokerInfo = {
   paper: true,
   allow_live: false,
   credentials_configured: false,
+  real_money_books: 0,
+  trades_real_money: false,
 };
 const ALPACA_LIVE: BrokerInfo = {
   kind: 'alpaca',
   paper: false,
   allow_live: true,
   credentials_configured: true,
+  real_money_books: 0,
+  trades_real_money: true,
 };
 
 const SCHEDULE: ScheduleView = {
