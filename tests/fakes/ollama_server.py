@@ -83,6 +83,10 @@ class FakeOllama:
     #: Answer /api/chat with this status and body instead.
     chat_error: tuple[int, str] | None = None
     down: bool = False
+    #: The window of a load that names none: 4k on a card under 24 GB (Ollama's docs).
+    default_context: int = 4096
+    #: How many times a model was loaded or loaded again with another window.
+    loads: int = 0
     requests: list[tuple[str, dict[str, Any]]] = field(
         default_factory=list[tuple[str, dict[str, Any]]]
     )
@@ -127,11 +131,7 @@ class FakeOllama:
             name = body.get("model", "")
             if name not in self.models:
                 return httpx2.Response(404, json={"error": "not found"})
-            self.loaded[name] = {
-                "size": 6_000_000_000,
-                "size_vram": 6_000_000_000,
-                "context_length": 32768,
-            }
+            self._load(name, body)
             return httpx2.Response(200, json={"done": True})
         if path == "/api/chat":
             if self.chat_error is not None:

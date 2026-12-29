@@ -64,11 +64,9 @@ def _keys(h) -> list[str]:
     return [a["retry_key"] for n, a in h.bridge.calls if n == "draft_order"]
 
 
-def test_the_model_never_sees_the_retry_key(tmp_path):
-    model = FakeChatModel([Script(text="Hello.")])
-    h = harness(tmp_path, model, bridge=DraftBridge())
-    _turn(h, h.conversation())
-    spec = next(s for s in model.requests[0][1] if s.name == "draft_order")
+def test_the_model_never_sees_the_retry_key():
+    info = {t.name: t for t in run(DraftBridge().tools)}["draft_order"]
+    spec = info.spec()
     assert "retry_key" not in json.dumps(spec.parameters)
     assert spec.parameters["required"] == ["ticker", "side", "quantity"]
 
