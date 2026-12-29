@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "Confirm without holding a button"
+el = "Επιβεβαίωση χωρίς να κρατάτε πατημένο κουμπί"
+
+[body]
+en = "If holding a button is hard for you, tap Can't hold? Type instead, type the action's name and confirm with one tap. Leaving a new order you started typing now asks first, so your text is not lost."
+el = "Αν σας δυσκολεύει να κρατάτε ένα κουμπί πατημένο, πατήστε Πληκτρολογήστε κάτω από το κουμπί, γράψτε το όνομα της ενέργειας και επιβεβαιώστε με ένα πάτημα. Αν φύγετε από μια νέα εντολή που αρχίσατε να γράφετε, σας ρωτάμε πρώτα."

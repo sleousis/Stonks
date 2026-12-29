@@ -23,8 +23,9 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def get_company_statements(
         ticker: Ticker,
-        statement: Literal[
-            "income_statement", "balance_sheet", "cash_flow_statement"
+        statement: Annotated[
+            Literal["income_statement", "balance_sheet", "cash_flow_statement"],
+            Field(description="which of the three accounts"),
         ] = "income_statement",
         frequency: Annotated[Literal["A", "Q"], Field(description="A years, Q quarters")] = "A",
         lines: Annotated[

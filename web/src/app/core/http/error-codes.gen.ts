@@ -391,6 +391,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: true,
     generic: false,
   },
+  locale_unknown: {
+    status: 422,
+    meaning: 'The region format is not one Stonks knows.',
+    action: 'Pick a region format from the list.',
+    refusal: false,
+    generic: false,
+  },
   locked: {
     status: 409,
     meaning: 'Your admin fixed the model for all chats.',
@@ -563,6 +570,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     status: 422,
     meaning: "Approve and auto need the portfolio's name typed.",
     action: "Type the portfolio's name to confirm.",
+    refusal: false,
+    generic: false,
+  },
+  precondition_failed: {
+    status: 412,
+    meaning: 'The item changed since you read it.',
+    action: 'Read it again, then send your change based on the newer version.',
     refusal: false,
     generic: false,
   },

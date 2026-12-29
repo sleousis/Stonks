@@ -27,15 +27,10 @@ from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import LabDataset
 from stonks.stats.bootstrap import sharpe_ci
-from stonks.stats.sharpe import ReturnMoments, min_trl, psr, return_moments, sharpe_variance
+from stonks.stats.sharpe import ReturnMoments, return_moments
+from stonks.stats.track_record import MIN_BARS, min_trl_of, psr_of, sharpe_se_of
 
 OOSMode = Literal["psr", "sharpe"]
-
-#: Fewest validation returns the moments (skew, kurtosis, rho) need.
-MIN_BARS = 3
-#: Lag-1 autocorrelation is clipped here so the AR(1) Sharpe variance stays
-#: finite on degenerate series.
-_RHO_CLIP = 0.95
 
 
 class OutOfSampleTest:
@@ -127,8 +122,12 @@ class OutOfSampleTest:
         failures: list[str] = []
         if mom.n < MIN_BARS:
             failures.append(f"insufficient data: {mom.n} validation returns < {MIN_BARS}")
+        elif math.isnan(metrics["psr0"]):  # in both modes: the Sharpe measures nothing here
+            failures.append(
+                f"insufficient data: {mom.n} validation returns are too uneven to judge"
+            )
         elif self.mode == "psr":
-            if not metrics["psr0"] >= self.min_psr:
+            if metrics["psr0"] < self.min_psr:
                 failures.append(f"PSR(0) {metrics['psr0']:.3f} < {self.min_psr}")
         elif report.sharpe < self.min_sharpe:
             failures.append(f"Sharpe {report.sharpe:.3f} < {self.min_sharpe}")
@@ -161,13 +160,11 @@ class OutOfSampleTest:
         }
         if mom.n < MIN_BARS:
             return out
-        rho = float(np.clip(mom.rho, -_RHO_CLIP, _RHO_CLIP))
-        var = sharpe_variance(mom.sharpe, mom.n, mom.skew, mom.kurt, rho)
         ci = sharpe_ci(returns, alpha=self.ci_alpha, n_boot=self.n_boot, seed=self.seed)
         out.update(
-            sharpe_se=math.sqrt(var) if var > 0 else nan,
-            psr0=psr(mom.sharpe, 0.0, mom.n, mom.skew, mom.kurt, rho),
-            min_trl_bars=min_trl(mom.sharpe, 0.0, mom.skew, mom.kurt, rho),
+            sharpe_se=sharpe_se_of(mom),
+            psr0=psr_of(mom),
+            min_trl_bars=min_trl_of(mom),
             sharpe_ci_low=ci.lower,
             sharpe_ci_high=ci.upper,
         )
