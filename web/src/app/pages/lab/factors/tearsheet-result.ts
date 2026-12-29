@@ -18,6 +18,7 @@ import { StatTile } from '../../../shared/ui/stat-tile';
 import { directionText, divergingColor, maxMagnitude } from './factor-requests';
 import { ValueText } from '../../../shared/ui/value-text';
 import { EvidenceSection } from '../../../shared/lab-results/evidence-section';
+import { tiedText } from '../../../shared/lab-results/tied-text';
 
 export const MONTHS = [
   'Jan',
@@ -220,6 +221,9 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
             </tbody>
           </table>
         </figure>
+        @if (tied(); as text) {
+          <p class="tied small prose">{{ text }}</p>
+        }
       </section>
     }
 
@@ -626,6 +630,9 @@ export class FactorTearsheetResult {
     const f = this.result().factor;
     return `${f.id}: ${directionText(f.direction).toLowerCase()}.`;
   });
+
+  /** Said under the buckets when names share them. */
+  protected readonly tied = computed(() => tiedText(this.result()));
 
   /** One bar per bucket, drawn from a zero line so negative bars go left. */
   protected readonly buckets = computed(() => {

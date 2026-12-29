@@ -107,6 +107,7 @@ import {
 } from './strategy-format';
 import { curveSeries, curveSummary, rerunSeries, resultTiles } from './tearsheet-data';
 import { TrialRerun } from './trial-rerun';
+import { TradingViewScriptPanel } from '../studio/tradingview-script';
 import { openWord } from '../../core/http/open-enum';
 
 /**
@@ -334,6 +335,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
   selector: 'app-strategy-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TradingViewScriptPanel,
     GuardedSection,
     DataUpdates,
     TranslatePipe,

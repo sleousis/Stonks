@@ -3,6 +3,8 @@ stream splitter for think and tool-call markup (CHAT-STREAM-6, CHAT-STREAM-8).""
 
 from __future__ import annotations
 
+from sqlite3 import OperationalError
+
 import anyio
 
 from stonks.assistant.markup import StreamSplitter, parse_tool_block, split_text
@@ -55,6 +57,99 @@ def test_waiters_hear_their_position():
 
     run(go)
     assert seen and seen[0] == 1
+
+
+def _raises_once(seen: list[int]):
+    def on_position(ahead: int) -> None:
+        seen.append(ahead)
+        if len(seen) == 1:
+            raise OperationalError("database is locked")
+
+    return on_position
+
+
+def test_a_failed_position_write_never_costs_the_slot():
+    """CHAT-FAIL-10: news of a place in the line that cannot be written is
+    skipped. The waiter still gets its turn and the slot is free after it."""
+    sched = ModelScheduler()
+    seen: list[int] = []
+    ran: list[str] = []
+
+    async def go():
+        async with anyio.create_task_group() as tg:
+
+            async def hold():
+                async with sched.slot("interactive", owner="a"):
+                    await anyio.sleep(0.1)
+
+            async def wait():
+                async with sched.slot("interactive", on_position=_raises_once(seen), owner="b"):
+                    ran.append("b")
+
+            tg.start_soon(hold)
+            await anyio.sleep(0.02)
+            tg.start_soon(wait)
+        assert sched.depth == 0
+        with anyio.fail_after(1):
+            async with sched.slot("interactive", owner="c"):
+                ran.append("c")
+
+    run(go)
+    assert seen and ran == ["b", "c"]
+
+
+def test_a_failed_position_write_of_another_person_never_fails_a_finished_turn():
+    sched = ModelScheduler()
+    positions: list[int] = []
+    finished: list[str] = []
+
+    def second_write_fails(ahead: int) -> None:
+        positions.append(ahead)
+        if len(positions) == 2:  # the news of the first turn's end
+            raise OperationalError("database is locked")
+
+    async def go():
+        async with anyio.create_task_group() as tg:
+
+            async def turn(name: str, on_position=None):
+                async with sched.slot("interactive", on_position=on_position, owner=name):
+                    await anyio.sleep(0.1)
+                finished.append(name)
+
+            tg.start_soon(turn, "a")
+            await anyio.sleep(0.02)
+            tg.start_soon(turn, "b")
+            await anyio.sleep(0.02)
+            tg.start_soon(turn, "c", second_write_fails)
+
+    run(go)
+    assert len(positions) >= 2 and finished == ["a", "b", "c"]
+
+
+def test_a_title_gives_way_to_a_turn_of_the_opening_rush_too():
+    """CHAT-FAIL-29 with CHAT-MKT-7: both kinds of a person's turn count."""
+    sched = ModelScheduler()
+    gave_way: list[bool] = []
+
+    async def go():
+        async with anyio.create_task_group() as tg:
+
+            async def title():
+                async with sched.slot("title", owner="a"):
+                    with anyio.move_on_after(1):
+                        await sched.until_interactive_waits()
+                        gave_way.append(sched.interactive_waiting())
+
+            async def rush():
+                async with sched.slot("live_rush", owner="b"):
+                    pass
+
+            tg.start_soon(title)
+            await anyio.sleep(0.02)
+            tg.start_soon(rush)
+
+    run(go)
+    assert gave_way == [True]
 
 
 def test_a_cancelled_waiter_leaves_the_line():

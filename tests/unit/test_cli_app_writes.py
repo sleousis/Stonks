@@ -417,7 +417,7 @@ READS = {
     "options chain", "options covered-calls", "options iv-history", "options strategies",
     "options stress",
     "options surface", "orders list", "orders preview", "plan preview", "pnl",
-    "report", "retention show", "screener list", "screener metrics", "screener run", "tax dividends",
+    "report", "retention show", "studio tradingview", "screener list", "screener metrics", "screener run", "tax dividends",
     "tax gains", "tax lots", "tax pack", "tca calibrate", "tca intraday", "universe coverage",
     "universe history", "universe list", "universe listed", "universe members", "universe show",
     "registry swap-check", "registry calibration", "ops away",
