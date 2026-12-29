@@ -176,7 +176,7 @@ SHELL_ONLY: dict[str, str] = {
 #: Commands that only read or work something out.
 READS: frozenset[str] = frozenset({
     "pnl", "report", "db info", "ingest exchanges", "ingest backfill status",
-    "ingest backfill failed", "registry list", "registry show", "registry history",
+    "ingest backfill failed", "ingest backfill preview", "registry list", "registry show", "registry history",
     "registry versions", "registry version-history", "registry candidates", "registry swap-check",
     "registry calibration", "backup list", "backup check-restore", "backup offsite keygen",
     "backup offsite list", "backup offsite status", "universe list", "universe show",

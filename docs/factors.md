@@ -107,7 +107,7 @@ In the console the formula editor checks as you type. It waits for a pause in ty
 - With a stored universe, a ticker counts only while it was a member (from `start_date` up to the day before `end_date`). History before it joined still feeds rolling windows.
 - Fundamentals count from the day after their filing.
 - A US company's statement figures are the ones it filed with the SEC, known by the decision. The vendor's values fill only what the SEC data lacks.
-- Insider trades count from the acceptance time of the Form 4 that reported them.
+- Insider trades count from the acceptance time of the Form 4 that reported them, every lot of a report once. An amended trade counts from its amendment ([edgar.md](edgar.md#insider-trades-and-amendments)).
 
 ## Panel cache
 
@@ -117,9 +117,10 @@ A panel is keyed by the factor, universe, window and interval plus a fingerprint
 [factors]
 cache = "parquet"                  # or "memory", or "off"
 # cache_dir = "data/factor_panels" # default: factor_panels next to the lake
+cache_max_gb = 5.0                 # disk space for the Parquet panels
 ```
 
-The folder is safe to delete at any time.
+A write over `cache_max_gb` deletes the panels nobody used for the longest time. The folder is safe to delete at any time.
 
 ## Tear sheets
 

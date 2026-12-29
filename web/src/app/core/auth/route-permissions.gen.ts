@@ -142,6 +142,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/filing-review': 'operations.run',
   'GET /api/halts/{halt_id}/resume-checks': 'killswitch.user',
   'GET /api/ingest/backfill/failed': 'operations.run',
+  'GET /api/ingest/backfill/preview': 'operations.run',
   'GET /api/ingest/backfill/status': 'operations.run',
   'GET /api/insights/look-through': 'data.read',
   'GET /api/insights/period-report': 'data.read',

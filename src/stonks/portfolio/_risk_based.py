@@ -6,6 +6,8 @@
 - :func:`covariance_for`: an annualised covariance for a set of tickers,
   built from ``returns_history`` rows up to ``as_of`` where there is enough
   history, and from ``vols_annual`` (zero correlation) where there is not.
+  A name with a short or patchy history never takes the correlations of the
+  others with it (:func:`_joint_block`).
 - :func:`cap_weights`: scale weights to a total and cap each one,
   handing the excess to the names under the cap.
 - :class:`RiskBasedConstructor`: picks the best ``top_n`` scores, builds
@@ -28,7 +30,8 @@ import numpy as np
 import pandas as pd
 from pydantic import Field, field_validator, model_validator
 
-from stonks.frames import columns
+from stonks.frames import column, columns
+from stonks.logging import get_logger
 from stonks.portfolio.base import (
     ConstructionInput,
     ConstructorSettings,
@@ -39,6 +42,8 @@ from stonks.portfolio.base import (
 )
 from stonks.portfolio.covariance import estimator_names, get_estimator, nearest_psd
 from stonks.portfolio.diversification import effective_number_of_bets
+
+_log = get_logger("stonks.portfolio.risk_based")
 
 
 class RiskBasedSettings(ConstructorSettings):
@@ -73,16 +78,26 @@ class RiskBasedSettings(ConstructorSettings):
 @dataclass(frozen=True)
 class CovarianceView:
     """An annualised covariance over ``tickers`` (sorted) and where it
-    came from: ``history``, ``vols`` or ``mixed``."""
+    came from: ``history``, ``vols`` or ``mixed``. ``uncorrelated`` are the
+    names with enough history of their own that were left without
+    correlations, so that the others keep theirs."""
 
     tickers: list[Ticker]
     matrix: np.ndarray
     source: str
     observations: int
+    uncorrelated: tuple[Ticker, ...] = ()
 
     @property
     def vols(self) -> np.ndarray:
         return np.sqrt(np.diag(self.matrix))
+
+    def meta(self) -> dict[str, Any]:
+        """What a target book records about its covariance."""
+        out: dict[str, Any] = {"covariance": self.source, "observations": self.observations}
+        if self.uncorrelated:
+            out["uncorrelated"] = list(self.uncorrelated)
+        return out
 
 
 def _history_until(history: pd.DataFrame | None, as_of: date) -> pd.DataFrame | None:
@@ -99,19 +114,46 @@ def _history_until(history: pd.DataFrame | None, as_of: date) -> pd.DataFrame | 
     return history.loc[index.normalize() <= pd.Timestamp(as_of)]
 
 
+def _joint_block(
+    returns: pd.DataFrame, names: Sequence[Ticker], min_rows: int
+) -> tuple[pd.DataFrame, list[Ticker]]:
+    """The rows on which every kept name has a return, and the names left
+    out so that at least ``min_rows`` of them remain. Names leave one at a
+    time, the one with the most missing rows first (the last ticker on a
+    tie), so a recent listing or a name with holes goes and the names with a
+    full history stay."""
+    frame = columns(returns, list(names)).astype(float)
+    block = frame.dropna()
+    if len(block) >= min_rows:
+        return block, []
+    missing = {t: int(column(frame, t).isna().to_numpy().sum()) for t in names}
+    kept = sorted(names, key=lambda t: (missing[t], t))
+    left_out: list[Ticker] = []
+    while len(block) < min_rows and len(kept) > 1:
+        left_out.append(kept.pop())
+        block = columns(frame, [t for t in names if t in kept]).dropna()
+    return block, sorted(left_out)
+
+
 def covariance_for(
     inp: ConstructionInput,
     tickers: Sequence[Ticker],
     settings: RiskBasedSettings,
 ) -> CovarianceView:
     """Annualised covariance for ``tickers``. Names with at least
-    ``min_observations`` joint rows of history (last ``lookback`` rows up to
-    ``as_of``) get the configured estimator; the rest get their
-    ``vols_annual`` on the diagonal and no correlation. Names with neither
-    are left out."""
+    ``min_observations`` rows of history (last ``lookback`` rows up to
+    ``as_of``) get the configured estimator over the rows they share. When
+    they share fewer than ``min_observations``, the names that shorten that
+    window the most leave it, one at a time, until it is long enough
+    (``uncorrelated`` on the view, and a warning in the log). The rest get
+    their ``vols_annual`` on the diagonal and no correlation. A name that
+    left the shared window without a ``vols_annual`` gets the volatility of
+    its own rows. Names with neither are left out."""
     ordered = sorted(set(tickers))
     history = _history_until(inp.returns_history, inp.as_of)
     hist_cols: list[Ticker] = []
+    left_out: list[Ticker] = []
+    own_vols: dict[Ticker, float] = {}
     block = None
     if history is not None:
         recent = history.tail(settings.lookback)
@@ -123,11 +165,26 @@ def covariance_for(
             and np.isfinite(recent[t].dropna().astype(float)).all()
         ]
         if hist_cols:
-            block = columns(recent, hist_cols).astype(float).dropna()
-            if len(block) < settings.min_observations:
-                hist_cols, block = [], None
-    kept_vol = [t for t in ordered if t not in hist_cols and inp.vol(t) is not None]
-    kept = sorted(hist_cols + kept_vol)
+            block, left_out = _joint_block(recent, hist_cols, settings.min_observations)
+            hist_cols = [t for t in hist_cols if t not in left_out]
+        if left_out:
+            _log.warning(
+                "covariance.names_without_correlation",
+                tickers=left_out,
+                as_of=str(inp.as_of),
+                observations=0 if block is None else len(block),
+            )
+        for t in left_out:
+            per_bar = float(np.nanstd(column(recent, t).to_numpy(dtype=float), ddof=1))
+            sigma = per_bar * math.sqrt(settings.periods_per_year)
+            if math.isfinite(sigma) and sigma > 0:
+                own_vols[t] = sigma
+    diagonal: dict[Ticker, float] = {}
+    for t in ordered:
+        sigma = inp.vol(t) or own_vols.get(t)
+        if t not in hist_cols and sigma is not None:
+            diagonal[t] = sigma
+    kept = sorted([*hist_cols, *diagonal])
     n = len(kept)
     matrix = np.zeros((n, n))
     position = {t: i for i, t in enumerate(kept)}
@@ -139,10 +196,10 @@ def covariance_for(
         idx = [position[t] for t in hist_cols]
         matrix[np.ix_(idx, idx)] = estimate
         observations = len(block)
-    for t in kept_vol:
+    for t, sigma in diagonal.items():
         i = position[t]
-        matrix[i, i] = inp.vol(t) ** 2  # type: ignore[operator]
-    if hist_cols and kept_vol:
+        matrix[i, i] = sigma**2
+    if hist_cols and diagonal:
         source = "mixed"
     elif hist_cols:
         source = "history"
@@ -150,7 +207,13 @@ def covariance_for(
         source = "vols"
     if n:
         matrix = nearest_psd(matrix)
-    return CovarianceView(tickers=kept, matrix=matrix, source=source, observations=observations)
+    return CovarianceView(
+        tickers=kept,
+        matrix=matrix,
+        source=source,
+        observations=observations,
+        uncorrelated=tuple(left_out),
+    )
 
 
 def cap_weights(raw: np.ndarray, cap: float, total: float = 1.0) -> np.ndarray:
@@ -201,7 +264,7 @@ class RiskBasedConstructor(PortfolioConstructor):
         s: RiskBasedSettings = self.settings  # type: ignore[assignment]
         chosen, combined, attribution = top_candidates(inp, s.top_n)
         cov = covariance_for(inp, chosen, s)
-        meta: dict = {"covariance": cov.source, "observations": cov.observations}
+        meta: dict = cov.meta()
         if not cov.tickers:
             meta["enb"] = 0.0
             return self.finalize({}, meta=meta)

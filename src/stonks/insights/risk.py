@@ -1,11 +1,13 @@
-"""Risk of a book: from its own value history, or from its holdings'
-price returns (useful for a synced account with little history), plus
-concentration and beta. Drawdown, VaR and ES reuse the backtest metrics."""
+"""Risk of a book: from its own value history with deposits and withdrawals
+taken out, or from its holdings' price returns (useful for a synced account
+with little history), plus concentration and beta. Drawdown, VaR and ES reuse
+the backtest metrics."""
 
 from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from datetime import date
 
 import numpy as np
 
@@ -18,6 +20,7 @@ from stonks.backtest.metrics import (
 )
 from stonks.insights.book import Book
 from stonks.insights.models import Concentration, RiskStats
+from stonks.insights.returns import Flow, twr_index
 
 TRADING_DAYS = 252
 #: Fewest aligned returns a beta is computed from.
@@ -37,13 +40,17 @@ def _stats(returns: Sequence[float], curve: Sequence[float]) -> RiskStats:
     )
 
 
-def realized_risk(values: Sequence[float]) -> RiskStats | None:
-    """Risk of a value history (one value per day). ``None`` with fewer
-    than two daily returns."""
-    returns = bar_returns(values)
+def realized_risk(points: Sequence[tuple[date, float]], flows: Sequence[Flow]) -> RiskStats | None:
+    """Risk of a value history (``(day, value)``, oldest first) with the
+    external ``flows`` taken out as the returns take them out
+    (:func:`~stonks.insights.returns.twr_index`): money paid in or out is no
+    gain and no loss. ``None`` with fewer than two daily returns, or when one
+    cannot be measured (the book was empty that day)."""
+    index = [value for _, value in twr_index(points, flows) or []]
+    returns = bar_returns(index)
     if len(returns) < 2:
         return None
-    return _stats(returns, values)
+    return _stats(returns, index)
 
 
 def returns_risk(returns: Sequence[float]) -> RiskStats | None:

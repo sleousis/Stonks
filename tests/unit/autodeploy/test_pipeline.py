@@ -551,25 +551,58 @@ def test_a_schema_downgrade_is_refused(tmp_path: Path) -> None:
     assert done.record.result == "aborted" and "schema downgrade" in (done.record.reason or "")
 
 
+def _trading_due_in(h, minutes: float) -> None:
+    from datetime import timedelta
+
+    original = h.app.readiness
+    due = h.clock.now() + timedelta(minutes=minutes)
+
+    def readiness():
+        return original().model_copy(update={"next_trading_fire_at": due})
+
+    h.app.readiness = readiness  # type: ignore[method-assign]
+
+
 def test_a_trading_run_due_within_a_whole_update_defers(tmp_path: Path) -> None:
     """Review finding 8: the next trading fire must be later than the
     longest an update can take."""
-    from datetime import timedelta
-
     h = make_harness(tmp_path)
-    original = h.app.readiness
-
-    def soon():
-        ready = original()
-        return ready.model_copy(
-            update={"next_trading_fire_at": h.clock.now() + timedelta(minutes=30)}
-        )
-
-    h.app.readiness = soon  # type: ignore[method-assign]
+    _trading_due_in(h, 20)
     outcome = h.pipeline.deploy(DeployRequest(sha=NEW))
     assert isinstance(outcome, Deferred)
     assert outcome.blockers[0].kind == "trading_due"
     assert not any(e.startswith("drain") for e in h.app.events)
+
+
+def test_an_update_without_a_lake_migration_needs_no_time_for_a_backup(tmp_path: Path) -> None:
+    """The hours for the full backup and its check count only for a release
+    that takes one."""
+    h = make_harness(tmp_path)
+    assert h.pipeline.worst_case_seconds("none") < 30 * 60
+    assert h.pipeline.worst_case_seconds("state") < 30 * 60
+    _trading_due_in(h, 60)
+    assert _done(h.pipeline.deploy(DeployRequest(sha=NEW))).record.result == "deployed"
+
+
+def test_an_update_with_a_lake_migration_still_needs_the_backups_hours(tmp_path: Path) -> None:
+    h = make_harness(tmp_path)
+    h.builder.migrations[NEW] = LAKE_MIGRATION
+    _trading_due_in(h, 60)
+    outcome = h.pipeline.deploy(DeployRequest(sha=NEW))
+    assert isinstance(outcome, Deferred) and outcome.blockers[0].kind == "trading_due"
+    assert not any(e.startswith(("drain", "prepare backup")) for e in h.app.events)
+    assert h.current().sha == OLD
+
+
+def test_an_update_put_off_for_its_backup_builds_only_once(tmp_path: Path) -> None:
+    """The first try builds the release to learn that it migrates the lake.
+    The next ones know it and stop before the build."""
+    h = make_harness(tmp_path)
+    h.builder.migrations[NEW] = LAKE_MIGRATION
+    _trading_due_in(h, 60)
+    for _ in range(3):
+        assert isinstance(h.pipeline.deploy(DeployRequest(sha=NEW)), Deferred)
+    assert len(h.builder.builds) == 1
 
 
 def test_a_down_app_the_owner_stopped_is_not_deployed_over(tmp_path: Path) -> None:

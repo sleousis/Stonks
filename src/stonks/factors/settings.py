@@ -27,6 +27,11 @@ class FactorSettings(BaseModel):
     cache: Literal["parquet", "memory", "off"] = "parquet"
     #: Folder for Parquet panels (default: ``factor_panels`` next to the lake).
     cache_dir: Path | None = None
+    #: Disk space the Parquet panels may take, in GB. A write over it deletes
+    #: the least recently used panels, which are computed again when asked
+    #: for. A panel of 500 names over 10 years of daily bars takes about
+    #: 10 MB, so the default holds about three benches of the 158 factors.
+    cache_max_gb: float = Field(default=5.0, gt=0, le=10_000)
     #: Panels kept by the memory cache.
     memory_panels: int = Field(default=64, ge=1, le=10_000)
     #: Price tables of whole universes kept next to the Parquet panels, so
@@ -50,7 +55,7 @@ def make_panel_cache(settings: FactorSettings, lake_path: Path) -> PanelCache | 
     if settings.cache == "memory":
         return MemoryPanelCache(settings.memory_panels)
     root = settings.cache_dir or Path(lake_path).parent / DEFAULT_CACHE_FOLDER
-    return ParquetPanelCache(root)
+    return ParquetPanelCache(root, max_bytes=int(settings.cache_max_gb * 1_000_000_000))
 
 
 def make_market_cache(settings: FactorSettings, lake_path: Path) -> MarketPanelCache | None:

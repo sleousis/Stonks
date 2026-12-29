@@ -22,6 +22,12 @@ from stonks.production.risk import RiskPolicy
 from stonks.production.rules._stop_settings import ProtectiveStopSettings
 
 PF = "pf_default"
+
+
+def no_lake(_tickers):
+    return None
+
+
 FILLED = datetime(2026, 3, 17, 14, 30, tzinfo=UTC)
 NOW = FILLED + timedelta(minutes=61)
 ENTRY = "2026-03-16:pf_default:s1:AAPL.US:buy"
@@ -65,7 +71,7 @@ def held(state):
 def found(state, *, on=True, outside=None, support=None):
     return unprotected_positions(
         state, PF, settings_for=lambda sid: ProtectiveStopSettings(enabled=on), on=NOW.date(),
-        outside=outside, support=support,
+        outside=outside, actions=None, support=support,
     )  # fmt: skip
 
 
@@ -149,7 +155,7 @@ def test_positions_bought_by_hand_and_outside_have_their_own_line(held):
 def alert(state, *, now=NOW, on=True, minutes=60, events=None, support=None):
     events = [] if events is None else events
     risk = RiskPolicy.model_validate({"rules": {"protective_stops": {"enabled": on}}})
-    out = alert_missing_stops(state, risk, [PF], now=now, publish=events.append,
+    out = alert_missing_stops(state, risk, [PF], now=now, actions_for=no_lake, publish=events.append,
                               settings=StopAlertSettings(after_minutes=minutes),
                               support_for=lambda pid: support)  # fmt: skip
     return out, events
@@ -181,7 +187,7 @@ def test_the_alert_is_one_per_entry_until_a_later_stop_ends_too(held):
 
 def test_no_alert_with_stops_off_or_the_alert_off(held):
     assert alert(held, on=False)[1] == []
-    out = alert_missing_stops(held, RiskPolicy(), [PF], now=NOW,
+    out = alert_missing_stops(held, RiskPolicy(), [PF], now=NOW, actions_for=no_lake,
                               settings=StopAlertSettings(enabled=False))  # fmt: skip
     assert out.portfolios == 0
 
@@ -203,7 +209,9 @@ def test_at_a_broker_that_holds_no_stop_the_owner_is_told_until_they_accept(held
 def test_one_unreadable_portfolio_never_stops_the_rest(held):
     risk = RiskPolicy.model_validate({"rules": {"protective_stops": {"enabled": True}}})
     events = []
-    out = alert_missing_stops(held, risk, ["pf_gone", PF], now=NOW, publish=events.append)
+    out = alert_missing_stops(
+        held, risk, ["pf_gone", PF], now=NOW, actions_for=no_lake, publish=events.append
+    )
     assert out.failed == ("pf_gone",) and len(events) == 1
 
 

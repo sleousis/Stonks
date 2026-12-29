@@ -70,6 +70,10 @@ updates:
     groups:
       compose-images:
         patterns: ["*"]
+    # The model server stays on the version the PC runs natively. Move both
+    # together by hand (tests/unit/test_deploy_pc_compose.py checks the pin).
+    ignore:
+      - dependency-name: ollama/ollama
     commit-message:
       prefix: "Bump"
 
