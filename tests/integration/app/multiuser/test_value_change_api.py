@@ -222,6 +222,7 @@ def test_cash_nobody_listed_is_no_deposit_and_no_gain(client, settings, people, 
     """REQ-LEAD-CASH-5: it stays in what is left over, and no gain is quoted
     with it inside."""
     with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE portfolios SET broker_connection_id = 'bc_t' WHERE id = ?", [synced])
         state.execute(
             "UPDATE portfolio_snapshots SET cash = cash + 500, total_value = total_value + 500"
             " WHERE portfolio_id = ? AND as_of LIKE '2026-03-20%'",
