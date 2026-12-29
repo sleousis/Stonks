@@ -175,6 +175,14 @@ def test_strategies_see_both_the_real_price_and_the_adjusted_history():
         assert spot == close and adjusted_close == pytest.approx(close / 4)
 
 
+def test_a_condor_is_bought_back_when_its_wings_lose_their_bid(data):
+    cls = resolve_option_strategy("vol_premium_condor")
+    result = OptionsBacktester(cls({"iv_ratio": 0.8}), data, config()).run()
+    # an opening combo still needs a market on every leg
+    assert [r for r in result.rejections if ":close_group:" in r.client_id] == []
+    assert any(":close_group:" in f.client_id for f in result.fills)
+
+
 def test_covered_call_writes_calls_on_held_shares_and_they_expire_or_roll(data):
     result = OptionsBacktester(resolve_option_strategy("covered_call")(), data, config()).run()
     kinds = [e.kind for e in result.events]

@@ -80,6 +80,22 @@ class OptionQuote:
         return self.last
 
 
+def one_sided_exit(quote: OptionQuote, side: str, spot: float | None) -> float | None:
+    """What leaving a position costs or brings on a quote with an ask and no
+    bid, or ``None`` when the quote does not say. A buy pays the ask. Nobody
+    bids for the leg being sold, so it is given up for nothing, but only
+    while it is out of the money: a leg with exercise value waits for a bid."""
+    ask = quote.ask
+    if quote.bid or ask is None or not math.isfinite(ask) or ask <= 0:
+        return None
+    if side == "buy":
+        return ask
+    spot = spot if spot is not None else quote.underlying_price
+    if spot is None or quote.contract.intrinsic(spot) > 0:
+        return None
+    return 0.0
+
+
 @dataclass(frozen=True)
 class ChainSnapshot:
     underlying: str

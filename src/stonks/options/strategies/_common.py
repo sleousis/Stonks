@@ -9,6 +9,7 @@ from datetime import date
 from stonks.backtest.options_ledger import PositionGroup
 from stonks.core.params import ParameterSpec
 from stonks.options.analytics import analyze
+from stonks.options.chain import one_sided_exit
 from stonks.options.orders import ComboLeg, ComboOrder
 from stonks.options.strategy import OptionDecisionContext, OptionIntent
 
@@ -50,7 +51,8 @@ def buy_shares(
 
 
 def group_value(ctx: OptionDecisionContext, group: PositionGroup) -> float | None:
-    """The group's option legs at today's marks (``None`` if one is missing)."""
+    """The group's option legs at today's marks, a leg that lost its bid at
+    what leaving it takes (``None`` when a leg has neither)."""
     total = 0.0
     for instrument, qty in group.legs.items():
         contract = ctx.ledger.contracts.get(instrument)
@@ -58,7 +60,14 @@ def group_value(ctx: OptionDecisionContext, group: PositionGroup) -> float | Non
             continue
         chain = ctx.chains.get(contract.underlying)
         quote = chain.by_id().get(instrument) if chain is not None else None
-        mark = quote.mark if quote is not None else None
+        mark = None
+        if quote is not None:
+            mark = quote.mid
+            if mark is None:
+                side = "sell" if qty > 0 else "buy"
+                mark = one_sided_exit(quote, side, ctx.spot(contract.underlying))
+            if mark is None:
+                mark = quote.mark
         if mark is None:
             return None
         total += qty * mark * contract.multiplier

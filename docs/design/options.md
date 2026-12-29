@@ -94,7 +94,7 @@ flowchart TB
   EXP -- OTM --> ZERO[Expires worthless]
 ```
 
-- **Fills.** From the day's quote only: buy at `mid + f × half-spread`, sell at `mid − f × half-spread`, `f` configurable (default 1.0, i.e. at the touch). No quote, no fill: a model price never fills in v1. Fee per contract (e.g. $0.65) through the cost model.
+- **Fills.** From the day's quote only: buy at `mid + f × half-spread`, sell at `mid − f × half-spread`, `f` configurable (default 1.0, i.e. at the touch). No quote, no fill: a model price never fills in v1. A closing combo that buys back a short leg may meet legs with an ask and no bid: it buys them at the ask, and gives up a long leg out of the money at zero (`one_sided_exit` in `options/chain.py`). A live order still needs a two-sided quote on every leg (section 11). Fee per contract (e.g. $0.65) through the cost model.
 - **Multi-leg.** `ComboOrder(legs=[(contract_id, ratio, side)], net_limit)` fills all legs or none. Legs are ordinary positions; a `position_groups (group_id, portfolio_id, structure, legs_json, opened_at)` row ties them together for risk, P&L and exits.
 - **Expiry.** At the expiry close: ITM by at least $0.01 is exercised (OCC auto-exercise); physical settlement turns into `± multiplier × qty` shares of the underlying at the strike, cash settlement credits intrinsic value. OTM expires at zero.
 - **Early assignment** of short American options, via an `AssignmentModel` seam: default assigns a short call the day before ex-dividend when its extrinsic value is below the dividend, and a deep ITM short put when extrinsic value falls below a threshold. Configurable, reported.
