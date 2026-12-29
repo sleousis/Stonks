@@ -453,3 +453,24 @@ def test_regenerate_with_an_unknown_or_locked_model_is_refused(app, client, peop
         headers=alice,
     )
     assert locked.status_code == 409 and locked.json()["code"] == "locked"
+
+
+def test_an_error_before_the_answer_starts_gives_the_model_back(client, people, world, monkeypatch):
+    """CHAT-MODEL-9: a switch waits for running answers, so one that failed
+    before its first word must not count as running."""
+    import sqlite3
+
+    from stonks.app import assistant as assistant_app
+
+    alice = people["alice"]
+    cid = _conversation(client, alice["headers"])
+
+    def locked(*_args: Any, **_kw: Any) -> Any:
+        raise sqlite3.OperationalError("database is locked")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(assistant_app.guard, "gate_for", locked)
+        with pytest.raises(BaseException):  # noqa: B017 - the stream breaks off
+            _say(client, alice["headers"], cid)
+    rec = world["slot"].request_switch(QWEN, requester_id=alice["id"])
+    _until(lambda: rec.status == "ready")

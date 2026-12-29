@@ -48,7 +48,16 @@ export const OPEN_ORDER_STATUSES: ReadonlySet<string> = new Set([
 
 /** The reads a section can ask the store for. */
 export type HomeRead =
-  'portfolio' | 'orders' | 'follows' | 'paper' | 'waiting' | 'fills' | 'runs' | 'guide' | 'markets';
+  | 'portfolio'
+  | 'history'
+  | 'orders'
+  | 'follows'
+  | 'paper'
+  | 'waiting'
+  | 'fills'
+  | 'runs'
+  | 'guide'
+  | 'markets';
 
 /** One followed strategy's paper record: its return and its last 30 days. */
 export interface PaperRecord {
@@ -102,8 +111,14 @@ export class HomeStore {
     params: () => (this.wants('portfolio') ? { portfolio: this.ctx.selectedId() } : undefined),
     loader: () => this.ifBook<PortfolioView>(() => this.portfolioApi.get()),
   });
+  /** The figures since the start with the last three months of days, small enough for the first screen. */
   readonly pnl = resource({
     params: () => (this.wants('portfolio') ? { portfolio: this.ctx.selectedId() } : undefined),
+    loader: () => this.ifBook<PnlSeries>(() => this.portfolioApi.pnl({ view: 'overview' })),
+  });
+  /** Every day since the start, read once the curve shows a range longer than that. */
+  readonly pnlHistory = resource({
+    params: () => (this.wants('history') ? { portfolio: this.ctx.selectedId() } : undefined),
     loader: () => this.ifBook<PnlSeries>(() => this.portfolioApi.pnl()),
   });
   /** The latest orders: the tape reads their sides, the overview counts the open ones. */

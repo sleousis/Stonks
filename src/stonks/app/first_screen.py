@@ -33,7 +33,7 @@ _READS: tuple[str, ...] = (
     "/api/auth/consents",
     "/api/portfolios?limit=500&offset=0",
     "/api/portfolio{book}",
-    "/api/pnl{book}",
+    "/api/pnl?view=overview{&book}",
     "/api/halts?include_cleared=false&limit=500&offset=0",
     "/api/schedule?limit=1",
     "/api/ticks?limit=10",

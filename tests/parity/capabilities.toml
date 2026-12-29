@@ -1026,6 +1026,15 @@ cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = ["get_flow_schema", "check_flow", "get_strategy_flow"]
 
 [[capability]]
+id = "studio.tradingview"
+domain = "studio"
+title = "A strategy as a TradingView script, with what the script leaves out"
+routes = ["GET /api/studio/drafts/{draft_id}/tradingview", "GET /api/studio/strategies/{strategy_id}/tradingview"]
+console = ["getDraftTradingView", "getStrategyTradingView"]
+cli = "stonks studio tradingview"
+mcp = { limited = "a person takes the file to TradingView themselves" }
+
+[[capability]]
 id = "studio.versions"
 domain = "studio"
 title = "A draft's versions, going back to one, and copies"

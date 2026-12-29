@@ -18,7 +18,9 @@ import {
   getDraftFlow,
   getFlowValues,
   getDraftJobs,
+  getDraftTradingView,
   getDraftTrialCheck,
+  getStrategyTradingView,
   getStudioCapabilities,
   getRuleSpecSchema,
   listDraftBacktests,
@@ -107,6 +109,18 @@ export class StudioService {
   /** How many of its names the daily trading run does not trade. */
   trialCheck(draftId: string) {
     return unwrap(getDraftTrialCheck({ path: { draft_id: draftId }, headers: SILENT_HEADERS }));
+  }
+
+  /** The saved draft as a TradingView script. The panel shows a failure itself. */
+  draftTradingView(draftId: string) {
+    return unwrap(getDraftTradingView({ path: { draft_id: draftId }, headers: SILENT_HEADERS }));
+  }
+
+  /** A registered rule strategy as a TradingView script. */
+  strategyTradingView(strategyId: string) {
+    return unwrap(
+      getStrategyTradingView({ path: { strategy_id: strategyId }, headers: SILENT_HEADERS }),
+    );
   }
 
   delete(draftId: string) {

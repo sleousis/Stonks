@@ -40,6 +40,7 @@ import { FlowWhy } from './flow/flow-why';
 import { shortName } from './flow/flow-model';
 import { type RuleSpecDoc, toDoc } from './rule-spec';
 import { SpecJson } from './spec-json';
+import { TradingViewScriptPanel } from './tradingview-script';
 import { warnBeforeUnload } from '../../core/router/unsaved-changes';
 
 export type DraftTab = 'build' | 'test' | 'ship';
@@ -61,6 +62,7 @@ function isMoved(err: unknown): boolean {
   selector: 'app-draft-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TradingViewScriptPanel,
     AssistantOrigin,
     GuardedSection,
     RouterLink,

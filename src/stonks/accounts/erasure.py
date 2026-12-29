@@ -16,6 +16,10 @@ hook's ``erase``: sessions, calendar links, alerts, screens, watchlists,
 assistant history, unregistered Studio drafts, statement imports, journal
 playbooks, the free text written on portfolios and broker credentials go.
 
+All or nothing: when any table refuses a write, nothing is erased. The
+audit log names the tables, the account stays due and the daily cleanup
+tries again, so nobody is told their data is gone while some of it stays.
+
 What stays, anonymised (Owner ACCT5): the ``users`` row (scrubbed: no
 email, no password, no second factor, ``display_name = 'Deleted user'``,
 disabled, ``deleted_at`` set) is the pseudonymous id the kept rows point
@@ -85,6 +89,19 @@ class ErasureRefused(ConflictError):
 
     def problem_extensions(self) -> dict[str, object]:
         return {"blockers": [f"{p['name']} ({p['stage']})" for p in self.portfolios]}
+
+
+class ErasureIncomplete(ErasureRefused):
+    """A table would not let go of the person's rows, so nothing was erased."""
+
+    def __init__(
+        self,
+        tables: list[str],
+        message: str = "the account could not be deleted completely, so nothing was deleted yet;"
+        " Stonks tries again every day",
+    ) -> None:
+        super().__init__("conflict", message)
+        self.tables = tables
 
 
 class AccountErasure:
@@ -191,7 +208,59 @@ class AccountErasure:
         and a restore brought the account back (REQ-QUAL-PRIV-4), so the
         last-admin and live-portfolio checks that guard a first deletion
         are skipped. ``reason``: why an admin deleted it (kept in the
-        audit row, REQ-BOOKS-SEC-4)."""
+        audit row, REQ-BOOKS-SEC-4). :class:`ErasureIncomplete` when a table
+        refused a write: nothing is erased and the account stays due."""
+        try:
+            self._erase(user_id, actor=actor, by=by, ip=ip, replay=replay, reason=reason)
+        except ErasureIncomplete as exc:
+            # inside a caller's transaction, which still has to roll back,
+            # the caller does this (AccountDeletion.run_due)
+            if not self._state.con.in_transaction:
+                self.keep_due(user_id, exc, actor=actor, ip=ip, close=replay)
+            raise
+
+    def keep_due(
+        self,
+        user_id: str,
+        exc: ErasureIncomplete,
+        *,
+        actor: str,
+        ip: str | None = None,
+        close: bool = False,
+    ) -> None:
+        """After an erasure that did not stand: name the tables in the audit
+        log and leave the account due for the daily cleanup. ``close``: the
+        person was erased before (a restore brought them back), so nobody
+        signs in to the account meanwhile."""
+        now = _iso(self._clock())
+        _log.error("account.erasure_incomplete", user_id=user_id, tables=exc.tables)
+        with self._state.transaction():
+            self._state.execute(
+                "UPDATE users SET deletion_requested_at = COALESCE(deletion_requested_at, ?),"
+                " deletion_due_at = COALESCE(deletion_due_at, ?)"
+                + (", status = 'disabled'" if close else "")
+                + " WHERE id = ?",
+                [now, now, user_id],
+            )
+            AuditLog(self._state).record(
+                actor,
+                "account.deletion_incomplete",
+                "user",
+                user_id,
+                details={"tables": exc.tables},
+                ip=ip,
+            )
+
+    def _erase(
+        self,
+        user_id: str,
+        *,
+        actor: str,
+        by: str,
+        ip: str | None,
+        replay: bool,
+        reason: str | None,
+    ) -> None:
         with self._state.transaction():
             try:
                 user = UserRepository(self._state).get(user_id)
@@ -210,6 +279,8 @@ class AccountErasure:
             for hook in account_hooks():
                 hook.erase(ctx)
                 areas.append(hook.area)
+            if held := ctx.settle():
+                raise ErasureIncomplete(held)
             self._state.execute(
                 "UPDATE users SET email = NULL, display_name = ?, password_hash = NULL,"
                 " totp_secret_enc = NULL, mfa_enrolled_at = NULL, totp_last_step = NULL,"
