@@ -930,6 +930,7 @@
       "input_schema": {
         "properties": {
           "draft_id": {
+            "description": "a Studio draft id from list_drafts",
             "type": "string"
           },
           "first": {
@@ -4829,6 +4830,7 @@
       "input_schema": {
         "properties": {
           "draft_id": {
+            "description": "a Studio draft id from list_drafts",
             "type": "string"
           }
         },

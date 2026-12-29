@@ -333,7 +333,7 @@ Adds: `preview`, `outside_text`, `truncated`.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `draft_id` | string | yes |  |  |
+| `draft_id` | string | yes |  | a Studio draft id from list_drafts |
 | `first` | integer | yes |  | number of one version |
 | `second` | integer | yes |  | number of the other version |
 
@@ -632,7 +632,7 @@ Adds: `preview`, `outside_text`, `truncated`.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `draft_id` | string | yes |  |  |
+| `draft_id` | string | yes |  | a Studio draft id from list_drafts |
 
 ### `get_earnings_warnings`
 
