@@ -2,7 +2,7 @@ import type { BrokerInfo, HistoryRecord, VersionView } from '../../api/models';
 import type { ConfirmOptions } from '../../core/confirm/confirm.service';
 import { msg, t } from '../../core/i18n/translate';
 import type { PillTone } from '../../shared/ui/status-pill';
-import { isLiveBroker, realMoneyBooksCount } from '../orders/tick-confirm';
+import { isLiveBroker, realMoneyBooksRow } from '../orders/tick-confirm';
 
 /** The deployer's phase in plain words (docs/design/auto-deploy.md section 6). */
 const PHASE_WORDS: Readonly<Record<string, string>> = {
@@ -148,12 +148,7 @@ export function withLiveImpact(options: ConfirmOptions, broker: BrokerInfo | nul
           ticket: {
             kind: t('Restart'),
             live: true,
-            lines: [
-              {
-                label: t('Real-money portfolios'),
-                value: broker ? realMoneyBooksCount(broker) : '0',
-              },
-            ],
+            lines: broker ? [realMoneyBooksRow(broker)] : [],
           },
         }
       : {}),

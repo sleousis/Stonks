@@ -223,10 +223,15 @@ export class SettingsPage {
     return [
       { label: msg('Kind'), value: BROKER_KINDS[b.kind] ?? t('Simulated') },
       { label: msg('Account'), value: b.paper ? t('Paper') : t('Live') },
-      {
-        label: msg('Credentials'),
-        value: b.credentials_configured ? t('Configured') : t('Not configured'),
-      },
+      // These are Alpaca's keys. An IBKR gateway signs in by itself.
+      ...(b.kind === 'ibkr'
+        ? []
+        : [
+            {
+              label: msg('Credentials'),
+              value: b.credentials_configured ? t('Configured') : t('Not configured'),
+            },
+          ]),
       { label: msg('Live trading'), value: b.allow_live ? t('Allowed') : t('Not allowed') },
     ];
   });

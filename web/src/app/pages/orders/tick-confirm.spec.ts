@@ -82,9 +82,11 @@ describe('tick confirmation', () => {
     expect(ticket.message).toContain('Could not read whether a portfolio trades real money');
     expect(ticket.message).not.toContain('No real money moves');
     expect(ticket.message).not.toContain('This run trades real money.');
-    expect(ticket.ticket?.lines.find((l) => l.label === 'Real-money portfolios')?.value).toBe(
-      'Could not be read',
-    );
+    expect(ticket.ticket?.lines.at(-1)).toEqual({
+      label: 'Real-money portfolios',
+      value: 'Could not be read',
+      text: true,
+    });
   });
 
   it('follows the server when it says the system broker is a live account', () => {

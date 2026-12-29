@@ -336,6 +336,8 @@ describe('SettingsPage', () => {
     expect(broker).toContain('Interactive Brokers');
     expect(broker).toContain('Live');
     expect(broker).not.toContain('Simulated');
+    // the keys it reports are Alpaca's
+    expect(broker).not.toContain('Credentials');
     expect(el.textContent).toContain('Interactive Brokers on a live account.');
     expect(el.textContent).not.toContain('paper money only');
   });

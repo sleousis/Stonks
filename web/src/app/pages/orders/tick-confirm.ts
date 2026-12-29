@@ -32,10 +32,13 @@ export function realMoneyBooksLine(broker: BrokerInfo): string {
 }
 
 /** How many portfolios trade real money through their own broker, as a ticket line. */
-export function realMoneyBooksCount(broker: BrokerInfo): string {
-  return broker.real_money_books === null
-    ? t('Could not be read')
-    : String(broker.real_money_books);
+export function realMoneyBooksRow(broker: BrokerInfo) {
+  const n = broker.real_money_books;
+  const label = t('Real-money portfolios');
+  // Words, not a figure: they wrap inside the ticket.
+  return n === null
+    ? { label, value: t('Could not be read'), text: true }
+    : { label, value: String(n) };
 }
 
 /**
@@ -110,9 +113,7 @@ export function tickTicket(
         { label: t('As of'), value: request.as_of ?? t('Today') },
         { label: t('Tickers'), value: request.tickers?.join(', ') ?? t('All in the universe') },
         { label: t('Strategies'), value: t('Every approved strategy') },
-        ...(broker.real_money_books === 0
-          ? []
-          : [{ label: t('Real-money portfolios'), value: realMoneyBooksCount(broker) }]),
+        ...(broker.real_money_books === 0 ? [] : [realMoneyBooksRow(broker)]),
       ],
     },
   };
