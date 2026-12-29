@@ -57,6 +57,8 @@ export const HEADLINES_SHOWN = 5;
               @if (canLoad()) {
                 {{ plan.admin | t }}
                 <a class="text-link" [routerLink]="plan.link.path">{{ plan.link.label | t }}</a>
+              } @else {
+                {{ 'Your admin can add a plan that includes it.' | t }}
               }
             } @else {
               {{ 'No headlines in the last few days.' | t }}

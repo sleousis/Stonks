@@ -11249,6 +11249,7 @@
   "Fund {ticker}": "Αμοιβαίο {ticker}",
   "{pct} since {day}": "{pct} από {day}",
   "No index prices are stored yet. A chart shows once the data holds an index or a fund that follows it, such as SPY.US.": "Δεν υπάρχουν ακόμη αποθηκευμένες τιμές δεικτών. Ένα γράφημα εμφανίζεται μόλις τα δεδομένα έχουν έναν δείκτη ή ένα αμοιβαίο που τον ακολουθεί, όπως το SPY.US.",
+  "Your admin can load them.": "Μπορεί να τις φορτώσει ο διαχειριστής σας.",
   "Headlines": "Τίτλοι ειδήσεων",
   "Calendar and news": "Ατζέντα και ειδήσεις",
   "Could not load the markets": "Δεν φορτώθηκαν οι αγορές",

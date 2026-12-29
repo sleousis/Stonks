@@ -237,6 +237,7 @@ describe('the markets sections of Today', () => {
     it('says what is missing, with the way to fix it only for who can', async () => {
       const { el } = await render(IndexCharts, markets({ missing: ['indices'] }));
       expect(text(el)).toContain('No index prices are stored yet.');
+      expect(text(el)).toContain('Your admin can load them.');
       expect(el.querySelector('a')).toBeNull();
     });
 
@@ -302,6 +303,7 @@ describe('the markets sections of Today', () => {
     it('says there is no news source, apart from a quiet week', async () => {
       const { el } = await render(HeadlinesSection, markets({ missing: ['news'] }));
       expect(text(el)).toContain('come with a paid data plan, and none are stored yet.');
+      expect(text(el)).toContain('Your admin can add a plan that includes it.');
       expect(el.querySelector('.hint a')).toBeNull();
     });
 

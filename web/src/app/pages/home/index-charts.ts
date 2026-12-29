@@ -73,6 +73,8 @@ export function indexCell(line: IndexLine): IndexCell {
             }}
             @if (canLoad()) {
               <a class="text-link" routerLink="/data">{{ 'Open Data' | t }}</a>
+            } @else {
+              {{ 'Your admin can load them.' | t }}
             }
           </p>
         } @else {
