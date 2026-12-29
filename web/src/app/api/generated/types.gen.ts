@@ -1434,6 +1434,38 @@ export type BackfillPhaseView = {
 };
 
 /**
+ * BackfillPreviewView
+ *
+ * What a phase that runs on request only would do. Nothing runs.
+ */
+export type BackfillPreviewView = {
+    /**
+     * Hours
+     */
+    hours: number;
+    /**
+     * Phase
+     */
+    phase: string;
+    /**
+     * Requests
+     */
+    requests: number;
+    /**
+     * Rows
+     */
+    rows: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Units
+     */
+    units: number;
+};
+
+/**
  * BackfillReasonBody
  *
  * Pause or resume, and why.
@@ -55030,6 +55062,52 @@ export type PauseBackfillResponses = {
 };
 
 export type PauseBackfillResponse = PauseBackfillResponses[keyof PauseBackfillResponses];
+
+export type PreviewBackfillPhaseData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Phase
+         */
+        phase: string;
+    };
+    url: '/api/ingest/backfill/preview';
+};
+
+export type PreviewBackfillPhaseErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PreviewBackfillPhaseError = PreviewBackfillPhaseErrors[keyof PreviewBackfillPhaseErrors];
+
+export type PreviewBackfillPhaseResponses = {
+    /**
+     * Successful Response
+     */
+    200: BackfillPreviewView;
+};
+
+export type PreviewBackfillPhaseResponse = PreviewBackfillPhaseResponses[keyof PreviewBackfillPhaseResponses];
 
 export type ResumeBackfillData = {
     body: BackfillReasonBody;

@@ -509,6 +509,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 |--------|------|---------|------|---------|----------|
 | GET | `/api/ingest/backfill/failed` | List Backfill Failed Units | `operations.run` |  | [Page_BackfillFailedUnitView_](#page_backfillfailedunitview_) |
 | POST | `/api/ingest/backfill/pause` | Pause Backfill | `operations.run` | [BackfillReasonBody](#backfillreasonbody) | [BackfillStatusView](#backfillstatusview) |
+| GET | `/api/ingest/backfill/preview` | Preview Backfill Phase | `operations.run` |  | [BackfillPreviewView](#backfillpreviewview) |
 | POST | `/api/ingest/backfill/resume` | Resume Backfill | `operations.run` | [BackfillReasonBody](#backfillreasonbody) | [BackfillStatusView](#backfillstatusview) |
 | POST | `/api/ingest/backfill/retry` | Retry Backfill | `operations.run` | [BackfillRetryBody](#backfillretrybody) | [BackfillRetryView](#backfillretryview) |
 | POST | `/api/ingest/backfill/start` | Start Backfill | `operations.run` | [BackfillStartBody](#backfillstartbody) | [BackfillStatusView](#backfillstatusview) |
@@ -1900,6 +1901,19 @@ A part of a phase given up on after its last attempt.
 | `retry` | integer | yes |  |
 | `rows` | integer | yes |  |
 | `title` | string | yes |  |
+
+### BackfillPreviewView
+
+What a phase that runs on request only would do. Nothing runs.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `hours` | number | yes |  |
+| `phase` | string | yes |  |
+| `requests` | integer | yes |  |
+| `rows` | integer | yes |  |
+| `title` | string | yes |  |
+| `units` | integer | yes |  |
 
 ### BackfillReasonBody
 
