@@ -1114,6 +1114,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
 | GET | `/api/studio/drafts/{draft_id}/revisions` | List Draft Revisions | sign-in |  | [DraftRevisions](#draftrevisions) |
 | POST | `/api/studio/drafts/{draft_id}/revisions/{number}/restore` | Restore Draft Revision | `lab.run` |  | [Draft](#draft) |
+| GET | `/api/studio/drafts/{draft_id}/tradingview` | Draft Tradingview | sign-in |  | [TradingViewScript](#tradingviewscript) |
 | GET | `/api/studio/drafts/{draft_id}/trial-check` | Get Draft Trial Check | `lab.run` |  | [TrialCheckView](#trialcheckview) |
 | POST | `/api/studio/drafts/{draft_id}/validate` | Validate Draft | `lab.run` | [ValidateRequest](#validaterequest) \| null | [DraftValidation](#draftvalidation) |
 | POST | `/api/studio/first-visit` | First Visit | `lab.run` |  | [FirstVisit](#firstvisit) |
@@ -1122,6 +1123,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/studio/schema` | Schema | sign-in |  | object |
 | POST | `/api/studio/spec/validate` | Validate Spec | `lab.run` | [SpecValidateRequest](#specvalidaterequest) | [DraftValidation](#draftvalidation) |
 | GET | `/api/studio/strategies/{strategy_id}/flow` | Strategy Flow | sign-in |  | [StrategyFlow](#strategyflow) |
+| GET | `/api/studio/strategies/{strategy_id}/tradingview` | Strategy Tradingview | sign-in |  | [TradingViewScript](#tradingviewscript) |
 | GET | `/api/studio/templates` | Templates | sign-in |  | list[[RuleTemplateView](#ruletemplateview)] |
 
 ## subscriptions endpoints
@@ -10107,10 +10109,12 @@ One row per day. ``strategy_id`` is ``None`` for the real portfolio and a shadow
 | `corrections` | list[[PnlCorrectionView](#pnlcorrectionview)] | no |  |
 | `costs` | [PnlCostSplitView](#pnlcostsplitview) \| null | no |  |
 | `day_change` | [DayChangeView](#daychangeview) \| null | no |  |
+| `first_day` | date \| null | no |  |
 | `fx_as_of` | date \| null | no |  |
 | `fx_missing` | list[string] | no |  |
 | `fx_stale_day` | date \| null | no |  |
 | `live` | boolean \| null | no |  |
+| `max_drawdown` | number \| null | no |  |
 | `mwr` | number \| null | no |  |
 | `mwr_annualized` | boolean \| null | no |  |
 | `net_flows` | number | no |  |
@@ -12371,6 +12375,13 @@ Store a screen (``spec`` or ``screen_id``) as a universe.
 | `refresh_job` | [Job](#job) \| null | no |  |
 | `universe` | [UniverseView](#universeview) | yes |  |
 | `warnings` | list[string] | no |  |
+
+### ScriptNote
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes | A stable name for the note, such as `ranking`. |
+| `text` | [Text](#text) | yes |  |
 
 ### SearchHitView
 
@@ -14850,6 +14861,22 @@ Replaces the scope. A null list is no limit.
 | `asset_classes` | list["equity" \| "crypto" \| "commodity" \| "bond"] \| null | yes | The asset classes the portfolio may open. Null is every one. |
 | `markets` | list[string] \| null | yes | The markets it may open, as the code after the dot of a ticker (US in AAPL.US). Null is every one. |
 | `portfolio_id` | string | yes |  |
+
+### TradingViewScript
+
+The rules as a Pine Script file, or the reasons there is none.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `different` | list[[ScriptNote](#scriptnote)] | yes | What the script does in another way than Stonks. Also in the file. |
+| `filename` | string | yes |  |
+| `made_on` | date | yes |  |
+| `missing` | list[[ScriptNote](#scriptnote)] | yes | What Stonks does that the script does not. Also in the file. |
+| `name` | string | yes |  |
+| `pine_version` | integer | yes |  |
+| `refused` | list[[ScriptNote](#scriptnote)] | yes | Why there is no script. Empty when there is. |
+| `script` | string \| null | yes | The whole file. Null when `refused` has a reason. |
+| `version` | string | yes | Which rules these are, as the script's header says it: `draft, version 3`, or `strategy` and its id. |
 
 ### TrailingYear
 

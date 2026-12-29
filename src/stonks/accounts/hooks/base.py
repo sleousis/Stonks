@@ -66,6 +66,8 @@ class EraseContext(_Tables):
     files: list[Path] = field(default_factory=list)
     #: What a hook adds to the ``account.deleted`` audit row.
     details: dict[str, Any] = field(default_factory=dict)
+    #: Writes a table refused, tried once more by :meth:`settle`.
+    _refused: list[tuple[str, list[object], str]] = field(default_factory=list)
 
     def portfolios(self) -> list[Any]:
         """The person's portfolios (``id``, ``kind``)."""
@@ -74,8 +76,9 @@ class EraseContext(_Tables):
         )
 
     def _guarded(self, query: str, params: list[object], table: str) -> bool:
-        """Run one write in a savepoint. A table that is missing or held by
-        a reference is skipped (logged) rather than failing the erasure."""
+        """Run one write in a savepoint. A missing table has nothing to
+        write. A failed write (a row held by a reference, a trigger) is
+        kept for :meth:`settle`, so the other hooks still run."""
         if not self.has(table):
             return True
         self.state.execute("SAVEPOINT erase_row")
@@ -85,9 +88,19 @@ class EraseContext(_Tables):
             self.state.execute("ROLLBACK TO erase_row")
             self.state.execute("RELEASE erase_row")
             _log.warning("account.erase_skipped", table=table, error_type=type(exc).__name__)
+            self._refused.append((query, params, table))
             return False
         self.state.execute("RELEASE erase_row")
         return True
+
+    def settle(self) -> list[str]:
+        """Try each refused write once more, now that every hook ran and the
+        rows that held it may be gone. Returns the tables that still refuse:
+        the erasure does not stand while there is one."""
+        again, self._refused = self._refused, []
+        for query, params, table in again:
+            self._guarded(query, params, table)
+        return sorted({table for _, _, table in self._refused})
 
     def delete(self, table: str, where: str, params: list[object]) -> bool:
         return self._guarded(f"DELETE FROM {table} WHERE {where}", params, table)
