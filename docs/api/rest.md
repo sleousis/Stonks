@@ -8366,6 +8366,7 @@ What an approval may carry.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `confirm_amount` | number \| null | no | A large order's amount typed back, in the portfolio currency (REQ-PORT-PRE-14). Needed when the approval answers large_order_unconfirmed. |
+| `currency` | string \| null | no | The currency confirm_amount was typed in, as large_order named it. An amount in another currency than the portfolio's confirms nothing. Default: the portfolio's. |
 
 ### OrderDraftCreate
 

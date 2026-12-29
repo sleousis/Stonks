@@ -19691,6 +19691,12 @@ export type OrderDraftApprove = {
      * A large order's amount typed back, in the portfolio currency (REQ-PORT-PRE-14). Needed when the approval answers large_order_unconfirmed.
      */
     confirm_amount?: number | null;
+    /**
+     * Currency
+     *
+     * The currency confirm_amount was typed in, as large_order named it. An amount in another currency than the portfolio's confirms nothing. Default: the portfolio's.
+     */
+    currency?: string | null;
 };
 
 /**
