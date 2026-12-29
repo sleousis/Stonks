@@ -203,7 +203,9 @@ def test_a_draft_needs_a_resolved_ticker_and_gets_a_retry_key(store):
     results = [e.data for e in events if e.kind == "tool_result"]
     assert results[0]["error"] == UNRESOLVED
     ran = [a for n, a in bridge.calls if n == "draft_order"]
-    assert ran == [{**draft.arguments, "retry_key": f"{conv.id}:d2"}]
+    # Stonks makes the key, whatever the model sent
+    assert len(ran) == 1 and ran[0].pop("retry_key") not in ("mine", "", None)
+    assert ran == [draft.arguments]
     turns = store.turns(conv.id)
     assert turns[-1]["draft_ids"] and turns[-1]["prompt_version"] == PROMPT_VERSION
     assert (
