@@ -16329,7 +16329,7 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `end_day` | date \| null | yes |  |
 | `end_value` | number \| null | yes |  |
 | `fx_missing` | list[string] | no | Currencies with no rate. |
-| `gain` | number \| null | yes | The change with deposits and withdrawals taken out. Null when one of them has no exchange rate, since the gain would then hold money that was moved. |
+| `gain` | number \| null | yes | The change with deposits and withdrawals taken out. Null when one of them has no exchange rate or cash is not confirmed as a deposit, since the gain would then hold money that was moved. |
 | `holdings` | list[[HoldingChangeView](#holdingchangeview)] | no | One row per holding, the largest effect first. |
 | `notes` | list[string] | no |  |
 | `parts` | [ValuePartsView](#valuepartsview) \| null | yes |  |
@@ -16338,6 +16338,7 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `series` | "paper" \| "live" | yes | paper, or live (real money). |
 | `start_day` | date \| null | yes | Null when the history does not reach back so far. |
 | `start_value` | number \| null | yes |  |
+| `unconfirmed` | number \| null | no | Cash that went up at the broker with no listed reason. It is in what is left over. Null when there is none. |
 | `unexplained` | [ValueUnexplainedView](#valueunexplainedview) \| null | yes |  |
 | `unpriced` | list[string] | no | Holdings with no price or rate, left out of the split. |
 
