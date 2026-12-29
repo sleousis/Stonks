@@ -654,6 +654,9 @@ snapshot_max_gb = 50
 # any job starts: tickers and window per run or backtest, strategies and
 # tickers per sweep.
 max_tickers = 1000
+# A rank test, or a run or backtest of a strategy that ranks its whole
+# universe, on daily bars only (owner LEAD8).
+max_ranking_tickers = 5000
 max_window_years_daily = 30
 max_window_years_intraday = 2
 max_sweep_strategies = 50
@@ -1015,6 +1018,15 @@ licence = "commercial"                 # public records
 user_agent = ""
 min_request_interval_seconds = 0.125   # the SEC allows 10 requests a second
 forms = ["8-K", "8-K/A", "10-Q", "10-K", "10-K/A"]
+
+[sources.european_filings]
+# Yearly reports of EU and UK companies for `stonks ingest europe`, from
+# the free index filings.xbrl.org (REQ-LEAD-HIST-14). No key. It is not
+# complete, and Germany and Ireland are missing. If you read it often, the
+# index asks you to name a contact here, e.g. "stonks jane@example.com".
+licence = "commercial"                 # its terms put no limit on use
+user_agent = ""
+min_request_interval_seconds = 1.0
 
 [sources.guard]
 # Size limits every source applies to vendor answers (REQ-DATA-SRC-14). An

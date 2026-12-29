@@ -225,6 +225,7 @@ _READERS: Mapping[str, str] = {
     "get_corporate_filings": "get_corporate_filings",
     "get_institutional_holdings": "get_institutional_holdings",
     "get_filed_facts": "get_filed_facts",
+    "get_european_facts": "get_european_facts",
     "statement_sources": "get_statement_versions",
     "get_earnings_calendar": "get_earnings_calendar",
     "get_earnings_calendar_as_known": "get_earnings_calendar_as_of",
@@ -703,6 +704,14 @@ class PointInTimeLake:
             pd.Series(full["filing_date"]), self._filed_by - timedelta(days=1)
         )
         return _rows(full, (~dated & self._accepted(full)) | by_filing)
+
+    def _read_get_european_facts(self, tickers: Any = None) -> pd.DataFrame:
+        """Yearly figures of EU and UK companies whose report the European
+        filings index had added before the decision's day
+        (REQ-LEAD-HIST-14)."""
+        key = ("european_facts", tuple(tickers) if tickers is not None else None)
+        full = self._cached(key, lambda: self._lake.get_european_facts(tickers))
+        return full if full.empty else _rows(full, self._accepted(full))
 
     # ---- earnings reports -------------------------------------------------------
 

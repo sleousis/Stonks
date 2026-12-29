@@ -60,6 +60,16 @@ def process_private_bytes() -> int | None:
         return None
 
 
+def free_ram_bytes() -> int | None:
+    """Physical memory the machine can still give out, or ``None``."""
+    try:
+        import psutil
+
+        return int(psutil.virtual_memory().available)
+    except Exception:
+        return None
+
+
 def total_ram_bytes() -> int | None:
     """Physical memory this process may use: the machine's RAM, or a
     container's cgroup limit when that is lower. ``None`` when unknown."""

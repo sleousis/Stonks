@@ -155,6 +155,11 @@ def ingest_edgar(
         _ingest(app, body, what=f"EDGAR {kind} ingest")
 
 
+def ingest_europe(app: RunningApp, *, tickers: str | None, since: str | None) -> None:
+    body = {"kind": "europe", "tickers": split_csv(tickers), **_given(since=since)}
+    _ingest(app, body, what="ingest of European yearly reports")
+
+
 def ingest_aggregate(
     app: RunningApp, *, tickers: str, source_interval: str, target_interval: str
 ) -> None:
@@ -360,10 +365,12 @@ def screener_save(app: RunningApp, *, name: str, spec: str) -> None:
     app.done(f"saved {saved['id']} ({saved['name']})")
 
 
-def ranking_save(app: RunningApp, *, name: str, spec: str | None, file: Path | None) -> None:
+def ranking_save(
+    app: RunningApp, *, name: str, spec: str | None, file: Path | None, copy_of: str | None
+) -> None:
     from stonks.cli_rankings import read_spec
 
-    body = {"name": name, "spec": read_spec(spec, file)}
+    body = _given(name=name, spec=read_spec(spec, file), copy_of=copy_of)
     saved = app.post("/api/factors/rankings", body, what="ranking system")
     app.done(f"saved {saved['id']} ({saved['name']}, {saved['factor_count']} factors)")
 
@@ -371,6 +378,67 @@ def ranking_save(app: RunningApp, *, name: str, spec: str | None, file: Path | N
 def ranking_delete(app: RunningApp, *, ranking_id: str) -> None:
     app.delete(f"/api/factors/rankings/{_seg(ranking_id)}", what="ranking system delete")
     app.done(f"deleted {ranking_id}")
+
+
+def rank_test(
+    app: RunningApp,
+    *,
+    factor: str,
+    start: str,
+    end: str,
+    tickers: str | None,
+    universe_id: str | None,
+    interval: str,
+    buckets: int,
+    every_bars: int,
+    benchmark: str,
+    cash: float,
+    no_record: bool,
+    json_path: str | None,
+    compare_universe: str | None,
+) -> None:
+    """Queue the rank test in the running app, once per universe."""
+    from stonks.cli import _parse_tickers
+
+    if json_path is not None:
+        app.refuse("--json is written by this shell only. Leave it out to queue the test there")
+    body = _given(
+        factor=factor,
+        start=start,
+        end=end,
+        universe=_parse_tickers(tickers) or None,
+        universe_id=universe_id,
+        interval=interval,
+        n_buckets=buckets,
+        every_bars=every_bars,
+        benchmark=benchmark,
+        cash=cash,
+        record=not no_record,
+    )
+    app.job("/api/factors/rank-tests", body, what="rank test")
+    if compare_universe is not None:
+        other = {k: v for k, v in body.items() if k != "universe"}
+        app.job(
+            "/api/factors/rank-tests", other | {"universe_id": compare_universe}, what="rank test"
+        )
+
+
+def ranking_model_save(app: RunningApp, *, name: str, recipe: Path) -> None:
+    from stonks.cli_ranking_models import read_recipe
+
+    body = {"name": name, "recipe": read_recipe(recipe)}
+    saved = app.post("/api/factors/ranking-models", body, what="ranking model")
+    app.done(f"saved {saved['id']} ({saved['name']}), {saved['untrained']} versions to train")
+
+
+def ranking_model_train(app: RunningApp, *, model_id: str, through: str | None) -> None:
+    path = f"/api/factors/ranking-models/{_seg(model_id)}/train"
+    app.job(path, _given(through=through), what="training of the ranking model")
+
+
+def ranking_model_delete(app: RunningApp, *, model_id: str) -> None:
+    app.delete(f"/api/factors/ranking-models/{_seg(model_id)}", what="ranking model delete")
+    app.done(f"deleted {model_id}")
 
 
 def screener_delete(app: RunningApp, *, screen_id: str) -> None:

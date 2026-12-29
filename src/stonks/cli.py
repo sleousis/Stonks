@@ -932,6 +932,36 @@ def ingest_edgar(
             _print_result(pipeline.run_filed_facts(names))
 
 
+@ingest_app.command("europe")
+@through_app(app_writes.ingest_europe, audit="ingest.start")
+def ingest_europe(
+    tickers: str | None = typer.Option(
+        None,
+        "--tickers",
+        callback=check_tickers,
+        help="EU and UK tickers, e.g. DBG.PA (default: every one whose LEI the lake knows)",
+    ),
+    since: str | None = typer.Option(
+        None, "--since", help="first year to read, by any day in it", callback=_validate_iso_date
+    ),
+) -> None:
+    """Pull the yearly figures of EU and UK companies from the free European
+    filings index. Each figure counts only from the day after the index added
+    its report. The index is not complete, and Germany and Ireland are
+    missing."""
+    from stonks.app.ingest_kinds import run_europe
+
+    settings = _settings()
+    since_d = date.fromisoformat(since) if since else None
+    names = _parse_tickers(tickers) if tickers else None
+    with _open_lake(settings.lake.path) as lake:
+        lake.migrate()
+        try:
+            _print_result(run_europe(settings, lake, names, since=since_d))
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc)) from None
+
+
 @ingest_app.command("aggregate")
 @through_app(app_writes.ingest_aggregate, audit="ingest.start")
 def ingest_aggregate(

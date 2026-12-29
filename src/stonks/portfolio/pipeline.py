@@ -24,6 +24,8 @@ Step 4 has two routes:
 - every other constructor: the target weights are diffed against the book
   with the no-trade buffer (:func:`~stonks.portfolio.orders.orders_from_targets`).
   A held ticker no strategy targets any more is sold, so exits need no owner.
+  A strategy with a separate sell rank (``band_scores``, REQ-LEAD-RANK-12)
+  still targets the names it owns until they fall below that rank.
 
 The result carries the target book and, per ticker, each strategy's share of
 it (``attribution``), so P&L can be attributed per strategy per portfolio.
@@ -474,6 +476,7 @@ def _from_targets(
         if book.unscored:
             return _hold_all(TargetBook(), book, market)
         return PipelineResult(orders=[], target_book=TargetBook(), reason="no_signals")
+    signals = _with_sell_band(signals, book, market, strategies)
     shorting = book.allow_short and _any_shorts(signals, strategies)
     if shorting:
         constructor = _long_short(book.construction)
@@ -552,6 +555,37 @@ def _from_targets(
         fx_missing=unrated,
         held_unscored=still_held(keep, risk.orders, book.portfolio.positions),
     )
+
+
+def _with_sell_band(
+    signals: dict[str, dict[str, float]],
+    book: BookInput,
+    market: MarketView,
+    strategies: Callable[[str], Decider] | None,
+) -> dict[str, dict[str, float]]:
+    """``signals`` plus, for a strategy with a separate sell rank, its score
+    of each held name it owns that left the top slice and is still inside
+    the band. A name nobody of the book's strategies owns is never added, so
+    nothing is bought from the band."""
+    if strategies is None:
+        return signals
+    out = dict(signals)
+    for sid, scores in signals.items():
+        band_scores = getattr(strategies(sid), "band_scores", None)
+        if not callable(band_scores):
+            continue
+        band = band_scores(market.as_of)
+        kept = {
+            t: band[t]
+            for t, quantity in book.portfolio.positions.items()
+            if quantity > 0
+            and t in band
+            and t not in scores
+            and book.prior_attribution.get(t, {}).get(sid)
+        }
+        if kept:
+            out[sid] = {**scores, **kept}
+    return out
 
 
 # ---- helpers ---------------------------------------------------------------------

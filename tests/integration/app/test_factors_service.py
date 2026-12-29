@@ -290,3 +290,113 @@ def test_a_rank_test_runs_unchanged_on_a_second_universe(service):
     assert len(_rank_runs(service)) == 2
     with pytest.raises(ValidationError):
         service.rank_test_pair(request, "fac")
+
+
+# ---- ranking systems in a rank test (REQ-LEAD-RANK-8) --------------------------------
+
+
+def _person(settings, email: str):
+    from stonks.accounts import Role, UserRepository
+    from stonks.app.auth import session_principal
+
+    with AppContext(settings).state() as state:
+        user = UserRepository(state).create(email=email, name=email, role=Role.TRADER)
+    return session_principal(user.id, Role.TRADER)
+
+
+def _tree(*, factor: str = "ROC5", weight: float = 1.0, name: str = "Trend") -> dict:
+    return {
+        "root": {
+            "children": [
+                {"kind": "group", "name": name, "weight": 2 * weight,
+                 "children": [{"factor": factor}]},
+                {"factor": "$close", "direction": "lower", "weight": weight},
+            ]
+        }
+    }  # fmt: skip
+
+
+SYSTEM_TEST = RankTestRequest(
+    factor="set below", universe=TICKERS, start=date(2025, 9, 1), end=date(2026, 3, 31),
+    n_buckets=5, every_bars=10, benchmark="none",
+)  # fmt: skip
+
+
+def test_every_change_of_a_system_and_its_copies_is_one_count(settings, service):
+    """REQ-LEAD-RANK-8 (P2): factors, weights and buckets changed, a copy, a
+    renamed tree and a deleted one saved again all count as the same system."""
+    from stonks.app.ranking import RankingService, RankingSystemCreate, RankingSystemUpdate
+
+    rankings, ann = RankingService(service._ctx), _person(settings, "ann@example.com")
+
+    def tested(ranking_id: str, **change) -> int | None:
+        request = SYSTEM_TEST.model_copy(update={"factor": ranking_id} | change)
+        result = service.rank_test(request, owner_id=ann.user_id)
+        assert result.status == "ok"
+        return result.trials
+
+    def save(name: str, **body):
+        return rankings.create(ann, RankingSystemCreate.model_validate({"name": name} | body))
+
+    first = save("Trend", spec=_tree())
+    assert first.origin_id == first.id
+    assert tested(first.id) == 1
+    assert tested(first.id, n_buckets=10) == 2
+    rankings.update(ann, first.id, RankingSystemUpdate.model_validate({"spec": _tree(weight=1)}))
+    rankings.update(
+        ann, first.id, RankingSystemUpdate.model_validate({"spec": _tree(factor="ROC20")})
+    )
+    assert tested(first.id) == 3
+
+    copy = save("My copy", copy_of=first.id)
+    assert copy.spec == rankings.get(ann, first.id).spec and copy.origin_id == first.id
+    edited = save("Edited copy", copy_of=first.id, spec=_tree(factor="ROC10"))
+    assert tested(copy.id) == 4 and tested(edited.id) == 5
+    # the same tree typed again, with other names and evenly scaled weights
+    assert save("Typed again", spec=_tree(weight=3, name="Other")).origin_id == first.id
+    for system in (first, copy):
+        rankings.delete(ann, system.id)
+    back = save("Back", spec=_tree(factor="ROC20"))
+    assert tested(back.id) == 6
+
+    # another idea, and another person, start their own count
+    other = save("Low prices", spec={"root": {"children": [{"factor": "$close"}]}})
+    assert tested(other.id) == 1
+    bob = _person(settings, "bob@example.com")
+    with pytest.raises(NotFoundError):
+        service.rank_test(SYSTEM_TEST.model_copy(update={"factor": back.id}), owner_id=bob.user_id)
+    theirs = rankings.create(
+        bob, RankingSystemCreate.model_validate({"name": "T", "spec": _tree()})
+    )
+    assert theirs.origin_id == theirs.id
+
+
+def test_a_stored_test_of_a_system_reruns_the_tree_it_tested(settings, service):
+    """REQ-LEAD-RANK-10: an edit or a delete later does not change the rerun."""
+    from stonks.app.ranking import RankingService, RankingSystemCreate
+
+    rankings, ann = RankingService(service._ctx), _person(settings, "ann@example.com")
+    saved = rankings.create(
+        ann, RankingSystemCreate.model_validate({"name": "Trend", "spec": _tree()})
+    )
+    service.rank_test(SYSTEM_TEST.model_copy(update={"factor": saved.id}), owner_id=ann.user_id)
+    with service._ctx.state() as state:
+        run = state.sql("SELECT id FROM lab_runs")[0]["id"]
+    rankings.delete(ann, saved.id)
+    check = service.verify_rank_test(run)
+    assert check.moved is False and check.data_changed is False
+
+
+def test_a_rank_test_takes_as_many_names_as_the_limit_says(settings, service):
+    """REQ-LAB-PERF-1, LEAD8: refused in words before any bar is read."""
+    settings.lab.limits.max_tickers = 3
+    settings.lab.limits.max_ranking_tickers = 11
+    request = SYSTEM_TEST.model_copy(update={"factor": "ROC5"})
+    with pytest.raises(ValidationError, match="12 tickers is more than the 11"):
+        service.rank_test(request)
+    settings.lab.limits.max_ranking_tickers = 12
+    assert service.rank_test_size(request) == 12
+    with pytest.raises(ValidationError, match="daily bars only"):
+        service.rank_test_size(
+            request.model_copy(update={"interval": "1h", "start": date(2025, 11, 1)})
+        )

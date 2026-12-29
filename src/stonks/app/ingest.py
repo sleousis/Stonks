@@ -77,6 +77,7 @@ IngestKind = Literal[
     "facts",
     "aggregate",
     "all_intervals",
+    "europe",
     "statement_audit",
     "estimates",
 ]

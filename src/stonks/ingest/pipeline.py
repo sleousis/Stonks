@@ -622,6 +622,23 @@ class IngestPipeline:
             kind="insider_filings", units=[({"ticker": t}, partial(ingest, t)) for t in tickers]
         )
 
+    def run_european_facts(self, leis: Sequence[str], years: Sequence[int]) -> IngestRunResult:
+        """Pull the yearly figures of EU and UK companies, each correction a
+        new version known from the day after the index added its report, into
+        ``european_fact_versions`` (REQ-LEAD-HIST-14). One company, by its
+        LEI, is one unit."""
+        from stonks.store.european_facts import store_european_facts
+
+        source: Any = self._source
+
+        def ingest(lei: str) -> dict[str, Any]:
+            rows = source.fetch_european_facts(lei, years)
+            return {"rows": store_european_facts(self._lake, rows)}
+
+        return self._run_units(
+            kind="european_facts", units=[({"ticker": x}, partial(ingest, x)) for x in leis]
+        )
+
     def run_filed_facts(self, tickers: Sequence[str]) -> IngestRunResult:
         """Pull each company's statement figures as filed, every correction
         a new version with its filing's accession number and ``known_at``,
