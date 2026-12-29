@@ -229,6 +229,8 @@ def test_passkey_sign_in(browse, stack, viewport):
     v.check_page("profile-passkeys")
 
     # A new sign-in: the password, then the fingerprint, no code typed.
+    # Leave the page first: it still polls, and a poll without its cookies is a 401.
+    page.goto("about:blank")
     v.context.clear_cookies()
     page.goto(site + "/login")
     page.get_by_label("Email").fill(person.email)
