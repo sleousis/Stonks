@@ -7872,7 +7872,7 @@ A name with no figures, and why.
 | `last_day` | date \| null | no |  |
 | `money_share` | number \| null | no | Its part of the money, if known. |
 | `needed` | integer | no | Fewest daily returns that count. |
-| `reason` | "no_prices" \| "short_history" \| "starts_late" \| "stopped" \| "few_shared_days" \| "no_ticker" \| "no_rate" \| "no_value" | yes | no_prices: none stored. short_history: under needed days. starts_late: its first price is past the middle of the period. stopped: its last price is over ten days behind the others. few_shared_days: it trades on other days. no_rate: no exchange rate to the currency. no_ticker: Stonks knows no ticker for it. no_value: no price to value it with. |
+| `reason` | "no_prices" \| "short_history" \| "starts_late" \| "stopped" \| "few_shared_days" \| "no_ticker" \| "no_rate" \| "no_value" | yes | no_prices: none stored. short_history: under needed days. starts_late: its first price is past the middle of the period. stopped: its last price is over ten days behind the others. few_shared_days: it trades on other days. no_rate: no exchange rate to the currency, or on too few of the days. no_ticker: Stonks knows no ticker for it. no_value: no price to value it with. |
 | `ticker` | string | yes | The ticker, or the broker's symbol. |
 
 ### NoTradesView
@@ -14369,6 +14369,7 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `companies` | list[[CompanyRisk](#companyrisk)] | yes | The same risk with funds split into companies. Empty without a fund list. |
 | `converted` | list[string] | yes | Currencies converted with the rate of each day. |
 | `currency` | string | yes |  |
+| `currency_assumed` | list[string] | yes | Names with no stored currency. Their prices count as the answer's currency. |
 | `data_as_of` | date \| null | yes | The last price day behind the figures (REQ-API-CORE-18). |
 | `different_hours` | boolean | yes | Some of these markets close hours apart, so by the day they look less alike than they are. |
 | `equal_money` | boolean | yes | The same money is counted in each name. |
@@ -14380,7 +14381,7 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `holdings` | list[[HoldingRisk](#holdingrisk)] | yes | The largest risk share first. |
 | `last_day` | date \| null | yes | Last close behind the figures. |
 | `left_out` | list[[NoFigureView](#nofigureview)] | yes |  |
-| `limited_by` | list[string] | yes | Names whose first price makes the days start late. |
+| `limited_by` | list[string] | yes | Names whose first price, or first exchange rate, makes the days start late. |
 | `names_left` | integer | yes | Names past the limit that were not read. |
 | `needed_days` | integer | no |  |
 | `order` | list[string] | yes | Names of the grid, those that move alike side by side. |

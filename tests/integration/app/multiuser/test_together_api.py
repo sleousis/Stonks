@@ -47,6 +47,7 @@ def market(settings, seeded) -> None:
     series = {t: _closes(m) for t, m in MOVES.items()}
     series["LONDON.LSE"] = series["LONDON.LSE"] * 100  # quoted in pence
     series["FUND.US"] = _closes(FUND)
+    series["BARE.US"] = _closes(_path(8))  # no currency is stored for it
     series["FRESH.US"] = _closes(_path(6)).iloc[-15:]
     frames = [
         pd.DataFrame(
@@ -176,6 +177,45 @@ def test_pence_and_pounds_are_converted_with_the_rate_of_each_day(ask, alice_boo
     assert london["value"] < 5_000  # ten shares near 1 pound each, never 100
     local = float(np.std(MOVES["LONDON.LSE"][-250:], ddof=1)) * 252**0.5
     assert london["yearly_swing"] > local  # the pound's own moves are in it
+
+
+def test_a_holding_counts_in_the_portfolios_currency_once(ask, alice_book, settings):
+    """Pence become pounds and pounds become dollars, each one time only."""
+    with DuckDBLake(settings.lake.path) as lake:
+        pence = lake.con.execute(
+            "SELECT close FROM prices WHERE ticker = 'LONDON.LSE' ORDER BY date DESC LIMIT 1"
+        ).fetchone()[0]
+        rate = lake.con.execute(
+            "SELECT rate FROM fx_rates WHERE base_currency = 'GBP'"
+            " ORDER BY observation_date DESC LIMIT 1"
+        ).fetchone()[0]
+    london = next(
+        r for r in ask(portfolio_id=alice_book)["holdings"] if r["ticker"] == "LONDON.LSE"
+    )
+    assert london["value"] == pytest.approx(10 * pence / 100 * rate)
+
+
+def test_rates_that_start_too_late_are_the_reason_not_the_price(ask, alice_book, settings):
+    """A year of London prices and two weeks of pound rates: what is missing
+    is the rate, so the page must not say the share listed late."""
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute(
+            "DELETE FROM fx_rates WHERE observation_date < ?", [LAST - timedelta(days=14)]
+        )
+    out = {o["ticker"]: o for o in ask(portfolio_id=alice_book)["left_out"]}
+    london = out["LONDON.LSE"]
+    assert (london["reason"], london["currency"]) == ("no_rate", "GBP")
+    assert 0 < london["days"] < 14
+    # a name that really is new keeps its own reason
+    assert out["FRESH.US"]["reason"] == "short_history" and out["FRESH.US"]["currency"] is None
+
+
+def test_a_name_with_no_stored_currency_is_named(ask, market):
+    names = [{"ticker": "CHIPA.US"}, {"ticker": "FUND.US"}]
+    assert ask(source="list", names=names)["currency_assumed"] == []
+    names = [{"ticker": "CHIPA.US"}, {"ticker": "BARE.US"}]
+    body = ask(source="list", names=names)
+    assert body["currency"] == "USD" and body["currency_assumed"] == ["BARE.US"]
 
 
 def test_the_pairs_carry_their_range_and_fill_the_grid(ask, alice_book):

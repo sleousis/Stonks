@@ -154,6 +154,7 @@ export const TOGETHER: TogetherView = {
   funds: [{ fund: 'SPY.US', as_of: '2026-12-01', stale: false, listed: 0.99, measured: 0.1 }],
   funds_without_list: ['GLD.US'],
   converted: ['GBP'],
+  currency_assumed: [],
   different_hours: false,
   basket: null,
 };

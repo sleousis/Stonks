@@ -187,7 +187,7 @@ class NoFigureView(BaseModel):
         description="no_prices: none stored. short_history: under needed days. starts_late: "
         "its first price is past the middle of the period. stopped: its last price is over ten "
         "days behind the others. few_shared_days: it trades on other days. no_rate: no exchange "
-        "rate to the currency. no_ticker: Stonks knows no ticker for it. no_value: no price to "
+        "rate to the currency, or on too few of the days. no_ticker: Stonks knows no ticker for it. no_value: no price to "
         "value it with."
     )
     money_share: float | None = Field(default=None, description="Its part of the money, if known.")
@@ -262,7 +262,9 @@ class TogetherView(BaseModel):
     last_day: date | None = Field(description="Last close behind the figures.")
     shared_days: int = Field(description="Daily returns every name has.")
     needed_days: int = MIN_SHARED_DAYS
-    limited_by: list[str] = Field(description="Names whose first price makes the days start late.")
+    limited_by: list[str] = Field(
+        description="Names whose first price, or first exchange rate, makes the days start late."
+    )
     stale_day: date | None = Field(
         description="last_day when it is older than one trading day, null when it is fresh."
     )
@@ -281,6 +283,9 @@ class TogetherView(BaseModel):
     funds: list[FundListView]
     funds_without_list: list[str]
     converted: list[str] = Field(description="Currencies converted with the rate of each day.")
+    currency_assumed: list[str] = Field(
+        description="Names with no stored currency. Their prices count as the answer's currency."
+    )
     different_hours: bool = Field(
         description="Some of these markets close hours apart, so by the day they look less alike "
         "than they are."
@@ -319,6 +324,8 @@ class _Money:
     values: dict[str, float] = field(default_factory=dict)
     #: Holdings with no figures from the start, with their value if known.
     out: list[tuple[NoFigureView, float | None]] = field(default_factory=list)
+    #: Currencies the portfolio knows, for a name the lake has none for.
+    currencies: dict[str, str] = field(default_factory=dict)
     portfolio_id: str | None = None
     watchlist_id: str | None = None
     title: str | None = None
@@ -341,8 +348,13 @@ class _Prices:
     shared: SharedReturns
     #: Closes of the companies inside funds, in the currency, on the shared days.
     inside: pd.DataFrame
+    #: Names no rate converts, with their currency.
     missing_rates: dict[str, str]
+    #: Names left out of ``shared`` only because too few days have a rate.
+    short_rates: dict[str, str]
     converted: list[str]
+    #: Names with figures and no known currency.
+    assumed: list[str]
     per_year: float
 
 
@@ -380,7 +392,7 @@ class TogetherService:
             meta = _meta(lake, tickers)
             funds = load_fund_snapshots(lake, tickers, as_of)
             after = {t: money.values.get(t, 0.0) + bought.get(t, 0.0) for t in tickers}
-            prices = self._prices(lake, after, funds, money.currency, start, as_of)
+            prices = self._prices(lake, after, funds, money, start, as_of)
             company_names = _names(lake, prices.inside.columns)
         return self._view(
             request, money, bought, funds, prices, meta, company_names, start, as_of, today
@@ -418,15 +430,16 @@ class TogetherService:
         lake: Any,
         values: Mapping[str, float],
         funds: Mapping[str, FundSnapshot],
-        currency: str,
+        money: _Money,
         start: date,
         as_of: date,
     ) -> _Prices:
         """Returns of the names over their shared days, then of the largest
         companies inside the funds over the same days."""
+        currency = money.currency
         inside = companies_by_money(values, funds)
         largest = sorted(inside, key=lambda t: (-abs(inside[t]), t))[:MAX_COMPANIES]
-        units = quote_units(lake, [*values, *largest])
+        units = money.currencies | quote_units(lake, [*values, *largest])
         foreign = {c for c in units.values() if normalize_currency(c)[0] != currency}
         fx = load_fx_rates(lake, foreign | {currency}, end=as_of) if foreign else FxRates([])
         raw = adjusted_closes(lake, values, start, as_of)
@@ -435,9 +448,10 @@ class TogetherService:
         shared = shared_returns(
             closes.drop(columns=list(no_rate)), asked=[t for t in values if t not in no_rate]
         )
+        short = _short_of_rates(shared, raw, units, currency)
         converted = {normalize_currency(units[t])[0] for t in shared.returns.columns if t in units}
         if shared.returns.empty:
-            return _Prices(shared, pd.DataFrame(), no_rate, [], 252.0)
+            return _Prices(shared, pd.DataFrame(), no_rate, short, [], [], 252.0)
         assert shared.first_day is not None
         begins = cast(pd.Timestamp, pd.Timestamp(shared.first_day))
         days = shared.returns.index.insert(0, begins)
@@ -453,7 +467,9 @@ class TogetherService:
             shared=shared,
             inside=pd.concat([held, within], axis=1) if not within.empty else held,
             missing_rates=no_rate,
+            short_rates=short,
             converted=sorted(converted - {currency}),
+            assumed=sorted(str(t) for t in shared.returns.columns if t not in units),
             per_year=days_per_year(shared.returns, begins),
         )
 
@@ -555,6 +571,7 @@ class TogetherService:
             ],
             funds_without_list=sorted(t for t in held if t in meta.plain_funds and t not in funds),
             converted=prices.converted,
+            currency_assumed=[t for t in prices.assumed if t in held],
             different_hours=_different_hours(held, meta.asset_classes, shared.last_day),
             basket=_basket(money, bought, prices, split, out, funds) if bought else None,
         )
@@ -604,7 +621,22 @@ def _book_money(book: Book, lake: Any, today: date) -> _Money:
             money.out.append((NoFigureView(ticker=h.symbol, reason="no_ticker"), value))
         else:
             money.values[h.ticker] = money.values.get(h.ticker, 0.0) + value
+            if h.currency:
+                money.currencies[h.ticker] = h.currency
     return money
+
+
+def _short_of_rates(
+    shared: SharedReturns, raw: pd.DataFrame, units: Mapping[str, str], currency: str
+) -> dict[str, str]:
+    """The names of ``shared.left_out`` that would have figures in their own
+    currency: their prices are there and the exchange rates are not."""
+    codes = {t: normalize_currency(units[t])[0] for t in shared.left_out if t in units}
+    foreign = {t: c for t, c in codes.items() if c != currency and t in raw.columns}
+    if not foreign:
+        return {}
+    unconverted = shared_returns(raw).left_out
+    return {t: c for t, c in foreign.items() if t not in unconverted}
 
 
 def _basket(
@@ -686,13 +718,16 @@ def _left_out(
         for gone, v in money.out
     ]
     rows += [
-        NoFigureView(ticker=t, reason="no_rate", currency=c, money_share=share(t))
+        NoFigureView(
+            ticker=t, reason="no_rate", currency=normalize_currency(c)[0], money_share=share(t)
+        )
         for t, c in prices.missing_rates.items()
     ]
     rows += [
         NoFigureView(
             ticker=t,
-            reason=o.reason,
+            reason="no_rate" if t in prices.short_rates else o.reason,
+            currency=prices.short_rates.get(t),
             days=o.days,
             needed=o.needed,
             first_day=o.first_day,

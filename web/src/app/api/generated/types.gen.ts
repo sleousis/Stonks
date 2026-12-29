@@ -18450,7 +18450,7 @@ export type NoFigureView = {
     /**
      * Reason
      *
-     * no_prices: none stored. short_history: under needed days. starts_late: its first price is past the middle of the period. stopped: its last price is over ten days behind the others. few_shared_days: it trades on other days. no_rate: no exchange rate to the currency. no_ticker: Stonks knows no ticker for it. no_value: no price to value it with.
+     * no_prices: none stored. short_history: under needed days. starts_late: its first price is past the middle of the period. stopped: its last price is over ten days behind the others. few_shared_days: it trades on other days. no_rate: no exchange rate to the currency, or on too few of the days. no_ticker: Stonks knows no ticker for it. no_value: no price to value it with.
      */
     reason: 'no_prices' | 'short_history' | 'starts_late' | 'stopped' | 'few_shared_days' | 'no_ticker' | 'no_rate' | 'no_value';
     /**
@@ -36485,6 +36485,12 @@ export type TogetherView = {
      */
     currency: string;
     /**
+     * Currency Assumed
+     *
+     * Names with no stored currency. Their prices count as the answer's currency.
+     */
+    currency_assumed: Array<string>;
+    /**
      * Data As Of
      *
      * The last price day behind the figures (REQ-API-CORE-18).
@@ -36545,7 +36551,7 @@ export type TogetherView = {
     /**
      * Limited By
      *
-     * Names whose first price makes the days start late.
+     * Names whose first price, or first exchange rate, makes the days start late.
      */
     limited_by: Array<string>;
     /**
@@ -40406,6 +40412,12 @@ export type TogetherViewWritable = {
      */
     currency: string;
     /**
+     * Currency Assumed
+     *
+     * Names with no stored currency. Their prices count as the answer's currency.
+     */
+    currency_assumed: Array<string>;
+    /**
      * Different Hours
      *
      * Some of these markets close hours apart, so by the day they look less alike than they are.
@@ -40460,7 +40472,7 @@ export type TogetherViewWritable = {
     /**
      * Limited By
      *
-     * Names whose first price makes the days start late.
+     * Names whose first price, or first exchange rate, makes the days start late.
      */
     limited_by: Array<string>;
     /**

@@ -230,9 +230,17 @@ export class TogetherPage {
         }),
       );
     }
+    if (v.currency_assumed.length) {
+      out.push(
+        t('No currency is stored for {names}, so {currency} is assumed.', {
+          names: listed(v.currency_assumed),
+          currency: v.currency,
+        }),
+      );
+    }
     if (v.limited_by.length) {
       out.push(
-        t('The days start on {day}, the first price of {names}.', {
+        t('The days start on {day}, because nothing earlier is stored for {names}.', {
           day: formatDate(v.first_day),
           names: listed(v.limited_by),
         }),

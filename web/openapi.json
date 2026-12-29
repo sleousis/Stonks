@@ -33921,7 +33921,7 @@
                 "type": "string"
               }
             ],
-            "description": "no_prices: none stored. short_history: under needed days. starts_late: its first price is past the middle of the period. stopped: its last price is over ten days behind the others. few_shared_days: it trades on other days. no_rate: no exchange rate to the currency. no_ticker: Stonks knows no ticker for it. no_value: no price to value it with.",
+            "description": "no_prices: none stored. short_history: under needed days. starts_late: its first price is past the middle of the period. stopped: its last price is over ten days behind the others. few_shared_days: it trades on other days. no_rate: no exchange rate to the currency, or on too few of the days. no_ticker: Stonks knows no ticker for it. no_value: no price to value it with.",
             "title": "Reason"
           },
           "ticker": {
@@ -66111,6 +66111,14 @@
             "title": "Currency",
             "type": "string"
           },
+          "currency_assumed": {
+            "description": "Names with no stored currency. Their prices count as the answer's currency.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Currency Assumed",
+            "type": "array"
+          },
           "data_as_of": {
             "anyOf": [
               {
@@ -66206,7 +66214,7 @@
             "type": "array"
           },
           "limited_by": {
-            "description": "Names whose first price makes the days start late.",
+            "description": "Names whose first price, or first exchange rate, makes the days start late.",
             "items": {
               "type": "string"
             },
@@ -66348,6 +66356,7 @@
           "funds",
           "funds_without_list",
           "converted",
+          "currency_assumed",
           "different_hours",
           "data_as_of"
         ],

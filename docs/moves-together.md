@@ -39,7 +39,8 @@ forecast and not advice, and nothing is ordered from it.
   Dividends and splits are in, because the reader takes adjusted closes.
 - **Currencies.** A price in another currency is turned into the portfolio's
   currency with the rate of that day. A rate more than a week old converts
-  nothing.
+  nothing. A name with no stored currency counts as the portfolio's, and the
+  page names it.
 - **Share of the risk.** The weight of a holding times how much it moves with
   the whole, divided by the whole. The shares sum to 100%.
 - **Independent bets.** The average swing of the holdings, by weight, divided
@@ -55,7 +56,9 @@ A name is left out, with its reason and its share of the money, when:
 - its first price is past the middle of the period,
 - its last price is long before the others,
 - it trades on other days than the rest,
-- Stonks has no price, no ticker or no exchange rate for it.
+- Stonks has no price or no ticker for it,
+- its currency has no exchange rate, or one on too few of the days. The page
+  then names the currency, not the price.
 
 When less than 80% of the invested money can be measured, the page gives no
 figure for the whole. A basket with a name nobody can measure gets no

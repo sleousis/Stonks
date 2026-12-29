@@ -186,6 +186,13 @@ describe('TogetherPage', () => {
     expect(text(el.querySelector('.facts'))).toContain(NOTE);
   });
 
+  it('names what has no stored currency, and why the days start late', async () => {
+    await answer({ ...TOGETHER, currency_assumed: ['NEW.US'], limited_by: ['NEW.US'] });
+    const facts = text(el.querySelector('.facts'));
+    expect(facts).toContain('No currency is stored for NEW.US, so USD is assumed.');
+    expect(facts).toContain('because nothing earlier is stored for NEW.US.');
+  });
+
   it('explains an empty portfolio and still offers a basket', async () => {
     await answer({
       ...TOGETHER,

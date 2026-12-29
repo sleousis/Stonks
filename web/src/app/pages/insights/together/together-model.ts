@@ -210,7 +210,11 @@ export function noFigureText(row: NoFigure): string {
     case 'few_shared_days':
       return t('It trades on other days than the rest, so too few days can be compared.');
     case 'no_rate':
-      return t('There is no exchange rate from {currency}.', { currency: row.currency });
+      return row.days
+        ? t('Too few of these days have an exchange rate from {currency}.', {
+            currency: row.currency,
+          })
+        : t('There is no exchange rate from {currency}.', { currency: row.currency });
     case 'no_ticker':
       return t('Stonks knows no ticker for it, so it has no prices.');
     case 'no_value':

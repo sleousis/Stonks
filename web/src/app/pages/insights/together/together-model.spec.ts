@@ -94,7 +94,12 @@ describe('what moves together, in words and rows', () => {
       '14 days of returns in this period, 40 are needed.',
     );
     expect(noFigureText({ ...base, reason: 'starts_late' })).toContain('2026-12-01');
-    expect(noFigureText({ ...base, reason: 'no_rate', currency: 'CHF' })).toContain('CHF');
+    expect(noFigureText({ ...base, reason: 'no_rate', currency: 'CHF', days: 0 })).toBe(
+      'There is no exchange rate from CHF.',
+    );
+    expect(noFigureText({ ...base, reason: 'no_rate', currency: 'CHF', days: 9 })).toBe(
+      'Too few of these days have an exchange rate from CHF.',
+    );
     expect(noFigureText({ ...base, reason: 'no_prices' })).toBe('Stonks has no prices for it.');
   });
 
