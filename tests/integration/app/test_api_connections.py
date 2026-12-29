@@ -15,6 +15,7 @@ from stonks.api import create_app
 from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
 from stonks.app.services import Services
+from stonks.connections.base import ProviderError
 from stonks.connections.providers import fake
 from stonks.connections.ratelimit import reset_limiters
 from stonks.connections.service import ConnectionService
@@ -214,6 +215,65 @@ def test_one_failed_account_answers_200_with_what_worked_and_what_failed(client)
     assert result["status"] == "partial"
     [pf] = result["portfolios"]
     assert "fake-acc-1" in (pf["error"] or "")
+
+
+def test_sync_all_answers_what_worked_and_what_failed(client):
+    """REQ-API-ERR-10: a route that acts on many items answers ``ok`` items
+    and ``failed`` items, each failure with a plain reason, never a 500."""
+    good = _connect(client)["id"]
+    bad = _connect(client, token="other-demo-token-1a2b3c")["id"]
+    fake.book_for("other-demo-token-1a2b3c").fail = ProviderError("the broker is down")
+
+    resp = client.post("/api/connections/sync", headers=AUTH)
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert set(body) == {"ok", "failed"}
+    assert [r["connection_id"] for r in body["ok"]] == [good]
+    assert body["ok"][0]["status"] == "ok"
+    [failed] = body["failed"]
+    assert failed["id"] == bad
+    assert "the broker is down" in failed["reason"]
+
+
+def test_sync_all_answers_for_the_others_when_one_breaks_in_an_unknown_way(client, monkeypatch):
+    """A bug or a held lock in one sync never hides the ones that worked, and
+    its words (which may hold internals) stay out of the answer."""
+    from stonks.app.connections import ConnectionsAppService
+
+    good = _connect(client)["id"]
+    bad = _connect(client, token="other-demo-token-1a2b3c")["id"]
+    real = ConnectionsAppService.sync
+
+    def sync(self, scope, connection_id):
+        if connection_id == bad:
+            raise RuntimeError("no such column: C:/secret/path")
+        return real(self, scope, connection_id)
+
+    monkeypatch.setattr(ConnectionsAppService, "sync", sync)
+    resp = client.post("/api/connections/sync", headers=AUTH)
+    assert resp.status_code == 200, resp.text
+    assert [r["connection_id"] for r in resp.json()["ok"]] == [good]
+    [failed] = resp.json()["failed"]
+    assert failed["id"] == bad and "try again" in failed["reason"]
+    assert "secret" not in resp.text
+
+
+def test_sync_all_with_no_connections_is_empty(client):
+    resp = client.post("/api/connections/sync", headers=AUTH)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"ok": [], "failed": []}
+
+
+def test_sync_all_names_a_pending_connection_as_failed(client):
+    start = client.post(
+        "/api/connections/portal",
+        json={"provider": "fake_portal", "redirect_uri": "http://localhost:4200/connections/done"},
+        headers=AUTH,
+    )
+    cid = start.json()["connection_id"]
+    body = client.post("/api/connections/sync", headers=AUTH).json()
+    assert body["ok"] == []
+    assert body["failed"] == [{"id": cid, "reason": "finish connecting before syncing"}]
 
 
 def test_link_account_to_an_existing_broker_portfolio(client, settings):

@@ -1,6 +1,6 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import type { PlatformContainer, PlatformView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
@@ -161,6 +161,31 @@ describe('PlatformPage', () => {
     expect(el.querySelector('pre.log')!.textContent).toContain('token=***');
     // Problems first.
     expect(el.querySelector('.parts li')!.getAttribute('data-state')).toBe('degraded');
+  });
+
+  it('keeps the log level in the address, so Back and a shared link return to it (REQ-UX-NAV-12)', async () => {
+    await load(view());
+    (await nextRequest(http, '/api/platform/logs')).flush({
+      file: 'app',
+      level: 'error',
+      lines: [],
+    });
+    await tick(5);
+    fixture.detectChanges();
+    Array.from(el.querySelectorAll<HTMLButtonElement>('[role=radio]'))
+      .find((b) => b.textContent?.trim() === 'Warnings')!
+      .click();
+    fixture.detectChanges();
+    const warnings = await nextRequest(http, '/api/platform/logs');
+    expect(warnings.request.urlWithParams).toContain('level=warning');
+    warnings.flush({ file: 'app', level: 'warning', lines: [] });
+    await tick(5);
+    expect(TestBed.inject(Router).url).toContain('log_level=warning');
+    await TestBed.inject(Router).navigateByUrl('/?log_level=all');
+    await tick(5);
+    fixture.detectChanges();
+    const all = await nextRequest(http, '/api/platform/logs');
+    expect(all.request.urlWithParams).not.toContain('level=');
   });
 
   it('says how to connect the monitor when it is not set up, and asks for no logs', async () => {

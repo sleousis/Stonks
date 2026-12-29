@@ -16,6 +16,7 @@ import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PublicSheet } from './public-sheet';
 import { ResendButton } from './resend-button';
+import { SignupState } from './signup-state';
 import { COPY, formMessage, problemCode, tokenFromFragment } from './signup-copy';
 
 export type VerifyStep = 'ready' | 'used' | 'used_signed_in' | 'invalid';
@@ -96,7 +97,8 @@ export class SignupVerifyPage implements OnInit {
   protected readonly step = signal<VerifyStep>('ready');
   protected readonly busy = signal(false);
   protected readonly problem = signal<string | null>(null);
-  protected readonly typed = signal('');
+  /** Starts from the address typed at sign-up in this tab, so it is not asked twice (WCAG 3.3.7). */
+  protected readonly typed = signal(inject(SignupState).email() ?? '');
   private token: string | null = null;
 
   protected heading(): string {

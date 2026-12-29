@@ -9,6 +9,7 @@ from fastapi import APIRouter, Path
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.retirement_choices import RetirementChoiceAnswer, RetirementChoiceView
@@ -48,3 +49,7 @@ def answer_retirement_choice(
     """``exit`` sells the positions at the next run; ``keep`` holds them.
     One answer per question; it is logged."""
     return services.retirement_choices.answer(principal, choice_id, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

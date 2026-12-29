@@ -39,7 +39,11 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_screen_alert_events(
-        screen_id: str | None = None, limit: Limit = 50, offset: Offset = 0
+        screen_id: Annotated[
+            str | None, Field(description="only the events of this saved screen")
+        ] = None,
+        limit: Limit = 50,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """When your screens found names that newly match, newest first."""
         query = drop_none({"screen_id": screen_id, "limit": limit, "offset": offset})
@@ -54,7 +58,7 @@ def register(t: ToolContext) -> None:
         weekday: Annotated[
             int | None, Field(ge=0, le=6, description="weekly: the day it runs, 0 = Monday")
         ] = None,
-        enabled: bool = True,
+        enabled: Annotated[bool, Field(description="false keeps the alert but stops it")] = True,
     ) -> dict[str, Any]:
         """Turn on (or change) the alert of a saved screen. It runs after
         each data refresh and notifies you about names that newly match,
@@ -64,7 +68,10 @@ def register(t: ToolContext) -> None:
         return await t.put(f"/api/screener/screens/{seg(screen_id)}/alert", body)
 
     @server.tool(annotations=ALERT_DELETE)
-    async def delete_screen_alert(screen_id: str, confirm: Confirm = False) -> dict[str, Any]:
+    async def delete_screen_alert(
+        screen_id: Annotated[str, Field(description="a saved screen id from list_screens")],
+        confirm: Confirm = False,
+    ) -> dict[str, Any]:
         """Remove the alert from one of your saved screens (the screen
         stays). Without confirm=true returns the alert and removes nothing."""
         sid = seg(screen_id)
