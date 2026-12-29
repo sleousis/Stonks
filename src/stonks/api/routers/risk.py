@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from stonks.api.deps import PageDep, PortfolioIdDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
 from stonks.app.intraday_pnl import IntradayPnlService, IntradaySnapshotPage
@@ -148,3 +149,7 @@ def list_risk_snapshots(
         limit=page.limit,
         offset=page.offset,
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

@@ -58,10 +58,17 @@ _PAGE = 5_000
 
 
 def _cell(value: Any) -> Any:
+    """One CSV cell in the fixed machine format (REQ-QUAL-I18N-4): numbers
+    as Python writes them (dot decimal, no grouping), times as ISO 8601 in
+    UTC (a time with no zone is UTC, as the stores keep it), never the
+    person's region format."""
     if value is None:
         return ""
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, datetime):
+        at = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+        return at.isoformat().replace("+00:00", "Z")
     if isinstance(value, (dict, list)):
         value = json.dumps(value, sort_keys=True, default=str)
     return escape_formula(value)

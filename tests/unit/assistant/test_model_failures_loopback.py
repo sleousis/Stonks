@@ -41,7 +41,9 @@ def test_a_model_failure_ends_plainly_with_valid_history(tmp_path, scenario, cod
             tmp_path,
             model,
             base_url=url,
-            first_byte_timeout_seconds=0.5,
+            # Only "stall_first" is meant to run into it: a busy machine can take
+            # longer than half a second to send the first byte of the others.
+            first_byte_timeout_seconds=0.5 if scenario == "stall_first" else 5.0,
             # "drop" pauses before its reset so the partial is read: no idle cut
             idle_timeout_seconds=5.0 if scenario == "drop" else 0.5,
         )

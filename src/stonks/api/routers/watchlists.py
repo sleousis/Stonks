@@ -9,6 +9,8 @@ from fastapi import APIRouter, Path, Response
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.etag import PreconditionsDep
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.watchlists import (
@@ -60,9 +62,13 @@ def create_watchlist(
 
 @router.get("/{watchlist_id}", response_model=WatchlistView, operation_id="getWatchlist")
 def get_watchlist(
-    watchlist_id: WatchlistId, services: ServicesDep, principal: PrincipalDep
+    watchlist_id: WatchlistId,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    tags: PreconditionsDep,
 ) -> WatchlistView:
-    return _service(services).get(principal, watchlist_id)
+    """One watchlist, with its ``ETag`` for ``If-Match`` on a change (REQ-API-WRITE-3)."""
+    return tags.tag(_service(services).get(principal, watchlist_id))
 
 
 @router.patch(
@@ -76,9 +82,12 @@ def update_watchlist(
     body: WatchlistUpdate,
     services: ServicesDep,
     principal: PrincipalDep,
+    tags: PreconditionsDep,
 ) -> WatchlistView:
-    """Rename a watchlist, replace its tickers, or both."""
-    return _service(services).update(principal, watchlist_id, body)
+    """Rename a watchlist, replace its tickers, or both. 412 when
+    ``If-Match`` names an older version."""
+    tags.check(lambda: _service(services).get(principal, watchlist_id))
+    return tags.tag(_service(services).update(principal, watchlist_id, body))
 
 
 @router.post(
@@ -110,3 +119,7 @@ def delete_watchlist(
 ) -> Response:
     _service(services).delete(principal, watchlist_id)
     return Response(status_code=204)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

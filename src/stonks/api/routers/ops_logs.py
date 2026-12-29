@@ -9,6 +9,7 @@ from fastapi import APIRouter, Query
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.log_view import MAX_LOG_LINES, AppLogsView, LogLevel
 from stonks.auth import Permission
@@ -37,3 +38,7 @@ def get_app_logs(
     are replaced by ``***``. Admins in a signed-in browser only, never an
     API token."""
     return services.logs.read(principal, level=level, run_id=run_id, limit=limit)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)
