@@ -225,8 +225,8 @@ class ModelSlot:
         self._mono = monotonic
         self._now = now or (lambda: datetime.now(UTC))
         self._lock = threading.RLock()
-        #: One writer thread keeps the store's rows in phase order and never
-        #: holds the slot up on a slow state write (P49).
+        #: One writer thread keeps the store's rows in phase order, sends the
+        #: admin notices and never holds the slot up on a slow state write (P49).
         self._saver = ThreadPoolExecutor(max_workers=1, thread_name_prefix="model-switch-save")
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
@@ -1140,16 +1140,22 @@ class ModelSlot:
     # ---- incidents -----------------------------------------------------------------------
 
     def _incident(self, key: str, title: str, body: str) -> None:
-        """Tell admins once per incident (CHAT-MODEL-13, -34)."""
+        """Tell admins once per incident (CHAT-MODEL-13, -34). The notice is
+        a state write and callers may hold the lock, so the writer thread
+        sends it (P49)."""
         if key in self._incidents:
             return
         self._incidents.add(key)
         _log.warning("assistant.model_incident", incident=key, message=body)
-        if self._notify is not None:
-            try:
-                self._notify(key, title, body)
-            except Exception as exc:
-                _log.warning("assistant.model_incident_notify_failed", error=str(exc))
+        self._write(self._send_notice, key, title, body)
+
+    def _send_notice(self, key: str, title: str, body: str) -> None:
+        if self._notify is None:
+            return
+        try:
+            self._notify(key, title, body)
+        except Exception as exc:
+            _log.warning("assistant.model_incident_notify_failed", error=str(exc))
 
     def _clear_incident(self, key: str) -> None:
         self._incidents.discard(key)
@@ -1204,11 +1210,15 @@ class ModelSlot:
                 self._ended.append((self._mono(), status))
         self._save_and_publish(rec)
 
-    def _save_and_publish(self, rec: SwitchRecord) -> None:
+    def _write(self, fn: Callable[..., None], *args: Any) -> None:
+        """Run a state write on the writer thread, in the order asked."""
         try:
-            self._saver.submit(self._store.save, _copy(rec))
+            self._saver.submit(fn, *args)
         except RuntimeError:  # the slot stopped: write it here
-            self._store.save(_copy(rec))
+            fn(*args)
+
+    def _save_and_publish(self, rec: SwitchRecord) -> None:
+        self._write(self._store.save, _copy(rec))
         event = {"type": "switch", "switch": self.view(rec)}
         self._publish(event)
         with self._lock:
