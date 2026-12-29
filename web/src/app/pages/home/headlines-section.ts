@@ -133,9 +133,10 @@ export const HEADLINES_SHOWN = 5;
       line-height: 1.4;
       overflow-wrap: anywhere;
       text-decoration: none;
-
+    }
+    a.title {
       @include bp.coarse {
-        padding-block: var(--space-1);
+        padding-block: calc((var(--touch-min) - 1.4em) / 2);
       }
     }
     a.title:hover,

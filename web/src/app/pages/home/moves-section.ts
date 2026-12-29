@@ -326,7 +326,8 @@ interface MoveGroup {
 
       @include bp.coarse {
         display: inline-block;
-        padding-block: var(--space-3);
+        /* One line of 1.45em and this make a full touch target. */
+        padding-block: calc((var(--touch-min) - 1.45em) / 2);
       }
     }
     .facts a:hover,
