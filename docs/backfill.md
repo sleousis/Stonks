@@ -138,7 +138,7 @@ Phases run in this order. Each is one module in `src/stonks/ingest/backfill/phas
 | `treasury` | each Treasury curve and year from `treasury_start_year`, the current year once a month | `treasury_rates` with versions: bill rates, nominal and real par yield curves, long-term rates | 1 |
 | `calendar_extra` | IPOs, splits | `ipo_calendar` and `split_calendar` with versions, from `calendar_start`, a month a step | 1 a month |
 | `id_mapping` | each exchange with instruments | ISIN, CUSIP, CIK, FIGI and LEI on `instruments`, a page of 1,000 a step (a NULL never clears a value) | 1 a page |
-| `calendars` | earnings, dividends, economic | the three calendars from `calendar_start`, a month a step | about 1 to 6 a month |
+| `calendars` | earnings, dividends, economic | the three calendars from `calendar_start`, a month a step | about 1 to 6 a month, and dividends one a day (EODHD takes one exact day for the whole market) |
 | `macro` | each country and indicator | `macro_indicators` | 10 |
 | `fx` | each six-letter pair on FOREX | `fx_rates` | 1 |
 | `news` | each active stock and ETF | `news`, `news_sentiment` | 10 |

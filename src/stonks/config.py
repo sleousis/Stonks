@@ -500,6 +500,9 @@ class HealthConfig(BaseModel):
     # REQ-OPS-ABS-1: while a portfolio trades real money, a deputy who has
     # not signed in for this many days is a warning, like having none.
     deputy_sign_in_days: int = Field(default=90, ge=1)
+    # REQ-OPS-ABS-6: while a portfolio trades real money, a warning when the
+    # deputy finished no practice stop for this many days.
+    deputy_practice_days: int = Field(default=365, ge=1)
     # REQ-OPS-ABS-4: the report asks again where the keys are kept when the
     # last confirmation is older than this. Always a warning.
     key_location_confirm_days: int = Field(default=365, ge=1)

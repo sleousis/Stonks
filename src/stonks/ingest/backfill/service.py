@@ -9,6 +9,7 @@ from collections.abc import Callable, Collection
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, PhasePreview
@@ -104,13 +105,22 @@ def make_pipeline_factory(
     adjustment_tolerance: float,
     *,
     clock: Callable[[], datetime] | None = None,
+    state_path: str | Path | None = None,
 ) -> Callable[[DataSource], IngestPipeline]:
     """Pipelines over replayed rows: the usual quality checks, no fallback
     source (it would refetch from another vendor) and no alerts (a run of
-    days would send one per batch)."""
+    days would send one per batch). Tickers that moved to another source for
+    good (``state_path`` holds the moves) are left out: the daily price jobs
+    store them."""
     from stonks.scheduling.calendar import TickerSessionCalendar
 
     checker = BarQualityChecker(quality, calendar=TickerSessionCalendar())
+
+    def left_out(source_id: str) -> dict[str, Any]:
+        from stonks.ingest.source_moves import moved_tickers
+
+        assert state_path is not None
+        return dict.fromkeys(moved_tickers(state_path, source_id))
 
     def make(source: DataSource) -> IngestPipeline:
         return IngestPipeline(
@@ -121,6 +131,7 @@ def make_pipeline_factory(
             notifier=None,
             clock=clock,
             adjustment_tolerance=adjustment_tolerance,
+            moved=None if state_path is None else left_out,
         )
 
     return make

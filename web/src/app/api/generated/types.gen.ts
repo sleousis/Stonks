@@ -876,6 +876,18 @@ export type AppLogsView = {
 };
 
 /**
+ * ArrangePracticeRequest
+ */
+export type ArrangePracticeRequest = {
+    /**
+     * Portfolio Id
+     *
+     * Your paper portfolio.
+     */
+    portfolio_id: string;
+};
+
+/**
  * ArtifactFile
  */
 export type ArtifactFile = {
@@ -6853,6 +6865,84 @@ export type DeploysView = {
 };
 
 /**
+ * DeputyPracticeState
+ *
+ * What the deputy sees: whether a practice waits and how far it is.
+ */
+export type DeputyPracticeState = {
+    /**
+     * Seconds
+     *
+     * From the start to the stop.
+     */
+    seconds?: number | null;
+    /**
+     * Started At
+     */
+    started_at?: string | null;
+    /**
+     * Status
+     *
+     * Null while no practice waits.
+     */
+    status: 'arranged' | 'started' | 'stopped' | 'done' | 'called_off' | null;
+};
+
+/**
+ * DeputyPracticeView
+ *
+ * One practice, for admins.
+ */
+export type DeputyPracticeView = {
+    /**
+     * Arranged At
+     */
+    arranged_at: string;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name: string;
+    /**
+     * Seconds
+     *
+     * From the start to the stop.
+     */
+    seconds: number | null;
+    /**
+     * Status
+     */
+    status: 'arranged' | 'started' | 'stopped' | 'done' | 'called_off';
+    /**
+     * Stopped At
+     */
+    stopped_at: string | null;
+    /**
+     * Unclear
+     *
+     * What the deputy found unclear. Empty: nothing.
+     */
+    unclear: string | null;
+};
+
+/**
+ * DeputyPracticesView
+ */
+export type DeputyPracticesView = {
+    /**
+     * Items
+     */
+    items: Array<DeputyPracticeView>;
+};
+
+/**
  * DigestCategoryItem
  */
 export type DigestCategoryItem = {
@@ -10127,6 +10217,18 @@ export type FilterDrop = {
 };
 
 /**
+ * FinishPracticeRequest
+ */
+export type FinishPracticeRequest = {
+    /**
+     * Unclear
+     *
+     * What was unclear. Empty: nothing was.
+     */
+    unclear?: string;
+};
+
+/**
  * FirstVisit
  *
  * What the Studio opens: a template draft on the first visit, else nothing.
@@ -11791,6 +11893,10 @@ export type HealthConfig = {
      * Delivery Waiting Minutes
      */
     delivery_waiting_minutes?: number;
+    /**
+     * Deputy Practice Days
+     */
+    deputy_practice_days?: number;
     /**
      * Deputy Sign In Days
      */
@@ -21557,6 +21663,28 @@ export type PageSnapshotView = {
      * Items
      */
     items: Array<SnapshotView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[SourceMoveView]
+ */
+export type PageSourceMoveView = {
+    /**
+     * Items
+     */
+    items: Array<SourceMoveView>;
     /**
      * Limit
      */
@@ -31975,6 +32103,124 @@ export type SoakLineView = {
      * Unknown
      */
     unknown: number;
+};
+
+/**
+ * SourceMoveDecision
+ */
+export type SourceMoveDecision = {
+    /**
+     * Decision
+     *
+     * approve or refuse a held move, or end an active one: the ticker then goes back to its old source.
+     */
+    decision: 'approve' | 'refuse' | 'end';
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * SourceMoveRequest
+ */
+export type SourceMoveRequest = {
+    /**
+     * From Source
+     */
+    from_source?: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * To Source
+     */
+    to_source: string;
+};
+
+/**
+ * SourceMoveView
+ *
+ * One move and what the comparison before it found.
+ */
+export type SourceMoveView = {
+    /**
+     * Decide Reason
+     */
+    decide_reason: string | null;
+    /**
+     * Decided At
+     */
+    decided_at: string | null;
+    /**
+     * Decided By
+     */
+    decided_by: string | null;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Differing
+     *
+     * Sessions whose close differs by over 0.5 percent.
+     */
+    differing: number;
+    /**
+     * From Source
+     */
+    from_source: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Requested At
+     */
+    requested_at: string;
+    /**
+     * Requested By
+     */
+    requested_by: string;
+    /**
+     * Sessions
+     *
+     * Shared sessions compared. A move needs 60.
+     */
+    sessions: number;
+    /**
+     * Status
+     *
+     * held: waits for an admin. active: the new source serves the ticker.
+     */
+    status: 'held' | 'active' | 'refused' | 'ended';
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * To Source
+     */
+    to_source: string;
+    /**
+     * Worst Day
+     */
+    worst_day: string | null;
+    /**
+     * Worst Gap
+     *
+     * The largest difference, 0.01 is 1 percent.
+     */
+    worst_gap: number | null;
 };
 
 /**
@@ -52819,6 +53065,293 @@ export type GetAppVersionResponses = {
 
 export type GetAppVersionResponse = GetAppVersionResponses[keyof GetAppVersionResponses];
 
+export type GetDeputyPracticeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deputy-practice';
+};
+
+export type GetDeputyPracticeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDeputyPracticeError = GetDeputyPracticeErrors[keyof GetDeputyPracticeErrors];
+
+export type GetDeputyPracticeResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeputyPracticeState;
+};
+
+export type GetDeputyPracticeResponse = GetDeputyPracticeResponses[keyof GetDeputyPracticeResponses];
+
+export type ArrangeDeputyPracticeData = {
+    body: ArrangePracticeRequest;
+    path?: never;
+    query?: never;
+    url: '/api/deputy-practice/arrange';
+};
+
+export type ArrangeDeputyPracticeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ArrangeDeputyPracticeError = ArrangeDeputyPracticeErrors[keyof ArrangeDeputyPracticeErrors];
+
+export type ArrangeDeputyPracticeResponses = {
+    /**
+     * Successful Response
+     */
+    201: DeputyPracticesView;
+};
+
+export type ArrangeDeputyPracticeResponse = ArrangeDeputyPracticeResponses[keyof ArrangeDeputyPracticeResponses];
+
+export type CallOffDeputyPracticeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deputy-practice/call-off';
+};
+
+export type CallOffDeputyPracticeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CallOffDeputyPracticeError = CallOffDeputyPracticeErrors[keyof CallOffDeputyPracticeErrors];
+
+export type CallOffDeputyPracticeResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeputyPracticesView;
+};
+
+export type CallOffDeputyPracticeResponse = CallOffDeputyPracticeResponses[keyof CallOffDeputyPracticeResponses];
+
+export type FinishDeputyPracticeData = {
+    body: FinishPracticeRequest;
+    path?: never;
+    query?: never;
+    url: '/api/deputy-practice/finish';
+};
+
+export type FinishDeputyPracticeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type FinishDeputyPracticeError = FinishDeputyPracticeErrors[keyof FinishDeputyPracticeErrors];
+
+export type FinishDeputyPracticeResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeputyPracticeState;
+};
+
+export type FinishDeputyPracticeResponse = FinishDeputyPracticeResponses[keyof FinishDeputyPracticeResponses];
+
+export type ListDeputyPracticesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deputy-practice/history';
+};
+
+export type ListDeputyPracticesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListDeputyPracticesError = ListDeputyPracticesErrors[keyof ListDeputyPracticesErrors];
+
+export type ListDeputyPracticesResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeputyPracticesView;
+};
+
+export type ListDeputyPracticesResponse = ListDeputyPracticesResponses[keyof ListDeputyPracticesResponses];
+
+export type StartDeputyPracticeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deputy-practice/start';
+};
+
+export type StartDeputyPracticeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartDeputyPracticeError = StartDeputyPracticeErrors[keyof StartDeputyPracticeErrors];
+
+export type StartDeputyPracticeResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeputyPracticeState;
+};
+
+export type StartDeputyPracticeResponse = StartDeputyPracticeResponses[keyof StartDeputyPracticeResponses];
+
+export type StopDeputyPracticeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deputy-practice/stop';
+};
+
+export type StopDeputyPracticeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StopDeputyPracticeError = StopDeputyPracticeErrors[keyof StopDeputyPracticeErrors];
+
+export type StopDeputyPracticeResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeputyPracticeState;
+};
+
+export type StopDeputyPracticeResponse = StopDeputyPracticeResponses[keyof StopDeputyPracticeResponses];
+
 export type ListExecutionAlgosData = {
     body?: never;
     path?: never;
@@ -68512,6 +69045,145 @@ export type GetShadowPnlResponses = {
 };
 
 export type GetShadowPnlResponse = GetShadowPnlResponses[keyof GetShadowPnlResponses];
+
+export type ListSourceMovesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/source-moves';
+};
+
+export type ListSourceMovesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListSourceMovesError = ListSourceMovesErrors[keyof ListSourceMovesErrors];
+
+export type ListSourceMovesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageSourceMoveView;
+};
+
+export type ListSourceMovesResponse = ListSourceMovesResponses[keyof ListSourceMovesResponses];
+
+export type RequestSourceMoveData = {
+    body: SourceMoveRequest;
+    path?: never;
+    query?: never;
+    url: '/api/source-moves';
+};
+
+export type RequestSourceMoveErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RequestSourceMoveError = RequestSourceMoveErrors[keyof RequestSourceMoveErrors];
+
+export type RequestSourceMoveResponses = {
+    /**
+     * Successful Response
+     */
+    201: SourceMoveView;
+};
+
+export type RequestSourceMoveResponse = RequestSourceMoveResponses[keyof RequestSourceMoveResponses];
+
+export type DecideSourceMoveData = {
+    body: SourceMoveDecision;
+    path: {
+        /**
+         * Move Id
+         */
+        move_id: number;
+    };
+    query?: never;
+    url: '/api/source-moves/{move_id}/decide';
+};
+
+export type DecideSourceMoveErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DecideSourceMoveError = DecideSourceMoveErrors[keyof DecideSourceMoveErrors];
+
+export type DecideSourceMoveResponses = {
+    /**
+     * Successful Response
+     */
+    200: SourceMoveView;
+};
+
+export type DecideSourceMoveResponse = DecideSourceMoveResponses[keyof DecideSourceMoveResponses];
 
 export type ListDataSourcesData = {
     body?: never;

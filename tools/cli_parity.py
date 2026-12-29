@@ -142,6 +142,8 @@ ROUTES: dict[str, tuple[str, ...]] = {
     "ops cancel": ("POST /api/ops/drain/cancel",),
     "retention run": ("POST /api/ops/retention",),
     "data quarantine release": ("POST /api/data/quarantine/{bar_id}/release",),
+    "data source move": ("POST /api/source-moves",),
+    "data source decide": ("POST /api/source-moves/{move_id}/decide",),
 }
 
 #: Commands that change something and have no route on purpose.
@@ -199,6 +201,7 @@ READS: frozenset[str] = frozenset({
     "live stage show", "live stage report", "live stage path", "live rehearsal list",
     "live downtime", "settings list", "starter list",
     "ops away", "ops status", "retention show", "data quarantine list",
+    "data source list",
 })  # fmt: skip
 
 

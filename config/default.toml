@@ -440,6 +440,9 @@ max_data_job_age_days = 4
 # A warning while a portfolio trades real money and no deputy is named, or the
 # deputy has not signed in for this many days (REQ-OPS-ABS-1).
 deputy_sign_in_days = 90
+# A warning when the deputy has not practised stopping a paper portfolio for
+# this many days while a portfolio trades real money (REQ-OPS-ABS-6).
+deputy_practice_days = 365
 # A warning when nobody confirmed for this long where the keys are kept
 # (REQ-OPS-ABS-4).
 key_location_confirm_days = 365

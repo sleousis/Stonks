@@ -363,6 +363,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
       'While a portfolio trades real money, a deputy is named on the People page and has signed in lately, so trading can be stopped when you are away.',
     ),
   },
+  deputy_practice: {
+    title: msg('Practice stop'),
+    meaning: msg(
+      'While a portfolio trades real money, the deputy practises once a year on a paper portfolio. Ask for it on Schedule and backups.',
+    ),
+  },
   key_locations: {
     title: msg('Where the keys are kept'),
     meaning: msg(

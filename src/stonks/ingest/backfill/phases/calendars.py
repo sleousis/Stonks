@@ -14,9 +14,9 @@ from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.backfill.state import Unit, UnitSpec
 from stonks.ingest.pipeline import CALENDAR_KINDS, CalendarKind
 
-#: Rough calls per month: dividends page through the whole market, and
-#: economic events are asked a week at a time.
-_COSTS: dict[str, int] = {"earnings": 1, "dividends": 5, "economic": 6}
+#: Rough calls per month: dividends are asked a day at a time (the vendor
+#: takes no window for the whole market), economic events a week at a time.
+_COSTS: dict[str, int] = {"earnings": 1, "dividends": 31, "economic": 6}
 
 
 def month_window(start: date, today: date) -> tuple[date, date]:

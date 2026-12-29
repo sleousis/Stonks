@@ -162,7 +162,11 @@ class IngestPipeline:
       so the series never mixes two bases (BE-09). ``None`` turns it off.
       On a day the ticker's splits and dividends could not be fetched the
       rescale waits: the batch is stored on the old basis, so the next run
-      still sees the move and brings the whole series over (REQ-DATA-ADJ-6).
+      still sees the move and brings the whole series over (REQ-DATA-ADJ-6);
+    - ask ``moved`` which tickers left this source for good
+      (:mod:`stonks.ingest.source_moves`) and fetch their daily bars from
+      the source it names, with no fallback. ``None`` as the source leaves
+      the ticker out of the run: another job stores it.
     """
 
     def __init__(
@@ -177,6 +181,7 @@ class IngestPipeline:
         sessions: SessionCloses | None = None,
         adjustment_tolerance: float | None = 5e-4,
         stop: Callable[[], bool] | None = None,
+        moved: Callable[[str], Mapping[str, DataSource | Exception | None]] | None = None,
     ):
         """``stop`` is asked between units. Once true the run ends after the
         unit in hand (at least one always runs), closes its ``ingest_runs``
@@ -189,6 +194,7 @@ class IngestPipeline:
         self._fallback = fallback
         self._notifier = notifier
         self._stop = stop or (lambda: False)
+        self._moved = moved
         self._clock = clock or (lambda: datetime.now(UTC))
         self._sessions = sessions if sessions is not None else default_sessions()
         self._log = get_logger("stonks.ingest.pipeline").bind(source=source.source_id)
@@ -216,6 +222,8 @@ class IngestPipeline:
         series counts as covered from its first bar to its last, and the
         drift check would have no bar to compare. ``ranges`` come from a
         caller that planned its gaps itself, so they are left alone."""
+        moved = self._moved(self._source.source_id) if self._moved is not None else {}
+        tickers = [t for t in tickers if moved.get(t, self._source) is not None]
         starts = {} if since is None or ranges else self._starts_at_last_bar(tickers, since)
 
         def fetch(src: DataSource, t: str, s: date | None, u: date | None) -> Iterable[Any]:
@@ -232,6 +240,7 @@ class IngestPipeline:
             to_df=_prices_to_df,
             upsert=lambda df: self._lake.upsert_prices(df, volume_basis="as_traded"),
             as_of=until,
+            moved=moved,
         )
 
     def _starts_at_last_bar(self, tickers: Sequence[str], since: date) -> dict[str, date]:
@@ -843,6 +852,7 @@ class IngestPipeline:
         upsert: Callable[[pd.DataFrame], Any],
         as_of: date | None,
         fallback_fetch: Callable[[DataSource, str], Iterable[Any]] | None = None,
+        moved: Mapping[str, DataSource | Exception | None] | None = None,
     ) -> IngestRunResult:
         """Bar flavour of :meth:`_run_units`: fetch (with fallback) →
         DataFrame → validate → upsert the clean rows, quarantine the rest."""
@@ -852,8 +862,15 @@ class IngestPipeline:
         stale_ref = as_of or datetime.now(UTC).date()
 
         def ingest(ticker: str) -> dict[str, Any]:
-            rows, supplier = self._fetch_with_fallback(fetch, ticker, fallback_fetch)
-            if supplier != self._source.source_id:
+            new_home = (moved or {}).get(ticker)
+            if new_home is None:
+                rows, supplier = self._fetch_with_fallback(fetch, ticker, fallback_fetch)
+            elif isinstance(new_home, Exception):
+                raise DataSourceError(str(new_home)) from new_home
+            else:
+                rows = refuse_other_basis((fallback_fetch or fetch)(new_home, ticker))
+                supplier = new_home.source_id
+            if new_home is None and supplier != self._source.source_id:
                 quality.supplied_by[ticker] = supplier
             if not rows:
                 quality.warnings.append(

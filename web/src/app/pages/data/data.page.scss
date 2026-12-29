@@ -38,6 +38,11 @@
     min-width: 0;
   }
 
+  // Holds the place of the prices until they load, so nothing below jumps.
+  .waiting {
+    min-height: 30rem;
+  }
+
   @include bp.from-desktop {
     grid-template-columns: minmax(0, 1fr) 380px;
     grid-template-areas:

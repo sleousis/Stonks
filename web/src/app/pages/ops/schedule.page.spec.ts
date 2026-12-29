@@ -22,6 +22,7 @@ import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
+import { DeputyPracticeCard } from './deputy-practice-card';
 import { KeyLocationsCard } from './key-locations-card';
 import {
   DUE_GRACE_MS,
@@ -39,6 +40,9 @@ import {
 /** The card has its own spec: stubbed here, so this one reads only the schedule and backups. */
 @Component({ selector: 'app-key-locations-card', template: '' })
 class KeysStub {}
+
+@Component({ selector: 'app-deputy-practice-card', template: '' })
+class PracticeStub {}
 
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
@@ -249,8 +253,8 @@ describe('SchedulePage', () => {
       ],
     });
     TestBed.overrideComponent(SchedulePage, {
-      remove: { imports: [KeyLocationsCard] },
-      add: { imports: [KeysStub] },
+      remove: { imports: [DeputyPracticeCard, KeyLocationsCard] },
+      add: { imports: [PracticeStub, KeysStub] },
     });
     http = TestBed.inject(HttpTestingController);
     const signingIn = TestBed.inject(SessionService).load();
