@@ -213,7 +213,7 @@ import { FormulaEditor } from './formula-editor';
         <div class="panel-body">
           <p class="lead">
             {{
-              'A lab run of the factor strategy: it holds the top slice of the names by this factor, equal weight, rebalanced on month ends. The lab tunes the slice and runs the robustness tests you pick. Nothing goes on trial from here.'
+              'A lab run of the factor strategy: it holds the top slice of the names by this factor, equal weight, rebalanced on month ends. The lab tunes the slice and runs the robustness tests you pick. If it holds up, you can put it on trial.'
                 | t
             }}
           </p>

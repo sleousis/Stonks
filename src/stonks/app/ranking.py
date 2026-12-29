@@ -581,8 +581,10 @@ class RankingService:
         self, principal: Principal, ranking_id: str, request: RankingScoresRequest
     ) -> RankingScoresView:
         """Each universe name's score known at the close of ``as_of``, best
-        first. Takes longer than a request may: a 409 ``needs_job``."""
-        saved = self.get(principal, ranking_id)
+        first. ``rks_...@3`` scores with the third version. Takes longer than
+        a request may: a 409 ``needs_job``."""
+        require(principal, Permission.READ)
+        saved = self._frozen(principal.user_id, ranking_id)
         factor = build_factor(
             self._ctx, principal.user_id, saved.spec, id=saved.id, name=saved.name
         )
@@ -643,7 +645,8 @@ class RankingService:
         """The parts of one name's score at the close of ``as_of``: each
         factor's value, rank, weight, evidence grade and filing date. The
         parts add up to the score (:mod:`stonks.factors.ranking_parts`)."""
-        saved = self.get(principal, ranking_id)
+        require(principal, Permission.READ)
+        saved = self._frozen(principal.user_id, ranking_id)
         factor = build_factor(
             self._ctx, principal.user_id, saved.spec, id=saved.id, name=saved.name
         )

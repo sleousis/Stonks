@@ -27897,6 +27897,28 @@ export type RankingExplainView = {
 };
 
 /**
+ * RankingHistoryView
+ */
+export type RankingHistoryView = {
+    /**
+     * Current
+     */
+    current: number;
+    /**
+     * Ranking Id
+     */
+    ranking_id: string;
+    /**
+     * Used By
+     */
+    used_by: Array<RankingUseView>;
+    /**
+     * Versions
+     */
+    versions: Array<RankingVersionView>;
+};
+
+/**
  * RankingModelCreate
  */
 export type RankingModelCreate = {
@@ -28088,6 +28110,10 @@ export type RankingScoresView = {
      * Unscored
      */
     unscored: Array<string>;
+    /**
+     * Version
+     */
+    version?: number;
 };
 
 /**
@@ -28171,6 +28197,53 @@ export type RankingSystemView = {
      * Updated At
      */
     updated_at: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * RankingUseView
+ *
+ * A strategy that holds one version of a ranking system.
+ */
+export type RankingUseView = {
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+    /**
+     * Strategy Name
+     */
+    strategy_name: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * RankingVersionView
+ */
+export type RankingVersionView = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Factor Count
+     */
+    factor_count: number;
+    spec: RankingSpecOutput;
+    /**
+     * Version
+     */
+    version: number;
 };
 
 /**
@@ -31202,6 +31275,12 @@ export type ScreenSpec = {
      * Min Price
      */
     min_price?: number | null;
+    /**
+     * Rankings
+     */
+    rankings?: {
+        [key: string]: string;
+    };
     /**
      * Sectors
      */
@@ -54884,6 +54963,148 @@ export type GetRankingScoresResponses = {
 };
 
 export type GetRankingScoresResponse = GetRankingScoresResponses[keyof GetRankingScoresResponses];
+
+export type StartRankingScoresData = {
+    body: RankingScoresRequest;
+    path: {
+        /**
+         * Ranking Id
+         */
+        ranking_id: string;
+    };
+    query?: never;
+    url: '/api/factors/rankings/{ranking_id}/scores/jobs';
+};
+
+export type StartRankingScoresErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartRankingScoresError = StartRankingScoresErrors[keyof StartRankingScoresErrors];
+
+export type StartRankingScoresResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type StartRankingScoresResponse = StartRankingScoresResponses[keyof StartRankingScoresResponses];
+
+export type GetRankingScoresResultData = {
+    body?: never;
+    path: {
+        /**
+         * Ranking Id
+         */
+        ranking_id: string;
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/factors/rankings/{ranking_id}/scores/jobs/{job_id}/result';
+};
+
+export type GetRankingScoresResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRankingScoresResultError = GetRankingScoresResultErrors[keyof GetRankingScoresResultErrors];
+
+export type GetRankingScoresResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: RankingScoresView;
+};
+
+export type GetRankingScoresResultResponse = GetRankingScoresResultResponses[keyof GetRankingScoresResultResponses];
+
+export type GetRankingVersionsData = {
+    body?: never;
+    path: {
+        /**
+         * Ranking Id
+         */
+        ranking_id: string;
+    };
+    query?: never;
+    url: '/api/factors/rankings/{ranking_id}/versions';
+};
+
+export type GetRankingVersionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRankingVersionsError = GetRankingVersionsErrors[keyof GetRankingVersionsErrors];
+
+export type GetRankingVersionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: RankingHistoryView;
+};
+
+export type GetRankingVersionsResponse = GetRankingVersionsResponses[keyof GetRankingVersionsResponses];
 
 export type GetFactorValueSourcesData = {
     body: FactorSourcesRequest;

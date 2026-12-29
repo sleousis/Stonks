@@ -230,3 +230,21 @@ def test_a_rank_test_takes_one_version(client, people, ranking):
     )
     assert job.status_code == 202, job.text
     assert job.json()["params"]["system"]["version"] == 1
+
+
+def test_scores_and_their_parts_answer_for_one_version(client, people, ranking):
+    """The console asks by version, so a list on screen explains itself."""
+    alice, bob = people["alice"]["headers"], people["bob"]["headers"]
+    body = {"universe": NAMES, "as_of": END.isoformat()}
+    before = _scores(client, alice, ranking)
+    client.patch(f"{BASE}/{ranking}", json={"spec": _tree("higher")}, headers=alice)
+    old = client.post(f"{BASE}/{ranking}@1/scores", json=body, headers=alice)
+    assert old.status_code == 200, old.text
+    assert old.json()["version"] == 1 and old.json()["ranking_id"] == ranking
+    assert {n["ticker"]: n["score"] for n in old.json()["names"]} == before
+    name = old.json()["names"][0]["ticker"]
+    why = client.post(f"{BASE}/{ranking}@1/explain", json={**body, "ticker": name}, headers=alice)
+    assert why.status_code == 200, why.text
+    assert why.json()["score"] == before[name]
+    assert client.post(f"{BASE}/{ranking}@9/scores", json=body, headers=alice).status_code == 404
+    assert client.post(f"{BASE}/{ranking}@1/scores", json=body, headers=bob).status_code == 404

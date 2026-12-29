@@ -90,6 +90,8 @@ ADMIN_PAGES = (
     "/calendar",
     "/screener",
     "/lab/factors",
+    "/lab/rankings",
+    "/lab/rankings/new",
     "/lab/research",
     # Phase 23
     "/journal",
