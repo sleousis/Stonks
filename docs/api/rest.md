@@ -14104,7 +14104,6 @@ Every connection of the caller synced at once (REQ-API-ERR-10): ``ok`` holds eac
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[SystemSettingView](#systemsettingview)] | yes |  |
-| `licence_warning` | list[string] | no | REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence, which covers one person, while more than one person has an account or sign-up is not closed and people reach the install from the internet. Empty: no warning. |
 
 ### TaxActionView
 

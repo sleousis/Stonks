@@ -159,8 +159,8 @@ export const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
   },
   'accounts.signup.default_role': { viewer: msg('Viewer'), trader: msg('Trader') },
   'sources.eodhd.licence': {
-    personal: msg('Personal: one person only'),
-    commercial: msg('Commercial: may serve other people'),
+    personal: msg('Personal plan'),
+    commercial: msg('Commercial plan'),
   },
   'assistant.thinking_default': { off: msg('Off: answer at once'), on: msg('On: think first') },
   'accounts.signup.disposable_email': { allow: msg('Allow'), block: msg('Refuse') },
@@ -468,9 +468,6 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                 <p class="group-help">{{ g.help | t }}</p>
                 @if (g.id === accountsGroup && modeNote(); as note) {
                   <p class="callout mode-note" role="note">{{ note }}</p>
-                }
-                @if ((g.id === accountsGroup || g.id === dataGroup) && licenceWarning(); as w) {
-                  <p class="callout licence-warning" data-tone="warn" role="note">{{ w }}</p>
                 }
                 @if (g.id === accountsGroup && emailWarning()) {
                   <p class="callout email-warning" data-tone="warn" role="note">
@@ -977,19 +974,6 @@ export class SystemSettings {
 
   protected readonly state = resource({ loader: () => this.api.settings() });
   protected readonly accountsGroup = 'accounts' as SystemSettingView['group'];
-  protected readonly dataGroup: SystemSettingView['group'] = 'data';
-  /**
-   * A data plan is recorded as personal, so it covers one person, and other
-   * people have an account or can make one (REQ-DATA-GOV-4, LEAD25).
-   */
-  protected readonly licenceWarning = computed(() => {
-    const names = this.state.hasValue() ? (this.state.value().licence_warning ?? []) : [];
-    if (!names.length) return null;
-    return t(
-      'Your {names} plan is a personal plan. It covers one person, the holder of the data key, and other people have an account here or can make one. Its data is not for them until the provider agrees in writing. Set Sign-up to Closed and keep one account, or move to a commercial plan.',
-      { names: names.join(', ') },
-    );
-  });
   private readonly auth = inject(AuthService);
   /** Whether the server can send email, asked only when the sign-up settings are shown. */
   private readonly signup = resource({

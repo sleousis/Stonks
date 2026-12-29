@@ -13,8 +13,8 @@ login by a third party (art. 3.2 and 7.2.1). See ``docs/design/degiro.md``.
 
 Bitvavo: its developer agreement bars an app that also supports a competing
 service, and Stonks supports other exchanges. There is no direct Bitvavo
-route, and an aggregator's is refused too, until Bitvavo agrees in writing
-(LEAD26 in ``docs/requirements/decisions.md``).
+route, and an aggregator's is refused too (LEAD26 in
+``docs/requirements/decisions.md``).
 """
 
 from __future__ import annotations

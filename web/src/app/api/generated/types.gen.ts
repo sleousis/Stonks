@@ -35417,12 +35417,6 @@ export type SystemSettingsView = {
      * Items
      */
     items: Array<SystemSettingView>;
-    /**
-     * Licence Warning
-     *
-     * REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence, which covers one person, while more than one person has an account or sign-up is not closed and people reach the install from the internet. Empty: no warning.
-     */
-    licence_warning?: Array<string>;
 };
 
 /**

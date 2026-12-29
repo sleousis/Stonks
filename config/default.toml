@@ -955,12 +955,9 @@ link_code_minutes = 10.0
 kill_confirm_minutes = 2.0
 # bot_username = "my_stonks_bot"   # shown next to a link code
 
-# licence says what a source's terms allow: "personal" serves only the people
-# of this install, "commercial" also others. It is a record for the admins, who
-# see it under System settings. It blocks nothing, and Settings warns an admin
-# who keeps sign-up open to the internet while a source with a data plan is
-# personal (REQ-DATA-GOV-4). Check the vendor's terms before you change one.
-# EODHD's can also be set in Settings, under Data plan.
+# licence records the kind of plan a source is on, "personal" or "commercial".
+# It is a note for the admins, who see it under System settings, and changes
+# nothing (REQ-DATA-SRC-11). EODHD's can also be set in Settings, under Data plan.
 [sources.eodhd]
 base_url = "https://eodhd.com/api"
 licence = "personal"

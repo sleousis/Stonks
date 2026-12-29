@@ -64205,14 +64205,6 @@
             },
             "title": "Items",
             "type": "array"
-          },
-          "licence_warning": {
-            "description": "REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence, which covers one person, while more than one person has an account or sign-up is not closed and people reach the install from the internet. Empty: no warning.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Licence Warning",
-            "type": "array"
           }
         },
         "required": [

@@ -246,7 +246,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `controls_review`: remind the admins of the quarterly controls review until it is signed off (see [Controls review](#controls-review)) | Monday 08:00 UTC | none |
 | `lab_stalls`: alert the owner and the admins, once, of a lab job with no progress for 30 minutes (see [Lab governance](#lab-governance)) | every 10 minutes | none |
 | `platform_alerts`: send the platform monitor's warnings and a stale-backup warning to the admins, once per episode; skips with no monitor token or during a deploy ([monitoring.md](monitoring.md#alerts)) | every 5 minutes | none |
-| `data_plan_reminders`: tell the admins 30, 7 and 1 days before a data plan's recorded end date, once per mark (see [Data plan](#data-plan-end-date-and-licence)). It skips while no end date is set | 08:20 UTC | none |
+| `data_plan_reminders`: tell the admins 30, 7 and 1 days before a data plan's recorded end date, once per mark (see [Data plan](#data-plan-end-date)). It skips while no end date is set | 08:20 UTC | none |
 | `strategy_reviews`: alert the admins, once per due date, of an approved strategy due for its periodic review (see [Lab governance](#lab-governance)), and record the hash of artifacts stored before hashes were kept | 08:15 UTC | none |
 | `ingest_funds`: the holdings list of every fund held in any portfolio into `fund_holdings` (see [look-through](look-through.md)). Skips on the free EODHD plan and when no fund is held | Saturday 04:30 UTC | none |
 | `ingest_fx`: the exchange rates the portfolios need into `fx_rates` (see [tax](tax.md#fx-rates)). Skips while every holding is in its portfolio's base currency | 02:30 UTC | none |
@@ -823,12 +823,12 @@ systematic_share = 0.5
 min_systematic_tickers = 3
 ```
 
-### Data plan end date and licence
+### Data plan end date
 
-An admin records two things about each data plan under System, Settings, Data plan and disk (REQ-DATA-LOSS-5, REQ-DATA-GOV-4):
+An admin records two things about each data plan under System, Settings, Data plan and disk (REQ-DATA-LOSS-5, REQ-DATA-SRC-11):
 
 - **The day the plan ends** (`[ensure.plan_ends] eodhd = 2027-03-31`). The `data_plan_reminders` job tells every admin 30, 7 and 1 days before. A day missed while the PC was off still sends the reminder it falls under. Blank means the plan does not end.
-- **The licence class**, `personal` or `commercial` (`[sources.eodhd] licence`, shipped as `personal`, the same record the data sources list shows). A personal EODHD plan covers one person, the holder of the data key (decision LEAD25). Its data is not for other people until the vendor agrees in writing, and after the plan ends its holder may keep the stored data for their own private use only. The Settings page warns an admin, in the sign-up and data plan groups, while a source with a data plan is recorded as personal and more than one person has an active account, or sign-up is not Closed and someone signed in from a public internet address in the last 30 days. Sign-ins over Tailscale or the home network never count. Behind a proxy that hides the real address, the warning cannot see outside visitors.
+- **The kind of plan**, `personal` or `commercial` (`[sources.eodhd] licence`, shipped as `personal`, the same record the data sources list shows). It is a note for the admins and changes nothing. Stonks is for personal use only (decision LEAD37).
 
 ### Data that stops updating
 

@@ -17,7 +17,5 @@ The ten questions of [lead.md](lead.md) and [beyond-competitors.md](../design/be
 
 - **The first real-money portfolio.** Its trader chooses the amount and the broker account at go-live (LEAD1).
 - **A legal check.** A qualified person does it and it is recorded before anything is published (LEAD2, LEAD29, REQ-LEAD-PUB-10).
-- **The data vendor's written agreement.** The holder of the data plan asks for it. Until it is recorded, only that person sees the vendor's data, and no published page shows an index line (LEAD2, LEAD25).
-- **The test licence.** A lawyer reads the text, and the copyright holder signs it with each tester (LEAD28, REQ-LEAD-TRY-3).
 - **An account at Kraken.** The 30 days with real orders need it (LEAD6, REQ-LEAD-COIN-19).
 - **Saxo's fees and fractions.** Someone with an account there reads the exact rates when Saxo is looked at again (LEAD27, REQ-LEAD-BRK-11).

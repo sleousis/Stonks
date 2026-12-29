@@ -1,10 +1,8 @@
-"""The data plan's end date and licence (REQ-DATA-LOSS-5, REQ-DATA-GOV-4).
+"""The data plan's end date and kind (REQ-DATA-LOSS-5, REQ-DATA-SRC-11).
 
 An admin records the day each source's plan ends in the console. The
 ``data_plan_reminders`` job tells every admin 30, 7 and 1 days before it,
-each once. The licence class of each source is recorded next to it, and
-the Settings page warns when sign-up is open to people outside the family
-install while a source is on a personal licence."""
+each once. The kind of plan is recorded next to it and changes nothing."""
 
 from __future__ import annotations
 
@@ -15,11 +13,7 @@ import pytest
 from stonks.config import DEFAULT_CONFIG_PATH, Settings, load_settings
 from stonks.config_overrides import apply_override, find_setting
 from stonks.ingest.data_plan import (
-    active_people,
-    licence_warning,
-    plan_licences,
     plan_reminders,
-    reachable_from_internet,
     send_plan_reminders,
 )
 from stonks.store.state import SqliteState
@@ -43,9 +37,9 @@ def state(tmp_path):
 # ---- the settings ---------------------------------------------------------------------
 
 
-def test_the_shipped_defaults_record_no_end_and_a_personal_licence(base):
+def test_the_shipped_defaults_record_no_end_and_a_personal_plan(base):
     assert base.ensure.plan_ends == {"eodhd": None}
-    assert plan_licences(base) == {"eodhd": "personal"}
+    assert base.sources.eodhd.licence == "personal"
 
 
 def test_an_admin_records_the_end_date_in_the_console(base):
@@ -57,12 +51,11 @@ def test_an_admin_records_the_end_date_in_the_console(base):
     assert apply_override(out, "ensure.plan_ends.eodhd", "").ensure.plan_ends["eodhd"] is None
 
 
-def test_the_licence_is_a_console_setting_with_two_choices(base):
+def test_the_kind_of_plan_is_a_console_setting_with_two_choices(base):
     entry = find_setting(base, "sources.eodhd.licence")
     assert entry is not None and entry.group == "data"
     out = apply_override(base, "sources.eodhd.licence", "commercial")
     assert out.sources.eodhd.licence == "commercial"
-    assert plan_licences(out) == {"eodhd": "commercial"}
     with pytest.raises(ValueError):
         apply_override(base, "sources.eodhd.licence", "family")
 
@@ -97,7 +90,10 @@ def test_each_mark_reminds_the_admins_once(state):
     first = sent[0]
     assert first.audience.kind == "admins"
     assert "30 days" in first.title
-    assert "2027-03-31" in first.body
+    assert first.body == (
+        "The EODHD plan ends on 2027-03-31 (30 days left) and its data stops updating then. "
+        "Renew it, or plan which data Stonks keeps."
+    )
 
 
 def test_a_reminder_after_a_missed_day_names_the_days_really_left(state):
@@ -121,9 +117,6 @@ def test_a_failed_send_never_raises(state):
     assert send_plan_reminders(state, {"eodhd": END}, END - timedelta(days=1), publish=boom) == 0
 
 
-# ---- the licence warning --------------------------------------------------------------
-
-
 def _session(state: SqliteState, ip: str, created: datetime) -> None:
     state.execute(
         "INSERT INTO users (id, email, display_name, role, status, created_at)"
@@ -140,54 +133,6 @@ def _session(state: SqliteState, ip: str, created: datetime) -> None:
 
 
 NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
-
-
-def test_reachable_only_when_a_recent_session_came_from_the_internet(state):
-    _session(state, "100.101.2.3", NOW - timedelta(days=1))  # tailnet
-    _session(state, "192.168.1.4", NOW - timedelta(days=1))  # home network
-    _session(state, "9.9.9.9", NOW - timedelta(days=60))  # too old
-    assert not reachable_from_internet(state, NOW)
-    _session(state, "9.9.9.9", NOW - timedelta(days=2))
-    assert reachable_from_internet(state, NOW)
-
-
-def test_the_request_itself_from_the_internet_counts(state):
-    assert reachable_from_internet(state, NOW, request_ip="8.8.4.4")
-    assert not reachable_from_internet(state, NOW, request_ip="100.64.0.9")
-
-
-def test_the_warning_needs_open_signup_a_personal_licence_and_outside_reach():
-    personal = {"eodhd": "personal"}
-    assert licence_warning("open", personal, reachable=True) == ["EODHD"]
-    assert licence_warning(None, personal, reachable=True) == ["EODHD"]  # unset is not closed
-    assert licence_warning("approval", personal, reachable=True) == ["EODHD"]
-    assert licence_warning("closed", personal, reachable=True) == []
-    assert licence_warning("open", {"eodhd": "commercial"}, reachable=True) == []
-    assert licence_warning("open", {"eodhd": None}, reachable=True) == []
-    assert licence_warning("open", personal, reachable=False) == []
-
-
-def test_a_personal_plan_covers_one_person_so_a_second_account_warns(state):
-    """LEAD25: it does not matter that sign-up is closed and nobody comes from outside."""
-    personal = {"eodhd": "personal"}
-    assert licence_warning("closed", personal, reachable=False, people=1) == []
-    assert licence_warning("closed", personal, reachable=False, people=2) == ["EODHD"]
-    assert licence_warning("closed", {"eodhd": "commercial"}, reachable=False, people=2) == []
-    before = active_people(state)
-    for uid, status in (("u8", "active"), ("u9", "disabled")):
-        state.execute(
-            "INSERT INTO users (id, email, display_name, role, status, created_at)"
-            " VALUES (?, ?, 'B', 'trader', ?, ?)",
-            [uid, f"{uid}@example.test", status, NOW.isoformat()],
-        )
-    assert active_people(state) == before + 1
-
-
-def test_the_reminder_says_who_may_use_stored_data_after_the_plan(state):
-    """REQ-DATA-LOSS-8."""
-    sent = []
-    send_plan_reminders(state, {"eodhd": END}, END - timedelta(days=30), publish=sent.append)
-    assert sent[0].body.endswith("only its holder may use the stored data, privately.")
 
 
 # ---- the scheduled job ----------------------------------------------------------------

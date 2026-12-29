@@ -306,14 +306,12 @@ describe('SettingsPage', () => {
     expect(text).toContain('Paper');
     expect(text).toContain('EODHD');
     expect(text).toContain('install the yahoo extra');
-    // REQ-DATA-SRC-11: what each source's licence allows, and whom a personal plan covers (LEAD25).
+    // REQ-DATA-SRC-11: the kind of plan of each source, with nothing to read about it (LEAD37).
     const sources = el.querySelector('[aria-labelledby="sources-title"]')!;
     const rows = [...sources.querySelectorAll('li')].map((li) => li.textContent);
     expect(rows[0]).toContain('Personal plan');
     expect(rows[1]).toContain('Commercial plan');
-    expect(sources.textContent).toContain(
-      'A personal plan covers one person, the holder of the data key.',
-    );
+    expect(sources.textContent).not.toContain('covers one person');
     expect(text).toContain('Realistic');
     expect(text).toContain('Crypto');
     // Alpaca status is only asked for when the broker is Alpaca.
