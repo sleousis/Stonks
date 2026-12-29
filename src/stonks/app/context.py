@@ -34,6 +34,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from pathlib import Path
 
 import duckdb
 
@@ -145,36 +146,41 @@ class AppContext:
 
     def _with_overrides(self) -> Settings:
         from stonks.config_overrides import (
+            OverrideStore,
             apply_overrides,
-            load_override_values,
             with_stored_gateways,
         )
+        from stonks.engine.stored_books import merge_books
 
+        values: dict[str, object] = {}
+        path = Path(self._base.state.path)
         try:
-            values = load_override_values(self._base.state.path)
+            if path.exists():  # reading never creates it
+                with SqliteState(path) as state:  # one connection: this runs every 2 s
+                    values = OverrideStore(state).values()
+                    self._read_books(state)
             base = with_stored_gateways(self._base)
         except Exception:  # a locked or broken state file never takes the app down
             _log.warning("app.context.overrides_unreadable", exc_info=True)
             return self._effective or self._base
         if not values:
             self._override_problems = {}
-            return self._with_books(base)
+            return merge_books(base, self._books)
         effective, problems = apply_overrides(base, values)
         if problems and problems != self._override_problems:
             _log.warning("app.context.overrides_skipped", keys=sorted(problems))
         self._override_problems = problems
-        return self._with_books(effective)
+        return merge_books(effective, self._books)
 
-    def _with_books(self, settings: Settings) -> Settings:
-        """``settings`` with the intraday portfolios people set up in the
-        console (:mod:`stonks.engine.stored_books`)."""
-        from stonks.engine.stored_books import load_stored_books, merge_books
+    def _read_books(self, state: SqliteState) -> None:
+        """The intraday portfolios people set up in the console
+        (:mod:`stonks.engine.stored_books`)."""
+        from stonks.engine.stored_books import read_stored_books
 
         try:
-            self._books = load_stored_books(self._base.state.path)
+            self._books = read_stored_books(state)
         except Exception:  # keep the last list: a book must not vanish for a busy file
             _log.warning("app.context.books_unreadable", exc_info=True)
-        return merge_books(settings, self._books)
 
     # ---- lifecycle ---------------------------------------------------------
 

@@ -152,10 +152,17 @@ def load_stored_books(state_path: Path | str) -> list[EngineBookSettings]:
     if str(path) == ":memory:" or not path.exists():
         return []
     with SqliteState(path) as state:
-        try:
-            stored = StoredBooks(state).running()
-        except sqlite3.OperationalError:  # before migration 166
-            return []
+        return read_stored_books(state)
+
+
+def read_stored_books(state: SqliteState) -> list[EngineBookSettings]:
+    """:func:`load_stored_books` over an open state store."""
+    try:
+        stored = StoredBooks(state).running()
+    except sqlite3.OperationalError as exc:  # before migration 166
+        if "no such" not in str(exc):  # a busy file is not "none stored"
+            raise
+        return []
     out: list[EngineBookSettings] = []
     for book in stored:
         try:

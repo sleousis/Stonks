@@ -170,7 +170,7 @@ def test_every_place_a_call_can_name_an_instrument():
     assert named(universe=["AAPL.US", "MSFT"]) == ["AAPL.US", "MSFT"]
     assert named(universe="sp500") == []
     assert named(targets={"AAPL.US": 0.3, "cash": 0.7}) == ["AAPL.US"]
-    assert named(mix={"VWCE.XETRA": 0.6, "KO.US": 0.4}) == ["VWCE.XETRA", "KO.US"]
+    assert named(mix={"AAPL.US": 0.6, "MSFT.US": 0.4}) == ["AAPL.US", "MSFT.US"]
     assert named(basket=[{"ticker": "KO.US"}]) == ["KO.US"]
     assert named(spec={"tickers": ["KO.US"]}, name="Mine") == ["KO.US"]
     assert named(params={"pair": ["KO.US", "PEP.US"], "hedge": "SPY.US"}) == [
@@ -191,7 +191,8 @@ def test_every_tool_argument_that_takes_an_instrument_is_checked():
     about = re.compile(r"instrument ids?\b|\btickers?\b(?! exchange)", re.I)
     #: Arguments that talk about tickers and take none as a plain value.
     others = {
-        "by", "limit", "top", "scope", "kind", "spec", "csv", "exchange", "targets", "basket", "mix",
+        "by", "limit", "top", "scope", "kind", "spec", "csv", "exchange", "targets", "basket",
+        "mix",
         "universe_id", "watchlist_id", "n_quantiles", "if_no_prices", "source_code",
     }  # fmt: skip
     seen: set[str] = set()

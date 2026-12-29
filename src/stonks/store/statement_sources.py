@@ -23,7 +23,9 @@ Kept to what matches without a guess:
   are a convenience translation;
 - a flow (income and cash flow) of a year (300 to 400 days) for an annual
   row, of a quarter (70 to 110 days) for a quarterly row; a balance at the
-  period end for either. An annual row needs an annual report for that
+  period end for either. A quarter the company did not print is worked out
+  from its longer spans (:mod:`stonks.store.filed_quarters`), and names the
+  filing that completed it. An annual row needs an annual report for that
   period end: a balance at the end of June, or the twelve months to June in
   a quarterly report, is no fiscal year;
 - a period end within :data:`PERIOD_REACH_DAYS` days of the vendor's is the
@@ -52,6 +54,7 @@ import numpy as np
 import pandas as pd
 
 from stonks.store.filed_facts import FIGURE_KEY, as_filed_values
+from stonks.store.filed_quarters import worked_out_sql
 
 __all__ = [
     "FIRST_FILED",
@@ -150,7 +153,9 @@ def _no_figures() -> pd.DataFrame:
 
 def sec_figures(facts: pd.DataFrame, table: str, columns: Iterable[str]) -> pd.DataFrame:
     """The SEC figures of one statement ``table`` from ``facts`` (versions
-    known at a decision, :meth:`PointInTimeLake.get_filed_facts`): per
+    known at a decision, :meth:`PointInTimeLake.get_filed_facts`, with the
+    quarters :func:`~stonks.store.filed_quarters.with_worked_out_quarters`
+    adds when a decision reads them): per
     ``(ticker, period_end, frequency, line_item)`` the latest known value
     (the first for :data:`FIRST_FILED`) of the most common element, for the
     line items among ``columns``.
@@ -168,6 +173,8 @@ def sec_figures(facts: pd.DataFrame, table: str, columns: Iterable[str]) -> pd.D
         as_filed_values(pd.DataFrame(facts.loc[usable & first]), first=True),
     ]
     latest = pd.concat([c for c in chosen if not c.empty], ignore_index=True)
+    # a quarter that can no longer be worked out has no value
+    latest = pd.DataFrame(latest.loc[latest["value"].notna()]).reset_index(drop=True)
     start, end = _days(latest["period_start"]), _days(latest["period_end"])
     latest = latest.assign(period_start=start, period_end=end)
     reports = facts.loc[facts["form"].str.upper().str.startswith(_ANNUAL_FORMS)]
@@ -203,7 +210,8 @@ def sec_figures_sql(
     """:func:`sec_figures` as a DuckDB query over ``filed_fact_versions``
     for many names, the list ``tickers`` (a named parameter). ``known`` is a
     condition on the versions a reader may see, ``as_first_filed`` takes
-    the first version of every figure instead of the latest."""
+    the first version of every figure instead of the latest, and only the
+    figures the filings print."""
     items = ", ".join(f"'{i}'" for i in sec_line_items(columns)) or "''"
     units = ", ".join(f"'{u}'" for u in _UNITS)
     outflows = ", ".join(f"'{o}'" for o in sorted(OUTFLOWS))
@@ -216,18 +224,25 @@ def sec_figures_sql(
     )
     frequencies = ", ".join(f"('{f}', {lo}, {hi})" for f, (lo, hi) in _FLOW_DAYS.items())
     forms = " OR ".join(f"upper(form) LIKE '{f}%'" for f in _ANNUAL_FORMS)
+    seen = f"""(SELECT * FROM filed_fact_versions
+                 WHERE ticker = ANY({tickers}) AND line_item IN ({items}) AND unit IN ({units})
+                   AND ({known}))"""
+    worked_out = ""
+    if table != _INSTANT_TABLE and not as_first_filed:
+        worked_out = f"UNION ALL BY NAME ({worked_out_sql(seen)})"
     ranks = " ".join(f"WHEN '{c}' THEN {i}" for c, i in sorted(_concept_rank().items()) if i)
     return f"""
         SELECT f.ticker, f.period_end, q.frequency, f.line_item,
                CASE WHEN f.line_item IN ({outflows}) THEN -f.value ELSE f.value END AS value,
                f.accession_number, f.filing_date
-          FROM (SELECT * FROM filed_fact_versions
-                 WHERE ticker = ANY({tickers}) AND line_item IN ({items}) AND unit IN ({units})
-                   AND ({known})
-               QUALIFY row_number() OVER (PARTITION BY {", ".join(FIGURE_KEY)}
-                       ORDER BY CASE WHEN {first} THEN known_at END,
-                                CASE WHEN {first} THEN accession_number END,
-                                known_at DESC, accession_number DESC) = 1) f
+          FROM ((SELECT ticker, line_item, concept, period_start, period_end, value,
+                        accession_number, filing_date
+                   FROM {seen}
+                QUALIFY row_number() OVER (PARTITION BY {", ".join(FIGURE_KEY)}
+                        ORDER BY CASE WHEN {first} THEN known_at END,
+                                 CASE WHEN {first} THEN accession_number END,
+                                 known_at DESC, accession_number DESC) = 1)
+                {worked_out}) f
           JOIN (VALUES {frequencies}) q(frequency, lo, hi) ON {span}
           LEFT JOIN (SELECT DISTINCT ticker, period_end FROM filed_fact_versions
                       WHERE ticker = ANY({tickers}) AND ({forms}) AND ({known})) y

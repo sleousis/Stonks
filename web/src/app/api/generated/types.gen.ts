@@ -101,6 +101,26 @@ export type AccessRequestView = {
 };
 
 /**
+ * AccountPeriod
+ */
+export type AccountPeriod = {
+    /**
+     * Figures
+     */
+    figures: {
+        [key: string]: FiledFigure;
+    };
+    /**
+     * Filing Date
+     */
+    filing_date: string;
+    /**
+     * Period End
+     */
+    period_end: string;
+};
+
+/**
  * AccountProfileBody
  */
 export type AccountProfileBody = {
@@ -190,6 +210,24 @@ export type AccountProfileView = {
      * Wash Sale Mode
      */
     wash_sale_mode?: 'warn' | 'block';
+};
+
+/**
+ * AccountRatio
+ */
+export type AccountRatio = {
+    /**
+     * Filings
+     */
+    filings: Array<string>;
+    /**
+     * Lines
+     */
+    lines: Array<string>;
+    /**
+     * Ratio
+     */
+    ratio: number;
 };
 
 /**
@@ -4646,6 +4684,67 @@ export type CommitRef = {
      * Title
      */
     title?: string | null;
+};
+
+/**
+ * CompanyFiledAccounts
+ */
+export type CompanyFiledAccounts = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Filings
+     */
+    filings?: Array<CompanyFiling>;
+    /**
+     * Missing
+     */
+    missing?: 'not_us_listed' | 'not_stored' | 'not_known_then' | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Quarters
+     */
+    quarters?: Array<AccountPeriod>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    trailing_year?: TrailingYear | null;
+    /**
+     * Years
+     */
+    years?: Array<AccountPeriod>;
+};
+
+/**
+ * CompanyFiling
+ */
+export type CompanyFiling = {
+    /**
+     * Accession Number
+     */
+    accession_number: string;
+    /**
+     * Filing Date
+     */
+    filing_date: string;
+    /**
+     * Form
+     */
+    form: string;
+    /**
+     * Url
+     */
+    url: string;
 };
 
 /**
@@ -10260,6 +10359,28 @@ export type FetchNamesRequest = {
      * Tickers
      */
     tickers: Array<string>;
+};
+
+/**
+ * FiledFigure
+ */
+export type FiledFigure = {
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Filings
+     */
+    filings: Array<string>;
+    /**
+     * Value
+     */
+    value: number;
+    /**
+     * Worked Out
+     */
+    worked_out?: boolean;
 };
 
 /**
@@ -40615,6 +40736,34 @@ export type TradingViewScript = {
 };
 
 /**
+ * TrailingYear
+ *
+ * The twelve months to ``period_end``, with the balance on that day.
+ */
+export type TrailingYear = {
+    /**
+     * Figures
+     */
+    figures: {
+        [key: string]: FiledFigure;
+    };
+    /**
+     * Filing Date
+     */
+    filing_date: string;
+    /**
+     * Period End
+     */
+    period_end: string;
+    /**
+     * Ratios
+     */
+    ratios: {
+        [key: string]: AccountRatio;
+    };
+};
+
+/**
  * TrialCheckView
  *
  * Which of a draft's names the daily trading run trades
@@ -63229,6 +63378,69 @@ export type GetInstrumentOverviewResponses = {
 };
 
 export type GetInstrumentOverviewResponse = GetInstrumentOverviewResponses[keyof GetInstrumentOverviewResponses];
+
+export type GetFiledAccountsData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: {
+        /**
+         * Quarters
+         */
+        quarters?: number;
+        /**
+         * Years
+         */
+        years?: number;
+        /**
+         * As Of
+         *
+         * Answer with what was filed by this day (P12). Default: today.
+         */
+        as_of?: string | null;
+    };
+    url: '/api/market/instruments/{ticker}/filed-accounts';
+};
+
+export type GetFiledAccountsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFiledAccountsError = GetFiledAccountsErrors[keyof GetFiledAccountsErrors];
+
+export type GetFiledAccountsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompanyFiledAccounts;
+};
+
+export type GetFiledAccountsResponse = GetFiledAccountsResponses[keyof GetFiledAccountsResponses];
 
 export type ListListingsData = {
     body?: never;
