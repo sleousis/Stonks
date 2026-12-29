@@ -23,7 +23,6 @@ import contextlib
 import json
 import os
 import shutil
-import tempfile
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
@@ -41,6 +40,7 @@ from stonks.ops.backup import (
     verify_backup,
 )
 from stonks.ops.config import OffsiteConfig
+from stonks.ops.offsite import scratch
 from stonks.ops.offsite.store import ObjectStoreError, open_store
 from stonks.ops.offsite.target import OffsiteTarget
 from stonks.security.file_crypto import FileCryptoError, backup_keyring_from_env
@@ -121,6 +121,12 @@ def offsite_dir(settings: Any) -> Path:
     return configured_target(settings).root / "offsite"
 
 
+def work_dir(settings: Any) -> Path:
+    """Where copies are sealed and drills work: ``[backup.offsite] work_dir``,
+    else beside the backups, on a disk that holds one already."""
+    return _config(settings).work_dir or offsite_dir(settings) / "work"
+
+
 def _config(settings: Any) -> OffsiteConfig:
     return settings.backup.offsite
 
@@ -141,7 +147,13 @@ def offsite_target(
         ring = backup_keyring_from_env(env) if need_key else None
     except (ObjectStoreError, FileCryptoError) as exc:
         raise OffsiteError(str(exc)) from exc
-    return OffsiteTarget(store, prefix=cfg.prefix, keyring=ring)
+    return OffsiteTarget(
+        store,
+        prefix=cfg.prefix,
+        keyring=ring,
+        workdir=work_dir(settings),
+        margin_pct=settings.backup.space_margin_pct,
+    )
 
 
 # ---- status -------------------------------------------------------------------------
@@ -198,7 +210,7 @@ def push_offsite(
     status.last_attempt_at = at.isoformat()
     try:
         result = _push(settings, backup_id, environ, target, at)
-    except (OffsiteError, BackupError) as exc:
+    except (OffsiteError, BackupError, OSError) as exc:
         status.last_error = str(exc)
         _write_status(settings, status)
         _log.error("offsite.push_failed", error=str(exc))
@@ -337,11 +349,13 @@ def run_restore_drill(
     problems: list[str] = []
     chosen = backup_id or "unknown"
     age_hours = 0.0
-    if workdir is not None:
-        Path(workdir).mkdir(parents=True, exist_ok=True)
-    # Always a new folder of its own: cleaning up never touches anything else.
-    scratch = Path(tempfile.mkdtemp(prefix="stonks-drill-", dir=workdir))
+    drill_dir: Path | None = None
     try:
+        # Always a new folder of its own: cleaning up never touches anything else.
+        drill_dir = scratch.work_folder(
+            Path(workdir) if workdir is not None else work_dir(settings),
+            scratch.DRILL_KEPT if keep else scratch.DRILL,
+        )
         remote = target or offsite_target(settings, environ)
         refs = remote.list()
         if backup_id is None:
@@ -353,7 +367,7 @@ def run_restore_drill(
             raise OffsiteError(f"the bucket holds no backup {chosen}")
         age_hours = max(0.0, (started - ref.created_at).total_seconds() / 3600)
         t = clock()
-        folder = remote.fetch(chosen, scratch / "download")
+        folder = remote.fetch(chosen, drill_dir / "download")
         steps["download"] = clock() - t
         t = clock()
         report = verify_backup(folder)
@@ -361,7 +375,14 @@ def run_restore_drill(
         if not report.ok:
             raise OffsiteError("verification failed: " + "; ".join(report.problems[:5]))
         expected = expected_counts(Snapshot("app_backup", folder))
-        data_dir = scratch / "data"
+        data_dir = drill_dir / "data"
+        # A restore writes plain copies, also of files the backup only links.
+        scratch.require_room(
+            drill_dir,
+            scratch.tree_size(folder),
+            "run the restore drill",
+            margin_pct=settings.backup.space_margin_pct,
+        )
         t = clock()
         restore_backup(folder, DataPaths.under(data_dir))
         steps["restore"] = clock() - t
@@ -373,8 +394,8 @@ def run_restore_drill(
     except Exception as exc:  # the drill records any failure, it never dies silently
         problems.append(f"{type(exc).__name__}: {exc}")
     finally:
-        if not keep:
-            shutil.rmtree(scratch, ignore_errors=True)
+        if drill_dir is not None and not keep:
+            shutil.rmtree(drill_dir, ignore_errors=True)
     duration = clock() - begin
     result = DrillResult(
         backup_id=chosen,
@@ -386,7 +407,11 @@ def run_restore_drill(
         backup_age_hours=round(age_hours, 2),
         rpo_hours=cfg.rpo_hours,
         problems=problems,
-        data_dir=str(scratch / "data") if keep and (scratch / "data").is_dir() else None,
+        data_dir=(
+            str(drill_dir / "data")
+            if keep and drill_dir is not None and (drill_dir / "data").is_dir()
+            else None
+        ),
         source=source,
     )
     if not result.within_rto:

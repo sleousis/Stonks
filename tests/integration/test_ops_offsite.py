@@ -6,12 +6,15 @@ REQ-QUAL-PORT-5). The ``folder`` store stands in for the bucket; the
 from __future__ import annotations
 
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+from stonks.ops import disk
 from stonks.ops.backup import BackupError, DataPaths, run_configured_backup, verify_backup
+from stonks.ops.backup import configured_target as settings_target
 from stonks.ops.config import BackupRetention, OffsiteConfig
 from stonks.ops.offsite.service import (
     OffsiteError,
@@ -22,6 +25,7 @@ from stonks.ops.offsite.service import (
     push_offsite,
     read_drills,
     read_status,
+    run_local_restore_drill,
     run_restore_drill,
 )
 from stonks.ops.offsite.store import ObjectStoreError, open_store, store_names
@@ -224,6 +228,126 @@ def test_restore_drill_keep_leaves_the_restored_data(tmp_path, monkeypatch, env)
     assert result.ok and result.data_dir is not None
     restored = DataPaths.under(result.data_dir)
     assert restored.lake.is_file() and restored.state.is_file()
+
+
+# ---- the work folder (REQ-OPS-BAK-29) ----------------------------------------------
+
+
+def _work(settings) -> Path:
+    return offsite_dir(settings) / "work"
+
+
+def _spy_on_uploads(monkeypatch) -> list[Path]:
+    from stonks.ops.offsite.stores.folder import FolderObjectStore
+
+    sources: list[Path] = []
+    upload = FolderObjectStore.upload
+
+    def spy(self, key, source):
+        sources.append(Path(source))
+        upload(self, key, source)
+
+    monkeypatch.setattr(FolderObjectStore, "upload", spy)
+    return sources
+
+
+def test_a_push_seals_on_the_backup_disk_not_in_the_system_temp_folder(tmp_path, monkeypatch, env):
+    settings = _settings(tmp_path, monkeypatch)
+    run_configured_backup(settings, now=T0)
+    sources = _spy_on_uploads(monkeypatch)
+    push_offsite(settings, environ=env, now=T0)
+    [sealed] = sources
+    assert sealed.is_relative_to(_work(settings))
+    assert list(_work(settings).iterdir()) == []  # nothing stays
+
+
+def test_the_work_folder_can_be_on_another_disk(tmp_path, monkeypatch, env):
+    settings = _settings(tmp_path, monkeypatch, work_dir=tmp_path / "big-disk")
+    run_configured_backup(settings, now=T0)
+    sources = _spy_on_uploads(monkeypatch)
+    push_offsite(settings, environ=env, now=T0)
+    assert sources[0].is_relative_to(tmp_path / "big-disk")
+    assert not _work(settings).exists()
+
+
+def _full_disk(monkeypatch, free: int) -> None:
+    monkeypatch.setattr(disk, "disk_space", lambda path: disk.DiskSpace(total=10**12, free=free))
+
+
+def test_a_push_the_work_disk_cannot_hold_is_refused_before_anything_is_written(
+    tmp_path, monkeypatch, env
+):
+    settings = _settings(tmp_path, monkeypatch)
+    ref = run_configured_backup(settings, now=T0).ref
+    sources = _spy_on_uploads(monkeypatch)
+    _full_disk(monkeypatch, 1000)
+    with pytest.raises(OffsiteError, match="not enough free space") as caught:
+        push_offsite(settings, environ=env, now=T0)
+    assert "work_dir" in str(caught.value)
+    assert sources == [] and list(_work(settings).iterdir()) == []
+    assert "not enough free space" in (read_status(settings).last_error or "")
+    assert verify_backup(settings_target(settings).fetch(ref.id)).ok
+
+
+def test_a_work_folder_that_cannot_be_made_is_a_recorded_failure(tmp_path, monkeypatch, env):
+    (tmp_path / "a-file").write_text("")
+    settings = _settings(tmp_path, monkeypatch, work_dir=tmp_path / "a-file" / "work")
+    run_configured_backup(settings, now=T0)
+    with pytest.raises(OffsiteError, match="no work folder"):
+        push_offsite(settings, environ=env, now=T0)
+    assert "no work folder" in (read_status(settings).last_error or "")
+    result = run_local_restore_drill(settings, now=T0)
+    assert not result.ok and "no work folder" in result.problems[0]
+
+
+def test_a_push_removes_what_a_cut_off_push_left_behind(tmp_path, monkeypatch, env):
+    settings = _settings(tmp_path, monkeypatch)
+    run_configured_backup(settings, now=T0)
+    temp = tmp_path / "systemp"
+    monkeypatch.setattr("tempfile.tempdir", str(temp))
+    now = datetime.now(UTC).timestamp()
+
+    def folder(root: Path, name: str, hours: float) -> Path:
+        path = root / name
+        path.mkdir(parents=True)
+        (path / "half.tar.sbk").write_bytes(b"x")
+        for item in (path / "half.tar.sbk", path):
+            os.utime(item, (now - hours * 3600,) * 2)
+        return path
+
+    old = [
+        folder(_work(settings), "stonks-offsite-aa", 30),
+        folder(_work(settings), "stonks-drill-bb", 30),
+        folder(temp, "stonks-offsite-cc", 30),  # where older versions sealed
+    ]
+    stay = [
+        folder(_work(settings), "stonks-offsite-dd", 2),  # may be another push at work
+        folder(_work(settings), "stonks-kept-ee", 900),  # somebody asked for it
+        folder(temp, "stonks-other-ff", 900),
+        folder(temp, "stonks-drill-gg", 900),
+    ]
+    push_offsite(settings, environ=env, now=T0)
+    assert [p.exists() for p in old] == [False] * 3
+    assert [p.exists() for p in stay] == [True] * 4
+
+
+def test_drill_room_beside_the_backups(tmp_path, monkeypatch, env):
+    settings = _settings(tmp_path, monkeypatch)
+    run_configured_backup(settings, now=T0)
+    push_offsite(settings, environ=env, now=T0)
+    kept = run_restore_drill(settings, environ=env, now=T0, keep=True)
+    assert kept.ok, kept.problems
+    assert Path(kept.data_dir or "").is_relative_to(_work(settings))
+    assert "stonks-kept-" in (kept.data_dir or "")
+
+    _full_disk(monkeypatch, 1000)
+    for run in (
+        lambda: run_restore_drill(settings, environ=env, now=T0),
+        lambda: run_local_restore_drill(settings, now=T0),
+    ):
+        result = run()
+        assert not result.ok
+        assert any("not enough free space" in p for p in result.problems), result.problems
 
 
 def test_backup_time_reads_the_id():
