@@ -15008,7 +15008,7 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `end_day` | date \| null | yes |  |
 | `end_value` | number \| null | yes |  |
 | `fx_missing` | list[string] | no | Currencies with no rate. |
-| `gain` | number \| null | yes | The change with deposits and withdrawals taken out. |
+| `gain` | number \| null | yes | The change with deposits and withdrawals taken out. Null when one of them has no exchange rate, since the gain would then hold money that was moved. |
 | `holdings` | list[[HoldingChangeView](#holdingchangeview)] | no | One row per holding, the largest effect first. |
 | `notes` | list[string] | no |  |
 | `parts` | [ValuePartsView](#valuepartsview) \| null | yes |  |

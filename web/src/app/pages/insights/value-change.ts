@@ -398,6 +398,12 @@ export class ValueChange {
           names: v.unpriced.join(', '),
         }),
       );
+    if (v.gain === null)
+      said.push(
+        t(
+          'Money you moved in or out could not be converted. It is in here, so there is no gain or loss to show.',
+        ),
+      );
     if (v.fx_missing?.length)
       said.push(
         t('No exchange rate from {currencies} to {base}.', {
@@ -439,7 +445,9 @@ export class ValueChange {
     {
       key: 'gain',
       label: msg('Gain or loss'),
-      value: (r) => r.parts.total - r.parts.deposits,
+      // money moved with no rate sits in the account row, and is no gain
+      value: (r) =>
+        r.account && this.view()?.gain === null ? null : r.parts.total - r.parts.deposits,
       format: 'signedMoney',
       tone: true,
       mobile: 'figure',

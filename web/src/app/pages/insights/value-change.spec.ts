@@ -95,6 +95,17 @@ describe('ValueChange (REQ-PORT-PNL-22)', () => {
     expect(said).toContain('No exchange rate from GBP to USD');
   });
 
+  it('shows no gain when a deposit could not be converted', async () => {
+    const el = await render({ ...VALUE_CHANGE, gain: null, fx_missing: ['JPY'] });
+    expect(block(el, '.sum')).not.toMatch(/\d/);
+    expect(el.querySelector('.reasons')?.textContent).toContain(
+      'Money you moved in or out could not be converted',
+    );
+    const rows = [...el.querySelectorAll('app-data-table tbody tr')];
+    const account = rows.find((r) => r.textContent?.includes('Cash, no holding'));
+    expect(account?.querySelectorAll('td, th')[1]?.textContent).not.toMatch(/\d/);
+  });
+
   it('says so when nothing is left over', async () => {
     const el = await render({
       ...VALUE_CHANGE,

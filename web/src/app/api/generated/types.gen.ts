@@ -38127,7 +38127,7 @@ export type ValueChangeView = {
     /**
      * Gain
      *
-     * The change with deposits and withdrawals taken out.
+     * The change with deposits and withdrawals taken out. Null when one of them has no exchange rate, since the gain would then hold money that was moved.
      */
     gain: number | null;
     /**

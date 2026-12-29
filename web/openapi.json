@@ -68919,7 +68919,7 @@
                 "type": "null"
               }
             ],
-            "description": "The change with deposits and withdrawals taken out.",
+            "description": "The change with deposits and withdrawals taken out. Null when one of them has no exchange rate, since the gain would then hold money that was moved.",
             "title": "Gain"
           },
           "holdings": {

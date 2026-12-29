@@ -46,9 +46,11 @@ def adds_up(body: dict) -> None:
     )
 
 
-def test_a_paper_book_that_ticked_is_explained_to_the_cent(client, settings, seeded):
+@pytest.mark.parametrize("dated_again", [False, True])
+def test_a_paper_book_that_ticked_is_explained_to_the_cent(client, settings, seeded, dated_again):
     """A purchase, a split and a dividend, all written by real runs. Nothing
-    may be left over."""
+    may be left over, also when another vendor later gives the split the book
+    already booked a neighbouring date."""
     split, paid = date(2026, 3, 25), date(2026, 3, 27)
     with DuckDBLake(settings.lake.path) as lake, SqliteState(settings.state.path) as state:
         after = lake.sql("SELECT * FROM prices WHERE ticker = 'UP.US' AND date >= ?", [split])
@@ -73,6 +75,10 @@ def test_a_paper_book_that_ticked_is_explained_to_the_cent(client, settings, see
         [fill] = state.sql("SELECT quantity FROM fills")
         # the order met the market a dollar below its fill
         state.execute("UPDATE fills SET arrival_price = price - 1")
+    if dated_again:
+        with DuckDBLake(settings.lake.path) as lake:
+            lake.con.execute("DELETE FROM stock_splits WHERE ticker = 'UP.US'")
+            _split(lake, "UP.US", date(2026, 3, 26), 2.0)
     # the day before the run that bought: cash alone
     _snapshot(settings.state.path, "pf_default", "2026-03-19", 10_000.0, "{}", 10_000.0)
     body = client.get(URL, headers=AUTH).json()
@@ -186,6 +192,42 @@ def test_a_currency_with_no_rate_is_named_and_never_guessed(client, settings, pe
     assert body["parts"]["price"] == body["parts"]["exchange_rates"] == 0
     assert body["parts"]["deposits"] == pytest.approx(100)
     assert any("USD" in n for n in body["notes"])
+
+
+def _deposit(path, pid: str, day: str, amount: float, currency: str) -> None:
+    with SqliteState(path) as state:
+        state.execute(
+            "INSERT INTO broker_activities (connection_id, portfolio_id, external_account_id,"
+            " provider_activity_id, kind, amount, currency, trade_date, synced_at)"
+            " VALUES ('bc_t', ?, 'acc', ?, 'deposit', ?, ?, ?, '2026-03-20')",
+            [pid, f"d{day}{currency}", amount, currency, day],
+        )
+
+
+def test_a_deposit_with_no_rate_is_never_read_as_a_gain(client, settings, people, synced):
+    """The deposits that can be converted still count, and with one that
+    cannot there is no gain to quote: the money would be inside it."""
+    _deposit(settings.state.path, synced, "2026-03-12", 5_000.0, "JPY")
+    body = client.get(
+        URL, params={"portfolio_id": synced}, headers=people["alice"]["headers"]
+    ).json()
+    assert body["parts"]["deposits"] == pytest.approx(100)
+    assert body["parts"]["total"] == pytest.approx(body["change"])
+    assert body["gain"] is None
+    assert body["fx_missing"] == ["JPY"]
+    assert any("deposit" in n for n in body["notes"])
+
+
+def test_an_old_deposit_with_no_rate_does_not_touch_a_later_period(
+    client, settings, people, synced
+):
+    _deposit(settings.state.path, synced, "2025-01-10", 5_000.0, "JPY")
+    body = client.get(
+        URL, params={"portfolio_id": synced}, headers=people["alice"]["headers"]
+    ).json()
+    adds_up(body)
+    assert body["parts"]["deposits"] == pytest.approx(100)
+    assert body["fx_missing"] == [] and body["notes"] == []
 
 
 def test_a_trade_the_broker_never_reported_is_left_over_and_named(client, settings, people, synced):

@@ -11742,6 +11742,7 @@
   "{amount}: the saved values do not match the prices known now. A price was corrected later or is missing, or a split was recorded late.": "{amount}: οι αποθηκευμένες αξίες δεν ταιριάζουν με τις τιμές που γνωρίζουμε τώρα. Μια τιμή διορθώθηκε αργότερα ή λείπει, ή μια διάσπαση καταγράφηκε καθυστερημένα.",
   "No price or exchange rate for {names}, so what they did is in here.": "Δεν υπάρχει τιμή ή ισοτιμία για: {names}. Η μεταβολή τους περιλαμβάνεται εδώ.",
   "No exchange rate from {currencies} to {base}.": "Δεν υπάρχει ισοτιμία από {currencies} σε {base}.",
+  "Money you moved in or out could not be converted. It is in here, so there is no gain or loss to show.": "Χρήματα που βάλατε ή βγάλατε δεν μπόρεσαν να μετατραπούν. Περιλαμβάνονται εδώ, οπότε δεν υπάρχει κέρδος ή ζημία να εμφανιστεί.",
   "Cash, no holding": "Μετρητά, εκτός θέσεων",
   "Gain or loss": "Κέρδος ή ζημία",
   "Why the value changed": "Γιατί άλλαξε η αξία",

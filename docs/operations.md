@@ -2087,7 +2087,7 @@ Columns: `date`, `value` (cash plus marked positions), `change`, `daily`, `cumul
 | `deposits` | Deposits less withdrawals. Never part of `gain` |
 | `unexplained` | What is left over |
 
-The parts add up to `change`, and `gain` is `change` less `deposits`. `unexplained` says where the rest was found: `shares` with no trade or split behind them, `cash` with no entry, or saved values that differ from the `prices` known now. A large amount there means a record is missing, so look for a transfer, a trade that was not synced or a split booked late.
+The parts add up to `change`, and `gain` is `change` less `deposits`. `gain` is empty when a deposit or withdrawal in the period has no exchange rate, since that money would be inside it. `unexplained` says where the rest was found: `shares` with no trade or split behind them, `cash` with no entry, or saved values that differ from the `prices` known now. A large amount there means a record is missing, so look for a transfer, a trade that was not synced or a split booked late.
 
 ## Returns and cash flows
 

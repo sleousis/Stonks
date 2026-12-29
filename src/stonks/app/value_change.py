@@ -22,6 +22,7 @@ Callers resolve ``portfolio_id`` through ``PortfolioService.resolve`` first.
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time
@@ -39,7 +40,7 @@ from stonks.core.corporate_actions import Split
 from stonks.core.instruments import InstrumentBook
 from stonks.fx import FxRates, load_fx_rates
 from stonks.fx.units import MoneyUnits, money_units
-from stonks.insights.flows import flows_or_missing, lake_fx_loader
+from stonks.insights.flows import flows_between, lake_fx_loader
 from stonks.insights.models import Period, PeriodPnl
 from stonks.insights.pnl import period_pnl
 from stonks.insights.series import SeriesKind
@@ -57,7 +58,7 @@ from stonks.insights.value_change import (
 from stonks.production.ledger import ledger_filter
 from stonks.production.pnl import DEFAULT_MAX_GAP_DAYS, load_pnl
 from stonks.store.bars import prices_relation
-from stonks.store.corporate_actions import LakeCorporateActions
+from stonks.store.corporate_actions import LakeCorporateActions, new_events
 from stonks.store.fills import AS_TRADED
 
 _IN = "The base currency every amount is in."
@@ -127,7 +128,10 @@ class ValueChangeView(BaseModel):
     start_value: float | None
     end_value: float | None
     change: float | None = Field(description="end_value less start_value: the sum of the parts.")
-    gain: float | None = Field(description="The change with deposits and withdrawals taken out.")
+    gain: float | None = Field(
+        description="The change with deposits and withdrawals taken out. Null when one of them "
+        "has no exchange rate, since the gain would then hold money that was moved."
+    )
     parts: ValuePartsView | None
     costs: ValueCostsView | None
     unexplained: ValueUnexplainedView | None
@@ -224,19 +228,14 @@ class ValueChangeService:
                 return _empty(book, period, series.kind, row)
             start = _shot(state, portfolio_id, row.start_day)
             end = _shot(state, portfolio_id, row.end_day)
-            flows, flow_missing = flows_or_missing(
-                state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
+            flows, flow_missing = flows_between(
+                state, portfolio_id, start.day, end.day, fx_loader=lake_fx_loader(self._ctx.lake)
             )
             between = _between(state, book, start, end)
             ledger = None if book.at_broker else _split_ledger(state, portfolio_id)
-        between.moves += [
-            _Move("deposit", f.day, f.amount, None, None)
-            for f in flows or []
-            if start.day < f.day <= end.day
-        ]
+        between.moves += [_Move("deposit", f.day, f.amount, None, None) for f in flows]
         result, missing, foreign = self._explain(book, start, end, between, ledger)
-        if flow_missing:
-            missing = sorted({*missing, flow_missing})
+        missing = sorted({*missing, *flow_missing})
         return ValueChangeView(
             portfolio_id=portfolio_id,
             period=period,
@@ -247,7 +246,7 @@ class ValueChangeService:
             start_value=start.total,
             end_value=end.total,
             change=result.change,
-            gain=result.gain,
+            gain=None if flow_missing else result.gain,
             parts=_parts(result.parts, book.base),
             costs=ValueCostsView(**vars(result.costs), currency=book.base),
             unexplained=ValueUnexplainedView(**vars(result.unexplained), currency=book.base),
@@ -265,7 +264,7 @@ class ValueChangeService:
             unpriced=list(result.unpriced),
             fx_missing=missing,
             currency_not_counted=foreign,
-            notes=_notes(book, result, missing, foreign),
+            notes=_notes(book, result, missing, flow_missing, foreign),
         )
 
     def _book(self, state: Any, portfolio_id: str) -> _Book:
@@ -551,15 +550,16 @@ class _SplitLedger:
 
     #: The splits that changed its shares.
     booked: tuple[SplitEvent, ...]
-    #: Every split it has been through, those that touched nothing included.
-    seen: frozenset[tuple[str, date]]
+    #: Every split it has been through by symbol, ex-date to ratio, those
+    #: that touched nothing included.
+    seen: Mapping[str, Mapping[date, float]]
     #: Splits up to this day were booked on their ex-date, before the ledger.
     older_until: date | None
 
 
 def _split_ledger(state: Any, portfolio_id: str) -> _SplitLedger:
     booked: list[SplitEvent] = []
-    seen: set[tuple[str, date]] = set()
+    seen: defaultdict[str, dict[date, float]] = defaultdict(dict)
     for r in state.sql(
         "SELECT ticker, ex_date, booked_on, value, quantity_before, quantity_after"
         " FROM corporate_action_ledger WHERE portfolio_id = ? AND kind = 'split'"
@@ -567,7 +567,7 @@ def _split_ledger(state: Any, portfolio_id: str) -> _SplitLedger:
         [portfolio_id],
     ):
         symbol, ex_date = str(r["ticker"]), _day(r["ex_date"])
-        seen.add((symbol, ex_date))
+        seen[symbol][ex_date] = float(r["value"])
         if r["quantity_before"] != r["quantity_after"]:
             on = _day(r["booked_on"] or r["ex_date"])
             booked.append(SplitEvent(symbol, ex_date, on, float(r["value"])))
@@ -575,9 +575,7 @@ def _split_ledger(state: Any, portfolio_id: str) -> _SplitLedger:
         "SELECT start_as_of FROM corporate_action_ledger_start WHERE portfolio_id = ?",
         [portfolio_id],
     )
-    return _SplitLedger(
-        tuple(booked), frozenset(seen), _day(start[0]["start_as_of"]) if start else None
-    )
+    return _SplitLedger(tuple(booked), dict(seen), _day(start[0]["start_as_of"]) if start else None)
 
 
 def _splits(
@@ -586,20 +584,28 @@ def _splits(
     """The splits a book went through. A broker's holdings (no ledger) show
     one on its ex-date. A simulated book's ledger says when each was booked.
     One after ``since`` that the ledger has not seen yet is not in any
-    snapshot, while the prices already are the ones after it."""
+    snapshot, while the prices already are the ones after it. One the ledger
+    holds under the date another vendor gave it counts once."""
     actions = LakeCorporateActions(lake).load(sorted(symbols))
-    stored = [
-        SplitEvent(e.ticker, e.ex_date, e.ex_date, e.ratio)
-        for events in actions.by_ticker.values()
-        for e in events
-        if isinstance(e, Split)
-    ]
+    stored = {
+        symbol: [
+            SplitEvent(symbol, e.ex_date, e.ex_date, e.ratio)
+            for e in events
+            if isinstance(e, Split)
+        ]
+        for symbol, events in actions.by_ticker.items()
+    }
     if ledger is None:
-        return stored
+        return [s for splits in stored.values() for s in splits]
     out = list(ledger.booked)
-    for s in stored:
-        if (s.symbol, s.ex_date) in ledger.seen:
-            continue
+    unseen = [
+        s
+        for symbol, splits in stored.items()
+        for s in new_events(
+            splits, ledger.seen.get(symbol, {}), day=lambda s: s.ex_date, value=lambda s: s.ratio
+        )
+    ]
+    for s in unseen:
         if ledger.older_until is not None and s.ex_date <= ledger.older_until:
             out.append(s)
         elif s.ex_date > since:
@@ -664,7 +670,13 @@ def _empty(
     )
 
 
-def _notes(book: _Book, result: ValueChange, missing: Sequence[str], foreign: bool) -> list[str]:
+def _notes(
+    book: _Book,
+    result: ValueChange,
+    missing: Sequence[str],
+    flow_missing: Sequence[str],
+    foreign: bool,
+) -> list[str]:
     notes: list[str] = []
     if result.unpriced:
         notes.append(
@@ -675,6 +687,11 @@ def _notes(book: _Book, result: ValueChange, missing: Sequence[str], foreign: bo
         notes.append(
             f"No exchange rate from {', '.join(missing)} to {book.base}. Amounts in it are in "
             "what is left over until a rate is loaded."
+        )
+    if flow_missing:
+        notes.append(
+            f"A deposit or withdrawal in {', '.join(flow_missing)} could not be converted, so it "
+            "is in what is left over and there is no gain to quote."
         )
     if foreign:
         notes.append(
