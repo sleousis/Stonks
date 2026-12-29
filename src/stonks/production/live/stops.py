@@ -82,6 +82,7 @@ from stonks.execution.order_state import (
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order
 from stonks.execution.send import send_one
 from stonks.logging import get_logger
+from stonks.production import send_lock as send_locks
 from stonks.production.corporate_actions import load_corporate_actions
 from stonks.production.ledger import ledger_columns
 from stonks.production.rules._stop_settings import ProtectiveStopSettings
@@ -704,26 +705,31 @@ def send_stop_plan(
     unprotected = list(plan.unprotected)
     if refused is not None:
         unprotected += [(o.ticker, str(refused.sentence)) for o in plan.place]
-    for order in plan.place if refused is None else ():
-        cid = order.client_id
-        existing = current_state(state, cid)
-        if existing is not None and existing not in ("rejected", "cancelled"):
-            continue  # sent before (a crash after the send)
-        # a stop never waits for good: it goes out even while another send
-        # holds the portfolio. The caller decided what a halt does to it.
-        result = send_one(
-            state,
-            cast("Broker", broker),
-            order,
-            portfolio_id=portfolio_id,
-            clock=clock,
-            resend="ended",
-            without_lock=True,
-        )
-        if result.outcome == "sent":
-            placed.append(cid)
-        elif result.outcome != "known":
-            failed.append(cid)
+    to_place = plan.place if refused is None else ()
+    # One wait for another sender, however many stops: a stop never waits for
+    # good, it goes out even while another send holds the portfolio. The
+    # caller decided what a halt does to it.
+    wait = send_locks.SEND_WAIT_SECONDS if to_place else 0.0
+    with send_locks.send_lock(state, portfolio_id, wait=wait):
+        for order in to_place:
+            cid = order.client_id
+            existing = current_state(state, cid)
+            if existing is not None and existing not in ("rejected", "cancelled"):
+                continue  # sent before (a crash after the send)
+            result = send_one(
+                state,
+                cast("Broker", broker),
+                order,
+                portfolio_id=portfolio_id,
+                clock=clock,
+                resend="ended",
+                wait=0.0,
+                without_lock=True,
+            )
+            if result.outcome == "sent":
+                placed.append(cid)
+            elif result.outcome != "known":
+                failed.append(cid)
     sync = StopSync(
         placed=tuple(placed),
         cancelled=tuple(cancelled),

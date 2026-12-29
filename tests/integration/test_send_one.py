@@ -319,6 +319,68 @@ def test_a_protective_stop_goes_out_while_another_send_runs(request, monkeypatch
     assert flow.row()["state"] == "accepted"
 
 
+def test_the_stops_of_one_plan_wait_only_once(state, monkeypatch):
+    """Every position is without its stop while the plan waits."""
+    from contextlib import contextmanager
+
+    from stonks.production.live.stops import StopPlan, send_stop_plan
+
+    waits: list[float] = []
+
+    @contextmanager
+    def busy(_state, _pid, *, wait=0.0, **_):
+        waits.append(wait)
+        yield False
+
+    monkeypatch.setattr(locks, "send_lock", busy)
+    stops = tuple(
+        _order(f"e{i}:stop", ticker=f"T{i}.US", side="sell", order_type="stop", stop_price=9.0,
+               time_in_force="gtc", position_effect="close")
+        for i in range(3)
+    )  # fmt: skip
+    sync = send_stop_plan(
+        state, Broker(), StopPlan(place=stops), portfolio_id=PF, clock=FakeClock(NOW)
+    )
+    assert sync.placed == tuple(o.client_id for o in stops)
+    assert [w for w in waits if w > 0] == [locks.SEND_WAIT_SECONDS]
+
+
+def test_a_change_cancels_nothing_while_another_send_runs(request, monkeypatch):
+    from stonks.production.manual import (
+        ManualBook,
+        ManualOrder,
+        ManualOrderBusy,
+        change_manual_order,
+        place_manual_order,
+    )
+    from stonks.production.settings_builder import build_tick_settings
+
+    monkeypatch.setattr(locks, "SEND_WAIT_SECONDS", 0.1)
+    flow = _manual(request)
+    cancels: list[str] = []
+    monkeypatch.setattr(
+        flow.broker, "cancel_order", lambda cid: cancels.append(cid) or True, raising=False
+    )
+    [user] = flow.state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [flow.portfolio_id])
+    actor = f"user:{user['owner_id']}"
+    lake = request.getfixturevalue("lake_trending")
+    book = ManualBook(
+        flow.portfolio_id, user["owner_id"], RiskPolicy(), 10_000.0, broker=flow.broker
+    )
+    tick = build_tick_settings(Settings(), [])
+    order = ManualOrder(portfolio_id=flow.portfolio_id, ticker="UP.US", side="buy", quantity=2.0,
+                        reason="mine", actor=actor)  # fmt: skip
+    first = place_manual_order(flow.state, lake, order, book, tick, now=NOW)
+    before = [tuple(r) for r in flow.state.sql("SELECT * FROM orders")]
+    with held_elsewhere(flow.state.path, flow.portfolio_id), pytest.raises(ManualOrderBusy):
+        change_manual_order(
+            flow.state, lake, first.client_id, book, tick,
+            actor=actor, reason="less", quantity=1.0, now=NOW,
+        )  # fmt: skip
+    assert cancels == []
+    assert [tuple(r) for r in flow.state.sql("SELECT * FROM orders")] == before
+
+
 def test_a_close_of_an_intraday_book_goes_out_while_another_send_runs(request, monkeypatch):
     from stonks.engine import router
 
