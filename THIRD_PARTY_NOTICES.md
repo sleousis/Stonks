@@ -14,6 +14,7 @@ Stonks is all rights reserved (see `LICENSE`). It is built on open source softwa
 |---|---|---|
 | [Qlib](https://github.com/microsoft/qlib) | MIT, Copyright (c) Microsoft Corporation | The Alpha158 factor set |
 | [neurotrader888](https://github.com/neurotrader888) research repositories | MIT, Copyright (c) 2023 and 2025 neurotrader888 | The harmonic pattern ratio templates. Several features and example strategies credit these repositories as the source of their ideas. |
+| [Vibe-Trading](https://github.com/HKUDS/Vibe-Trading) | MIT, Copyright (c) 2026 Vibe-Trading Contributors | The Landlock file rules and the system call filter of the code strategy sandbox |
 
 `third_party/README.md` sets the rule for adding a port.
 
