@@ -83,6 +83,7 @@ from stonks.app.subscriptions import SubscriptionService
 from stonks.app.telegram import TelegramService
 from stonks.app.tickets import TicketService
 from stonks.app.ticks import TickService
+from stonks.app.together import TogetherService
 from stonks.app.trial_ledger import TrialLedgerService
 from stonks.app.universes import UniverseService
 from stonks.app.user_strategies import UserStrategyFinder, install_for, uninstall
@@ -344,6 +345,8 @@ class Services:
     real_money: RealMoneyService
     subscriptions: SubscriptionService
     insights: InsightsService
+    #: What moves together and what carries the risk (REQ-BOOKS-TOG-1).
+    together: TogetherService
     ledger: TrialLedgerService
     assistant: AssistantService
     assistant_chat: AssistantChatService
@@ -444,10 +447,13 @@ class Services:
         )
         # REQ-LAB-PAR-6: every lab pool of this process shares the
         # [lab.parallel] cap, so concurrent lab jobs never start more
-        # worker processes than it and the tick and the API stay responsive
+        # worker processes than it and the tick and the API stay responsive.
+        # The memory guard below counts them, so they must fit its limit too
         from stonks.lab.parallel import PROCESS_BUDGET
 
-        PROCESS_BUDGET.configure(settings.lab.parallel)
+        PROCESS_BUDGET.configure(
+            settings.lab.parallel, memory_limit=settings.jobs.memory_limit_bytes()
+        )
         # P49: a lab job whose progress stops for the health check's limit
         # reads as stalled on every job read (REQ-LAB-RUN-13)
         runner.store.stall_after_seconds = lambda: (
@@ -490,6 +496,7 @@ class Services:
             context, jobs=runner.store, backfill=backfill, assistant=assistant
         )
         deploys = DeployService(context)
+        insights = InsightsService(context, portfolio)
         services = cls(
             context=context,
             runner=runner,
@@ -544,7 +551,8 @@ class Services:
             account=AccountService(context, runner, quotas, auth),
             real_money=RealMoneyService(context),
             subscriptions=SubscriptionService(context),
-            insights=InsightsService(context, portfolio),
+            insights=insights,
+            together=TogetherService(context, portfolio, insights),
             ledger=TrialLedgerService(context),
             assistant=assistant,
             assistant_chat=AssistantChatService(context, assistant),

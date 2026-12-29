@@ -746,6 +746,7 @@ LABELS: dict[str, str] = {
     "get_insights": "Read portfolio insights",
     "list_portfolio_snapshots": "Read portfolio history",
     "get_strategy_agreement": "Check which strategies agree",
+    "get_moves_together": "Check what moves together",
     "list_trading_modes": "Read trading modes",
     "get_tca_summary": "Read trade costs",
     "list_trade_journal": "Read the trade journal",

@@ -10,6 +10,7 @@ from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+import duckdb
 import pytest
 
 from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, Outcome
@@ -134,3 +135,29 @@ def test_a_write_that_raises_clears_the_marker(state):
     runner, bstate = _run(state, phase)
     runner.run()
     assert bstate.in_flight("edgarish") == []
+
+
+def test_a_write_that_lost_the_lake_ends_the_run_like_a_crash(state):
+    """No later unit can be stored on that connection, and while it is open
+    the app cannot open the lake again. The units stay for the next run."""
+
+    class _LosesTheLake(_PoisonPhase):
+        def write(self, ctx, fetched):
+            keys = [unit.key for unit, _ in fetched]
+            self.writes.append(keys)
+            if self.poison is not None:
+                raise duckdb.FatalException("FATAL Error: Failed to create checkpoint")
+            return {k: Outcome(rows=1) for k in keys}
+
+    phase = _LosesTheLake(["A", "B", "C", "D", "E"], poison="C")
+    runner, bstate = _run(state, phase)
+    with pytest.raises(duckdb.FatalException):
+        runner.run()
+    assert phase.writes == [["A", "B", "C", "D"]]  # nothing more was tried
+    assert bstate.summary()["edgarish"].failed == 0
+    assert sorted(bstate.in_flight("edgarish")) == ["A", "B", "C", "D"]
+
+    phase.poison = None
+    runner, bstate = _run(state, phase)
+    assert runner.run().stopped == "finished"
+    assert bstate.summary()["edgarish"].done == 5

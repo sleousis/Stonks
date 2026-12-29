@@ -168,6 +168,7 @@ def test_derived_categories_add_no_write(index):
         ("get_health_report", "system"),
         ("get_round_trip", "journal"),
         ("get_look_through", "portfolio"),
+        ("get_moves_together", "portfolio"),
     ],
 )
 def test_a_safe_read_is_reachable_through_a_category(tool, category):
