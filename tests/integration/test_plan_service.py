@@ -19,6 +19,7 @@ from stonks.app.plan_views import PlanDraftCreate, PlanLineMark, PlanPreviewAsk
 from stonks.app.plans import DraftOnlyError, SplitQuestionError
 from stonks.app.tickets import APPROVE_PHRASE, TicketApproval, TicketService
 from stonks.auth.errors import StepUpRequired
+from stonks.backtest.costs import CostModelSettings, Trade
 from stonks.core.types import Order
 from stonks.plans.books import mix_plan_running
 from stonks.plans.runner import load_plan
@@ -69,6 +70,37 @@ def _restrict(world: PlanWorld, pid: str, ticker: str) -> None:
             " VALUES (?, ?, 'you work there', 'owner', '2025-01-01T00:00:00+00:00')",
             [pid, ticker],
         )
+
+
+def test_a_plan_counts_the_share_tax_before_it_buys(world):
+    """REQ-LAB-DATA-21, REQ-LEAD-EASE-2: the form shows the French tax, and a
+    paper date keeps room for it, so it never spends more than its money."""
+    with world.lake() as lake:
+        lake.con.execute(
+            "UPDATE instruments SET isin = 'FR0000121014', security_type = 'common_stock'"
+            " WHERE id = 'BBB.US'"
+        )
+    pid = world.portfolio("Taxed")
+    world.at(START)
+
+    def fees(enabled: bool) -> float:
+        world.settings.backtest.costs = CostModelSettings.model_validate(
+            {"market_taxes": {"enabled": enabled}}
+        )
+        found = world.plans.preview(world.me(), _body(world, pid, {"BBB.US": 1.0}))
+        assert found.next is not None and found.next.estimated_fees is not None
+        return found.next.estimated_fees
+
+    free, taxed = fees(False), fees(True)
+    assert taxed - free == pytest.approx(300.0 * 0.003, rel=0.2)  # the rate until April 2025
+    world.plan(pid, {"BBB.US": 1.0}, amount=300.0)
+    world.run(START)
+    with world.state() as state:
+        actions = AppPlanActions(world.context, state, world.sent.append, day=START)
+        [row] = state.sql("SELECT id FROM invest_plans")
+        rules = actions.rules(load_plan(state, row["id"]), "paper", ["BBB.US"])
+    fee = rules.cost_model.cost(Trade(ticker="BBB.US", side="buy", quantity=6, price=50.0)).fee
+    assert fee >= 300.0 * 0.003 - 0.01
 
 
 # ---- before it is saved (BUY-5, BUY-3) -------------------------------------------------

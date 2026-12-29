@@ -1198,7 +1198,7 @@ powershell -File "$env:LOCALAPPDATA\StonksDeploy\bin\restart-app.ps1" -Reason "s
 powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\uninstall.ps1 -RestoreAppTask
 ```
 
-**If something looks stuck.** `stonks-deploy status` says what it waits for. The logs are `logs\deployer.log` and `logs\supervisor.log` in the deploy home. A deployer that crashes 3 times in 10 minutes after a self-update is replaced by its previous copy, and admins are told. One that fails its self-check never takes over, and admins are told that too.
+**If something looks stuck.** `stonks-deploy status` says what it waits for. The logs are `logs\deployer.log` and `logs\supervisor.log` in the deploy home. A deployer that crashes 3 times in 10 minutes after a self-update is replaced by its previous copy, and admins are told. One that fails its self-check never takes over, and admins are told that too. A command that runs over its time limit is ended with everything it started. A deployer that shows no sign of life for 15 minutes (an hour inside a deploy step, plus the time limit of the command it runs) ends itself with exit code 5, the supervisor starts it again, and it goes on from its journal.
 
 **The deployer updates itself.** After a deploy that changes `src/stonks/autodeploy/` since the commit the deployer runs, the deployer self-checks the new release's copy, points `deployer.json` at it and exits with code 3. The supervisor starts the new copy at once. Between deploys the deployer also catches up with the running release once, so a hand-over missed earlier is made up. `stonks-deploy status` shows:
 

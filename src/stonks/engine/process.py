@@ -1327,6 +1327,7 @@ def build_engine(
 ) -> EngineProcess:
     """An :class:`EngineProcess` from ``[engine]``. One strategy set is
     shared by every book (each book trades its own listed strategies)."""
+    from stonks.backtest.tax_facts import with_tax_facts
     from stonks.engine.book_checks import (
         book_risk,
         check_day_trading,
@@ -1345,11 +1346,12 @@ def build_engine(
     sleeves = check_sleeves(state, cfg.books)
     # real money only after the paper checklist (REQ-LEAD-INTRA-4)
     check_real_money_gate(state, cfg.books)
-    costs = settings.backtest.costs.build()
     interval = Interval.parse(cfg.interval)
     universe = engine_universe(settings)
     if not universe:
         raise ValueError("[engine] has no universe and [streaming] no tickers")
+    # the market taxes a daily paper fill and a backtest charge too (P21)
+    costs = with_tax_facts(settings.backtest.costs, lake, universe, end=session).build()
     splits = load_corporate_actions(
         lake, traded_tickers(state, [b.portfolio_id for b in cfg.books])
     )

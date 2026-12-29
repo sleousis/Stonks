@@ -113,9 +113,9 @@ def _with_lines(
     sizing: Sizing,
     quotes: Mapping[str, tuple[float, date]],
 ) -> PlanNextView:
-    from stonks.execution.cost_estimate import OrderCostEstimator
+    from stonks.app.order_costs import order_costs
 
-    estimator = OrderCostEstimator.from_settings(ctx.settings)
+    estimator = order_costs(ctx, terms.tickers, view.trade_date)
     fees = 0.0
     lines: list[PlanBuyLineView] = []
     for line in sizing.lines:
@@ -354,6 +354,7 @@ def _by_hand(
     today: date,
 ) -> Any:
     """The planner over what the plan holds and carries, and nothing else."""
+    from stonks.app.order_costs import taxed_costs
     from stonks.portfolio.planner import plan_rebalance
 
     assert isinstance(plan.terms.target, MixTarget)
@@ -371,7 +372,7 @@ def _by_hand(
         positions=mine,
         prices=dict(prices),
         targets={t: w / total for t, w in weights.items()},
-        cost_model=ctx.settings.backtest.costs.build(),
+        cost_model=taxed_costs(ctx, ctx.settings.backtest.costs, sorted(weights), today).build(),
         asset_classes=classes,
     )
 

@@ -511,6 +511,16 @@ half_spread_bps = 5.0
 fee_bps = 1.0
 fee_min = 1.0
 
+[backtest.costs.market_taxes]
+# Taxes markets take when shares are bought, such as UK stamp duty
+# (REQ-LAB-DATA-21). The rates with their dates, exemptions and official
+# sources are in src/stonks/backtest/market_taxes/. The country of the company
+# decides, read from its ISIN. Backtests, paper books and the cost shown on an
+# order use the same rates. false: charge none.
+enabled = true
+# Shares that pay none, where the data cannot tell, such as shares on AIM.
+# exempt = ["ABC.LSE"]
+
 # Rates of the commission schedules and regulatory fees. The values below are
 # the defaults. Check them against the sources before trusting a figure.
 # [backtest.costs.commissions.ibkr_fixed]

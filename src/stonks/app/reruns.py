@@ -18,9 +18,10 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import Future
 from contextlib import AbstractContextManager
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -28,7 +29,9 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from stonks.app.context import AppContext
+from stonks.backtest.tax_facts import with_tax_facts
 from stonks.core.clock import SYSTEM_CLOCK, FixedClock
+from stonks.core.types import Portfolio as Book
 from stonks.logging import get_logger
 from stonks.production.live.gap_sessions import lake_cash_rate, split_gaps
 from stonks.production.live.record import (
@@ -114,13 +117,20 @@ def _test_runner(settings: Any, lake: Any, *, universe: Any) -> BacktestRunner:
     fills = settings.backtest.execution.fill_model
     stored = universe if isinstance(universe, str) else None
 
+    def broker(book: Book, names: Sequence[str], first_day: date, day: date) -> Any:
+        # with the market taxes a test of these days charges (REQ-LAB-DATA-21)
+        if costs.model is None:
+            return costs.build_broker(book, fills())
+        taxed = with_tax_facts(costs.model, lake, names, start=first_day, end=day)
+        return replace(costs, model=taxed).build_broker(book, fills())
+
     def members(first_day: date, day: date) -> list[str]:
         return window_tickers(lake, universe, first_day, day)
 
     return lake_backtest_runner(
         lake,
         members if universe else (),
-        make_broker=lambda book: costs.build_broker(book, fills()),
+        make_broker=broker,
         options={
             "universe_id": stored,
             "construction": settings.backtest.construction,
