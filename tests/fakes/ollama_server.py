@@ -83,6 +83,9 @@ class FakeOllama:
     #: Answer /api/chat with this status and body instead.
     chat_error: tuple[int, str] | None = None
     down: bool = False
+    #: The digest ``/api/tags`` lists for a model (the real server sends none
+    #: in ``/api/show``).
+    tag_digests: dict[str, str] = field(default_factory=dict[str, str])
     requests: list[tuple[str, dict[str, Any]]] = field(
         default_factory=list[tuple[str, dict[str, Any]]]
     )
@@ -106,6 +109,9 @@ class FakeOllama:
             return httpx2.Response(
                 200, json={"models": [{"name": k, **v} for k, v in self.loaded.items()]}
             )
+        if path == "/api/tags":
+            listed = [{"name": k, "digest": self.tag_digests.get(k)} for k in self.models]
+            return httpx2.Response(200, json={"models": listed})
         if path == "/api/generate":
             name = body.get("model", "")
             if name not in self.models:

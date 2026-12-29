@@ -310,6 +310,15 @@ class OllamaProbe:
                             out.gpu_share = round(vram / size, 3) if size else None
                             out.loaded_context = entry.get("context_length")
                             out.digest = out.digest or entry.get("digest")
+                if out.installed and out.digest is None:
+                    # ``/api/show`` sends no digest (seen on Ollama 0.40.21) and
+                    # ``/api/ps`` only that of a loaded model, so an idle model
+                    # is looked up in the list (CHAT-OBS-9)
+                    tags = await http.get(f"{self.base_url}/api/tags")
+                    if tags.status_code == 200:
+                        for entry in tags.json().get("models") or []:
+                            if entry.get("name") == model or entry.get("model") == model:
+                                out.digest = entry.get("digest")
         except httpx2.HTTPError as exc:
             out.error = type(exc).__name__
         except ValueError:

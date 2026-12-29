@@ -6,7 +6,21 @@ from __future__ import annotations
 import json
 
 from stonks.app.assistant_chat_admin import load_baseline
-from stonks.assistant.evals import BASELINE_PATH, EvalOutcome, baseline_rates, record_baseline
+from stonks.assistant.eval_gate import (
+    RETIRED_CASES,
+    baseline_allows,
+    eval_status,
+    missing_cases,
+    newly_failing,
+    worse,
+)
+from stonks.assistant.evals import (
+    BASELINE_PATH,
+    EvalOutcome,
+    baseline_rates,
+    record_baseline,
+    suite_names,
+)
 from stonks.assistant.prompt import PROMPT_VERSION
 from stonks.assistant.settings import AssistantConfig
 
@@ -33,6 +47,38 @@ def test_the_current_prompt_version_has_an_eval_no_worse_than_the_last():
         assert mine["tool_call_validity"] >= prev["tool_call_validity"]
 
 
+def test_the_scripted_result_covers_every_case():
+    """The stored result named no cases and held 15 while the set had 48."""
+    mine = _latest(load_baseline(BASELINE_PATH), prompt_version=PROMPT_VERSION, source="fake")
+    assert mine is not None
+    new = sorted(set(suite_names()) - set(mine.get("case_names") or ()))
+    assert not new, f"cases with no stored result: {new}. Run `stonks assistant eval --record`"
+
+
+def test_no_case_disappears_from_the_set():
+    """A case leaves only through RETIRED_CASES, so a reviewer sees it go."""
+    stored = {n for e in load_baseline(BASELINE_PATH) for n in e.get("case_names") or ()}
+    gone = sorted(stored - set(suite_names()) - RETIRED_CASES)
+    assert not gone, f"cases missing from the eval set: {gone}"
+    assert not set(suite_names()) & RETIRED_CASES
+
+
+def test_every_real_result_holds_the_whole_set_it_was_run_on():
+    for e in load_baseline(BASELINE_PATH):
+        if e.get("source") == "live":
+            assert e["cases"] == len(e["case_names"]) and set(e["failed"]) <= set(e["case_names"])
+
+
+def test_the_default_model_scores_no_lower_than_its_last_result():
+    model = AssistantConfig().model_name
+    mine = sorted(
+        (e for e in load_baseline(BASELINE_PATH) if e["model"] == model),
+        key=lambda e: e["run_at"],
+    )
+    for before, after in zip(mine[-2:-1], mine[-1:], strict=True):
+        assert worse(after, before) is None, newly_failing(after, before)
+
+
 def test_the_default_model_has_a_live_eval_once_any_is_recorded():
     entries = load_baseline(BASELINE_PATH)
     live = [e for e in entries if e.get("source") == "live"]
@@ -54,4 +100,53 @@ def test_rates_and_recording(tmp_path):
     path = tmp_path / "b.json"
     entry = record_baseline(outcomes, model="m", source="fake", path=path)
     assert json.loads(path.read_text())[-1] == entry
+    assert entry["case_names"] == ["a", "b"] and entry["failed"] == {"b": "x"}
     assert entry["prompt_version"] == PROMPT_VERSION
+
+
+def _entry(model: str, names: str, failed: str = "", *, at: str = "2026-12-01") -> dict:
+    return {
+        "model": model,
+        "source": "live",
+        "digest": "d",
+        "pass_rate": round(1 - len(failed) / len(names), 4),
+        "tool_call_validity": 1.0,
+        "cases": len(names),
+        "case_names": list(names),
+        "failed": dict.fromkeys(failed, "wrong"),
+        "run_at": at,
+    }
+
+
+def test_a_run_that_lost_its_hard_cases_is_worse_with_a_higher_rate(monkeypatch):
+    full = _entry("m", "abcd", "d")
+    easy = _entry("m", "abc", at="2026-12-02")
+    assert easy["pass_rate"] > full["pass_rate"]
+    assert missing_cases(easy, full) == ["d"]
+    assert worse(easy, full) == "left out these cases: d"
+    assert eval_status([full, easy], "m", "d")[0] is False
+    assert "left out" in (baseline_allows([full, {**easy, "model": "n"}], "n", "m") or "")
+    # a case taken out on purpose does not count
+    monkeypatch.setattr("stonks.assistant.eval_gate.RETIRED_CASES", frozenset({"d"}))
+    assert worse(easy, full) is None
+
+
+def test_more_cases_or_a_higher_rate_are_not_worse():
+    old = _entry("m", "abcd", "d")
+    assert worse(_entry("m", "abcde", "d"), old) is None
+    dropped = _entry("m", "abcd", "cd")
+    assert worse(dropped, old) == "scores lower on pass rate"
+    assert newly_failing(dropped, old) == ["c"]
+
+
+def test_a_result_without_case_names_compares_by_its_count():
+    old = {"pass_rate": 1.0, "tool_call_validity": 1.0, "cases": 48}
+    assert worse({**old, "cases": 1}, old) == "left out these cases: 47 unnamed"
+    assert worse(dict(old), old) is None
+
+
+def test_shared_answers_of_one_install_are_not_stored(tmp_path):
+    outcomes = [EvalOutcome("a", True), EvalOutcome("shared_case_1", False, "private words")]
+    entry = record_baseline(outcomes, model="m", source="live", path=tmp_path / "b.json")
+    assert entry["case_names"] == ["a"] and entry["pass_rate"] == 1.0
+    assert "private" not in json.dumps(entry)
