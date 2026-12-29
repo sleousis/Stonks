@@ -118,6 +118,11 @@ def test_facts_already_there_are_kept(lake):
     assert again == once
 
 
+def test_names_with_no_tax_leave_the_costs_as_they_are(lake):
+    _add(lake, "AAPL.US", isin=ISINS["US"])
+    assert with_tax_facts(COSTS, lake, ["AAPL.US"], start=START, end=END) is COSTS
+
+
 def test_off_means_the_lake_is_not_asked():
     class Closed:
         def sql(self, *_args):

@@ -45,8 +45,9 @@ def with_tax_facts(
 
     A trade that names no day pays the rate of ``end``. A ticker already in
     ``costs`` keeps its facts, so a stored run is scored as it was. Unchanged
-    when the taxes are off. A lake that cannot answer never stops a run: the
-    names on a taxed market are then listed as unknown."""
+    when the taxes are off or cover none of the names. A lake that cannot
+    answer never stops a run: the names on a taxed market are then listed as
+    unknown."""
     taxes = costs.market_taxes
     sql = getattr(lake, "sql", None)
     if not taxes.enabled or not callable(sql):
@@ -58,9 +59,10 @@ def with_tax_facts(
     except Exception as exc:
         _log.warning("market_taxes.facts_unread", error=str(exc), error_type=type(exc).__name__)
         found = {t: TaxFacts() for t in names if _on_taxed_market(t)}
-    if not found and last == taxes.on:
+    facts = {**taxes.facts, **found}
+    if not facts or (not found and last == taxes.on):
         return costs
-    update = {"facts": {**taxes.facts, **found}, "on": last or taxes.on}
+    update = {"facts": facts, "on": last or taxes.on}
     return costs.model_copy(update={"market_taxes": taxes.model_copy(update=update)})
 
 
