@@ -3,8 +3,10 @@ pids. Tests replace each with a fake; nothing here is called in a test."""
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -20,6 +22,19 @@ from typing import Protocol
 CREATE_NO_WINDOW = 0x08000000
 BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
 CREATE_NEW_PROCESS_GROUP = 0x00000200
+
+#: Once a command's time is up and its processes are ended, its last output
+#: is waited for this long and no longer.
+LAST_OUTPUT_SECONDS = 10.0
+
+#: Every command gets these, unless they are set already. git gives up on a
+#: transfer that sends nothing for 30 s (GitHub sends a keepalive every few
+#: seconds while it works), and never asks a question nobody can see.
+_UNATTENDED = {
+    "GIT_HTTP_LOW_SPEED_LIMIT": "1",
+    "GIT_HTTP_LOW_SPEED_TIME": "30",
+    "GIT_TERMINAL_PROMPT": "0",
+}
 
 
 class Clock(Protocol):
@@ -78,6 +93,10 @@ class Shell(Protocol):
     ) -> ProcessHandle: ...
 
 
+def _unattended(env: dict[str, str] | None) -> dict[str, str]:
+    return {**_UNATTENDED, **(os.environ if env is None else env)}
+
+
 def _flags(low_priority: bool) -> int:
     if sys.platform != "win32":
         return 0
@@ -85,6 +104,69 @@ def _flags(low_priority: bool) -> int:
     if low_priority:
         flags |= BELOW_NORMAL_PRIORITY_CLASS
     return flags
+
+
+def _end_pids(pids: set[int]) -> None:
+    """End these processes and all they started. Never raises: the caller
+    is already dealing with something that went wrong."""
+    if not pids:
+        return
+    if sys.platform == "win32":
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(
+                ["taskkill", "/T", "/F", *(a for pid in pids for a in ("/PID", str(pid)))],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                creationflags=_flags(False),
+                check=False,
+                timeout=60,
+            )
+        return
+    for pid in pids:  # pragma: no cover - Linux CI
+        with contextlib.suppress(OSError):
+            os.kill(pid, signal.SIGKILL)
+
+
+def _family(pid: int) -> set[int]:
+    """``pid`` and every process it started, also once it exited itself."""
+    if sys.platform == "win32":
+        with contextlib.suppress(Exception):  # the snapshot is a help, not a need
+            return _process_tree({pid}, RealSystemProbe().process_started)
+    return {pid}  # pragma: no cover - Linux CI
+
+
+def end_tree(proc: subprocess.Popen) -> None:
+    """End a child and every process it started. ``git``, ``npm.cmd`` and
+    ``stonks.exe`` are launchers: the program that does the work is their
+    child, and it lives on when only the launcher is stopped (finding 14).
+    A launcher that has already gone is no obstacle. A program whose whole
+    line of parents has gone is not found, so callers never wait for the
+    tree without a limit."""
+    if sys.platform == "win32":
+        # ``proc`` holds the process open, so its pid is not given away.
+        _end_pids(_family(proc.pid))
+    else:  # pragma: no cover - Linux CI
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, signal.SIGKILL)
+    if proc.poll() is None:
+        with contextlib.suppress(OSError):
+            proc.kill()
+
+
+def end_children() -> None:
+    """End every process this one started."""
+    me = os.getpid()
+    if sys.platform == "win32":
+        _end_pids(_family(me) - {me})
+        return
+    done = subprocess.run(  # pragma: no cover - Linux CI
+        ["ps", "-o", "pid=", "--ppid", str(me)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    _end_pids({int(p) for p in done.stdout.split()})  # pragma: no cover - Linux CI
 
 
 class _Popen:
@@ -96,20 +178,10 @@ class _Popen:
         return self._proc.poll()
 
     def terminate(self) -> None:
-        """Stop the child and every process it started: ``stonks.exe`` is a
-        launcher that runs python as its own child (finding 14)."""
+        """Stop the child and every process it started."""
         if self._proc.poll() is not None:
             return
-        if sys.platform == "win32":
-            subprocess.run(
-                ["taskkill", "/T", "/F", "/PID", str(self._proc.pid)],
-                capture_output=True,
-                creationflags=_flags(False),
-                check=False,
-                timeout=60,
-            )
-        else:  # pragma: no cover - Linux CI
-            self._proc.terminate()
+        end_tree(self._proc)
 
     def wait(self, timeout: float) -> int | None:
         try:
@@ -122,7 +194,10 @@ class _Popen:
 
 
 class SubprocessShell:
-    """The real shell: every child hidden, output captured."""
+    """The real shell: every child hidden, output captured. ``timeout``
+    holds for the whole process tree: ``subprocess.run`` stops only the
+    direct child and then waits, without a limit, for its children to close
+    the output they share."""
 
     def run(
         self,
@@ -134,23 +209,34 @@ class SubprocessShell:
         low_priority: bool = False,
     ) -> RunResult:
         try:
-            done = subprocess.run(
+            proc = subprocess.Popen(
                 args,
                 cwd=cwd,
-                env=env,
-                capture_output=True,
+                env=_unattended(env),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=timeout,
                 creationflags=_flags(low_priority),
-                check=False,
+                start_new_session=sys.platform != "win32",
             )
-        except subprocess.TimeoutExpired as exc:
-            return RunResult(124, str(exc.stdout or ""), f"timed out after {timeout} s")
         except OSError as exc:
             return RunResult(127, "", str(exc))
-        return RunResult(done.returncode, done.stdout or "", done.stderr or "")
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            end_tree(proc)
+            try:
+                out, _ = proc.communicate(timeout=LAST_OUTPUT_SECONDS)
+            except subprocess.TimeoutExpired:
+                out = ""  # something still holds the pipe: leave it
+            return RunResult(124, out or "", f"timed out after {timeout} s")
+        except BaseException:
+            end_tree(proc)
+            raise
+        return RunResult(proc.returncode, out or "", err or "")
 
     def spawn(
         self,
@@ -164,11 +250,12 @@ class SubprocessShell:
         proc = subprocess.Popen(
             args,
             cwd=cwd,
-            env=env,
+            env=_unattended(env),
             stdout=handle,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
             creationflags=_flags(False),
+            start_new_session=sys.platform != "win32",
         )
         return _Popen(proc, handle if log is not None else None)
 

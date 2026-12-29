@@ -60,6 +60,9 @@ RESTART_EXIT_CODE = 75
 #: The deployer exits with this after a self-update so the supervisor starts
 #: the new copy (REQ-OPS-CD-35).
 SELF_UPDATE_EXIT_CODE = 3
+#: The deployer hung and ended itself: the supervisor starts it again, like
+#: after a crash (``watchdog.py``).
+HUNG_EXIT_CODE = 5
 
 #: The machine token the deployer sends as ``Authorization: Bearer``. It has
 #: only the ``deploy.agent`` permission. It lives in the env file, never TOML.

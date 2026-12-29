@@ -54,7 +54,7 @@ MESSAGES: dict[str, dict[str, str]] = {
     },
     "resources": {
         "up": "Processor, memory, disks and clock are fine.",
-        "degraded": "The server is under pressure.",
+        "degraded": "The server is under pressure or a disk is missing.",
         "down": "The server is out of room or its clock is wrong.",
         "off": "Not watched here.",
         "unknown": _NO_READING,
@@ -68,7 +68,7 @@ MESSAGES: dict[str, dict[str, str]] = {
     },
     "updates": {
         "up": "Updates go in as planned.",
-        "degraded": "Updates are paused, waiting or were rolled back.",
+        "degraded": "Updates are paused, waiting, stopped or were rolled back.",
         "down": "An update failed and the app stayed stopped.",
         "off": "Updates are not automatic here.",
         "unknown": _NO_READING,
@@ -198,6 +198,17 @@ class Assessor:
                     self._flag("disk_full", label)
                 elif disk == "degraded":
                     self._flag("disk_low", label)
+        for row in host.detail.get("disks", []):
+            # Gone, so no figure above judged it. Never down: a missing disk
+            # goes to the admins as a warning, it does not page.
+            label = str(row.get("key"))
+            gone = row.get("readable") is False
+            if gone:
+                states.append("degraded")
+                reasons.append(f"disk {label} cannot be read")
+            hold = self.settings.disk_missing_hold_seconds
+            if self._holds.held(f"disk.{label}.missing", gone, at, hold):
+                self._flag("disk_missing", label)
         clock = readings.get("clock")
         if clock is not None and clock.ok and "clock.skew_seconds" in clock.metrics:
             skew = abs(clock.metrics["clock.skew_seconds"])
@@ -290,8 +301,15 @@ class Assessor:
         if not deploy.ok:
             return PartView("unknown", at, ("state file unreadable",))
         phase = str(deploy.detail.get("phase") or "idle")
+        silent = bool(deploy.detail.get("silent"))
+        hold = self.settings.deploy_silent_hold_seconds
+        if self._holds.held("deployer.silent", silent, at, hold):
+            self._flag("deployer_silent")
         if phase == "failed_down":
             return PartView("down", at, ("an update failed and the app stayed stopped",))
+        if silent:
+            # What it last wrote says nothing about now.
+            return PartView("degraded", at, (f"the deployer stopped reporting in {phase}",))
         if deploy.detail.get("paused") or phase in ("deferred", "rolling_back"):
             return PartView("degraded", at, (f"deployer {phase}",))
         return PartView("up", at, (f"deployer {phase}",) if phase != "idle" else ())
