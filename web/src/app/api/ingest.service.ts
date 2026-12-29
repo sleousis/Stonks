@@ -4,12 +4,15 @@ import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import {
   cancelIngest,
+  drawFilingReview,
   getBackfillStatus,
+  getFilingReview,
   getIngestResult,
   listBackfillFailedUnits,
   listDataSources,
   listIngestRuns,
   pauseBackfill,
+  readFilingFigure,
   resumeBackfill,
   retryBackfill,
   startIngest,
@@ -66,6 +69,21 @@ export class IngestService {
   /** The parts given up on, each with its last error. */
   failedBackfillUnits(query?: ListBackfillFailedUnitsData['query']) {
     return unwrap(listBackfillFailedUnits({ query }));
+  }
+
+  /** The filings a person checks by hand, the score and the vendor's share. */
+  filingReview() {
+    return unwrap(getFilingReview());
+  }
+
+  /** Draw 30 filings. `replace` gives up the readings of the last draw. */
+  drawFilingReview(replace: boolean) {
+    return unwrap(drawFilingReview({ body: { replace } }));
+  }
+
+  /** Keep the full amount a person read in the filing for one figure. */
+  readFilingFigure(figureId: number, value: number) {
+    return unwrap(readFilingFigure({ path: { figure_id: figureId }, body: { value } }));
   }
 
   /** Give the failed parts of these phases new attempts. */

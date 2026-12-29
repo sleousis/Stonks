@@ -230,6 +230,8 @@ READ_TOOLS = {
     "list_ranking_systems",
     "get_ranking_system",
     "get_ranking_scores",
+    "explain_ranking_score",
+    "list_ranking_models",
     "get_screen",
     "list_screen_alerts",
     "list_screen_alert_events",
@@ -263,6 +265,8 @@ JOB_TOOLS = {
     "run_signal_ic",
     "verify_lab_results",
     "run_factor_tearsheet",
+    "run_rank_test",
+    "train_ranking_model",
     "run_options_backtest",
     "create_draft",
     "validate_draft",
@@ -281,6 +285,7 @@ JOB_TOOLS = {
     "start_research",
     "create_screen",
     "create_ranking_system",
+    "create_ranking_model",
     "retrain_models",
 }
 # Overwrite a draft's fields; no confirm (a draft is never traded).
@@ -324,6 +329,7 @@ GUARDED_TOOLS = {
     "save_screen_as_universe",
     "delete_screen",
     "delete_ranking_system",
+    "delete_ranking_model",
     "delete_screen_alert",
     "swap_model_version",
     "reject_model_version",

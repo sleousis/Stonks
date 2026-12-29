@@ -289,14 +289,21 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/deploys/commands` | - |
 | `POST /api/deploys/rollback` | - |
 | `POST /api/factors/check` | - |
+| `POST /api/factors/rank-tests` | - |
+| `POST /api/factors/ranking-models` | - |
+| `DELETE /api/factors/ranking-models/{model_id}` | - |
+| `POST /api/factors/ranking-models/{model_id}/train` | - |
 | `POST /api/factors/rankings` | `stonks factors ranking save` |
 | `DELETE /api/factors/rankings/{ranking_id}` | `stonks factors ranking delete` |
 | `PATCH /api/factors/rankings/{ranking_id}` | - |
+| `POST /api/factors/rankings/{ranking_id}/explain` | - |
 | `POST /api/factors/rankings/{ranking_id}/scores` | - |
 | `POST /api/factors/sources` | - |
 | `POST /api/factors/tearsheets` | - |
 | `POST /api/factors/values` | - |
 | `POST /api/factors/values/jobs` | - |
+| `POST /api/filing-review` | - |
+| `PUT /api/filing-review/figures/{figure_id}` | - |
 | `POST /api/halts/kill` | `stonks halts kill` |
 | `POST /api/halts/strategy-stops` | - |
 | `POST /api/halts/strategy-stops/{stop_id}/resume` | - |

@@ -43,7 +43,7 @@ from stonks.factors.registry import (
     resolve_factor,
     resolve_factors,
 )
-from stonks.factors.settings import make_panel_cache
+from stonks.factors.settings import make_market_cache, make_panel_cache
 from stonks.factors.sources import statement_tables, value_sources
 from stonks.factors.tearsheet import FactorTearSheet, TearSheetOptions, factor_tearsheet
 from stonks.lab.governance import check_request_limits
@@ -829,7 +829,8 @@ class FactorService:
         ``record`` is off. ``owner_id``: whose ranking system the factor may
         name. ``system``: that system as it was when the test was queued."""
         from stonks.backtest.benchmark import benchmark_curve
-        from stonks.lab.vectorized import decision_rows, market_panel
+        from stonks.lab.market_cache import cached_market_panel
+        from stonks.lab.vectorized import decision_rows
 
         system = system or self._system(request.factor, owner_id)
         factor = self._target(request.factor, system, owner_id)
@@ -844,13 +845,16 @@ class FactorService:
                 panel_request = self._panel_request(lake, request, interval)
                 self._check_size(request, len(panel_request.universe))
             with step("bars", "Reading prices", weight=3):
-                panel = market_panel(
+                panel = cached_market_panel(
                     lake,
                     panel_request.universe,
                     request.start,
                     request.end,
                     interval=interval,
                     cost_model=cost_model,
+                    cache=make_market_cache(
+                        self._ctx.settings.factors, self._ctx.settings.lake.path
+                    ),
                 )
             rows = decision_rows(panel.closes.index, request.every_bars)
             with step("scores", "Scoring the names", weight=3, detail=request.factor):

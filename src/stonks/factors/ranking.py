@@ -34,7 +34,7 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
 
 from stonks.core.interval import Interval
-from stonks.factors.base import Factor, FactorKind
+from stonks.factors.base import ExpressionFactor, Factor, FactorKind
 from stonks.factors.engine import PanelRequest
 from stonks.factors.registry import resolve_factor
 
@@ -305,7 +305,17 @@ class RankingFactor(Factor):
         self, lake: Any, request: PanelRequest, dates: pd.DatetimeIndex | None = None
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
         """``(scores, missing counts)`` over ``request``'s window."""
-        values = {i: f.panel(lake, request, dates) for i, (_, f) in enumerate(self._leaves)}
+        from stonks.factors.leaf_panels import node_panels
+
+        # the formulas share one read of the bars (REQ-LEAD-RANK-11)
+        formulas = [
+            (i, f.node) for i, (_, f) in enumerate(self._leaves) if isinstance(f, ExpressionFactor)
+        ]
+        found = node_panels([node for _, node in formulas], lake, request, dates)
+        values = {i: panel for (i, _), panel in zip(formulas, found, strict=True)}
+        for i, (_, factor) in enumerate(self._leaves):
+            if i not in values:
+                values[i] = factor.panel(lake, request, dates)
         return score_frame(self.spec, values, self.signs())
 
     def panel(

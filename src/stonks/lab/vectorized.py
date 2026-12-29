@@ -410,23 +410,70 @@ def market_panel(
     bars only, with the engine's warm-up before ``start``. Every ticker of
     ``tickers`` is a column, also one without bars. Membership gates the
     decisions (the scores), never the marks, so every bar is loaded."""
-    from stonks.backtest.fills import lagged_market_stats
-    from stonks.core.timeutil import day_start
-    from stonks.factors.engine import prepare_bars, read_bars
-    from stonks.store.corporate_actions import LakeCorporateActions
-
     names = list(dict.fromkeys(tickers))
+    warm, lo, hi = panel_window(start, end, cost_model)
+    spec = getattr(cost_model, "market_stats_spec", None)
+    pieces = [
+        _panel_tables(lake, names[at : at + _CHUNK_NAMES], interval, warm, hi, spec)
+        for at in range(0, len(names), _CHUNK_NAMES)
+    ]
+    stamps: pd.DatetimeIndex = pd.DatetimeIndex([])
+    for piece in pieces:
+        stamps = pd.DatetimeIndex(stamps.union(pd.DatetimeIndex(piece["open"].index)))
+    if not len(stamps):
+        empty = pd.DataFrame(index=pd.DatetimeIndex([]), columns=names, dtype=float)
+        return MarketPanel(opens=empty, closes=empty.copy(), interval=interval)
+    index = pd.DatetimeIndex(stamps[np.asarray(stamps >= pd.Timestamp(lo))])
+
+    def whole(name: str) -> pd.DataFrame:
+        # popped piece by piece, so the tables are never held twice
+        parts = [piece.pop(name).reindex(index).to_numpy() for piece in pieces]
+        return pd.DataFrame(np.hstack(parts), index=index, columns=names)
+
+    return MarketPanel(
+        opens=whole("open"),
+        closes=whole("close"),
+        volumes=whole("volume"),
+        price_factor=whole("pf"),
+        asset_classes=asset_classes_of(lake, names),
+        stats={k: whole(k) for k in _STATS} if spec is not None else None,
+        interval=interval,
+    )
+
+
+#: Names read at a time, so the bars of a large universe are never all in
+#: memory as rows (REQ-LEAD-RANK-11).
+_CHUNK_NAMES = 250
+
+
+def panel_window(start: Any, end: Any, cost_model: Any) -> tuple[datetime, datetime, datetime]:
+    """``(first bar read, first bar kept, last bar)`` of a market panel: a
+    cost model that reads lagged statistics needs bars before ``start``."""
+    from stonks.core.timeutil import day_start
+
     lo: datetime = day_start(start) if not isinstance(start, datetime) else start
     hi: datetime = day_end(end) if not isinstance(end, datetime) else end
     spec = getattr(cost_model, "market_stats_spec", None)
-    warm = lo
-    if spec is not None:
-        warm = lo - timedelta(days=int(spec.lookback_bars * 2 + 10))
+    warm = lo if spec is None else lo - timedelta(days=int(spec.lookback_bars * 2 + 10))
+    return warm, lo, hi
+
+
+def _panel_tables(
+    lake: Any, names: list[str], interval: Interval, warm: datetime, hi: datetime, spec: Any
+) -> dict[str, pd.DataFrame]:
+    """The tables of :func:`market_panel` for some of its names."""
+    from stonks.backtest.fills import lagged_market_stats
+    from stonks.factors.engine import prepare_bars, read_bars
+    from stonks.store.corporate_actions import LakeCorporateActions
+
     raw = read_bars(lake, names, interval, warm, hi)
     close = np.asarray(pd.to_numeric(raw["close"], errors="coerce"), dtype=float)
     raw = pd.DataFrame(raw.loc[np.isfinite(close) & (close > 0)]).reset_index(drop=True)
-    actions = LakeCorporateActions(lake).load(names)
-    prepared = prepare_bars(raw, actions)
+    prepared = prepare_bars(raw, LakeCorporateActions(lake).load(names))
+    columns = ("open", "close", "volume", "pf", *(_STATS if spec is not None else ()))
+    if prepared.empty:
+        empty = pd.DataFrame(index=pd.DatetimeIndex([]), columns=names, dtype=float)
+        return dict.fromkeys(columns, empty)
 
     def wide(frame: pd.DataFrame, column: str) -> pd.DataFrame:
         long = frame.drop_duplicates(["timestamp", "ticker"], keep="last")
@@ -434,36 +481,17 @@ def market_panel(
         table.index = pd.DatetimeIndex(pd.to_datetime(table.index))
         return table.reindex(columns=names).astype(float)
 
-    if prepared.empty:
-        empty = pd.DataFrame(index=pd.DatetimeIndex([]), columns=names, dtype=float)
-        return MarketPanel(opens=empty, closes=empty.copy(), interval=interval)
-    stats: dict[str, pd.DataFrame] | None = None
+    out = {c: wide(prepared, c) for c in ("open", "close", "pf")}
+    out["volume"] = wide(prepared.assign(volume=prepared["volume"] / prepared["vf"]), "volume")
     if spec is not None:
         lagged = lagged_market_stats(raw, spec)
         lagged["ticker"] = np.asarray(raw["ticker"])
         lagged["timestamp"] = np.asarray(pd.to_datetime(raw["timestamp"]))
-        stats = {name: wide(lagged, name) for name in _STATS}
-    opens, closes = wide(prepared, "open"), wide(prepared, "close")
-    volumes = wide(prepared.assign(volume=prepared["volume"] / prepared["vf"]), "volume")
-    factor = wide(prepared, "pf")
-    index = pd.DatetimeIndex(opens.index)
-    index = index[np.asarray(index >= pd.Timestamp(lo))]
-
-    def cut(table: pd.DataFrame) -> pd.DataFrame:
-        return table.reindex(index)
-
-    return MarketPanel(
-        opens=cut(opens),
-        closes=cut(closes),
-        volumes=cut(volumes),
-        price_factor=cut(factor),
-        asset_classes=_asset_classes(lake, names),
-        stats={k: cut(v) for k, v in stats.items()} if stats is not None else None,
-        interval=interval,
-    )
+        out |= {name: wide(lagged, name) for name in _STATS}
+    return out
 
 
-def _asset_classes(lake: Any, tickers: Sequence[str]) -> dict[str, AssetClass]:
+def asset_classes_of(lake: Any, tickers: Sequence[str]) -> dict[str, AssetClass]:
     sql = getattr(lake, "sql", None)
     if not callable(sql) or not tickers:
         return {}

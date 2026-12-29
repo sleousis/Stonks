@@ -27,12 +27,14 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`confirm_rebalance`](#confirm_rebalance) | guarded | yes |
 | [`create_draft`](#create_draft) | job | no |
 | [`create_price_alert`](#create_price_alert) | job | no |
+| [`create_ranking_model`](#create_ranking_model) | job | no |
 | [`create_ranking_system`](#create_ranking_system) | job | no |
 | [`create_screen`](#create_screen) | job | no |
 | [`create_universe`](#create_universe) | guarded | yes |
 | [`create_watchlist`](#create_watchlist) | job | no |
 | [`delete_draft`](#delete_draft) | guarded | yes |
 | [`delete_price_alert`](#delete_price_alert) | guarded | yes |
+| [`delete_ranking_model`](#delete_ranking_model) | guarded | yes |
 | [`delete_ranking_system`](#delete_ranking_system) | guarded | yes |
 | [`delete_screen`](#delete_screen) | guarded | yes |
 | [`delete_screen_alert`](#delete_screen_alert) | guarded | yes |
@@ -45,6 +47,7 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`engage_kill_switch`](#engage_kill_switch) | guarded | yes |
 | [`ensure_universe_data`](#ensure_universe_data) | guarded | yes |
 | [`estimate_draft_test`](#estimate_draft_test) | read | no |
+| [`explain_ranking_score`](#explain_ranking_score) | read | no |
 | [`fetch_flow_value_names`](#fetch_flow_value_names) | job | no |
 | [`fetch_index`](#fetch_index) | guarded | yes |
 | [`get_api_health`](#get_api_health) | read | no |
@@ -176,6 +179,7 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`list_price_alert_events`](#list_price_alert_events) | read | no |
 | [`list_price_alerts`](#list_price_alerts) | read | no |
 | [`list_quarantined_bars`](#list_quarantined_bars) | read | no |
+| [`list_ranking_models`](#list_ranking_models) | read | no |
 | [`list_ranking_systems`](#list_ranking_systems) | read | no |
 | [`list_reconcile_reports`](#list_reconcile_reports) | read | no |
 | [`list_research_sessions`](#list_research_sessions) | read | no |
@@ -226,6 +230,7 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`run_ingest`](#run_ingest) | job | no |
 | [`run_lab`](#run_lab) | guarded | yes |
 | [`run_options_backtest`](#run_options_backtest) | job | no |
+| [`run_rank_test`](#run_rank_test) | job | no |
 | [`run_screen`](#run_screen) | read | no |
 | [`run_signal_ic`](#run_signal_ic) | job | no |
 | [`run_sweep`](#run_sweep) | job | no |
@@ -243,6 +248,7 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`sync_connection`](#sync_connection) | guarded | yes |
 | [`tca_summary`](#tca_summary) | read | no |
 | [`trade_journal`](#trade_journal) | read | no |
+| [`train_ranking_model`](#train_ranking_model) | job | no |
 | [`update_draft`](#update_draft) | job | no |
 | [`update_price_alert`](#update_price_alert) | job | no |
 | [`update_ranking_system`](#update_ranking_system) | job | no |
@@ -356,6 +362,24 @@ Adds: `preview`, `outside_text`, `truncated`.
 | `start` | date | yes |  | YYYY-MM-DD |
 | `end` | date | yes |  | YYYY-MM-DD |
 | `interval` | string | no | `"1d"` | bar interval, e.g. 1d, 1h or 5m |
+
+### `explain_ranking_score`
+
+Why one name has its score with one of your ranking systems: each
+factor's value, rank, weight, evidence grade and filing date, and the
+part of the score it adds (score_part, they add up to the score).
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+Adds: `preview`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `ranking_id` | string | yes |  | a ranking system id from list_ranking_systems |
+| `ticker` | string | yes |  | instrument id, e.g. AAPL.US or BTC-USD.CC |
+| `as_of` | date | yes |  | YYYY-MM-DD |
+| `universe` | list[string] \| null | no | `null` | instrument ids; or name a stored universe_id |
+| `universe_id` | string \| null | no | `null` | a stored universe id (or give universe) |
 
 ### `get_api_health`
 
@@ -2332,6 +2356,17 @@ Adds: `items`, `preview`, `truncated`.
 | `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |
 
+### `list_ranking_models`
+
+Your trained ranking models with their recipe and dated versions.
+Use a model's id as a factor in a ranking system.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+Adds: `preview`, `truncated`.
+
+No inputs.
+
 ### `list_ranking_systems`
 
 Your ranking systems, oldest first: weighted trees of factors.
@@ -3102,10 +3137,10 @@ Adds: `preview`, `truncated`.
 | `expires_on` | string \| null | no | `null` | the last day checked, YYYY-MM-DD |
 | `if_no_prices` | "refuse" \| "fetch" \| "save" \| null | no | `null` | a ticker with no daily prices yet: refuse (default), fetch them in a job, or save anyway |
 
-### `create_ranking_system`
+### `create_ranking_model`
 
-Save a ranking system under a name, unique per person: up to 50
-factors or formulas with weights, groups and directions.
+Save a ranking model's recipe. Nothing is trained yet: use
+train_ranking_model next.
 
 Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no.
 
@@ -3114,7 +3149,23 @@ Adds: `preview`, `truncated`.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `name` | string | yes |  | its name, unique among yours |
-| `spec` | object | yes |  | the tree: {"root": {"children": [...]}, "missing": "middle" or "lowest"}. A child is a factor {"factor": "mom_12_1", "weight": 2, "direction": "higher" or "lower"} or a group {"kind": "group", "name": "Value", "weight": 1, "children": [...]}. At most 50 factors |
+| `recipe` | object | yes |  | what it learns from: factors (sets, ids or formulas, comma-separated), universe or universe_id, first_cutoff, last_cutoff, every_months, train_years and horizon_bars (the bars ahead it learns to rank) |
+
+### `create_ranking_system`
+
+Save a ranking system under a name, unique per person: up to 50
+factors, formulas or ranking models (rkm_...) with weights, groups
+and directions. Rank tests of a copy count with the original's.
+
+Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no.
+
+Adds: `preview`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `name` | string | yes |  | its name, unique among yours |
+| `spec` | object \| null | no | `null` | the tree; left out with copy_of: the same tree |
+| `copy_of` | string \| null | no | `null` | one of your ranking system ids this is a copy of |
 
 ### `create_screen`
 
@@ -3348,7 +3399,7 @@ Adds: `preview`, `truncated`.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" \| "estimates" | yes |  | what to update (see above); prices are daily bars, metadata is profiles, splits, dividends and news |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "europe" \| "statement_audit" \| "estimates" | yes |  | what to update (see above); prices are daily bars, metadata is profiles, splits, dividends and news |
 | `source` | "eodhd" \| "yahoo" \| "defillama" \| null | no | `null` | data source; the default one when left out (see list_sources) |
 | `tickers` | list[string] \| null | no | `null` | instrument ids; or use exchange |
 | `exchange` | string \| null | no | `null` | update a whole exchange |
@@ -3386,6 +3437,30 @@ Adds: `preview`, `truncated`.
 | `params` | object \| null | no | `null` | strategy parameters; defaults otherwise |
 | `validation` | boolean | no | `true` | also run out of sample, deflated Sharpe and stress checks |
 | `trials` | integer | no | `1` | trials run so far, for the deflated Sharpe |
+
+### `run_rank_test`
+
+Queue a rank test: the names in buckets by the factor or ranking
+system on each decision bar, each bucket a book after costs. Up to
+5,000 names on daily bars. It counts as a trial. Returns the job; use
+wait_for_job for the result. Research only: places no order.
+
+Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no.
+
+Adds: `preview`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `factor` | string | yes |  | a library factor id, a formula, or one of your ranking system ids (rks_...) |
+| `start` | date | yes |  | YYYY-MM-DD |
+| `end` | date | yes |  | YYYY-MM-DD |
+| `universe` | list[string] \| null | no | `null` | instrument ids; or name a stored universe_id |
+| `universe_id` | string \| null | no | `null` | a stored universe id (or give universe) |
+| `interval` | string | no | `"1d"` | bar interval, e.g. 1d, 1h or 5m |
+| `n_buckets` | 5 \| 10 \| 20 | no | `10` | how many buckets |
+| `every_bars` | integer | no | `21` | decide every N bars |
+| `benchmark` | string | no | `"auto"` | a ticker, EW, auto or none |
+| `cash` | number | no | `1000000.0` | starting money of each bucket |
 
 ### `run_signal_ic`
 
@@ -3499,6 +3574,21 @@ Adds: `preview`, `outside_text`, `truncated`.
 | `max_proposals` | integer \| null | no | `null` | proposals, at most the setting |
 | `max_cpu_seconds` | number \| null | no | `null` | compute seconds, at most the setting |
 | `model` | string \| null | no | `null` | the assistant model id that proposes; it needs a training cutoff. Default: the default model |
+
+### `train_ranking_model`
+
+Queue the training of the versions a ranking model still misses,
+one per cutoff. A past date is only ever scored by a version whose
+data ended a label length before it. Use wait_for_job.
+
+Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no.
+
+Adds: `preview`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `model_id` | string | yes |  | a ranking model id from list_ranking_models |
+| `through` | date \| null | no | `null` | move the last cutoff to this day first |
 
 ### `update_draft`
 
@@ -3753,6 +3843,21 @@ Adds: `preview`, `applied`, `warnings`, `next_step`, `truncated`.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `alert_id` | string | yes |  | a price alert id from list_price_alerts |
+| `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
+
+### `delete_ranking_model`
+
+Delete one of your ranking models and its trained versions.
+Refused while a ranking system uses it. Without confirm=true returns
+a preview.
+
+Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
+
+Adds: `preview`, `applied`, `warnings`, `next_step`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `model_id` | string | yes |  | a ranking model id from list_ranking_models |
 | `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
 
 ### `delete_ranking_system`

@@ -190,6 +190,26 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
     ),
     ("factors ranking delete rks_1", [("DELETE", "/api/factors/rankings/rks_1", None)]),
     (
+        "factors ranktest rks_1 --start 2023-01-01 --end 2024-01-01 --tickers AAPL.US",
+        [("POST", "/api/factors/rank-tests", {"factor": "rks_1", "universe": ["AAPL.US"]})],
+    ),
+    (
+        "factors ranking-model save ml --recipe recipe.json",
+        [("POST", "/api/factors/ranking-models", {"name": "ml"})],
+    ),
+    (
+        "factors ranking-model train rkm_1 --through 2025-12-31",
+        [("POST", "/api/factors/ranking-models/rkm_1/train", {"through": "2025-12-31"})],
+    ),
+    (
+        "factors ranking-model delete rkm_1",
+        [("DELETE", "/api/factors/ranking-models/rkm_1", None)],
+    ),
+    (
+        "ingest europe --tickers EX.PA --since 2022-01-01",
+        [("POST", "/api/ingest/runs", {"kind": "europe", "tickers": ["EX.PA"]})],
+    ),
+    (
         "screener universe cheap --screen scr_1 --mode snapshot",
         [("POST", "/api/screener/universes", {"screen_id": "scr_1", "refresh": True})],
     ),
@@ -249,6 +269,7 @@ def _invoke(line: str) -> Any:
 
 @pytest.fixture
 def answers(app, tmp_path) -> FakeApp:
+    (tmp_path / "recipe.json").write_text('{"factors": "alpha158"}', encoding="utf-8")
     (tmp_path / "history.csv").write_text(
         "date,ticker,action\n2024-01-02,AAPL.US,add\n", encoding="utf-8"
     )
@@ -260,6 +281,7 @@ def answers(app, tmp_path) -> FakeApp:
         "/api/universes/index-history": {"constituents": 1, "changes": 0},
         "/api/screener/screens": {"id": "scr_1", "name": "cheap"},
         "/api/factors/rankings": {"id": "rks_1", "name": "top", "factor_count": 1},
+        "/api/factors/ranking-models": {"id": "rkm_1", "name": "ml", "untrained": 1},
         "/api/screener/universes": {"universe": _UNIVERSE, "warnings": [], "refresh_job": _JOB},
         "/api/price-alerts/evaluate": alerts,
         "/api/orders/manual": _ORDER,

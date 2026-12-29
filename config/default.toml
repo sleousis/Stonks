@@ -680,6 +680,9 @@ months = 12
 # computes every time. A panel is dropped as soon as the data it read changes.
 cache = "parquet"
 # cache_dir = "data/factor_panels"  # omit: factor_panels next to the lake file
+# Price tables of whole universes kept for the next rank test (0 keeps none).
+# One takes about 0.6 GB for 3,000 names over 15 years.
+market_panels = 2
 # Factor values on a date run inside the request up to values_job_tickers
 # names and request_seconds seconds. Anything bigger runs as a job.
 values_job_tickers = 1000

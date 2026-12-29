@@ -153,15 +153,17 @@ def _membership_mask(
     ``start_date`` up to the day before ``end_date`` (docs/universes.md)."""
     if membership is None:
         return np.ones(len(bars), dtype=bool)
-    days = pd.to_datetime(bars["timestamp"]).dt.normalize()
+    days = pd.to_datetime(bars["timestamp"]).dt.normalize().to_numpy()
     mask = np.zeros(len(bars), dtype=bool)
     wanted = set(tickers)
+    # each name's rows once, not one pass over every row per span
+    rows_of = bars.groupby("ticker", sort=False).indices
     for ticker, lo, hi in membership_spans(membership):
-        if ticker not in wanted:
+        if ticker not in wanted or ticker not in rows_of:
             continue
-        rows = (bars["ticker"] == ticker).to_numpy() & (days >= lo).to_numpy()
-        rows &= (days < hi).to_numpy()
-        mask |= rows
+        rows = rows_of[ticker]
+        inside = (days[rows] >= np.datetime64(lo)) & (days[rows] < np.datetime64(hi))
+        mask[rows[inside]] = True
     return mask
 
 
