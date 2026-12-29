@@ -1,0 +1,42 @@
+event {"input": {"kind": "message", "userMessageId": 1}, "runId": "trn#1", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_STARTED"}
+event {"runId": "trn#1", "stepName": "step:1", "timestamp": "*", "type": "STEP_STARTED"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"ahead": 0, "phase": "queued", "startedAt": "*"}}
+event {"parentMessageId": 2, "runId": "trn#1", "timestamp": "*", "toolCallId": "a1", "toolCallName": "create_price_alert", "type": "TOOL_CALL_START"}
+event {"delta": "{\"ticker\": \"AAPL.US\"}", "runId": "trn#1", "timestamp": "*", "toolCallId": "a1", "type": "TOOL_CALL_ARGS"}
+event {"runId": "trn#1", "timestamp": "*", "toolCallId": "a1", "type": "TOOL_CALL_END"}
+event {"name": "stonks.tool_meta", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"argsSummary": "AAPL.US", "badge": "changes", "index": 1, "label": "Create a price alert", "startedAt": "*", "status": "running", "tool": "create_price_alert", "toolCallId": "a1", "total": 1}}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"label": "Creating a price alert for AAPL.US", "maxSteps": 8, "phase": "tool", "startedAt": "*", "step": 1, "toolLabel": "Create a price alert"}}
+event {"content": "{\"ok\":true,\"result\":{\"id\":\"alr_1\",\"ticker\":\"AAPL.US\"}}", "messageId": 3, "role": "tool", "runId": "trn#1", "timestamp": "*", "toolCallId": "a1", "type": "TOOL_CALL_RESULT"}
+event {"name": "stonks.tool_meta", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"argsSummary": "AAPL.US", "badge": "changes", "change": {"link": "/alerts", "summary": "Created price alert for AAPL.US", "undo": true}, "durationMs": 0, "label": "Create a price alert", "resultSummary": "Alert created", "status": "done", "tool": "create_price_alert", "toolCallId": "a1"}}
+event {"runId": "trn#1", "stepName": "step:1", "timestamp": "*", "type": "STEP_FINISHED"}
+event {"runId": "trn#1", "stepName": "step:2", "timestamp": "*", "type": "STEP_STARTED"}
+event {"runId": "trn#1", "stepName": "step:2", "timestamp": "*", "type": "STEP_FINISHED"}
+event {"name": "stonks.paused", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"resumeAfter": "update", "runId": "trn#1", "text": "Paused for an update, continues by itself"}}
+event {"outcome": "success", "result": {"assistantMessageId": 4, "ending": "paused_update"}, "runId": "trn#1", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_FINISHED", "usage": {"completionTokens": null, "elapsedMs": 0, "loadMs": null, "modelCalls": 1, "promptTokens": null, "tokensPerSecond": null, "toolMs": 0, "toolSteps": 1}}
+event {"outcome": "success", "result": {"assistantMessageId": 5, "ending": "interrupted"}, "runId": "trn#3", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_FINISHED"}
+event {"input": {"kind": "message", "parentRunId": "trn#1", "userMessageId": 0}, "runId": "trn#3", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_STARTED"}
+event {"runId": "trn#3", "stepName": "step:1", "timestamp": "*", "type": "STEP_STARTED"}
+event {"name": "stonks.status", "runId": "trn#3", "timestamp": "*", "type": "CUSTOM", "value": {"ahead": 0, "phase": "queued", "startedAt": "*"}}
+event {"name": "stonks.usage", "runId": "trn#3", "timestamp": "*", "type": "CUSTOM", "value": {"completionTokens": 1, "elapsedMs": 0, "estimated": true, "runId": "trn#3", "tokensPerSecond": null}}
+event {"messageId": 6, "role": "assistant", "runId": "trn#3", "timestamp": "*", "type": "TEXT_MESSAGE_START"}
+event {"name": "stonks.status", "runId": "trn#3", "timestamp": "*", "type": "CUSTOM", "value": {"maxSteps": 8, "phase": "writing", "startedAt": "*", "step": 1}}
+event {"delta": "The alert is set.", "messageId": 6, "runId": "trn#3", "timestamp": "*", "type": "TEXT_MESSAGE_CONTENT"}
+event {"messageId": 6, "runId": "trn#3", "timestamp": "*", "type": "TEXT_MESSAGE_END"}
+event {"messageId": 6, "name": "stonks.grounding", "notChecked": [], "status": null, "type": "CUSTOM"}
+event {"runId": "trn#3", "stepName": "step:1", "timestamp": "*", "type": "STEP_FINISHED"}
+event {"outcome": "success", "result": {"assistantMessageId": 6, "ending": "answered"}, "runId": "trn#3", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_FINISHED", "usage": {"completionTokens": null, "elapsedMs": 0, "loadMs": null, "modelCalls": 1, "promptTokens": null, "tokensPerSecond": null, "toolMs": 0, "toolSteps": 0}}
+message {"answers": null, "calls": [], "content": "alert me", "id": 1, "meta": {}, "parent": null, "reasoning": null, "reasoning_ms": null, "role": "user", "status": "complete", "turn": "trn#1"}
+message {"answers": null, "calls": [["a1", "create_price_alert", {"ticker": "AAPL.US"}]], "content": "", "id": 2, "meta": {"tools": [{"argsSummary": "AAPL.US", "badge": "changes", "change": {"link": "/alerts", "summary": "Created price alert for AAPL.US", "undo": true}, "durationMs": 0, "label": "Create a price alert", "resultSummary": "Alert created", "status": "done", "tool": "create_price_alert", "toolCallId": "a1"}]}, "parent": 1, "reasoning": null, "reasoning_ms": null, "role": "assistant", "status": "complete", "turn": "trn#1"}
+message {"answers": "a1", "calls": [], "content": "{\"ok\":true,\"result\":{\"id\":\"alr_1\",\"ticker\":\"AAPL.US\"}}", "id": 3, "meta": {}, "parent": 2, "reasoning": null, "reasoning_ms": null, "role": "tool", "status": "complete", "turn": "trn#1"}
+message {"answers": null, "calls": [], "content": "", "id": 5, "meta": {"ending": "interrupted"}, "parent": null, "reasoning": null, "reasoning_ms": null, "role": "assistant", "status": "interrupted", "turn": "trn#3"}
+message {"answers": null, "calls": [], "content": "The alert is set.", "id": 6, "meta": {"grounding": ["asOf", "brokerSync", "claims", "cutoff", "figures", "memoryClaims", "messageId", "mostlyUnverified", "notChecked", "stale", "state"]}, "parent": 3, "reasoning": null, "reasoning_ms": null, "role": "assistant", "status": "complete", "turn": "trn#3"}
+turn {"flags": {"after_update": {"parent_id": 3}, "attachment_hashes": [], "context_dropped": 0, "context_truncated": false, "edit": false, "regenerate": false, "stopped": false}, "id": "trn#1", "outcome": "continued", "status": "paused", "trace": [{"argumentsSha256": "4a2177840748f47da3173b6a3a353e6688b39f6012d29f48a621f5ed939b99fd", "durationMs": 0, "status": "done", "tool": "create_price_alert"}]}
+turn {"flags": {"attachment_hashes": [], "context_dropped": 0, "context_truncated": false, "edit": false, "regenerate": false, "stopped": false}, "id": "trn#3", "outcome": "answered", "status": "done", "trace": []}
+audit {"across_users": 0, "arguments_sha256": "4a2177840748f47da3173b6a3a353e6688b39f6012d29f48a621f5ed939b99fd", "change_summary": "Created price alert for AAPL.US", "duration_ms": 0, "injection_flag": 0, "status": "done", "tool": "create_price_alert", "tool_call_id": "a1", "write": 1}
+chat {"hold": null, "leaf": 6, "tools": ["alerts"]}
+tool_ran ["create_price_alert", {"ticker": "AAPL.US"}]
+model_was_sent [{"content": "<prompt>\n", "role": "system"}, {"content": "alert me", "role": "user"}]
+tools_offered ["ask_user", "compute_figure", "create_price_alert", "delete_price_alert", "enable_tool_category", "find_tools", "get_bars", "get_portfolio", "list_tool_categories", "load_skill", "search_my_chats", "update_plan"]
+model_was_sent [{"content": "<prompt>\n", "role": "system"}, {"content": "alert me", "role": "user"}, {"calls": [["a1", "create_price_alert", {"ticker": "AAPL.US"}]], "content": "", "role": "assistant"}, {"answers": "a1", "content": "<tool_result name=\"create_price_alert\" trust=\"untrusted\">\n{\"ok\":true,\"result\":{\"id\":\"alr_1\",\"ticker\":\"AAPL.US\"}}\n</tool_result>", "role": "tool"}]
+tools_offered ["ask_user", "compute_figure", "create_price_alert", "delete_price_alert", "enable_tool_category", "find_tools", "get_bars", "get_portfolio", "list_tool_categories", "load_skill", "search_my_chats", "update_plan"]
+logged "assistant.recovered_turns"
