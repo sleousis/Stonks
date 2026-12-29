@@ -86,14 +86,16 @@ def factor_values(
     operation_id="getFactorValueSources",
     dependencies=needs(Permission.READ),
 )
-def factor_value_sources(body: FactorSourcesRequest, services: ServicesDep) -> FactorSourcesView:
+def factor_value_sources(
+    body: FactorSourcesRequest, services: ServicesDep, principal: PrincipalDep
+) -> FactorSourcesView:
     """Where the statement values behind one name's factor value on
     ``as_of`` came from: for the newest ``periods`` periods of each
     statement the factor reads, every value with its source (``sec`` for
     the figure as filed, ``vendor`` where the SEC data has none), the SEC
     filing's accession number and the evidence grade. Empty ``sources``
     for a factor on prices."""
-    return services.factors.value_sources(body)
+    return services.factors.value_sources(body, owner_id=principal.user_id)
 
 
 @router.post(

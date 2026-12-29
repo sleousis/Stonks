@@ -44,6 +44,7 @@ from stonks.app.errors import (
 )
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.last_known import SingleFlight
+from stonks.app.ranking import RankingService
 from stonks.app.serialize import UtcDatetime
 from stonks.app.universes import UniverseCreate, UniverseService, UniverseView
 from stonks.auth.policy import Permission, require
@@ -51,6 +52,8 @@ from stonks.auth.principal import Principal
 from stonks.core.progress import step
 from stonks.core.text import one_line
 from stonks.core.timebox import TimeLimitExceeded, time_limit
+from stonks.factors.ranking_ref import FrozenRanking
+from stonks.factors.registry import resolve_factor
 from stonks.ingest.data_dependencies import (
     KINDS,
     DataKind,
@@ -67,7 +70,9 @@ from stonks.screener import (
     run_screen,
 )
 from stonks.screener.cache import ScreenCache, cache_key, data_stamp
+from stonks.screener.data import reads_statements
 from stonks.screener.engine import Progress, candidates
+from stonks.screener.factor_metric import FACTOR_PREFIX, ranking_ref_of
 from stonks.screener.metrics.base import MetricGroup, MetricUnit
 from stonks.screener.settings import ScreenerSettings
 from stonks.store.busy import is_lock_busy
@@ -271,6 +276,7 @@ class ScreenerService:
         self._ctx = context
         self._universes = universes
         self._runner = runner
+        self._rankings = RankingService(context)
         self._clock = clock
         settings = self._settings()
         self._cache = ScreenCache(settings.cache_seconds, settings.cache_entries)
@@ -364,7 +370,30 @@ class ScreenerService:
         if spec.base_currency is None:
             spec = spec.model_copy(update={"base_currency": self.default_currency(principal)})
         self._check_universe(principal, spec)
-        return spec, request.as_of or self._today()
+        return self._pinned(principal, spec), request.as_of or self._today()
+
+    def _pinned(self, principal: Principal, spec: ScreenSpec) -> ScreenSpec:
+        """``spec`` with each ranking system it names written out whole, at
+        its newest version unless the spec names one (REQ-LEAD-RANK-2). A
+        version the spec already holds stays, whatever became of the system."""
+        rename: dict[str, str] = {}
+        rankings: dict[str, str] = {}
+        for metric in spec.shown_metrics():
+            named = ranking_ref_of(metric)
+            if named is None:
+                continue
+            ref = metric.removeprefix(FACTOR_PREFIX)
+            text = spec.rankings.get(ref)
+            if text is None:
+                text = self._rankings.freeze(principal.user_id, ref, standalone=True)
+                frozen = FrozenRanking.read(text)
+                assert frozen is not None  # freeze wrote it
+                ref = frozen.ref
+            rename[metric] = f"{FACTOR_PREFIX}{ref}"
+            rankings[ref] = text
+        if not rankings and not spec.rankings:
+            return spec
+        return spec.with_metrics(rename, rankings)
 
     def _check_universe(self, principal: Principal, spec: ScreenSpec | None) -> None:
         """A screen may only range over a universe the person can see: a
@@ -439,6 +468,8 @@ class ScreenerService:
         try:
             with self._ctx.lake() as lake:
                 kinds: set[DataKind] = set(kinds_for_metrics(result.metrics))
+                if any(reads_statements(resolve_factor(t)) for t in spec.rankings.values()):
+                    kinds.add("fundamentals")
                 if spec.universe_id is not None and spec.universe_id in index_universe_ids(lake):
                     kinds.add("index_membership")
                 ordered: list[DataKind] = [k for k in KINDS if k in kinds]
@@ -506,6 +537,7 @@ class ScreenerService:
     def create(self, principal: Principal, body: SavedScreenCreate) -> SavedScreenView:
         require(principal, Permission.PORTFOLIO_MANAGE)
         self._check_universe(principal, body.spec)
+        spec = self._pinned(principal, body.spec)
         now = iso_now()
         sid = f"scr_{secrets.token_hex(6)}"
         with self._ctx.state() as state, state.transaction():
@@ -522,7 +554,7 @@ class ScreenerService:
             state.execute(
                 "INSERT INTO screens (id, owner_id, name, spec_json, created_at, updated_at)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
-                [sid, principal.user_id, body.name, _spec_json(body.spec), now, now],
+                [sid, principal.user_id, body.name, _spec_json(spec), now, now],
             )
             return _view(self._owned(state, principal, sid))
 
@@ -531,10 +563,11 @@ class ScreenerService:
     ) -> SavedScreenView:
         require(principal, Permission.PORTFOLIO_MANAGE)
         self._check_universe(principal, body.spec)
+        spec = None if body.spec is None else self._pinned(principal, body.spec)
         with self._ctx.state() as state, state.transaction():
             row = dict(self._owned(state, principal, screen_id))
             name = body.name if body.name is not None else row["name"]
-            spec_json = _spec_json(body.spec) if body.spec is not None else row["spec_json"]
+            spec_json = _spec_json(spec) if spec is not None else row["spec_json"]
             if name != row["name"]:
                 self._check_name(state, principal, name, screen_id)
             state.execute(
@@ -560,6 +593,7 @@ class ScreenerService:
         if spec.universe_id == request.universe_id:
             raise ValidationError("a screen universe cannot start from itself")
         self._check_universe(principal, spec)
+        spec = self._pinned(principal, spec)
         warnings: list[str] = []
         description = request.description or (f"screen {saved.name!r}" if saved else None)
         if request.mode == "rule":

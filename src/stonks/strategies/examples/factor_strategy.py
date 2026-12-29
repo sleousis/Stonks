@@ -2,7 +2,11 @@
 
 The ``factor`` param names a library factor (``mom_12_1``, ``low_vol_60``,
 ``piotroski_f``, ...; see ``stonks factors list``) or holds a formula in the
-expression language (``$close / Ref($close, 20) - 1``). On each decision:
+expression language (``$close / Ref($close, 20) - 1``). It may also name a
+saved ranking system (``rks_...``): the app writes the system's version out
+whole when a test starts (:mod:`stonks.factors.ranking_ref`), so the strategy
+keeps the factors and weights it was tested with (REQ-LEAD-RANK-6). On each
+decision:
 
 1. **Score.** The factor's value for every universe name, known at the
    decision (:meth:`~stonks.factors.base.Factor.values_at`: a daily decision
@@ -118,7 +122,8 @@ class FactorStrategy(BaseStrategy):
         try:
             self._factor: Factor = resolve_factor(name)
         except (ExpressionError, ValueError) as exc:
-            raise ValueError(f"factor {name!r}: {exc}") from None
+            shown = name if len(name) <= 120 else f"{name[:120]}..."
+            raise ValueError(f"factor {shown!r}: {exc}") from None
         if not 0.0 < float(self.params["top_pct"]) <= 1.0:
             raise ValueError("top_pct must be in (0, 1]")
         if not 0.0 <= float(self.params["sell_pct"]) <= 1.0:
@@ -152,7 +157,8 @@ class FactorStrategy(BaseStrategy):
                 default="mom_12_1",
                 bounds=None,
                 tunable=False,
-                description="A library factor id or a formula in the expression language.",
+                description="A library factor id, a formula in the expression language or one of "
+                "your ranking systems (rks_...).",
             ),
             ParameterSpec(
                 name="top_pct",

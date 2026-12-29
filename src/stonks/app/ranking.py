@@ -12,6 +12,12 @@ first made from (``origin_id``). A copy made with ``copy_of``, or a tree the
 person saved before under any name, deleted ones included, joins that
 system, so its rank tests count together with the ones already run.
 
+**Versions** (REQ-LEAD-RANK-6). Every edit of the tree is a new numbered
+version, and none is ever changed. ``rks_...`` names the newest one and
+``rks_...@3`` the third. :meth:`RankingService.freeze` writes a version out
+whole (:mod:`stonks.factors.ranking_ref`), so a test, a screen or a strategy
+that names a system keeps the version it started with.
+
 A leaf may name one of the person's trained ranking models (``rkm_...``,
 :mod:`stonks.app.ranking_models`, REQ-LEAD-RANK-18).
 """
@@ -21,7 +27,7 @@ from __future__ import annotations
 import json
 import secrets
 import sqlite3
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, time
 from typing import Any, Self
@@ -31,35 +37,48 @@ from pydantic import BaseModel, Field, model_validator
 from stonks.accounts.audit import iso_now
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NeedsJobError, NotFoundError, ValidationError
+from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.ranking_models import leaf_resolver
 from stonks.app.serialize import UtcDatetime
+from stonks.app.strategy_names import strategy_names
 from stonks.app.universe_access import UniverseAccess
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.progress import step
 from stonks.core.timebox import TimeLimitExceeded, time_limit
 from stonks.factors.expression import ExpressionError
 from stonks.factors.ranking import RankingFactor, RankingSpec
+from stonks.factors.ranking_model import MODEL_PREFIX
 from stonks.factors.ranking_parts import explain_name
+from stonks.factors.ranking_ref import FROZEN_PREFIX, RANKING_PREFIX, FrozenRanking, ranking_ref
+from stonks.factors.registry import split_top_level
 from stonks.store.state import SqliteState
 
 __all__ = [
     "MAX_RANKING_SYSTEMS",
     "RANKING_PREFIX",
+    "RANKING_SCORES_JOB",
     "RankPartView",
     "RankedName",
     "RankedSystem",
     "RankingExplainRequest",
     "RankingExplainView",
+    "RankingHistoryView",
     "RankingScoresRequest",
     "RankingScoresView",
     "RankingService",
     "RankingSystemCreate",
     "RankingSystemUpdate",
     "RankingSystemView",
+    "RankingUseView",
+    "RankingVersionView",
 ]
 
-#: The start of a saved ranking system's id.
-RANKING_PREFIX = "rks_"
+#: The background job that scores a big universe.
+RANKING_SCORES_JOB = "ranking_scores"
+#: The strategy parameters that name one factor and several.
+_ONE_FACTOR, _MANY_FACTORS = "factor", "factors"
+
 #: The most ranking systems one person keeps.
 MAX_RANKING_SYSTEMS = 100
 #: The most names scored in one request (the factor values cap).
@@ -90,6 +109,8 @@ class RankingSystemView(BaseModel):
     id: str
     name: str
     spec: RankingSpec
+    #: The number of this tree. Every edit of the tree adds one.
+    version: int
     #: How many factors or formulas the tree holds.
     factor_count: int
     #: The system this one was first made from, its own id when it is no
@@ -97,6 +118,33 @@ class RankingSystemView(BaseModel):
     origin_id: str
     created_at: UtcDatetime
     updated_at: UtcDatetime
+
+
+class RankingVersionView(BaseModel):
+    version: int
+    spec: RankingSpec
+    factor_count: int
+    created_at: UtcDatetime
+
+
+class RankingUseView(BaseModel):
+    """A strategy that holds one version of a ranking system."""
+
+    strategy_id: str
+    strategy_name: str
+    #: ``shadow`` (on trial), ``active`` (approved) or ``retired``.
+    status: str
+    version: int
+
+
+class RankingHistoryView(BaseModel):
+    ranking_id: str
+    current: int
+    #: Newest first.
+    versions: list[RankingVersionView]
+    #: The strategies tested with this system, each with its version. They
+    #: keep it until a person tests a new version and puts that on trial.
+    used_by: list[RankingUseView]
 
 
 class RankingScoresRequest(BaseModel):
@@ -124,6 +172,8 @@ class RankedName(BaseModel):
 
 class RankingScoresView(BaseModel):
     ranking_id: str
+    #: The version that gave these scores.
+    version: int = 1
     as_of: str
     factor_count: int
     #: Best first.
@@ -191,9 +241,12 @@ class RankedSystem:
     origin_id: str
     name: str
     spec: RankingSpec
+    #: ``None`` for a test stored before versions were kept.
+    version: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            "version": self.version,
             "id": self.id,
             "origin_id": self.origin_id,
             "name": self.name,
@@ -203,7 +256,13 @@ class RankedSystem:
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> RankedSystem:
         spec = RankingSpec.model_validate(raw["spec"])
-        return cls(id=raw["id"], origin_id=raw["origin_id"], name=raw["name"], spec=spec)
+        return cls(
+            id=raw["id"],
+            origin_id=raw["origin_id"],
+            name=raw["name"],
+            spec=spec,
+            version=raw.get("version"),
+        )
 
 
 def _view(row: sqlite3.Row) -> RankingSystemView:
@@ -213,6 +272,7 @@ def _view(row: sqlite3.Row) -> RankingSystemView:
         id=r["id"],
         name=r["name"],
         spec=spec,
+        version=int(r["version"]),
         factor_count=len(list(spec.leaves())),
         origin_id=r.get("origin_id") or r["id"],
         created_at=datetime.fromisoformat(r["created_at"]),
@@ -240,6 +300,32 @@ def build_factor(
         return RankingFactor(spec, id=id, name=name, resolve=leaf_resolver(context, owner_id))
     except (ExpressionError, ValueError) as exc:
         raise ValidationError(f"a factor of this ranking system is not valid: {exc}") from None
+
+
+def _read_frozen(text: str) -> FrozenRanking | None:
+    try:
+        return FrozenRanking.read(text)
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from None
+
+
+def _versions_in(params_json: str, ranking_id: str) -> set[int]:
+    """The versions of ``ranking_id`` written out whole in a strategy's
+    parameters."""
+    params = json.loads(params_json or "{}")
+    found: set[int] = set()
+    for key in (_ONE_FACTOR, _MANY_FACTORS):
+        value = params.get(key) if isinstance(params, dict) else None
+        if not isinstance(value, str) or FROZEN_PREFIX not in value:
+            continue
+        for part in split_top_level(value):
+            try:
+                frozen = FrozenRanking.read(part)
+            except ValueError:
+                continue
+            if frozen is not None and frozen.id == ranking_id:
+                found.add(frozen.version)
+    return found
 
 
 def _remember(state: SqliteState, owner_id: str, spec: RankingSpec, origin_id: str) -> None:
@@ -271,8 +357,18 @@ def _known_origin(state: SqliteState, owner_id: str, spec: RankingSpec) -> str |
 
 
 class RankingService:
-    def __init__(self, context: AppContext) -> None:
+    def __init__(self, context: AppContext, runner: JobRunner | None = None) -> None:
         self._ctx = context
+        self._runner = runner
+        if runner is not None:
+            # a read-only research job, stoppable by its owner
+            runner.register(
+                RANKING_SCORES_JOB,
+                self._handle_scores,
+                cancellable=True,
+                operation=False,
+                restart="rerun",
+            )
 
     # ---- saved systems -------------------------------------------------------------
 
@@ -292,10 +388,131 @@ class RankingService:
             return _view(self._owned(state, principal, ranking_id))
 
     def system(self, owner_id: str, ranking_id: str) -> RankedSystem:
-        """``owner_id``'s system for a rank test; another person's is a 404."""
+        """``owner_id``'s system for a rank test: its id, one version of it
+        (``rks_...@3``) or a frozen one. Another person's is a 404."""
+        frozen = _read_frozen(ranking_id) or self._frozen(owner_id, ranking_id)
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT origin_id FROM ranking_systems WHERE id = ? AND owner_id = ?",
+                [frozen.id, owner_id],
+            )
+            # a deleted system still counts with the trees it was saved as
+            origin = (
+                rows[0]["origin_id"] if rows else _known_origin(state, owner_id, frozen.spec)
+            ) or frozen.id
+        return RankedSystem(
+            id=frozen.id,
+            origin_id=origin,
+            name=frozen.name,
+            spec=frozen.spec,
+            version=frozen.version,
+        )
+
+    # ---- by id, wherever a factor is asked for ---------------------------------------
+
+    def freeze(self, owner_id: str | None, text: str, *, standalone: bool = False) -> str:
+        """``text`` as it is, or, when it is the id of ``owner_id``'s ranking
+        system, that version written out whole (REQ-LEAD-RANK-2).
+        ``standalone``: the result runs without the database (a strategy, a
+        screen), so a trained ranking model inside is refused."""
+        frozen = _read_frozen(text)
+        if frozen is None:
+            if ranking_ref(text) is None:
+                return text
+            if owner_id is None:
+                raise ValidationError("a saved ranking system needs the person it belongs to")
+            frozen = self._frozen(owner_id, text)
+        if standalone and any(
+            leaf.factor.strip().startswith(MODEL_PREFIX) for leaf in frozen.spec.leaves()
+        ):
+            raise ValidationError(
+                f"the ranking system {frozen.name!r} holds a trained ranking model. A strategy or "
+                "a screen cannot run that yet. Use a copy without the model"
+            )
+        try:
+            return frozen.text(leaf_resolver(self._ctx, owner_id))
+        except (ExpressionError, ValueError) as exc:
+            raise ValidationError(f"a factor of this ranking system is not valid: {exc}") from None
+
+    def freeze_list(self, owner_id: str | None, text: str, *, standalone: bool = False) -> str:
+        """A comma-separated list of factors with every ranking system in it
+        written out whole."""
+        if RANKING_PREFIX not in text:
+            return text
+        parts = split_top_level(text)
+        return ",".join(self.freeze(owner_id, p, standalone=standalone) for p in parts)
+
+    def pin_params(self, owner_id: str | None, params: Mapping[str, Any]) -> dict[str, Any]:
+        """Strategy ``params`` with every ranking system they name written
+        out whole, so the strategy keeps the version it is tested with
+        (REQ-LEAD-RANK-6)."""
+        out = dict(params)
+        one, many = out.get(_ONE_FACTOR), out.get(_MANY_FACTORS)
+        if isinstance(one, str):
+            out[_ONE_FACTOR] = self.freeze(owner_id, one, standalone=True)
+        if isinstance(many, str):
+            out[_MANY_FACTORS] = self.freeze_list(owner_id, many, standalone=True)
+        return out
+
+    def _frozen(self, owner_id: str, text: str) -> FrozenRanking:
+        ref = ranking_ref(text)
+        if ref is None:
+            raise NotFoundError(f"no ranking system with id {text.strip()[:80]!r}")
+        ranking_id, wanted = ref
         with self._ctx.state() as state:
             view = _view(self._row(state, owner_id, ranking_id))
-        return RankedSystem(id=view.id, origin_id=view.origin_id, name=view.name, spec=view.spec)
+            version = view.version if wanted is None else wanted
+            rows = state.sql(
+                "SELECT spec_json FROM ranking_versions WHERE ranking_id = ? AND version = ?",
+                [ranking_id, version],
+            )
+        if not rows:
+            raise NotFoundError(f"ranking system {ranking_id!r} has no version {version}")
+        spec = RankingSpec.model_validate_json(rows[0]["spec_json"])
+        return FrozenRanking(id=ranking_id, version=version, name=view.name, spec=spec)
+
+    def history(self, principal: Principal, ranking_id: str) -> RankingHistoryView:
+        """Every version of your system, newest first, and the strategies
+        that hold one."""
+        require(principal, Permission.READ)
+        with self._ctx.state() as state:
+            current = int(self._owned(state, principal, ranking_id)["version"])
+            rows = state.sql(
+                "SELECT * FROM ranking_versions WHERE ranking_id = ? ORDER BY version DESC",
+                [ranking_id],
+            )
+            held = state.sql(
+                "SELECT id, status, params_json FROM strategies"
+                " WHERE instr(params_json, ?) > 0 ORDER BY created_at, id",
+                [ranking_id],
+            )
+            names = strategy_names(state, [r["id"] for r in held])
+        versions = []
+        for r in rows:
+            spec = RankingSpec.model_validate_json(r["spec_json"])
+            versions.append(
+                RankingVersionView(
+                    version=r["version"],
+                    spec=spec,
+                    factor_count=len(list(spec.leaves())),
+                    created_at=datetime.fromisoformat(r["created_at"]),
+                )
+            )
+        return RankingHistoryView(
+            ranking_id=ranking_id,
+            current=current,
+            versions=versions,
+            used_by=[
+                RankingUseView(
+                    strategy_id=r["id"],
+                    strategy_name=names[r["id"]],
+                    status=r["status"],
+                    version=version,
+                )
+                for r in held
+                for version in sorted(_versions_in(r["params_json"], ranking_id))
+            ],
+        )
 
     def create(self, principal: Principal, body: RankingSystemCreate) -> RankingSystemView:
         require(principal, Permission.LAB_RUN)
@@ -369,16 +586,50 @@ class RankingService:
         factor = build_factor(
             self._ctx, principal.user_id, saved.spec, id=saved.id, name=saved.name
         )
+        return self._scores(principal.user_id, factor, saved.version, request)
 
+    def submit_scores(
+        self, principal: Principal, ranking_id: str, request: RankingScoresRequest
+    ) -> Job:
+        """Queue :meth:`scores` for a big universe. The job scores the tree
+        as it is now, whatever is edited while it waits."""
+        require(principal, Permission.READ)
+        if self._runner is None:
+            raise ConflictError("background scores need the job runner")
+        text = self.freeze(principal.user_id, ranking_id)
+        if request.universe_id is not None:
+            UniverseAccess(self._ctx).check_usable(principal.user_id, request.universe_id)
+        params = request.model_dump(mode="json") | {"factor": text}
+        return self._runner.submit(RANKING_SCORES_JOB, params, owner_id=principal.user_id)
+
+    def _handle_scores(self, params: dict[str, Any], job: JobContext) -> RankingScoresView:
+        frozen = _read_frozen(params["factor"])
+        assert frozen is not None  # submit_scores wrote it
+        # the person was checked when the job was queued
+        factor = build_factor(self._ctx, None, frozen.spec, id=frozen.id, name=frozen.name)
+        with step("scores", "Scoring the names"):
+            request = RankingScoresRequest.model_validate(params)
+            return self._scores(None, factor, frozen.version, request, job=job)
+
+    def _scores(
+        self,
+        owner_id: str | None,
+        factor: RankingFactor,
+        version: int,
+        request: RankingScoresRequest,
+        *,
+        job: JobContext | None = None,
+    ) -> RankingScoresView:
         def score(lake: Any, tickers: Sequence[str]) -> Any:
             return factor.scores_at(lake, tickers, datetime.combine(request.as_of, time()))
 
-        tickers, (got, missing) = self._within_limits(principal, request, score)
+        tickers, (got, missing) = self._within_limits(owner_id, request, score, job=job)
         ordered = sorted(got, key=lambda t: (-got[t], t))
         return RankingScoresView(
-            ranking_id=saved.id,
+            ranking_id=factor.id,
+            version=version,
             as_of=request.as_of.isoformat(),
-            factor_count=saved.factor_count,
+            factor_count=len(factor.leaf_factors()),
             names=[
                 RankedName(ticker=t, score=got[t], rank=i + 1, missing_factors=missing[t])
                 for i, t in enumerate(ordered)
@@ -403,7 +654,7 @@ class RankingService:
                 raise NotFoundError(f"{ticker} is not in this universe on {request.as_of}")
             return explain_name(factor, lake, tickers, ticker, request.as_of)
 
-        _, found = self._within_limits(principal, request, open_name)
+        _, found = self._within_limits(principal.user_id, request, open_name)
         return RankingExplainView.model_validate(
             asdict(found) | {"ranking_id": saved.id, "as_of": request.as_of.isoformat()}
         )
@@ -412,18 +663,26 @@ class RankingService:
 
     def _within_limits(
         self,
-        principal: Principal,
+        owner_id: str | None,
         request: RankingScoresRequest,
         work: Callable[[Any, Sequence[str]], Any],
+        *,
+        job: JobContext | None = None,
     ) -> tuple[Sequence[str], Any]:
         """The universe's names and what ``work`` makes of them, inside the
-        caps of one request."""
-        if request.universe_id is not None:
-            UniverseAccess(self._ctx).check_usable(principal.user_id, request.universe_id)
+        caps of one request. A ``job`` has no time limit here, and its
+        universe was checked when it was queued."""
+        if request.universe_id is not None and job is None:
+            UniverseAccess(self._ctx).check_usable(owner_id, request.universe_id)
         limits = self._ctx.settings.factors
         with self._ctx.lake() as lake:
+            bound = (
+                job.interrupting(lake.interrupt)
+                if job is not None
+                else time_limit(limits.request_seconds, lake.interrupt)
+            )
             try:
-                with time_limit(limits.request_seconds, lake.interrupt):
+                with bound:
                     tickers = self._tickers_at(lake, request)
                     if len(tickers) > MAX_NAMES:
                         raise ValidationError(
@@ -433,7 +692,7 @@ class RankingService:
                     return tickers, work(lake, tickers)
             except TimeLimitExceeded:
                 raise NeedsJobError(
-                    "These scores take longer than a request may. Pick a smaller universe"
+                    "These scores take longer than a request may. Run them as a background job"
                 ) from None
 
     @staticmethod

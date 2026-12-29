@@ -25,7 +25,8 @@ from stonks.app.evidence_views import (
 )
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.rank_test_views import RankTestView
-from stonks.app.ranking import RANKING_PREFIX, RankedSystem, RankingService, build_factor
+from stonks.app.ranking import RankedSystem, RankingService, build_factor
+from stonks.app.ranking_models import leaf_resolver
 from stonks.app.universe_access import UniverseAccess
 from stonks.core.interval import Interval
 from stonks.core.progress import step
@@ -36,6 +37,13 @@ from stonks.factors.dataset import Normalization, factor_dataset
 from stonks.factors.engine import PanelRequest
 from stonks.factors.expression import ExpressionError
 from stonks.factors.panels import FactorEngine
+from stonks.factors.ranking_ref import (
+    FROZEN_PREFIX,
+    RANKING_PREFIX,
+    FactorList,
+    FactorText,
+    FrozenRanking,
+)
 from stonks.factors.registry import (
     factor_catalog,
     factor_sets,
@@ -146,8 +154,9 @@ class _UniverseMixin(BaseModel):
 
 
 class FactorValuesRequest(_UniverseMixin):
-    #: A library factor id or a formula.
-    factor: str = Field(min_length=1, max_length=2000)
+    #: A library factor id, a formula or one of your ranking systems
+    #: (``rks_...``, or one version of it, ``rks_...@3``).
+    factor: FactorText
     as_of: date
 
 
@@ -169,8 +178,9 @@ class FactorValuesView(BaseModel):
 
 
 class FactorSourcesRequest(BaseModel):
-    #: A library factor id or a formula.
-    factor: str = Field(min_length=1, max_length=2000)
+    #: A library factor id, a formula or one of your ranking systems
+    #: (``rks_...``, or one version of it, ``rks_...@3``).
+    factor: FactorText
     ticker: str = Field(min_length=1, max_length=64)
     as_of: date
     #: The newest periods of each frequency to list.
@@ -208,7 +218,7 @@ class FactorSourcesView(BaseModel):
 
 
 class FactorTearSheetRequest(_UniverseMixin):
-    factor: str = Field(min_length=1, max_length=2000)
+    factor: FactorText
     start: date
     end: date
     interval: str = "1d"
@@ -235,8 +245,8 @@ class FactorTearSheetRequest(_UniverseMixin):
 
 
 class FactorDatasetRequest(_UniverseMixin):
-    #: Comma-separated set names, library ids and formulas (``alpha158``).
-    factors: str = Field(min_length=1, max_length=20_000)
+    #: Comma-separated set names, library ids, formulas and ranking systems.
+    factors: FactorList
     start: date
     end: date
     interval: str = "1d"
@@ -261,7 +271,7 @@ class FactorBenchRequest(_UniverseMixin):
     """Score many factors at once (roadmap 23.13). ``factors`` takes set
     names, ids and formulas, or ``all`` for the whole library."""
 
-    factors: str = Field(default=DEFAULT_BENCH_FACTORS, min_length=1, max_length=20_000)
+    factors: FactorList = DEFAULT_BENCH_FACTORS
     start: date
     end: date
     interval: str = "1d"
@@ -284,8 +294,9 @@ class RankGapRequest(_UniverseMixin):
     """Trade one factor with and without a separate sell rank
     (REQ-LEAD-RANK-12)."""
 
-    #: A library factor id or a formula.
-    factor: str = Field(min_length=1, max_length=2000)
+    #: A library factor id, a formula or one of your ranking systems
+    #: (``rks_...``, or one version of it, ``rks_...@3``).
+    factor: FactorText
     start: date
     end: date
     #: Buy names in this top fraction of the ranked universe.
@@ -312,7 +323,7 @@ class RankTestRequest(_UniverseMixin):
 
     #: A library factor id, a formula, or the id of one of your saved
     #: ranking systems (``rks_...``).
-    factor: str = Field(min_length=1, max_length=2000)
+    factor: FactorText
     start: date
     end: date
     interval: str = "1d"
@@ -520,18 +531,11 @@ def _interruptible(job: JobContext | None, lake: Any) -> Iterator[None]:
         yield
 
 
-def _resolve(text: str) -> Factor:
-    try:
-        return resolve_factor(text)
-    except ExpressionError as exc:
-        raise ValidationError(f"not a library factor or a valid formula: {exc}") from None
-
-
 @functools.lru_cache(maxsize=512)
 def _checked(expression: str) -> ExpressionCheckView:
     try:
         factor = resolve_factor(expression)
-    except ExpressionError as exc:
+    except (ExpressionError, ValueError) as exc:
         return ExpressionCheckView(ok=False, error=str(exc))
     canonical = getattr(factor, "expression", None) or factor.id
     return ExpressionCheckView(ok=True, canonical=canonical, lookback_bars=factor.lookback_bars)
@@ -604,6 +608,41 @@ class FactorService:
         parsed again (REQ-UNIV-FAC-18)."""
         return _checked(request.expression).model_copy()
 
+    # ---- one factor of a request -----------------------------------------------------
+
+    def _factor(self, text: str, owner_id: str | None) -> Factor:
+        """The factor ``text`` names: a library id, a formula or a ranking
+        system of ``owner_id`` (REQ-LEAD-RANK-2)."""
+        text = RankingService(self._ctx).freeze(owner_id, text)
+        try:
+            if (frozen := FrozenRanking.read(text)) is not None:
+                return frozen.factor(leaf_resolver(self._ctx, owner_id))
+            return resolve_factor(text)
+        except (ExpressionError, ValueError) as exc:
+            raise ValidationError(f"not a library factor or a valid formula: {exc}") from None
+
+    def _factors(self, text: str, owner_id: str | None) -> list[Factor]:
+        text = RankingService(self._ctx).freeze_list(owner_id, text)
+        leaf = leaf_resolver(self._ctx, owner_id)
+
+        def one(part: str) -> Factor:
+            frozen = FrozenRanking.read(part)
+            return resolve_factor(part) if frozen is None else frozen.factor(leaf)
+
+        try:
+            return resolve_factors(text, one)
+        except (ExpressionError, ValueError) as exc:
+            raise ValidationError(str(exc)) from None
+
+    def _pinned[R: (FactorValuesRequest, FactorTearSheetRequest)](
+        self, request: R, owner_id: str | None
+    ) -> R:
+        """``request`` as a job runs it: checked, with the ranking system it
+        names written out whole, so an edit while it waits changes nothing."""
+        self._factor(request.factor, owner_id)
+        text = RankingService(self._ctx).freeze(owner_id, request.factor)
+        return request.model_copy(update={"factor": text})
+
     # ---- values --------------------------------------------------------------------
 
     def values(
@@ -620,7 +659,7 @@ class FactorService:
         :class:`NeedsJobError` over ``[factors] values_job_tickers`` names or
         after ``request_seconds``. A cancel of ``job`` stops the query that
         is running."""
-        factor = _resolve(request.factor)
+        factor = self._factor(request.factor, owner_id)
         limits = self._ctx.settings.factors
         if job is None:  # a job was checked when it was queued
             self._check_universe(owner_id, request)
@@ -662,11 +701,13 @@ class FactorService:
             missing=[t for t in tickers if t not in got],
         )
 
-    def value_sources(self, request: FactorSourcesRequest) -> FactorSourcesView:
+    def value_sources(
+        self, request: FactorSourcesRequest, *, owner_id: str | None = None
+    ) -> FactorSourcesView:
         """Where the statement values behind ``request.ticker``'s factor
         value on ``as_of`` came from: per value its source, SEC filing and
         evidence grade (REQ-LEAD-HIST-12)."""
-        factor = _resolve(request.factor)
+        factor = self._factor(request.factor, owner_id)
         ticker = request.ticker.strip()
         with self._ctx.lake() as lake:
             found = value_sources(lake, factor, ticker, request.as_of, periods=request.periods)
@@ -688,7 +729,7 @@ class FactorService:
         """Queue :meth:`values` as a background job."""
         if self._runner is None:  # pragma: no cover - wiring error
             raise RuntimeError("FactorService has no job runner")
-        _resolve(request.factor)  # validate before queueing
+        request = self._pinned(request, owner_id)
         self._check_universe(owner_id, request)
         return self._runner.submit(
             FACTOR_VALUES_JOB, request.model_dump(mode="json"), owner_id=owner_id
@@ -705,18 +746,22 @@ class FactorService:
         if self._runner is None:  # pragma: no cover - wiring error
             raise RuntimeError("FactorService has no job runner")
         _interval(request.interval)
-        _resolve(request.factor)  # validate before queueing
+        request = self._pinned(request, owner_id)
         self._check_universe(owner_id, request)
         return self._runner.submit(
             FACTOR_TEARSHEET_JOB, request.model_dump(mode="json"), owner_id=owner_id
         )
 
     def compute_tearsheet(
-        self, request: FactorTearSheetRequest, *, job: JobContext | None = None
+        self,
+        request: FactorTearSheetRequest,
+        *,
+        owner_id: str | None = None,
+        job: JobContext | None = None,
     ) -> FactorTearSheet:
         """The tear sheet. A cancel or the time limit of ``job`` stops the
         query that is running, and never leaves a half-read sheet."""
-        factor = _resolve(request.factor)
+        factor = self._factor(request.factor, owner_id)
         interval = _interval(request.interval)
         options = TearSheetOptions(
             horizons=tuple(request.horizons),
@@ -730,7 +775,7 @@ class FactorService:
             stop = job.interrupting(lake.interrupt) if job is not None else nullcontext()
             with (
                 stop,
-                step("tearsheet", "Building the tearsheet", weight=9, detail=request.factor),
+                step("tearsheet", "Building the tearsheet", weight=9, detail=factor.id),
             ):
                 sheet = factor_tearsheet(
                     factor,
@@ -752,7 +797,9 @@ class FactorService:
         sheet = self.compute_tearsheet(request, job=job)
         payload = sheet.to_dict()
         self._record_tearsheet(payload, job.job_id if job is not None else None)
-        payload["factor"] = factor_view(_resolve(request.factor), _set_of().get(sheet.factor["id"]))
+        payload["factor"] = factor_view(
+            self._factor(request.factor, None), _set_of().get(sheet.factor["id"])
+        )
         return FactorTearSheetView.model_validate(payload)
 
     def _record_tearsheet(self, payload: dict[str, Any], job_id: str | None) -> None:
@@ -822,7 +869,7 @@ class FactorService:
     def _system(self, text: str, owner_id: str | None) -> RankedSystem | None:
         """``owner_id``'s saved ranking system when ``text`` names one."""
         name = text.strip()
-        if not name.startswith(RANKING_PREFIX):
+        if not name.startswith((RANKING_PREFIX, FROZEN_PREFIX)):
             return None
         if owner_id is None:
             raise ValidationError("a saved ranking system needs the person it belongs to")
@@ -830,7 +877,7 @@ class FactorService:
 
     def _target(self, text: str, system: RankedSystem | None, owner_id: str | None) -> Factor:
         if system is None:
-            return _resolve(text)
+            return self._factor(text, owner_id)
         return build_factor(self._ctx, owner_id, system.spec, id=system.id, name=system.name)
 
     def rank_test(
@@ -875,7 +922,7 @@ class FactorService:
                     ),
                 )
             rows = decision_rows(panel.closes.index, request.every_bars)
-            with step("scores", "Scoring the names", weight=3, detail=request.factor):
+            with step("scores", "Scoring the names", weight=3, detail=factor.id):
                 scores = FactorEngine(lake, self.cache).panel(factor, panel_request, dates=rows)
             bench = None
             curve = None
@@ -1051,16 +1098,13 @@ class FactorService:
 
     # ---- the factor bench ----------------------------------------------------------
 
-    def bench(self, request: FactorBenchRequest) -> BenchResult:
+    def bench(self, request: FactorBenchRequest, *, owner_id: str | None = None) -> BenchResult:
         """Score every named factor, label it with FDR and, unless
         ``record`` is off, count each one in the trial ledger."""
         spec = request.factors.strip()
         if spec == "all":
             spec = ",".join(factor_sets())
-        try:
-            factors = resolve_factors(spec)
-        except (ExpressionError, ValueError) as exc:
-            raise ValidationError(str(exc)) from None
+        factors = self._factors(spec, owner_id)
         interval = _interval(request.interval)
         with self._ctx.lake() as lake:
             panel_request = self._panel_request(lake, request, interval)
@@ -1083,7 +1127,9 @@ class FactorService:
 
     # ---- separate sell rank --------------------------------------------------------
 
-    def rank_gap(self, request: RankGapRequest) -> tuple[RankGapComparison, str | None]:
+    def rank_gap(
+        self, request: RankGapRequest, *, owner_id: str | None = None
+    ) -> tuple[RankGapComparison, str | None]:
         """The factor traded monthly with the sell rank and without it, with
         turnover, cost and return for each, and the ledger run that counts
         both (``None`` with ``record`` off)."""
@@ -1091,7 +1137,7 @@ class FactorService:
         from stonks.lab.vectorized import load_closes
         from stonks.strategies.examples.factor_strategy import FactorStrategy
 
-        factor = _resolve(request.factor)
+        factor = self._factor(request.factor, owner_id)
         with self._ctx.lake() as lake:
             panel_request = self._panel_request(lake, request, Interval.DAY_1)
             values = FactorEngine(lake, self.cache).panel(factor, panel_request)
@@ -1122,13 +1168,12 @@ class FactorService:
 
     # ---- datasets ------------------------------------------------------------------
 
-    def dataset(self, request: FactorDatasetRequest) -> pd.DataFrame:
+    def dataset(
+        self, request: FactorDatasetRequest, *, owner_id: str | None = None
+    ) -> pd.DataFrame:
         """Factor values and the next-open label per ``(timestamp, ticker)``
         (:func:`stonks.factors.dataset.factor_dataset`)."""
-        try:
-            factors = resolve_factors(request.factors)
-        except (ExpressionError, ValueError) as exc:
-            raise ValidationError(str(exc)) from None
+        factors = self._factors(request.factors, owner_id)
         interval = _interval(request.interval)
         with self._ctx.lake() as lake:
             panel_request = self._panel_request(lake, request, interval)

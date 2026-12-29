@@ -120,6 +120,7 @@ class SignalService:
 
     def submit_signal_ic(self, request: SignalICRequest, *, owner_id: str | None = None) -> Job:
         _interval(request.interval)
+        request = self._strategies.pinned(request, owner_id)
         self._strategies.resolve(request.strategy)  # validate before queueing
         return self._runner.submit(
             SIGNAL_IC_JOB, request.model_dump(mode="json"), owner_id=owner_id

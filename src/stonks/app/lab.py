@@ -2017,6 +2017,7 @@ class LabService:
         it a quick test)."""
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
+        request = self._strategies.pinned(request, owner_id)
         strategy = self._strategies.resolve(request.strategy)  # validate before queueing
         request, asked = self.cut_to_practice(
             strategy, None, request, owner_id=owner_id, draft_id=draft_id
@@ -2099,6 +2100,7 @@ class LabService:
     def submit_lab_run(self, request: LabRunRequest, *, owner_id: str | None = None) -> Job:
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
+        request = self._strategies.pinned(request, owner_id)
         cls = self._strategies.strategy_class(request.strategy)
         pinned = self._lab_params(cls, request.strategy)
         check_heatmap_axes(cls, request.heatmap, set(pinned or {}))

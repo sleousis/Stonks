@@ -573,7 +573,7 @@ class Services:
             telegram=TelegramService(context),
             briefings=BriefingService(context, assistant),
             factors=FactorService(context, runner),
-            ranking=RankingService(context),
+            ranking=RankingService(context, runner),
             ranking_models=RankingModelService(context, runner),
             options=OptionsService(context, runner, portfolio),
             calendars=CalendarService(context, runner, after_refresh=calendar_push.push_all),
