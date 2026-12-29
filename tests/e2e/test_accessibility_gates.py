@@ -110,6 +110,32 @@ def test_small_targets(show):
     assert '"T"' in found[1]
 
 
+@pytest.mark.parametrize("shift", [0, 0.25, 0.5, 0.75])
+def test_a_target_two_pixels_short_is_found_wherever_it_sits(show, shift):
+    """REQ-QUAL-A11Y-5: the browser rounds the edges of a layer of its own (a
+    table that scrolls) to whole pixels. A probe 1 px inside the smallest size
+    hit a 22 px link in the rows that sat on half a pixel, and passed it."""
+    page = show(
+        f'<div style="height:{400 + shift}px"></div><div style="will-change:transform">'
+        '<a href="#a" style="font:12px/18px monospace;padding:4px 0">BTC-USD.CC</a></div>'
+        '<div style="height:400px"></div>'
+    )
+    assert len(a11y.small_targets(page, a11y.MOUSE_PX)) == 1
+
+
+@pytest.mark.parametrize(("height", "found"), [(48, 0), (22, 1)])
+def test_a_link_over_its_whole_row_counts_the_whole_row(show, height, found):
+    """The title sits at the top of its row, so the press area is not centred
+    on it. What counts is how tall the area is."""
+    page = show(
+        "<style>.over::after{content:'';position:absolute;inset:0}</style>"
+        f'<div style="height:400px"></div><div style="position:relative;height:{height}px">'
+        '<a href="#a" class="over" style="font:12px/18px monospace">Scheduler stopped</a></div>'
+        '<div style="height:400px"></div>'
+    )
+    assert len(a11y.small_targets(page, a11y.TOUCH_PX)) == found
+
+
 def test_sideways_scroll(show):
     """REQ-QUAL-A11Y-10: a box that scrolls inside itself is fine."""
     wide = '<div style="width:900px">wide</div>'

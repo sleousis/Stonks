@@ -48,6 +48,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.backtest.benchmark import DEFAULT_BENCHMARK, normalize_spec
 from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.lab.backtesting import run_backtest
+from stonks.lab.parallel import run_tasks
 
 
 class CrisisWindow(BaseModel):
@@ -125,11 +126,16 @@ class CrisisTest:
         in_sample: list[str] = []
         failures: list[str] = []
         trained = _train_windows(context)
-        for window in windows:
-            lo, hi = max(window.start, start), min(window.end, end)
-            if lo > hi:
-                continue
-            report = run_backtest(strategy, context, (lo, hi), benchmark=spec)
+        spans = [(w, (max(w.start, start), min(w.end, end))) for w in windows]
+        spans = [(w, (lo, hi)) for w, (lo, hi) in spans if lo <= hi]
+        reports = run_tasks(
+            lambda _, span: run_backtest(strategy, context, span[1], benchmark=spec),
+            spans,
+            max_workers=1,
+            label="Crisis periods",
+            unit="period",
+        )
+        for (window, (lo, hi)), report in zip(spans, reports, strict=True):
             if len(report.equity_curve) < o.min_bars:
                 continue
             seen = any(lo <= t_end and t_start <= hi for t_start, t_end in trained)
