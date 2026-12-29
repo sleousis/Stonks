@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
-from stonks.app.lab import BacktestRequest, LabRunRequest
+from stonks.app.lab import BacktestRequest, LabRunRequest, taxed_lab_costs
 from stonks.app.order_costs import order_costs, taxed_costs
 from stonks.app.strategies import StrategyRef
 from stonks.backtest.costs import CostModelSettings
@@ -62,6 +62,22 @@ def test_a_backtest_shows_the_tax_on_its_own_line(french):
     assert tax.amount == pytest.approx(bought * TAX, rel=1e-6)
     assert [(g.ticker, g.reason) for g in result.costs.tax_gaps] == [("UP.US", "size_unknown")]
     assert result.costs.total == pytest.approx(result.trade_stats.costs_paid)
+
+
+def test_a_named_preset_spares_the_shares_an_admin_exempted(french):
+    settings = Settings(
+        backtest={"costs": {"market_taxes": {"enabled": True, "exempt": ["UP.US"]}}}
+    )
+    request = BacktestRequest(
+        strategy=StrategyRef(class_path=MOMENTUM),
+        universe=["UP.US"],
+        cost_model="realistic",
+        **WINDOW,
+    )
+    with french.context.lake() as lake:
+        taxes = taxed_lab_costs(settings, request, lake).market_taxes
+    assert taxes.facts["UP.US"].company_country == "FR"
+    assert taxes.bps("UP.US", "buy", date(2026, 1, 5)) == 0.0
 
 
 def test_a_us_backtest_pays_no_tax(services):

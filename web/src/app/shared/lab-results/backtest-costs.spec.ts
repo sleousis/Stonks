@@ -106,6 +106,32 @@ describe('what a backtest cost', () => {
     expect(el.textContent).toContain('no market tax was charged: X.LSE.');
   });
 
+  it('lists two rates that come from one official page', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const source = 'https://www.agenziaentrate.gov.it/decree.pdf';
+    const fixture = TestBed.createComponent(BacktestCosts);
+    fixture.componentRef.setInput('costs', {
+      ...PAID,
+      taxes: [
+        {
+          name: 'italy_transaction_tax',
+          label: 'Italian transaction tax',
+          country: 'IT',
+          amount: 4,
+          currency: 'EUR',
+          rates: [
+            { since: '2013-03-01', bps: 12, source },
+            { since: '2014-01-01', bps: 10, source },
+          ],
+        },
+      ],
+    } satisfies BacktestCostsView);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('li a')).toHaveLength(2);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it('says what the data lacked, once per reason', () => {
     const gaps = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((t) => ({
       ticker: `${t}.PA`,

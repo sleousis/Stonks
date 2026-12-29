@@ -26,9 +26,10 @@ __all__ = ["with_tax_facts"]
 
 _log = get_logger("stonks.backtest.tax_facts")
 
-#: The home markets of the taxed companies, by ticker suffix. A name there
-#: with no known country is listed as a gap, not passed over in silence.
-_HOME_MARKETS = frozenset({"LSE", "IR", "PA", "MI"})
+
+def _on_taxed_market(ticker: str) -> bool:
+    market = market_of(ticker)
+    return any(market in tax.home_markets for tax in market_taxes().values())
 
 
 def with_tax_facts(
@@ -56,7 +57,7 @@ def with_tax_facts(
         found = _facts(lake, names, _day(start) or last, last) if names else {}
     except Exception as exc:
         _log.warning("market_taxes.facts_unread", error=str(exc), error_type=type(exc).__name__)
-        found = {t: TaxFacts() for t in names if market_of(t) in _HOME_MARKETS}
+        found = {t: TaxFacts() for t in names if _on_taxed_market(t)}
     if not found and last == taxes.on:
         return costs
     update = {"facts": {**taxes.facts, **found}, "on": last or taxes.on}
@@ -81,7 +82,7 @@ def _facts(
         kind = _text(row.get("security_type"))
         country = _company_country(row, kind)
         if country is None:
-            if market_of(ticker) in _HOME_MARKETS:
+            if _on_taxed_market(ticker):
                 out[ticker] = TaxFacts(kind=kind)
             continue
         tax = market_taxes().get(country)

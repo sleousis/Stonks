@@ -19,6 +19,7 @@ TAX = MarketTax(
     country="GB",
     name="uk_stamp_duty",
     label="UK stamp duty",
+    home_markets=("LSE",),
     rates=(
         TaxRate(
             since=date(1996, 7, 1),

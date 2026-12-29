@@ -25,6 +25,7 @@ TAX = MarketTax(
     country="IE",
     name="ireland_stamp_duty",
     label="Irish stamp duty",
+    home_markets=("IR",),
     rates=(
         TaxRate(
             since=_ACT,

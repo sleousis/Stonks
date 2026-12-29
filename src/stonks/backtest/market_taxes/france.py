@@ -15,6 +15,7 @@ TAX = MarketTax(
     country="FR",
     name="france_transaction_tax",
     label="French transaction tax",
+    home_markets=("PA",),
     rates=(
         TaxRate(
             since=_START,

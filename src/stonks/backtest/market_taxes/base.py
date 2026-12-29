@@ -91,6 +91,9 @@ class MarketTax(_Frozen):
     country: str = Field(pattern=r"^[A-Z]{2}$")
     name: str = Field(min_length=1)
     label: str = Field(min_length=1)
+    #: Its home markets by ticker suffix. A name there with no known country is
+    #: listed as a gap, not passed over in silence.
+    home_markets: tuple[str, ...] = ()
     side: TaxedSide = "buy"
     #: Oldest first.
     rates: tuple[TaxRate, ...] = Field(min_length=1)

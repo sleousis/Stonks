@@ -26,6 +26,7 @@ TAX = MarketTax(
     country="IT",
     name="italy_transaction_tax",
     label="Italian transaction tax",
+    home_markets=("MI",),
     rates=(
         TaxRate(since=_START, bps=12.0, source=_DECREE),
         TaxRate(since=date(2014, 1, 1), bps=10.0, source=_DECREE),

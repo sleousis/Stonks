@@ -138,7 +138,7 @@ export function taxNotes(c: BacktestCostsView): string[] {
           <li>
             <span>{{ tax.word }}</span>
             <span class="num">{{ tax.amount }}</span>
-            @for (rate of tax.rates; track rate.source) {
+            @for (rate of tax.rates; track rate.text) {
               <a [href]="rate.source" target="_blank" rel="noopener noreferrer"
                 >{{ rate.text
                 }}<span class="visually-hidden"> {{ '(opens in a new tab)' | t }}</span></a

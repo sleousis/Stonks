@@ -35,6 +35,10 @@ def test_the_four_countries_are_found_without_a_list():
     assert set(market_taxes()) >= {"GB", "IE", "FR", "IT"}
 
 
+def test_each_country_names_its_home_market():
+    assert all(tax.home_markets for tax in market_taxes().values())
+
+
 def test_every_number_names_an_official_page():
     for tax in market_taxes().values():
         rules = [*tax.rates, *tax.kinds, tax.size, tax.listing, tax.venues]

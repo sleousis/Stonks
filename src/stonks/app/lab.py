@@ -1055,6 +1055,11 @@ def taxed_lab_costs(settings: Any, request: Any, lake: Any) -> CostModelSettings
     costs = lab_costs(settings, request.cost_model)
     if lake is None or not costs.market_taxes.enabled:
         return costs
+    exempt = settings.backtest.costs.market_taxes.exempt
+    if isinstance(request.cost_model, str) and exempt:
+        # a named preset knows no ticker, so the shares an admin exempted count too
+        taxes = costs.market_taxes.model_copy(update={"exempt": exempt})
+        costs = costs.model_copy(update={"market_taxes": taxes})
     return with_tax_facts(
         costs,
         lake,
