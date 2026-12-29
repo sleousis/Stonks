@@ -19,7 +19,10 @@ close to the registered handlers.
   backtest) the driver owns the clock. Event time moves it forward, never
   back, and during a dispatch it reads the event's settle time, the same
   moment a live run decides at. Any other clock is live: the driver only
-  reads it.
+  reads it. Bars close and dispatch on event time live too
+  (:func:`~stonks.streaming.bars.stream_time`): after a slow handler the
+  clock is ahead of the ticks that wait in line, and a heartbeat moves a
+  silent stream on.
 - **Handlers.** A handler is an object with ``on_bar_close(event)`` or a
   plain callable. They run in ``priority`` order (lower first), then in
   registration order. Gates such as session rules use a negative priority.
@@ -44,7 +47,7 @@ from typing import Protocol, runtime_checkable
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, FakeClock
 from stonks.core.interval import Interval
-from stonks.core.stream import Heartbeat, StreamBar, StreamEvent
+from stonks.core.stream import StreamBar, StreamEvent, event_time
 from stonks.logging import get_logger
 from stonks.streaming.bars import BarBuilder
 from stonks.streaming.base import StreamingSource
@@ -182,12 +185,9 @@ class EventDriver:
     def on_event(self, event: StreamEvent) -> list[BarClose]:
         """Feed one event. Returns the bar closes it dispatched."""
         self.stats.events += 1
-        when = self._event_time(event)
+        when = event_time(event)
         now = self._flush_time(when)
-        bars = self.builder.on_event(event)
-        if not isinstance(event, Heartbeat):
-            bars += self.builder.close_due(now)
-        self._collect(bars)
+        self._collect(self.builder.on_event(event) + self.builder.close_due(now))
         done = self._dispatch_due(now)
         self._advance(when)
         return done
@@ -195,22 +195,16 @@ class EventDriver:
     def finish(self, *, drain: bool) -> list[BarClose]:
         """Dispatch every pending close. ``drain`` also closes the bars in
         progress (the end of a replay). Without it, only bars whose minute
-        has ended are closed."""
+        the stream has finished are closed."""
         now = self._flush_time(None)
         self._collect(self.builder.drain() if drain else self.builder.flush(now))
         return [self._dispatch(at) for at in sorted(self._pending)]
 
     # ---- internals -------------------------------------------------------------------
 
-    def _event_time(self, event: StreamEvent) -> datetime:
-        if isinstance(event, StreamBar):
-            return event.timestamp + event.interval.to_timedelta()
-        return event.timestamp
-
     def _advance(self, when: datetime) -> None:
-        """Move replay time forward to ``when``, never back."""
-        if not self.replay:
-            return
+        """Move event time forward to ``when``, never back. In replay the
+        clock goes with it."""
         if self._now is None or when > self._now:
             self._now = when
         self._set_clock(self._now)
@@ -220,10 +214,13 @@ class EventDriver:
             self.clock.set(when)
 
     def _flush_time(self, when: datetime | None) -> datetime:
-        """The time pending closes are measured against: event time in
-        replay (never behind the replay clock), the clock live."""
+        """The time pending closes are measured against: event time, in
+        replay never behind the replay clock and live never past the clock.
+        ``None`` asks for the time reached so far."""
         if not self.replay:
-            return self.clock.now()
+            reached = when if when is not None else self._now
+            now = self.clock.now()
+            return now if reached is None else min(reached, now)
         if when is None or (self._now is not None and self._now > when):
             return self._now if self._now is not None else self.clock.now()
         return when

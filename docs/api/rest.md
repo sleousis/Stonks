@@ -13262,12 +13262,14 @@ The entry a strategy folds under, and why.
 | `disconnects` | integer | yes |  |
 | `future_ticks` | integer | no |  |
 | `gaps` | integer | yes |  |
+| `gaps_open` | integer | no |  |
 | `last_error` | string \| null | yes |  |
 | `last_error_detail` | string \| null | no |  |
 | `last_event_age_seconds` | number \| null | yes |  |
 | `last_event_at` | date-time \| null | yes |  |
 | `late_ticks` | integer | yes |  |
 | `recording` | string | no |  |
+| `silent_feeds` | list[string] | no |  |
 | `source` | string | yes |  |
 | `state` | string | yes |  |
 | `symbol_limit` | integer \| null | no |  |

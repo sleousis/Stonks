@@ -1,0 +1,11 @@
+kind = "better"
+link = "/live"
+audience = "admins"
+
+[title]
+en = "See when one live price feed goes quiet"
+el = "Δείτε πότε μια ροή τιμών σωπαίνει"
+
+[body]
+en = "If you turned on live price streams, the Intraday engine page now says when one kind of price stops, for example US shares, while the others go on. Stonks reconnects on its own, asks again for the missing minutes for some hours, and shows how many gaps are still open."
+el = "Αν ενεργοποιήσατε τις ζωντανές ροές τιμών, η σελίδα «Ενδοημερήσια μηχανή» λέει πλέον πότε σταματά ένα είδος τιμών, για παράδειγμα οι αμερικανικές μετοχές, ενώ τα άλλα συνεχίζουν. Το Stonks επανασυνδέεται μόνο του, ζητά ξανά για μερικές ώρες τα λεπτά που λείπουν και δείχνει πόσα κενά παραμένουν."
