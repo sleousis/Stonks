@@ -35,14 +35,11 @@ import { FlowLive } from './flow-live';
 import { FlowWhy } from './flow-why';
 import { type Lane, kinds, say, shortName } from './flow-model';
 import { FlowSteps } from './flow-steps';
+import { type FlowView, WIDE_QUERY } from './flow-view';
 import { FlowWords } from './flow-words';
 import { FlowMap } from './map/flow-map';
 import { ValuesStrip } from './values-strip';
 
-/** From this width the settings sit beside the list (the desktop breakpoint). */
-export const WIDE_QUERY = '(min-width: 1100px)';
-
-export type FlowView = 'map' | 'steps' | 'words';
 /** The view a person picked last on a wide screen, kept in this browser. */
 export const VIEW_KEY = 'stonks.studio.view';
 const VIEWS: readonly FlowView[] = ['map', 'steps', 'words'];

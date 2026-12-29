@@ -11,11 +11,13 @@ import type {
   FlowCheck,
   FlowDocument,
   FlowEditRequest,
+  FlowNote,
   FlowProblem,
   Text,
 } from '../../../api/models';
 import { activeLanguage } from '../../../core/i18n/language';
 import { msg, t } from '../../../core/i18n/translate';
+import { triesOf } from './ranges';
 
 export type FlowEdit = FlowEditRequest['edits'][number];
 export type Lane = CatalogueBlock['lane'];
@@ -126,6 +128,13 @@ export function stateOf(check: FlowCheck | null, id: string): BlockState {
 /** The words of a state, from the catalogue. */
 export function stateName(catalogue: BlockCatalogue | null, state: BlockState): string {
   return say(catalogue?.states.find((s) => s.id === state)?.name) || state;
+}
+
+/** What to say beside each block and beside every result, by block (REQ-FLOW-BLOCK-16). */
+export function notesOf(notes: readonly FlowNote[] | undefined): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const n of notes ?? []) out.set(n.block, [...(out.get(n.block) ?? []), say(n.text)]);
+  return out;
 }
 
 // ---- names -------------------------------------------------------------------
@@ -321,8 +330,19 @@ function groupWords(
 
 // ---- one sentence per block -----------------------------------------------------
 
-/** What a block does with its settings, in one plain sentence (REQ-FLOW-STEP-2). */
+/**
+ * What a block does with its settings, in one plain sentence
+ * (REQ-FLOW-STEP-2), then what the lab may try of it (REQ-STRAT-STUDIO-20).
+ */
 export function sentenceOf(
+  block: FlowBlock,
+  doc: FlowDocument | null,
+  catalogue: BlockCatalogue | null,
+): string {
+  return [settingsSentence(block, doc, catalogue), ...triesOf(block, doc, catalogue)].join(' ');
+}
+
+function settingsSentence(
   block: FlowBlock,
   doc: FlowDocument | null,
   catalogue: BlockCatalogue | null,
@@ -585,6 +605,7 @@ export function applyLocally(doc: FlowDocument, edits: readonly FlowEdit[]): Flo
         const inputs = merge(undefined, (nb.in ?? {}) as Record<string, unknown>);
         if (set) block.set = set;
         if (inputs) block.in = inputs;
+        if (nb.try && Object.keys(nb.try).length) block.try = nb.try;
         blocks.splice(edit.at ?? blocks.length, 0, block);
         break;
       }
@@ -604,6 +625,13 @@ export function applyLocally(doc: FlowDocument, edits: readonly FlowEdit[]): Flo
       case 'set_fields': {
         const b = find(edit.id);
         if (b) b.set = merge(b.set, edit.set);
+        break;
+      }
+      case 'set_try': {
+        const b = find(edit.id);
+        const { low, high } = edit;
+        const range = low == null || high == null ? null : [low, high];
+        if (b) b.try = merge(b.try, { [edit.field]: range }) as FlowBlock['try'];
         break;
       }
       case 'connect': {
@@ -632,6 +660,7 @@ export function applyLocally(doc: FlowDocument, edits: readonly FlowEdit[]): Flo
   for (const b of blocks) {
     if (b.set === undefined) delete b.set;
     if (b.in === undefined) delete b.in;
+    if (b.try === undefined) delete b.try;
   }
   return out;
 }

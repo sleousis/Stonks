@@ -3918,6 +3918,12 @@ export type CatalogueSetting = {
      */
     below: number | null;
     /**
+     * Can Try
+     *
+     * The lab may try a range of its values, or of the numbers in its conditions, with the edit `set_try`.
+     */
+    can_try: boolean;
+    /**
      * Choices
      */
     choices: Array<CatalogueChoice> | null;
@@ -10169,6 +10175,17 @@ export type FlowBlock = {
         [key: string]: unknown;
     };
     /**
+     * Try
+     *
+     * Values the lab may try: the lowest and the highest, by the name of the setting or the place of the condition (`all[0]`).
+     */
+    try?: {
+        [key: string]: unknown | [
+            number,
+            number
+        ];
+    };
+    /**
      * V
      *
      * Version of the block's maths.
@@ -10237,6 +10254,12 @@ export type FlowChecksView = {
      */
     clean_from: string | null;
     /**
+     * Lockbox Doubts
+     *
+     * Why a final check of the months kept back would not be clean today. Empty when it would be.
+     */
+    lockbox_doubts?: Array<'list_made_later' | 'list_undated' | 'months_seen'>;
+    /**
      * Moves
      *
      * Every move of the practice end, oldest first.
@@ -10260,6 +10283,18 @@ export type FlowChecksView = {
      * Results its maker saw in the last 12 months, over all strategies.
      */
     n_checks_person: number;
+    /**
+     * Names Chosen
+     *
+     * Its names were chosen knowing what happened later.
+     */
+    names_chosen?: boolean;
+    /**
+     * Names Chosen On
+     *
+     * With names_chosen: the day of the list, when it is known.
+     */
+    names_chosen_on?: string | null;
     /**
      * Practice End
      *
@@ -10385,7 +10420,7 @@ export type FlowEditRequest = {
     /**
      * Edits
      */
-    edits: Array<AddBlock | RemoveBlock | SetFields | Connect | Disconnect | SetText | SetInterval | SetView>;
+    edits: Array<AddBlock | RemoveBlock | SetFields | SetTry | Connect | Disconnect | SetText | SetInterval | SetView>;
     /**
      * Revision
      *
@@ -18656,6 +18691,15 @@ export type NewBlock = {
      */
     set?: {
         [key: string]: unknown;
+    };
+    /**
+     * Try
+     */
+    try?: {
+        [key: string]: unknown | [
+            number,
+            number
+        ];
     };
     /**
      * V
@@ -31097,6 +31141,35 @@ export type SetText = {
 };
 
 /**
+ * SetTry
+ *
+ * Let the lab try a range of values of one setting, or of the number in
+ * one condition (``all[0]``). Leave out ``low`` and ``high`` to stop.
+ */
+export type SetTry = {
+    /**
+     * Field
+     */
+    field: string;
+    /**
+     * High
+     */
+    high?: number | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Low
+     */
+    low?: number | null;
+    /**
+     * Op
+     */
+    op: 'set_try';
+};
+
+/**
  * SetView
  *
  * Move, colour or collapse a block. This never changes the strategy.
@@ -36081,6 +36154,14 @@ export type TestCheck = {
      */
     data_changed?: boolean;
     /**
+     * Lockbox Doubts
+     */
+    lockbox_doubts?: Array<'list_made_later' | 'list_undated' | 'months_seen'>;
+    /**
+     * Lockbox Opened
+     */
+    lockbox_opened?: boolean;
+    /**
      * N Checks
      */
     n_checks?: number;
@@ -36088,6 +36169,14 @@ export type TestCheck = {
      * N Tries
      */
     n_tries?: number;
+    /**
+     * Names Chosen
+     */
+    names_chosen?: boolean;
+    /**
+     * Names Chosen On
+     */
+    names_chosen_on?: string | null;
     /**
      * New Check
      */

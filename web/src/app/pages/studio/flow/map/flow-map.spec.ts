@@ -313,6 +313,8 @@ describe('FlowBuild, the map', () => {
     let form = el.querySelector<HTMLElement>('aside.panel app-block-form')!;
     change(form.querySelector<HTMLInputElement>('#set-period')!, '10');
     note(await sent());
+    button('Try a range', form).click();
+    note(await sent());
 
     block('Hold').click();
     await settle();

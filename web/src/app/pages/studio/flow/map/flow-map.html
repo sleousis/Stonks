@@ -115,6 +115,7 @@
                     [class.on-path]="!!path()?.has(n.id)"
                     [class.off-path]="!!path() && !path()?.has(n.id)"
                     [class.said-no]="live?.firstNo() === n.id"
+                    [class.noted]="notes().has(n.id)"
                     [attr.aria-current]="selected() === n.id ? 'true' : null"
                     (click)="opened.emit(n.id)"
                     (mouseenter)="pointed.set(n.id)"
@@ -123,7 +124,14 @@
                     (blur)="pointed.set(null)"
                   >
                     <span class="block-name">{{ name(n) }}</span>
-                    <span class="block-sentence">{{ sentence(n) }}</span>
+                    <!-- A block with a note shows it in place of its sentence: there is
+                         room for one, and the sentence stays for a screen reader. -->
+                    <span class="block-sentence" [class.visually-hidden]="notes().has(n.id)">{{
+                      sentence(n)
+                    }}</span>
+                    @if (notes().get(n.id); as said) {
+                      <span class="block-note">{{ said.join(' ') }}</span>
+                    }
                     <span class="block-foot">
                       <app-block-state [state]="st" [label]="stateWords(n)" />
                       @if (live?.byId()?.get(n.id); as v) {
@@ -136,9 +144,6 @@
                       }
                     </span>
                     <span class="visually-hidden">{{ reads(n) }}</span>
-                    @for (note of notes().get(n.id) ?? []; track $index) {
-                      <span class="visually-hidden">{{ note }}</span>
-                    }
                   </button>
                 </li>
               }

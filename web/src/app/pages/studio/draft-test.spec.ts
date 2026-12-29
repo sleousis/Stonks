@@ -165,6 +165,7 @@ describe('DraftTest', () => {
     // The compare section loads its list: draft-compare.spec.ts covers it.
     controller.match((r) => r.method === 'GET' && r.url.includes('/backtests?'));
     controller.match((r) => r.method === 'GET' && r.url.endsWith('/checks'));
+    controller.match((r) => r.method === 'GET' && r.url.endsWith('/studio/blocks'));
     controller.verify();
   });
 
@@ -773,6 +774,21 @@ describe('DraftTest', () => {
       expect(note).toContain('Already looked at these months');
       expect(note).toContain('read up to 2026-05-01');
       expect(note).toContain('from 2027-05-02 on');
+    });
+
+    it('says when the names were chosen with hindsight and why a final check is not clean (REQ-FLOW-BLOCK-16)', async () => {
+      await checks({
+        names_chosen: true,
+        names_chosen_on: '2026-12-01',
+        lockbox_doubts: ['list_made_later', 'months_seen'],
+      });
+      const note = el.querySelector('app-practice-note .names')!.textContent!;
+      expect(note).toContain('Chosen knowing what happened later');
+      expect(note).toContain('List made on 2026-12-01.');
+      expect(note).toContain('would not be clean today');
+      expect(note).toContain('made after the practice window ended');
+      // The months seen have their own line, with their date.
+      expect(note).not.toContain('already looked at those months');
     });
 
     it('ends a lab run there and shows the check with its result', async () => {

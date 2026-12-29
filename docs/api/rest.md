@@ -2799,6 +2799,7 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 |-------|------|----------|-------------|
 | `above` | number \| null | yes | The value must be greater than this. |
 | `below` | number \| null | yes | The value must be less than this. |
+| `can_try` | boolean | yes | The lab may try a range of its values, or of the numbers in its conditions, with the edit `set_try`. |
 | `choices` | list[[CatalogueChoice](#cataloguechoice)] \| null | yes |  |
 | `default` | any | yes | What a setting that is left out means. |
 | `help` | [Text](#text) \| null | yes |  |
@@ -5087,6 +5088,7 @@ One block: what it is, its settings, and which blocks feed it.
 | `in` | object | no | What it reads: the name of the input and the id of the block that feeds it. |
 | `kind` | string | yes |  |
 | `set` | object | no | Settings. One that is left out has its default. |
+| `try` | object | no | Values the lab may try: the lowest and the highest, by the name of the setting or the place of the condition (`all[0]`). |
 | `v` | integer | no | Version of the block's maths. |
 
 ### FlowCheck
@@ -5112,10 +5114,13 @@ How often a strategy was checked and which months are kept back.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `clean_from` | date \| null | yes | With seen_until: from this day on there are enough new months for a final check. |
+| `lockbox_doubts` | list["list_made_later" \| "list_undated" \| "months_seen"] | no | Why a final check of the months kept back would not be clean today. Empty when it would be. |
 | `moves` | list[[PracticeMoveView](#practicemoveview)] | no | Every move of the practice end, oldest first. |
 | `n_checks` | integer | yes | Results of this strategy seen so far, with its copies. |
 | `n_checks_before` | integer | no | Results already seen of the strategy this one was copied from, when it was copied. 0 for a strategy that is no copy of somebody else's. |
 | `n_checks_person` | integer | yes | Results its maker saw in the last 12 months, over all strategies. |
+| `names_chosen` | boolean | no | Its names were chosen knowing what happened later. |
+| `names_chosen_on` | date \| null | no | With names_chosen: the day of the list, when it is known. |
 | `practice_end` | date \| null | yes | The last day its tests may read. Null when no months are kept back. |
 | `practice_end_latest` | date \| null | yes | The latest day the practice end can move to, null when it cannot move. |
 | `seen_until` | date \| null | yes | Set when an earlier test read past the practice end: the last day it saw. |
@@ -5155,7 +5160,7 @@ A strategy as blocks.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `edits` | list[[AddBlock](#addblock) \| [RemoveBlock](#removeblock) \| [SetFields](#setfields) \| [Connect](#connect) \| [Disconnect](#disconnect) \| [SetText](#settext) \| [SetInterval](#setinterval) \| [SetView](#setview)] | yes |  |
+| `edits` | list[[AddBlock](#addblock) \| [RemoveBlock](#removeblock) \| [SetFields](#setfields) \| [SetTry](#settry) \| [Connect](#connect) \| [Disconnect](#disconnect) \| [SetText](#settext) \| [SetInterval](#setinterval) \| [SetView](#setview)] | yes |  |
 | `revision` | string | yes | The revision the edits were made on. |
 
 ### FlowFix
@@ -7975,6 +7980,7 @@ The block to add. Without an ``id`` the server picks one.
 | `in` | object | no |  |
 | `kind` | string | yes |  |
 | `set` | object | no |  |
+| `try` | object | no |  |
 | `v` | integer \| null | no | Default: the newest version. |
 
 ### NewsItem
@@ -12530,6 +12536,18 @@ Change the name, the description or the hypothesis.
 | `name` | string \| null | no |  |
 | `op` | "set_text" | yes |  |
 
+### SetTry
+
+Let the lab try a range of values of one setting, or of the number in one condition (``all[0]``). Leave out ``low`` and ``high`` to stop.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `field` | string | yes |  |
+| `high` | number \| null | no |  |
+| `id` | string | yes |  |
+| `low` | number \| null | no |  |
+| `op` | "set_try" | yes |  |
+
 ### SetView
 
 Move, colour or collapse a block. This never changes the strategy. ``null`` puts the block back where the layout would place it.
@@ -14280,8 +14298,12 @@ What the count says of one result.
 |-------|------|----------|-------------|
 | `asked_end` | date \| null | no |  |
 | `data_changed` | boolean | no |  |
+| `lockbox_doubts` | list["list_made_later" \| "list_undated" \| "months_seen"] | no |  |
+| `lockbox_opened` | boolean | no |  |
 | `n_checks` | integer | no |  |
 | `n_tries` | integer | no |  |
+| `names_chosen` | boolean | no |  |
+| `names_chosen_on` | date \| null | no |  |
 | `new_check` | boolean | no |  |
 | `practice_end` | date \| null | no |  |
 

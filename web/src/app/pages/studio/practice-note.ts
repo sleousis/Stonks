@@ -14,6 +14,7 @@ import { StudioService } from '../../api/studio.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { DOUBTS } from '../../shared/lab-results/test-check-note';
 import { dayAfter } from '../lab/lockbox';
 
 /**
@@ -43,6 +44,18 @@ import { dayAfter } from '../lab/lockbox';
         <p class="seen">
           <strong>{{ 'Already looked at these months' | t }}.</strong>
           {{ seenText(seen) }}
+        </p>
+      }
+      @if (c.names_chosen || doubts().length) {
+        <p class="names">
+          @if (c.names_chosen) {
+            <strong>{{ 'Chosen knowing what happened later' | t }}.</strong>
+            {{ namesText() }}
+          }
+          @if (doubts().length) {
+            {{ 'The final check on the months kept back would not be clean today.' | t }}
+            {{ doubts().join(' ') }}
+          }
         </p>
       }
       <details>
@@ -186,6 +199,20 @@ export class PracticeNote {
       t('Checks of all your strategies in the last 12 months: {n}.', { n: all }) +
       ' ' +
       t('The more you check, the likelier a good result is luck.')
+    );
+  });
+
+  /** Why a final check would not be clean, but for the months seen: their own line says that. */
+  protected readonly doubts = computed(() =>
+    (this.checks().lockbox_doubts ?? [])
+      .filter((d) => d !== 'months_seen')
+      .map((d) => t(DOUBTS[d])),
+  );
+  protected readonly namesText = computed(() => {
+    const day = this.checks().names_chosen_on;
+    const made = day ? `${t('List made on {date}.', { date: day })} ` : '';
+    return (
+      made + t('You know today which names did well, so a good result says less than it seems.')
     );
   });
 

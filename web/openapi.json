@@ -7128,6 +7128,11 @@
             "description": "The value must be less than this.",
             "title": "Below"
           },
+          "can_try": {
+            "description": "The lab may try a range of its values, or of the numbers in its conditions, with the edit `set_try`.",
+            "title": "Can Try",
+            "type": "boolean"
+          },
           "choices": {
             "anyOf": [
               {
@@ -7241,7 +7246,8 @@
           "above",
           "below",
           "choices",
-          "stamped"
+          "stamped",
+          "can_try"
         ],
         "title": "CatalogueSetting",
         "type": "object"
@@ -18464,6 +18470,21 @@
             "title": "Set",
             "type": "object"
           },
+          "try": {
+            "description": "Values the lab may try: the lowest and the highest, by the name of the setting or the place of the condition (`all[0]`).",
+            "patternProperties": {
+              "^[a-z][a-z_]{0,31}(\\[\\d{1,2}\\]){0,16}$": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              }
+            },
+            "title": "Try",
+            "type": "object"
+          },
           "v": {
             "default": 1,
             "description": "Version of the block's maths.",
@@ -18567,6 +18588,19 @@
             "description": "With seen_until: from this day on there are enough new months for a final check.",
             "title": "Clean From"
           },
+          "lockbox_doubts": {
+            "description": "Why a final check of the months kept back would not be clean today. Empty when it would be.",
+            "items": {
+              "enum": [
+                "list_made_later",
+                "list_undated",
+                "months_seen"
+              ],
+              "type": "string"
+            },
+            "title": "Lockbox Doubts",
+            "type": "array"
+          },
           "moves": {
             "description": "Every move of the practice end, oldest first.",
             "items": {
@@ -18590,6 +18624,25 @@
             "description": "Results its maker saw in the last 12 months, over all strategies.",
             "title": "N Checks Person",
             "type": "integer"
+          },
+          "names_chosen": {
+            "default": false,
+            "description": "Its names were chosen knowing what happened later.",
+            "title": "Names Chosen",
+            "type": "boolean"
+          },
+          "names_chosen_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With names_chosen: the day of the list, when it is known.",
+            "title": "Names Chosen On"
           },
           "practice_end": {
             "anyOf": [
@@ -18825,6 +18878,7 @@
                   "set_fields": "#/components/schemas/SetFields",
                   "set_interval": "#/components/schemas/SetInterval",
                   "set_text": "#/components/schemas/SetText",
+                  "set_try": "#/components/schemas/SetTry",
                   "set_view": "#/components/schemas/SetView"
                 },
                 "propertyName": "op"
@@ -18838,6 +18892,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/SetFields"
+                },
+                {
+                  "$ref": "#/components/schemas/SetTry"
                 },
                 {
                   "$ref": "#/components/schemas/Connect"
@@ -34273,6 +34330,20 @@
           "set": {
             "additionalProperties": true,
             "title": "Set",
+            "type": "object"
+          },
+          "try": {
+            "patternProperties": {
+              "^[a-z][a-z_]{0,31}(\\[\\d{1,2}\\]){0,16}$": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              }
+            },
+            "title": "Try",
             "type": "object"
           },
           "v": {
@@ -56395,6 +56466,56 @@
         "title": "SetText",
         "type": "object"
       },
+      "SetTry": {
+        "additionalProperties": false,
+        "description": "Let the lab try a range of values of one setting, or of the number in\none condition (``all[0]``). Leave out ``low`` and ``high`` to stop.",
+        "properties": {
+          "field": {
+            "pattern": "^[a-z][a-z_]{0,31}(\\[\\d{1,2}\\]){0,16}$",
+            "title": "Field",
+            "type": "string"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "id": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "op": {
+            "const": "set_try",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "id",
+          "field"
+        ],
+        "title": "SetTry",
+        "type": "object"
+      },
       "SetView": {
         "additionalProperties": false,
         "description": "Move, colour or collapse a block. This never changes the strategy.\n``null`` puts the block back where the layout would place it.",
@@ -65303,6 +65424,23 @@
             "title": "Data Changed",
             "type": "boolean"
           },
+          "lockbox_doubts": {
+            "items": {
+              "enum": [
+                "list_made_later",
+                "list_undated",
+                "months_seen"
+              ],
+              "type": "string"
+            },
+            "title": "Lockbox Doubts",
+            "type": "array"
+          },
+          "lockbox_opened": {
+            "default": false,
+            "title": "Lockbox Opened",
+            "type": "boolean"
+          },
           "n_checks": {
             "default": 1,
             "title": "N Checks",
@@ -65312,6 +65450,23 @@
             "default": 1,
             "title": "N Tries",
             "type": "integer"
+          },
+          "names_chosen": {
+            "default": false,
+            "title": "Names Chosen",
+            "type": "boolean"
+          },
+          "names_chosen_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Names Chosen On"
           },
           "new_check": {
             "default": true,

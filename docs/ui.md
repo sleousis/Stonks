@@ -3,7 +3,7 @@
 The Angular app in `web/` is the trader console: sign-in, Today,
 profile, the first-run guide (Get set up), watchlists, charts, the calendar, strategies, orders,
 approvals and trade costs, insights, notifications and alert settings, the research pages
-(Build a strategy, the Lab, trial results, leaderboard and tear sheets, screener,
+(Strategy Studio, the Lab, trial results, leaderboard and tear sheets, screener,
 options, strategy review) and the admin pages (dashboard, health, schedule and
 backups, data, data quality, universes, model versions, halts, users). It talks only to the
 REST API (`src/stonks/api/`) through a client generated from the checked-in
@@ -1072,14 +1072,14 @@ top of Settings, System. It reads `GET /api/settings/system` through
   candidate, skipped, or a failed fit. "Refit even when fitted in the last
   few days" sends `force`.
 
-## Build a strategy (Studio)
+## Strategy Studio
 
-The menu calls it Build a strategy. The code and the page title keep the
-name Studio (`pages/studio/`).
+The menu and the page title call it Strategy Studio. Typing build in the
+search finds it too. The code is in `pages/studio/`.
 
 | Page | Route | What it does |
 |---|---|---|
-| Build a strategy | `/studio` | New draft: pick a starting point (Blank rules or a template such as SMA trend following or RSI mean reversion), a draft name, then Create draft. Your drafts are listed below |
+| Strategy Studio | `/studio` | New draft: pick a starting point (Blank rules or a template such as SMA trend following or RSI mean reversion), a draft name, then Create draft. Your drafts are listed below |
 | Draft | `/studio/:id` | Three tabs: Build (each candle is, asset classes, indicators said in words, Buy when and Sell when, Check on sample data), Test (tickers, dates, More options with the cost model, Run backtest, and the lab run) and Ship |
 
 ```mermaid
@@ -1180,8 +1180,9 @@ from the data, a summary strip, then sections on ink rules.
   Leaderboard beside the forward step. A summary strip (Trial return, Worst
   drop, Days on trial, Go-live check), the status ladder as a stepper, then
   the underline tabs. The verdict is the one callout, with each go-live check
-  as a row with a pass or fail glyph and its value.
-- **Build a strategy** (`/studio/:id`). Two panes from 1100px: the rules on
+  as a row with a pass or fail glyph and its value. A strategy made of rules
+  has a Rules tab: the Studio's map, steps and words, to read only.
+- **Strategy Studio** (`/studio/:id`). Two panes from 1100px: the rules on
   the left as field groups (indicators as numbered rows, condition groups as
   an accent rule, no boxes) and a sticky Check column on the right (the
   check on sample data, problems, and Show JSON for admins).
@@ -2564,8 +2565,8 @@ same moment at the exchange: "Exchange time: 09:30 New York".
   returns focus); `?` lists every shortcut; `g` then a key jumps between
   pages (`g m` Today, `g o` Orders, `g t` Journal, `g z` Charts,
   `g x` Watchlists, `g f` Screener, `g s` Strategies, `g b` Ranked strategies,
-  `g w` On trial, `g g` To review, `g u` Build, `g l` Lab, `g v` Universes,
-  `g y` Assistant, `g e` Overview, `g k` Stop and resume, `g c` Broker
+  `g w` On trial, `g g` To review, `g u` Strategy
+  Studio, `g l` Lab, `g v` Universes, `g y` Assistant, `g e` Overview, `g k` Stop and resume, `g c` Broker
   connections, `g n` Notifications, `g p` Profile, `g i` Help, and for admins
   `g h` Dashboard, `g j` Schedule, `g a` Data, `g q` Data quality, `g r`
   People, `g ,` Settings), and `n b` new
@@ -2710,7 +2711,7 @@ flowchart LR
 
   | Group | Pages | Who |
   |---|---|---|
-  | (top) | Today, Strategies, Build a strategy (`/studio`), Lab, Orders, Insights, Charts | everyone signed in (Build a strategy and Lab need `lab.run`) |
+  | (top) | Today, Strategies, Strategy Studio (`/studio`), Lab, Orders, Insights, Charts | everyone signed in (Strategy Studio and Lab need `lab.run`) |
   | More | Approvals (`/tickets`), Going live (`/going-live`), Watchlists, Calendar, Screener, Trial results (`/paper`), Leaderboard, Assistant | everyone. Approvals needs `portfolio.trade`, the Assistant shows only while it is on |
   | Advanced | Strategy review (`/go-live`), Options, Trade costs (`/trades`), Halts (traders: their own halts) | Strategy review admins only, Options once option chains are stored, Halts `killswitch.user` |
   | System | Dashboard (`/dashboard`), Health, Intraday engine (`/live`), Schedule, Data, Data quality, Universes, Model versions, Halts, Users | admins. Intraday engine once the engine streams or has run, Model versions while a new version waits |
