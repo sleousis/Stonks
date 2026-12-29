@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/strategies"
+
+[title]
+en = "A stock your filter blocks leaves its part in cash"
+el = "Μια μετοχή που μπλοκάρει το φίλτρο σας αφήνει το μερίδιό της σε μετρητά"
+
+[body]
+en = "When a stop or a filter keeps a strategy out of one stock, the money for that stock now stays in cash. Some strategies used to spread it over the other stocks, which made those positions bigger than you asked for."
+el = "Όταν ένα stop ή ένα φίλτρο κρατά μια στρατηγική έξω από μια μετοχή, τα χρήματα για αυτή τη μετοχή μένουν πλέον σε μετρητά. Κάποιες στρατηγικές τα μοίραζαν στις άλλες μετοχές, και οι θέσεις εκεί γίνονταν μεγαλύτερες από όσο ζητήσατε."
