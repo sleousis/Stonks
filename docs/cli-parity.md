@@ -207,6 +207,11 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/assistant/skills/import` | - |
 | `DELETE /api/assistant/skills/{skill_id}` | - |
 | `PUT /api/assistant/skills/{skill_id}` | - |
+| `POST /api/assistant/tasks` | - |
+| `PUT /api/assistant/tasks/pause` | - |
+| `DELETE /api/assistant/tasks/{task_id}` | - |
+| `PUT /api/assistant/tasks/{task_id}` | - |
+| `POST /api/assistant/tasks/{task_id}/run` | - |
 | `POST /api/assistant/turns/{turn_id}/continue` | - |
 | `POST /api/assistant/turns/{turn_id}/keep-going` | - |
 | `POST /api/assistant/turns/{turn_id}/refresh` | - |

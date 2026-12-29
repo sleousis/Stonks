@@ -40,6 +40,7 @@ from stonks.app.assistant_chat_build import (
 from stonks.app.assistant_chat_journal import ChatJournalMixin
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_share import ChatShareMixin
+from stonks.app.assistant_chat_unattended import ChatUnattendedMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
 from stonks.app.assistant_job_reports import JobReports, ended_jobs_note
 from stonks.app.assistant_names import company_names
@@ -265,6 +266,7 @@ class AssistantChatService(
     MentionsMixin,
     ChatAdminMixin,
     ChatUpdateMixin,
+    ChatUnattendedMixin,
     ChatJournalMixin,
     ChatShareMixin,
 ):
@@ -320,6 +322,9 @@ class AssistantChatService(
         self.job_reports = JobReports(
             self.store, self.events, JobStore(context.settings.state.path)
         )
+        #: What runs beside the chat while the app serves. ``Services.create``
+        #: adds the people's tasks.
+        self.followers: list[Callable[[], Awaitable[None]]] = [self.job_reports.follow]
 
     @property
     def config(self) -> AssistantConfig:
@@ -356,7 +361,8 @@ class AssistantChatService(
         none of them holds the start."""
         async with self.runtime.serve(), self.accept_continues(), anyio.create_task_group() as tg:
             tg.start_soon(self.check_server_version)
-            tg.start_soon(self.job_reports.follow)
+            for follow in self.followers:
+                tg.start_soon(follow)
             if self.config.enabled:
                 self.runtime.spawn(self._startup_context_check, "context_check")
                 self.runtime.spawn(self._startup_tool_index, "tool_index")
@@ -457,7 +463,9 @@ class AssistantChatService(
             return
         from stonks.app.assistant import slot_gate
 
-        async with slot_gate(slot, cfg.default_spec.model, owner_id, emit):
+        plan = self.runtime.plan_in(conversation_id) if conversation_id else None
+        scheduled = plan is not None and bool(plan.extra.get("unattended"))
+        async with slot_gate(slot, cfg.default_spec.model, owner_id, emit, scheduled=scheduled):
             yield
 
     def _turn_model(self, conversation_id: str | None) -> str | None:
@@ -1090,7 +1098,10 @@ class AssistantChatService(
 
     def _turn_priority(self, plan: TurnPlan) -> Priority:
         """CHAT-MKT-7: a turn in a chat pinned to a LIVE portfolio goes
-        ahead of other chat turns during the pre-open rush."""
+        ahead of other chat turns during the pre-open rush. One that nobody
+        waits for goes behind them all (CHAT-TASK-3)."""
+        if plan.extra.get("unattended"):
+            return "briefing"
         from stonks.production.trading_moments import in_pre_open_rush
         from stonks.scheduling.calendar import get_calendar
 
@@ -1681,14 +1692,16 @@ class AssistantChatService(
         refs: list[dict[str, Any]],
         parent_id: int | None,
         kind: str,
+        **extra: Any,
     ) -> tuple[MessageRow, str]:
+        """``model`` in ``extra`` runs this one turn on another model."""
         owner = principal.user_id
         turn_id = self.store.start_turn(
             conv.id,
             owner,
             kind=kind,
             user_message_id=None,
-            model=self.config_for(conv).model_name,
+            model=self.config_for(conv, extra.get("model")).model_name,
             prompt_version=PROMPT_VERSION,
             thinking=conv.thinking,
             catalog_version=catalog_version(),
@@ -1728,7 +1741,9 @@ class AssistantChatService(
                 },
             ),
         )
-        self._launch(principal, conv.id, turn_id, kind, mid, mid)
+        if extra.get("model"):
+            self._turn_models[conv.id] = (turn_id, extra["model"])
+        self._launch(principal, conv.id, turn_id, kind, mid, mid, **extra)
         return message, turn_id
 
     def _launch(
@@ -1743,7 +1758,8 @@ class AssistantChatService(
         parent_turn_id: str | None = None,
         **extra: Any,
     ) -> None:
-        self._principals[principal.user_id] = principal
+        if not extra.get("unattended"):  # the person's own next message keeps their rights
+            self._principals[principal.user_id] = principal
         self.runtime.launch(
             TurnPlan(
                 conversation_id=conversation_id,
@@ -2071,6 +2087,7 @@ class AssistantChatService(
                 notes=(*plan.extra.get("notes", ()), *self._standing_notes(plan)),
                 extra_steps=int(plan.extra.get("extra_steps", 0)),
                 carried=plan.extra.get("carried"),
+                unattended=bool(plan.extra.get("unattended")),
             ),
             store=self.store,
             model=await self._model(thinking, cfg),
@@ -2219,6 +2236,8 @@ class AssistantChatService(
         self.store.update_message(mid, meta=meta)
         if ending == "answered":
             self.maybe_title(plan.conversation_id, plan.owner_id)
+        if plan.extra.get("unattended"):
+            return  # who started it tells the person, or stays silent
         try:
             opted_in = bool(self.store.prefs(plan.owner_id)["notify_on_ready"])
         except Exception as exc:  # a notice never harms the turn

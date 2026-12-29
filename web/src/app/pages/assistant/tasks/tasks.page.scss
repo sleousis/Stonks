@@ -1,0 +1,231 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.layout {
+  display: grid;
+  gap: var(--section-gap) var(--column-gap);
+  min-width: 0;
+
+  @include bp.from-desktop {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+}
+
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
+  min-width: 0;
+}
+
+.count {
+  margin-left: var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+}
+
+.examples,
+.tasks,
+.runs ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.examples {
+  gap: var(--space-2);
+}
+
+.example {
+  height: auto;
+  min-height: var(--touch-min);
+  max-width: 100%;
+  padding-block: var(--space-2);
+  line-height: 1.35;
+  text-align: start;
+  white-space: normal;
+}
+
+.tasks {
+  border-top: 1px solid var(--rule);
+}
+
+.task {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--rule);
+
+  &.off .name {
+    color: var(--ink-2);
+  }
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+
+  .switch-control {
+    flex: none;
+    justify-content: flex-end;
+    min-width: var(--touch-min);
+    // the track sits on the first line of the question
+    margin-block: -10px;
+  }
+}
+
+.name {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.line {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.when,
+.last {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+// a finger needs the full height, a mouse does not
+.last,
+.runs li {
+  align-items: center;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+
+    @media (pointer: coarse) {
+      min-width: var(--touch-min);
+      min-height: var(--touch-min);
+    }
+  }
+}
+
+[data-status='failed'],
+[data-status='missed'] {
+  color: var(--warn);
+
+  a {
+    color: inherit;
+  }
+}
+
+.acts,
+.confirm,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.confirm p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.runs {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    min-height: 32px;
+    border-top: 1px solid var(--rule);
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.form {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.form textarea {
+  height: auto;
+  padding-block: var(--space-2);
+  resize: vertical;
+}
+
+.time {
+  max-width: 10rem;
+}
+
+.step {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: var(--space-2);
+    padding: 0;
+    font-weight: var(--weight-semibold);
+  }
+}
+
+.days {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+
+  @include bp.from-tablet {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    max-width: 30rem;
+  }
+}
+
+.day {
+  min-height: var(--touch-min);
+  padding: 0;
+  border: 1px solid var(--rule-control);
+  border-radius: var(--r-ctl);
+  background: var(--raise);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+
+  &[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+}
+
+.around {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--space-3);
+}

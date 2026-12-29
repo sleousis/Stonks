@@ -40,7 +40,7 @@ def auth(settings, seeded):
 @pytest.fixture
 def world(settings, seeded, fake_source, auth):
     settings.api.allowed_hosts = ["testserver"]
-    settings.assistant.base_url = "http://model.invalid/v1"
+    settings.assistant.base_url = "http://model.local/v1"
     settings.assistant.briefings.enabled = True
     svc = Services.create(AppContext(settings, source_factory=lambda: fake_source))
     model = FakeChatModel(
@@ -58,6 +58,13 @@ def world(settings, seeded, fake_source, auth):
     alice = add_user(settings.state.path, "alice@example.com")
     bob = add_user(settings.state.path, "bob@example.com")
     return svc, app, model, sent, alice, bob
+
+
+def _run(svc, kind: str, day: date):
+    """A run as the scheduler makes it: from another thread, while the app
+    serves (a briefing is a chat turn of the server)."""
+    with TestClient(svc.asgi_app, client=REMOTE, base_url=BASE):
+        return anyio.run(svc.briefings.run, kind, day)
 
 
 def test_prefs_are_off_until_a_person_turns_them_on(world, settings):
@@ -81,7 +88,7 @@ def test_a_run_briefs_only_who_asked_with_read_tools_only(world, settings):
         briefings.set_prefs(state, alice, BriefingPrefs(pre_open=True))
         briefings.set_prefs(state, bob, BriefingPrefs(post_close=True))
         orders_before = state.count_rows("orders")
-    view = anyio.run(svc.briefings.run, app, "pre_open", DAY)
+    view = _run(svc, "pre_open", DAY)
     assert (view.people, view.sent, view.failed, view.skipped) == (1, 1, 0, None)
     [event] = sent
     assert event.audience.user_ids == (alice,)
@@ -101,10 +108,19 @@ def test_a_run_briefs_only_who_asked_with_read_tools_only(world, settings):
         assert state.count_rows("orders") == orders_before
 
 
+def test_the_pause_switch_of_the_tasks_holds_briefings_too(world, settings):
+    svc, _, model, sent, alice, _ = world
+    with SqliteState(settings.state.path) as state:
+        briefings.set_prefs(state, alice, BriefingPrefs(pre_open=True))
+    svc.assistant_tasks.store.pause(alice, datetime.now(UTC))
+    view = _run(svc, "pre_open", DAY)
+    assert (view.people, view.sent) == (0, 0) and sent == [] and model.requests == []
+
+
 def test_off_by_default_skips_the_run(world, settings):
     svc, app, _, sent, _, _ = world
     settings.assistant.briefings.enabled = False
-    view = anyio.run(svc.briefings.run, app, "post_close", DAY)
+    view = _run(svc, "post_close", DAY)
     assert view.skipped == "briefings are off" and sent == []
     assert briefing_outcome(view.model_dump(mode="json")).status == "skipped"
 
@@ -148,7 +164,7 @@ def test_a_briefing_names_each_portfolio_with_its_stamp(world, settings, monkeyp
         live = repo.create(scope, name="Real one")
         briefings.set_prefs(state, alice, BriefingPrefs(pre_open=True))
     monkeypatch.setattr(BookStamps, "_read_live", lambda self, pid: pid == live.id)
-    anyio.run(svc.briefings.run, app, "pre_open", DAY)
+    _run(svc, "pre_open", DAY)
     prompt = next(m.content for m in model.requests[0][0] if m.role == "user")
     assert "Main book (PAPER)" in prompt and "Real one (LIVE)" in prompt
     # the model left them out, so the stored briefing says it first
@@ -177,7 +193,7 @@ def test_a_model_that_is_down_sends_nothing_and_tells_admins_once_a_day(world, s
             briefings.set_prefs(state, uid, BriefingPrefs(pre_open=True, post_close=True))
     model.offline = "refused"
     for kind in ("pre_open", "post_close"):
-        view = anyio.run(svc.briefings.run, app, kind, DAY)
+        view = _run(svc, kind, DAY)
         assert (view.people, view.sent) == (2, 0)
         assert view.skipped == "the model is not reachable"
     assert briefing_outcome(view.model_dump(mode="json")).status == "skipped"
@@ -187,7 +203,7 @@ def test_a_model_that_is_down_sends_nothing_and_tells_admins_once_a_day(world, s
         rows = state.sql("SELECT user_id, title FROM alerts WHERE user_id = ?", [ada])
         assert [r["title"] for r in rows] == ["Briefings were not sent"]
         assert not state.sql("SELECT 1 FROM alerts WHERE user_id IN (?, ?)", [alice, bob])
-    anyio.run(svc.briefings.run, app, "pre_open", date(2026, 3, 23))
+    _run(svc, "pre_open", date(2026, 3, 23))
     with SqliteState(settings.state.path) as state:
         rows = state.sql("SELECT 1 FROM alerts WHERE user_id = ?", [ada])
     assert len(rows) == 2, "the next day says it again"
@@ -206,7 +222,7 @@ def test_a_model_lost_during_the_run_stops_it(world, settings):
             raise ModelError(problem)
 
     model.ping = ping
-    view = anyio.run(svc.briefings.run, app, "pre_open", DAY)
+    view = _run(svc, "pre_open", DAY)
     assert (view.sent, view.failed) == (0, 2)
     assert len(model.requests) == 1, "the second person was not tried"
     note, event = sent
@@ -225,7 +241,7 @@ def test_nobody_is_briefed_on_a_day_their_markets_are_closed(world, settings):
     with SqliteState(settings.state.path) as state:
         for uid in (alice, bob):
             briefings.set_prefs(state, uid, BriefingPrefs(pre_open=True))
-    view = anyio.run(svc.briefings.run, app, "pre_open", date(2026, 4, 3))
+    view = _run(svc, "pre_open", date(2026, 4, 3))
     assert (view.people, view.sent, view.closed) == (0, 0, 2)
     assert sent == [] and model.requests == []
 
@@ -269,7 +285,7 @@ def test_a_briefing_that_runs_out_of_time_leaves_one_note(world, settings):
         await anyio.sleep(5)
 
     svc.briefings._brief = slow
-    view = anyio.run(svc.briefings.run, app, "pre_open", DAY)
+    view = _run(svc, "pre_open", DAY)
     assert (view.sent, view.failed) == (0, 1)
     [note] = sent
     assert note.audience.user_ids == (alice,) and note.category == "briefing"
@@ -282,6 +298,6 @@ def test_a_failed_briefing_leaves_one_note(world, settings):
     with SqliteState(settings.state.path) as state:
         briefings.set_prefs(state, alice, BriefingPrefs(pre_open=True))
     model.turns = [Script(error="the model broke")]
-    view = anyio.run(svc.briefings.run, app, "pre_open", DAY)
+    view = _run(svc, "pre_open", DAY)
     assert view.failed == 1
     assert [e.dedupe_key for e in sent] == ["briefing_failed:pre_open:2026-03-20"]

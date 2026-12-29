@@ -50,6 +50,15 @@ MARKUP_RETRY = (
     "tool interface, or answer in plain markdown."
 )
 WHICH_PORTFOLIO = "Which portfolio?"
+#: Instead of a question in a turn with nobody there (CHAT-TASK-3).
+NOBODY_ANSWERS = (
+    "Not run: Nobody can answer now. Take the most sensible reading, go on and say in one line"
+    " what you assumed."
+)
+NAME_EACH_PORTFOLIO = (
+    "Not run: Nobody can say which portfolio now. Call it once for each portfolio the question"
+    " is about, with portfolio_id set to one of: {choices}."
+)
 NO_PORTFOLIO_CHOSEN = "Not run: the person did not choose one of their portfolios."
 SUMMARY_NOTE = "\nSummary of the earlier conversation (the originals are kept):\n"
 SUMMARY_LATER_NOTE = (

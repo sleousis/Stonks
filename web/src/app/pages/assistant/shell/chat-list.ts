@@ -10,6 +10,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { AssistantConversationsService } from '../../../api/assistant-conversations.service';
 import { errorMessage } from '../../../core/http/api-error';
@@ -62,7 +63,7 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
 @Component({
   selector: 'app-chat-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, Sheet],
+  imports: [RouterLink, TranslatePipe, Sheet],
   template: `
     <nav class="list" aria-labelledby="chats-title">
       <div class="section-head">
@@ -299,6 +300,7 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
         }
 
         <div class="extra">
+          <a class="btn btn-ghost disclose" routerLink="/assistant/tasks">{{ 'Tasks' | t }}</a>
           <button
             type="button"
             class="btn btn-ghost disclose"

@@ -2416,6 +2416,31 @@ cli = { limited = "a person's own setting, in the console" }
 mcp = { limited = "a person's own alert setting, in the console" }
 
 [[capability]]
+id = "assistant.tasks"
+domain = "assistant"
+title = "Your repeated questions for the assistant: make, change, pause, run and delete them"
+routes = [
+  "GET /api/assistant/tasks",
+  "POST /api/assistant/tasks",
+  "PUT /api/assistant/tasks/pause",
+  "PUT /api/assistant/tasks/{task_id}",
+  "DELETE /api/assistant/tasks/{task_id}",
+  "GET /api/assistant/tasks/{task_id}/runs",
+  "POST /api/assistant/tasks/{task_id}/run",
+]
+console = [
+  "getAssistantTasks",
+  "createAssistantTask",
+  "pauseAssistantTasks",
+  "changeAssistantTask",
+  "deleteAssistantTask",
+  "listAssistantTaskRuns",
+  "runAssistantTask",
+]
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "a task never makes or changes tasks" }
+
+[[capability]]
 id = "assistant.briefings.run"
 domain = "assistant"
 title = "Send the research-only briefings now"

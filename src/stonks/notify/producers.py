@@ -206,6 +206,15 @@ PRODUCERS: tuple[Producer, ...] = (
         "none",
     ),
     _p(
+        "app/assistant_tasks.py",
+        "a task you set up has an answer, could not finish or did not run",
+        "briefing",
+        "info",
+        "default",
+        "users",
+        "`assistant-task:{run}` or `assistant-task-missed:{day}`",
+    ),
+    _p(
         "assistant/ready_notice.py",
         "your assistant answer or drafted order is ready",
         "briefing",

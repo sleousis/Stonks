@@ -66,6 +66,7 @@ ADMIN_PAGES = (
     f"/strategies/{ACTIVE_IDS['AAA.US']}/tearsheet",
     # Phase 19 and 20, and 22.6
     "/assistant",
+    "/assistant/tasks",
     "/insights/cash-flows",
     "/insights/report",
     "/insights/history",

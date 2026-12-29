@@ -1,5 +1,5 @@
 """The assistant: conversations (their turns, messages and queue go with
-them), share links, attachments, skills, preferences, saved memories, frozen cases,
+them), share links, attachments, skills, preferences, saved memories, tasks, frozen cases,
 what the assistant created, research sessions and order drafts. The tool audit and the purge log stay (append only)."""
 
 from __future__ import annotations
@@ -16,6 +16,9 @@ class AssistantHook(AccountDataHook):
         ("assistant_turns", "owner_id"),
         ("assistant_chat_shares", "owner_id"),
         ("assistant_conversations", "owner_id"),
+        ("assistant_task_runs", "owner_id"),
+        ("assistant_tasks", "owner_id"),
+        ("assistant_task_pauses", "user_id"),
         ("assistant_attachments", "owner_id"),
         ("assistant_skills", "owner_id"),
         ("assistant_prefs", "user_id"),

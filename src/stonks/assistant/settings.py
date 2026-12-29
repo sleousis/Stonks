@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from stonks.assistant.briefings import BriefingSettings
 from stonks.assistant.grounding import GroundingSettings
+from stonks.assistant.tasks import TaskSettings
 
 API_KEY_ENV = "STONKS_ASSISTANT_API_KEY"
 
@@ -402,6 +403,8 @@ class AssistantConfig(BaseModel):
     grounding: GroundingSettings = Field(default_factory=GroundingSettings)
     #: Scheduled research-only briefings (roadmap 23.8), off by default.
     briefings: BriefingSettings = Field(default_factory=BriefingSettings)
+    #: Questions people save and repeat on a schedule (CHAT-TASK).
+    tasks: TaskSettings = Field(default_factory=TaskSettings)
     #: The one model slot: loads, unloads and the queue of turns.
     slot: ModelSlotSettings = Field(default_factory=ModelSlotSettings)
     #: An admin locked every chat to the default model (CHAT-MODEL-38).

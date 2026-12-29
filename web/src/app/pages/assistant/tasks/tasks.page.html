@@ -1,0 +1,376 @@
+<app-page-header
+  [title]="'Assistant tasks' | t"
+  [description]="
+    'Questions the assistant asks for you on a schedule. It tells you when something changed. It only reads and never places an order.'
+      | t
+  "
+  backPath="/assistant"
+  [backLabel]="'Assistant' | t"
+/>
+
+<div class="layout">
+  <div class="main">
+    <section *appSection class="page-section" aria-labelledby="tasks-title">
+      <header class="section-head">
+        <h2 id="tasks-title">
+          {{ 'Your tasks' | t }}
+          @if (tasks.hasValue()) {
+            <span class="count num">{{
+              '{n} of {limit}' | t: { n: tasks.value().items.length, limit: tasks.value().limit }
+            }}</span>
+          }
+        </h2>
+        @if (tasks.hasValue() && (tasks.value().items.length || tasks.value().paused)) {
+          <button
+            type="button"
+            role="switch"
+            class="switch-control"
+            [attr.aria-checked]="tasks.value().paused"
+            [disabled]="!canManage() || busy() === 'pause'"
+            (click)="pauseAll(!tasks.value().paused)"
+          >
+            {{ 'Pause all' | t }}
+            <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+          </button>
+        }
+      </header>
+      @if (tasks.error(); as err) {
+        <app-error-state
+          [title]="'Could not load your tasks' | t"
+          [error]="err"
+          (retry)="tasks.reload()"
+        />
+      } @else if (!tasks.hasValue()) {
+        <app-loading-state [label]="'Loading your tasks' | t" [rows]="3" />
+      } @else {
+        @let paused = tasks.value().paused;
+        @if (!tasks.value().available) {
+          <p class="callout">
+            {{
+              'Tasks do not run on this install yet. An admin sets up the assistant or turns tasks on.'
+                | t
+            }}
+          </p>
+        }
+        @if (paused) {
+          <p class="callout" role="status">
+            {{
+              'All your tasks and briefings are paused. Times that pass meanwhile are skipped.' | t
+            }}
+          </p>
+        }
+        @if (!tasks.value().items.length) {
+          <app-empty-state
+            [title]="'No tasks yet' | t"
+            [message]="'Pick one to start from, or write your own in the form.' | t"
+          />
+          <ul class="examples" role="list">
+            @for (e of examples; track e) {
+              <li>
+                <button type="button" class="btn example" (click)="use(e)">{{ e | t }}</button>
+              </li>
+            }
+          </ul>
+        } @else {
+          <ul class="tasks" role="list">
+            @for (task of tasks.value().items; track task.id) {
+              <li class="task" [class.off]="!task.enabled || paused">
+                <div class="head">
+                  <h3 class="name">{{ task.question }}</h3>
+                  <button
+                    type="button"
+                    role="switch"
+                    class="switch-control"
+                    [attr.aria-checked]="task.enabled"
+                    [attr.aria-label]="'Run this task: {title}' | t: { title: task.title }"
+                    [disabled]="!canManage() || busy() === task.id"
+                    (click)="toggle(task)"
+                  >
+                    <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+                  </button>
+                </div>
+                @if (task.condition) {
+                  <p class="line">
+                    {{ 'Tells you only when: {condition}' | t: { condition: task.condition } }}
+                  </p>
+                }
+                @if (portfolioName(task.portfolioId); as name) {
+                  <p class="line">{{ 'Portfolio {name}' | t: { name } }}</p>
+                }
+                <p class="line when">
+                  <span>{{ when(task.schedule) }}</span>
+                  <span>{{ next(task, paused) }}</span>
+                </p>
+                @if (task.lastRun; as last) {
+                  <div class="line last" [attr.data-status]="last.status">
+                    @if (last.conversationId) {
+                      <a [routerLink]="['/assistant', last.conversationId]">{{ run(last) }}</a>
+                    } @else {
+                      <span>{{ run(last) }}</span>
+                    }
+                    @if (reason(last); as why) {
+                      <span>{{ why }}</span>
+                    }
+                  </div>
+                }
+                @if (removing() === task.id) {
+                  <div class="confirm" role="group" [attr.aria-label]="'Delete this task?' | t">
+                    <p>{{ 'Delete this task? Its answers stay in your chats.' | t }}</p>
+                    <button
+                      type="button"
+                      class="btn btn-compact btn-danger"
+                      [disabled]="busy() === task.id"
+                      (click)="remove(task)"
+                    >
+                      {{ 'Delete' | t }}
+                    </button>
+                    <button type="button" class="btn btn-compact" (click)="removing.set(null)">
+                      {{ 'Keep' | t }}
+                    </button>
+                  </div>
+                } @else {
+                  <div
+                    class="acts"
+                    role="group"
+                    [attr.aria-label]="'Actions for {title}' | t: { title: task.title }"
+                  >
+                    <button
+                      type="button"
+                      class="btn btn-compact"
+                      [disabled]="!canManage() || !tasks.value().available || !!busy()"
+                      (click)="runNow(task)"
+                    >
+                      {{ 'Run now' | t }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-compact"
+                      [disabled]="!canManage()"
+                      (click)="edit(task)"
+                    >
+                      {{ 'Change' | t }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-compact btn-ghost"
+                      [attr.aria-expanded]="history()?.id === task.id"
+                      [attr.aria-controls]="'runs-' + task.id"
+                      (click)="toggleHistory(task)"
+                    >
+                      {{ 'History' | t }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-compact btn-ghost"
+                      [disabled]="!canManage()"
+                      (click)="removing.set(task.id)"
+                    >
+                      {{ 'Delete' | t }}
+                    </button>
+                  </div>
+                }
+                @if (history()?.id === task.id) {
+                  <div class="runs" [id]="'runs-' + task.id">
+                    @if (history()?.runs; as runs) {
+                      <ul role="list">
+                        @for (r of runs; track r.id) {
+                          <li [attr.data-status]="r.status">
+                            @if (r.conversationId) {
+                              <a [routerLink]="['/assistant', r.conversationId]">{{ run(r) }}</a>
+                            } @else {
+                              <span>{{ run(r) }}</span>
+                            }
+                            @if (reason(r); as why) {
+                              <span>{{ why }}</span>
+                            }
+                          </li>
+                        } @empty {
+                          <li>{{ 'It has not run yet.' | t }}</li>
+                        }
+                      </ul>
+                    } @else {
+                      <p role="status">{{ 'Loading its history' | t }}</p>
+                    }
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+        }
+      }
+    </section>
+
+    <section *appSection>
+      <app-briefing-prefs [onTasksPage]="true" />
+    </section>
+  </div>
+
+  <section *appSection class="panel" aria-labelledby="task-form-title">
+    <div class="panel-head">
+      <h2 id="task-form-title">{{ (editing() ? 'Change task' : 'New task') | t }}</h2>
+    </div>
+    <form class="panel-body form" novalidate (submit)="$event.preventDefault(); save()">
+      <div class="field">
+        <label for="task-question">{{ 'What to ask' | t }}</label>
+        <textarea
+          #questionBox
+          id="task-question"
+          class="input"
+          rows="3"
+          maxlength="2000"
+          [value]="question()"
+          [attr.aria-invalid]="!!errors()['question']"
+          [attr.aria-describedby]="errors()['question'] ? 'task-question-error' : null"
+          (input)="question.set($any($event.target).value)"
+        ></textarea>
+        @if (errors()['question']; as e) {
+          <span id="task-question-error" class="hint error">{{ e }}</span>
+        }
+      </div>
+
+      <div class="field">
+        <label for="task-condition"
+          >{{ 'Tell me only when' | t }} <span class="muted">{{ '(optional)' | t }}</span></label
+        >
+        <input
+          id="task-condition"
+          class="input"
+          maxlength="500"
+          [placeholder]="'a company I hold fell more than 5%' | t"
+          aria-describedby="task-condition-hint"
+          [value]="condition()"
+          (input)="condition.set($any($event.target).value)"
+        />
+        <span id="task-condition-hint" class="hint">{{
+          'Left empty, you hear from it whenever the data it read has changed.' | t
+        }}</span>
+      </div>
+
+      <fieldset class="step">
+        <legend>{{ 'When' | t }}</legend>
+        <app-segmented [label]="'When' | t" [options]="kinds" [(value)]="kind" />
+        @if (kind() === 'daily') {
+          <div class="field">
+            <label for="task-at">{{ 'Time' | t }}</label>
+            <input
+              id="task-at"
+              class="input num time"
+              type="time"
+              [value]="at()"
+              [attr.aria-invalid]="!!errors()['at']"
+              aria-describedby="task-at-hint"
+              (input)="at.set($any($event.target).value)"
+            />
+            <span id="task-at-hint" class="hint" [class.error]="!!errors()['at']">{{
+              errors()['at'] || ('In your time zone: {zone}' | t: { zone: zoneText() })
+            }}</span>
+          </div>
+          <div class="days" role="group" [attr.aria-label]="'Days' | t">
+            @for (d of weekdays(); track $index; let i = $index) {
+              <button
+                type="button"
+                class="day"
+                [title]="d.long"
+                [attr.aria-pressed]="days().includes(i)"
+                (click)="toggleDay(i)"
+              >
+                {{ d.short }}
+              </button>
+            }
+          </div>
+          @if (errors()['days']; as e) {
+            <span class="hint error" role="alert">{{ e }}</span>
+          }
+        } @else {
+          <div class="field">
+            <label for="task-market">{{ 'Exchange' | t }}</label>
+            <select id="task-market" class="input" (change)="market.set($any($event.target).value)">
+              @for (m of markets(); track m.value) {
+                <option [value]="m.value" [selected]="m.value === market()">{{ m.label }}</option>
+              }
+            </select>
+          </div>
+          <div class="around">
+            <div class="field">
+              <label for="task-minutes">{{ 'Minutes' | t }}</label>
+              <input
+                id="task-minutes"
+                class="input num"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                max="720"
+                [value]="minutes()"
+                [attr.aria-invalid]="!!errors()['minutes']"
+                [attr.aria-describedby]="errors()['minutes'] ? 'task-minutes-error' : null"
+                (input)="minutes.set($any($event.target).value)"
+              />
+            </div>
+            <div class="field">
+              <label for="task-moment">{{ 'Before or after' | t }}</label>
+              <select
+                id="task-moment"
+                class="input"
+                (change)="moment.set($any($event.target).value)"
+              >
+                @for (m of moments; track m.value) {
+                  <option [value]="m.value" [selected]="m.value === moment()">
+                    {{ m.label | t }}
+                  </option>
+                }
+              </select>
+            </div>
+          </div>
+          @if (errors()['minutes']; as e) {
+            <span id="task-minutes-error" class="hint error">{{ e }}</span>
+          }
+          <span class="hint">{{
+            'Runs on trading days only, and follows holidays and early closes.' | t
+          }}</span>
+        }
+      </fieldset>
+
+      @if ((portfolios.hasValue() ? portfolios.value() : []).length > 1) {
+        <div class="field">
+          <label for="task-portfolio">{{ 'Portfolio' | t }}</label>
+          <select
+            id="task-portfolio"
+            class="input"
+            (change)="portfolio.set($any($event.target).value)"
+          >
+            <option value="" [selected]="!portfolio()">{{ 'All my portfolios' | t }}</option>
+            @for (p of portfolios.value() ?? []; track p.id) {
+              <option [value]="p.id" [selected]="p.id === portfolio()">{{ p.name }}</option>
+            }
+          </select>
+        </div>
+      }
+
+      @if (errors()['form']; as e) {
+        <p class="hint error" role="alert">{{ e }}</p>
+      }
+      @if (full() && !editing()) {
+        <p class="hint">
+          {{ 'You have the most tasks one person can have. Delete one to add another.' | t }}
+        </p>
+      }
+      <div class="actions">
+        <button
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="!canManage() || busy() === 'form' || (full() && !editing())"
+        >
+          {{ 'Save task' | t }}
+        </button>
+        @if (editing()) {
+          <button type="button" class="btn" (click)="reset()">{{ 'Cancel' | t }}</button>
+        }
+        <app-permission-note permission="notifications.manage" />
+      </div>
+      <p class="hint">
+        {{ 'Answers come through your alert channels. The text stays in the app.' | t }}
+        <a routerLink="/notifications/settings">{{ 'Alert settings' | t }}</a>
+      </p>
+    </form>
+  </section>
+</div>
