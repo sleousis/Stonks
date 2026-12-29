@@ -44,7 +44,7 @@ import numpy as np
 from stonks.core.interval import Interval
 from stonks.core.timeutil import as_datetime
 from stonks.logging import get_logger
-from stonks.strategies._common import BarCache, visible_cutoff
+from stonks.strategies._common import BarCache, oldest_fresh_stamp, visible_cutoff
 
 __all__ = [
     "MAX_BLOCK_CELLS",
@@ -99,16 +99,23 @@ def per_bar_block(
     interval: Interval,
     cutoffs: np.ndarray,
     per_bar: Callable[[np.ndarray], np.ndarray],
+    *,
+    trading_at: Sequence[Any] | None = None,
 ) -> dict[str, np.ndarray]:
     """Scores of each ticker at each cutoff from a per-bar series:
     ``per_bar(closes)[j]`` is the score from ``closes[: j + 1]`` alone
     (``NaN`` for none), and a cutoff that sees ``e`` bars takes entry
-    ``e - 1``."""
+    ``e - 1``. With ``trading_at`` (the decision stamp of each cutoff) a
+    name whose last visible bar is too old by then has no score, the block
+    form of ``strategies._common.is_fresh``."""
     if len(tickers) * len(cutoffs) > MAX_BLOCK_CELLS:
         raise ValueError(
             f"a block of {len(tickers)} tickers by {len(cutoffs)} bars is over "
             f"{MAX_BLOCK_CELLS:,} scores"
         )
+    oldest = None
+    if trading_at is not None:
+        oldest = np.array([oldest_fresh_stamp(s) for s in trading_at], dtype="datetime64[us]")
     out: dict[str, np.ndarray] = {}
     for ticker in tickers:
         closes = cache.close_history(ticker, interval)
@@ -119,6 +126,8 @@ def per_bar_block(
                 raise ValueError("per_bar must return one value per close")
             ends = cache.visible_ends(ticker, interval, cutoffs)
             seen = ends > 0
+            if oldest is not None:
+                seen[seen] = cache.stamps_at(ticker, interval, ends[seen] - 1) >= oldest[seen]
             scores[seen] = values[ends[seen] - 1]
         out[ticker] = scores
     return out

@@ -63,6 +63,7 @@ from stonks.store.pit import PitSession, PointInTimeLake
 from stonks.strategies.base import strategy_data_tickers
 
 __all__ = [
+    "MAX_STALENESS_DAYS",
     "BarCache",
     "LakeBarCaches",
     "as_datetime",
@@ -72,12 +73,16 @@ __all__ = [
     "decision_interval",
     "equal_weight_new_picks",
     "get_last_n_bars",
+    "is_fresh",
+    "is_recent",
     "iso",
     "long_only_decide",
     "memo_scope",
+    "oldest_fresh_stamp",
     "sell_all_longs",
     "session_bar_cache",
     "split_effects",
+    "staleness_limit",
     "visible_cutoff",
 ]
 
@@ -371,6 +376,10 @@ class BarCache:
         series = self._get(ticker, interval)
         return self._limit(series, len(series.timestamps))
 
+    def stamps_at(self, ticker: str, interval: Interval, rows: np.ndarray) -> np.ndarray:
+        """The bar stamps (``datetime64[us]``) of ``rows`` of the series."""
+        return self._get(ticker, interval).timestamps[np.asarray(rows, dtype=np.intp)]
+
     def factors_at(
         self, ticker: str, interval: Interval, rows: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray]:
@@ -553,6 +562,39 @@ class BarCache:
         )
         hi = self._limit(series, series.end_index(end))
         return series.rows(lo, hi, basis)
+
+
+# ---- names that stopped trading ----------------------------------------------
+
+#: A last bar older than this (calendar days) means the name stopped trading
+#: (delisted, taken over, halted): its frozen prices must not score or rank.
+#: Long holiday closures stay inside it.
+MAX_STALENESS_DAYS = 10
+
+
+def staleness_limit(max_days: int = MAX_STALENESS_DAYS) -> timedelta:
+    """The most time between a last bar's stamp and a decision. One day is
+    added to ``max_days`` because the last complete bar of a decision made
+    during the day is the day before's."""
+    return timedelta(days=max_days + 1)
+
+
+def oldest_fresh_stamp(as_of: Any, max_days: int = MAX_STALENESS_DAYS) -> datetime:
+    """The oldest last bar that still counts as trading at a decision on
+    ``as_of``."""
+    return as_datetime(as_of) - staleness_limit(max_days)
+
+
+def is_recent(last: Any, as_of: Any, max_days: int = MAX_STALENESS_DAYS) -> bool:
+    """Whether a last bar stamped ``last`` is recent enough at ``as_of``."""
+    return as_datetime(last) >= oldest_fresh_stamp(as_of, max_days)
+
+
+def is_fresh(cache: BarCache, ticker: str, as_of: Any) -> bool:
+    """Whether ``ticker`` still trades at a decision on ``as_of``: it has a
+    daily bar, and its latest visible one is recent."""
+    last = cache.last_close(ticker, Interval.DAY_1, as_of)
+    return last is not None and is_recent(last[0], as_of)
 
 
 class LakeBarCaches:

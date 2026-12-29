@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import weakref
 from collections.abc import Callable, Iterable
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any
 
 from stonks.core.interval import Interval
@@ -24,13 +24,9 @@ from stonks.core.types import Order
 from stonks.logging import get_logger
 from stonks.portfolio.base import ConstructionInput, PortfolioConstructor
 from stonks.portfolio.orders import orders_from_targets
-from stonks.strategies._common import BarCache, as_datetime
+from stonks.strategies._common import as_datetime
 
 _log = get_logger("stonks.strategies.cross_section")
-
-#: A last bar older than this (calendar days) means the name stopped
-#: trading (delisted, halted): its frozen history must not rank.
-MAX_STALENESS_DAYS = 10
 
 
 def session_cutoff(as_of: Any) -> tuple[date, datetime]:
@@ -62,12 +58,6 @@ def lake_universe(lake: Any, asset_classes: Iterable[str]) -> list[str]:
     known = lake.get_asset_classes(tickers) if tickers else {}
     allowed = set(asset_classes)
     return [t for t in tickers if t not in known or known[t] in allowed]
-
-
-def is_fresh(cache: BarCache, ticker: str, cutoff: datetime) -> bool:
-    """True when ``ticker``'s latest bar as of ``cutoff`` is recent."""
-    last = cache.last_close(ticker, Interval.DAY_1, cutoff)
-    return last is not None and cutoff - last[0] <= timedelta(days=MAX_STALENESS_DAYS + 1)
 
 
 class CrossSectionMemo:

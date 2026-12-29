@@ -33,13 +33,15 @@ An API or MCP backtest whose strategy is `not_fitted` or `outside_universe` is r
 
 A backtest reads the history before its window through the point-in-time view, so a strategy with a long lookback acts from the first day. Nothing trades before the start.
 
+A strategy that chooses among names gives no score to one whose last daily bar is more than 11 days old: it was taken over, delisted or halted, and its last prices say nothing about today. The one rule is `is_fresh` in `strategies/_common.py`. The rules built in the Studio do not use it yet.
+
 ## Reference
 
 | Id | What it does |
 |----|--------------|
 | `buy_and_hold` | Buys one ticker at a set allocation and holds it. |
 | `fixed_mix` | Holds typed shares, such as `SPY.US 60%, AGG.US 40%`, keeps the rest in cash and trades back to them on a rhythm or past a drift limit. [Details](book-strategies.md#fixed-mix-and-market-switch). |
-| `momentum` | Holds the ticker with the best six-month return, skipping the last month. Sells what drops out of the ranking. |
+| `momentum` | Holds the ticker with the best six-month return, skipping the last month. Sells what drops out of the ranking. When the best one has no price, it buys the next best. |
 | `donchian_breakout` | Long above the prior N-bar high, flat below the prior N-bar low. Commodity, crypto and bond by default (equity is opt-in). |
 | `trendline_breakout` | Long when the close breaks a fitted, sloped resistance line, flat below support. Commodity, crypto and bond by default (equity is opt-in). |
 
