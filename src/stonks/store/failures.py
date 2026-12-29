@@ -18,7 +18,14 @@ import duckdb
 
 from stonks.store.lake import LakeLocked, is_lock_conflict
 
-__all__ = ["DATABASE_LOST", "DISK_FULL", "LAKE_LOCKED", "STATE_LOCKED", "storage_failure"]
+__all__ = [
+    "DATABASE_LOST",
+    "DISK_FULL",
+    "LAKE_LOCKED",
+    "STATE_LOCKED",
+    "lake_lost",
+    "storage_failure",
+]
 
 DISK_FULL = (
     "The disk is full, so this stopped and nothing more was saved. "
@@ -69,6 +76,20 @@ def storage_failure(exc: BaseException) -> str | None:
     return None
 
 
+def lake_lost(exc: BaseException) -> bool:
+    """Whether ``exc``, or an error it was raised from, means DuckDB gave the
+    lake up. Every later statement on the same connection then fails too,
+    and the app cannot open the file again until that connection closes: a
+    long job must end, not go on to its next unit."""
+    return any(_is_lake_lost(link) for link in _chain(exc))
+
+
+def _is_lake_lost(exc: BaseException) -> bool:
+    if isinstance(exc, duckdb.FatalException):
+        return True
+    return isinstance(exc, duckdb.Error) and any(p in str(exc).lower() for p in _LAKE_LOST_TEXT)
+
+
 def _chain(exc: BaseException) -> Iterator[BaseException]:
     seen: set[int] = set()
     link: BaseException | None = exc
@@ -95,6 +116,4 @@ def _classify(exc: BaseException) -> str | None:
         return DATABASE_LOST if any(p in text for p in _STATE_LOST_TEXT) else None
     if isinstance(exc, duckdb.IOException) and is_lock_conflict(exc):
         return LAKE_LOCKED
-    if isinstance(exc, duckdb.FatalException) or any(p in text for p in _LAKE_LOST_TEXT):
-        return DATABASE_LOST
-    return None
+    return DATABASE_LOST if _is_lake_lost(exc) else None

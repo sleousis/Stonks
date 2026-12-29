@@ -191,10 +191,12 @@ def test_e2e_36_mentions(browse, stack, viewport):
     expect(option.first).to_be_visible()
     # Another journey's strategy can hold "aaa" in its name and come first.
     chosen = picker.locator("[role='option'][aria-selected='true']")
-    for _ in range(picker.get_by_role("option").count()):
-        if "AAA.US" in chosen.inner_text():
-            break
+    names = picker.get_by_role("option").all_inner_texts()
+    at = next(i for i, name in enumerate(names) if "AAA.US" in name)
+    for i in range(at):
         field.press("ArrowDown")
+        # The page marks the next one a frame later: a press too many wraps round.
+        expect(picker.get_by_role("option").nth(i + 1)).to_have_attribute("aria-selected", "true")
     expect(chosen).to_contain_text("AAA.US")
     field.press("Enter")
     expect(picker).to_have_count(0)

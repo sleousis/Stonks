@@ -91,7 +91,7 @@ These rows were checked in both code bases by the reviewers of each part. The wr
 | Factor costs, likeness and halves in one bench | Partly. | Turnover without cost. | Raise | 4 to 5 | [REQ-UNIV-FAC-9](../requirements/univ.md) |
 | Shared contract test for data sources | One helper used by 28 test files (`agent/tests/loader_contract.py`). | Each source has its own tests. | Copy the practice | 1 | New row |
 | Your own price files | A folder of CSV or Parquet files. | None. | Rebuild idea | 4 to 5 | New row |
-| Extra kernel layer for strategy code on Linux | Landlock and seccomp rules in the child process. | Our own sandbox seam in `src/stonks/sandbox/`. | Port code | 3 to 4 | New row |
+| Extra kernel layer for strategy code on Linux | Landlock and seccomp rules in the child process. | Our own sandbox seam in `src/stonks/sandbox/`. | Port code | 3 to 4 | [REQ-STRAT-CODE-11](../requirements/strat.md) |
 | Tell a person their briefing failed | Failed tasks show as failed. | A count in the run summary. | Raise | 1 | [REQ-NOTIF-BRIEF-8](../requirements/notif.md) |
 | Chat beside any page | Their pane exists on the chat page only. | Not built. | Raise | 8 to 12 | CHAT-CONV-13 |
 
@@ -191,7 +191,7 @@ Wave 1 is about 13 to 21 days.
 | 2C Company figures | Statements, insiders, analysts and holders as tools, API and a page block, with a date | 4 to 6 | Asked for a past date, ours answers with what was known that day. |
 | 2D Work that reports back | One notice when a long lab run ends, with the verdict in words | 1 to 2 | It needs no model, so it always arrives. |
 | 2E Market taxes | UK and Ireland first, then France and Italy, with dated rates and exemptions | 3 to 5 | Rates have dates and exemptions, and paper and live estimates use the same table. |
-| 2F Risk share | Share of risk, correlation, and a check of a basket before buying | 3 to 4 | It counts the whole portfolio plus the new orders, and looks through funds. |
+| 2F Risk share (built: [What moves together](../moves-together.md)) | Share of risk, correlation, and a check of a basket before buying | 3 to 4 | It counts the whole portfolio plus the new orders, and looks through funds. |
 
 Wave 2 is about 19 to 28 days.
 
@@ -229,7 +229,7 @@ These stay on the list until a wave ends early or the owner asks for one: the te
 
 ### Candidate requirement rows
 
-Not added yet: price and volume basis, market taxes and fee schedules in backtests, company figures and holders, instrument check on tool calls, named sums, value change by cause, risk share and basket check, factor bench in the console, trades and holdings of a backtest, a person's own tasks, asking about a chart period, unfilled orders in a result, reason and review date, general holdings import, paper from a copy, filing text, your own price files.
+Not added yet: price and volume basis, market taxes and fee schedules in backtests, company figures and holders, instrument check on tool calls, named sums, value change by cause, factor bench in the console, trades and holdings of a backtest, a person's own tasks, asking about a chart period, unfilled orders in a result, reason and review date, general holdings import, paper from a copy, filing text, your own price files.
 
 ## Licences and origin
 

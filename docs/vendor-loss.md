@@ -74,6 +74,7 @@ These backfill phases need no EODHD plan and go on:
 | Phase | Source |
 |---|---|
 | `edgar` | SEC EDGAR: filings, insider trades, large holders |
+| `insider_lines` | SEC EDGAR: insider reports read again line by line, only on request |
 | `borrow` | Interactive Brokers short stock files |
 | `tvl` | DefiLlama |
 
