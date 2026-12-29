@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/strategies"
+
+[title]
+en = "A share that stopped trading no longer blocks the others"
+el = "Μια μετοχή που σταμάτησε να διαπραγματεύεται δεν εμποδίζει πια τις άλλες"
+
+[body]
+en = "Momentum and Short dip buying could keep choosing a share after its company was bought or left the market, while your money sat waiting. They now drop it about eleven days after its last price and choose among the shares that still trade. Past tests with such shares may change if you run them again."
+el = "Οι στρατηγικές Ορμή και Short dip buying μπορούσαν να επιλέγουν μια μετοχή ακόμη και αφού η εταιρεία εξαγοράστηκε ή βγήκε από το χρηματιστήριο, ενώ τα χρήματά σας περίμεναν. Πλέον την αφήνουν περίπου έντεκα ημέρες μετά την τελευταία τιμή της και επιλέγουν όσες διαπραγματεύονται ακόμη. Παλιές δοκιμές με τέτοιες μετοχές μπορεί να αλλάξουν αν τις ξανατρέξετε."

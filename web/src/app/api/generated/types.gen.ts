@@ -3176,7 +3176,13 @@ export type BrokerInfo = {
     /**
      * Real Money Books
      */
-    real_money_books?: number;
+    real_money_books: number | null;
+    /**
+     * Trades Real Money
+     *
+     * Whether a trading run now sends real-money orders, through this broker or a portfolio's own. Null when that could not be read: treat it as real money.
+     */
+    trades_real_money: boolean | null;
 };
 
 /**

@@ -79,7 +79,11 @@ def test_lab_run_tunes_and_reports_a_verdict(runner, lab_env):
     assert doc["strategy"] == "stonks.strategies.examples.momentum:Momentum"
     assert set(doc["best_params"]) >= {"lookback_days", "threshold", "allocation"}
     # no --tests / --preset: the registry's "quick" preset
-    assert [rep["test_id"] for rep in doc["survival_reports"]] == ["oos", "period_stability"]
+    assert [rep["test_id"] for rep in doc["survival_reports"]] == [
+        "oos",
+        "lookahead",
+        "period_stability",
+    ]
     assert doc["verdict"] in ("pass", "fail")
     assert doc["registered_id"] is None
     assert doc["run_id"] and doc["n_trials_run"] == 4

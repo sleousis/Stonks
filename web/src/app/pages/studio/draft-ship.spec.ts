@@ -260,6 +260,8 @@ describe('DraftShip', () => {
       paper: true,
       allow_live: false,
       credentials_configured: false,
+      real_money_books: 0,
+      trades_real_money: false,
     });
     (await nextRequest(controller, '/api/subscriptions')).flush(page([]));
     await tick(5);

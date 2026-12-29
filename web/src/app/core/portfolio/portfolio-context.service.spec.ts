@@ -7,14 +7,34 @@ import { PortfolioService } from '../../api/portfolio.service';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, page } from '../../../testing/http';
 import { TRADER } from '../../../testing/auth-fixtures';
+import { book } from '../../../testing/portfolio-fixtures';
 import { SessionService } from '../auth/session.service';
 import { bookState } from '../../shared/ui/no-book';
-import { PortfolioContextService } from './portfolio-context.service';
+import { PortfolioContextService, liveIn } from './portfolio-context.service';
 
 const LIST = [
   { id: 'pf_default', name: 'Main', mode: 'paper', is_default: true },
   { id: 'pf_b', name: 'Second', mode: 'live' },
 ];
+
+describe('liveIn', () => {
+  const options = [
+    book({ id: 'pf_1', name: 'Main', trading: 'live', is_default: true }),
+    book({ id: 'pf_2', name: 'Practice' }),
+  ];
+
+  it('says paper or real money for a listed portfolio, the default one without an id', () => {
+    expect(liveIn(options, 'pf_1')).toBe(true);
+    expect(liveIn(options, 'pf_2')).toBe(false);
+    expect(liveIn(options, null)).toBe(true);
+  });
+
+  it('never says paper for a portfolio the list does not hold', () => {
+    expect(liveIn(options, 'pf_someone_else')).toBeNull();
+    expect(liveIn([], 'pf_1')).toBeNull();
+    expect(liveIn([], null)).toBeNull();
+  });
+});
 
 describe('PortfolioContextService', () => {
   let ctx: PortfolioContextService;

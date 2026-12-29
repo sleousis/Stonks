@@ -1,5 +1,5 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { type WritableSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -159,6 +159,7 @@ describe('StripHaltActions', () => {
 
 describe('StripHaltActions clearing a breaker', () => {
   let http: HttpTestingController;
+  let halts: WritableSignal<HaltView[]>;
 
   const BREAKER = {
     ...KILL,
@@ -169,7 +170,7 @@ describe('StripHaltActions clearing a breaker', () => {
   } as HaltView;
 
   beforeEach(async () => {
-    const halts = signal<HaltView[]>([BREAKER]);
+    halts = signal<HaltView[]>([BREAKER]);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -198,6 +199,28 @@ describe('StripHaltActions clearing a breaker', () => {
   });
 
   afterEach(() => http.verify());
+
+  async function openTicket(halt: Partial<HaltView>): Promise<Element> {
+    halts.set([{ ...BREAKER, ...halt }]);
+    const fixture = TestBed.createComponent(StripHaltActions);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('button.clear')!.click();
+    fixture.detectChanges();
+    await tick();
+    fixture.detectChanges();
+    return el.querySelector('app-resume-sheet .ticket')!;
+  }
+
+  it('shows the LIVE ticket when nothing says the portfolio is on paper', async () => {
+    const ticket = await openTicket({ portfolio_id: 'pf_unknown', real_money: undefined });
+    expect(ticket.classList).toContain('live');
+  });
+
+  it("takes the server's word that a portfolio outside the list is on paper", async () => {
+    const ticket = await openTicket({ portfolio_id: 'pf_unknown', real_money: false });
+    expect(ticket.classList).not.toContain('live');
+  });
 
   it('clears a live breaker on the LIVE ticket with the brass button, never red (F8)', async () => {
     const fixture = TestBed.createComponent(StripHaltActions);

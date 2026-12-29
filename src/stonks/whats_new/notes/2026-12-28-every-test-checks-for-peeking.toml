@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "Every lab test now checks for peeking ahead"
+el = "Κάθε τεστ στο εργαστήριο ελέγχει πλέον για ματιά στο μέλλον"
+
+[body]
+en = "Quick, Standard and Full tests now hide the later prices on a few days and ask the strategy again. If its signals change, it used something it could not have known, or its answers are random, and the result says which. A strategy tested before this needs a new Full test before you can approve it."
+el = "Τα τεστ Γρήγορο, Κανονικό και Πλήρες κρύβουν πλέον τις μεταγενέστερες τιμές σε μερικές μέρες και ρωτούν ξανά τη στρατηγική. Αν αλλάξουν τα σήματά της, χρησιμοποίησε κάτι που δεν μπορούσε να ξέρει ή απαντά στην τύχη, και το αποτέλεσμα λέει ποιο από τα δύο. Μια στρατηγική που δοκιμάστηκε πριν από αυτό χρειάζεται νέο Πλήρες τεστ για να την εγκρίνετε."

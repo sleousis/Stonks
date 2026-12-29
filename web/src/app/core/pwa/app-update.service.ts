@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Injectable, InjectionToken, inject } from '@angular/core';
+import { Injectable, InjectionToken, type Signal, inject } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
 
 import { t } from '../i18n/translate';
@@ -50,6 +50,8 @@ export class AppUpdateService {
   private readonly updates = inject(SwUpdate, { optional: true });
   private readonly toasts = inject(ToastService);
   private readonly reloadPage = inject(RELOAD_PAGE);
+  /** What a feature keeps in memory while its page is away; a reload would lose it. */
+  private readonly unsaved: Signal<boolean>[] = [];
   private pending = false;
   private retry: ReturnType<typeof setTimeout> | null = null;
 
@@ -71,6 +73,16 @@ export class AppUpdateService {
     check();
   }
 
+  /** Never reload while `unsaved` is true, whatever page is on screen. */
+  holdWhile(unsaved: Signal<boolean>): void {
+    this.unsaved.push(unsaved);
+  }
+
+  /** Someone works on the page, or a feature keeps unsaved work in memory. */
+  holdsWork(): boolean {
+    return isEditing(this.doc) || this.unsaved.some((waits) => waits());
+  }
+
   private ready(title: string): void {
     if (this.pending) return;
     this.pending = true;
@@ -87,7 +99,7 @@ export class AppUpdateService {
   }
 
   private tryReload(): void {
-    if (!isEditing(this.doc)) void this.reload();
+    if (!this.holdsWork()) void this.reload();
     else this.schedule(RELOAD_RETRY_MS);
   }
 

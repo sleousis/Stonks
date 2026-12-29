@@ -74,7 +74,7 @@ import math
 import weakref
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any, ClassVar
 
 import numpy as np
@@ -93,12 +93,12 @@ from stonks.strategies._common import (
     LakeBarCaches,
     as_datetime,
     current_decision_interval,
+    is_recent,
     iso,
     memo_scope,
 )
 from stonks.strategies._fundamentals import (
     FUNDAMENTAL_TABLES,
-    MAX_PRICE_AGE_DAYS,
     FundamentalsReader,
 )
 from stonks.strategies.base import BaseStrategy
@@ -1004,7 +1004,7 @@ class RuleStrategy(BaseStrategy):
         def at(position: int) -> Mapping[str, float | None]:
             stamp = as_datetime(bars["timestamp"].iloc[position])
             when = as_datetime(as_of) if position == -1 else stamp
-            if when - stamp > timedelta(days=MAX_PRICE_AGE_DAYS):
+            if not is_recent(stamp, when):
                 return {}
             close = float(bars["close"].iloc[position])
             return self._fundamentals.metrics(ticker, when, lake, price=close, priced_on=priced_on)

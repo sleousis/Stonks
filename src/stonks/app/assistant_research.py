@@ -65,6 +65,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.progress import step
 from stonks.core.zones import moment_text
+from stonks.lab.survival.registry import preset_options
 from stonks.lab.trials import TrialLedger, starter
 from stonks.logging import get_logger
 from stonks.universes.base import UNIVERSE_ID_PATTERN
@@ -274,6 +275,9 @@ class ServiceLabExecutor(LabExecutor):
         """The lab request for a proposal. Research settings pick the tuner
         and the suite. Nothing registers."""
         research = self._ctx.settings.assistant.research
+        suite = list(research.survival_tests)
+        # the everyday preset's sampling, so a check stays a small part of the budget
+        options = {k: v for k, v in preset_options("quick").items() if k in suite}
         return LabRunRequest.model_validate(
             {
                 "strategy": {"class_path": proposal.class_path},
@@ -284,7 +288,8 @@ class ServiceLabExecutor(LabExecutor):
                 "train_ratio": proposal.train_ratio,
                 "tuner": "random",
                 "budget": proposal.budget,
-                "survival_tests": list(research.survival_tests),
+                "survival_tests": suite,
+                "test_options": options,
                 "hypothesis": proposal.hypothesis,
                 "premortem": proposal.premortem,
                 "register_strategy": False,
