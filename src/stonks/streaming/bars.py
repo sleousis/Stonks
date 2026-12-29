@@ -19,8 +19,10 @@
   never takes it for a fresh price. A delayed source bar follows the same
   rule.
 - A bar closes when a tick of a later bar of its ticker arrives, or once
-  its end plus ``grace`` has passed (:meth:`BarBuilder.close_due`, also
-  called on every heartbeat).
+  the stream has passed its end plus ``grace`` (:meth:`BarBuilder.advance`).
+  How far the stream is comes from the event (:func:`stream_time`), never
+  from the clock alone: after a pause of the reader the clock is ahead of
+  the ticks that still wait in line, and a bar closed on it would miss them.
 - A tick for a bar already closed (or older than the open one) is late. It
   is dropped and counted in :attr:`BarBuilder.late_ticks`, so a written bar
   never changes behind the writer's back.
@@ -41,6 +43,7 @@ from stonks.core.stream import (
     TradeTick,
     VolumeCoverage,
     bucket_start,
+    event_time,
 )
 from stonks.streaming.settings import BarMode
 
@@ -68,6 +71,13 @@ class _OpenBar:
         if at >= self.last_at:
             self.last_at, self.close = at, price
         self.volume += size
+
+
+def stream_time(event: StreamEvent, now: datetime) -> datetime:
+    """How far the stream is with ``event``: the event's own time, never
+    past ``now``. A heartbeat carries the clock and comes only when no data
+    waits, so a silent stream moves on the clock."""
+    return min(event_time(event), now)
 
 
 class BarBuilder:
@@ -113,6 +123,12 @@ class BarBuilder:
             self._traded.add(event.ticker)
             return self._add(event.ticker, event.timestamp, event.price, event.size, event.source)
         return self._quote(event)
+
+    def advance(self, event: StreamEvent, now: datetime) -> list[StreamBar]:
+        """Feed one event and close every bar the stream has passed with it
+        (:func:`stream_time`), whatever its ticker."""
+        bars = self.on_event(event)
+        return bars + self.close_due(stream_time(event, now))
 
     def _quote(self, q: QuoteTick) -> list[StreamBar]:
         if self.mode == "trades" or (self.mode == "auto" and q.ticker in self._traded):
@@ -204,14 +220,15 @@ class BarBuilder:
         )
 
     def close_due(self, now: datetime, *, grace: timedelta | None = None) -> list[StreamBar]:
-        """Close every open bar whose end plus ``grace`` is at or before ``now``."""
+        """Close every open bar whose end plus ``grace`` is at or before
+        ``now``: how far the stream is, not the clock."""
         wait = self.grace if grace is None else grace
         due = [t for t, bar in self._open.items() if bar.start + self._step + wait <= now]
         return sorted((self._close(t) for t in due), key=lambda b: (b.timestamp, b.ticker))
 
     def flush(self, now: datetime) -> list[StreamBar]:
-        """Close every bar whose minute has ended, without the grace period
-        (on shutdown). The bar still in progress stays open."""
+        """Close every bar whose minute the stream has finished, without the
+        grace period (on shutdown). The bar still in progress stays open."""
         return self.close_due(now, grace=timedelta(0))
 
     def drain(self) -> list[StreamBar]:

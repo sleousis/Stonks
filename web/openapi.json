@@ -62322,6 +62322,11 @@
             "title": "Gaps",
             "type": "integer"
           },
+          "gaps_open": {
+            "default": 0,
+            "title": "Gaps Open",
+            "type": "integer"
+          },
           "last_error": {
             "anyOf": [
               {
@@ -62375,6 +62380,14 @@
             "default": "off",
             "title": "Recording",
             "type": "string"
+          },
+          "silent_feeds": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Silent Feeds",
+            "type": "array"
           },
           "source": {
             "title": "Source",

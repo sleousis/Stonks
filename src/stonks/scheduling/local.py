@@ -75,6 +75,7 @@ from stonks.scheduling.jobs import (
     MembersResolver,
     RunContext,
     borrow_markets,
+    cleanup_outcome,
     closed_day_outcome,
     ensure_window,
     estimates_body,
@@ -709,7 +710,7 @@ def account_cleanup_action(ctx: RunContext) -> JobOutcome:
     old rate-limit rows and spent links."""
     from stonks.signup.cleanup import run_cleanup
 
-    return JobOutcome("succeeded", run_cleanup(ctx.settings))
+    return cleanup_outcome(run_cleanup(ctx.settings))
 
 
 @register_action("retention")

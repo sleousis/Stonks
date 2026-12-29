@@ -155,6 +155,22 @@ export function streamWords(s: StreamHealthView): string {
   return known ? t(known) : s.state.replace(/_/g, ' ');
 }
 
+/** What each feed of a price source carries, for the note on a silent one. */
+const FEED_WORDS: Record<string, string> = {
+  us: msg('US shares'),
+  'us-quote': msg('US share quotes'),
+  crypto: msg('Crypto'),
+  forex: msg('Currencies'),
+};
+
+/** "US shares, Crypto": the feeds that send nothing right now, or "" when all do. */
+export function silentFeedWords(s: StreamHealthView): string {
+  const feeds = s.silent_feeds ?? [];
+  const words = feeds.map((feed) => FEED_WORDS[feed]);
+  if (words.some((word) => !word)) return t('All tickers');
+  return words.map((word) => t(word!)).join(', ');
+}
+
 /** "12 s", "4 min", "2 h 5 min", or a dash. */
 export function secondsText(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined) return '–';

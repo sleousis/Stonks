@@ -2,8 +2,8 @@
 page from the nav. With no engine it says the engine is turned off and
 how an admin turns it on, and the keyboard alone reaches it. Then two
 engines report: one running on an always-open market, one silent for ten
-minutes. The page shows each with its stream, speed, failed steps and the
-alarm. Runs on desktop and on a 375px phone.
+minutes. The page shows each with its stream, a feed that went quiet, speed, failed
+steps and the alarm. Runs on desktop and on a 375px phone.
 
 The engines are status rows, as an engine process would write them.
 """
@@ -18,7 +18,7 @@ from playwright.sync_api import expect
 from stonks.engine.monitor import LatencyHistogram
 from stonks.engine.status import EngineStatusStore
 from stonks.store.state import SqliteState
-from stonks.streaming.health import StreamHealth
+from stonks.streaming.health import Gap, StreamHealth
 from tests.e2e.stack import Stack
 
 pytestmark = pytest.mark.e2e
@@ -33,6 +33,9 @@ def _report(stack: Stack, engine_id: str, *, silent_for: timedelta) -> None:
     now = datetime.now(UTC)
     health = StreamHealth(source="replay", state="streaming", bars_written=42, late_ticks=3)
     health.last_event_at = now - timedelta(seconds=2)
+    if silent_for:
+        health.silent_feeds = ["us"]
+        health.add_gap(Gap(now - silent_for, None, "stale", backfilled=False, tickers=("A.US",)))
     lag, orders = LatencyHistogram(), LatencyHistogram()
     for v in (0.03, 0.04, 0.2):
         lag.observe(v)
@@ -100,6 +103,9 @@ def test_the_admin_watches_the_live_engine(browse, stack, viewport):
     expect(quiet).to_contain_text("Silent")
     expect(quiet).to_contain_text("Steps that failed")
     expect(quiet).to_contain_text("decide")
+    # one feed of the stream is dead while the others go on
+    expect(quiet).to_contain_text("No prices right now: US shares.")
+    expect(steady).not_to_contain_text("No prices right now")
     expect(page.locator(".banner", has_text="engine needs")).to_be_visible()
     v.check_page("live engine, one silent")
     _clear_engines(stack)

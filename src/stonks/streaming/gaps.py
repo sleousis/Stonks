@@ -160,6 +160,13 @@ class GapBook:
             later = self._wait(gap.tries + 1) if wait is None else wait
             self._put(replace(gap, tries=gap.tries + 1, next_try=now + later))
 
+    def park(self, ticker: str) -> None:
+        """Asking again helps nothing: the mark waits for the vendor's final
+        bars."""
+        gap = self._gaps.get(ticker)
+        if gap is not None:
+            self._put(replace(gap, next_try=None))
+
     def settle(self, ticker: str, answer: Sequence[StreamBar], now: datetime) -> Settled:
         """Take the source's newest minutes of ``ticker`` (see module doc)."""
         gap = self._gaps.get(ticker)
@@ -183,6 +190,13 @@ class GapBook:
         else:
             self.failed(ticker, now)
         return Settled(found, False)
+
+    def expire(self, today: date) -> list[str]:
+        """Drop the marks of earlier days: they belong to a session that is
+        over. Returns their tickers."""
+        old = [t for t, gap in self._gaps.items() if gap.last.date() < today]
+        self.clear(old)
+        return old
 
     def clear(self, tickers: Collection[str]) -> None:
         gone = [t for t in tickers if self._gaps.pop(t, None) is not None]

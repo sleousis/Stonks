@@ -42,6 +42,7 @@ from stonks.scheduling.jobs import (
     borrow_markets,
     briefing_outcome,
     build_job_specs,
+    cleanup_outcome,
     closed_day_outcome,
     estimates_body,
     fund_lists_body,
@@ -448,7 +449,7 @@ def in_process_account_cleanup(ctx: RunContext) -> JobOutcome:
     """Open sign-up housekeeping on the server's state file."""
     from stonks.signup.cleanup import run_cleanup
 
-    return JobOutcome("succeeded", run_cleanup(_executor(ctx).services.context.settings))
+    return cleanup_outcome(run_cleanup(_executor(ctx).services.context.settings))
 
 
 @IN_PROCESS_ACTIONS.register("retention")

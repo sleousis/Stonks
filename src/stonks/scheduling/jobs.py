@@ -756,6 +756,16 @@ def backfill_topup_outcome(
     return JobOutcome("failed" if result.get("units_failed") else "succeeded", detail)
 
 
+def cleanup_outcome(result: Mapping[str, Any]) -> JobOutcome:
+    """An account cleanup as a job outcome: ``failed`` when a step failed or
+    left a record behind (the scheduler then alerts)."""
+    detail = dict(result)
+    if not detail.get("failed"):
+        detail.pop("failed", None)
+        return JobOutcome("succeeded", detail)
+    return JobOutcome("failed", detail)
+
+
 def retention_outcome(view: Mapping[str, Any]) -> JobOutcome:
     """A retention run as a job outcome: ``failed`` when a rule failed
     (the scheduler then alerts), the per-rule counts as the detail."""

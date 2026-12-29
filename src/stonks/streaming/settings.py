@@ -46,8 +46,8 @@ def _refuse_secrets(data: Any) -> Any:
 
 
 class StreamBackoffSettings(BaseModel):
-    """Reconnect delays: ``initial * multiplier ** n``, capped at ``max``,
-    each spread by up to ``jitter`` of itself."""
+    """Growing waits between tries: ``initial * multiplier ** n``, capped at
+    ``max``, each spread by up to ``jitter`` of itself."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -55,6 +55,14 @@ class StreamBackoffSettings(BaseModel):
     max_seconds: float = Field(default=60.0, gt=0)
     multiplier: float = Field(default=2.0, ge=1.0)
     jitter: float = Field(default=0.2, ge=0.0, le=1.0)
+
+
+def _write_retry() -> StreamBackoffSettings:
+    return StreamBackoffSettings(initial_seconds=5.0, max_seconds=60.0, jitter=0.0)
+
+
+def _refill_retry() -> StreamBackoffSettings:
+    return StreamBackoffSettings(initial_seconds=120.0, max_seconds=900.0, jitter=0.0)
 
 
 class EodhdStreamSettings(BaseModel):
@@ -159,7 +167,9 @@ class StreamingSettings(BaseModel):
     #: app's ``lake_write`` lane, so it works beside the app on the DuckDB
     #: bar table. Off: ``python -m stonks.streaming run`` owns the lake.
     run_in_app: bool = True
-    #: The exchange calendar that says when a silent stream is stale.
+    #: The exchange calendar of the startup gap, and of a ticker whose own
+    #: exchange has no known calendar. A feed is judged silent on the
+    #: calendars of its tickers.
     calendar: str = "XNYS"
     #: ``trades`` builds bars from trades only, ``quotes`` from the last
     #: price or the mid, ``auto`` from trades, and from quotes for tickers
@@ -180,9 +190,13 @@ class StreamingSettings(BaseModel):
     #: Closed bars are written after this many seconds or bars.
     flush_seconds: float = Field(default=5.0, gt=0)
     flush_bars: int = Field(default=500, ge=1)
+    #: How long a failed bar write waits before the next try (a busy write
+    #: lane, a full disk). Its bars stay buffered.
+    write_retry: StreamBackoffSettings = Field(default_factory=_write_retry)
     #: A source yields a heartbeat after this long without data.
     heartbeat_seconds: float = Field(default=5.0, gt=0)
-    #: No data for this long while the market is open counts as a disconnect.
+    #: No data from a feed for this long while its market is open counts as a
+    #: disconnect.
     stale_after_seconds: float = Field(default=60.0, gt=0)
     #: Fill a gap from the REST intraday ingest once data flows again.
     backfill: bool = True
@@ -201,6 +215,13 @@ class StreamingSettings(BaseModel):
     #: The same through the REST ingest, for tickers whose stream serves no
     #: recent minutes. It costs vendor calls, so it waits longer.
     gap_rest_retry_seconds: float = Field(default=900.0, gt=0)
+    #: How long a failed backfill waits before the next try. Every gap still
+    #: open is asked for in one call, only for the tickers that miss bars.
+    refill_retry: StreamBackoffSettings = Field(default_factory=_refill_retry)
+    #: A gap is given up this long after it ended (a US session is 6.5 hours).
+    #: It stays counted as open in the stream status.
+    refill_retry_hours: float = Field(default=8.0, ge=0)
+    #: How long a lost connection waits before the next try.
     backoff: StreamBackoffSettings = Field(default_factory=StreamBackoffSettings)
     eodhd: EodhdStreamSettings = Field(default_factory=EodhdStreamSettings)
     ibkr: IbkrStreamSettings = Field(default_factory=IbkrStreamSettings)

@@ -10,6 +10,9 @@
 - Prunes notification outbox, delivery and feed rows past their retention
   (180 days, REQ-NOTIF-DELIV-9; ``stonks.notify.retention``).
 
+Each step stands alone: one that fails, or a record it cannot handle, is
+named in the result and the rest go on.
+
 State only (SQLite), so every scheduler backend runs it the same way.
 """
 
@@ -33,8 +36,10 @@ def _iso(ts: datetime) -> str:
     return ts.astimezone(UTC).isoformat(timespec="seconds")
 
 
-def run_cleanup(settings: Any, *, clock: Callable[[], datetime] | None = None) -> dict[str, int]:
-    """One pass over the state file ``settings`` names. Returns counts."""
+def run_cleanup(settings: Any, *, clock: Callable[[], datetime] | None = None) -> dict[str, Any]:
+    """One pass over the state file ``settings`` names. Returns the counts of
+    each step that ran, and under ``failed`` the steps that raised or left
+    a record behind (:func:`~stonks.scheduling.jobs.cleanup_outcome`)."""
     from stonks.accounts.data_export import DataExportService
     from stonks.accounts.deletion import AccountDeletion
     from stonks.auth.service import AuthService
@@ -60,37 +65,68 @@ def run_cleanup(settings: Any, *, clock: Callable[[], datetime] | None = None) -
         mailer=mailer,
         clock=lambda: now,
     )
-    purged = signup.purge_unverified()
-    expired = DataExportService(factory, data_dir=lambda: path.parent, clock=lambda: now).expire()
-    with SqliteState(path) as state:
-        deletion = AccountDeletion(
-            state, clock=lambda: now, data_dir=path.parent, mailer=mailer
-        ).run_due()
+    exports = DataExportService(factory, data_dir=lambda: path.parent, clock=lambda: now)
     cutoff = _iso(now - timedelta(days=KEEP_DAYS))
-    with SqliteState(path) as state, state.transaction():
-        attempts = state.execute(
-            "DELETE FROM signup_attempts WHERE created_at < ?", [cutoff]
-        ).rowcount
-        tokens = state.execute(
-            "DELETE FROM account_tokens WHERE created_at < ?"
-            " AND (used_at IS NOT NULL OR revoked_at IS NOT NULL OR expires_at < ?)",
-            [cutoff, _iso(now)],
-        ).rowcount
-        emails = state.execute(
-            "DELETE FROM account_emails WHERE created_at < ? AND status IN ('sent', 'dead')",
-            [cutoff],
-        ).rowcount
-    with SqliteState(path) as state:
-        notes = prune_notifications(state, OutboxSettings(), now=now)
-    out = {
-        "notifications_pruned": notes["outbox"],
-        "purged_unverified": purged,
-        "accounts_erased": deletion["erased"],
-        "deletions_blocked": deletion["blocked"],
-        "exports_expired": expired,
-        "attempts_pruned": int(attempts or 0),
-        "tokens_pruned": int(tokens or 0),
-        "emails_pruned": int(emails or 0),
-    }
+
+    def deletions() -> dict[str, int]:
+        with SqliteState(path) as state:
+            return AccountDeletion(
+                state, clock=lambda: now, data_dir=path.parent, mailer=mailer
+            ).run_due()
+
+    def delete(sql: str, params: list[object]) -> dict[str, int]:
+        with SqliteState(path) as state, state.transaction():
+            return {"pruned": int(state.execute(sql, params).rowcount or 0)}
+
+    def notifications() -> dict[str, int]:
+        with SqliteState(path) as state:
+            return prune_notifications(state, OutboxSettings(), now=now)
+
+    #: Step name, what it runs, and the count of the result behind each key.
+    steps: list[tuple[str, Callable[[], dict[str, int]], dict[str, str]]] = [
+        ("unverified_accounts", signup.purge_unverified, {"purged_unverified": "purged"}),
+        ("data_exports", exports.expire, {"exports_expired": "expired"}),
+        (
+            "account_deletions",
+            deletions,
+            {"accounts_erased": "erased", "deletions_blocked": "blocked"},
+        ),
+        (
+            "signup_attempts",
+            lambda: delete("DELETE FROM signup_attempts WHERE created_at < ?", [cutoff]),
+            {"attempts_pruned": "pruned"},
+        ),
+        (
+            "account_tokens",
+            lambda: delete(
+                "DELETE FROM account_tokens WHERE created_at < ?"
+                " AND (used_at IS NOT NULL OR revoked_at IS NOT NULL OR expires_at < ?)",
+                [cutoff, _iso(now)],
+            ),
+            {"tokens_pruned": "pruned"},
+        ),
+        (
+            "account_emails",
+            lambda: delete(
+                "DELETE FROM account_emails WHERE created_at < ? AND status IN ('sent', 'dead')",
+                [cutoff],
+            ),
+            {"emails_pruned": "pruned"},
+        ),
+        ("notifications", notifications, {"notifications_pruned": "outbox"}),
+    ]
+    out: dict[str, Any] = {}
+    failed: list[str] = []
+    for name, run, keys in steps:
+        try:
+            counts = run()
+        except Exception as exc:  # one step never stops the others
+            _log.error("signup.cleanup_step_failed", step=name, error_type=type(exc).__name__)
+            failed.append(name)
+            continue
+        out |= {key: counts[count] for key, count in keys.items()}
+        if counts.get("failed"):
+            failed.append(name)
+    out["failed"] = failed
     _log.info("signup.cleanup", **out)
     return out

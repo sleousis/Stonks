@@ -182,7 +182,20 @@
                         <dt>{{ 'Gaps filled or open' | t }}</dt>
                         <dd>{{ count(s.gaps) }}</dd>
                       </div>
+                      <div>
+                        <dt>{{ 'Gaps still open' | t }}</dt>
+                        <dd>{{ count(s.gaps_open ?? 0) }}</dd>
+                      </div>
                     </dl>
+                    @if (silentFeeds(s); as feeds) {
+                      <p class="problem callout" data-tone="warn" role="note">
+                        <strong>{{ 'No prices right now:' | t }}</strong> {{ feeds }}.
+                        {{
+                          'The market is open but nothing comes in. Stonks keeps reconnecting on its own.'
+                            | t
+                        }}
+                      </p>
+                    }
                     @if (s.delayed_only) {
                       <p class="problem callout" data-tone="warn" role="note">
                         <strong>{{ 'Delayed prices only:' | t }}</strong>
