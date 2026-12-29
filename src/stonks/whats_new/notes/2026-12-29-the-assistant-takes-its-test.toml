@@ -1,10 +1,11 @@
-kind = "improved"
+kind = "better"
 link = "/assistant"
+audience = "admins"
 
 [title]
 en = "The assistant now has a real test score"
 el = "Ο βοηθός έχει πλέον πραγματική βαθμολογία"
 
 [body]
-en = "We gave the assistant 48 trading questions and kept its score, 39 right. People who run Stonks see it on the Assistant quality page. If a new version scores lower, or skips questions, Stonks says so."
-el = "Κάναμε στον βοηθό 48 ερωτήσεις για συναλλαγές και κρατήσαμε τη βαθμολογία του, 39 σωστές. Όσοι διαχειρίζονται το Stonks τη βλέπουν στη σελίδα ποιότητας του βοηθού. Αν μια νέα έκδοση τα πάει χειρότερα ή παραλείψει ερωτήσεις, το Stonks το λέει."
+en = "We gave the assistant 48 trading questions and kept its score, 39 right. You see it on the Assistant quality page. If a new version scores lower, or skips questions, Stonks says so."
+el = "Κάναμε στον βοηθό 48 ερωτήσεις για συναλλαγές και κρατήσαμε τη βαθμολογία του, 39 σωστές. Τη βλέπετε στην Ποιότητα βοηθού. Αν μια νέα έκδοση τα πάει χειρότερα ή παραλείψει ερωτήσεις, το Stonks το λέει."
