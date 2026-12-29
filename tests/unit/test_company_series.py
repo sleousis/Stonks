@@ -19,6 +19,7 @@ import pytest
 
 from stonks.core.interval import Interval
 from stonks.store.corporate_actions import LakeCorporateActions
+from stonks.store.filed_quarters import with_worked_out_quarters
 from stonks.store.pit import PitSession
 from stonks.strategies._common import decision_interval
 from stonks.strategies.rule_based import RuleStrategy
@@ -244,6 +245,10 @@ def _filings(lake: Any, seed: int) -> None:
         file([k for k in items if rng.random() < 0.85], end, 91, filed, "10-Q")
         if i % 4 == 3:
             file([k for k in FILED if FILED[k][3]], end, 364, filed + timedelta(days=9), "10-K")
+        # from the start of the year to the exact day, so quarters follow from it
+        year = date(quarter.year, 1, 1)
+        so_far = [k for k in FILED if FILED[k][3] and rng.random() < 0.7]
+        file(so_far, quarter, (quarter - year).days + 1, filed + timedelta(days=3), "10-Q")
         if i >= 4 and rng.random() < 0.6:  # last year's quarter, restated
             old = rows[int(rng.integers(0, len(rows)))]
             rows.append(
@@ -258,6 +263,8 @@ def _filings(lake: Any, seed: int) -> None:
                 }
             )
     lake.upsert_filed_facts(pd.DataFrame(rows))
+    found = with_worked_out_quarters(lake.get_filed_facts([TICKER]))
+    assert found["worked_out"].sum() > 10, "some quarters must be worked out"
 
 
 def _name_bars(lake: Any, frame: pd.DataFrame) -> NameBars:

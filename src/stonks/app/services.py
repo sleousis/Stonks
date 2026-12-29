@@ -35,6 +35,7 @@ from stonks.app.drain_gates import ChatStreams, OrderGate, RequestTracker
 from stonks.app.engine_host import EngineHostService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
+from stonks.app.filed_accounts import FiledAccountsService
 from stonks.app.filing_reviews import FilingReviewService
 from stonks.app.http_metrics import HttpMetrics
 from stonks.app.ideas_recheck import IdeasRecheckService
@@ -368,6 +369,8 @@ class Services:
     calendar_push: CalendarPushService
     #: The instrument page's facts next to the chart (REQ-UNIV-MKT-9).
     instrument: InstrumentService
+    #: Quarters, last twelve months and ratios from SEC filings (REQ-LEAD-HIST-12).
+    filed_accounts: FiledAccountsService
     screener: ScreenerService
     #: Saved screens that run on a schedule and notify their owner.
     screen_alerts: ScreenAlertService
@@ -580,6 +583,7 @@ class Services:
             calendar_feeds=calendar_feeds,
             calendar_push=calendar_push,
             instrument=InstrumentService(context, universe_filter=universes.access.visible_ids),
+            filed_accounts=FiledAccountsService(context),
             screener=ScreenerService(context, universes, runner),
             screen_alerts=ScreenAlertService(context, runner),
             backfill_topup=BackfillTopupService(context, runner),
