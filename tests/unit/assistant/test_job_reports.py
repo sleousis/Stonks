@@ -5,10 +5,14 @@ when it failed. No model writes it, and a job never gets two lines."""
 from __future__ import annotations
 
 import json
+import threading
 from typing import Any
 
+import anyio
+import anyio.to_thread
 import pytest
 
+from stonks.app import assistant_job_reports
 from stonks.app.assistant_job_reports import JobReports, ended_jobs_note, job_notice
 from stonks.app.jobs import JobStore
 from stonks.assistant import catalog
@@ -118,6 +122,34 @@ def test_a_job_gets_one_line_however_often_it_is_looked_for(chat):
     # another process, or a restart, reads the same mark
     again = JobReports(chat.store, chat.h.events, chat.jobs)
     assert run(again.report_ended) == 0
+    assert len(chat.notices(chat.answer)) == 1
+
+
+def test_the_follower_keeps_to_one_thread_of_its_own(chat, monkeypatch):
+    """The passes take no worker from the requests, and leave no thread."""
+    monkeypatch.setattr(assistant_job_reports, "FOLLOW_SECONDS", 0.01)
+    seen: list[tuple[int, str]] = []
+    enough = threading.Event()
+    read = chat.store.ended_jobs
+
+    def ended_jobs():
+        seen.append((threading.get_ident(), threading.current_thread().name))
+        if len(seen) >= 5:
+            enough.set()
+        return read()
+
+    monkeypatch.setattr(chat.store, "ended_jobs", ended_jobs)
+    chat.jobs.finish(chat.job(), "succeeded", result={"verdict": "pass"})
+
+    async def follow() -> None:
+        async with anyio.create_task_group() as tg:
+            tg.start_soon(chat.reports.follow)
+            assert await anyio.to_thread.run_sync(enough.wait, 10)
+            tg.cancel_scope.cancel()
+
+    run(follow)
+    assert len(set(seen)) == 1
+    assert seen[0][1].startswith(assistant_job_reports.THREAD_NAME)
     assert len(chat.notices(chat.answer)) == 1
 
 

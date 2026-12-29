@@ -24,8 +24,10 @@ the result first.
 
 from __future__ import annotations
 
+import asyncio
 import json
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
 
 import anyio
@@ -51,6 +53,8 @@ JOB_FINISHED = "job_finished"
 FOLLOW_SECONDS = 2.0
 #: The wait after a pass that failed (a held or missing state file).
 RETRY_SECONDS = 30.0
+#: The name of the thread :meth:`JobReports.follow` reads on.
+THREAD_NAME = "job-reports"
 #: A plain error sentence longer than this is cut.
 MAX_ERROR = 300
 #: The model hears about at most this many ended jobs.
@@ -127,24 +131,36 @@ class JobReports:
         self._jobs = jobs
 
     async def follow(self) -> None:
-        """Report ended jobs until cancelled. The search runs on a thread, so
-        a held state file never stops the app's loop."""
-        while True:
-            pause = FOLLOW_SECONDS
-            try:
-                await self.report_ended()
-            except Exception as exc:  # a later pass tries again
-                _log.warning("assistant.job_reports_failed", error=type(exc).__name__)
-                pause = RETRY_SECONDS
-            await anyio.sleep(pause)
+        """Report ended jobs until cancelled. The search runs on one thread of
+        its own, so a held state file never stops the app's loop and the
+        passes never take a worker from the requests."""
+        loop = asyncio.get_running_loop()
+        own = ThreadPoolExecutor(max_workers=1, thread_name_prefix=THREAD_NAME)
 
-    async def report_ended(self) -> int:
+        def on_own_thread(fn: Callable[..., Any], *args: Any) -> Awaitable[Any]:
+            return loop.run_in_executor(own, fn, *args)
+
+        try:
+            while True:
+                pause = FOLLOW_SECONDS
+                try:
+                    await self.report_ended(on_own_thread)
+                except Exception as exc:  # a later pass tries again
+                    _log.warning("assistant.job_reports_failed", error=type(exc).__name__)
+                    pause = RETRY_SECONDS
+                await anyio.sleep(pause)
+        finally:
+            own.shutdown(wait=False, cancel_futures=True)
+
+    async def report_ended(
+        self, in_thread: Callable[..., Awaitable[Any]] = anyio.to_thread.run_sync
+    ) -> int:
         """Report every job that ended since the last pass; how many chats
-        got a line."""
+        got a line. ``in_thread`` runs the state file reads off the loop."""
         added = 0
-        for row in await anyio.to_thread.run_sync(self._store.ended_jobs):
+        for row in await in_thread(self._store.ended_jobs):
             try:
-                found = await anyio.to_thread.run_sync(self._report, row)
+                found = await in_thread(self._report, row)
                 if found is not None:
                     # the event log belongs to the loop's thread
                     self._events.append(row.conversation_id, ChatEvent("notice", found))
