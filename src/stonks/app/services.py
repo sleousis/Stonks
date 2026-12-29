@@ -86,6 +86,7 @@ from stonks.app.subscriptions import SubscriptionService
 from stonks.app.telegram import TelegramService
 from stonks.app.tickets import TicketService
 from stonks.app.ticks import TickService
+from stonks.app.together import TogetherService
 from stonks.app.trial_ledger import TrialLedgerService
 from stonks.app.universes import UniverseService
 from stonks.app.user_strategies import UserStrategyFinder, install_for, uninstall
@@ -350,6 +351,8 @@ class Services:
     real_money: RealMoneyService
     subscriptions: SubscriptionService
     insights: InsightsService
+    #: What moves together and what carries the risk (REQ-BOOKS-TOG-1).
+    together: TogetherService
     ledger: TrialLedgerService
     assistant: AssistantService
     assistant_chat: AssistantChatService
@@ -498,6 +501,7 @@ class Services:
             context, jobs=runner.store, backfill=backfill, assistant=assistant
         )
         deploys = DeployService(context)
+        insights = InsightsService(context, portfolio)
         services = cls(
             context=context,
             runner=runner,
@@ -555,7 +559,8 @@ class Services:
             account=AccountService(context, runner, quotas, auth),
             real_money=RealMoneyService(context),
             subscriptions=SubscriptionService(context),
-            insights=InsightsService(context, portfolio),
+            insights=insights,
+            together=TogetherService(context, portfolio, insights),
             ledger=TrialLedgerService(context),
             assistant=assistant,
             assistant_chat=AssistantChatService(context, assistant),

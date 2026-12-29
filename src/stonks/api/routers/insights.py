@@ -24,6 +24,7 @@ from stonks.app.insights import (
 )
 from stonks.app.period_report import PeriodReportService, PeriodReportView
 from stonks.app.strategy_returns import StrategyReturnsService, StrategyReturnsView
+from stonks.app.together import TogetherRequest, TogetherView
 from stonks.auth import Permission
 
 router = APIRouter(
@@ -120,6 +121,24 @@ def get_look_through(
     (an ETF) split into what it holds, from the latest holdings lists. Your
     real weight in Apple counts AAPL plus its share of SPY and QQQ."""
     return services.insights.look_through(portfolio_id, top=top, as_of=as_of)
+
+
+@router.post(
+    "/together",
+    response_model=TogetherView,
+    operation_id="getTogether",
+    dependencies=needs(Permission.READ),
+)
+def get_together(
+    body: TogetherRequest, services: ServicesDep, principal: PrincipalDep
+) -> TogetherView:
+    """Which holdings of one of your portfolios, a watchlist or a typed list
+    move together, and which carry the risk: the likeness of their daily
+    returns over days they all share, each one's share of the risk next to
+    its share of the money, how many independent bets that is, and what a
+    basket would change before you buy it. A name with too little history
+    has no figure and a reason. It only reads: nothing is ordered."""
+    return services.together.read(principal, body)
 
 
 @router.get(

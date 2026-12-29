@@ -2112,6 +2112,145 @@ export type BarView = {
 };
 
 /**
+ * BasketLine
+ */
+export type BasketLine = {
+    /**
+     * Amount
+     *
+     * Money to put in, in the portfolio's currency.
+     */
+    amount: number;
+    /**
+     * Currency
+     *
+     * Currency of amount. It has to be the answer's own, which is the default.
+     */
+    currency?: string | null;
+    /**
+     * Ticker
+     *
+     * Instrument id, for example AAPL.US
+     */
+    ticker: string;
+};
+
+/**
+ * BasketRow
+ */
+export type BasketRow = {
+    /**
+     * Amount
+     *
+     * Money the basket adds to it, null for the rest.
+     */
+    amount: number | null;
+    /**
+     * Closest
+     *
+     * For a basket name: the holding you have that moves most like it.
+     */
+    closest?: string | null;
+    /**
+     * Closest Alike
+     */
+    closest_alike?: number | null;
+    /**
+     * Currency
+     *
+     * Currency of amount.
+     */
+    currency: string;
+    /**
+     * Held
+     *
+     * The portfolio already holds it.
+     */
+    held: boolean;
+    /**
+     * In Funds
+     *
+     * For a basket name: the part of everything, before the basket, that is already in it through funds you hold. Null when no stored list has it.
+     */
+    in_funds?: number | null;
+    /**
+     * Money After
+     */
+    money_after: number | null;
+    /**
+     * Money Before
+     */
+    money_before: number | null;
+    /**
+     * Risk After
+     */
+    risk_after: number;
+    /**
+     * Risk Before
+     */
+    risk_before: number | null;
+    /**
+     * Same Companies
+     *
+     * How much of the basket name and its closest holding is the same companies, by the funds' stored lists. Null when no list is stored.
+     */
+    same_companies?: number | null;
+    /**
+     * Through
+     *
+     * The funds behind in_funds.
+     */
+    through?: Array<string>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * BasketView
+ *
+ * The portfolio with and without the basket, over the same days.
+ */
+export type BasketView = {
+    /**
+     * Null when a basket name has no figures: see unmeasured.
+     */
+    after: WholeRisk | null;
+    before: WholeRisk;
+    /**
+     * Cash After
+     */
+    cash_after: number;
+    /**
+     * Cost
+     */
+    cost: number;
+    /**
+     * Currency
+     *
+     * Currency of every amount here: the portfolio's.
+     */
+    currency: string;
+    /**
+     * New Money
+     *
+     * The part of the cost the portfolio's cash cannot pay.
+     */
+    new_money: number;
+    /**
+     * Rows
+     */
+    rows: Array<BasketRow>;
+    /**
+     * Unmeasured
+     *
+     * Basket names with no figures (see left_out).
+     */
+    unmeasured: Array<string>;
+};
+
+/**
  * BehaviourBucketView
  */
 export type BehaviourBucketView = {
@@ -4471,6 +4610,54 @@ export type CommitRef = {
      * Title
      */
     title?: string | null;
+};
+
+/**
+ * CompanyRisk
+ *
+ * One company through every way it is held, or what is left of a fund.
+ */
+export type CompanyRisk = {
+    /**
+     * Count
+     *
+     * Companies in the line (more than 1 for others).
+     */
+    count?: number;
+    /**
+     * Direct Share
+     *
+     * Part of money_share held directly.
+     */
+    direct_share: number | null;
+    /**
+     * Funds
+     *
+     * Funds it is held through.
+     */
+    funds?: Array<string>;
+    /**
+     * Kind
+     */
+    kind: 'company' | 'rest_of_fund' | 'others';
+    /**
+     * Money Share
+     */
+    money_share: number | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Risk Share
+     */
+    risk_share: number;
+    /**
+     * Ticker
+     *
+     * The company, or the fund for the rest of it.
+     */
+    ticker: string;
 };
 
 /**
@@ -10896,6 +11083,42 @@ export type FundCoverage = {
 };
 
 /**
+ * FundListView
+ *
+ * A held fund that was split into what it holds.
+ */
+export type FundListView = {
+    /**
+     * As Of
+     *
+     * The day its list describes.
+     */
+    as_of: string;
+    /**
+     * Fund
+     */
+    fund: string;
+    /**
+     * Listed
+     *
+     * Share of the fund its list explains.
+     */
+    listed: number;
+    /**
+     * Measured
+     *
+     * Share of the fund in companies with prices here.
+     */
+    measured: number;
+    /**
+     * Stale
+     *
+     * The list is more than 120 days old.
+     */
+    stale: boolean;
+};
+
+/**
  * FxConversionSettings
  *
  * How a conversion before a buy is sized and costed.
@@ -12142,6 +12365,60 @@ export type HoldingAgreement = {
      * Ticker
      */
     ticker: string | null;
+};
+
+/**
+ * HoldingRisk
+ */
+export type HoldingRisk = {
+    /**
+     * Closest
+     *
+     * The holding it moves most like.
+     */
+    closest?: string | null;
+    /**
+     * Closest Alike
+     */
+    closest_alike?: number | null;
+    /**
+     * Currency
+     *
+     * Currency of value: the answer's.
+     */
+    currency: string;
+    /**
+     * Money Share
+     *
+     * value / everything, cash included. A short holding is negative.
+     */
+    money_share: number | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Risk Share
+     *
+     * Its part of the day-to-day risk. The parts sum to 1. Negative: it takes risk away. Null when it could not be measured (see left_out).
+     */
+    risk_share: number | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Value
+     *
+     * Money in it.
+     */
+    value: number | null;
+    /**
+     * Yearly Swing
+     *
+     * Its own yearly volatility (0.2 = a typical year stays within 20% of its average), null when not measured.
+     */
+    yearly_swing: number | null;
 };
 
 /**
@@ -15859,6 +16136,30 @@ export type LiquiditySettings = {
 };
 
 /**
+ * ListedName
+ */
+export type ListedName = {
+    /**
+     * Amount
+     *
+     * Money in it, in the answer's currency. Leave it out of every name to count the same money in each.
+     */
+    amount?: number | null;
+    /**
+     * Currency
+     *
+     * Currency of amount. It has to be the answer's own, which is the default.
+     */
+    currency?: string | null;
+    /**
+     * Ticker
+     *
+     * Instrument id, for example AAPL.US
+     */
+    ticker: string;
+};
+
+/**
  * ListingView
  *
  * An instrument that was listed on the day asked about.
@@ -18445,6 +18746,32 @@ export type MonthlyReturn = {
 };
 
 /**
+ * MoveGroup
+ *
+ * Holdings that move closely together, so they act like one.
+ */
+export type MoveGroup = {
+    /**
+     * Alike
+     *
+     * Average likeness of its pairs.
+     */
+    alike: number;
+    /**
+     * Money Share
+     */
+    money_share: number | null;
+    /**
+     * Risk Share
+     */
+    risk_share: number;
+    /**
+     * Tickers
+     */
+    tickers: Array<string>;
+};
+
+/**
  * MutedStrategyView
  */
 export type MutedStrategyView = {
@@ -18556,6 +18883,58 @@ export type NewsView = {
      * Tickers
      */
     tickers: Array<string>;
+};
+
+/**
+ * NoFigureView
+ *
+ * A name with no figures, and why.
+ */
+export type NoFigureView = {
+    /**
+     * Currency
+     *
+     * The currency with no rate.
+     */
+    currency?: string | null;
+    /**
+     * Days
+     *
+     * Daily returns it has in the period.
+     */
+    days?: number;
+    /**
+     * First Day
+     */
+    first_day?: string | null;
+    /**
+     * Last Day
+     */
+    last_day?: string | null;
+    /**
+     * Money Share
+     *
+     * Its part of the money, if known.
+     */
+    money_share?: number | null;
+    /**
+     * Needed
+     *
+     * Fewest daily returns that count.
+     */
+    needed?: number;
+    /**
+     * Reason
+     *
+     * no_prices: none stored. short_history: under needed days. starts_late: its first price is past the middle of the period. stopped: its last price is over ten days behind the others. few_shared_days: it trades on other days. no_rate: no exchange rate to the currency, or on too few of the days. no_ticker: Stonks knows no ticker for it. no_value: no price to value it with.
+     */
+    reason: 'no_prices' | 'short_history' | 'starts_late' | 'stopped' | 'few_shared_days' | 'no_ticker' | 'no_rate' | 'no_value';
+    /**
+     * Ticker
+     *
+     * The ticker, or the broker's symbol.
+     */
+    ticker: string;
 };
 
 /**
@@ -22004,6 +22383,46 @@ export type PageWatchlistView = {
      * Total
      */
     total: number;
+};
+
+/**
+ * PairLikeness
+ *
+ * How alike two holdings moved, day by day.
+ */
+export type PairLikeness = {
+    /**
+     * A
+     */
+    a: string;
+    /**
+     * Alike
+     *
+     * Correlation of the daily returns: 1 moves as one, 0 unrelated, -1 opposite.
+     */
+    alike: number;
+    /**
+     * B
+     */
+    b: string;
+    /**
+     * High
+     *
+     * High end of its 95% range.
+     */
+    high: number;
+    /**
+     * Low
+     *
+     * Low end of its 95% range for this many days.
+     */
+    low: number;
+    /**
+     * Same Companies
+     *
+     * With a fund in the pair: the share of the two that is the same companies, by the funds' stored lists. Null when no list is stored.
+     */
+    same_companies?: number | null;
 };
 
 /**
@@ -37581,6 +38000,240 @@ export type TimezoneView = {
 };
 
 /**
+ * TogetherRequest
+ */
+export type TogetherRequest = {
+    /**
+     * As Of
+     *
+     * Last day of prices, and the fund lists known on it. Default today. The holdings are always the latest ones.
+     */
+    as_of?: string | null;
+    /**
+     * Basket
+     *
+     * With a portfolio: names you think of buying. Nothing is ordered.
+     */
+    basket?: Array<BasketLine>;
+    /**
+     * Currency
+     *
+     * Currency of a list or a watchlist. Default: the one its names share, else your own portfolio's. A portfolio always uses its own.
+     */
+    currency?: string | null;
+    /**
+     * Names
+     */
+    names?: Array<ListedName>;
+    /**
+     * Pairs
+     *
+     * Every pair of the largest names, for a grid. False sends only the most and the least alike.
+     */
+    pairs?: boolean;
+    /**
+     * Period
+     *
+     * How far back, ending on as_of.
+     */
+    period?: '3m' | '6m' | '1y' | '3y' | '5y';
+    /**
+     * Portfolio Id
+     *
+     * Default: your own book.
+     */
+    portfolio_id?: string | null;
+    /**
+     * Source
+     *
+     * portfolio (one of yours), watchlist (one of yours) or list (names below).
+     */
+    source?: 'portfolio' | 'watchlist' | 'list';
+    /**
+     * Start
+     *
+     * First day, instead of a period.
+     */
+    start?: string | null;
+    /**
+     * Watchlist Id
+     */
+    watchlist_id?: string | null;
+};
+
+/**
+ * TogetherView
+ */
+export type TogetherView = {
+    /**
+     * As Of
+     *
+     * Last day that may be read.
+     */
+    as_of: string;
+    basket?: BasketView | null;
+    /**
+     * Cash
+     */
+    cash: number | null;
+    /**
+     * Closest
+     */
+    closest: Array<PairLikeness>;
+    /**
+     * Companies
+     *
+     * The same risk with funds split into companies. Empty without a fund list.
+     */
+    companies: Array<CompanyRisk>;
+    /**
+     * Converted
+     *
+     * Currencies converted with the rate of each day.
+     */
+    converted: Array<string>;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Currency Assumed
+     *
+     * Names with no stored currency. Their prices count as the answer's currency.
+     */
+    currency_assumed: Array<string>;
+    /**
+     * Data As Of
+     *
+     * The last price day behind the figures (REQ-API-CORE-18).
+     */
+    readonly data_as_of: string | null;
+    /**
+     * Different Hours
+     *
+     * Some of these markets close hours apart, so by the day they look less alike than they are.
+     */
+    different_hours: boolean;
+    /**
+     * Equal Money
+     *
+     * The same money is counted in each name.
+     */
+    equal_money: boolean;
+    /**
+     * Farthest
+     *
+     * The least alike pairs, the lowest first.
+     */
+    farthest: Array<PairLikeness>;
+    /**
+     * First Day
+     *
+     * First close behind the figures.
+     */
+    first_day: string | null;
+    /**
+     * Funds
+     */
+    funds: Array<FundListView>;
+    /**
+     * Funds Without List
+     */
+    funds_without_list: Array<string>;
+    /**
+     * Groups
+     */
+    groups: Array<MoveGroup>;
+    /**
+     * Holdings
+     *
+     * The largest risk share first.
+     */
+    holdings: Array<HoldingRisk>;
+    /**
+     * Last Day
+     *
+     * Last close behind the figures.
+     */
+    last_day: string | null;
+    /**
+     * Left Out
+     */
+    left_out: Array<NoFigureView>;
+    /**
+     * Limited By
+     *
+     * Names whose first price, or first exchange rate, makes the days start late.
+     */
+    limited_by: Array<string>;
+    /**
+     * Names Left
+     *
+     * Names past the limit that were not read.
+     */
+    names_left: number;
+    /**
+     * Needed Days
+     */
+    needed_days?: number;
+    /**
+     * Order
+     *
+     * Names of the grid, those that move alike side by side.
+     */
+    order: Array<string>;
+    /**
+     * Pairs
+     *
+     * Every pair of the names in order.
+     */
+    pairs: Array<PairLikeness>;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
+    /**
+     * Shared Days
+     *
+     * Daily returns every name has.
+     */
+    shared_days: number;
+    /**
+     * Source
+     */
+    source: 'portfolio' | 'watchlist' | 'list';
+    /**
+     * Stale Day
+     *
+     * last_day when it is older than one trading day, null when it is fresh.
+     */
+    stale_day: string | null;
+    /**
+     * Start
+     *
+     * First day asked for.
+     */
+    start: string;
+    /**
+     * Title
+     *
+     * The watchlist's name.
+     */
+    title?: string | null;
+    /**
+     * Total Value
+     *
+     * Everything, cash included. Null for a list.
+     */
+    total_value: number | null;
+    /**
+     * Watchlist Id
+     */
+    watchlist_id?: string | null;
+    whole: WholeRisk;
+};
+
+/**
  * TokenCreateRequest
  */
 export type TokenCreateRequest = {
@@ -40404,6 +41057,48 @@ export type WhileAwayView = {
 };
 
 /**
+ * WholeRisk
+ *
+ * Everything held, seen as one.
+ */
+export type WholeRisk = {
+    /**
+     * Holdings
+     *
+     * Holdings behind the figures.
+     */
+    holdings: number;
+    /**
+     * Independent Bets
+     *
+     * How many equal, unrelated holdings would spread risk as well (the square of the diversification ratio). Null when too little could be measured.
+     */
+    independent_bets: number | null;
+    /**
+     * Largest
+     *
+     * The holding with the largest risk share.
+     */
+    largest: string | null;
+    /**
+     * Largest Risk Share
+     */
+    largest_risk_share: number | null;
+    /**
+     * Measured Share
+     *
+     * Part of the invested money that has figures (1 = all).
+     */
+    measured_share: number;
+    /**
+     * Yearly Swing
+     *
+     * Yearly volatility of today's holdings over these days, cash included.
+     */
+    yearly_swing: number | null;
+};
+
+/**
  * WorkerConfig
  *
  * The server's ``[lab.offload]`` timing, which the worker follows.
@@ -41414,6 +42109,172 @@ export type PortfolioViewWritable = {
      * Sum of the positions' unrealized_pnl (priced, known cost).
      */
     unrealized_pnl?: number;
+};
+
+/**
+ * TogetherView
+ */
+export type TogetherViewWritable = {
+    /**
+     * As Of
+     *
+     * Last day that may be read.
+     */
+    as_of: string;
+    basket?: BasketView | null;
+    /**
+     * Cash
+     */
+    cash: number | null;
+    /**
+     * Closest
+     */
+    closest: Array<PairLikeness>;
+    /**
+     * Companies
+     *
+     * The same risk with funds split into companies. Empty without a fund list.
+     */
+    companies: Array<CompanyRisk>;
+    /**
+     * Converted
+     *
+     * Currencies converted with the rate of each day.
+     */
+    converted: Array<string>;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Currency Assumed
+     *
+     * Names with no stored currency. Their prices count as the answer's currency.
+     */
+    currency_assumed: Array<string>;
+    /**
+     * Different Hours
+     *
+     * Some of these markets close hours apart, so by the day they look less alike than they are.
+     */
+    different_hours: boolean;
+    /**
+     * Equal Money
+     *
+     * The same money is counted in each name.
+     */
+    equal_money: boolean;
+    /**
+     * Farthest
+     *
+     * The least alike pairs, the lowest first.
+     */
+    farthest: Array<PairLikeness>;
+    /**
+     * First Day
+     *
+     * First close behind the figures.
+     */
+    first_day: string | null;
+    /**
+     * Funds
+     */
+    funds: Array<FundListView>;
+    /**
+     * Funds Without List
+     */
+    funds_without_list: Array<string>;
+    /**
+     * Groups
+     */
+    groups: Array<MoveGroup>;
+    /**
+     * Holdings
+     *
+     * The largest risk share first.
+     */
+    holdings: Array<HoldingRisk>;
+    /**
+     * Last Day
+     *
+     * Last close behind the figures.
+     */
+    last_day: string | null;
+    /**
+     * Left Out
+     */
+    left_out: Array<NoFigureView>;
+    /**
+     * Limited By
+     *
+     * Names whose first price, or first exchange rate, makes the days start late.
+     */
+    limited_by: Array<string>;
+    /**
+     * Names Left
+     *
+     * Names past the limit that were not read.
+     */
+    names_left: number;
+    /**
+     * Needed Days
+     */
+    needed_days?: number;
+    /**
+     * Order
+     *
+     * Names of the grid, those that move alike side by side.
+     */
+    order: Array<string>;
+    /**
+     * Pairs
+     *
+     * Every pair of the names in order.
+     */
+    pairs: Array<PairLikeness>;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
+    /**
+     * Shared Days
+     *
+     * Daily returns every name has.
+     */
+    shared_days: number;
+    /**
+     * Source
+     */
+    source: 'portfolio' | 'watchlist' | 'list';
+    /**
+     * Stale Day
+     *
+     * last_day when it is older than one trading day, null when it is fresh.
+     */
+    stale_day: string | null;
+    /**
+     * Start
+     *
+     * First day asked for.
+     */
+    start: string;
+    /**
+     * Title
+     *
+     * The watchlist's name.
+     */
+    title?: string | null;
+    /**
+     * Total Value
+     *
+     * Everything, cash included. Null for a list.
+     */
+    total_value: number | null;
+    /**
+     * Watchlist Id
+     */
+    watchlist_id?: string | null;
+    whole: WholeRisk;
 };
 
 /**
@@ -56712,6 +57573,47 @@ export type GetStrategyReturnsResponses = {
 };
 
 export type GetStrategyReturnsResponse = GetStrategyReturnsResponses[keyof GetStrategyReturnsResponses];
+
+export type GetTogetherData = {
+    body: TogetherRequest;
+    path?: never;
+    query?: never;
+    url: '/api/insights/together';
+};
+
+export type GetTogetherErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetTogetherError = GetTogetherErrors[keyof GetTogetherErrors];
+
+export type GetTogetherResponses = {
+    /**
+     * Successful Response
+     */
+    200: TogetherView;
+};
+
+export type GetTogetherResponse = GetTogetherResponses[keyof GetTogetherResponses];
 
 export type GetInsightsTotalsData = {
     body?: never;

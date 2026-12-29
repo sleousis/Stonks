@@ -1294,6 +1294,7 @@ flowchart LR
 |---|---|---|
 | Insights | `/insights` | The picked portfolio's value, beta, exposure and largest holding, where the money sits (asset class, sector, currency or holding), returns over periods, a monthly returns heatmap, risk, which strategies agree with each holding, and the snapshot history |
 | Behaviour | `/insights/behaviour` | How you trade by hand: manual and synced broker trades as round trips, P&L by holding time and weekday, win rate, the disposition effect, busy days, revenge trades after a loss, and what trading against the active strategies cost. It says how many trades it is based on, and a group of fewer than 5 trades shows no win rate |
+| What moves together | `/insights/together` | Which holdings move alike and which carry the risk: share of the money against share of the risk, how many independent bets that is, how alike each two are, the companies inside funds, and a basket to try before you buy it. For a portfolio, a watchlist or typed names ([moves-together](moves-together.md)) |
 | Risk | `/insights/risk` | Each measure against the limit it trades under (your own limits where they are stricter), today's VaR and ES with how often the model missed, each strategy's part with its alpha-decay check, and the daily history as a chart and a table |
 
 ```mermaid

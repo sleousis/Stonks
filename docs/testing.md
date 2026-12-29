@@ -153,7 +153,8 @@ A test also keeps its trace when only the final check failed, the one for consol
 
 A journey that fails by chance blocks every pull request. Before you run it again, read the trace and find out why.
 
-- A CI runner shares its CPU and disk between three stacks. A time in milliseconds is a measurement there, not a limit. Compare it with something measured on the same runner, record it, and warn when it misses the product's goal. `test_chat_perf.py` shows how.
+- A CI runner shares its CPU and disk between three stacks. A time in milliseconds is a measurement there, not a limit. Compare it with something measured on the same runner, record it, and warn when it misses the product's goal. `test_chat_perf.py` and `test_auth_timings.py` show how.
+- The console draws a change a frame after the press. Wait for what is drawn (`expect(...)`) before you read a value, press again or type over a field the page fills in.
 - The second factor goes stale after 15 seconds on this stack. After any admin action wait with `answer_step_up_if_asked`, which gives a fresh code when the console asks.
 - A control that does nothing, a page that jumps or a read that comes back 401 is usually the app's fault. Fix it there and add a spec.
 - A test that drains the app uses the `no_trading_due` fixture, because a drain is refused shortly before a trading run by the real clock.
