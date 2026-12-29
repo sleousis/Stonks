@@ -336,7 +336,8 @@ class TaskStore:
         keep: int | None = None,
     ) -> bool:
         """End a run, once. ``evidence`` is ``(task id, digest)`` to remember
-        for the next one. ``keep`` drops the task's older runs."""
+        for the next one, unless the task changed during the run: the new
+        question was never answered. ``keep`` drops the task's older runs."""
         run_id = run if isinstance(run, str) else run.id
         with self._state() as state, state.transaction():
             done = state.execute(
@@ -348,8 +349,9 @@ class TaskStore:
                 return False
             if evidence is not None:
                 state.execute(
-                    "UPDATE assistant_tasks SET last_evidence = ? WHERE id = ?",
-                    [evidence[1], evidence[0]],
+                    "UPDATE assistant_tasks SET last_evidence = ? WHERE id = ? AND updated_at <="
+                    " (SELECT started_at FROM assistant_task_runs WHERE id = ?)",
+                    [evidence[1], evidence[0], run_id],
                 )
             if keep is not None:
                 state.execute(

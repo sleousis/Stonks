@@ -218,6 +218,14 @@ def test_a_condition_that_is_not_met_is_silent(world, model, bridge):
     assert "There is one." in answer and "TELL" not in answer
 
 
+def test_an_answer_that_is_only_the_yes_line_is_never_shown_empty(world, model):
+    world.new(condition="there is a halt")
+    model.turns = [READ, Script(text="TELL: yes")]
+    told = world.run_at(day(0))
+    assert told["status"] == "told"
+    assert world.chat.store.all_messages(told["conversationId"])[-1].content.strip()
+
+
 def test_a_run_that_fails_says_so(world, model):
     world.new()
     model.turns = [Script(error="gone")]
@@ -372,16 +380,48 @@ def test_run_now_answers_in_a_chat_and_sends_no_notice(world, model):
     assert world.call("GET").json()["items"][0]["nextRunAt"].startswith("2026-12-21T08:00")
 
 
-def test_run_now_that_cannot_start_sends_no_notice(world, app):
+def _with_a_closed_portfolio(world, app) -> dict[str, Any]:
+    """Alice's task on a portfolio she closed later."""
     with app.state.services.context.state() as state:
         alice = UserRepository(state).get(world.people["alice"]["id"])
         book = PortfolioRepository(state).create(Scope.for_user(alice), name="Old")
     task = world.new(portfolioId=book.id)
     with app.state.services.context.state() as state:
         state.execute("UPDATE portfolios SET status = 'archived' WHERE id = ?", [book.id])
-    assert world.call("POST", f"/{task['id']}/run").status_code == 409
-    assert world.last()["reason"] == "portfolio_gone"
-    assert world.sent == []
+    return task
+
+
+def test_run_now_on_a_closed_portfolio_says_what_to_do(world, app):
+    task = _with_a_closed_portfolio(world, app)
+    resp = world.call("POST", f"/{task['id']}/run")
+    assert resp.status_code == 409 and "portfolio is closed" in resp.json()["detail"]
+    assert world.last() is None and world.sent == []
+
+
+def test_a_task_on_a_closed_portfolio_fails_and_can_still_be_turned_off(world, app):
+    task = _with_a_closed_portfolio(world, app)
+    world.clock.set(day(0))
+    world.step()
+    assert (world.last()["status"], world.last()["reason"]) == ("failed", "portfolio_gone")
+    assert world.titles() == [assistant_tasks.FAILED[0]]
+    body = {k: task[k] for k in ("title", "question", "condition", "schedule", "portfolioId")}
+    off = world.call("PUT", f"/{task['id']}", json={**body, "enabled": False})
+    assert off.status_code == 200 and off.json()["enabled"] is False
+    on = world.call("PUT", f"/{task['id']}", json={**body, "enabled": True})
+    assert on.status_code == 404
+
+
+def test_a_question_changed_during_a_run_is_not_silenced_by_it(world, model):
+    """The old run's data was never told as the answer to the new question."""
+    task = world.new()
+    [row] = world.tasks.store.tasks(world.people["alice"]["id"])
+    run_id = world.tasks.store.claim(row, next_run_at=day(1), now=day(0))
+    world.clock.set(day(0) + timedelta(seconds=30))
+    body = {"question": "Any fills?", "schedule": DAILY}
+    assert world.call("PUT", f"/{task['id']}", json=body).status_code == 200
+    world.tasks.store.finish(run_id, "told", now=world.clock.now(), evidence=(row.id, "old"))
+    [row] = world.tasks.store.tasks(world.people["alice"]["id"])
+    assert row.last_evidence is None
 
 
 def test_a_run_keeps_the_rights_of_the_persons_own_messages(world, model):

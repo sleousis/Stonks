@@ -235,7 +235,12 @@ class AssistantTaskService:
         return task
 
     def _terms(self, principal: Principal, body: TaskWrite) -> tuple[TaskTerms, datetime | None]:
-        if body.portfolio_id is not None and not self._owns(principal.user_id, body.portfolio_id):
+        # a task on a portfolio closed since can still be turned off: it reads nothing
+        if (
+            body.enabled
+            and body.portfolio_id is not None
+            and not self._owns(principal.user_id, body.portfolio_id)
+        ):
             raise ChatError("No such portfolio.", code="not_found", status=404)
         terms = TaskTerms(
             title=body.title or fallback_title(body.question),
@@ -329,6 +334,13 @@ class AssistantTaskService:
             raise ChatError(
                 "Another answer is still running. Stop it or wait for it.",
                 code="busy",
+                status=409,
+            )
+        portfolio_id = task.terms.portfolio_id
+        if portfolio_id and not self._owns(principal.user_id, portfolio_id):
+            raise ChatError(
+                "Its portfolio is closed. Change the task and pick another one.",
+                code="portfolio_gone",
                 status=409,
             )
         quotas_for(self._ctx).charge(principal.user_id, MESSAGE_QUOTA)
@@ -497,7 +509,7 @@ class AssistantTaskService:
         tell, text = True, end.message.content
         if task.terms.condition:
             tell, text = tasks.verdict(text)
-            if text != end.message.content:
+            if text and text != end.message.content:  # only the verdict: it is the answer
                 self._chat.store.update_message(end.message.id, content=text)
         read = [
             (m.tool_name or "", m.content)

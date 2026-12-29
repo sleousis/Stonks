@@ -66,11 +66,11 @@ describe('AssistantTasksPage', () => {
     fixture.detectChanges();
   }
 
-  async function render(tasks: TasksView) {
+  async function render(tasks: TasksView, portfolios: unknown[] = []) {
     fixture = TestBed.createComponent(AssistantTasksPage);
     fixture.detectChanges();
     (await nextRequest(http, API)).flush(tasks);
-    (await nextRequest(http, '/api/portfolios')).flush(page([]));
+    (await nextRequest(http, '/api/portfolios')).flush(page(portfolios));
     await settle();
     (await nextRequest(http, '/api/assistant/briefings/prefs')).flush({
       available: true,
@@ -152,6 +152,26 @@ describe('AssistantTasksPage', () => {
     (await nextRequest(http, API)).flush(view());
     await settle();
     expect(el.textContent).toContain('New task');
+  });
+
+  it('lets a task on a closed portfolio move to an open one', async () => {
+    const books = [
+      { id: 'pf_a', name: 'Growth', status: 'active' },
+      { id: 'pf_b', name: 'Income', status: 'paused' },
+      { id: 'pf_old', name: 'Old', status: 'archived' },
+    ];
+    await render(view({ items: [{ ...TASK, portfolioId: 'pf_old' }] }), books);
+    const offered = [...el.querySelectorAll('#task-portfolio option')].map((o) => o.textContent);
+    expect(offered).toEqual(['All my portfolios', 'Growth', 'Income']);
+    button('Change').click();
+    fixture.detectChanges();
+    submit();
+    const req = await nextRequest(http, `${API}/tsk_1`, 'PUT');
+    expect(req.request.body.portfolioId).toBeNull();
+    req.flush(TASK);
+    await tick();
+    (await nextRequest(http, API)).flush(view());
+    await settle();
   });
 
   it('pauses all with one switch', async () => {

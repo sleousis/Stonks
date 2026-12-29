@@ -330,7 +330,7 @@
         }
       </fieldset>
 
-      @if ((portfolios.hasValue() ? portfolios.value() : []).length > 1) {
+      @if (openPortfolios().length > 1) {
         <div class="field">
           <label for="task-portfolio">{{ 'Portfolio' | t }}</label>
           <select
@@ -339,7 +339,7 @@
             (change)="portfolio.set($any($event.target).value)"
           >
             <option value="" [selected]="!portfolio()">{{ 'All my portfolios' | t }}</option>
-            @for (p of portfolios.value() ?? []; track p.id) {
+            @for (p of openPortfolios(); track p.id) {
               <option [value]="p.id" [selected]="p.id === portfolio()">{{ p.name }}</option>
             }
           </select>

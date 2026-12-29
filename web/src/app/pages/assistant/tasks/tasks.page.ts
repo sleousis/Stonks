@@ -112,6 +112,12 @@ export class AssistantTasksPage {
   readonly markets = computed(() =>
     marketOptions(this.tasks.hasValue() ? this.tasks.value().calendars : []),
   );
+  /** Portfolios a task can read: a closed one cannot be picked. */
+  readonly openPortfolios = computed(() =>
+    (this.portfolios.hasValue() ? this.portfolios.value() : []).filter(
+      (p) => p.status !== 'archived',
+    ),
+  );
   readonly weekdays = computed(() => {
     const long = dayNames('long');
     return dayNames().map((short, i) => ({ short, long: long[i] }));
@@ -154,7 +160,10 @@ export class AssistantTasksPage {
     this.errors.set({});
     this.question.set(task.question);
     this.condition.set(task.condition ?? '');
-    this.portfolio.set(task.portfolioId ?? '');
+    // its portfolio was closed: the list shows "All my portfolios" instead
+    const gone =
+      this.portfolios.hasValue() && !this.openPortfolios().some((p) => p.id === task.portfolioId);
+    this.portfolio.set(gone ? '' : (task.portfolioId ?? ''));
     const s = task.schedule;
     this.kind.set(s.type);
     if (s.type === 'daily') {
