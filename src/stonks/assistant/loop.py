@@ -42,7 +42,7 @@ from typing import Any, Literal
 
 import anyio
 
-from stonks.assistant import catalog, disclaimer
+from stonks.assistant import catalog, disclaimer, instruments
 from stonks.assistant.grounding import (
     check_grounding,
     flag_note,
@@ -506,6 +506,8 @@ class AgentLoop:
             outcome = ToolOutcome(ok=False, error=RESEARCH_ONLY)
         elif name == "draft_order" and not self._resolved(conversation_id, arguments):
             outcome = ToolOutcome(ok=False, error=UNRESOLVED)
+        elif unknown := self._unknown_instruments(conversation_id, name, arguments):
+            outcome = ToolOutcome(ok=False, error=instruments.refusal(unknown))
         elif runs_at_once:
             if name == "draft_order":
                 arguments["retry_key"] = f"{conversation_id}:{tool_call.id}"
@@ -674,6 +676,24 @@ class AgentLoop:
                 return True
         return False
 
+    def _unknown_instruments(
+        self, conversation_id: str, name: str, arguments: dict[str, Any]
+    ) -> list[str]:
+        """The instruments a call names that neither the person nor a Stonks
+        result in this conversation gave (CHAT-SAFE-35)."""
+        wanted = instruments.named(name, arguments)
+        if not wanted:
+            return []
+        messages = self._store.messages(conversation_id)
+        asked = {c.id: c.arguments for m in messages for c in m.tool_calls}
+        results = (
+            (m.tool_name or "", asked.get(m.tool_call_id or "", {}), _read(m.content))
+            for m in reversed(messages)
+            if m.role == "tool"
+        )
+        said = instruments.said(m.content for m in messages if m.role == "user")
+        return instruments.unknown(wanted, said, results)
+
     def _note(
         self,
         name: str,
@@ -836,3 +856,11 @@ def _untrusted(message: ChatMessage) -> ChatMessage:
 
 
 _instrument_ids = catalog.instrument_ids
+
+
+def _read(content: str) -> Any:
+    """A stored tool answer, or None for one that was cut short."""
+    try:
+        return json.loads(content)
+    except ValueError:
+        return None

@@ -187,6 +187,24 @@ def test_two_turns_at_once_cannot_both_pass_the_write_limit(store, path):
 # ---- grounding ----------------------------------------------------------------------
 
 
+def test_a_read_needs_a_ticker_somebody_gave(store):
+    """CHAT-SAFE-35 in the loop behind Telegram and the scheduled briefings."""
+    conv = store.create(OWNER)
+    loop, _, bridge = _loop(
+        store,
+        [
+            Script(calls=(call("get_bars", {"ticker": "ZZZ.US"}, id="b1"),)),
+            Script(calls=(call("get_portfolio", {}, id="p1"),)),
+            Script(calls=(call("get_bars", {"ticker": "AAPL.US"}, id="b2"),)),
+            Script(text="Done."),
+        ],
+    )
+    events = _run(loop.send(conv.id, "how are my holdings doing?"))
+    first = next(e.data for e in events if e.kind == "tool_result")
+    assert "ZZZ.US" in first["error"] and "search_instruments" in first["error"]
+    assert [a for n, a in bridge.calls if n == "get_bars"] == [{"ticker": "AAPL.US"}]
+
+
 def test_a_draft_needs_a_resolved_ticker_and_gets_a_retry_key(store):
     conv = store.create(OWNER)
     draft = call("draft_order", {"ticker": "AAPL.US", "side": "buy", "quantity": 1}, id="d1")

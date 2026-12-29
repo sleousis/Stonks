@@ -7,7 +7,7 @@ import json
 from datetime import UTC, date, datetime
 from typing import Any
 
-from stonks.assistant import catalog, conduct, listings
+from stonks.assistant import catalog, conduct, instruments, listings
 from stonks.assistant.chat_grounding import ToolData, asked_date
 from stonks.assistant.chat_store import MessageRow
 from stonks.assistant.turn.context import TurnContext, log
@@ -133,6 +133,30 @@ class Branch:
             if ticker in catalog.instrument_ids(payload.get("result")):  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
                 return True
         return False
+
+    def unknown_instruments(self, tool: str, arguments: dict[str, Any]) -> list[str]:
+        """The instruments a call names that nobody gave (CHAT-SAFE-35): not
+        the person's messages, chips and picks, and no Stonks result on this
+        chat's branch."""
+        wanted = instruments.named(tool, arguments)
+        if not wanted:
+            return []
+        path = self.ctx.store.path(self.ctx.input.conversation_id, self.ctx.state.leaf_id)
+        own = [m for m in path if m.role == "user" or m.tool_name == "ask_user"]
+        chips = {
+            str(ref.get("id", "")).upper()
+            for m in own
+            for ref in m.context_refs
+            if ref.get("kind") == "ticker" and not ref.get("gone")
+        }
+        given = instruments.said(m.content for m in own) | chips | set(self.ctx.state.listings)
+        asked = {c.id: c.arguments for m in path for c in m.tool_calls}
+        results = (
+            (m.tool_name or "", asked.get(m.tool_call_id or "", {}), self._tool_payload(m))
+            for m in reversed(path)
+            if m.role == "tool"
+        )
+        return instruments.unknown(wanted, given, results)
 
     def _tool_payload(self, m: MessageRow) -> dict[str, Any]:
         """A tool row's whole result, also when the model saw a short one."""

@@ -4170,6 +4170,7 @@
   "Not run": "Δεν εκτελέστηκε",
   "Not run yet.": "Δεν έχει εκτελεστεί ακόμη.",
   "Not run: you moved on": "Δεν εκτελέστηκε: προχωρήσατε",
+  "Not run: the ticker has to be looked up first": "Δεν εκτελέστηκε: το σύμβολο πρέπει πρώτα να αναζητηθεί",
   "Not run: the time for this answer ran out": "Δεν εκτελέστηκε: τελείωσε ο χρόνος για αυτή την απάντηση",
   "Not run: {reason}": "Δεν εκτελέστηκε: {reason}",
   "Not said": "Δεν δηλώθηκε",
