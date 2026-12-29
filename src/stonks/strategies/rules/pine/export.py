@@ -204,8 +204,8 @@ class _Writer:
             "//",
             *text.comment(
                 f"To use it: open a chart with candles of {size}, open the Pine Editor, "
-                "paste all of this and press Add to chart. Each candle decides at its close and the order fills at the "
-                "next open, as in Stonks."
+                "paste all of this and press Add to chart. Each candle decides at its close "
+                "and the order fills at the next open, as in Stonks."
             ),
         ]
         for title, notes in (

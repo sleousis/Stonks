@@ -25,7 +25,10 @@ class PineNote:
 
 
 def _said(note_id: str, kind: NoteKind, en: str, el: str, **values: object) -> PineNote:
-    return PineNote(note_id, kind, Said(en.format(**values), el.format(**values)))
+    """The note in both languages. A value that is itself ``Said`` reads in its own."""
+    in_en = {k: v.en if isinstance(v, Said) else v for k, v in values.items()}
+    in_el = {k: v.el if isinstance(v, Said) else v for k, v in values.items()}
+    return PineNote(note_id, kind, Said(en.format(**in_en), el.format(**in_el)))
 
 
 _UNITS: dict[str, tuple[str, str, str, str]] = {
@@ -45,8 +48,10 @@ def candle(interval: Interval) -> Said:
     return Said(f"{n} {one if n == 1 else many}", f"{n} {one_el if n == 1 else many_el}")
 
 
-def percent(share: float) -> str:
-    return f"{share:.4f}".rstrip("0").rstrip(".") + "%"
+def percent(share: float) -> Said:
+    """``0.025%``, with a decimal comma in Greek."""
+    said = f"{share:.4f}".rstrip("0").rstrip(".") + "%"
+    return Said(said, said.replace(".", ","))
 
 
 # ---- no script at all ---------------------------------------------------------
@@ -184,6 +189,16 @@ def different(
         "ανοίξετε το κουμπί ADJ κάτω από το γράφημα. Το Stonks διαβάζει τιμές που μετρούν και τα "
         "μερίσματα.",
     )
+    if spec.risk.has_price_exit:
+        yield _said(
+            "stops",
+            "different",
+            "The stops. Stonks watches them on prices without dividends. With ADJ on, the stops "
+            "of the script count dividends too, so one can sell on another day.",
+            "Τα stop. Το Stonks τα παρακολουθεί σε τιμές χωρίς μερίσματα. Με ανοιχτό το "
+            "ADJ, τα stop του κώδικα μετρούν και τα μερίσματα, οπότε κάποιο μπορεί να πουλήσει "
+            "άλλη ημέρα.",
+        )
     yield _said(
         "history",
         "different",

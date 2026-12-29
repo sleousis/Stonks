@@ -37,7 +37,7 @@ The tests run the script text with a small Pine reader of our own (`tests/unit/p
 | Crosses above | At or below one candle ago, above now | The same test, with the earlier value from the same window |
 | When it decides | At the close | At the close |
 | When an order fills | At the next open | At the next open |
-| Stops | On the close, against the price paid | The same |
+| Stops | On the close, against the price paid, without dividends | The same rule on the prices of the chart, so with ADJ on they count dividends |
 
 ## What it leaves out
 

@@ -96,12 +96,31 @@ def test_everything_left_out_is_in_the_file_and_in_the_answer() -> None:
         "risk_rules",
         "ranges",
     ]
-    assert _ids(result.different) == ["prices", "history", "size", "costs", "candles", "volume"]
+    assert _ids(result.different) == [
+        "prices",
+        "stops",
+        "history",
+        "size",
+        "costs",
+        "candles",
+        "volume",
+    ]
     assert result.script is not None
     said = " ".join(result.script.replace("//", " ").split())
     for note in (*result.missing, *result.different):
         assert " ".join(note.said.en.split()) in said, note.id
         assert note.said.el and note.said.el != note.said.en
+
+
+def test_stops_say_that_dividends_count_differently() -> None:
+    """Stonks measures read adjusted prices, its stops the price as traded."""
+    assert "stops" not in _ids(export(rules(CLOSE)).different)
+    assert "stops" in _ids(export(rules(CLOSE, risk={"stop_loss_pct": 0.1})).different)
+
+
+def test_greek_notes_write_a_decimal_comma() -> None:
+    costs = next(n.said for n in export(rules(CLOSE)).different if n.id == "costs")
+    assert "0.025%" in costs.en and "0,025%" in costs.el
 
 
 def test_a_typed_list_of_names_stays_home() -> None:
