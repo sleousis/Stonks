@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/screener"
+
+[title]
+en = "The dividend yield is right after a share split"
+el = "Σωστή μερισματική απόδοση μετά από διάσπαση μετοχής"
+
+[body]
+en = "For a year after a company split its shares, the screener could show a dividend yield many times too high. It now counts every dividend in today's shares. A screen that filters on dividend yield may list different companies."
+el = "Για έναν χρόνο μετά τη διάσπαση των μετοχών μιας εταιρείας, ο Σαρωτής μπορούσε να δείχνει μερισματική απόδοση πολλές φορές μεγαλύτερη από την πραγματική. Τώρα μετρά κάθε μέρισμα στις σημερινές μετοχές. Μια σάρωση με φίλτρο στη μερισματική απόδοση μπορεί να δείξει διαφορετικές εταιρείες."

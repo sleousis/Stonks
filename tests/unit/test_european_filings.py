@@ -197,6 +197,31 @@ def test_one_broken_report_is_skipped_and_all_broken_is_an_error():
     assert _source().fetch_european_facts(LEI, [1999]) == []
 
 
+@pytest.mark.parametrize(
+    "facts",
+    [
+        ["not a map"],
+        {"a": "text"},
+        {
+            "a": {
+                "value": "1",
+                "decimals": "many",
+                "dimensions": {
+                    "concept": "ifrs-full:Assets",
+                    "unit": "iso4217:EUR",
+                    "period": "2023-01-01T00:00:00",
+                },
+            }
+        },
+    ],
+)
+def test_a_malformed_report_is_skipped_like_a_broken_one(facts):
+    broken = PAGES | {f"/{LEI}/1.json": {"facts": facts}}
+    assert _source(broken).fetch_european_facts(LEI, [2022, 2023])
+    with pytest.raises(DataSourceError, match="malformed"):
+        _source(broken).fetch_european_facts(LEI, [2022])
+
+
 def test_the_client_names_itself_and_reads_each_index_once():
     session = Session(PAGES)
     source = EuropeanFilingsSource(session=session, sleep=lambda _: None)

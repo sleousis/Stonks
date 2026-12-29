@@ -347,15 +347,18 @@ class EuropeanFilingsSource:
         be read is skipped and logged, unless none of them can."""
         reports: list[tuple[EuropeanFiling, Sequence[_Figure]]] = []
         filings = self.filings([lei], years)
-        failed: DataSourceError | None = None
+        failed: Exception | None = None
         for filing in filings:
             try:
                 document = self._json(filing.json_path)
-            except DataSourceError as exc:
+                figures = parse_report(document, filing.report_end)
+            except (DataSourceError, AttributeError, TypeError, ValueError) as exc:
                 _log.warning("european_filings.report_failed", lei=lei, error=str(exc))
                 failed = exc
                 continue
-            reports.append((filing, parse_report(document, filing.report_end)))
+            reports.append((filing, figures))
         if failed is not None and not reports:
-            raise failed
+            if isinstance(failed, DataSourceError):
+                raise failed
+            raise DataSourceError("the European filings index sent a malformed report") from failed
         return report_versions(reports)
