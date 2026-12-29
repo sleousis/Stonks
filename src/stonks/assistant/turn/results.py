@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from stonks.assistant import catalog, widgets
+from stonks.assistant import catalog, instruments, widgets
 from stonks.assistant.context import shorten_result
 from stonks.assistant.injection import looks_like_injection
 from stonks.assistant.model import ToolCall
@@ -17,6 +17,7 @@ from stonks.assistant.turn.context import TurnContext
 from stonks.assistant.turn.rules import Rules
 from stonks.assistant.turn.types import Suggest
 from stonks.assistant.turn.words import (
+    LOOK_UP_REASON,
     NOT_CHECKED_HINT,
     NOT_CHECKED_WORDS,
     NOT_RUN,
@@ -274,7 +275,7 @@ class Results:
 
     def _holder(self, call: ToolCall) -> int | None:
         """The assistant message that made the call."""
-        return self.ctx.calls.parent.get(call.id) or self._branch.caller_of(call.id)
+        return self._branch.message_of(call.id)
 
     def refuse(
         self,
@@ -291,7 +292,7 @@ class Results:
             call,
             {"ok": False, "error": msg},
             status="not_run",
-            reason=reason or msg,
+            reason=reason or (LOOK_UP_REASON if instruments.is_refusal(msg) else msg),
             badge=badge,
             writes=writes,
         )

@@ -103,7 +103,7 @@ def test_a_past_date_question_passes_as_of_and_labels_the_rest(tmp_path):
     bridge = PitBridge()
     h = harness(tmp_path, model, bridge=bridge)
     cid = h.conversation()
-    _turn(h, cid, "How was my book on 2025-06-30?")
+    _turn(h, cid, "How was AAPL in my book on 2025-06-30?")
     calls = dict(bridge.calls)
     assert calls["get_portfolio"] == {"exchange": "US", "as_of": "2025-06-30"}
     assert calls["search_instruments"] == {"ticker": "AAPL"}

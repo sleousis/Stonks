@@ -10,7 +10,7 @@
   fits 80% of the context window (CHAT-MEM-3). In a newest turn that is too
   long on its own the oldest tool results become short notes (CHAT-FAIL-35),
   and one that still cannot fit raises :class:`ContextOverflow` (CHAT-MEM-2).
-- :func:`effective_context`: the window really loaded (CHAT-MEM-1).
+- :func:`effective_context`: the window a request gets (CHAT-MEM-1).
 - :func:`summary_due`: past 70% of the budget, a summary starts (CHAT-MEM-6).
 - :func:`truncated_prompt`: the server read fewer tokens than were sent
   (CHAT-MEM-8).
@@ -53,12 +53,13 @@ class ContextOverflow(ModelError):
         self.budget = budget
 
 
-def effective_context(num_ctx: int, loaded: int | None) -> int:
-    """The context the model really has: the loaded window when the server
-    reports a smaller one than the setting asks for."""
-    if loaded is None or loaded <= 0:
+def effective_context(num_ctx: int, model_window: int | None) -> int:
+    """The context a chat request gets: the ``num_ctx`` it sends, at most the
+    model's own window. The window of an earlier load does not count: Ollama
+    loads the model again when a request asks for another one."""
+    if model_window is None or model_window <= 0:
         return num_ctx
-    return min(num_ctx, loaded)
+    return min(num_ctx, model_window)
 
 
 def prompt_budget(context_tokens: int, reserve_tokens: int) -> int:

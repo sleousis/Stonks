@@ -143,7 +143,7 @@ def test_a_write_at_stop_finishes_its_card_shows_done_and_cleanup_runs(tmp_path)
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at AAPL.US")
             await until(lambda: bridge.calls)
             await h.runtime.stop(tid)
             return tid

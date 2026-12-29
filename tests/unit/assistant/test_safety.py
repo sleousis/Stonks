@@ -187,6 +187,24 @@ def test_two_turns_at_once_cannot_both_pass_the_write_limit(store, path):
 # ---- grounding ----------------------------------------------------------------------
 
 
+def test_a_read_needs_a_ticker_somebody_gave(store):
+    """CHAT-SAFE-35 in the loop behind Telegram and the scheduled briefings."""
+    conv = store.create(OWNER)
+    loop, _, bridge = _loop(
+        store,
+        [
+            Script(calls=(call("get_bars", {"ticker": "ZZZ.US"}, id="b1"),)),
+            Script(calls=(call("get_portfolio", {}, id="p1"),)),
+            Script(calls=(call("get_bars", {"ticker": "AAPL.US"}, id="b2"),)),
+            Script(text="Done."),
+        ],
+    )
+    events = _run(loop.send(conv.id, "how are my holdings doing?"))
+    first = next(e.data for e in events if e.kind == "tool_result")
+    assert "ZZZ.US" in first["error"] and "search_instruments" in first["error"]
+    assert [a for n, a in bridge.calls if n == "get_bars"] == [{"ticker": "AAPL.US"}]
+
+
 def test_a_draft_needs_a_resolved_ticker_and_gets_a_retry_key(store):
     conv = store.create(OWNER)
     draft = call("draft_order", {"ticker": "AAPL.US", "side": "buy", "quantity": 1}, id="d1")
@@ -203,7 +221,9 @@ def test_a_draft_needs_a_resolved_ticker_and_gets_a_retry_key(store):
     results = [e.data for e in events if e.kind == "tool_result"]
     assert results[0]["error"] == UNRESOLVED
     ran = [a for n, a in bridge.calls if n == "draft_order"]
-    assert ran == [{**draft.arguments, "retry_key": f"{conv.id}:d2"}]
+    # Stonks makes the key, whatever the model sent
+    assert len(ran) == 1 and ran[0].pop("retry_key") not in ("mine", "", None)
+    assert ran == [draft.arguments]
     turns = store.turns(conv.id)
     assert turns[-1]["draft_ids"] and turns[-1]["prompt_version"] == PROMPT_VERSION
     assert (
@@ -215,6 +235,24 @@ def test_a_draft_needs_a_resolved_ticker_and_gets_a_retry_key(store):
         "search_instruments",
         "draft_order",
     ]
+
+
+def test_two_drafts_of_one_chat_never_share_a_retry_key(store):
+    """Some servers number calls from zero in every answer."""
+    conv = store.create(OWNER)
+    buy = {"ticker": "AAPL.US", "side": "buy", "quantity": 1}
+    loop, _, bridge = _loop(
+        store,
+        [
+            Script(calls=(call("search_instruments", {"q": "apple"}, id="call_0"),)),
+            Script(calls=(call("draft_order", buy, id="call_0"),)),
+            Script(calls=(call("draft_order", {**buy, "quantity": 2}, id="call_0"),)),
+            Script(text="drafted"),
+        ],
+    )
+    _run(loop.send(conv.id, "draft 1 apple, then 2"))
+    keys = [a["retry_key"] for n, a in bridge.calls if n == "draft_order"]
+    assert len(keys) == 2 and len(set(keys)) == 2
 
 
 def test_tool_results_reach_the_model_as_untrusted_data(store):
