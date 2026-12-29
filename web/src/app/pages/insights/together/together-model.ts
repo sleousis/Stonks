@@ -163,8 +163,12 @@ export function verdict(view: TogetherView): string | null {
   }
   const values = { n: whole.holdings, bets: betsText(whole.independent_bets) };
   const mine = view.source === 'portfolio';
+  // Never "your 13 holdings" to somebody who has 14.
+  const own = view.left_out.length
+    ? t('The {n} holdings with a figure spread risk like {bets} unrelated ones.', values)
+    : t('Your {n} holdings spread risk like {bets} unrelated ones.', values);
   let head = mine
-    ? t('Your {n} holdings spread risk like {bets} unrelated ones.', values)
+    ? own
     : t('These {n} names spread risk like {bets} unrelated ones.', values);
   if (whole.holdings === 1) {
     head = mine

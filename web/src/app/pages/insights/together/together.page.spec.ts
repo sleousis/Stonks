@@ -75,7 +75,7 @@ describe('TogetherPage', () => {
       as_of: null,
     });
     const page = text(el);
-    expect(page).toContain('Your 5 holdings spread risk like 2.4 unrelated ones.');
+    expect(page).toContain('The 5 holdings with a figure spread risk like 2.4 unrelated ones.');
     expect(page).toContain('Money against risk');
     expect(page).toContain('Prices in GBP are turned into USD with the rate of each day.');
     expect(page).toContain('It is not a forecast and not advice.');

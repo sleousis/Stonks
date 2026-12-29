@@ -11250,6 +11250,7 @@
   "Opposite ways": "Κινούνται αντίθετα",
   "Only {share} of the invested money has enough price history, too little for one figure.": "Μόνο το {share} των επενδυμένων χρημάτων έχει αρκετό ιστορικό τιμών, πολύ λίγο για ένα συνολικό μέγεθος.",
   "Your {n} holdings spread risk like {bets} unrelated ones.": "Οι {n} θέσεις σας μοιράζουν τον κίνδυνο σαν {bets} άσχετες μεταξύ τους.",
+  "The {n} holdings with a figure spread risk like {bets} unrelated ones.": "Οι {n} θέσεις με μέγεθος μοιράζουν τον κίνδυνο σαν {bets} άσχετες μεταξύ τους.",
   "These {n} names spread risk like {bets} unrelated ones.": "Αυτοί οι {n} τίτλοι μοιράζουν τον κίνδυνο σαν {bets} άσχετοι μεταξύ τους.",
   "{ticker} carries {risk} of the risk with {money} of the money.": "{ticker}: {risk} του κινδύνου με {money} των χρημάτων.",
   "Stonks has no prices for it.": "Το Stonks δεν έχει τιμές για αυτόν.",

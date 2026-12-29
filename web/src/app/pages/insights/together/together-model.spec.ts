@@ -72,8 +72,11 @@ describe('what moves together, in words and rows', () => {
   });
 
   it('opens with the count, and says who carries the most', () => {
-    expect(verdict(TOGETHER)).toBe(
+    expect(verdict({ ...TOGETHER, left_out: [] })).toBe(
       'Your 5 holdings spread risk like 2.4 unrelated ones. NVDA.US carries 38.0% of the risk with 20.0% of the money.',
+    );
+    expect(verdict(TOGETHER)).toContain(
+      'The 5 holdings with a figure spread risk like 2.4 unrelated ones.',
     );
   });
 
