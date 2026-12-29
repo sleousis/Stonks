@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from stonks.telegram.api import Button, TelegramApi, TelegramUpdate
+from stonks.telegram.api import Button, TelegramApi, UpdateBatch
 
 LOG_ENV = "STONKS_E2E_TELEGRAM_LOG"
 
@@ -25,8 +25,8 @@ class FileTelegramApi(TelegramApi):
     def __init__(self, path: Path) -> None:
         self._path = Path(path)
 
-    def get_updates(self, offset: int | None, timeout: int) -> list[TelegramUpdate]:
-        return []
+    def get_updates(self, offset: int | None, timeout: int) -> UpdateBatch:
+        return UpdateBatch()
 
     def send_message(self, chat_id: str, text: str, buttons: Sequence[Button] = ()) -> None:
         line = json.dumps(

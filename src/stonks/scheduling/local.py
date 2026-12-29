@@ -25,6 +25,8 @@ The actions call the same services as the CLI:
   snapshot (REQ-OPS-PERF-13), skipped while there is none.
 - ``price_alerts``: every person's price alert rules checked against the
   latest closes (roadmap 20.2);
+- ``plans``: every due regular investing plan date: deposits and buys on
+  simulated portfolios, reminder lists and their messages.
 - ``screen_alerts``: every due saved-screen alert run on the day's data,
   names that newly match sent to their owner (roadmap 23.17);
 - ``connections_sync``: every due broker connection synced as
@@ -69,6 +71,7 @@ from stonks.scheduling.jobs import (
     MembersResolver,
     RunContext,
     borrow_markets,
+    cleanup_outcome,
     closed_day_outcome,
     ensure_window,
     estimates_body,
@@ -631,20 +634,45 @@ def speed_check_action(ctx: RunContext) -> JobOutcome:
 @register_action("price_alerts")
 def price_alerts_action(ctx: RunContext) -> JobOutcome:
     """Every person's price alert rules against the latest closes, sent
-    through the notification router (roadmap 20.2)."""
+    through the notification router (roadmap 20.2). ``intraday`` checks
+    the latest 1m bars instead, and skips while streaming is off. The lake
+    is opened read only and closed before the run writes
+    (REQ-NOTIF-PRICE-16)."""
+    from stonks.app.price_alerts import STREAMING_OFF, streaming_on
     from stonks.notify.router import configured_router
-    from stonks.price_alerts import run_price_alerts
-    from stonks.store.lake import DuckDBLake
+    from stonks.price_alerts import run_price_alerts_from
     from stonks.store.state import SqliteState
 
+    intraday = bool(ctx.params.get("intraday"))
+    if intraday and not streaming_on(ctx.settings):
+        return JobOutcome("skipped", {"reason": STREAMING_OFF})
     state = SqliteState(ctx.settings.state.path)
     try:
-        with DuckDBLake(ctx.settings.lake.path) as lake:
-            out = run_price_alerts(
-                state, lake, as_of=ctx.fire.as_of, publish=configured_router(state).publish
-            )
+        out = run_price_alerts_from(
+            state,
+            lambda: _open_lake_for_reading(ctx),
+            as_of=ctx.fire.as_of,
+            publish=configured_router(state).publish,
+            intraday=intraday,
+        )
     finally:
         state.close()
+    return JobOutcome("succeeded", out.as_dict())
+
+
+@register_action("plans")
+def plans_action(ctx: RunContext) -> JobOutcome:
+    """Every due plan date of every person, in this process (REQ-LEAD-PLAN-2)."""
+    from types import SimpleNamespace
+
+    from stonks.app.context import AppContext
+    from stonks.app.manual_orders import ManualOrdersService
+    from stonks.app.plans import PlanService
+
+    context = AppContext(ctx.settings)
+    # Only the service a plan's buys use. Deposits build their own.
+    services = SimpleNamespace(manual_orders=ManualOrdersService(context))
+    out = PlanService(context, services=services).run(as_of=ctx.fire.as_of)
     return JobOutcome("succeeded", out.as_dict())
 
 
@@ -661,7 +689,7 @@ def account_cleanup_action(ctx: RunContext) -> JobOutcome:
     old rate-limit rows and spent links."""
     from stonks.signup.cleanup import run_cleanup
 
-    return JobOutcome("succeeded", run_cleanup(ctx.settings))
+    return cleanup_outcome(run_cleanup(ctx.settings))
 
 
 @register_action("retention")
@@ -865,6 +893,23 @@ def lab_verify_action(ctx: RunContext) -> JobOutcome:
     finally:
         context.close()
     return verify_outcome(result.model_dump(mode="json"))
+
+
+@register_action("ideas_recheck")
+def ideas_recheck_action(ctx: RunContext) -> JobOutcome:
+    """Check the due built-in ideas in this process (REQ-LEAD-IDEA-3)."""
+    from stonks.app.context import AppContext
+    from stonks.app.ideas_recheck import IdeasRecheckService, RecheckRequest
+    from stonks.scheduling.jobs import recheck_body, recheck_outcome
+
+    context = AppContext(ctx.settings)
+    try:
+        result = IdeasRecheckService(context).recheck(
+            RecheckRequest.model_validate(recheck_body(ctx))
+        )
+    finally:
+        context.close()
+    return recheck_outcome(result.model_dump(mode="json"))
 
 
 @register_action("connections_sync")
@@ -1318,9 +1363,12 @@ def live_margin_action(ctx: RunContext) -> JobOutcome:
 @register_action("live_reconcile")
 def live_reconcile_action(ctx: RunContext) -> JobOutcome:
     """Reconcile every live portfolio against its IB Gateway (skipped when
-    no gateway lists a portfolio)."""
+    no gateway lists a portfolio). ``params.only_live_coins``: only the
+    real-money portfolios that hold coins, skipped while none does
+    (``crypto_reconcile``, every day, REQ-LEAD-COIN-4)."""
     from stonks.core.clock import FixedClock
     from stonks.production.live.checks import check_kind, run_gateway_checks
+    from stonks.production.live.coins import live_coin_holdings
     from stonks.store.state import SqliteState
 
     config = ctx.settings.brokers.ibkr
@@ -1329,6 +1377,11 @@ def live_reconcile_action(ctx: RunContext) -> JobOutcome:
     kind = check_kind(str(ctx.params.get("kind", "adhoc")))
     state = SqliteState(ctx.settings.state.path)
     try:
+        only: list[str] | None = None
+        if ctx.params.get("only_live_coins"):
+            only = sorted(live_coin_holdings(state, ctx.settings, now=ctx.now))
+            if not only:
+                return JobOutcome("skipped", {"reason": "no_live_coins"})
         results = run_gateway_checks(
             state,
             config,
@@ -1337,6 +1390,7 @@ def live_reconcile_action(ctx: RunContext) -> JobOutcome:
             clock=FixedClock(ctx.now),
             actions_for=_lake_actions(ctx),
             settlement=ctx.settings.production.risk.rules.account_rules,
+            portfolio_ids=only,
         )
         _stamp_fee_rates(ctx, state)
     finally:

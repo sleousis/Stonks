@@ -57,12 +57,13 @@ from stonks.app.lab_register import (
     registered_by_run,
     registration_reason,
 )
-from stonks.app.lab_views import BenchmarkStatsView, EquityPoint
+from stonks.app.lab_views import BacktestCostsView, BenchmarkStatsView, EquityPoint
 from stonks.app.part_cursor import park_asked
 from stonks.app.run_limits import code_run_limit
 from stonks.app.serialize import FiniteFloat, UtcDatetime, finite, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyService, SurvivalReportView
 from stonks.app.strategy_access import record_job_author
+from stonks.app.strategy_twins import daily_test_returns
 from stonks.app.universe_access import UniverseAccess
 from stonks.backtest import metrics as bt_metrics
 from stonks.backtest.benchmark import (
@@ -72,7 +73,8 @@ from stonks.backtest.benchmark import (
     benchmark_curve,
     with_benchmark,
 )
-from stonks.backtest.costs import CostModel, CostModelSettings
+from stonks.backtest.costs import TYPICAL_LEAST_FEE, CostModelSettings
+from stonks.backtest.costs_paid import CostRules, costs_paid
 from stonks.backtest.engine import BacktestConfig, Backtester
 from stonks.backtest.no_trades import NoTradeCode, explain_no_trades, refusal
 from stonks.backtest.report import BacktestReport
@@ -286,18 +288,19 @@ def tuner_catalog() -> list[TunerInfo]:
 _COST_MODELS: dict[str, tuple[str, Callable[[], CostModelSettings]]] = {
     "zero": ("No fees, spread or impact.", CostModelSettings),
     "realistic": (
-        "Fees and spreads like a retail broker's for each asset class, plus the price "
-        "impact of large orders.",
+        "Fees and spreads like a retail broker's, by asset class. An order of shares or bonds "
+        f"pays at least {TYPICAL_LEAST_FEE:g} in the price's currency, never more than 1% of "
+        "the order. Large orders also move the price.",
         CostModelSettings.realistic,
     ),
     "ibkr_tiered": (
-        "Realistic spreads and impact with IBKR Pro Tiered commissions and US sell fees "
-        "on equities.",
+        "IBKR Pro Tiered commissions for US shares, with their minimum per order and the US "
+        "regulatory fees, plus typical spreads and price impact.",
         lambda: CostModelSettings.ibkr("tiered"),
     ),
     "ibkr_fixed": (
-        "Realistic spreads and impact with IBKR Pro Fixed commissions and US sell fees "
-        "on equities.",
+        "IBKR Pro Fixed commissions for US shares, with their minimum per order and the US "
+        "regulatory fees, plus typical spreads and price impact.",
         lambda: CostModelSettings.ibkr("fixed"),
     ),
 }
@@ -507,6 +510,9 @@ class BacktestResult(BaseModel):
     equal_weight_equity: list[EquityPoint] = Field(default_factory=list)
     #: Lot rounding and the minimum capital (roadmap 23.1).
     lots: LotView | None = None
+    #: What the trades cost and the fee rules that priced them. ``None`` in
+    #: results made before it.
+    costs: BacktestCostsView | None = None
     #: Why nothing filled, when nothing did (REQ-LAB-RUN-20). ``None`` once
     #: any order filled.
     no_trades: NoTradesView | None = None
@@ -1249,14 +1255,18 @@ def _execute_lab_run(
         if state is None:
             raise ValueError("registering a lab run needs the state store")
         with step("register", "Putting it on trial", weight=1):
-            registered = _register_result(settings, state, result, register)
+            registered = _register_result(settings, state, result, register, validation)
         _log.info(
             "lab.registered", run_id=result.run_id, strategy_id=registered, verdict=result.verdict
         )
     fitted: str | None = None
     if keep and state is not None and registered is None:
         artifacts = settings.registry.artifacts_dir
-        fitted = keep_fitted(StrategyRegistry(state=state, artifacts_dir=artifacts), result)
+        fitted = keep_fitted(
+            StrategyRegistry(state=state, artifacts_dir=artifacts),
+            result,
+            meta=_registration_meta(result, validation),
+        )
     summary: FlowResultView | None = None
     if flow is not None and check is not None:
         names = _requested_universe(request, lake)
@@ -1515,8 +1525,27 @@ def _keep_outcome(
         _log.warning("lab.outcome.not_saved", run_id=result.run_id, error=str(exc))
 
 
+def _registration_meta(result: LabRunResult, validation: BacktestReport | None) -> dict[str, Any]:
+    """The run's provenance for ``meta.json``, with the ``validation``
+    backtest's daily returns, so a list can fold strategies that are almost
+    the same (REQ-LEAD-LIB-8). A run put on trial later keeps the same."""
+    meta = dict(result.artifact_meta)
+    if validation is not None:
+        try:
+            meta["test_returns"] = daily_test_returns(
+                validation.equity_dates, validation.equity_curve
+            )
+        except Exception as exc:  # the returns only fold lists: never block registering
+            _log.warning("lab.test_returns_not_kept", run_id=result.run_id, error=str(exc))
+    return meta
+
+
 def _register_result(
-    settings: Any, state: Any, result: LabRunResult, register: RegisterFn | None
+    settings: Any,
+    state: Any,
+    result: LabRunResult,
+    register: RegisterFn | None,
+    validation: BacktestReport | None = None,
 ) -> str:
     """Register ``result``'s strategy as ``shadow`` with the run's
     provenance in ``meta.json`` and a ``status_changes`` row naming the run
@@ -1525,12 +1554,13 @@ def _register_result(
     with :class:`LabRegisterFailed` (REQ-LAB-RUN-16)."""
     reports = list(result.survival_reports)
     reason = registration_reason(result.run_id)
+    meta = _registration_meta(result, validation)
     try:
         if register is not None:
-            return register(result.strategy, reports, meta=result.artifact_meta, reason=reason)
+            return register(result.strategy, reports, meta=meta, reason=reason)
         registry = StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
         return registry.register(
-            result.strategy, reports, meta=result.artifact_meta, actor=LAB_ACTOR, reason=reason
+            result.strategy, reports, meta=meta, actor=LAB_ACTOR, reason=reason
         )
     except AppError:
         raise
@@ -1566,7 +1596,7 @@ def backtest_report(
     interval = _parse_interval(request.interval)
     # 22.10: a cost-aware strategy decides with the costs this backtest charges
     bind_costs(strategy, lab_costs(settings, request.cost_model))
-    cost_model = _backtest_cost_model(settings, request)
+    rules = _cost_rules(settings, request)
     if _backtest_costs_zero(settings, request):
         _log.warning(
             "backtest.zero_costs",
@@ -1578,7 +1608,7 @@ def backtest_report(
         portfolio=Portfolio(cash=request.initial_cash, positions={}),
         slippage_bps=request.slippage_bps,
         fee_per_trade=request.fee_per_trade,
-        cost_model=cost_model,
+        cost_model=rules.settings.build() if rules.settings is not None else None,
         fill_model=execution.fill_model(),
         settlement_days=execution.settlement_days,
     )
@@ -1609,6 +1639,7 @@ def backtest_report(
     backtester = Backtester(strategies=[strategy], broker=broker, lake=lake, config=config)
     report = backtester.run()
     report = with_trades(report, broker.fills, reference_price=broker.reference_price)
+    report = replace(report, costs=costs_paid(broker, rules, start=request.initial_cash))
     if not broker.fills:
         # REQ-LAB-RUN-20: a run that traded nothing says why
         reason = explain_no_trades(
@@ -1718,14 +1749,18 @@ def refuse_untradeable(strategy: Strategy, request: Any, lake: Any) -> None:
         raise ValidationError(reason.message)
 
 
-def backtest_result(report: BacktestReport, interval: Interval, request: Any) -> BacktestResult:
-    """The API view of a backtest report (equity, drawdown, trades, stats)."""
+def backtest_result(
+    report: BacktestReport, interval: Interval, request: Any, *, currency: str | None = None
+) -> BacktestResult:
+    """The API view of a backtest report (equity, drawdown, trades, stats).
+    ``currency`` is the one the basket is priced in."""
     stamps = [_as_datetime(ts) for ts in report.equity_dates]
     stats = report.trade_stats
     bench: BenchmarkResult | None = getattr(report, "benchmark", None)
     ew: BenchmarkResult | None = getattr(report, "equal_weight", None)
     return BacktestResult(
         strategy_id=report.strategy_id,
+        currency=currency,
         interval=interval.code,
         start=request.start,
         end=request.end,
@@ -1783,6 +1818,7 @@ def backtest_result(report: BacktestReport, interval: Interval, request: Any) ->
         skew=finite(report.skew),
         kurtosis=finite(report.kurtosis),
         lots=LotView.model_validate(report.lots.to_dict()) if report.lots is not None else None,
+        costs=BacktestCostsView.of(report.costs, currency) if report.costs is not None else None,
         no_trades=(
             NoTradesView.model_validate(report.no_trades.view())
             if report.no_trades is not None
@@ -2031,13 +2067,12 @@ class LabService:
                 evidence = strategy_evidence(
                     lake, strategy, None, names, ran.request.start, ran.request.end
                 )
-        result = backtest_result(ran.report, ran.interval, ran.request)
+        result = backtest_result(ran.report, ran.interval, ran.request, currency=currency)
         if ran.summary is not None and not ran.summary.judged:
             result = unjudged(result)
         return result.model_copy(
             update={
                 "checks": ran.check,
-                "currency": currency,
                 "summary": ran.summary,
                 "evidence": evidence_view(evidence),
             }
@@ -2452,22 +2487,23 @@ def _test_options(
     return options
 
 
-def _backtest_cost_model(settings: Any, request: Any) -> CostModel | None:
-    """A named preset, else flat slippage / fee when given (``None``: the
-    broker charges those), else the configured ``[backtest.costs]``."""
-    if request.cost_model is not None:
-        return _cost_settings(request.cost_model).build()
+def _cost_rules(settings: Any, request: Any) -> CostRules:
+    """A named preset or the request's own settings, else flat slippage / fee
+    when given (the broker charges those), else the configured
+    ``[backtest.costs]``."""
+    option = request.cost_model
+    if isinstance(option, CostModelSettings):
+        return CostRules("custom", option)
+    if option is not None:
+        return CostRules("preset", _cost_settings(option), preset=option)
     if request.slippage_bps or request.fee_per_trade:
-        return None
-    return settings.backtest.costs.build()
+        return CostRules("flat", None)
+    return CostRules("configured", settings.backtest.costs)
 
 
 def _backtest_costs_zero(settings: Any, request: Any) -> bool:
-    if request.cost_model is not None:
-        return costs_are_zero(_cost_settings(request.cost_model))
-    if request.slippage_bps or request.fee_per_trade:
-        return False
-    return costs_are_zero(settings.backtest.costs)
+    rules = _cost_rules(settings, request)
+    return rules.settings is not None and costs_are_zero(rules.settings)
 
 
 def _cost_settings(option: CostModelName | CostModelSettings) -> CostModelSettings:

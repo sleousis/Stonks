@@ -13,6 +13,7 @@ from stonks.api.deps import (
     require_permission,
 )
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
 from stonks.app.leaderboard import LeaderboardService, LeaderboardView, SortKey, TearSheetView
@@ -319,3 +320,7 @@ def report_strategy(
     signed in may, viewers too. The report is in the audit trail and the
     admins get an alert. Nothing about the strategy changes."""
     return services.strategies.report(strategy_id, principal=principal, reason=body.reason)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

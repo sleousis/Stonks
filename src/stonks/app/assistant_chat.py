@@ -41,6 +41,7 @@ from stonks.app.assistant_chat_journal import ChatJournalMixin
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_share import ChatShareMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
+from stonks.app.assistant_names import company_names
 from stonks.app.assistant_refs import gone_refs, mark_gone
 from stonks.app.assistant_safety import across_users, chat_halts
 from stonks.app.assistant_shaped import shaped_by
@@ -1953,15 +1954,20 @@ class AssistantChatService(
             reserve,
             self.instructions_version(principal.user_id),
         )
-        allowed = set(skill.allowed_tools) if skill is not None and skill.allowed_tools else None
+        # the picked skill brings the tools it names and keeps to them (CHAT-SKILL-15)
+        skill_tools = (skill.allowed_tools or None) if skill is not None else None
+        allowed = set(skill_tools) if skill_tools is not None else None
         vision = info is not None and _capable(cfg.vision, "vision", info.capabilities)
         attachments = self.attachments
 
         def offered(infos: dict[str, Any], state: TurnState) -> dict[str, Any]:
-            # a skill narrows the tools, never widens them
             out = catalog.turn_offer(
                 infos,
-                names=catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools),
+                names=catalog.offered(
+                    conv_now().tool_categories,
+                    order_tools=gate.order_tools,
+                    skill_tools=skill_tools,
+                ),
                 research_only=gate.research_only or conv.research_only,
                 allowed=allowed,
                 # the loop drops writes after outside text itself, unless the
@@ -2050,6 +2056,7 @@ class AssistantChatService(
                 portfolio_id=pinned,
                 write_intent=write_intent,
                 skill_steps=skill.steps if skill is not None else (),
+                skill_tools=skill_tools,
                 portfolio_choices=choices,
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
@@ -2076,9 +2083,14 @@ class AssistantChatService(
             cross_user=cross_user,
             skill_loader=self.skill_loader(principal.user_id),
             confirm_details=confirm_details,
+            names_for=self._company_names,
         )
         built.append(turn)
         return turn, bridge.aclose
+
+    def _company_names(self, tickers: Sequence[str]) -> dict[str, str]:
+        with self._ctx.lake() as lake:
+            return company_names(lake, tickers)
 
     def _standing_notes(self, plan: TurnPlan) -> tuple[str, ...]:
         """Changes earlier versions made still stand: tell the model, so it

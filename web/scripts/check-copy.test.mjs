@@ -3,8 +3,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  FIRST_SESSION,
+  NEWCOMER_WORDS,
   copyProblems,
+  isFirstSession,
   manifestProblems,
+  newcomerProblems,
   templateProse,
   tsProse,
   wordProblems,
@@ -194,3 +198,68 @@ test('the installed app and the page title are read too', () => {
 function styleOf(problems) {
   return problems.map((p) => p.split(':')[0]);
 }
+
+// REQ-UX-COPY-12: the pages of a first session use no word a newcomer cannot
+// read without a help tip beside it.
+test('the newcomer list holds the words the row names', () => {
+  const ids = NEWCOMER_WORDS.map((w) => w.id).sort();
+  assert.deepEqual(ids, [
+    'approve-mode',
+    'auto-mode',
+    'deflated-sharpe',
+    'notify',
+    'pbo',
+    'shadow',
+    'stage-gate',
+    'survival-suite',
+    'tick',
+  ]);
+});
+
+test('names the first-session pages: landing, sign-up, Today, demo, strategies, follow, alerts', () => {
+  for (const file of [
+    'src/app/pages/landing/landing.page.html',
+    'src/app/pages/signup/signup.page.html',
+    'src/app/pages/home/signals-card.ts',
+    'src/app/pages/demo/demo.page.ts',
+    'src/app/pages/strategies/strategies.page.html',
+    'src/app/pages/strategies/follow-panel.ts',
+    'src/app/pages/notifications/alert-settings.page.ts',
+  ]) {
+    assert.ok(isFirstSession(file), file);
+  }
+  assert.ok(!isFirstSession('src/app/pages/lab/lab.page.ts'));
+  assert.ok(FIRST_SESSION.length >= 7);
+});
+
+test('flags a bare newcomer word on a first-session page', () => {
+  const file = 'src/app/pages/home/x.ts';
+  const cases = {
+    'survival-suite': "t('It passed the survival suite.')",
+    'deflated-sharpe': "t('Deflated Sharpe 0.4')",
+    pbo: "t('PBO is low')",
+    'stage-gate': "t('Every stage gate passed')",
+    notify: "t('Follow in notify')",
+    'auto-mode': "t('Switch it to auto mode')",
+    'approve-mode': "t('In approve mode each trade waits')",
+  };
+  for (const [id, src] of Object.entries(cases)) {
+    assert.match(newcomerProblems(file, src).join(), new RegExp(`newcomer: ${id}`), id);
+  }
+});
+
+test('a help tip beside the word explains it', () => {
+  const html = `<p>{{ 'Deflated Sharpe' | t }} <app-help-tip term="deflated_sharpe" /></p>`;
+  assert.deepEqual(newcomerProblems('src/app/pages/strategies/strategies.page.html', html), []);
+  const label = `<p>{{ 'PBO' | t }} <app-help-tip term="PBO" /></p>`;
+  assert.deepEqual(newcomerProblems('src/app/pages/strategies/strategies.page.html', label), []);
+});
+
+test('leaves other pages and plain verbs alone', () => {
+  assert.deepEqual(newcomerProblems('src/app/pages/lab/x.ts', "t('PBO is low')"), []);
+  assert.deepEqual(
+    newcomerProblems('src/app/pages/home/x.ts', "t('Approve each trade'); t('Approve it')"),
+    [],
+  );
+  assert.deepEqual(newcomerProblems('src/app/pages/home/x.ts', "t('Automatic')"), []);
+});

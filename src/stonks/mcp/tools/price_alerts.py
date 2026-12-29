@@ -55,7 +55,11 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_price_alert_events(
-        rule_id: str | None = None, limit: Limit = 50, offset: Offset = 0
+        rule_id: Annotated[
+            str | None, Field(description="only the events of this price alert (its id)")
+        ] = None,
+        limit: Limit = 50,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """When your price alerts fired, newest first."""
         query = drop_none({"rule_id": rule_id, "limit": limit, "offset": offset})
@@ -74,10 +78,20 @@ def register(t: ToolContext) -> None:
         level: Level = None,
         pct: Pct = None,
         window_days: Window = None,
-        name: Annotated[str | None, Field(max_length=80)] = None,
+        name: Annotated[
+            str | None,
+            Field(max_length=80, description="a label of your own; default made from the rule"),
+        ] = None,
         trigger_mode: Trigger = None,
         cooldown_hours: Cooldown = None,
         expires_on: Ends = None,
+        if_no_prices: Annotated[
+            Literal["refuse", "fetch", "save"] | None,
+            Field(
+                description="a ticker with no daily prices yet: refuse (default), fetch them"
+                " in a job, or save anyway"
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Create a price alert on a ticker or one of your watchlists. It is
         checked on daily closes, not real-time prices, once the close is
@@ -96,18 +110,24 @@ def register(t: ToolContext) -> None:
                 "trigger_mode": trigger_mode,
                 "cooldown_hours": cooldown_hours,
                 "expires_on": expires_on,
+                "if_no_prices": if_no_prices,
             }
         )
         return await t.post("/api/price-alerts", body)
 
     @server.tool(annotations=EDIT)
     async def update_price_alert(
-        alert_id: str,
+        alert_id: Annotated[str, Field(description="a price alert id from list_price_alerts")],
         level: Level = None,
         pct: Pct = None,
         window_days: Window = None,
-        name: Annotated[str | None, Field(max_length=80)] = None,
-        enabled: bool | None = None,
+        name: Annotated[
+            str | None, Field(max_length=80, description="the new label; left out: unchanged")
+        ] = None,
+        enabled: Annotated[
+            bool | None,
+            Field(description="true switches the alert on, false off; left out: unchanged"),
+        ] = None,
         trigger_mode: Trigger = None,
         cooldown_hours: Cooldown = None,
         expires_on: Ends = None,
@@ -129,7 +149,10 @@ def register(t: ToolContext) -> None:
         return await t.patch(f"/api/price-alerts/{seg(alert_id)}", body)
 
     @server.tool(annotations=DELETE)
-    async def delete_price_alert(alert_id: str, confirm: Confirm = False) -> dict[str, Any]:
+    async def delete_price_alert(
+        alert_id: Annotated[str, Field(description="a price alert id from list_price_alerts")],
+        confirm: Confirm = False,
+    ) -> dict[str, Any]:
         """Delete one of your price alerts. Without confirm=true returns the
         rule and deletes nothing."""
         aid = seg(alert_id)

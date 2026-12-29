@@ -47,15 +47,26 @@ main {
   padding-right: calc(var(--gutter) + env(safe-area-inset-right));
   outline: none;
 
+  // Holds the routed page and draws no box of its own, so the page is laid out
+  // by main. Offline it is out of sight, with all it holds (REQ-UX-RESIL-1).
+  > .page {
+    display: contents;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
   // Route enter: a short rise of the page, off under reduced motion.
-  > :not(router-outlet) {
+  > :not(.page),
+  > .page > :not(router-outlet) {
     flex: none;
     animation: page-enter var(--dur-page) var(--ease-out) both;
   }
 
   // No page yet: nothing for the footer to stand under, and it would jump
   // away as soon as one came (REQ-UX-PAGE-8).
-  > router-outlet + .app-footer {
+  > .page:not([hidden]):has(> router-outlet:last-child) + .app-footer {
     display: none;
   }
 
@@ -67,7 +78,7 @@ main {
     min-height: 100dvh;
     padding-top: var(--space-5);
 
-    &:not(.bare) > router-outlet + ::ng-deep :not(.app-footer) {
+    &:not(.bare) > .page > router-outlet + ::ng-deep :not(.app-footer) {
       min-height: calc(100dvh - var(--chrome-phone-h) - var(--space-5));
       align-content: start;
     }
@@ -81,7 +92,8 @@ main.bare {
   max-width: none;
   padding: 0;
 
-  > :not(router-outlet) {
+  > :not(.page),
+  > .page > :not(router-outlet) {
     animation: none;
   }
 }
@@ -103,6 +115,7 @@ main.bare {
   animation: none;
 
   > app-zone-note,
+  > app-data-credit,
   > app-version-stamp,
   > .legal-links {
     pointer-events: auto;

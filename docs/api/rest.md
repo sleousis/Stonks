@@ -17,7 +17,37 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [today](#today-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [plans](#plans-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [today](#today-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
+
+## Conventions
+
+Every route follows these rules. `tests/unit/test_api_conventions.py` and
+`tests/unit/test_api_etag.py` check them.
+
+- **List filters** (REQ-API-LIST-4). A filter is named after the field it
+  matches (`ticker`, `status`, `strategy_id`). `since` and `until` pick records
+  by when they happened, `start` and `end` the range of days a series covers
+  (bars, charts, calendar days). All four are dates or times, and `start`
+  comes with `end`. `sort` names a field from a fixed list and `dir` is `asc`
+  or `desc`. `limit` (at least 1) and `offset` page through a list, and the
+  answer gives `items`, `limit`, `offset` and `total`. Lists that grow
+  while you read (orders, fills, audit log, jobs, lab runs) also give
+  `next_cursor`: send it back as `cursor`.
+- **Jobs** (REQ-API-JOBS-2). A route that starts background work answers
+  `202 Accepted` with the job and a `Location` header to follow it
+  (`/api/jobs/{id}`).
+- **Unchanged reads** (REQ-API-MOB-3). A JSON read answers with an `ETag` and
+  `Cache-Control: private, no-cache`. Send the tag back in `If-None-Match`
+  and an unchanged answer is `304 Not Modified` with no body.
+- **Safe changes to shared records** (REQ-API-WRITE-3). The read of a
+  universe, watchlist, playbook, system setting or tax settings gives its
+  `ETag`. Send it in `If-Match` with the change: when someone changed the
+  record in between, the answer is `412` `precondition_failed` and nothing
+  is written. Without `If-Match` the change goes through.
+- **Open enums** (REQ-API-CONTRACT-9). A response enum (a job state, order
+  status or mode) can gain a value in any release. Show a value you do not
+  know as plain text. New values are listed under "New API values" in
+  `CHANGELOG.md`.
 
 ## account endpoints
 
@@ -177,6 +207,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/logout` | Logout | `auth.sign_in` |  |  |
 | GET | `/api/auth/me` | Me | sign-in |  | [MeView](#meview) |
 | PATCH | `/api/auth/me` | Update Me | `account.self` | [MeUpdateRequest](#meupdaterequest) | [MeView](#meview) |
+| PUT | `/api/auth/me/format` | Set My Format | `account.self` | [FormatRequest](#formatrequest) | [FormatView](#formatview) |
 | PUT | `/api/auth/me/language` | Set My Language | `account.self` | [LanguageRequest](#languagerequest) | [LanguageView](#languageview) |
 | GET | `/api/auth/me/real-money` | Get My Real Money | sign-in |  | [RealMoneyView](#realmoneyview) |
 | PUT | `/api/auth/me/timezone` | Set My Timezone | `account.self` | [TimezoneRequest](#timezonerequest) | [TimezoneView](#timezoneview) |
@@ -290,6 +321,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/charts/compare` | Compare Charts | sign-in |  | [CompareView](#compareview) |
 | GET | `/api/charts/forecast-models` | List Fan Models | `lab.run` |  | list[[ForecastModelView](#forecastmodelview)] |
 | GET | `/api/charts/{ticker}` | Get Chart | sign-in |  | [ChartView](#chartview) |
+| POST | `/api/charts/{ticker}/fetch` | Fetch Chart Data | `lab.run` |  | [Job](#job) |
 | GET | `/api/charts/{ticker}/forecast` | Get Forecast Fan | `lab.run` |  | [ForecastFanView](#forecastfanview) |
 
 ## connections endpoints
@@ -306,6 +338,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/connections/keys` | Connect With Keys | `connection.manage` | [ConnectWithKeysRequest](#connectwithkeysrequest) | [ConnectionView](#connectionview) |
 | POST | `/api/connections/portal` | Start Portal | `connection.manage` | [StartPortalRequest](#startportalrequest) | [PortalLinkView](#portallinkview) |
 | GET | `/api/connections/providers` | List Providers | sign-in |  | list[[ProviderView](#providerview)] |
+| POST | `/api/connections/sync` | Sync All Connections | `portfolio.manage` |  | [SyncAllView](#syncallview) |
 | GET | `/api/connections/{connection_id}` | Get Connection | sign-in |  | [ConnectionView](#connectionview) |
 | DELETE | `/api/connections/{connection_id}` | Delete Connection | `connection.manage` |  | [DisconnectView](#disconnectview) |
 | GET | `/api/connections/{connection_id}/accounts` | List Accounts | sign-in |  | [Page_BrokerAccountView_](#page_brokeraccountview_) |
@@ -532,6 +565,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/journal/orphaned-reviews` | List Orphaned Journal Reviews | sign-in |  | [Page_OrphanedReviewView_](#page_orphanedreviewview_) |
 | GET | `/api/journal/playbooks` | List Playbooks | sign-in |  | [Page_PlaybookView_](#page_playbookview_) |
 | POST | `/api/journal/playbooks` | Create Playbook | `portfolio.manage` | [PlaybookCreate](#playbookcreate) | [PlaybookView](#playbookview) |
+| GET | `/api/journal/playbooks/{playbook_id}` | Get Playbook | sign-in |  | [PlaybookView](#playbookview) |
 | PATCH | `/api/journal/playbooks/{playbook_id}` | Update Playbook | `portfolio.manage` | [PlaybookUpdate](#playbookupdate) | [PlaybookView](#playbookview) |
 | GET | `/api/journal/trades` | List Journal Trades | sign-in |  | [Page_JournalTradeView_](#page_journaltradeview_) |
 | GET | `/api/journal/trades/{trade_id}` | Get Journal Trade | sign-in |  | [JournalTradeDetailView](#journaltradedetailview) |
@@ -555,6 +589,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/ideas/checks` | List Checks | sign-in |  | list[[IdeaCheckView](#ideacheckview)] |
+| POST | `/api/ideas/recheck` | Start Recheck | `lab.run` | [RecheckRequest](#recheckrequest) \| null | [Job](#job) |
+| GET | `/api/ideas/recheck/jobs/{job_id}/result` | Get Recheck Result | sign-in |  | [RecheckResultView](#recheckresultview) |
 | POST | `/api/lab/backtests` | Start Backtest | `lab.run` | [BacktestRequest](#backtestrequest) | [Job](#job) |
 | GET | `/api/lab/backtests/{job_id}/result` | Get Backtest Result | sign-in |  | [BacktestResult](#backtestresult) |
 | GET | `/api/lab/cost-models` | List Cost Models | sign-in |  | list[[CostModelPreset](#costmodelpreset)] |
@@ -669,16 +706,21 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/notifications` | List Notifications | sign-in |  | [FeedView](#feedview) |
 | PUT | `/api/notifications/alert-email` | Set Alert Email | `notifications.self` | [AlertEmailUpdate](#alertemailupdate) | [PreferencesView](#preferencesview) |
 | DELETE | `/api/notifications/alert-email` | Clear Alert Email | `notifications.self` |  | [PreferencesView](#preferencesview) |
+| GET | `/api/notifications/channels/health` | Channel Health | sign-in |  | list[[ChannelHealthView](#channelhealthview)] |
 | POST | `/api/notifications/clear` | Clear Notifications | `data.read` |  | [MarkReadView](#markreadview) |
+| GET | `/api/notifications/deliveries` | List Deliveries | sign-in |  | [Page_DeliveryView_](#page_deliveryview_) |
 | GET | `/api/notifications/digest` | Get Digest | sign-in |  | [DigestView](#digestview) |
 | PUT | `/api/notifications/digest` | Set Digest | `notifications.self` | [DigestUpdate](#digestupdate) | [DigestView](#digestview) |
 | GET | `/api/notifications/failed` | List Failed | sign-in |  | [Page_FailedDeliveryView_](#page_faileddeliveryview_) |
 | POST | `/api/notifications/failed/{delivery_id}/resend` | Resend Failed | `data.read` |  | [ResendView](#resendview) |
+| PUT | `/api/notifications/pause` | Set Pause | `notifications.self` | [PauseUpdate](#pauseupdate) | [PreferencesView](#preferencesview) |
 | GET | `/api/notifications/preferences` | Get Preferences | sign-in |  | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/preferences` | Update Preferences | `notifications.manage` | [PreferencesUpdate](#preferencesupdate) | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/privacy` | Set Notification Privacy | `notifications.self` | [PrivacyUpdate](#privacyupdate) | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/quiet-hours` | Set Quiet Hours | `notifications.self` | [QuietHoursUpdate](#quiethoursupdate) | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/read` | Mark Read | `data.read` | [MarkReadRequest](#markreadrequest) | [MarkReadView](#markreadview) |
+| POST | `/api/notifications/setup/dismiss` | Dismiss Setup | `notifications.self` |  | [PreferencesView](#preferencesview) |
+| PUT | `/api/notifications/strategies/{strategy_id}/mute` | Set Strategy Mute | `notifications.self` | [StrategyMuteUpdate](#strategymuteupdate) | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/test` | Send Test | `data.read` |  | [TestNotificationView](#testnotificationview) |
 | POST | `/api/notifications/unsubscribe` | Unsubscribe Email | `public` |  |  |
 | PUT | `/api/notifications/webhook` | Set Webhook | `notifications.manage` | [WebhookUpdate](#webhookupdate) | [PreferencesView](#preferencesview) |
@@ -770,6 +812,22 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/people/{user_id}/test-notification` | Send Person Test Notification | `users.support` |  | [TestSentView](#testsentview) |
 | POST | `/api/people/{user_id}/unlock` | Unlock Person | `users.manage` |  | [UnlockedView](#unlockedview) |
 
+## plans endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#plans)
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/plans` | List Plans | sign-in |  | [Page_PlanView_](#page_planview_) |
+| POST | `/api/plans` | Create Plan | `portfolio.manage` | [PlanCreate](#plancreate) | [PlanView](#planview) |
+| POST | `/api/plans/run` | Run Plans | `operations.run` | [PlanRunRequest](#planrunrequest) \| null | [PlanRunView](#planrunview) |
+| GET | `/api/plans/{plan_id}` | Get Plan | sign-in |  | [PlanView](#planview) |
+| PUT | `/api/plans/{plan_id}` | Change Plan | `portfolio.manage` | [PlanTerms](#planterms) | [PlanView](#planview) |
+| POST | `/api/plans/{plan_id}/actions` | Act On Plan | `portfolio.manage` | [PlanActionRequest](#planactionrequest) | [PlanView](#planview) |
+| GET | `/api/plans/{plan_id}/dates` | List Plan Dates | sign-in |  | [Page_PlanDateView_](#page_plandateview_) |
+| POST | `/api/plans/{plan_id}/dates/{due_date}/catch-up` | Catch Up Plan Date | `portfolio.manage` |  | [PlanDateView](#plandateview) |
+| POST | `/api/plans/{plan_id}/dates/{due_date}/lines/{ticker}` | Mark Plan Line | `portfolio.manage` | [PlanLineMark](#planlinemark) | [PlanBuyLineView](#planbuylineview) |
+
 ## platform endpoints
 
 [Example with curl](https://sleousis.github.io/Stonks/examples.html#platform)
@@ -803,6 +861,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/portfolios` | Create Portfolio | `paper.manage` | [PortfolioCreate](#portfoliocreate) | [PortfolioSummaryView](#portfoliosummaryview) |
 | GET | `/api/portfolios/trading-modes` | List Trading Modes | `data.read` |  | [Page_TradingModeView_](#page_tradingmodeview_) |
 | PATCH | `/api/portfolios/{portfolio_id}` | Rename Portfolio | `paper.manage` | [PortfolioRename](#portfoliorename) | [PortfolioSummaryView](#portfoliosummaryview) |
+| DELETE | `/api/portfolios/{portfolio_id}` | Close Portfolio | `paper.manage` |  |  |
 | GET | `/api/portfolios/{portfolio_id}/books-history` | List Books History | `data.read` |  | [Page_BooksEntryView_](#page_booksentryview_) |
 | GET | `/api/portfolios/{portfolio_id}/cash-flows` | List Cash Flows | sign-in |  | [Page_CashFlowView_](#page_cashflowview_) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows` | Record Cash Flow | `portfolio.manage` | [CashFlowCreate](#cashflowcreate) | [CashFlowView](#cashflowview) |
@@ -826,6 +885,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/price-alerts` | Create Price Alert | `notifications.manage` | [PriceAlertCreate](#pricealertcreate) | [PriceAlertView](#pricealertview) |
 | POST | `/api/price-alerts/evaluate` | Evaluate Price Alerts | `operations.run` | [PriceAlertRunRequest](#pricealertrunrequest) \| null | [PriceAlertRunView](#pricealertrunview) |
 | GET | `/api/price-alerts/events` | List Price Alert Events | sign-in |  | [Page_PriceAlertEventView_](#page_pricealerteventview_) |
+| GET | `/api/price-alerts/quote` | Get Price Alert Quote | sign-in |  | [PriceAlertQuote](#pricealertquote) |
 | GET | `/api/price-alerts/{alert_id}` | Get Price Alert | sign-in |  | [PriceAlertView](#pricealertview) |
 | PATCH | `/api/price-alerts/{alert_id}` | Update Price Alert | `notifications.manage` | [PriceAlertUpdate](#pricealertupdate) | [PriceAlertView](#pricealertview) |
 | DELETE | `/api/price-alerts/{alert_id}` | Delete Price Alert | `notifications.manage` |  |  |
@@ -839,6 +899,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/push/subscriptions` | List Push Subscriptions | sign-in |  | [Page_PushDeviceView_](#page_pushdeviceview_) |
 | POST | `/api/push/subscriptions` | Create Push Subscription | `notifications.self` | [PushSubscriptionRequest](#pushsubscriptionrequest) | [PushDeviceView](#pushdeviceview) |
 | DELETE | `/api/push/subscriptions` | Delete Push Subscription | `notifications.self` | [PushUnsubscribeRequest](#pushunsubscriberequest) |  |
+| POST | `/api/push/subscriptions/status` | Push Subscription Status | `data.read` | [PushUnsubscribeRequest](#pushunsubscriberequest) | [PushStatusView](#pushstatusview) |
 | DELETE | `/api/push/subscriptions/{device_id}` | Delete Push Device | `notifications.self` |  |  |
 | GET | `/api/push/vapid-key` | Vapid Key | sign-in |  | [VapidKeyView](#vapidkeyview) |
 
@@ -1166,7 +1227,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/universes/refresh/{job_id}/result` | Get Refresh Result | sign-in |  | [UniverseRefreshView](#universerefreshview) |
 | GET | `/api/universes/{universe_id}` | Get Universe | sign-in |  | [UniverseView](#universeview) |
 | PUT | `/api/universes/{universe_id}` | Update Universe | `lab.run` | [UniverseUpdate](#universeupdate) | [UniverseView](#universeview) |
-| DELETE | `/api/universes/{universe_id}` | Delete Universe | `universe.admin` |  | [UniverseView](#universeview) |
+| DELETE | `/api/universes/{universe_id}` | Delete Universe | `universe.admin` |  |  |
 | GET | `/api/universes/{universe_id}/coverage` | Get Coverage | sign-in |  | [UniverseCoverage](#universecoverage) |
 | POST | `/api/universes/{universe_id}/ensure` | Ensure Data | `lab.run` | [EnsureDataRequest](#ensuredatarequest) | [Job](#job) |
 | GET | `/api/universes/{universe_id}/history` | Get History | sign-in |  | [Page_MembershipSpanView_](#page_membershipspanview_) |
@@ -1260,6 +1321,7 @@ it leaves a `request.refused` row in the audit log.
 | `link_invalid` | 400 | This link has expired or was replaced. | Ask for a new link. |
 | `link_used` | 400 | This link was already used. | Sign in, or ask for a new link. |
 | `live_portfolio` | 409 | A portfolio still trades real money. | Move each portfolio named in blockers off a live stage first. Audited. |
+| `locale_unknown` | 422 | The region format is not one Stonks knows. | Pick a region format from the list. |
 | `locked` | 409 | Your admin fixed the model for all chats. | Ask your admin if you need another model. |
 | `looks_like_a_key` | 422 | The text looks like a key, so it was not saved. | Write only where the key is kept, in words. |
 | `method_not_allowed` | 405 | This path does not take this method. | Check the API reference for the right method. |
@@ -1285,6 +1347,7 @@ it leaves a `request.refused` row in the audit log.
 | `pdf_locked` | 422 | The PDF is password protected. | Attach a copy without a password. |
 | `portfolio_name_mismatch` | 422 | The name you typed is not this portfolio's name. | Type the name exactly as shown. |
 | `portfolio_name_required` | 422 | Approve and auto need the portfolio's name typed. | Type the portfolio's name to confirm. |
+| `precondition_failed` | 412 | The item changed since you read it. | Read it again, then send your change based on the newer version. |
 | `price_moved` | 409 | The price moved too far since the draft was made. | Review the new price and make a new draft. |
 | `queue_full` | 409 | Too many messages wait in this chat. | Wait for one to run, or remove one. |
 | `queue_item_started` | 409 | That queued message already started. | Stop the turn instead. |
@@ -1663,6 +1726,8 @@ Fee and spread for one asset class.
 | `commission` | string | no |  |
 | `fee_bps` | number | no |  |
 | `fee_flat` | number | no |  |
+| `fee_min` | number | no |  |
+| `fee_min_share` | number | no |  |
 | `half_spread_bps` | number | no |  |
 | `us_sell_fees` | boolean | no |  |
 
@@ -1935,6 +2000,21 @@ What ``stonks ingest backfill status --json`` prints, plus the job.
 | `units_failed` | integer | yes |  |
 | `units_retry` | integer | yes |  |
 
+### BacktestCostsView
+
+What a backtest's trades cost and which fee rules priced them.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string \| null | no | The currency of every amount here, the same as the result's. Null when the basket mixes currencies or one is unknown. |
+| `fees` | number \| null | yes | Commissions, percentage fees and regulatory fees. |
+| `preset` | string \| null | no | The preset's name, such as ibkr_tiered, when one was picked. |
+| `schedules` | list[string] | no | Broker fee schedules that priced at least one trade, such as ibkr_tiered. Empty when the trades paid a percentage or a flat fee. |
+| `share_of_start` | number \| null | yes | The total as a share of the starting cash (0.01 is 1%). |
+| `source` | "configured" \| "preset" \| "flat" \| "custom" | yes | Where the rules came from: configured (the admin's default costs), preset (a named cost model), flat (a flat slippage and fee) or custom (settings in the request). |
+| `spread_and_impact` | number \| null | yes | What the spread and the price impact of the orders took. |
+| `total` | number \| null | yes | Everything the trades cost. |
+
 ### BacktestRequest
 
 Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member at some point in the window, delisted names included.
@@ -1964,6 +2044,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `cagr` | number \| null | yes |  |
 | `calmar` | number \| null | no |  |
 | `checks` | [TestCheck](#testcheck) \| null | no |  |
+| `costs` | [BacktestCostsView](#backtestcostsview) \| null | no |  |
 | `currency` | string \| null | no |  |
 | `data_as_of` | date \| null | yes | The day of the last bar the test read (REQ-DATA-LOSS-3). |
 | `drawdown` | list[[EquityPoint](#equitypoint)] | no |  |
@@ -2041,7 +2122,7 @@ A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30). The co
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `adjusted` | boolean | no | True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded. |
+| `adjusted` | boolean | no | True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13), and the volume of daily and longer bars is in today's shares. False: prices and volume as traded. adj_close is always adjusted. |
 | `bars` | list[[BarView](#barview)] | yes |  |
 | `currency` | string \| null | no |  |
 | `data_as_of` | date \| null | yes | The day of the last bar; null with no bars (REQ-API-CORE-18). |
@@ -2321,6 +2402,7 @@ One value of an entry.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
+| `closed` | integer | no |  |
 | `failed` | integer | no |  |
 | `kind` | "pre_open" \| "post_close" | yes |  |
 | `people` | integer | no |  |
@@ -2412,6 +2494,15 @@ A side answer from the chat's context, with no tools, never saved.
 |-------|------|----------|-------------|
 | `text` | string \| null | no |  |
 | `waiting` | boolean | no | Another answer holds the model: ask again in a moment. |
+
+### BulkFailure
+
+One item a bulk route could not act on.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `reason` | string | yes |  |
 
 ### CalendarBucketView
 
@@ -2703,6 +2794,17 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 | `default_enabled` | boolean | yes |  |
 | `fallback` | boolean | yes |  |
 
+### ChannelHealthView
+
+The last delivery that went and the last that failed on one channel, with a plain reason (REQ-NOTIF-OPS-4).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `channel` | string | yes |  |
+| `last_failed_at` | date-time \| null | yes |  |
+| `last_failed_reason` | string \| null | yes |  |
+| `last_sent_at` | date-time \| null | yes |  |
+
 ### ChannelStateView
 
 | Field | Type | Required | Description |
@@ -2746,11 +2848,18 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 | `bars` | list[[BarView](#barview)] | yes |  |
 | `currency` | string \| null | no |  |
 | `data_as_of` | date \| null | yes | The day of the last bar shown; null with no bars (REQ-API-CORE-18). |
+| `day_change_since` | date-time \| null | no | Set while the newest bar's session is still open: the previous session's close on the ticker's own exchange, which the day change runs from (REQ-UX-DATA-4). Null once the session has closed. |
+| `delisted` | boolean | no | True when the name is delisted. |
+| `delisted_on` | date \| null | no | The day the name stopped trading; null while listed or unknown. |
 | `fills` | list[[ChartFillView](#chartfillview)] | yes |  |
 | `interval` | string | yes |  |
+| `last_session` | date \| null | no | The ticker's latest session on its own exchange that has closed; null when no calendar knows the ticker (REQ-UNIV-MKT-8). |
+| `name` | string \| null | no | The instrument's name, so the ticker is never the only label (REQ-UX-COPY-9); null when the lake does not know it. |
 | `portfolio_id` | string \| null | yes |  |
 | `signals` | list[[ChartSignalView](#chartsignalview)] | yes |  |
+| `stale` | boolean | no | True when the newest bar is older than last_session (a delisted name is never stale). |
 | `ticker` | string | yes |  |
+| `trading` | "paper" \| "live" \| null | no | Whether the fills' portfolio is paper or real money, so fill marks say so in text (REQ-UNIV-MKT-5); null without a portfolio. |
 | `truncated` | boolean | yes |  |
 
 ### ChatShareCreate
@@ -2866,6 +2975,7 @@ Which CSV column holds which field. Only ``date`` is required, plus either a ``t
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `commission_multiplier` | number | no |  |
+| `crypto` | [CryptoExchangeChoice](#cryptoexchangechoice) | no |  |
 | `ibkr_fixed` | [IbkrFixedFees](#ibkrfixedfees) | no |  |
 | `ibkr_tiered` | [IbkrTieredFees](#ibkrtieredfees) | no |  |
 | `us_regulatory` | [UsRegulatoryFees](#usregulatoryfees) | no |  |
@@ -3320,6 +3430,15 @@ An object a chat created, and the chat to link back to (CHAT-TOOL-10).
 | `objectId` | string | yes |  |
 | `toolCallId` | string | yes |  |
 
+### CryptoExchangeChoice
+
+``[backtest.costs.commissions.crypto]``: the crypto route whose fees the ``crypto_exchange`` schedule charges (REQ-LEAD-COIN-1).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `exchange` | string \| null | no |  |
+| `liquidity` | "taker" \| "maker" | no |  |
+
 ### CursorPage_AuditEntryView_
 
 | Field | Type | Required | Description |
@@ -3525,6 +3644,23 @@ US stocks delisted in one year (REQ-LEAD-HIST-11).
 | `loaded` | integer | yes |  |
 | `matched` | integer | yes |  |
 | `year` | integer | yes |  |
+
+### DeliveryView
+
+One message to one channel, and what became of it (REQ-NOTIF-DELIV-14).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `attempts` | integer | yes |  |
+| `category` | string | yes |  |
+| `channel` | string | yes |  |
+| `created_at` | date-time | yes |  |
+| `ended_at` | date-time \| null | yes |  |
+| `id` | integer | yes |  |
+| `reason` | string \| null | yes |  |
+| `sent_at` | date-time \| null | yes |  |
+| `status` | string | yes |  |
+| `title` | string | yes |  |
 
 ### DemoPointView
 
@@ -4629,6 +4765,7 @@ The owner's own holdings and hand-placed orders: never drift.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `fractions` | dict[str, number] | no | The part below one share of each holding at a broker that takes whole shares only (REQ-LEAD-BUY-10). It was bought outside Stonks, is never drift, and only the broker can sell it, so it is to be marked Sell this part at your broker. |
 | `orders` | list[[ExternalOrderView](#externalorderview)] | yes |  |
 | `positions` | dict[str, number] | yes |  |
 
@@ -4814,6 +4951,7 @@ One go-live check that failed (``GoLiveCheck`` without ``passed``).
 | `portfolio_id` | string \| null | no | The portfolio the notification is about, if any. |
 | `read_at` | date-time \| null | yes |  |
 | `title` | string | yes |  |
+| `urgent` | boolean | no | High urgency: the console announces a new one to screen readers. |
 
 ### FeedView
 
@@ -5160,6 +5298,18 @@ A forecasting model the lab can run (REQ-ADV-FCAST-12).
 | `pretrained` | boolean | yes |  |
 | `weights_cached` | boolean \| null | yes |  |
 
+### FormatRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `number_locale` | string \| null | yes |  |
+
+### FormatView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `number_locale` | string \| null | yes |  |
+
 ### FundCoverage
 
 | Field | Type | Required | Description |
@@ -5438,6 +5588,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `clock_server` | string | no |  |
+| `delivery_stalled_minutes` | integer | no |  |
 | `delivery_waiting_minutes` | integer | no |  |
 | `deputy_sign_in_days` | integer | no |  |
 | `expect_power_backup` | boolean | no |  |
@@ -5448,6 +5599,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | `late_fire_minutes` | integer | no |  |
 | `max_bar_age_days` | integer | no |  |
 | `max_clock_skew_seconds` | number | no |  |
+| `max_coin_bar_age_days` | integer | no |  |
 | `max_data_job_age_days` | integer | no |  |
 | `max_missed_sessions` | integer | no |  |
 | `min_free_disk_gb` | number | no |  |
@@ -5707,6 +5859,20 @@ IBKR Pro Tiered, US stocks and ETFs. Source: the page above (minimum USD 0.35 pe
 | `minimum` | number | no |  |
 | `monthly_shares` | number | no |  |
 | `tiers` | list[list[any]] | no |  |
+
+### IdeaCheckView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `changes` | list[string] | yes |  |
+| `checked_at` | date-time | yes |  |
+| `error` | string \| null | yes |  |
+| `idea_id` | string | yes |  |
+| `moved` | boolean | yes |  |
+| `state` | "no_result" \| "held_up" \| "did_not_hold_up" | yes |  |
+| `tolerance` | number | yes |  |
+| `window_end` | date \| null | yes |  |
+| `window_start` | date \| null | yes |  |
 
 ### ImageUpload
 
@@ -6568,6 +6734,7 @@ The closes of the stock shown after the day, up to the practice end.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `almost_same_as` | [StrategyTwin](#strategytwin) \| null | no |  |
 | `book_trades` | integer | yes |  |
 | `class_path` | string | yes |  |
 | `figures` | [StrategyFigures](#strategyfigures) | yes |  |
@@ -6590,6 +6757,7 @@ The closes of the stock shown after the day, up to the practice end.
 | `as_of` | date \| null | yes |  |
 | `rows` | list[[LeaderboardRow](#leaderboardrow)] | yes |  |
 | `sort` | "verdict" \| "sharpe" \| "return" \| "drawdown" \| "trades" | yes |  |
+| `track_record` | [TrackRecord](#trackrecord) \| null | no |  |
 
 ### LedgerRunDetail
 
@@ -7339,6 +7507,7 @@ Monte-Carlo permutation test settings (survival test ``permutation``).
 | `language` | "en" \| "el" \| null | no |  |
 | `mfa_enrolled` | boolean | yes |  |
 | `mfa_fresh` | boolean | yes |  |
+| `number_locale` | string \| null | no |  |
 | `passkeys` | integer | no |  |
 | `password_change_due` | boolean | no |  |
 | `role` | [Role](#role) | yes |  |
@@ -7553,6 +7722,15 @@ A scheduled trading run that did not finish within :data:`MISSED_RUN_GRACE` of i
 | `unconverted` | integer | yes | Tagged trades left out because no exchange rate converts them. |
 | `until` | date | yes |  |
 
+### MixTarget
+
+A fixed mix: each ticker's share of the plan, adding up to 100%.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kind` | "mix" | no |  |
+| `weights` | dict[str, number] | yes | Ticker to its share of the plan, as a fraction (0.6 is 60%). The shares add up to 1. |
+
 ### ModelAdminAction
 
 | Field | Type | Required | Description |
@@ -7685,6 +7863,13 @@ A dated fact between the two closes. It may explain the move.
 | `reasons` | list[[MoveReason](#movereason)] | yes | Dated facts between the two closes. They may explain the move, nothing says they do. |
 | `ticker` | string | yes |  |
 | `usual_pct` | number \| null | yes | The average size of its daily change before that. Null with too few days. |
+
+### MutedStrategyView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `strategy_id` | string | yes |  |
+| `until` | date-time | yes |  |
 
 ### NetExposureSettings
 
@@ -8316,6 +8501,16 @@ What is down now that a signed-in person should know about.
 | `checked_at` | date-time | yes |  |
 | `outages` | list[[OutageView](#outageview)] | yes |  |
 
+### OutsideChannelView
+
+Whether this server can send on one outside channel, and what an admin must set when it cannot (REQ-NOTIF-PREF-14). Names settings, never their values.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `available` | boolean | yes |  |
+| `channel` | string | yes |  |
+| `needs` | string | yes |  |
+
 ### OvertradingView
 
 | Field | Type | Required | Description |
@@ -8441,6 +8636,15 @@ A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[CoverageRow](#coveragerow)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_DeliveryView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[DeliveryView](#deliveryview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -8594,6 +8798,24 @@ A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[PasskeyView](#passkeyview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_PlanDateView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[PlanDateView](#plandateview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_PlanView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[PlanView](#planview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -9148,6 +9370,14 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `by` | string | yes |  |
 | `reason` | string | yes |  |
 
+### PauseUpdate
+
+Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an hour, eight hours, until the next market open after today, or until you resume. ``null`` resumes now.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `pause` | "1h" \| "8h" \| "next_open" \| "until_resumed" \| null | no |  |
+
 ### PausedBookView
 
 | Field | Type | Required | Description |
@@ -9319,6 +9549,35 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 | `status` | "active" \| "disabled" | yes |  |
 | `window_days` | integer | yes |  |
 
+### PlanActionRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | "pause" \| "resume" \| "skip" \| "end" | yes |  |
+
+### PlanBuyLineView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string | yes | The currency of every money figure here, the plan's. |
+| `entered_at` | date-time \| null | no |  |
+| `entered_by_you` | boolean | no | The person typed what they bought. Their own record, never a Stonks fill. |
+| `entered_fee` | number \| null | no |  |
+| `entered_price` | number \| null | no |  |
+| `entered_shares` | number \| null | no |  |
+| `fill_price` | number \| null | no |  |
+| `filled_shares` | number \| null | no |  |
+| `money` | number | yes | The money of the line, in the plan's currency. |
+| `note` | string \| null | no |  |
+| `order_client_id` | string \| null | no | The order of a simulated portfolio for the line. |
+| `price` | number \| null | yes | The price the shares were worked out at. |
+| `price_date` | date \| null | yes | The date of that price. |
+| `reason` | string \| null | no | Why the line buys nothing. |
+| `shares` | number | yes | About how many whole shares to buy. |
+| `status` | "open" \| "done" \| "changed" \| "skipped" \| "ordered" \| "refused" | yes |  |
+| `ticker` | string | yes |  |
+| `trade_date` | date | yes | The open day of the ticker's exchange for the date. |
+
 ### PlanConfirm
 
 | Field | Type | Required | Description |
@@ -9342,6 +9601,49 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 | `ticket_ids` | list[string] | yes |  |
 | `written` | integer | yes | New tickets. A repeat of the same key writes none. |
 
+### PlanCreate
+
+A new plan: its terms and the portfolio it puts money into.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number | yes | The money of each due date. |
+| `cadence` | "weekly" \| "monthly" \| "quarterly" | yes |  |
+| `currency` | string | yes | The currency of amount. |
+| `first_date` | date | yes | The first due date. Later dates keep its day. |
+| `name` | string \| null | no |  |
+| `portfolio_id` | string | yes |  |
+| `runs_as` | "simulated" \| "remind" | no | simulated: the plan deposits and buys on a simulated portfolio. remind: you get a list on the due date and buy at your own broker. |
+| `target` | [MixTarget](#mixtarget) \| [StrategyTarget](#strategytarget) | yes |  |
+
+### PlanDateView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number | yes | The plan's amount put in on this date. |
+| `carried_in` | number | yes | What earlier dates carried into this one. |
+| `carried_out` | number \| null | no | What the plan carries after it. |
+| `currency` | string | yes | The currency of every money figure here, the plan's. |
+| `due_date` | date | yes |  |
+| `late_days` | integer | no |  |
+| `lines` | list[[PlanBuyLineView](#planbuylineview)] | no |  |
+| `reason` | string \| null | no |  |
+| `state` | "working" \| "bought" \| "reminded" \| "carried" \| "skipped" \| "missed" | yes |  |
+| `version` | integer | yes |  |
+| `work_date` | date \| null | no |  |
+
+### PlanLineMark
+
+What you did with one line of a list.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string \| null | no | The currency of price and fee. It must be the plan's, which is the default. |
+| `fee` | number \| null | no | The fee you paid. |
+| `mark` | "done" \| "changed" \| "skipped" | yes |  |
+| `price` | number \| null | no | The price you paid. |
+| `shares` | number \| null | no | Shares bought (changed; done defaults to the list). |
+
 ### PlanLineView
 
 | Field | Type | Required | Description |
@@ -9362,6 +9664,23 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 | `value` | number | yes |  |
 | `weight_after` | number | yes |  |
 
+### PlanNextView
+
+What the next date will do, worked out with today's prices.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number | yes |  |
+| `carried` | number | yes | Money earlier dates carry into it. |
+| `currency` | string | yes | The currency of every money figure here, the plan's. |
+| `due_date` | date | yes | The next due date. |
+| `estimated_fees` | number \| null | no | The cost model's fees and spread for the listed buys. |
+| `fee_share` | number \| null | no | estimated_fees over the amount. |
+| `fee_warning` | boolean | no | The fees are above 1% of the amount. |
+| `lines` | list[[PlanBuyLineView](#planbuylineview)] | no |  |
+| `skipped` | boolean | yes | You chose to skip this date. |
+| `trade_date` | date | yes | The day it is worked: the next open day of the tickers. |
+
 ### PlanRequest
 
 | Field | Type | Required | Description |
@@ -9373,6 +9692,24 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 | `source` | "strategy" \| "targets" | yes | strategy: the weights of the strategy's test book; targets: your list. |
 | `strategy_id` | string \| null | no |  |
 | `targets` | list[[PlanTarget](#plantarget)] | no |  |
+
+### PlanRunRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | no |  |
+
+### PlanRunView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `failed` | integer | yes |  |
+| `missed` | integer | yes |  |
+| `plans` | integer | yes |  |
+| `skipped` | integer | yes |  |
+| `waiting` | integer | yes |  |
+| `worked` | integer | yes |  |
 
 ### PlanTarget
 
@@ -9390,6 +9727,38 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 | `long_term_gain` | number | yes |  |
 | `lots` | list[[LotSaleView](#lotsaleview)] | yes |  |
 | `short_term_gain` | number | yes |  |
+
+### PlanTerms
+
+Everything a plan does on a due date.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number | yes | The money of each due date. |
+| `cadence` | "weekly" \| "monthly" \| "quarterly" | yes |  |
+| `currency` | string | yes | The currency of amount. |
+| `first_date` | date | yes | The first due date. Later dates keep its day. |
+| `name` | string \| null | no |  |
+| `runs_as` | "simulated" \| "remind" | no | simulated: the plan deposits and buys on a simulated portfolio. remind: you get a list on the due date and buy at your own broker. |
+| `target` | [MixTarget](#mixtarget) \| [StrategyTarget](#strategytarget) | yes |  |
+
+### PlanView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `carried` | number | yes | What the plan carries into its next date. |
+| `created_at` | date-time | yes |  |
+| `holdings` | dict[str, number] | no | Shares the plan bought so far, per ticker. |
+| `id` | string | yes |  |
+| `money` | "paper" \| "real" | yes | paper: a simulated portfolio, no real money moves. real: you buy at your own broker with your own money. |
+| `next` | [PlanNextView](#plannextview) \| null | no |  |
+| `portfolio_id` | string | yes |  |
+| `portfolio_name` | string \| null | no |  |
+| `skip_date` | date \| null | no |  |
+| `status` | "active" \| "paused" \| "ended" | yes |  |
+| `terms` | [PlanTerms](#planterms) | yes |  |
+| `updated_at` | date-time | yes |  |
+| `version` | integer | yes |  |
 
 ### PlateauOverlayView
 
@@ -9922,9 +10291,13 @@ Only what is given changes.
 | `economic_alerts` | [EconomicAlertsView](#economicalertsview) \| null | no |  |
 | `event_alerts` | list[[EventAlertSwitchView](#eventalertswitchview)] | no |  |
 | `hide_amounts` | boolean | no |  |
+| `muted_strategies` | list[[MutedStrategyView](#mutedstrategyview)] | no |  |
+| `outside_channels` | list[[OutsideChannelView](#outsidechannelview)] | no |  |
+| `paused_until` | date-time \| null | no |  |
 | `preferences` | list[[PreferenceItem](#preferenceitem)] | yes |  |
 | `quiet_end` | string \| null | yes |  |
 | `quiet_start` | string \| null | yes |  |
+| `show_setup` | boolean | no |  |
 | `timezone` | string | yes |  |
 | `webhook` | string \| null | yes |  |
 | `webhook_signed` | boolean | no |  |
@@ -10038,9 +10411,11 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 | `cooldown_hours` | integer \| null | no | Hours an `every` alert waits after firing before it fires again. |
 | `enabled` | boolean | no |  |
 | `expires_on` | date \| null | no | The last day the alert is checked; null for no end. |
+| `if_no_prices` | "refuse" \| "fetch" \| "save" | no | When the ticker has no daily closes in Stonks yet: refuse (the default), fetch them in a job and save, or save anyway. |
 | `level` | number \| null | no | The price to watch (crossings). |
 | `name` | string \| null | no |  |
 | `pct` | number \| null | no | Percent move, either way (moves_pct). |
+| `rearm_pct` | number \| null | no | Percent the price must move back past the level before a crossing fires again; null for the default 0.5. |
 | `ticker` | string \| null | no |  |
 | `trigger_mode` | "once" \| "every" | no | once (the default) turns the alert off after it fires; every fires on each crossing after a cooldown. |
 | `watchlist_id` | string \| null | no |  |
@@ -10059,11 +10434,25 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 | `rule_id` | string | yes |  |
 | `ticker` | string | yes |  |
 
+### PriceAlertQuote
+
+The last daily close of a ticker, shown next to an alert's level.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string \| null | no |  |
+| `has_prices` | boolean | yes |  |
+| `known` | boolean | no |  |
+| `last_close` | number \| null | no |  |
+| `last_close_on` | date \| null | no |  |
+| `ticker` | string | yes |  |
+
 ### PriceAlertRunRequest
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date \| null | no |  |
+| `intraday` | boolean | no |  |
 
 ### PriceAlertRunView
 
@@ -10074,8 +10463,12 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 | `cooled_down` | integer | no |  |
 | `expired` | integer | no |  |
 | `fired` | integer | yes |  |
+| `flagged_no_price` | integer | no |  |
+| `intraday` | boolean | no |  |
+| `no_price_tickers` | list[string] | no |  |
 | `published` | integer | yes |  |
 | `rules` | integer | yes |  |
+| `skipped` | string \| null | no |  |
 | `skipped_no_price` | integer | yes |  |
 
 ### PriceAlertUpdate
@@ -10090,6 +10483,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `level` | number \| null | no | The price to watch (crossings). |
 | `name` | string \| null | no |  |
 | `pct` | number \| null | no | Percent move, either way (moves_pct). |
+| `rearm_pct` | number \| null | no | Percent the price must move back past the level before a crossing fires again; null for the default 0.5. |
 | `trigger_mode` | "once" \| "every" \| null | no |  |
 | `window_days` | integer \| null | no | Calendar days the move is measured over. |
 
@@ -10104,12 +10498,17 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `currency` | string \| null | no |  |
 | `enabled` | boolean | yes |  |
 | `expires_on` | date \| null | no |  |
+| `fetch_job_id` | string \| null | no |  |
 | `id` | string | yes |  |
 | `last_fired_at` | date-time \| null | no |  |
 | `last_seen` | dict[str, object] | no |  |
 | `level` | number \| null | yes |  |
+| `missing_prices` | boolean | no |  |
 | `name` | string \| null | yes |  |
+| `no_price_runs` | integer | no |  |
+| `no_price_tickers` | list[string] | no |  |
 | `pct` | number \| null | yes |  |
+| `rearm_pct` | number | no |  |
 | `target_kind` | "ticker" \| "watchlist" | yes |  |
 | `ticker` | string \| null | yes |  |
 | `times_fired` | integer | no |  |
@@ -10418,6 +10817,16 @@ A registered browser or installed app: no endpoint, no keys.
 | `auth` | string | yes |  |
 | `p256dh` | string | yes |  |
 
+### PushStatusView
+
+Where this browser's subscription stands (REQ-NOTIF-PUSH-11).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string \| null | no | Why it was turned off: user, gone, failures or replaced. |
+| `resubscribe` | boolean | yes | The server turned it off (gone or failures), so offer a one-tap re-subscribe. |
+| `state` | "live" \| "revoked" \| "unknown" | yes | live: push reaches this browser. revoked: turned off. unknown: not on file for you. |
+
 ### PushSubscriptionRequest
 
 The browser's ``PushSubscription.toJSON()`` plus its user agent.
@@ -10427,6 +10836,7 @@ The browser's ``PushSubscription.toJSON()`` plus its user agent.
 | `endpoint` | string | yes |  |
 | `expirationTime` | number \| null | no |  |
 | `keys` | [PushKeys](#pushkeys) | yes |  |
+| `replaces_endpoint` | string \| null | no | This browser's earlier subscription, made with an older server key. It is retired (REQ-NOTIF-PUSH-13). |
 | `user_agent` | string \| null | no |  |
 
 ### PushUnsubscribeRequest
@@ -10756,6 +11166,28 @@ Where one person stands on the way to real money.
 | `tax_total` | number \| null | yes |  |
 | `total_cost` | number | yes |  |
 | `turnover` | number | yes | Traded value over the book's value. |
+
+### RecheckRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alert` | boolean | no |  |
+| `every_days` | integer | no |  |
+| `ids` | list[string] | no |  |
+| `limit` | integer | no |  |
+| `tolerance` | number \| null | no |  |
+
+### RecheckResultView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alerted` | boolean | no |  |
+| `checked` | list[string] | yes |  |
+| `failed` | list[string] | yes |  |
+| `left_for_next_run` | integer | no |  |
+| `moved` | list[string] | yes |  |
+| `no_result` | integer | no |  |
+| `not_due` | integer | no |  |
 
 ### ReconcileReportView
 
@@ -11620,7 +12052,7 @@ Rename, replace the spec, or both. Unset fields stay.
 | `name` | string | yes |  |
 | `next_as_of` | date \| null | yes |  |
 | `next_run_at` | date-time \| null | yes |  |
-| `off_reason` | "engine_off" \| "options_off" \| "no_gateway" \| "no_live_portfolio" \| "no_connections" \| "no_learning_strategies" \| "offsite_off" \| null | no |  |
+| `off_reason` | "engine_off" \| "streaming_off" \| "options_off" \| "no_gateway" \| "no_live_portfolio" \| "no_connections" \| "no_learning_strategies" \| "offsite_off" \| null | no |  |
 | `trigger` | string | yes |  |
 | `trigger_text` | string | no |  |
 
@@ -11693,9 +12125,12 @@ Turn an alert on for one of your saved screens, or change it.
 | `cadence` | "daily" \| "weekly" | yes |  |
 | `created_at` | date-time | yes |  |
 | `enabled` | boolean | yes |  |
+| `failures` | integer | no |  |
 | `last_as_of` | date \| null | yes |  |
 | `last_error` | string \| null | yes |  |
+| `last_run_at` | date-time \| null | no |  |
 | `matched` | integer | yes |  |
+| `paused` | string \| null | no |  |
 | `screen_id` | string | yes |  |
 | `screen_name` | string | yes |  |
 | `updated_at` | date-time | yes |  |
@@ -12796,6 +13231,14 @@ The strategy's hypothesis card and capability hooks (BL-26).
 | `premise` | "trend" \| "mean_reversion" \| "none" | yes |  |
 | `required_history_bars` | integer | yes |  |
 
+### StrategyMuteUpdate
+
+Mute or unmute one strategy's alerts on push, Telegram, email and the webhook (REQ-NOTIF-PREF-2). The Inbox still gets them.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `muted` | boolean | yes |  |
+
 ### StrategyProvenance
 
 Where a strategy came from: the lab run that registered it. Every field is null when nothing is on record.
@@ -12930,6 +13373,26 @@ How many registered strategies are in each lifecycle status.
 | `status_label` | string | no | The status in the console's words: On trial, Approved or Retired. |
 | `updated_at` | string | yes |  |
 
+### StrategyTarget
+
+One strategy the portfolio follows: the plan only adds money for it to invest (REQ-LEAD-PLAN-9).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kind` | "strategy" | no |  |
+| `strategy_id` | string | yes |  |
+
+### StrategyTwin
+
+The entry a strategy folds under, and why.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `correlation` | number \| null | no | The correlation of their daily test returns, when it counted. |
+| `reason` | "same_rules" \| "correlated" | yes | same_rules: the same rules. correlated: daily test returns moved together. |
+| `shared_days` | integer \| null | no | Test days both have, when the correlation counted. |
+| `strategy_id` | string | yes | The strategy this one is almost the same as. |
+
 ### StreamHealthView
 
 | Field | Type | Required | Description |
@@ -12946,12 +13409,14 @@ How many registered strategies are in each lifecycle status.
 | `disconnects` | integer | yes |  |
 | `future_ticks` | integer | no |  |
 | `gaps` | integer | yes |  |
+| `gaps_open` | integer | no |  |
 | `last_error` | string \| null | yes |  |
 | `last_error_detail` | string \| null | no |  |
 | `last_event_age_seconds` | number \| null | yes |  |
 | `last_event_at` | date-time \| null | yes |  |
 | `late_ticks` | integer | yes |  |
 | `recording` | string | no |  |
+| `silent_feeds` | list[string] | no |  |
 | `source` | string | yes |  |
 | `state` | string | yes |  |
 | `symbol_limit` | integer \| null | no |  |
@@ -13338,6 +13803,15 @@ Map an instrument no ticker was found for to a ticker, by hand.
 | `rows_mapped` | integer | yes |  |
 | `ticker` | string | yes |  |
 
+### SyncAllView
+
+Every connection of the caller synced at once (REQ-API-ERR-10): ``ok`` holds each sync that worked (``status`` ``ok`` or ``partial``), ``failed`` each connection that could not sync, with the reason.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `failed` | list[[BulkFailure](#bulkfailure)] | yes |  |
+| `ok` | list[[SyncResultView](#syncresultview)] | yes |  |
+
 ### SyncResultView
 
 | Field | Type | Required | Description |
@@ -13664,6 +14138,7 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 |-------|------|----------|-------------|
 | `bot_configured` | boolean | yes | The server has a bot token, so it can send. |
 | `bot_enabled` | boolean | yes | The server answers commands ([telegram].enabled). |
+| `bot_refused` | boolean | no | Telegram refused the server's bot token, so nothing is sent until an admin sets a working one (REQ-NOTIF-TG-14). |
 | `bot_username` | string \| null | no |  |
 | `linked` | boolean | yes |  |
 | `linked_at` | date-time \| null | no |  |
@@ -13854,6 +14329,7 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `decided_at` | date-time \| null | yes |  |
 | `decided_by` | string \| null | yes |  |
+| `decided_source` | "console" \| "telegram" \| "cli" \| "api" \| "assistant" \| "system" \| null | no | Where a person approved or rejected it (REQ-UX-XAREA-3): ``console``, ``telegram``, ``cli`` (the server's shell), ``api`` (a token) or ``assistant``. Null for an automatic decision, a shared reader and one made before this was recorded. |
 | `decided_with` | "code" \| "typed" \| null | no | How an approval was confirmed (REQ-UX-AUDIT-3): ``code`` with a fresh second factor in the browser, ``typed`` with the typed phrase on the server. Null for a rejection, an automatic decision and one made before this was recorded. |
 | `decision_reason` | string \| null | yes |  |
 | `estimated_costs` | [OrderCostEstimate](#ordercostestimate) \| null | no | The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8). |
@@ -14067,6 +14543,17 @@ Paper books or real-money books alone, in the totals currency.
 | `durationMs` | integer | yes |  |
 | `status` | string | yes |  |
 | `tool` | string | yes |  |
+
+### TrackRecord
+
+Strategies that finished their paper period, and how many held up.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `finished` | integer | yes | Strategies of every status that finished their paper period. |
+| `held_up` | integer \| null | yes | How many of them did as well as their test suggested. Null below min_shown finished. |
+| `min_shown` | integer | no | Finished paper periods needed before a share is shown. |
+| `shown` | boolean | yes | True from min_shown finished paper periods. |
 
 ### TradableScopeSettings
 

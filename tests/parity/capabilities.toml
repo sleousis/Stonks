@@ -1246,6 +1246,15 @@ cli = { limited = "traders manage their own portfolios in the console" }
 mcp = { limited = "a person opens a book, an assistant should not" }
 
 [[capability]]
+id = "portfolios.close"
+domain = "portfolio"
+title = "Close a portfolio: archived, history kept"
+routes = ["DELETE /api/portfolios/{portfolio_id}"]
+console = { limited = "API only for now: the console's pause, resume and archive actions are REQ-ACCT-PF-5" }
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "a person closes a book, an assistant should not" }
+
+[[capability]]
 id = "portfolios.trading_scope"
 domain = "portfolio"
 title = "Choose the asset classes and markets a portfolio may open"
@@ -1548,7 +1557,7 @@ mcp = { limited = "get_journal_breakdown by mistake returns the same figures" }
 id = "journal.playbooks"
 domain = "journal"
 title = "Playbooks"
-routes = ["GET /api/journal/playbooks", "POST /api/journal/playbooks", "PATCH /api/journal/playbooks/{playbook_id}"]
+routes = ["GET /api/journal/playbooks", "GET /api/journal/playbooks/{playbook_id}", "POST /api/journal/playbooks", "PATCH /api/journal/playbooks/{playbook_id}"]
 console = ["listPlaybooks", "createPlaybook", "updatePlaybook"]
 cli = ["stonks journal playbooks", "stonks journal playbook-add", "stonks journal playbook-edit"]
 mcp = "list_playbooks"
@@ -2060,6 +2069,24 @@ cli = { limited = "personal settings stay in the console" }
 mcp = { limited = "an agent must never redirect or silence alerts" }
 
 [[capability]]
+id = "notifications.pause"
+domain = "notifications"
+title = "Pause alerts that are not urgent, mute one strategy, skip the first-time setup card"
+routes = ["PUT /api/notifications/pause", "PUT /api/notifications/strategies/{strategy_id}/mute", "POST /api/notifications/setup/dismiss"]
+console = ["setNotificationPause", "setStrategyMute", "dismissNotificationSetup"]
+cli = { limited = "personal settings stay in the console" }
+mcp = { limited = "an agent must never delay or silence alerts" }
+
+[[capability]]
+id = "notifications.health"
+domain = "notifications"
+title = "The last delivery and the last failure per channel"
+routes = ["GET /api/notifications/channels/health"]
+console = "getNotificationChannelHealth"
+cli = { limited = "a personal list lives in the console" }
+mcp = { limited = "checking a channel works is a person's check" }
+
+[[capability]]
 id = "notifications.digest"
 domain = "notifications"
 title = "Daily summary per category and the 7 day counts"
@@ -2078,6 +2105,15 @@ cli = { limited = "a personal list lives in the console" }
 mcp = { limited = "checking a channel works again is a person's check" }
 
 [[capability]]
+id = "notifications.deliveries"
+domain = "notifications"
+title = "Your deliveries of the last 30 days, with status and reason"
+routes = ["GET /api/notifications/deliveries"]
+console = "listNotificationDeliveries"
+cli = { limited = "a personal list lives in the console" }
+mcp = { limited = "a person's own delivery list, read in the console" }
+
+[[capability]]
 id = "notifications.unsubscribe"
 domain = "notifications"
 title = "One-click email unsubscribe (RFC 8058)"
@@ -2090,8 +2126,8 @@ mcp = { limited = "an agent must never silence alerts" }
 id = "push.devices"
 domain = "notifications"
 title = "Push devices and the VAPID key"
-routes = ["GET /api/push/vapid-key", "GET /api/push/subscriptions", "POST /api/push/subscriptions", "DELETE /api/push/subscriptions", "DELETE /api/push/subscriptions/{device_id}"]
-console = ["getVapidKey", "listPushSubscriptions", "createPushSubscription", "deletePushSubscription", "deletePushDevice"]
+routes = ["GET /api/push/vapid-key", "GET /api/push/subscriptions", "POST /api/push/subscriptions", "DELETE /api/push/subscriptions", "DELETE /api/push/subscriptions/{device_id}", "POST /api/push/subscriptions/status"]
+console = ["getVapidKey", "listPushSubscriptions", "createPushSubscription", "deletePushSubscription", "deletePushDevice", "getPushSubscriptionStatus"]
 cli = { limited = "n/a: push devices are browsers" }
 mcp = { limited = "n/a: push devices are browsers" }
 
@@ -2170,6 +2206,15 @@ cli = "python -m stonks.connections sync"
 mcp = "sync_connection"
 
 [[capability]]
+id = "connections.sync_all"
+domain = "connections"
+title = "Sync every connection at once: what worked and what failed, each with a reason"
+routes = ["POST /api/connections/sync"]
+console = { limited = "the Connections page syncs each connection from its own row; one call for all of them serves scripts and MCP clients" }
+cli = "python -m stonks.connections sync"
+mcp = "sync_all_connections"
+
+[[capability]]
 id = "connections.disconnect"
 domain = "connections"
 title = "Disconnect"
@@ -2214,6 +2259,15 @@ title = "Keep your console language (English or Greek) on your account"
 routes = ["PUT /api/auth/me/language"]
 console = "setMyLanguage"
 cli = { limited = "a console preference; the shell has no language" }
+mcp = { limited = "a console preference, set from a browser session" }
+
+[[capability]]
+id = "auth.number_format"
+domain = "accounts"
+title = "Keep your region format for figures and dates on your account"
+routes = ["PUT /api/auth/me/format"]
+console = "setMyFormat"
+cli = { limited = "a console preference; the shell prints machine formats" }
 mcp = { limited = "a console preference, set from a browser session" }
 
 [[capability]]
@@ -2715,6 +2769,24 @@ cli = ["stonks starter install", "stonks starter list"]
 mcp = { limited = "an install step for the admin, run once by stonks users bootstrap" }
 
 [[capability]]
+id = "plans.manage"
+domain = "portfolio"
+title = "Make, read, change, pause, skip and end a regular investing plan, buy a missed date and mark what you bought"
+routes = ["GET /api/plans", "POST /api/plans", "GET /api/plans/{plan_id}", "PUT /api/plans/{plan_id}", "POST /api/plans/{plan_id}/actions", "GET /api/plans/{plan_id}/dates", "POST /api/plans/{plan_id}/dates/{due_date}/catch-up", "POST /api/plans/{plan_id}/dates/{due_date}/lines/{ticker}"]
+console = ["listPlans", "createPlan", "getPlan", "changePlan", "actOnPlan", "listPlanDates", "catchUpPlanDate", "markPlanLine"]
+cli = { limited = "a person sets up a plan and its confirms in the console" }
+mcp = { limited = "a plan puts in money and buys on its own dates, so a person makes and changes it, never an assistant" }
+
+[[capability]]
+id = "plans.run"
+domain = "portfolio"
+title = "Work the plan dates due now (the plans job runs it after each close)"
+routes = ["POST /api/plans/run"]
+console = { limited = "an operator job, run by the plans scheduler job" }
+cli = "stonks schedule run-now"
+mcp = { limited = "an operator job, run by the plans scheduler job" }
+
+[[capability]]
 id = "ideas.builtin"
 domain = "strategies"
 title = "Built-in ideas: list them with their stored results, run the build check, rerun their tests"
@@ -2722,6 +2794,24 @@ routes = []
 console = { limited = "a build and research step; the stored results ship with the release" }
 cli = ["stonks ideas list", "stonks ideas check", "stonks ideas run"]
 mcp = { limited = "a build and research step; the stored results ship with the release" }
+
+[[capability]]
+id = "ideas.recheck"
+domain = "strategies"
+title = "Check the built-in ideas again on current data and say what moved (monthly)"
+routes = ["POST /api/ideas/recheck", "GET /api/ideas/recheck/jobs/{job_id}/result"]
+console = { limited = "an operator check, run weekly by the ideas_recheck job, which alerts on a move" }
+cli = { limited = "the ideas_recheck job runs it: stonks schedule run-now ideas_recheck" }
+mcp = { limited = "an operator check, run weekly by the ideas_recheck job, which alerts on a move" }
+
+[[capability]]
+id = "ideas.checks"
+domain = "strategies"
+title = "The newest check of each built-in idea: its date, how it stands and what changed"
+routes = ["GET /api/ideas/checks"]
+console = { limited = "shown in the library, which is not built yet" }
+cli = "stonks ideas list"
+mcp = { limited = "shown in the library, which is not built yet" }
 
 [[capability]]
 id = "onboarding.system"
@@ -2789,6 +2879,15 @@ routes = ["GET /api/charts/{ticker}/forecast", "GET /api/charts/forecast-models"
 console = ["getForecastFan", "listFanModels"]
 cli = { limited = "a fan is visual; the lab runs forecasters on the shell" }
 mcp = { limited = "research only and drawn for people; agents use the lab" }
+
+[[capability]]
+id = "charts.fetch"
+domain = "data"
+title = "Fetch a ticker's missing daily bars from its chart (REQ-UNIV-MKT-10)"
+routes = ["POST /api/charts/{ticker}/fetch"]
+console = "fetchChartData"
+cli = { limited = "the shell fetches bars with stonks universe ensure and ingest prices" }
+mcp = { limited = "agents fetch data through a lab run with ensure_data" }
 
 [[capability]]
 id = "charts.compare"
@@ -2990,6 +3089,15 @@ routes = ["GET /api/price-alerts/events"]
 console = "listPriceAlertEvents"
 cli = "stonks price-alerts events"
 mcp = "list_price_alert_events"
+
+[[capability]]
+id = "price_alerts.quote"
+domain = "notifications"
+title = "The last close of a ticker, its day and currency, next to an alert's level"
+routes = ["GET /api/price-alerts/quote"]
+console = "getPriceAlertQuote"
+cli = { limited = "a hint for the console editor; the CLI refuses a ticker with no closes on create" }
+mcp = { limited = "a hint for the console editor; create_price_alert refuses a ticker with no closes" }
 
 [[capability]]
 id = "price_alerts.run"

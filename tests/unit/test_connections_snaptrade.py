@@ -261,6 +261,32 @@ def test_accounts_balances_positions_are_mapped_to_our_types(context):
     assert positions["BTC"].ticker == "BTC-USD.CC"
 
 
+def _position(**fields) -> httpx2.Response:
+    return httpx2.Response(200, json=[POSITIONS[0] | fields])
+
+
+@pytest.mark.parametrize("bad", ["NaN", "Infinity", "n/a"])
+def test_a_price_that_is_no_number_reads_as_missing(context, server, bad):
+    server.override["GET /accounts/acc-1/positions"] = _position(price=bad)
+    [held] = SnapTradeConnection.open(_creds(), context).positions("acc-1")
+    assert (held.quantity, held.price, held.market_value) == (10.0, None, None)
+
+
+@pytest.mark.parametrize("bad", ["NaN", "Infinity", "n/a"])
+@pytest.mark.parametrize("field", ["units", "fractional_units"])
+def test_a_holding_whose_quantity_is_no_number_fails_the_read(context, server, field, bad):
+    server.override["GET /accounts/acc-1/positions"] = _position(**{"units": None, field: bad})
+    with pytest.raises(ProviderError, match="AAPL"):
+        SnapTradeConnection.open(_creds(), context).positions("acc-1")
+
+
+def test_cash_that_is_no_number_fails_the_read(context, server):
+    row = {"currency": {"code": "USD"}, "cash": "NaN", "buying_power": "NaN"}
+    server.override["GET /accounts/acc-1/balances"] = httpx2.Response(200, json=[row])
+    with pytest.raises(ProviderError, match="cash"):
+        SnapTradeConnection.open(_creds(), context).balances("acc-1")
+
+
 def test_activities_are_normalised(context):
     conn = SnapTradeConnection.open(_creds(), context)
     acts = {a.provider_activity_id: a for a in conn.activities("acc-1", date(2026, 1, 1))}

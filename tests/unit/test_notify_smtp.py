@@ -224,3 +224,43 @@ def test_the_link_names_the_feed_row_it_opens():
     channel = EmailChannel(_settings(), base_url="https://s.example", smtp_factory=FakeSMTP)
     mail = channel._compose(_message(alert_id=7), "a@example.com")
     assert "Open: https://s.example/risk?notice=7" in mail.get_content()
+
+
+# ---- internationalised addresses (REQ-QUAL-I18N-8) ----------------------------
+
+
+def test_an_internationalised_domain_goes_out_in_its_ascii_form():
+    ch = _channel()
+    assert ch.send(_message(), "anna@bücher.de").outcome == "sent"
+    assert ch.send_account_email("anna@bücher.de", "Confirm", "body").outcome == "sent"
+    for smtp in FakeSMTP.instances:
+        [msg] = smtp.sent
+        assert msg["To"] == "anna@xn--bcher-kva.de"
+
+
+def test_a_non_ascii_mailbox_name_goes_out_as_utf8_mail():
+    ch = _channel()
+    assert ch.send(_message(), "χρήστης@παράδειγμα.ελ").outcome == "sent"
+    assert ch.send_account_email("zoë@example.com", "Confirm", "body").outcome == "sent"
+    first, second = (smtp.sent[0] for smtp in FakeSMTP.instances)
+    assert first["To"] == "χρήστης@παράδειγμα.ελ" and first.policy.utf8
+    assert second["To"] == "zoë@example.com" and second.policy.utf8
+
+
+def test_a_server_without_utf8_mail_is_a_plain_dead_letter():
+    FakeSMTP.fail_with = smtplib.SMTPNotSupportedError("SMTPUTF8 not supported by server")
+    result = _channel().send(_message(), "zoë@example.com")
+    assert result.outcome == "dead"
+    assert "zoë" not in (result.error or "")
+
+
+def test_a_server_without_starttls_is_tried_again(monkeypatch):
+    """The same smtplib error as a server without UTF-8 mail, but a setting
+    to fix: the email is not given up."""
+
+    def no_starttls(self, **kwargs):
+        raise smtplib.SMTPNotSupportedError("STARTTLS extension not supported by server.")
+
+    monkeypatch.setattr(FakeSMTP, "starttls", no_starttls)
+    for address in ("a@example.com", "zoë@example.com"):
+        assert _channel().send(_message(), address).outcome == "retry"

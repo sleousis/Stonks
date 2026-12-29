@@ -12,11 +12,13 @@ from pydantic import BaseModel, ConfigDict
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.price_alerts import (
     PriceAlertCreate,
     PriceAlertEventView,
+    PriceAlertQuote,
     PriceAlertRunView,
     PriceAlertUpdate,
     PriceAlertView,
@@ -37,6 +39,8 @@ class PriceAlertRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     as_of: date | None = None
+    #: Check the latest 1m bars (streaming on) instead of the daily closes.
+    intraday: bool = False
 
 
 @router.get("", response_model=Page[PriceAlertView], operation_id="listPriceAlerts")
@@ -58,7 +62,9 @@ def create_price_alert(
     body: PriceAlertCreate, services: ServicesDep, principal: PrincipalDep
 ) -> PriceAlertView:
     """A new rule: crosses_above or crosses_below a level, or moves_pct by a
-    percent over window_days, on a ticker or on one of your watchlists."""
+    percent over window_days, on a ticker or on one of your watchlists. A
+    ticker with no daily closes yet is a 422 unless ``if_no_prices`` asks to
+    fetch them (``fetch_job_id`` names the job) or to save the rule anyway."""
     return services.price_alerts.create(principal, body)
 
 
@@ -88,7 +94,21 @@ def evaluate_price_alerts(
 ) -> PriceAlertRunView:
     """Check every enabled rule of every person against the latest closes
     now (the scheduler runs this after each price ingest)."""
-    return services.price_alerts.evaluate_view(principal, body.as_of if body else None)
+    return services.price_alerts.evaluate_view(
+        principal, body.as_of if body else None, intraday=bool(body and body.intraday)
+    )
+
+
+@router.get("/quote", response_model=PriceAlertQuote, operation_id="getPriceAlertQuote")
+def get_price_alert_quote(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    ticker: Annotated[str, Query(min_length=1, max_length=40)],
+) -> PriceAlertQuote:
+    """The ticker's last daily close with its day and currency, shown next to
+    an alert's level. ``has_prices`` false: Stonks has no close of it yet,
+    so an alert on it could never fire until its prices are fetched."""
+    return services.price_alerts.quote(principal, ticker)
 
 
 @router.get("/{alert_id}", response_model=PriceAlertView, operation_id="getPriceAlert")
@@ -123,3 +143,7 @@ def delete_price_alert(
 ) -> Response:
     services.price_alerts.delete(principal, alert_id)
     return Response(status_code=204)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

@@ -348,11 +348,22 @@ def test_jobs_for_features_that_are_off_say_why(settings, seeded, fake_source, t
         config.jobs.append(
             JobConfig(name=name, action=action, trigger=IntervalTriggerConfig(every_minutes=60))
         )
+    for name, params in [("price_alerts", {}), ("price_alerts_intraday", {"intraday": True})]:
+        config.jobs.append(
+            JobConfig(
+                name=name,
+                action="price_alerts",
+                params=params,
+                trigger=IntervalTriggerConfig(every_minutes=60),
+            )
+        )
     services = _services(settings, fake_source, config)
     with TestClient(create_app(settings, services=services), client=LOOPBACK) as c:
         jobs = {j["name"]: j["off_reason"] for j in c.get("/api/schedule").json()["jobs"]}
     assert jobs == {
         "health": None,
+        "price_alerts": None,
+        "price_alerts_intraday": "streaming_off",
         "engine_start": "engine_off",
         "options_live": "options_off",
         "broker_health": "no_gateway",

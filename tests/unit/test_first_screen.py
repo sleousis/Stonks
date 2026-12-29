@@ -20,6 +20,8 @@ def test_the_picked_portfolio_goes_into_the_reads_that_take_one():
     assert plain[0] == "/api/auth/me"
     assert "/api/portfolio" in plain and "/api/orders?limit=50" in plain
     assert not any("{" in p or "portfolio_id" in p for p in plain)
+    # The footer on every page reads the version and the data provider.
+    assert "/api/deploys/version" in plain and "/api/sources" in plain
     picked = first_screen_paths("pf_1&x=2")
     assert "/api/portfolio?portfolio_id=pf_1%26x%3D2" in picked
     assert "/api/orders?limit=50&portfolio_id=pf_1%26x%3D2" in picked

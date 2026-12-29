@@ -6,6 +6,7 @@ from fastapi import APIRouter, Response
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded, person
 from stonks.app.today_markets import TodayMarketsView
@@ -40,3 +41,7 @@ def get_today_markets(
         key=person(principal),
         what="your markets",
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

@@ -7,6 +7,7 @@ import {
   latencySummary,
   latencyText,
   secondsText,
+  silentFeedWords,
   streamWords,
 } from './live-state';
 import { engine, latency, status } from './live-test-fixtures';
@@ -65,6 +66,15 @@ describe('live words', () => {
     expect(streamWords(engine().stream!)).toBe('Connected');
     expect(streamWords({ ...engine().stream!, state: 'backoff' })).toBe('Waiting to reconnect');
     expect(streamWords({ ...engine().stream!, state: 'odd_state' })).toBe('odd state');
+  });
+
+  it('names silent feeds, never the vendor code', () => {
+    const silent = (...silent_feeds: string[]) =>
+      silentFeedWords({ ...engine().stream!, silent_feeds });
+    expect(silent()).toBe('');
+    expect(silent('us', 'us-quote')).toBe('US shares, US share quotes');
+    expect(silent('crypto')).toBe('Crypto');
+    expect(silent('all')).toBe('All tickers');
   });
 
   it('formats seconds and latency', () => {

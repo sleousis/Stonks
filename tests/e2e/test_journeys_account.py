@@ -384,6 +384,34 @@ def test_alert_settings_save_a_route_and_quiet_hours(browse, stack, viewport):
     expect(page.locator(".toast").last).to_be_visible()
 
 
+def test_the_bell_menu_pauses_and_resumes_alerts(browse, stack, viewport):
+    person = fresh_person(stack, "trader", f"bell-{viewport}@e2e.test", "Bel Pause")
+    v = sign_in(browse, person)
+    page = v.go("/notifications/price-alerts")
+    bell = page.locator("[data-bell-button]")
+    bell.click()
+    menu = page.get_by_role("dialog", name="Notifications")
+    expect(menu).to_be_visible()
+    v.check_page("bell-menu")
+    box = menu.bounding_box()
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"]
+    # Two taps: the bell, then how long. The menu closes and focus goes back.
+    menu.get_by_role("button", name="For 1 hour").click()
+    expect(menu).to_have_count(0)
+    expect(bell).to_be_focused()
+    bell.click()
+    expect(menu.get_by_text(re.compile("^Alerts are paused until"))).to_be_visible()
+    menu.get_by_role("button", name="Resume alerts now").click()
+    expect(menu).to_have_count(0)
+    bell.click()
+    expect(menu.get_by_role("button", name="For 1 hour")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu).to_have_count(0)
+    bell.click()
+    menu.get_by_role("link", name="See all notifications").click()
+    expect(page).to_have_url(re.compile(r"/notifications$"))
+
+
 # ---- Help --------------------------------------------------------------------------
 
 
@@ -393,7 +421,7 @@ def test_help_task_cards_open_the_page_that_does_the_task(browse, stack, viewpor
     v = sign_in(browse, person)
     page = v.go("/help/glossary")
     tasks = page.locator("section", has=page.get_by_role("heading", name="How do I"))
-    expect(tasks.locator("li.task")).to_have_count(7)
+    expect(tasks.locator("li.task")).to_have_count(9)
     expect(page.get_by_role("heading", name="Words and figures")).to_be_visible()
     v.check_page(f"help-{who}")
 
@@ -412,6 +440,17 @@ def test_help_task_cards_open_the_page_that_does_the_task(browse, stack, viewpor
         expect(page).to_have_url(re.compile(url))
         expect(page.get_by_role("heading", level=1)).to_be_visible()
         expect(page.get_by_role("heading", level=1)).not_to_have_text("No access")
+
+    # REQ-UX-HELP-4: a task opens its own page of steps, which leads on to the console.
+    page = v.go("/help/glossary")
+    card = page.locator("li.task", has=page.get_by_role("heading", name="Test an idea"))
+    card.get_by_role("link", name="Read the steps").click()
+    expect(page).to_have_url(re.compile(r"/help/tasks/test$"))
+    expect(page.get_by_role("heading", level=1)).to_have_text("Test an idea")
+    expect(page.locator("ol.task-steps > li")).to_have_count(4)
+    v.check_page(f"help-task-{who}")
+    page.get_by_role("link", name="Open the Lab").click()
+    expect(page).to_have_url(re.compile(r"/lab"))
 
 
 # ---- What's new ----------------------------------------------------------------------

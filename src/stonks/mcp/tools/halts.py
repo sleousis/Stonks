@@ -14,7 +14,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from stonks.mcp.guards import applied, preview
-from stonks.mcp.tools.common import READ, Confirm, ToolContext, drop_none, items
+from stonks.mcp.tools.common import READ, Confirm, Limit, ToolContext, drop_none, items
 
 #: Stops new orders; engaging again returns the open switch.
 KILL = ToolAnnotations(
@@ -34,7 +34,11 @@ def register(t: ToolContext) -> None:
     server = t.server
 
     @server.tool(annotations=READ)
-    async def list_halts(include_cleared: bool = False) -> dict[str, Any]:
+    async def list_halts(
+        include_cleared: Annotated[
+            bool, Field(description="also list halts no longer in force")
+        ] = False,
+    ) -> dict[str, Any]:
         """Halts you can see, newest first: Stop trading, circuit-breaker
         trips (month loss, week loss, latched drawdown) and the operational
         halt. By default only those in force today."""
@@ -43,8 +47,10 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_reconcile_reports(
-        portfolio_id: str | None = None,
-        limit: Annotated[int, Field(ge=1, le=500)] = 20,
+        portfolio_id: Annotated[
+            str | None, Field(description="one of your portfolios; default all of yours")
+        ] = None,
+        limit: Limit = 20,
     ) -> dict[str, Any]:
         """The latest checks of your live portfolios against their brokers,
         newest first. Status clean, warn (an alert only), drift (opened the
@@ -54,7 +60,9 @@ def register(t: ToolContext) -> None:
         return items(await t.get("/api/reconcile/reports", params=query))
 
     @server.tool(annotations=READ)
-    async def get_reconcile_report(report_id: str) -> dict[str, Any]:
+    async def get_reconcile_report(
+        report_id: Annotated[str, Field(description="a report id from list_reconcile_reports")],
+    ) -> dict[str, Any]:
         """One reconcile report: every unexplained drift item, what the check
         explained itself, and the owner's own positions and orders it kept
         apart (never drift)."""
@@ -64,7 +72,9 @@ def register(t: ToolContext) -> None:
     async def engage_kill_switch(
         scope: KillScope,
         reason: Annotated[str, Field(min_length=1, max_length=500, description="audited")],
-        portfolio_id: str | None = None,
+        portfolio_id: Annotated[
+            str | None, Field(description="the portfolio to stop, required with scope portfolio")
+        ] = None,
         buys_only: Annotated[
             bool,
             Field(

@@ -13,6 +13,7 @@ from stonks.mcp.tools.common import (
     READ,
     IsoDate,
     PortfolioId,
+    ShortLimit,
     ToolContext,
     drop_none,
     iso,
@@ -57,8 +58,15 @@ def register(t: ToolContext) -> None:
         tickers: ScopeTickers = None,
         watchlist_id: WatchlistId = None,
         portfolio_id: PortfolioId = None,
-        start: IsoDate | None = None,
-        end: IsoDate | None = None,
+        start: Annotated[
+            IsoDate | None, Field(description="YYYY-MM-DD; first day; default today")
+        ] = None,
+        end: Annotated[
+            IsoDate | None,
+            Field(
+                description="YYYY-MM-DD; last day; default two weeks after start, at most 120 days"
+            ),
+        ] = None,
         countries: Annotated[
             list[str] | None,
             Field(max_length=100, description="economic events of these ISO alpha-2 codes"),
@@ -83,7 +91,7 @@ def register(t: ToolContext) -> None:
         tickers: ScopeTickers = None,
         watchlist_id: WatchlistId = None,
         portfolio_id: PortfolioId = None,
-        limit: Annotated[int, Field(ge=1, le=200)] = 50,
+        limit: ShortLimit = 50,
     ) -> dict[str, Any]:
         """The newest articles on the scope's tickers and their daily
         sentiment over the last 30 days. Scope all is refused."""
@@ -92,7 +100,9 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_earnings_warnings(
-        tickers: Annotated[list[str], Field(min_length=1, max_length=500)],
+        tickers: Annotated[
+            list[str], Field(min_length=1, max_length=500, description="instrument ids to check")
+        ],
     ) -> dict[str, Any]:
         """Which of ``tickers`` report earnings before the next open of
         their market. An order placed now fills after the report."""
