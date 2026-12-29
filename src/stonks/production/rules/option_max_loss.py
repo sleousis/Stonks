@@ -3,8 +3,11 @@
 Every opening option unit must have a defined max loss:
 
 - ``max_loss_per_group``: its max loss at most this share of equity;
-- ``max_loss_total``: the max losses of every option group in the book,
-  this unit included, at most this share of equity.
+- ``max_loss_total``: what every option position in the book can lose once
+  this unit is in it, at most this share of equity. It is read from the
+  positions (``stonks.options.risk.book_max_loss``), so it counts the
+  units kept earlier in the same pass and needs no position groups. Shares
+  the unit buys itself count at their price.
 
 Max loss is measured from the unit's cost at the marks
 (``stonks.options.risk.max_loss``). Short calls may be covered by shares
@@ -22,9 +25,21 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from stonks.options.risk import OptionRiskView, current_value, max_loss
+from stonks.options.risk import (
+    OptionRiskView,
+    book_max_loss,
+    current_value,
+    max_loss,
+    uncovered_shorts,
+)
 from stonks.production.rules import Breach, RiskContext, register_rule
-from stonks.production.rules._options import OptionRiskRule, Unit, equity, unit_positions
+from stonks.production.rules._options import (
+    OptionRiskRule,
+    Unit,
+    apply_unit,
+    equity,
+    unit_positions,
+)
 
 
 class OptionMaxLossSettings(BaseModel):
@@ -39,14 +54,15 @@ class OptionMaxLossSettings(BaseModel):
 
 
 def free_cover(book: Mapping[str, float], view: OptionRiskView, underlying: str) -> float:
-    """Shares of ``underlying`` held and not pledged to short calls."""
-    held = book.get(underlying, 0.0)
-    pledged = 0.0
-    for instrument, qty in book.items():
-        contract = view.contract(instrument)
-        if contract is not None and contract.underlying == underlying and contract.is_call:
-            pledged -= qty * contract.multiplier  # short calls pledge, long calls free
-    return max(held - max(pledged, 0.0), 0.0)
+    """Shares of ``underlying`` held and not pledged to short calls. A long
+    call frees shares only when it expires on or after the short one."""
+    legs = [
+        (c, qty)
+        for instrument, qty in book.items()
+        if (c := view.contract(instrument)) is not None and c.underlying == underlying
+    ]
+    pledged = sum(units for _, units in uncovered_shorts(legs, "call"))
+    return max(book.get(underlying, 0.0) - pledged, 0.0)
 
 
 def incremental_max_loss(
@@ -61,14 +77,14 @@ def incremental_max_loss(
     base = max_loss(positions, view, cost=cost)
     if not math.isinf(base):
         return base
+    legs = [(c, q) for k, q in positions.items() if (c := view.contract(k)) is not None]
     cover: dict[str, float] = {}
-    for instrument, qty in positions.items():
-        contract = view.contract(instrument)
-        if contract is None or not contract.is_call or qty >= 0:
-            continue
-        need = -qty * contract.multiplier
-        free = free_cover(book, view, contract.underlying) - cover.get(contract.underlying, 0.0)
-        cover[contract.underlying] = cover.get(contract.underlying, 0.0) + min(need, free)
+    for underlying in {c.underlying for c, _ in legs}:
+        own = [(c, q) for c, q in legs if c.underlying == underlying]
+        shorts = uncovered_shorts(own, "call", positions.get(underlying, 0.0))
+        if shorts:
+            need = sum(units for _, units in shorts)
+            cover[underlying] = min(need, free_cover(book, view, underlying))
     if not cover:
         return math.inf
     covered = dict(positions)
@@ -106,11 +122,16 @@ class OptionMaxLoss(OptionRiskRule):
                 observed=loss,
             )
         if s.max_loss_total is not None:
-            total = loss
-            for group in view.groups:
-                if not any(view.contract(k) is not None for k in group):
-                    continue
-                total += incremental_max_loss(group, book, view)
+            after = dict(book)
+            apply_unit(after, unit)
+            bought = {
+                k: q for k, q in unit_positions(unit).items() if q > 0 and view.contract(k) is None
+            }
+            shares_at_risk = current_value(bought, view)
+            total = book_max_loss(after, view)
+            if math.isinf(total) or shares_at_risk is None:
+                return Breach("the book's max loss is unbounded or unknown")
+            total += shares_at_risk
             if total > s.max_loss_total * value:
                 return Breach(
                     f"book max loss {total:.2f} over {s.max_loss_total:.2%} of equity {value:.2f}",

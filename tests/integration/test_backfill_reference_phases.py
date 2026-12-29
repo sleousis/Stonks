@@ -246,12 +246,12 @@ def test_exchange_details_treasury_and_listing_calendars(lake, state, vendor, cl
     assert summary["treasury"].calls == 12
     assert _count(lake, "SELECT COUNT(*) FROM treasury_rates") == 8
     assert _count(lake, "SELECT COUNT(*) FROM treasury_rates_versions") == 8
-    # the current year is a unit a month, past years one unit each
+    # one unit a year, this year too: it is fetched again every week
     keys = {
         r["unit_key"]
         for r in state.sql("SELECT unit_key FROM backfill_units WHERE phase = 'treasury'")
     }
-    assert "bill:2025" in keys and "bill:2026@2026-10" in keys
+    assert "bill:2025" in keys and "bill:2026" in keys
     # September from the 15th, then October to today: two steps each
     assert vendor.requests.count("/calendar/ipos") == 2
     assert vendor.requests.count("/calendar/splits") == 2

@@ -17,7 +17,9 @@ flowchart LR
 ## Where the data comes from
 
 An admin loads end-of-day option chains with `stonks options ingest`. It
-needs a data plan that includes options. Until then the page says no
+needs a data plan that includes options. Without `--since` it loads the
+vendor's whole history, one week at a time. If it breaks off, it says which
+day to go on from. Until then the page says no
 chains are stored. Chains marked "Generated" are made up for trying the
 page. They are never evidence.
 

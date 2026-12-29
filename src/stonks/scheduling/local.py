@@ -69,6 +69,7 @@ from typing import Any
 
 from stonks.logging import get_logger
 from stonks.scheduling.jobs import (
+    OUTAGE_DETAIL,
     ActionRegistry,
     JobExecutor,
     JobOutcome,
@@ -179,6 +180,7 @@ def ingest_prices_action(ctx: RunContext) -> JobOutcome:
         "ingest_status": result.status,
         "tickers_ok": result.tickers_ok,
         "tickers_failed": result.tickers_failed,
+        **(OUTAGE_DETAIL if result.outage else {}),
     }
     return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
 
@@ -208,6 +210,7 @@ def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
         "ingest_status": result.status,
         "tickers_ok": result.tickers_ok,
         "tickers_failed": result.tickers_failed,
+        **(OUTAGE_DETAIL if result.outage else {}),
     }
     outcome = JobOutcome("failed" if result.status == "error" else "succeeded", detail)
     return metadata_outcome(ctx, outcome, result.events_unread)
@@ -1636,6 +1639,13 @@ def backfill_topup_action(ctx: RunContext) -> JobOutcome:
         if close is not None:
             close()
     return backfill_topup_outcome("succeeded", None, view.model_dump(mode="json"))
+
+
+@register_action("backfill_refresh")
+def backfill_refresh_action(ctx: RunContext) -> JobOutcome:
+    """The backfill it starts lives inside the app. Without one, ``stonks
+    ingest backfill run`` fetches the parts that are due."""
+    return JobOutcome("skipped", {"reason": "backfill_not_in_app"})
 
 
 @register_action("live_gate_days")

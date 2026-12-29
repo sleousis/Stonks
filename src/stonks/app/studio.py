@@ -93,7 +93,6 @@ from stonks.app.plain_errors import plain_code_errors, strategy_failure
 from stonks.app.serialize import UtcDatetime, UtcText, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyStatus, change_status
 from stonks.app.strategy_access import record_author, require_manager
-<<<<<<< HEAD
 from stonks.app.studio_flow import (
     DraftFormat,
     FlowError,
@@ -103,10 +102,7 @@ from stonks.app.studio_flow import (
     rules_as_blocks,
     same_rules,
 )
-=======
-from stonks.app.studio_flow import DraftFormat, FlowError, StudioFlow, Text, is_blocks
 from stonks.app.studio_tradingview import StudioTradingView
->>>>>>> origin/feat/land-l2
 from stonks.app.studio_values import (
     RunNames,
     StudioValues,
