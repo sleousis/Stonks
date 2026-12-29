@@ -14,7 +14,7 @@ import json
 import math
 import re
 from collections.abc import Callable, Iterator, Mapping
-from typing import Any, get_args
+from typing import Any, TypeGuard, get_args
 
 from stonks.strategies.flow.document import ID_PATTERN
 from stonks.strategies.rules.spec import MAX_DEPTH, MAX_NODES, ComparisonOp
