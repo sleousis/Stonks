@@ -10,9 +10,10 @@ them from the outside, without reading the strategy's code:
 
 1. Pick ``n_cuts`` decision bars spread evenly over the scoring window
    (the validation window by default), from its first bar and without its
-   last, which often has no later data to remove. When none of them has a signal, look
-   through up to 500 bars of the window (:data:`_PROBE_BARS`) for days that
-   have one, so a strategy that rarely acts is checked where it acts.
+   last, which often has no later data to remove. When none of them has a
+   signal, look through up to 500 bars of the window (:data:`_PROBE_BARS`)
+   for days that have one, so a strategy that rarely acts is checked where
+   it acts.
 2. For each cut point ``t``, build a fresh copy of the strategy on the
    whole lake and score every universe ticker at ``t``.
 3. Build another fresh copy on a lake that holds only what was known at
@@ -29,13 +30,16 @@ them from the outside, without reading the strategy's code:
 
 Strategies with a ``fit`` of their own are fitted on each lake, so look-ahead
 learned while fitting shows up too. ``fitted_cuts`` caps their cut points,
-because each one costs two fits.
+because each one costs two fits. Their days always come after the training
+data, also with ``window="full"``: a day inside it would change what the fit
+sees, not only what comes later.
 
 The repeat check: steps 2 and 3 make every decision twice, so random results
 (an unseeded model, a coin flip) always show as mismatches. Only when there
 are some does the test ask again on the whole lake, up to :data:`_REPEATS`
 times. An answer that changes with nothing removed is random, and the report
-says that instead of look-ahead. Either way the test fails.
+says that instead of look-ahead. Random results always
+fail, whatever ``max_mismatch_share`` allows for hidden data.
 
 The warm-up check keeps only the last ``warmup_bars`` bars before each cut
 point (more when the strategy's ``required_history_bars`` says so) and
@@ -224,11 +228,14 @@ class LookAheadTest:
         interval: Interval = getattr(context, "interval", Interval.DAY_1)
         universe = [str(t) for t in context.universe]
         stamps = _decision_stamps(context.lake, universe, interval, window[1])
-        in_window = [s for s in stamps if s.date() >= window[0]]
-        n_cuts = self._n_cuts
-        if self._fitted_cuts is not None and has_nontrivial_fit(strategy):
-            n_cuts = min(n_cuts, self._fitted_cuts)
-        _log.info("lookahead.start", cuts=n_cuts, window=[str(w) for w in window])
+        first, n_cuts = window[0], self._n_cuts
+        if has_nontrivial_fit(strategy):
+            # a cut before the fit's data ends would train the two copies on
+            # different data and accuse an honest model
+            first = max(first, scoring_window(context, strategy, "val")[0])
+            n_cuts = min(n_cuts, self._fitted_cuts or n_cuts)
+        in_window = [s for s in stamps if s.date() >= first]
+        _log.info("lookahead.start", cuts=n_cuts, window=[str(first), str(window[1])])
 
         build = _builder(strategy, context)
 
@@ -286,7 +293,7 @@ class LookAheadTest:
         checked, mismatches = result.checked, result.mismatches
         share = len(mismatches) / checked if checked else 0.0
         warm_share = result.warm_mismatches / result.warm_checked if result.warm_checked else 0.0
-        passed = checked > 0 and share <= self._max_share
+        passed = checked > 0 and not random and share <= self._max_share
         if self._max_warmup is not None and warm_share > self._max_warmup:
             passed = False
         metrics = {

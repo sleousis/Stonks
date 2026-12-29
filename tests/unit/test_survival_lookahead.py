@@ -295,6 +295,13 @@ def test_random_results_fail_and_are_named_random(lake, cls):
     assert report.notes.startswith("Random results")
 
 
+def test_random_results_fail_even_when_some_changes_are_allowed(lake):
+    """``max_mismatch_share`` allows for hidden data, not for chance."""
+    report = _test(max_mismatch_share=1.0).run(CoinFlip({}), dataset_for(lake, TICKERS))
+    assert report.notes.startswith("Random results")
+    assert not report.passed
+
+
 def test_look_ahead_is_not_called_random(lake):
     report = _test().run(FutureReturnSignal({"horizon": 3}), dataset_for(lake, TICKERS))
     assert report.metrics["random_signals"] == 0
@@ -311,6 +318,15 @@ def test_an_honest_learned_model_passes_with_few_fits(lake):
     assert report.passed, report.notes
     assert report.metrics["cuts"] == 2
     assert LearnedScale.fits == 4  # each day once on all data, once on the cut data
+
+
+def test_the_full_window_never_cuts_inside_the_training_data(lake):
+    """A day before the training end would train the two copies on different
+    data, so an honest model would be accused."""
+    ds = dataset_for(lake, TICKERS)
+    report = _test(n_cuts=6, window="full").run(LearnedScale({}), ds)
+    assert report.metrics["signals_checked"] > 0
+    assert report.passed, report.notes
 
 
 def test_a_fit_that_breaks_without_later_data_is_look_ahead(lake):

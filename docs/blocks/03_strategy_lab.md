@@ -153,10 +153,10 @@ No evidence is never a pass:
 The engine hands a strategy a point-in-time view, but a strategy can still peek: it can keep the raw lake from `fit`, reach the lake behind the view, or learn future prices while fitting. `lookahead` catches this from the outside, for Studio rules and Python strategies alike:
 
 1. It picks `n_cuts` decision days (default 8) spread over the validation window, never its last bar, because there is often no later data to hide there. When none of them has a signal it searches up to 500 bars of the window for days that do.
-2. On each day it scores every universe ticker twice, each time with a fresh copy of the strategy: once on the whole lake, once on an in-memory copy that holds only what was known at that decision. Strategies with their own `fit` are fitted on each lake. `fitted_cuts` caps their days, because each day trains them twice.
+2. On each day it scores every universe ticker twice, each time with a fresh copy of the strategy: once on the whole lake, once on an in-memory copy that holds only what was known at that decision. Strategies with their own `fit` are fitted on each lake. `fitted_cuts` caps their days, because each day trains them twice. Their days always come after the training data, also on the full window.
 3. Any signal that differs fails the test (`max_mismatch_share`, default 0).
 
-**Random results.** Every decision is made twice, so an unseeded model or a coin flip shows as a difference too. When there is one, the test asks again on the whole lake, up to three times. If the answer changes with nothing removed, the note says "Random results" and asks for a fixed seed. The test fails either way.
+**Random results.** Every decision is made twice, so an unseeded model or a coin flip shows as a difference too. When there is one, the test asks again on the whole lake, up to three times. If the answer changes with nothing removed, the note says "Random results" and asks for a fixed seed. Random results always fail, whatever `max_mismatch_share` allows.
 
 **Warm-up.** On each day it also keeps only the last `warmup_bars` bars (default 250, or the strategy's `required_history_bars` when longer) and scores again. A signal that moves by more than `warmup_tolerance` (0.1%) means results depend on where the data starts. It is reported for information unless `max_warmup_share` is set.
 
