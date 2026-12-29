@@ -40,7 +40,7 @@ from stonks.assistant.chat_store import ChatStore, now_iso
 from stonks.assistant.errors import Failure, classify, detail, detail_with_fix
 from stonks.assistant.errors import failure as failure_of
 from stonks.assistant.events import ChatEvent
-from stonks.assistant.model import ModelError, ToolCall
+from stonks.assistant.model import ModelError
 from stonks.assistant.runtime.eventlog import EventLog
 from stonks.assistant.runtime.metrics import TurnMetrics
 from stonks.assistant.runtime.scheduler import ModelScheduler, Priority
@@ -689,12 +689,7 @@ class AssistantRuntime:
         for call_id, name in list(turn.state.open_calls.items()):
             if any(i["toolCallId"] == call_id for i in turn.state.interrupts):
                 continue  # a card waiting for the person stays open
-            turn._answer(  # pyright: ignore[reportPrivateUsage]
-                ToolCall(call_id, name, {}),
-                {"ok": False, "error": "cancelled"},
-                status="cancelled",
-                reason="cancelled",
-            )
+            turn.cancel_call(call_id, name)
 
     def _attachment_hashes(self, plan: TurnPlan) -> list[str]:
         """SHA-256 of the files the person sent with the turn (CHAT-OBS-2)."""
