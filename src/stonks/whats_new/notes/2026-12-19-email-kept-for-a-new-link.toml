@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "No need to type your email twice"
+el = "Δεν χρειάζεται να γράψετε το email σας δύο φορές"
+
+[body]
+en = "If the link to confirm your email has run out, the form for a new link already has the email you gave when you signed up."
+el = "Αν ο σύνδεσμος επιβεβαίωσης του email σας έχει λήξει, η φόρμα για νέο σύνδεσμο έχει ήδη το email που δώσατε στην εγγραφή."

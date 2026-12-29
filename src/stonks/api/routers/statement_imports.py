@@ -13,6 +13,7 @@ from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, busy_slot, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.statement_imports import (
@@ -186,3 +187,7 @@ def map_statement_symbol(
     and no ticker gets it, and the holdings are worked out again, without
     importing the file again (404 when no row of yours has it)."""
     return _service(services).map_symbol(principal, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

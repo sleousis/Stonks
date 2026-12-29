@@ -6,7 +6,7 @@ it stays in the console and the CLI."""
 
 from typing import Any
 
-from stonks.mcp.tools.common import READ, Limit, Offset, ToolContext, items, seg
+from stonks.mcp.tools.common import READ, Limit, Offset, OwnPortfolioId, ToolContext, items, seg
 
 
 def register(t: ToolContext) -> None:
@@ -14,7 +14,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_cash_flows(
-        portfolio_id: str, limit: Limit = 200, offset: Offset = 0
+        portfolio_id: OwnPortfolioId, limit: Limit = 200, offset: Offset = 0
     ) -> dict[str, Any]:
         """Every deposit and withdrawal of one of your portfolios, oldest
         first: recorded ones and those a broker sync brought in. Returns take
@@ -24,7 +24,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_books_history(
-        portfolio_id: str, limit: Limit = 50, offset: Offset = 0
+        portfolio_id: OwnPortfolioId, limit: Limit = 50, offset: Offset = 0
     ) -> dict[str, Any]:
         """What changed in one of your portfolios' books, newest first:
         deposits, withdrawals, corrections, tax settings, lot picks,

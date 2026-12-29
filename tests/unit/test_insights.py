@@ -22,6 +22,7 @@ from stonks.insights import (
     strategy_agreement,
     weighted_returns,
 )
+from stonks.insights.returns import Flow
 
 
 def _book() -> Book:
@@ -150,16 +151,34 @@ def test_period_pnl_without_enough_history():
 # ---- risk -------------------------------------------------------------------------
 
 
+def _days(values: list[float]) -> list[tuple[date, float]]:
+    return [(date(2026, 3, 2) + timedelta(days=i), v) for i, v in enumerate(values)]
+
+
 def test_realized_risk_from_values():
-    values = [100.0, 110.0, 99.0, 104.0, 120.0, 108.0]
-    risk = realized_risk(values)
+    risk = realized_risk(_days([100.0, 110.0, 99.0, 104.0, 120.0, 108.0]), [])
     assert risk is not None
     assert risk.observations == 5
     assert risk.max_drawdown == pytest.approx(99 / 110 - 1)
     assert risk.current_drawdown == pytest.approx(108 / 120 - 1)
     assert risk.var_95 < 0 and risk.expected_shortfall_95 <= risk.var_95
     assert risk.volatility is not None and risk.volatility > 0
-    assert realized_risk([100.0, 101.0]) is None
+    assert realized_risk(_days([100.0, 101.0]), []) is None
+
+
+def test_realized_risk_leaves_money_paid_in_and_out_of_it():
+    """Ten percent up, ten down, ten up, whatever was paid in or out."""
+    still = realized_risk(_days([100.0, 110.0, 99.0, 108.9]), [])
+    # 60 taken out before the fall, 100 put in after it
+    moved = realized_risk(
+        _days([100.0, 110.0, 45.0, 159.5]),
+        [Flow(date(2026, 3, 4), -60.0), Flow(date(2026, 3, 5), 100.0)],
+    )
+    assert still is not None and moved is not None
+    assert moved.model_dump() == pytest.approx(still.model_dump())
+    # emptied on the third day: nothing to measure a return on
+    emptied = [Flow(date(2026, 3, 4), -110.0), Flow(date(2026, 3, 5), 50.0)]
+    assert realized_risk(_days([100.0, 110.0, 0.0, 50.0]), emptied) is None
 
 
 def test_returns_risk_and_weighted_returns():
