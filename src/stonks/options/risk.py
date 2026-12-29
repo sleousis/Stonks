@@ -329,6 +329,25 @@ def max_loss(
     return max(basis - worst, 0.0)
 
 
+def book_max_loss(positions: Mapping[str, float], view: OptionRiskView) -> float:
+    """The most the book's option positions can still lose from their marks,
+    per underlying and settlement day, on top of holding its shares: shares
+    behind a short call add nothing. ``inf`` when it has no bound or a mark
+    is missing. A gain on one day never offsets a loss on another."""
+    options, shares = _legs(positions, view)
+    total = 0.0
+    for underlying in sorted({c.underlying for c, _ in options}):
+        left = max(shares.get(underlying, 0.0), 0.0)
+        for legs in settlement_sets(leg for leg in options if leg[0].underlying == underlying):
+            cover = min(left, max(-_net_units(legs, "call"), 0.0))
+            left -= cover
+            value = current_value({c.contract_id: q for c, q in legs}, view)
+            if value is None:
+                return math.inf
+            total += max(value - _worst_settled(legs, cover), 0.0)
+    return total
+
+
 def is_unbounded(positions: Mapping[str, float], view: OptionRiskView) -> bool:
     return math.isinf(worst_expiry_value(positions, view))
 
@@ -518,6 +537,7 @@ __all__ = [
     "ZERO_GREEKS",
     "OptionRiskView",
     "PortfolioGreeks",
+    "book_max_loss",
     "book_requirement",
     "current_value",
     "expiry_value",
