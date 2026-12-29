@@ -9,6 +9,7 @@ the attack was refused (or, for the controls, that ordinary work still runs).
 from __future__ import annotations
 
 import os
+import platform
 import socket
 import sys
 import time
@@ -211,6 +212,11 @@ def test_the_worker_reports_its_layers(hostile):
         assert {"job_memory", "job_cpu_time", "job_one_process"} <= set(layers)
     else:
         assert {"RLIMIT_AS", "RLIMIT_CPU"} <= set(layers)
+    # The kernel layer (REQ-STRAT-CODE-11, test_sandbox_kernel.py).
+    if sys.platform.startswith("linux") and platform.machine() in {"x86_64", "aarch64"}:
+        assert "seccomp" in layers
+    else:
+        assert not {"landlock", "seccomp"} & set(layers)
 
 
 def test_ordinary_work_still_runs(hostile):
