@@ -84,6 +84,7 @@ uv run stonks factors values FACTOR --as-of YYYY-MM-DD --tickers ...|--universe-
 uv run stonks factors tearsheet FACTOR --start ... --end ... --universe-id ID [--html F --json F]
 uv run stonks factors ranktest FACTOR --start ... --end ... --universe-id ID [--buckets 5|10|20 --every-bars 21 --benchmark SPY.US --no-record]   # buckets as books after costs (REQ-LEAD-RANK-7)
 uv run stonks factors dataset alpha158 --start ... --end ... --universe-id ID --out data.parquet
+uv run stonks factors ranking save|list|scores|explain|versions   # saved rankings, rks_ID or rks_ID@VERSION works as a factor id
 uv run stonks factors bench [classic,published,setups|all] --start ... --end ... --universe-id ID [--q 0.1 --no-record]
 
 # Production

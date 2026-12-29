@@ -302,6 +302,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `PATCH /api/factors/rankings/{ranking_id}` | - |
 | `POST /api/factors/rankings/{ranking_id}/explain` | - |
 | `POST /api/factors/rankings/{ranking_id}/scores` | - |
+| `POST /api/factors/rankings/{ranking_id}/scores/jobs` | - |
 | `POST /api/factors/sources` | - |
 | `POST /api/factors/tearsheets` | - |
 | `POST /api/factors/values` | - |

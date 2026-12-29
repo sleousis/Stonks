@@ -461,6 +461,9 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | DELETE | `/api/factors/rankings/{ranking_id}` | Delete Ranking | `lab.run` |  |  |
 | POST | `/api/factors/rankings/{ranking_id}/explain` | Explain Ranking Score | `data.read` | [RankingExplainRequest](#rankingexplainrequest) | [RankingExplainView](#rankingexplainview) |
 | POST | `/api/factors/rankings/{ranking_id}/scores` | Ranking Scores | `data.read` | [RankingScoresRequest](#rankingscoresrequest) | [RankingScoresView](#rankingscoresview) |
+| POST | `/api/factors/rankings/{ranking_id}/scores/jobs` | Start Ranking Scores | `data.read` | [RankingScoresRequest](#rankingscoresrequest) | [Job](#job) |
+| GET | `/api/factors/rankings/{ranking_id}/scores/jobs/{job_id}/result` | Get Ranking Scores Result | `data.read` |  | [RankingScoresView](#rankingscoresview) |
+| GET | `/api/factors/rankings/{ranking_id}/versions` | Ranking Versions | `data.read` |  | [RankingHistoryView](#rankinghistoryview) |
 | POST | `/api/factors/sources` | Factor Value Sources | `data.read` | [FactorSourcesRequest](#factorsourcesrequest) | [FactorSourcesView](#factorsourcesview) |
 | POST | `/api/factors/tearsheets` | Start Tearsheet | `lab.run` | [FactorTearSheetRequest](#factortearsheetrequest) | [Job](#job) |
 | GET | `/api/factors/tearsheets/{job_id}/result` | Get Tearsheet Result | sign-in |  | [FactorTearSheetView](#factortearsheetview) |
@@ -11288,6 +11291,15 @@ A rank test (REQ-LEAD-RANK-7): the factor's names in buckets on each decision ba
 | `score` | number \| null | no |  |
 | `ticker` | string | yes |  |
 
+### RankingHistoryView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `current` | integer | yes |  |
+| `ranking_id` | string | yes |  |
+| `used_by` | list[[RankingUseView](#rankinguseview)] | yes |  |
+| `versions` | list[[RankingVersionView](#rankingversionview)] | yes |  |
+
 ### RankingModelCreate
 
 | Field | Type | Required | Description |
@@ -11363,6 +11375,7 @@ What a ranking model learns from, and when it is trained.
 | `names` | list[[RankedName](#rankedname)] | yes |  |
 | `ranking_id` | string | yes |  |
 | `unscored` | list[string] | yes |  |
+| `version` | integer | no |  |
 
 ### RankingSpec-Input
 
@@ -11408,6 +11421,27 @@ What a saved ranking system holds: its tree and its missing rule.
 | `origin_id` | string | yes |  |
 | `spec` | [RankingSpec-Output](#rankingspec-output) | yes |  |
 | `updated_at` | date-time | yes |  |
+| `version` | integer | yes |  |
+
+### RankingUseView
+
+A strategy that holds one version of a ranking system.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `status` | string | yes |  |
+| `strategy_id` | string | yes |  |
+| `strategy_name` | string | yes |  |
+| `version` | integer | yes |  |
+
+### RankingVersionView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created_at` | date-time | yes |  |
+| `factor_count` | integer | yes |  |
+| `spec` | [RankingSpec-Output](#rankingspec-output) | yes |  |
+| `version` | integer | yes |  |
 
 ### Readiness
 
@@ -12557,6 +12591,7 @@ How big a screen is before any metric is read, and how to run it.
 | `limit` | integer \| null | no |  |
 | `min_adv` | number \| null | no |  |
 | `min_price` | number \| null | no |  |
+| `rankings` | dict[str, string] | no |  |
 | `sectors` | list[string] \| null | no |  |
 | `security_types` | list["common_stock" \| "preferred_stock" \| "adr" \| "etf" \| "fund" \| "other"] \| null | no |  |
 | `sort_by` | string \| null | no |  |

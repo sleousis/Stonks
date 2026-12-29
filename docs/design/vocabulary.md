@@ -488,6 +488,7 @@ The console speaks English and Greek (owner decision QUAL10, REQ-QUAL-I18N-9). T
 | Benchmark | Δείκτης αναφοράς |
 | Tear sheet | Συνοπτική αναφορά |
 | Factor, Screen, Universe | Παράγοντας, Φίλτρο, Σύμπαν |
+| Ranking, Version, Rank test, Who comes first | Κατάταξη, Έκδοση, Δοκιμή κατάταξης, Ποιες έρχονται πρώτες |
 | Ticker | Σύμβολο |
 | Option (the contract) | Δικαίωμα |
 | Lot, Cost basis | Παρτίδα, Κόστος κτήσης |

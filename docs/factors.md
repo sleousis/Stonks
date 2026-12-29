@@ -23,6 +23,7 @@ Every factor lives in a module of `stonks/factors/library/`. Each module is a se
 | `fundamentals` | The value, quality and forensic scores (EBIT/TEV, book to market, Piotroski F, Altman Z, accruals, Beneish M and more), equities only. |
 | `published` | Published anomalies that EODHD bars and statements can build: the MAX effect, Amihud illiquidity, seasonality, long-term reversal, asset growth, gross profitability and net share issuance. |
 | `setups` | Named chart setups: engulfing, hammer and shooting star, morning and evening star, inside bar, NR7, the volatility contraction pattern and the squeeze. |
+| `screen` | The screener's figures that no other set has, as `screen_<metric>`: P/E, dividend yield, RSI, beta, market value and more. Each value is the one the screener shows for the same name and day. |
 | `filings` | Insider net buying from Form 4 trades (`stonks ingest edgar`). |
 
 A new factor or set is one new module with a `factors()` function. Nothing else is edited.
@@ -343,6 +344,30 @@ uv run stonks factors ranking-model train rkm_1a2b3c
 
 Training makes one version per cutoff. Each version reads no price after its cutoff, and scores only dates that lie at least the label's length after it. A date before the first usable version has no score, so a backtest never sees a model that knew the future.
 
+### Use a ranking by its id
+
+The id of a ranking system works wherever a factor id does: values, sources, tear sheets, datasets, the factor bench, `rank-gap`, a rank test, the `factor` strategy and a screen (`factor:rks_1a2b3c`). The value of a name on a day is the same everywhere (REQ-LEAD-RANK-2).
+
+```bash
+uv run stonks lab run factor --user you@example.com --params '{"factor": "rks_1a2b3c"}' ...
+uv run stonks factors ranking versions rks_1a2b3c --user you@example.com
+```
+
+Every edit of the factors, weights or rules is a new numbered version, and the old ones stay (REQ-LEAD-RANK-6). `rks_1a2b3c@2` names one version, and the bare id means the newest.
+
+A test, a strategy, a job and a saved screen do not keep the id. They keep that version written out whole, so a later edit or delete never changes what was tested or what trades. To move a strategy to a newer version, test the new version and put that on trial. The versions list says which strategies still hold an older one.
+
+```mermaid
+flowchart LR
+  r[Ranking rks_1a] -->|edit| v2[Version 2]
+  r --> v1[Version 1]
+  v1 -->|lab run| s1[Strategy keeps version 1]
+  s1 -->|put on trial| p[Paper]
+  v2 -->|new lab run| s2[New strategy with version 2]
+```
+
+A ranking with a trained model (`rkm_...`) inside can be scored and rank tested, but not used in a strategy or a screen yet: those run without the database that holds the model.
+
 Ranking systems are kept per person, like saved screens. A ranking system is a factor in the code (`RankingFactor` in `src/stonks/factors/ranking.py`), so the tools that take a factor can take it too (decision LEAD22).
 
 ## Datasets for models
@@ -434,7 +459,9 @@ Two more rules keep it point in time (22.10):
 | `POST /api/factors/values/jobs`, `GET /api/factors/values/jobs/{job_id}/result` | `get_factor_values` starts it when needed |
 | `POST /api/factors/tearsheets`, `GET /api/factors/tearsheets/{job_id}/result` | `run_factor_tearsheet` |
 | `GET`, `POST /api/factors/rankings`, `GET`, `PATCH`, `DELETE /api/factors/rankings/{id}` | `list_ranking_systems`, `create_ranking_system`, `get_ranking_system`, `update_ranking_system`, `delete_ranking_system` |
+| `GET /api/factors/rankings/{id}/versions` | `list_ranking_versions` |
 | `POST /api/factors/rankings/{id}/scores` | `get_ranking_scores` |
+| `POST /api/factors/rankings/{id}/scores/jobs`, `GET /api/factors/rankings/{id}/scores/jobs/{job_id}/result` | none, for big universes |
 | `POST /api/factors/rankings/{id}/explain` | `explain_ranking_score` |
 | `POST /api/factors/rank-tests`, `GET /api/factors/rank-tests/{job_id}/result` | `run_rank_test` |
 | `GET`, `POST /api/factors/ranking-models`, `GET`, `DELETE /api/factors/ranking-models/{id}`, `POST /api/factors/ranking-models/{id}/train` | `list_ranking_models`, `create_ranking_model`, `delete_ranking_model`, `train_ranking_model` |
@@ -444,3 +471,5 @@ Reads need `data.read`. Tear sheets, rank tests and model training are jobs and 
 Values on a date cover at most 5,000 names. Above `[factors] values_job_tickers` (1,000) names, or after `request_seconds` (2), the request answers 409 `needs_job`. The same values then run as the `factor_values` job, which shows progress and can be cancelled. The console and the MCP tool do this by themselves.
 
 In the console, **Lab, More tools, Factors** has the library, a page per factor and a formula editor. Each shows values on a date, runs a tear sheet and starts a lab run of the `factor` strategy. See `docs/ui.md`.
+
+**Lab, More tools, Rankings** goes from factors to a strategy on one page: pick factors and weights, see who comes first and why, test the groups on past prices, run it as a strategy, then put it on trial and follow it on paper.

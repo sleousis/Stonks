@@ -5321,7 +5321,7 @@
             "type": "string"
           },
           "factor": {
-            "description": "a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1'",
+            "description": "a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1', or one of your ranking systems (rks_..., or one version of it, rks_...@3)",
             "maxLength": 2000,
             "minLength": 1,
             "type": "string"
@@ -5396,7 +5396,7 @@
             "type": "string"
           },
           "factor": {
-            "description": "a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1'",
+            "description": "a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1', or one of your ranking systems (rks_..., or one version of it, rks_...@3)",
             "maxLength": 2000,
             "minLength": 1,
             "type": "string"
@@ -12640,7 +12640,8 @@
               {
                 "enum": [
                   "expression",
-                  "fundamental"
+                  "fundamental",
+                  "screen"
                 ],
                 "type": "string"
               },
@@ -12649,7 +12650,7 @@
               }
             ],
             "default": null,
-            "description": "only formulas (expression) or only fundamentals scores"
+            "description": "only formulas (expression), only factors on statements (fundamental) or only the screener's price metrics (screen)"
           },
           "set": {
             "anyOf": [
@@ -12661,7 +12662,7 @@
               }
             ],
             "default": null,
-            "description": "alpha158, classic or fundamentals"
+            "description": "alpha158, classic, fundamentals, screen, ..."
           }
         },
         "type": "object"
@@ -14904,6 +14905,61 @@
           }
         },
         "title": "list_ranking_systems result",
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "Every version of one of your ranking systems with its tree, newest\nfirst, and the strategies that hold one.",
+      "input_schema": {
+        "properties": {
+          "ranking_id": {
+            "description": "a ranking system id from list_ranking_systems",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ranking_id"
+        ],
+        "type": "object"
+      },
+      "name": "list_ranking_versions",
+      "needs_confirm": false,
+      "output_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "preview": {
+            "description": "start of a result over the cap",
+            "type": "string"
+          },
+          "truncated": {
+            "description": "an object when the result was cut to 50 rows or 64 KB",
+            "properties": {
+              "next_offset": {
+                "type": "integer"
+              },
+              "note": {
+                "type": "string"
+              },
+              "returned": {
+                "type": "integer"
+              },
+              "rows": {
+                "type": "integer"
+              }
+            },
+            "type": [
+              "object",
+              "boolean"
+            ]
+          }
+        },
+        "title": "list_ranking_versions result",
         "type": "object"
       }
     },
@@ -19621,7 +19677,7 @@
             "type": "integer"
           },
           "factor": {
-            "description": "a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1'",
+            "description": "a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1', or one of your ranking systems (rks_..., or one version of it, rks_...@3)",
             "maxLength": 2000,
             "minLength": 1,
             "type": "string"
@@ -23646,7 +23702,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Rename one of your ranking systems, replace its tree, or both.",
+      "description": "Rename one of your ranking systems, replace its tree, or both. A\nchanged tree becomes the next version. Strategies keep the version\nthey were tested with.",
       "input_schema": {
         "properties": {
           "name": {

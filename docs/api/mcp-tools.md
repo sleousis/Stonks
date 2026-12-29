@@ -182,6 +182,7 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`list_quarantined_bars`](#list_quarantined_bars) | read | no |
 | [`list_ranking_models`](#list_ranking_models) | read | no |
 | [`list_ranking_systems`](#list_ranking_systems) | read | no |
+| [`list_ranking_versions`](#list_ranking_versions) | read | no |
 | [`list_reconcile_reports`](#list_reconcile_reports) | read | no |
 | [`list_research_sessions`](#list_research_sessions) | read | no |
 | [`list_risk_snapshots`](#list_risk_snapshots) | read | no |
@@ -694,7 +695,7 @@ Adds: `preview`, `truncated`.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `factor` | string | yes |  | a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1' |
+| `factor` | string | yes |  | a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1', or one of your ranking systems (rks_..., or one version of it, rks_...@3) |
 | `ticker` | string | yes |  | instrument id, e.g. AAPL.US or BTC-USD.CC |
 | `as_of` | date | yes |  | YYYY-MM-DD |
 | `periods` | integer | no | `2` | newest periods per frequency |
@@ -712,7 +713,7 @@ Adds: `preview`, `truncated`.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `factor` | string | yes |  | a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1' |
+| `factor` | string | yes |  | a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1', or one of your ranking systems (rks_..., or one version of it, rks_...@3) |
 | `as_of` | date | yes |  | YYYY-MM-DD |
 | `universe` | list[string] \| null | no | `null` | instrument ids; or name a stored universe_id |
 | `universe_id` | string \| null | no | `null` | a stored universe id (or give universe) |
@@ -2001,8 +2002,8 @@ Adds: `preview`, `truncated`.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `family` | string \| null | no | `null` | e.g. momentum, value, kbar |
-| `set` | string \| null | no | `null` | alpha158, classic or fundamentals |
-| `kind` | "expression" \| "fundamental" \| null | no | `null` | only formulas (expression) or only fundamentals scores |
+| `set` | string \| null | no | `null` | alpha158, classic, fundamentals, screen, ... |
+| `kind` | "expression" \| "fundamental" \| "screen" \| null | no | `null` | only formulas (expression), only factors on statements (fundamental) or only the screener's price metrics (screen) |
 
 ### `list_fills`
 
@@ -2404,6 +2405,19 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 Adds: `preview`, `truncated`.
 
 No inputs.
+
+### `list_ranking_versions`
+
+Every version of one of your ranking systems with its tree, newest
+first, and the strategies that hold one.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+Adds: `preview`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `ranking_id` | string | yes |  | a ranking system id from list_ranking_systems |
 
 ### `list_reconcile_reports`
 
@@ -3405,7 +3419,7 @@ Adds: `preview`, `truncated`.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `factor` | string | yes |  | a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1' |
+| `factor` | string | yes |  | a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1', or one of your ranking systems (rks_..., or one version of it, rks_...@3) |
 | `start` | date | yes |  | YYYY-MM-DD |
 | `end` | date | yes |  | YYYY-MM-DD |
 | `universe` | list[string] \| null | no | `null` | instrument ids; or name a stored universe_id |
@@ -3661,7 +3675,9 @@ Adds: `preview`, `truncated`.
 
 ### `update_ranking_system`
 
-Rename one of your ranking systems, replace its tree, or both.
+Rename one of your ranking systems, replace its tree, or both. A
+changed tree becomes the next version. Strategies keep the version
+they were tested with.
 
 Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 
