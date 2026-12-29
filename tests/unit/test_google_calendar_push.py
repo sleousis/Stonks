@@ -200,7 +200,21 @@ def test_an_event_that_landed_without_an_answer_is_no_failure(provider, fake, wa
     assert provider.push("r1", "me@x", [ITEM], [], _done) == 1
 
 
-def test_a_calendar_that_is_gone_is_told_apart(provider, fake):
-    fake.busy = [httpx2.Response(200, json={"access_token": "a2"}), httpx2.Response(403)]
+def _refusal(reason: str) -> httpx2.Response:
+    return httpx2.Response(403, json={"error": {"errors": [{"reason": reason}]}})
+
+
+@pytest.mark.parametrize("reason", ["forbidden", "requiredAccessLevel"])
+def test_a_calendar_that_is_gone_is_told_apart(provider, fake, reason):
+    fake.busy = [httpx2.Response(200, json={"access_token": "a2"}), _refusal(reason)]
     with pytest.raises(CalendarGoneError):
         provider.push("r1", "me@x", [ITEM], [], _done)
+
+
+@pytest.mark.parametrize("reason", ["quotaExceeded", "dailyLimitExceeded", "accessNotConfigured"])
+def test_a_refusal_about_something_else_never_reads_as_a_gone_calendar(provider, fake, reason):
+    """The events to clean up there would be forgotten."""
+    fake.busy = [httpx2.Response(200, json={"access_token": "a2"}), _refusal(reason)]
+    with pytest.raises(PushError) as failed:
+        provider.push("r1", "me@x", [], ["k1"], _done)
+    assert not isinstance(failed.value, CalendarGoneError)

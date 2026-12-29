@@ -193,7 +193,7 @@ export { splitMoney } from '../../core/format/format';
                       (retry)="store.pnlHistory.reload()"
                     />
                   } @else {
-                    <app-loading-state [label]="'Loading the older days' | t" [rows]="4" />
+                    <app-loading-state [label]="'Loading the older days' | t" [rows]="3" />
                   }
                 </div>
               }

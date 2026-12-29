@@ -45,6 +45,9 @@ RETRY_WAITS = (1.0, 2.0, 4.0)
 MAX_WAIT = 30.0
 #: Google answers 403, not only 429, to too many calls.
 _RATE_REASONS = frozenset({"rateLimitExceeded", "userRateLimitExceeded"})
+#: A 403 that is about this calendar. Any other one (a quota that is used
+#: up, the API turned off, a missing consent) says nothing about it.
+_NO_ACCESS_REASONS = frozenset({"forbidden", "requiredAccessLevel"})
 
 
 def _error(response: httpx2.Response) -> dict[str, Any]:
@@ -219,7 +222,9 @@ class GoogleCalendarProvider(CalendarPushProvider):
             patient=patient,
         )
         if response.status_code >= 400 and response.status_code not in ok:
-            gone = response.status_code in (403, 404) and not _busy(response)
+            gone = response.status_code == 404 or (
+                response.status_code == 403 and bool(_reasons(response) & _NO_ACCESS_REASONS)
+            )
             raise (CalendarGoneError if gone else PushError)(
                 f"Google Calendar refused a call (HTTP {response.status_code})"
             )
