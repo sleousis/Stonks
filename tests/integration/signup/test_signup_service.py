@@ -349,9 +349,9 @@ def test_forgot_password_without_email_says_so(svc, mailer):
 
 def test_unconfirmed_accounts_are_purged_after_the_window(svc, cfg, db, clock):
     _sign_up(svc)
-    assert svc.purge_unverified() == 0
+    assert svc.purge_unverified() == {"purged": 0, "failed": 0}
     clock.advance(days=cfg.unverified_days + 1)
-    assert svc.purge_unverified() == 1
+    assert svc.purge_unverified() == {"purged": 1, "failed": 0}
     assert _users(db) == []
     assert "signup.purged" in _actions(db)
 

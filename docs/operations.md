@@ -465,6 +465,8 @@ The intraday engine runs in its own process, or inside `stonks serve` with `[eng
 | `stonks_stream_last_event_age_seconds` | Seconds since the last trade, quote or bar |
 | `stonks_stream_bars_written_total`, `stonks_stream_late_ticks_total` | Bars built from the stream, late prices dropped |
 | `stonks_stream_connects_total`, `_disconnects_total`, `_gaps_total`, `_backfills_total` | Connection churn and gap repair |
+| `stonks_stream_silent_feeds` | Feeds of the source that send nothing while their market is open |
+| `stonks_stream_gaps_open` | Gaps the REST backfill did not fill. It asks again for 8 hours after an error, not after an empty answer |
 | `stonks_engine_up` | The engine runs and reported within `stale_after_seconds` (120) |
 | `stonks_engine_last_dispatch_age_seconds` | Seconds since the last bar close was dispatched |
 | `stonks_engine_bar_closes_total`, `_bars_total`, `_late_bars_total` | Driver counters |
@@ -477,6 +479,8 @@ The intraday engine runs in its own process, or inside `stonks serve` with `[eng
 - `stonks_engine_up == 0` during market hours.
 - `histogram_quantile(0.95, rate(stonks_engine_event_to_order_seconds_bucket[15m])) > 2`.
 - `rate(stonks_engine_handler_errors_total[5m]) > 0`.
+- `stonks_stream_silent_feeds > 0` for 10 minutes: one feed is dead while the others go on.
+- `stonks_stream_gaps_open > 0` for an hour: minutes are missing and the vendor does not fill them.
 
 Settings live under `[streaming.monitor]`: `deadman_minutes`, `stale_after_seconds` and `publish_seconds`.
 
@@ -764,6 +768,10 @@ uv run python -m stonks.store.bars_migrate --rebuild-index
 ```
 
 It reads every file once, in batches, and prints progress. On the synthetic 20,000 ticker test lake it took about a minute. If it stops part way, run it again: it starts over, and readers use the slow path until it finishes. A lake on the DuckDB table store needs no index.
+
+## Share volume before splits
+
+Daily bars stored before lake migration 042 can hold too much volume for the days before a split. `uv run python -m stonks.ingest.volume_repair check` lists what it finds and changes nothing (stop the app first, or give it a copy with `--lake`). Correcting is your decision and never starts by itself. The steps, the backup and the way back: [backfill.md](backfill.md#volume-before-splits).
 
 ## Data quality
 

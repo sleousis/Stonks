@@ -97,6 +97,9 @@ class BackfillPhase(ABC):
     #: the metered vendor. It spends no budget, so it also runs while the
     #: day's budget is used up (until the reset).
     metered: ClassVar[bool] = True
+    #: ``True``: the phase changes data already stored, so it runs only when
+    #: a person names it. A run of every phase leaves it out.
+    on_request: ClassVar[bool] = False
 
     @abstractmethod
     def list_units(self, ctx: BackfillContext) -> Iterable[UnitSpec]:

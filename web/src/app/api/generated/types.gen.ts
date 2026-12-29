@@ -1994,7 +1994,7 @@ export type BarSeries = {
     /**
      * Adjusted
      *
-     * True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded.
+     * True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13), and the volume of daily and longer bars is in today's shares. False: prices and volume as traded. adj_close is always adjusted.
      */
     adjusted?: boolean;
     /**
@@ -33164,6 +33164,10 @@ export type StreamHealthView = {
      */
     gaps: number;
     /**
+     * Gaps Open
+     */
+    gaps_open?: number;
+    /**
      * Last Error
      */
     last_error: string | null;
@@ -33187,6 +33191,10 @@ export type StreamHealthView = {
      * Recording
      */
     recording?: string;
+    /**
+     * Silent Feeds
+     */
+    silent_feeds?: Array<string>;
     /**
      * Source
      */
@@ -39335,7 +39343,7 @@ export type BarSeriesWritable = {
     /**
      * Adjusted
      *
-     * True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded.
+     * True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13), and the volume of daily and longer bars is in today's shares. False: prices and volume as traded. adj_close is always adjusted.
      */
     adjusted?: boolean;
     /**

@@ -27,6 +27,7 @@ from typing import Any, Literal
 
 from stonks.accounts import AuditLog, NotFound, Role, User, UserRepository
 from stonks.accounts.consents import ConsentService
+from stonks.accounts.hooks.base import EraseContext, account_hooks
 from stonks.accounts.models import ApprovalReason
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import (
@@ -373,7 +374,11 @@ class SignupService:
                 and user.status == "active"
             ):
                 actor = f"user:{user.id}"
-                self._auth.set_password_after_reset(state, user.id, password_hash, actor=actor)
+                # No security notice: nobody has proved this mailbox, and the
+                # fresh link below is the message.
+                self._auth.set_password_after_reset(
+                    state, user.id, password_hash, actor=actor, notice=False
+                )
                 state.execute(
                     "UPDATE users SET display_name = ?, totp_secret_enc = NULL,"
                     " mfa_enrolled_at = NULL, totp_last_step = NULL,"
@@ -1070,8 +1075,8 @@ class SignupService:
         )
         return user.origin == "self" and user.last_login_at is None and waiting
 
-    @staticmethod
     def _purge(
+        self,
         state: SqliteState,
         user: User,
         *,
@@ -1080,25 +1085,49 @@ class SignupService:
         ip: str | None = None,
         note: str | None = None,
     ) -> None:
+        """Remove a never used account with everything that names it, in the
+        caller's transaction. The consents and the audit log stay."""
+        ctx = EraseContext(state, user.id, now=_iso(self._now()), actor=actor)
+        for hook in account_hooks():
+            hook.discard(ctx)
         state.execute("DELETE FROM users WHERE id = ?", [user.id])
         details = {"reason": reason} | ({"note": note} if note else {})
         AuditLog(state).record(actor, "signup.purged", "user", user.id, details=details, ip=ip)
 
-    def purge_unverified(self, *, actor: str = "service:scheduler") -> int:
+    def purge_unverified(self, *, actor: str = "service:scheduler") -> dict[str, int]:
         """Delete self-service accounts never confirmed within
-        ``unverified_days`` (the daily ``account_cleanup`` job)."""
+        ``unverified_days`` (the daily ``account_cleanup`` job), each in its
+        own transaction. One that fails is logged and stays for the next
+        run."""
         s = self._settings()
+        waiting = (
+            "origin = 'self' AND email_verified_at IS NULL"
+            " AND approval IS NULL AND last_login_at IS NULL AND deleted_at IS NULL"
+            " AND created_at < ?"
+        )
         cutoff = _iso(self._now() - timedelta(days=s.unverified_days))
-        with self._state() as state, state.transaction():
-            rows = state.sql(
-                "SELECT * FROM users WHERE origin = 'self' AND email_verified_at IS NULL"
-                " AND approval IS NULL AND last_login_at IS NULL AND deleted_at IS NULL"
-                " AND created_at < ?",
-                [cutoff],
-            )
-            for row in rows:
-                self._purge(state, User.from_row(row), actor=actor, reason="unverified")
-        return len(rows)
+        purged = failed = 0
+        with self._state() as state:
+            for found in state.sql(f"SELECT id FROM users WHERE {waiting}", [cutoff]):
+                user_id = found["id"]
+                try:
+                    with state.transaction():
+                        # Asked again inside the write lock: the person may
+                        # have just confirmed.
+                        rows = state.sql(
+                            f"SELECT * FROM users WHERE id = ? AND {waiting}", [user_id, cutoff]
+                        )
+                        if not rows:
+                            continue
+                        user = User.from_row(rows[0])
+                        self._purge(state, user, actor=actor, reason="unverified")
+                    purged += 1
+                except Exception as exc:  # one account never stops the others
+                    failed += 1
+                    _log.error(
+                        "signup.purge_failed", user_id=user_id, error_type=type(exc).__name__
+                    )
+        return {"purged": purged, "failed": failed}
 
     @staticmethod
     def _get(state: SqliteState, user_id: str) -> User:
