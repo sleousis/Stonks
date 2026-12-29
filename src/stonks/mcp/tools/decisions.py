@@ -7,7 +7,7 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
-from stonks.mcp.tools.common import READ, ToolContext, drop_none
+from stonks.mcp.tools.common import READ, Offset, PortfolioId, ShortLimit, ToolContext, drop_none
 
 
 def register(t: ToolContext) -> None:
@@ -16,14 +16,14 @@ def register(t: ToolContext) -> None:
         ticker: Annotated[
             str | None, Field(max_length=64, description="one ticker, e.g. AAPL.US")
         ] = None,
-        portfolio_id: str | None = None,
+        portfolio_id: PortfolioId = None,
         strategy_id: Annotated[
             str | None, Field(max_length=200, description="rows this strategy owned or scored")
         ] = None,
         tick_id: Annotated[str | None, Field(max_length=64, description="one trading run")] = None,
         since: Annotated[str | None, Field(description="YYYY-MM-DD")] = None,
-        limit: Annotated[int, Field(ge=1, le=200)] = 20,
-        offset: Annotated[int, Field(ge=0)] = 0,
+        limit: ShortLimit = 20,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """Why a ticker did or did not trade in one of your portfolios,
         newest first. Each row names the step that kept it out or trimmed

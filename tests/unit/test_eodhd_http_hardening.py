@@ -229,3 +229,30 @@ def test_fetch_metadata_reuses_one_executor_across_tickers(monkeypatch, no_sleep
     source.fetch_metadata("GOOG.US")
     assert len(created) <= 1
     source.close()
+
+
+# ---------------------------------------------------------------- error answers
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"error": "Something went wrong"}, {"code": 500, "message": "try later"}, {"errors": ["x"]}],
+)
+def test_an_error_object_with_status_200_is_not_no_data(no_sleep, body):
+    session = _ScriptedSession([_Response(200, body)])
+    with pytest.raises(eodhd.EodhdErrorAnswer):
+        _source(session).fetch_prices("AAPL.US")
+    assert session.calls == 1
+
+
+@pytest.mark.parametrize("body", [{}, [], {"error": None}, {"data": [], "message": "ok"}])
+def test_an_answer_with_no_error_in_it_is_no_data(no_sleep, body):
+    assert _source(_ScriptedSession([_Response(200, body)])).fetch_prices("AAPL.US") == []
+
+
+def test_an_error_object_about_the_plan_is_the_free_tier_answer(no_sleep):
+    """The same words as plain text already mean the plan lacks the data, so
+    the metadata fetch does not count them as a vendor it cannot reach."""
+    body = {"message": "Only EOD data allowed for free users"}
+    with pytest.raises(eodhd.EodhdFreeTierError, match="free users"):
+        _source(_ScriptedSession([_Response(200, body)])).fetch_prices("AAPL.US")
