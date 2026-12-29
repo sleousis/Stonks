@@ -52,12 +52,20 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=ORDER)
     async def place_order(
         ticker: Ticker,
-        side: Literal["buy", "sell"],
-        quantity: Annotated[float, Field(gt=0)],
+        side: Annotated[Literal["buy", "sell"], Field(description="buy or sell")],
+        quantity: Annotated[float, Field(gt=0, description="how many shares or units")],
         reason: OrderReason,
         portfolio_id: PortfolioId = None,
-        order_type: Literal["market", "limit"] = "market",
-        limit_price: Annotated[float | None, Field(gt=0)] = None,
+        order_type: Annotated[
+            Literal["market", "limit"], Field(description="market, or limit with a limit_price")
+        ] = "market",
+        limit_price: Annotated[
+            float | None,
+            Field(
+                gt=0,
+                description="required for a limit order, in the instrument's money currency (pounds, not pence)",
+            ),
+        ] = None,
         client_id: ClientKey = None,
         allow_reduce: Annotated[
             bool, Field(description="accept a smaller order when a risk rule shrinks it")
@@ -98,12 +106,26 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=ORDER)
     async def change_order(
-        client_id: str,
+        client_id: Annotated[str, Field(description="an order's client_id from list_orders")],
         reason: OrderReason,
         portfolio_id: PortfolioId = None,
-        quantity: Annotated[float | None, Field(gt=0)] = None,
-        limit_price: Annotated[float | None, Field(gt=0)] = None,
-        allow_reduce: bool = False,
+        quantity: Annotated[
+            float | None,
+            Field(gt=0, description="new number of shares or units; left out: unchanged"),
+        ] = None,
+        limit_price: Annotated[
+            float | None,
+            Field(
+                gt=0,
+                description="new limit in the instrument's money currency; left out: unchanged",
+            ),
+        ] = None,
+        allow_reduce: Annotated[
+            bool,
+            Field(
+                description="accept a smaller order when a risk rule shrinks it. Off: the change is refused"
+            ),
+        ] = False,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Change the quantity or limit of one of your working manual orders.
@@ -132,7 +154,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=ORDER)
     async def cancel_order(
-        client_id: str,
+        client_id: Annotated[str, Field(description="an order's client_id from list_orders")],
         reason: OrderReason,
         portfolio_id: PortfolioId = None,
         confirm: Confirm = False,
@@ -150,8 +172,8 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=WRITE)
     async def draft_order(
         ticker: Ticker,
-        side: Literal["buy", "sell"],
-        quantity: Annotated[float, Field(gt=0)],
+        side: Annotated[Literal["buy", "sell"], Field(description="buy or sell")],
+        quantity: Annotated[float, Field(gt=0, description="how many shares or units")],
         reason: OrderReason,
         retry_key: Annotated[
             str,
@@ -161,8 +183,16 @@ def register(t: ToolContext) -> None:
             ),
         ],
         portfolio_id: PortfolioId = None,
-        order_type: Literal["market", "limit"] = "market",
-        limit_price: Annotated[float | None, Field(gt=0)] = None,
+        order_type: Annotated[
+            Literal["market", "limit"], Field(description="market, or limit with a limit_price")
+        ] = "market",
+        limit_price: Annotated[
+            float | None,
+            Field(
+                gt=0,
+                description="required for a limit order, in the instrument's money currency (pounds, not pence)",
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Propose an order without placing it. The server prices it at the
         latest close and checks it. The person approves it in the web app
@@ -183,7 +213,10 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_order_drafts(
-        status: Literal["pending", "placed", "rejected", "expired", "cancelled"] | None = None,
+        status: Annotated[
+            Literal["pending", "placed", "rejected", "expired", "cancelled"] | None,
+            Field(description="only drafts in this state"),
+        ] = None,
     ) -> dict[str, Any]:
         """Your order drafts, newest first: proposed orders waiting for your
         approval in the web app, and what became of the others."""
@@ -191,18 +224,21 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_tickets(
-        status: Literal[
-            "awaiting_approval",
-            "approved",
-            "rejected",
-            "expired",
-            "submitted",
-            "filled",
-            "unfilled",
-            "cancelled",
-            "failed",
-        ]
-        | None = None,
+        status: Annotated[
+            Literal[
+                "awaiting_approval",
+                "approved",
+                "rejected",
+                "expired",
+                "submitted",
+                "filled",
+                "unfilled",
+                "cancelled",
+                "failed",
+            ]
+            | None,
+            Field(description="only tickets in this state"),
+        ] = None,
         portfolio_id: PortfolioId = None,
     ) -> dict[str, Any]:
         """Your order tickets, newest first: the orders a live book decided
@@ -213,7 +249,9 @@ def register(t: ToolContext) -> None:
         return items(await t.get("/api/tickets", query))
 
     @server.tool(annotations=READ)
-    async def get_ticket(ticket_id: str) -> dict[str, Any]:
+    async def get_ticket(
+        ticket_id: Annotated[str, Field(description="a ticket id from list_tickets")],
+    ) -> dict[str, Any]:
         """One order ticket: the order, why the book wants it, the rules
         that touched it, and what became of it."""
         return await t.get(f"/api/tickets/{seg(ticket_id)}")

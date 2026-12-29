@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { anyEmail } from '../../core/auth/email';
 
 import { AuthService } from '../../api/auth.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -102,7 +103,7 @@ export class ForgotPasswordPage {
   protected readonly error = signal<string | null>(null);
 
   protected readonly form = this.fb.group({
-    email: ['', [Validators.required, Validators.email, Validators.maxLength(320)]],
+    email: ['', [Validators.required, anyEmail, Validators.maxLength(320)]],
   });
 
   protected invalid(): boolean {

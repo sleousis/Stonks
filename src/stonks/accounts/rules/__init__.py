@@ -24,6 +24,13 @@ day trades remaining. Our own counters (the settlement ledger, the day
 trade count) explain a refusal early. When ours and the broker's disagree,
 the stricter one wins.
 
+Money has one unit here: the portfolio's currency. Prices come in converted
+to it, and the account's own figures and unsettled sales are converted on
+the way in. Only cash held in one currency is compared in that currency,
+against the price in it (:attr:`OrderView.native_price`). An amount with no
+rate, or only an old one, has no value: nothing opens on it and the reason
+names the pair (REQ-EXEC-SAFE-14).
+
 From ``production`` this package imports only its settings model, which
 sits next to the risk rule settings so the config can load it. The
 ``account_rules`` risk rule (``production/rules/account_rules.py``) adapts
@@ -45,6 +52,9 @@ from stonks.core.jurisdictions import Jurisdiction
 from stonks.core.types import Order
 from stonks.execution.brokers.base import AccountType, LiveAccountState, MarginPreview
 from stonks.execution.fx_conversion import FxConversionSettings, plan_conversion
+from stonks.fx import FxRates, normalize_currency
+from stonks.fx.book import BookFx
+from stonks.fx.freshness import convert_fresh
 from stonks.production.rules._account_settings import AccountRulesSettings
 
 __all__ = [
@@ -65,6 +75,7 @@ __all__ = [
     "register_account_rule",
     "registered_account_rules",
     "run_account_rules",
+    "trading_currency",
 ]
 
 EPS = 1e-9
@@ -120,6 +131,7 @@ class SettlementEntry:
 
     ticker: str
     side: Literal["buy", "sell"]
+    #: The security's currency in its major unit (``GBP`` for a pence quote).
     currency: str
     #: Signed cash: negative for a buy, positive for a sell.
     amount: float
@@ -159,16 +171,29 @@ class AccountRuleInputs:
     #: The broker's what-if margin for one order (margin accounts, roadmap
     #: 19.13). ``None``: no preview, so a margin account opens nothing.
     margin_preview: Callable[[Order], MarginPreview] | None = None
-    #: Units of ``target`` per one unit of ``source`` on ``as_of`` (the
-    #: lake's FX rates). Sizes a conversion before a buy when the profile's
-    #: ``fx_policy`` is ``convert`` (REQ-EXEC-SAFE-16). ``None``: no rates.
-    fx_rate: Callable[[str, str], float | None] | None = None
+    #: The lake's FX rates known on ``as_of``. ``None``: none were read, so an
+    #: amount in another currency than the portfolio's has no value.
+    fx: FxRates | None = None
 
-    def unsettled_sales(self) -> float:
-        """Sale proceeds not settled yet on ``as_of`` (base currency)."""
-        return sum(
-            e.amount for e in self.settlements if e.side == "sell" and e.unsettled_on(self.as_of)
-        )
+    def in_base(self, amount: float, currency: str) -> tuple[float | None, str | None]:
+        """``amount`` of ``currency`` in the portfolio's currency, or ``None``
+        and why no current rate gives it."""
+        return convert_fresh(self.fx, amount, currency, self.profile.base_currency, self.as_of)
+
+    def unsettled(self) -> list[SettlementEntry]:
+        """The sales whose cash has not settled on ``as_of``."""
+        return [e for e in self.settlements if e.side == "sell" and e.unsettled_on(self.as_of)]
+
+    def unsettled_sales(self) -> tuple[float | None, str | None]:
+        """What those sales bring in, in the portfolio's currency, or
+        ``None`` and why one of them has no value in it."""
+        total = 0.0
+        for entry in self.unsettled():
+            value, problem = self.in_base(entry.amount, entry.currency)
+            if value is None:
+                return None, problem
+            total += value
+        return total, None
 
 
 @dataclass(frozen=True)
@@ -178,11 +203,21 @@ class OrderView:
     order: Order
     #: Opens or grows a position (a buy, or a short sale).
     opening: bool
-    #: The price its cash is valued at: the limit when set, else the
-    #: reference. ``None`` when unknown.
+    #: The price its cash is valued at, in the portfolio's currency: the
+    #: limit when set, else the reference. ``None`` when unknown.
     price: float | None
-    #: The currency it trades in.
+    #: The currency it trades in (the major unit: ``GBP``, never pence).
     currency: str
+    #: Units of the portfolio's currency per unit of ``currency``.
+    rate: float = 1.0
+    #: Why it has no price in the portfolio's currency (a missing or old FX
+    #: rate, the pair named). ``None`` when only the price itself is unknown.
+    problem: str | None = None
+
+    @property
+    def native_price(self) -> float | None:
+        """:attr:`price` in ``currency``, the unit of the cash held in it."""
+        return None if self.price is None else self.price / self.rate
 
     @property
     def ticker(self) -> str:
@@ -195,7 +230,10 @@ class OrderView:
 
 @dataclass
 class AccountBook:
-    """The account as the allowed orders leave it (running, per run)."""
+    """The account as the allowed orders leave it (running, per run). Money
+    is in ``base_currency``, except ``cash_by_currency`` (each in its own)
+    and the margin fields (the account's own currency, like the broker's
+    what-if they are compared with)."""
 
     #: Settled cash left to spend (cash accounts). ``None``: unknown.
     settled_cash: float | None
@@ -218,6 +256,9 @@ class AccountBook:
     #: found. ``commit`` takes the conversion from the base currency.
     fx_rates: dict[str, float] = field(default_factory=dict[str, float])
     fx_settings: FxConversionSettings = field(default_factory=FxConversionSettings)
+    #: Why the account's cash has no value in ``base_currency`` (a missing or
+    #: old FX rate, the pair named). Nothing opens then.
+    cash_problem: str | None = None
 
     def commit(self, view: OrderView, qty: float) -> None:
         rates = self.margin_per_share.get(view.order.client_id or "")
@@ -230,18 +271,19 @@ class AccountBook:
             self.positions.pop(view.ticker, None)
         else:
             self.positions[view.ticker] = held
-        if view.side != "buy" or view.price is None:
+        if view.side != "buy" or view.price is None or view.native_price is None:
             return  # sale proceeds settle later: never spendable in this run
         cost = qty * view.price
         if self.settled_cash is not None:
             self.settled_cash -= cost
         if self.available_funds is not None:
             self.available_funds -= cost
+        native_cost = qty * view.native_price
         rate = self.fx_rates.get(view.currency)
         if rate is not None and view.currency != self.base_currency:
-            self._convert_for(view.currency, cost, rate)
+            self._convert_for(view.currency, native_cost, rate)
         elif view.currency in self.cash_by_currency:
-            self.cash_by_currency[view.currency] -= cost
+            self.cash_by_currency[view.currency] -= native_cost
 
     def _convert_for(self, currency: str, cost: float, rate: float) -> None:
         """Spend ``cost`` in ``currency``: what is held first, then a
@@ -346,15 +388,20 @@ class AccountRule(ABC):
 def open_book(inputs: AccountRuleInputs, positions: Mapping[str, float]) -> AccountBook:
     """The running book at the start of a run. Settled cash is the
     stricter of the broker's figure and ours (cash minus unsettled sale
-    proceeds)."""
+    proceeds), in the portfolio's currency."""
     account = inputs.account
     settled: float | None = None
     available: float | None = None
+    problem: str | None = None
     by_ccy: dict[str, float] = {}
     if account is not None:
-        ours = account.cash - inputs.unsettled_sales()
-        settled = min(account.settled_cash, ours)
-        available = account.available_funds
+        rate, problem = inputs.in_base(1.0, account.currency or inputs.profile.base_currency)
+        if rate is not None:
+            available = account.available_funds * rate
+            if inputs.profile.account_type == "cash":  # the only one it limits
+                unsettled, problem = inputs.unsettled_sales()
+                if unsettled is not None:
+                    settled = min(account.settled_cash * rate, account.cash * rate - unsettled)
         by_ccy = {k: float(v) for k, v in account.cash_by_currency.items()}
     return AccountBook(
         settled_cash=settled,
@@ -365,6 +412,7 @@ def open_book(inputs: AccountRuleInputs, positions: Mapping[str, float]) -> Acco
         base_currency=inputs.profile.base_currency,
         initial_margin=account.initial_margin if account is not None else 0.0,
         maintenance_margin=account.maintenance_margin if account is not None else 0.0,
+        cash_problem=problem,
     )
 
 
@@ -382,10 +430,14 @@ def run_account_rules(
     prices: Mapping[str, float],
     positions: Mapping[str, float],
     *,
+    fx: BookFx | None = None,
     rules: Sequence[AccountRule] | None = None,
 ) -> tuple[list[Order], list[Verdict]]:
     """``orders`` as the account allows them (sells first, then buys, each
-    kept in its original relative order) and every verdict."""
+    kept in its original relative order) and every verdict. ``prices`` and
+    the orders' own prices are in the portfolio's currency, and ``fx`` holds
+    the rate behind each of them. Without ``fx`` only a ticker that trades
+    in the portfolio's currency can open."""
     from dataclasses import replace
 
     active = [
@@ -400,12 +452,7 @@ def run_account_rules(
         for index, order in enumerate(orders):
             if order.side != side:
                 continue
-            view = OrderView(
-                order=order,
-                opening=is_opening(order, book.positions),
-                price=_price(order, prices),
-                currency=_currency(order.ticker, inputs),
-            )
+            view = _view(order, is_opening(order, book.positions), prices, inputs, fx)
             qty: float | None = order.quantity
             for rule in active:
                 v = rule.check(view, qty, book, inputs, settings)
@@ -436,6 +483,37 @@ def run_account_rules(
     return [allowed[i] for i in sorted(allowed)], verdicts
 
 
+def _view(
+    order: Order,
+    opening: bool,
+    prices: Mapping[str, float],
+    inputs: AccountRuleInputs,
+    fx: BookFx | None,
+) -> OrderView:
+    base = inputs.profile.base_currency
+    currency = trading_currency(inputs.instruments.get(order.ticker), base)
+    rate: float | None = 1.0
+    problem: str | None = None
+    if currency != base:
+        rate = fx.rate(order.ticker) if fx is not None else None
+        problem = (
+            fx.problem(order.ticker)
+            if fx is not None
+            else f"no FX rate from {currency} to {base} is loaded"
+        )
+    if rate is None or problem is not None:
+        return OrderView(
+            order=order, opening=opening, price=None, currency=currency, problem=problem
+        )
+    return OrderView(
+        order=order,
+        opening=opening,
+        price=_price(order, prices),
+        currency=currency,
+        rate=rate,
+    )
+
+
 def _price(order: Order, prices: Mapping[str, float]) -> float | None:
     if order.limit_price is not None:
         return order.limit_price
@@ -447,11 +525,13 @@ def _price(order: Order, prices: Mapping[str, float]) -> float | None:
     return v if math.isfinite(v) and v > 0 else None
 
 
-def _currency(ticker: str, inputs: AccountRuleInputs) -> str:
-    facts = inputs.instruments.get(ticker)
+def trading_currency(facts: InstrumentFacts | None, base: str) -> str:
+    """The currency an instrument's money is in: the major unit, since
+    fills, orders and cash are in pounds where the lake quotes pence.
+    ``base`` (the portfolio's) when the lake names none."""
     if facts is not None and facts.currency:
-        return facts.currency.upper()
-    return inputs.profile.base_currency
+        return normalize_currency(facts.currency)[0]
+    return base
 
 
 # ---- registry -----------------------------------------------------------------------

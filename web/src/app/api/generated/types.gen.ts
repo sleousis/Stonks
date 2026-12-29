@@ -3129,6 +3129,22 @@ export type BtwView = {
 };
 
 /**
+ * BulkFailure
+ *
+ * One item a bulk route could not act on.
+ */
+export type BulkFailure = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * CalendarBucketView
  */
 export type CalendarBucketView = {
@@ -4086,6 +4102,24 @@ export type ChartView = {
      */
     readonly data_as_of: string | null;
     /**
+     * Day Change Since
+     *
+     * Set while the newest bar's session is still open: the previous session's close on the ticker's own exchange, which the day change runs from (REQ-UX-DATA-4). Null once the session has closed.
+     */
+    day_change_since?: string | null;
+    /**
+     * Delisted
+     *
+     * True when the name is delisted.
+     */
+    delisted?: boolean;
+    /**
+     * Delisted On
+     *
+     * The day the name stopped trading; null while listed or unknown.
+     */
+    delisted_on?: string | null;
+    /**
      * Fills
      */
     fills: Array<ChartFillView>;
@@ -4093,6 +4127,18 @@ export type ChartView = {
      * Interval
      */
     interval: string;
+    /**
+     * Last Session
+     *
+     * The ticker's latest session on its own exchange that has closed; null when no calendar knows the ticker (REQ-UNIV-MKT-8).
+     */
+    last_session?: string | null;
+    /**
+     * Name
+     *
+     * The instrument's name, so the ticker is never the only label (REQ-UX-COPY-9); null when the lake does not know it.
+     */
+    name?: string | null;
     /**
      * Portfolio Id
      */
@@ -4102,9 +4148,21 @@ export type ChartView = {
      */
     signals: Array<ChartSignalView>;
     /**
+     * Stale
+     *
+     * True when the newest bar is older than last_session (a delisted name is never stale).
+     */
+    stale?: boolean;
+    /**
      * Ticker
      */
     ticker: string;
+    /**
+     * Trading
+     *
+     * Whether the fills' portfolio is paper or real money, so fill marks say so in text (REQ-UNIV-MKT-5); null without a portfolio.
+     */
+    trading?: 'paper' | 'live' | null;
     /**
      * Truncated
      */
@@ -10978,6 +11036,26 @@ export type ForecasterInfo = {
 };
 
 /**
+ * FormatRequest
+ */
+export type FormatRequest = {
+    /**
+     * Number Locale
+     */
+    number_locale: string | null;
+};
+
+/**
+ * FormatView
+ */
+export type FormatView = {
+    /**
+     * Number Locale
+     */
+    number_locale: string | null;
+};
+
+/**
  * FundCoverage
  */
 export type FundCoverage = {
@@ -13007,7 +13085,7 @@ export type InsightsView = {
     /**
      * Currency
      *
-     * Reporting currency. Amounts are not FX-converted.
+     * The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.
      */
     currency: string;
     /**
@@ -13030,7 +13108,7 @@ export type InsightsView = {
     /**
      * Fx As Of
      *
-     * The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12).
+     * The oldest exchange rate day behind the amounts; null when no rate was needed (REQ-BOOKS-X-12).
      */
     fx_as_of?: string | null;
     /**
@@ -13126,14 +13204,22 @@ export type InsightsView = {
     taken_at: string | null;
     /**
      * Total Value
+     *
+     * Cash plus every holding with a price and an FX rate. What it leaves out is named in unpriced and unconverted.
      */
     total_value: number;
     /**
      * Total Value Base
      *
-     * Cash (kept in the base currency) plus every priced holding converted to the base currency at the latest FX rate; null when a held currency has no rate.
+     * total_value, or null when a held currency has no FX rate, so a total that leaves holdings out is never read as the whole.
      */
     total_value_base?: number | null;
+    /**
+     * Unconverted
+     *
+     * Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2).
+     */
+    unconverted?: Array<string>;
     /**
      * Uncovered
      *
@@ -16664,7 +16750,7 @@ export type LookThroughView = {
     /**
      * Currency
      *
-     * Reporting currency. Amounts are not FX-converted.
+     * The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.
      */
     currency: string;
     /**
@@ -16673,6 +16759,12 @@ export type LookThroughView = {
      * Held funds (ETFs) with no holdings list, counted as one name each.
      */
     funds_without_list?: Array<string>;
+    /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the amounts when it is more than 5 business days old; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
     look_through: LookThrough;
     /**
      * Not Looked Through
@@ -16692,6 +16784,12 @@ export type LookThroughView = {
      * Total Value
      */
     total_value: number;
+    /**
+     * Unconverted
+     *
+     * Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2).
+     */
+    unconverted?: Array<string>;
     /**
      * Unpriced
      *
@@ -17609,6 +17707,10 @@ export type MeView = {
      * Mfa Fresh
      */
     mfa_fresh: boolean;
+    /**
+     * Number Locale
+     */
+    number_locale?: string | null;
     /**
      * Passkeys
      */
@@ -25228,6 +25330,8 @@ export type PositionView = {
     unrealized_pnl_pct?: number | null;
     /**
      * Weight
+     *
+     * market_value_base over the book's value in its base currency (cash plus every holding with a price and an FX rate); null for a holding without either.
      */
     weight: number | null;
 };
@@ -29453,7 +29557,13 @@ export type RiskSummaryView = {
 export type RiskView = {
     concentration: Concentration;
     /**
-     * From the portfolio's own daily values; null with under three days.
+     * Flow Fx Missing
+     *
+     * The currency of a deposit or withdrawal with no FX rate, which leaves history null.
+     */
+    flow_fx_missing?: string | null;
+    /**
+     * From the portfolio's own daily values, deposits and withdrawals taken out; null with under three days, or while one of those has no FX rate.
      */
     history: RiskStats | null;
     /**
@@ -34927,6 +35037,24 @@ export type SymbolMappingView = {
 };
 
 /**
+ * SyncAllView
+ *
+ * Every connection of the caller synced at once (REQ-API-ERR-10):
+ * ``ok`` holds each sync that worked (``status`` ``ok`` or ``partial``),
+ * ``failed`` each connection that could not sync, with the reason.
+ */
+export type SyncAllView = {
+    /**
+     * Failed
+     */
+    failed: Array<BulkFailure>;
+    /**
+     * Ok
+     */
+    ok: Array<SyncResultView>;
+};
+
+/**
  * SyncResultView
  */
 export type SyncResultView = {
@@ -36473,6 +36601,12 @@ export type TicketView = {
      * Decided By
      */
     decided_by: string | null;
+    /**
+     * Decided Source
+     *
+     * Where a person approved or rejected it (REQ-UX-XAREA-3): ``console``, ``telegram``, ``cli`` (the server's shell), ``api`` (a token) or ``assistant``. Null for an automatic decision, a shared reader and one made before this was recorded.
+     */
+    decided_source?: 'console' | 'telegram' | 'cli' | 'api' | 'assistant' | 'system' | null;
     /**
      * Decided With
      *
@@ -40165,6 +40299,24 @@ export type ChartViewWritable = {
      */
     currency?: string | null;
     /**
+     * Day Change Since
+     *
+     * Set while the newest bar's session is still open: the previous session's close on the ticker's own exchange, which the day change runs from (REQ-UX-DATA-4). Null once the session has closed.
+     */
+    day_change_since?: string | null;
+    /**
+     * Delisted
+     *
+     * True when the name is delisted.
+     */
+    delisted?: boolean;
+    /**
+     * Delisted On
+     *
+     * The day the name stopped trading; null while listed or unknown.
+     */
+    delisted_on?: string | null;
+    /**
      * Fills
      */
     fills: Array<ChartFillView>;
@@ -40172,6 +40324,18 @@ export type ChartViewWritable = {
      * Interval
      */
     interval: string;
+    /**
+     * Last Session
+     *
+     * The ticker's latest session on its own exchange that has closed; null when no calendar knows the ticker (REQ-UNIV-MKT-8).
+     */
+    last_session?: string | null;
+    /**
+     * Name
+     *
+     * The instrument's name, so the ticker is never the only label (REQ-UX-COPY-9); null when the lake does not know it.
+     */
+    name?: string | null;
     /**
      * Portfolio Id
      */
@@ -40181,9 +40345,21 @@ export type ChartViewWritable = {
      */
     signals: Array<ChartSignalView>;
     /**
+     * Stale
+     *
+     * True when the newest bar is older than last_session (a delisted name is never stale).
+     */
+    stale?: boolean;
+    /**
      * Ticker
      */
     ticker: string;
+    /**
+     * Trading
+     *
+     * Whether the fills' portfolio is paper or real money, so fill marks say so in text (REQ-UNIV-MKT-5); null without a portfolio.
+     */
+    trading?: 'paper' | 'live' | null;
     /**
      * Truncated
      */
@@ -40310,7 +40486,7 @@ export type InsightsViewWritable = {
     /**
      * Currency
      *
-     * Reporting currency. Amounts are not FX-converted.
+     * The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.
      */
     currency: string;
     /**
@@ -40327,7 +40503,7 @@ export type InsightsViewWritable = {
     /**
      * Fx As Of
      *
-     * The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12).
+     * The oldest exchange rate day behind the amounts; null when no rate was needed (REQ-BOOKS-X-12).
      */
     fx_as_of?: string | null;
     /**
@@ -40423,14 +40599,22 @@ export type InsightsViewWritable = {
     taken_at: string | null;
     /**
      * Total Value
+     *
+     * Cash plus every holding with a price and an FX rate. What it leaves out is named in unpriced and unconverted.
      */
     total_value: number;
     /**
      * Total Value Base
      *
-     * Cash (kept in the base currency) plus every priced holding converted to the base currency at the latest FX rate; null when a held currency has no rate.
+     * total_value, or null when a held currency has no FX rate, so a total that leaves holdings out is never read as the whole.
      */
     total_value_base?: number | null;
+    /**
+     * Unconverted
+     *
+     * Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2).
+     */
+    unconverted?: Array<string>;
     /**
      * Uncovered
      *
@@ -46618,6 +46802,55 @@ export type UpdateMeResponses = {
 
 export type UpdateMeResponse = UpdateMeResponses[keyof UpdateMeResponses];
 
+export type SetMyFormatData = {
+    body: FormatRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me/format';
+};
+
+export type SetMyFormatErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetMyFormatError = SetMyFormatErrors[keyof SetMyFormatErrors];
+
+export type SetMyFormatResponses = {
+    /**
+     * Successful Response
+     */
+    200: FormatView;
+};
+
+export type SetMyFormatResponse = SetMyFormatResponses[keyof SetMyFormatResponses];
+
 export type SetMyLanguageData = {
     body: LanguageRequest;
     path?: never;
@@ -50546,6 +50779,54 @@ export type GetChartResponses = {
 
 export type GetChartResponse = GetChartResponses[keyof GetChartResponses];
 
+export type FetchChartDataData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: never;
+    url: '/api/charts/{ticker}/fetch';
+};
+
+export type FetchChartDataErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type FetchChartDataError = FetchChartDataErrors[keyof FetchChartDataErrors];
+
+export type FetchChartDataResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type FetchChartDataResponse = FetchChartDataResponses[keyof FetchChartDataResponses];
+
 export type GetForecastFanData = {
     body?: never;
     path: {
@@ -50965,6 +51246,47 @@ export type ListProvidersResponses = {
 };
 
 export type ListProvidersResponse = ListProvidersResponses[keyof ListProvidersResponses];
+
+export type SyncAllConnectionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/connections/sync';
+};
+
+export type SyncAllConnectionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SyncAllConnectionsError = SyncAllConnectionsErrors[keyof SyncAllConnectionsErrors];
+
+export type SyncAllConnectionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SyncAllView;
+};
+
+export type SyncAllConnectionsResponse = SyncAllConnectionsResponses[keyof SyncAllConnectionsResponses];
 
 export type DeleteConnectionData = {
     body?: never;
@@ -54794,7 +55116,7 @@ export type StartBackfillResponses = {
     /**
      * Successful Response
      */
-    200: BackfillStatusView;
+    202: BackfillStatusView;
 };
 
 export type StartBackfillResponse = StartBackfillResponses[keyof StartBackfillResponses];
@@ -56547,6 +56869,52 @@ export type CreatePlaybookResponses = {
 };
 
 export type CreatePlaybookResponse = CreatePlaybookResponses[keyof CreatePlaybookResponses];
+
+export type GetPlaybookData = {
+    body?: never;
+    path: {
+        /**
+         * Playbook Id
+         */
+        playbook_id: string;
+    };
+    query?: never;
+    url: '/api/journal/playbooks/{playbook_id}';
+};
+
+export type GetPlaybookErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPlaybookError = GetPlaybookErrors[keyof GetPlaybookErrors];
+
+export type GetPlaybookResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlaybookView;
+};
+
+export type GetPlaybookResponse = GetPlaybookResponses[keyof GetPlaybookResponses];
 
 export type UpdatePlaybookData = {
     body: PlaybookUpdate;
@@ -63390,6 +63758,52 @@ export type ListTradingModesResponses = {
 };
 
 export type ListTradingModesResponse = ListTradingModesResponses[keyof ListTradingModesResponses];
+
+export type ClosePortfolioData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}';
+};
+
+export type ClosePortfolioErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ClosePortfolioError = ClosePortfolioErrors[keyof ClosePortfolioErrors];
+
+export type ClosePortfolioResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ClosePortfolioResponse = ClosePortfolioResponses[keyof ClosePortfolioResponses];
 
 export type RenamePortfolioData = {
     body: PortfolioRename;
@@ -74876,7 +75290,7 @@ export type DeleteUniverseResponses = {
     /**
      * Successful Response
      */
-    200: UniverseView;
+    204: void;
 };
 
 export type DeleteUniverseResponse = DeleteUniverseResponses[keyof DeleteUniverseResponses];
