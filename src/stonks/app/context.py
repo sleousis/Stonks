@@ -17,6 +17,13 @@ A lake file that does not open never keeps the app down (REQ-DATA-STORE-14).
 The context starts without it, :attr:`AppContext.lake_problem` says which
 file and why, every use of the lake raises ``LakeUnavailableError``, and the
 file is tried again at most every :data:`LAKE_RETRY_SECONDS`.
+
+A lake that was open can be lost too: after an error it cannot undo (a
+checkpoint a full disk cut short) DuckDB refuses every later statement of
+this process, on every connection, until the last of them closes. The anchor
+would keep that broken database for ever, so the context asks the anchor
+after each failed use of the lake, lets it go when it is lost, and opens the
+file again as above.
 """
 
 from __future__ import annotations
@@ -27,6 +34,8 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+
+import duckdb
 
 from stonks.app.errors import ConfigurationError, LakeUnavailableError, ValidationError
 from stonks.config import Settings
@@ -208,6 +217,30 @@ class AppContext:
         Memory only."""
         return self._lake_problem
 
+    def _let_go_of_a_lost_lake(self) -> bool:
+        """Whether DuckDB gave up the database the anchor holds. Then the
+        anchor is closed and the problem noted, so the next use of the lake
+        opens the file again (at once the first time, then at most every
+        :data:`LAKE_RETRY_SECONDS` while a connection still holds it)."""
+        # held: another thread opens or lets go of the lake right now
+        if not self._lake_lock.acquire(blocking=False):
+            return False
+        try:
+            anchor = self._anchor
+            if anchor is None:
+                return False
+            try:
+                anchor.con.execute("SELECT 1").fetchall()
+                return False
+            except duckdb.Error as exc:
+                self._anchor = None
+                self._lake_tried_at = float("-inf")
+                self._note_lake_problem(open_problem(self.settings.lake.path, exc), exc)
+            anchor.close()
+            return True
+        finally:
+            self._lake_lock.release()
+
     def _need_lake(self) -> None:
         """Try a lake that did not open again, at most every
         :data:`LAKE_RETRY_SECONDS`, and refuse while it still does not."""
@@ -241,12 +274,27 @@ class AppContext:
 
     @contextmanager
     def lake(self) -> Iterator[DuckDBLake]:
-        self._need_lake()
-        lake = DuckDBLake(self.settings.lake.path)
+        lake = self._open_lake()
         try:
             yield lake
+        except Exception:
+            # before the close: while this connection is open no other thread
+            # can have opened the file anew, so the answer is about its database
+            self._let_go_of_a_lost_lake()
+            raise
         finally:
             lake.close()
+
+    def _open_lake(self) -> DuckDBLake:
+        self._need_lake()
+        try:
+            return DuckDBLake(self.settings.lake.path)
+        except duckdb.Error:
+            # an earlier use lost the database and kept the error to itself
+            if not self._let_go_of_a_lost_lake() and self._lake_problem is None:
+                raise
+        self._need_lake()
+        return DuckDBLake(self.settings.lake.path)
 
     @contextmanager
     def state(self, *, durability: Durability = "full") -> Iterator[SqliteState]:

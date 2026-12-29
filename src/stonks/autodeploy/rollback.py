@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from stonks.autodeploy.app_client import AppRefused, AppUnavailable
@@ -24,6 +25,8 @@ from stonks.autodeploy.snapshot import (
 )
 from stonks.autodeploy.swap import Swapper
 from stonks.autodeploy.system import Shell
+
+_STATE = "state.sqlite"
 
 
 @dataclass
@@ -176,6 +179,48 @@ class Rollback:
         return StopOutcome(swapper.port_free(), "the launcher did not report waiting_stop")
 
 
+#: The safety step as a file of this release. The previous one may be older
+#: than it, so its Python runs this file.
+_SECURE_STEP = Path(__file__).resolve().parents[1] / "ops" / "secure_restored.py"
+
+
+def _secure_copy(
+    copy: Path,
+    *,
+    shell: Shell,
+    previous: ReleasePointer,
+    backup_id: str,
+    data_dir: Path,
+    env: dict[str, str],
+) -> None:
+    """What every restore does to the state DB it puts back
+    (``stonks.ops.after_restore``), on ``copy`` and with the previous
+    release's code. Raises :class:`SnapshotFailed` when it did not finish."""
+    result = shell.run(
+        [
+            str(venv_exe(Path(previous.path), "python")),
+            "-P",  # the step's own folder must not shadow other modules
+            str(_SECURE_STEP),
+            "--state",
+            str(copy),
+            "--replaced",
+            str(data_dir / _STATE),
+            "--data-dir",
+            str(data_dir),
+            "--backup-id",
+            backup_id,
+        ],
+        cwd=Path(previous.path),
+        env=env,
+        timeout=1800,
+    )
+    if not result.ok:
+        raise SnapshotFailed(
+            "the snapshot could not be made safe to start on, so the data stays as it was: "
+            + result.stderr.strip()[-300:]
+        )
+
+
 def restore_and_roll_back(
     *,
     shell: Shell,
@@ -191,7 +236,9 @@ def restore_and_roll_back(
     """The owner's way out of failed-down (CD-23): the previous release's
     own ``stonks backup restore`` puts the backup back (the current data is
     moved aside, not deleted), then the previous release starts and is
-    gated. Refused without the typed phrase or while the app serves."""
+    gated. A state snapshot goes through the same safety step, run by that
+    release too (:func:`_secure_copy`). Refused without the typed phrase or
+    while the app serves."""
     if phrase != RESTORE_PHRASE:
         return GateResult(False, f"type {RESTORE_PHRASE} exactly to restore and roll back")
     if swapper.app.health() or not swapper.port_free():
@@ -204,8 +251,16 @@ def restore_and_roll_back(
                 restore_state_snapshot(
                     swapper.home / "snapshots",
                     backup_id,
-                    data_dir / "state.sqlite",
+                    data_dir / _STATE,
                     swapper.clock.now(),
+                    secure=partial(
+                        _secure_copy,
+                        shell=shell,
+                        previous=previous,
+                        backup_id=backup_id,
+                        data_dir=data_dir,
+                        env=env,
+                    ),
                 )
             except (SnapshotFailed, OSError) as exc:
                 return GateResult(False, f"the restore failed: {exc}")
