@@ -92,6 +92,7 @@ SILENT_KINDS: dict[str, str] = {
     "backup_prepare": "the app's own work before a backup",
     "backup_restore": "the app restarts on the restored data, so there is no one to tell",
     "calendar_push": "a short copy of your calendar, and its page shows the state",
+    "chart_fetch": "a short fetch for one ticker, and its chart shows the end",
     "lab_ensure": "a step of a lab run or a Studio run, which tells when it ends",
     "lab_strategy_snapshot": "the app's own copy of a strategy's data",
     "price_alert_prices": "price alerts send their own notices",
