@@ -300,6 +300,7 @@ def _person(settings, email: str):
     from tests.integration.auth.helpers import session_principal
 
     with AppContext(settings).state() as state:
+        state.migrate()
         user = UserRepository(state).create(
             email=email, display_name=email, role=Role.TRADER, actor="test"
         )

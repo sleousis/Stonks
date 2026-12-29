@@ -101,7 +101,10 @@ describe('FilingReviewPage', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: ConfirmService, useValue: confirm },
-        { provide: SessionService, useValue: { can: () => true, user: () => null } },
+        {
+          provide: SessionService,
+          useValue: { can: () => true, user: () => null, csrfToken: () => 'x' },
+        },
       ],
     });
     http = TestBed.inject(HttpTestingController);

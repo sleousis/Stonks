@@ -131,3 +131,24 @@ def test_a_changed_model_file_is_never_used(client, people, lake, settings):
 def test_a_bad_recipe_is_refused(client, people, lake, change):
     body = {"name": "Bad", "recipe": RECIPE | change}
     assert client.post(BASE, json=body, headers=people["alice"]["headers"]).status_code == 422
+
+
+def test_a_model_deleted_while_it_trains_leaves_no_files(
+    client, people, lake, settings, monkeypatch
+):
+    from stonks.strategies.examples.learning_ranker import LearningRanker
+
+    alice = people["alice"]["headers"]
+    recipe = RECIPE | {"last_cutoff": "2025-10-31"}
+    mid = client.post(BASE, json={"name": "Gone", "recipe": recipe}, headers=alice).json()["id"]
+    save = LearningRanker.save
+
+    def delete_then_save(self, path):
+        assert client.delete(f"{BASE}/{mid}", headers=alice).status_code == 204
+        return save(self, path)
+
+    monkeypatch.setattr(LearningRanker, "save", delete_then_save)
+    job = client.post(f"{BASE}/{mid}/train", json={}, headers=alice).json()
+    done = client.app.state.services.runner.wait(job["id"], timeout=120)
+    assert done.status == "failed"
+    assert not (Path(settings.registry.artifacts_dir) / "ranking_models" / mid).exists()
