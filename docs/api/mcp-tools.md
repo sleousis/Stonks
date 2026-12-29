@@ -2056,7 +2056,8 @@ Adds: `items`, `preview`, `book`, `truncated`.
 
 ### `list_jobs`
 
-Background jobs (backtests, lab runs, data updates, trading runs), newest first.
+Background jobs (backtests, lab runs, data updates, trading runs), newest first,
+without their results. `get_job` has the result of one.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 

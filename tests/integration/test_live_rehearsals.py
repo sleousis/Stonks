@@ -284,5 +284,7 @@ def test_the_time_off_drill_counts_at_the_practice_stage(state):
     for t in ("gateway_readonly", "exchange_practice"):
         change_stage(state, PF, t, actor="u", reason="r", test_account=False,
                      gate_report={"target": t, "passed": True})  # fmt: skip
-    found = verify_rehearsal(state, PF, "downtime", FakeGateway(), today=TODAY)
+    found = verify_rehearsal(
+        state, PF, "downtime", FakeGateway(), today=TODAY, actions_for=no_splits
+    )
     assert _checks(found)["stage"] is True
