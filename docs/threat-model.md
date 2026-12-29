@@ -169,7 +169,7 @@ Anyone who reaches Stonks can register, and a new account is a trader with paper
 | A code strategy sees no secrets | secret | `tests/integration/test_sandbox_escapes.py::test_no_secrets_in_the_environment` |
 | It reads no files of the server or of other people | secret, data | `tests/integration/test_sandbox_escapes.py::test_no_reads_of_server_or_other_users_data` |
 | It has no network | data | `tests/integration/test_sandbox_escapes.py::test_no_network` |
-| On Linux the kernel refuses the same without the audit hook | secret, data | `tests/integration/test_sandbox_kernel.py` |
+| On Linux the kernel refuses the same without the audit hook | secret, data | `tests/integration/test_sandbox_kernel.py::test_the_kernel_keeps_the_worker_in_its_own_folder`, `tests/integration/test_sandbox_kernel.py::test_the_kernel_refuses_the_network_processes_and_other_programs` |
 | A stranger gets nothing of another person from any route | data | `tests/integration/app/multiuser/test_two_strangers.py::test_a_stranger_gets_nothing_of_hers_from_any_route` |
 
 **Risk left:** A person may share a bad strategy, and may later swap in a new model version of it. Followers who trade it with real money are protected by their own choice, the author's name on it and the caps. The sandbox is strong but is not a separate machine.
