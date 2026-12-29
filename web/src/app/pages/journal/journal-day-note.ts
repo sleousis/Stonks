@@ -200,6 +200,7 @@ export class JournalDayNote {
     const book = this.book();
     const day = this.day();
     const sent = this.text();
+    const before = this.stored();
     const here = () => this.book() === book && this.day() === day;
     this.failed.set(null);
     this.busy.set(true);
@@ -209,8 +210,9 @@ export class JournalDayNote {
         review: sent.review || null,
       });
       if (here()) this.note.set(saved ? [saved] : []);
-      // What was typed on while it was saved is still unsaved.
-      this.drafts.keep(book, day, this.drafts.get(book, day) ?? sent, sent);
+      // What was typed on while it was saved is still unsaved. No draft left
+      // means it was typed back to the note as it was before this save.
+      this.drafts.keep(book, day, this.drafts.get(book, day) ?? before, sent);
       this.toasts.success(t('Saved the note for {day}.', { day: formatDate(day) }));
       this.saved.emit();
     } catch (err) {

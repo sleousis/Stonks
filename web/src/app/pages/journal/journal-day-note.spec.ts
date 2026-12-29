@@ -224,6 +224,19 @@ describe('JournalDayNote in the calendar', () => {
     expect(held()).toBe(false);
   });
 
+  it('keeps text you took back while the save was on its way', async () => {
+    await pickDay('5');
+    await type('#note-plan', 'First.');
+    submit();
+    const put = await nextRequest(http, '/api/journal/days/2026-03-05', 'PUT');
+    // Back to the note as it was before the save.
+    await type('#note-plan', '');
+    put.flush({ day: '2026-03-05', plan: 'First.', review: null, updated_at: null });
+    await settle();
+    expect(text('#note-plan')).toBe('');
+    expect(held()).toBe(true);
+  });
+
   it('opens a day again from the calendar after the date field moved away', async () => {
     await pickDay('5');
     const field = el.querySelector<HTMLInputElement>('#note-day')!;
