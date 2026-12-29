@@ -14,7 +14,7 @@ import secrets
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, Protocol
 
 from stonks.store.state import SqliteState
@@ -36,8 +36,13 @@ class Budgets(Protocol):
     max_cpu_seconds: float
 
 
-def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+#: A session with no job at all for this long lost it: queueing the job takes
+#: a few short state writes.
+JOB_GRACE = timedelta(minutes=5)
+
+
+def _now(ago: timedelta = timedelta(0)) -> str:
+    return (datetime.now(UTC) - ago).isoformat(timespec="seconds")
 
 
 @dataclass(frozen=True)
@@ -162,8 +167,6 @@ def _text(value: Any) -> str | None:
 class ResearchStore:
     def __init__(self, state_factory: StateFactory) -> None:
         self._state = state_factory
-        #: A session older than this with no job at all lost it to a crash.
-        self._opened = _now()
 
     # ---- sessions ------------------------------------------------------------
 
@@ -279,6 +282,7 @@ class ResearchStore:
         gone, so nothing will ever finish them: the app crashed, the job was
         cancelled before it started, or the last write failed. A job that
         waits or runs keeps its session open."""
+        too_old = _now(JOB_GRACE)
         with self._state() as state:
             rows = state.sql(
                 "SELECT s.id, s.job_id, s.created_at, j.id AS found, j.status, j.error"
@@ -292,8 +296,8 @@ class ResearchStore:
         return [
             Abandoned(r["id"], r["status"], r["error"])
             for r in rows
-            # just created by this process: its job may be on the way
-            if r["job_id"] is not None or r["found"] is not None or r["created_at"] < self._opened
+            # just created: its job may be on the way
+            if r["job_id"] is not None or r["found"] is not None or r["created_at"] < too_old
         ]
 
     def close_session(self, session_id: str, status: SessionStatus, reason: str) -> None:

@@ -39,6 +39,7 @@ from stonks.app.errors import (
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab import LabRunRequest, LabService
 from stonks.app.pagination import Page
+from stonks.app.plain_errors import strategy_failure
 from stonks.app.serialize import UtcDatetime
 from stonks.app.strategies import StrategyService
 from stonks.app.universe_access import UniverseAccess
@@ -436,7 +437,8 @@ class ResearchService:
                 owner_id=principal.user_id,
             )
         except Exception as exc:
-            self._close(session.id, "failed", str(exc))
+            reason = strategy_failure(exc, doing="starting the session").text
+            self._close(session.id, "failed", reason)
             raise
         self._store.set_job(session.id, job.id)
         _log.info("research.queued", session_id=session.id, job_id=job.id)
@@ -444,7 +446,7 @@ class ResearchService:
 
     def _close(self, session_id: str, status: SessionStatus, reason: str) -> None:
         """End a session nothing works on. A write that fails is logged: the
-        next read tries again."""
+        next read tries again (:data:`~stonks.assistant.research_store.JOB_GRACE`)."""
         try:
             self._store.close_session(session_id, status, reason)
         except Exception as exc:

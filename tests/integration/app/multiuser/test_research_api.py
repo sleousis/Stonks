@@ -4,13 +4,14 @@ trial ledger under the session's family. Nothing is registered."""
 
 from __future__ import annotations
 
+import sqlite3
 import time
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from stonks.app.errors import ConflictError
-from stonks.assistant import guard
+from stonks.assistant import guard, research_store
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.research import FINISH, PROPOSE
 from stonks.lab.parallel import ParallelSettings
@@ -182,6 +183,33 @@ def test_a_refused_submit_closes_the_session_with_the_reason(
     assert "shutting down" in session["stop_reason"]
 
 
+def test_an_unexpected_error_at_the_start_is_told_in_plain_words(
+    client, people, model, app, monkeypatch
+):
+    """The session shows no raw error, and closes later when the state file
+    could not take the news at once."""
+    research = app.state.services.research
+
+    def refuse(*_args, **_kw):
+        raise sqlite3.OperationalError("database is locked")
+
+    alice = people["alice"]["headers"]
+    with monkeypatch.context() as patch:
+        patch.setattr(research._runner, "submit", refuse)
+        with pytest.raises(sqlite3.OperationalError):
+            _start(client, alice)
+        patch.setattr(research._store, "close_session", refuse)
+        with pytest.raises(sqlite3.OperationalError):
+            _start(client, alice)
+    rows = client.get("/api/assistant/research", headers=alice).json()["items"]
+    assert sorted(r["status"] for r in rows) == ["failed", "queued"]
+    reason = next(r["stop_reason"] for r in rows if r["status"] == "failed")
+    assert "starting the session" in reason and "database" not in reason
+    monkeypatch.setattr(research_store, "JOB_GRACE", timedelta(seconds=-5))
+    rows = client.get("/api/assistant/research", headers=alice).json()["items"]
+    assert [r["status"] for r in rows] == ["failed", "failed"]
+
+
 def test_a_session_a_crash_left_running_is_closed_and_its_trials_count(client, people, model, app):
     services = app.state.services
     alice = people["alice"]
@@ -210,7 +238,7 @@ def test_a_session_cancelled_before_it_started_is_stopped(client, people, model,
     assert detail["status"] == "stopped" and "cancelled" in detail["stop_reason"]
 
 
-def test_a_session_without_a_job_is_closed_only_after_a_restart(
+def test_a_session_without_a_job_is_closed_once_none_can_be_on_the_way(
     client, people, model, app, settings
 ):
     services = app.state.services
