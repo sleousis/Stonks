@@ -28,6 +28,7 @@ from stonks.app.rank_test_views import RankTestView
 from stonks.app.ranking import RankedSystem, RankingService, build_factor
 from stonks.app.ranking_models import leaf_resolver
 from stonks.app.universe_access import UniverseAccess
+from stonks.backtest.tax_facts import with_tax_facts
 from stonks.core.interval import Interval
 from stonks.core.progress import step
 from stonks.core.timebox import TimeLimitExceeded, time_limit
@@ -901,7 +902,6 @@ class FactorService:
         factor = self._target(request.factor, system, owner_id)
         interval = _interval(request.interval)
         request, lockbox = self._before_lockbox(request)
-        cost_model = self._ctx.settings.backtest.costs.build()
         options = RankTestOptions(
             n_buckets=request.n_buckets, min_names=request.min_names, cash=request.cash
         )
@@ -909,6 +909,13 @@ class FactorService:
             with step("panel", "Finding the names", weight=1):
                 panel_request = self._panel_request(lake, request, interval)
                 self._check_size(request, len(panel_request.universe))
+            cost_model = with_tax_facts(
+                self._ctx.settings.backtest.costs,
+                lake,
+                panel_request.universe,
+                start=request.start,
+                end=request.end,
+            ).build()
             with step("bars", "Reading prices", weight=3):
                 panel = cached_market_panel(
                     lake,

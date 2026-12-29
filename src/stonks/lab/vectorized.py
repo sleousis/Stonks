@@ -56,7 +56,7 @@ import math
 import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Protocol, cast, runtime_checkable
 
 import numpy as np
@@ -524,11 +524,13 @@ def price_trades(
     asset_classes: Sequence[AssetClass] | None = None,
     stats: Mapping[str, np.ndarray] | None = None,
     periods_per_year: Sequence[float | None] | None = None,
+    day: date | None = None,
     exact: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """``(fill prices, fees)`` of one side's trades, in raw units, from
     ``cost_model``. The default :class:`AssetClassCostModel` settings
-    (square root impact, class spreads, no commission schedule) are priced
+    (square root impact, class spreads, no commission schedule and no market
+    tax on a known ticker) are priced
     as arrays. Anything else, or ``exact=True``, calls
     ``cost_model.cost`` trade by trade, the broker's own path."""
     if side not in ("buy", "sell"):
@@ -563,6 +565,7 @@ def price_trades(
                 sigma_daily=stat("sigma_daily"),
                 half_spread_bps=stat("half_spread_bps"),
                 periods_per_year=None if periods_per_year is None else periods_per_year[k],
+                day=day,
             )
         )
         fills[k], fees[k] = cost.fill_price, cost.fee
@@ -607,6 +610,8 @@ def _array_rates(model: CostModel, classes: Sequence[AssetClass]) -> _Rates | No
     s = model.settings
     per_class = [s.for_asset_class(c) for c in classes]
     charged = s.commissions.commission_multiplier != 0
+    if charged and s.market_taxes.charges:
+        return None
     if charged and any(c.commission != "none" or c.us_sell_fees for c in per_class):
         return None
     algo = model.algo
@@ -792,6 +797,7 @@ class _Book:
             asset_classes=[self.classes[c] for c in cols],
             stats={k: v[i, cols] for k, v in self.stats.items()} if self.stats else None,
             periods_per_year=[self.periods[c] for c in cols],
+            day=cast(pd.Timestamp, self.panel.opens.index[i]).date(),
         )
         notional = raw_qty * fills
         adverse = raw_qty * np.abs(fills - raw_open)

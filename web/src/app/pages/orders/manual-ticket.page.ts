@@ -248,7 +248,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
     }),
   });
   // Every ticket, paper included, says what the order should cost (REQ-UX-MONEY-8).
-  lines.push(costsLine(r.estimated_costs?.total ?? null, currency));
+  lines.push(costsLine(r.estimated_costs?.total ?? null, currency, r.estimated_costs?.taxes));
   return [...lines, ...brokerCostLines(r)];
 }
 

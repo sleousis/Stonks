@@ -154,6 +154,7 @@ class SimulatedBroker:
         self._fills_by_client_id: dict[str, Fill] = {}
         self._fills_order: list[Fill] = []
         self._reference_prices: dict[str, float] = {}
+        self._taxes: dict[str, float] = {}
         self._unfilled: dict[str, float] = {}
         #: Good till cancelled stops waiting for a bar that reaches them.
         self._resting: dict[str, Order] = {}
@@ -390,6 +391,8 @@ class SimulatedBroker:
         self._fills_by_client_id[order.client_id] = fill
         self._fills_order.append(fill)
         self._reference_prices[order.client_id] = price
+        if cost.tax:
+            self._taxes[order.client_id] = cost.tax
         return fill
 
     # ---- resting stops (roadmap 19.10) -------------------------------------------
@@ -538,6 +541,10 @@ class SimulatedBroker:
         impact paid."""
         return self._reference_prices.get(client_id)
 
+    def tax_paid(self, client_id: str) -> float:
+        """The part of ``Fill.fee`` that went to a market tax."""
+        return self._taxes.get(client_id, 0.0)
+
     # ---- internals ----------------------------------------------------------
 
     def _quote(self, ticker: str, open_: float, decided_at: datetime | None) -> BarQuote:
@@ -568,8 +575,13 @@ class SimulatedBroker:
                 sigma_daily=stats.sigma_daily,
                 half_spread_bps=stats.half_spread_bps,
                 periods_per_year=self._periods_per_year(order.ticker),
+                day=self._trade_day(),
             )
         )
+
+    def _trade_day(self) -> date | None:
+        day = self._as_of
+        return day.date() if isinstance(day, datetime) else day
 
     def _periods_per_year(self, ticker: str) -> float | None:
         if self._interval is None:

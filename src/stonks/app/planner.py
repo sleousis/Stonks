@@ -29,6 +29,7 @@ from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.manual_orders import BrokerOpener, closing_broker
+from stonks.app.order_costs import taxed_costs
 from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.errors import PermissionDenied
@@ -497,6 +498,7 @@ class ExecutionService:
 
         tick = build_tick_settings(self._ctx.settings, [])
         tickers = sorted({o.ticker for o in orders})
+        tick = tick.with_market_taxes(lake, tickers, as_of)
         every = sorted({*tickers, *held_tickers(dict(holdings.positions))})
         # the rules see the book at the closes the plan was sized at, and
         # the volume of each close's bar (the liquidity and impact inputs)
@@ -562,7 +564,7 @@ class ExecutionService:
                 positions=dict(holdings.positions),
                 prices=prices,
                 targets=targets,
-                cost_model=costs.build(),
+                cost_model=taxed_costs(self._ctx, costs, tickers, today).build(),
                 asset_classes=classes,  # type: ignore[arg-type]
                 min_trade_value=body.min_trade_value,
                 lots=lots,
