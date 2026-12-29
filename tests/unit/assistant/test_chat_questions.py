@@ -8,10 +8,10 @@ import json
 from typing import Any
 
 from stonks.assistant import catalog
-from stonks.assistant.chat_loop import EXTERNAL_WRITE
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.runtime.runner import TurnPlan
 from stonks.assistant.tools import ToolInfo
+from stonks.assistant.turn.words import EXTERNAL_WRITE
 
 from .chat_support import OWNER, FakeBridge, Harness, harness, run
 

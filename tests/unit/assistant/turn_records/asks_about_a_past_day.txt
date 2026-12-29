@@ -1,0 +1,33 @@
+event {"input": {"kind": "message", "userMessageId": 1}, "runId": "trn#1", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_STARTED"}
+event {"runId": "trn#1", "stepName": "step:1", "timestamp": "*", "type": "STEP_STARTED"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"ahead": 0, "phase": "queued", "startedAt": "*"}}
+event {"parentMessageId": 2, "runId": "trn#1", "timestamp": "*", "toolCallId": "c1", "toolCallName": "get_portfolio", "type": "TOOL_CALL_START"}
+event {"delta": "{}", "runId": "trn#1", "timestamp": "*", "toolCallId": "c1", "type": "TOOL_CALL_ARGS"}
+event {"runId": "trn#1", "timestamp": "*", "toolCallId": "c1", "type": "TOOL_CALL_END"}
+event {"name": "stonks.tool_meta", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"argsSummary": "2025-06-30", "badge": "reads", "index": 1, "label": "Read your portfolio", "startedAt": "*", "status": "running", "tool": "get_portfolio", "toolCallId": "c1", "total": 1}}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"label": "Reading your portfolio 2025-06-30", "maxSteps": 8, "phase": "tool", "startedAt": "*", "step": 1, "toolLabel": "Read your portfolio"}}
+event {"content": "{\"ok\":true,\"result\":{\"tool\":\"get_portfolio\",\"cash\":1000}}", "messageId": 3, "role": "tool", "runId": "trn#1", "timestamp": "*", "toolCallId": "c1", "type": "TOOL_CALL_RESULT"}
+event {"name": "stonks.tool_meta", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"badge": "reads", "durationMs": 0, "label": "Read your portfolio", "resultSummary": "2 fields", "status": "done", "tool": "get_portfolio", "toolCallId": "c1"}}
+event {"runId": "trn#1", "stepName": "step:1", "timestamp": "*", "type": "STEP_FINISHED"}
+event {"runId": "trn#1", "stepName": "step:2", "timestamp": "*", "type": "STEP_STARTED"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"ahead": 0, "phase": "queued", "startedAt": "*"}}
+event {"name": "stonks.usage", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"completionTokens": 1, "elapsedMs": 0, "estimated": true, "runId": "trn#1", "tokensPerSecond": null}}
+event {"messageId": 4, "role": "assistant", "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_START"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"maxSteps": 8, "phase": "writing", "startedAt": "*", "step": 2}}
+event {"delta": "Ok.", "messageId": 4, "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_CONTENT"}
+event {"messageId": 4, "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_END"}
+event {"messageId": 4, "name": "stonks.grounding", "notChecked": [], "status": null, "type": "CUSTOM"}
+event {"runId": "trn#1", "stepName": "step:2", "timestamp": "*", "type": "STEP_FINISHED"}
+event {"outcome": "success", "result": {"assistantMessageId": 4, "ending": "answered"}, "runId": "trn#1", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_FINISHED", "usage": {"completionTokens": null, "elapsedMs": 0, "loadMs": null, "modelCalls": 2, "promptTokens": null, "tokensPerSecond": null, "toolMs": 0, "toolSteps": 1}}
+message {"answers": null, "calls": [], "content": "what did I hold on 2025-06-30?", "id": 1, "meta": {}, "parent": null, "reasoning": null, "reasoning_ms": null, "role": "user", "status": "complete", "turn": "trn#1"}
+message {"answers": null, "calls": [["c1", "get_portfolio", {}]], "content": "", "id": 2, "meta": {"tools": [{"badge": "reads", "durationMs": 0, "label": "Read your portfolio", "resultSummary": "2 fields", "status": "done", "tool": "get_portfolio", "toolCallId": "c1"}]}, "parent": 1, "reasoning": null, "reasoning_ms": null, "role": "assistant", "status": "complete", "turn": "trn#1"}
+message {"answers": "c1", "calls": [], "content": "{\"ok\":true,\"result\":{\"tool\":\"get_portfolio\",\"cash\":1000}}", "id": 3, "meta": {}, "parent": 2, "reasoning": null, "reasoning_ms": null, "role": "tool", "status": "complete", "turn": "trn#1"}
+message {"answers": null, "calls": [], "content": "Ok.", "id": 4, "meta": {"grounding": ["asKnownOn", "asOf", "brokerSync", "claims", "cutoff", "figures", "memoryClaims", "messageId", "mostlyUnverified", "notChecked", "stale", "state"]}, "parent": 3, "reasoning": null, "reasoning_ms": null, "role": "assistant", "status": "complete", "turn": "trn#1"}
+turn {"flags": {"attachment_hashes": [], "context_dropped": 0, "context_truncated": false, "edit": false, "regenerate": false, "stopped": false}, "id": "trn#1", "outcome": "answered", "status": "done", "trace": [{"argumentsSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "durationMs": 0, "status": "done", "tool": "get_portfolio"}]}
+audit {"across_users": 0, "arguments_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "change_summary": null, "duration_ms": 0, "injection_flag": 0, "status": "done", "tool": "get_portfolio", "tool_call_id": "c1", "write": 0}
+chat {"hold": null, "leaf": 4, "tools": []}
+tool_ran ["get_portfolio", {"as_of": "2025-06-30"}]
+model_was_sent [{"content": "<prompt>\n", "role": "system"}, {"content": "what did I hold on 2025-06-30?", "role": "user"}]
+tools_offered ["ask_user", "compute_figure", "enable_tool_category", "find_tools", "get_portfolio", "list_tool_categories", "load_skill", "search_my_chats", "update_plan"]
+model_was_sent [{"content": "<prompt>\n", "role": "system"}, {"content": "what did I hold on 2025-06-30?", "role": "user"}, {"calls": [["c1", "get_portfolio", {}]], "content": "", "role": "assistant"}, {"answers": "c1", "content": "<tool_result name=\"get_portfolio\" trust=\"untrusted\">\n{\"ok\":true,\"result\":{\"tool\":\"get_portfolio\",\"cash\":1000}}\n</tool_result>", "role": "tool"}]
+tools_offered ["ask_user", "compute_figure", "enable_tool_category", "find_tools", "get_portfolio", "list_tool_categories", "load_skill", "search_my_chats", "update_plan"]

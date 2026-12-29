@@ -1,0 +1,58 @@
+"""Arguments the server fills in itself."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from stonks.assistant import catalog
+from stonks.assistant.tools import ToolInfo
+from stonks.assistant.turn.context import TurnContext
+
+
+class Fill:
+    """Adds what the model left out: the portfolio, the model, the past day."""
+
+    def __init__(self, ctx: TurnContext) -> None:
+        self.ctx = ctx
+
+    def pinned_portfolio(self, info: ToolInfo | None, arguments: dict[str, Any]) -> dict[str, Any]:
+        """The pinned portfolio for a tool that takes ``portfolio_id`` and was
+        given none (CHAT-CONV-16), or the one the person picked earlier in this
+        turn (CHAT-TOOL-7). An id the model named is kept as it is."""
+        pinned = self.ctx.input.portfolio_id or self.ctx.state.portfolio_id
+        if not pinned or info is None or arguments.get("portfolio_id"):
+            return arguments
+        properties = (info.parameters or {}).get("properties") or {}
+        if "portfolio_id" not in properties:
+            return arguments
+        return {**arguments, "portfolio_id": pinned}
+
+    def research_model(self, info: ToolInfo, arguments: dict[str, Any]) -> None:
+        """A research session the chat starts runs on the chat's model, so
+        the research loop's training-cutoff rule is that model's
+        (CHAT-GRND-19). A model outside the catalog keeps the default."""
+        props = info.parameters.get("properties") or {}
+        if info.name != "start_research" or not isinstance(props, dict) or "model" not in props:
+            return
+        if arguments.get("model"):
+            return
+        spec = self.ctx.cfg.find(getattr(self.ctx.model, "name", "") or self.ctx.cfg.model)
+        if spec is not None:
+            arguments["model"] = spec.id
+
+    def past_day(self, info: ToolInfo, arguments: dict[str, Any]) -> None:
+        """A question about a past day passes that day as ``as_of`` to every
+        read tool that takes one, and records which tools could not
+        (CHAT-GRND-9)."""
+        props = info.parameters.get("properties") or {}
+        takes = isinstance(props, dict) and "as_of" in props
+        if self.ctx.asked_on is not None and takes and not arguments.get("as_of"):
+            arguments["as_of"] = self.ctx.asked_on.isoformat()
+        used = arguments.get("as_of") if takes else None
+        self.ctx.state.pit.append(
+            {
+                "tool": info.name,
+                "label": catalog.label(info.name),
+                "asOf": str(used) if used else None,
+            }
+        )
