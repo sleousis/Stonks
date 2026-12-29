@@ -191,6 +191,7 @@ READS: frozenset[str] = frozenset({
     "ideas list", "ideas check", "factors sources",
     "factors list", "factors show", "factors check", "factors values", "factors tearsheet",
     "factors dataset", "factors ranking list", "factors ranking show", "factors ranking scores",
+    "factors ranking versions",
     "factors ranking explain", "factors ranking-model list", "factors ranking-model show",
     "audit source-compare", "factors ranktest-verify", "audit filing-review draw", "audit filing-review score",
     "audit sample-check", "live record", "record list", "record show", "record verify",

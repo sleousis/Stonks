@@ -195,6 +195,16 @@ CASES: dict[str, Case] = {
         {"universe": ["UP.US"], "as_of": "2026-03-31"},
         status=404,
     ),
+    "getRankingVersions": _get("/api/factors/rankings/{ranking}/versions", 404),
+    "startRankingScores": Case(
+        "POST",
+        "/api/factors/rankings/{ranking}/scores/jobs",
+        {"universe": ["UP.US"], "as_of": "2026-03-31"},
+        status=404,
+    ),
+    "getRankingScoresResult": _get(
+        "/api/factors/rankings/{ranking}/scores/jobs/{ranking_scores}/result", 404
+    ),
     "explainRankingScore": Case(
         "POST",
         "/api/factors/rankings/{ranking}/explain",
@@ -313,6 +323,10 @@ def alice_ids(client, people, settings) -> dict[str, str]:
     ids["ranking"] = post("/api/factors/rankings", {"name": f"{SECRET} ranking", "spec": RANKING})[
         "id"
     ]
+    ids["ranking_scores"] = done(
+        f"/api/factors/rankings/{ids['ranking']}/scores/jobs",
+        {"universe": ["UP.US"], "as_of": "2026-03-31"},
+    )
     ids["rank_test"] = done(
         "/api/factors/rank-tests", {"factor": "KMID", "universe_id": uid, **WINDOW}
     )

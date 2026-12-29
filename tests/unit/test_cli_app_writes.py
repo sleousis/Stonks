@@ -433,6 +433,7 @@ READS = {
     "db info", "factors bench", "factors check", "factors dataset", "factors list",
     "factors rank-gap", "factors ranking explain", "factors ranking-model list",
     "factors ranking-model show", "factors ranking list", "factors ranking scores", "factors ranking show",
+    "factors ranking versions",
     "factors ranktest", "factors ranktest-verify", "factors show", "factors sources",
     "factors tearsheet",
     "factors values", "ingest exchanges",
