@@ -16,7 +16,7 @@ subclass that sets ``name``; the registry finds it.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -25,6 +25,10 @@ from stonks.calendars.ical import CalendarItem
 
 class PushError(RuntimeError):
     """The provider refused or failed; the message is safe to show."""
+
+
+class CalendarGoneError(PushError):
+    """The calendar is not there any more, or the person may not write to it."""
 
 
 @dataclass(frozen=True)
@@ -67,9 +71,12 @@ class CalendarPushProvider(ABC):
         calendar_id: str,
         events: Sequence[PushEvent],
         remove: Sequence[str],
+        on_done: Callable[[str], None],
     ) -> int:
         """Create or update ``events`` and delete the events keyed ``remove``.
-        Returns how many calls succeeded."""
+        ``on_done`` hears each key as soon as the provider has it, so a push
+        that stops half way is not forgotten. Returns how many events were
+        written or deleted. Checks the grant even with nothing to send."""
 
     @abstractmethod
     def revoke(self, refresh_token: str) -> None:
