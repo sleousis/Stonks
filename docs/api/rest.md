@@ -5927,6 +5927,7 @@ A run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what was
 |-------|------|----------|-------------|
 | `events_unread` | list[string] | no |  |
 | `kind` | string | yes |  |
+| `outage` | boolean | no |  |
 | `quality` | [IngestQualityView](#ingestqualityview) \| null | no |  |
 | `run_id` | integer | yes |  |
 | `status` | string | yes |  |

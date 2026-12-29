@@ -12541,6 +12541,10 @@ export type IngestResultView = {
      * Kind
      */
     kind: string;
+    /**
+     * Outage
+     */
+    outage?: boolean;
     quality?: IngestQualityView | null;
     /**
      * Run Id

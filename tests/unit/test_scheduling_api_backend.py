@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from contextlib import suppress
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import httpx2
@@ -470,3 +471,67 @@ def test_stop_abandons_the_wait():
     ex.bind_stop(stop)
     with pytest.raises(JobWaitTimeoutError, match="keeps running"):
         ex.execute(_ctx(ex, "tick", FRIDAY)[0])
+
+
+# ---- a slow update lets the lake go -----------------------------------------------------
+
+
+def test_an_update_given_up_on_is_asked_to_stop():
+    from datetime import timedelta
+
+    api = FakeApi(job_statuses=("running",))
+    now = [0.0]
+    ex, _ = _executor(api, monotonic=lambda: now[0])
+    ex._sleep = lambda seconds: now.__setitem__(0, now[0] + seconds)
+    ctx, _ = _ctx(ex, "ingest_prices", FRIDAY)
+    ctx = replace(ctx, spec=replace(ctx.spec, timeout=timedelta(minutes=1)))
+    with pytest.raises(JobWaitTimeoutError):
+        ex.execute(ctx)
+    assert now[0] < 65
+    assert ("POST", "/api/ingest/jobs/job_1/cancel", {}) in api.requests
+
+
+@pytest.mark.parametrize("down", [True, False])
+def test_an_outage_reaches_the_scheduler(down):
+    api = FakeApi(
+        job_statuses=("succeeded",),
+        result={
+            "run_id": 7,
+            "status": "error",
+            "tickers_ok": 0,
+            "tickers_failed": 9,
+            "outage": down,
+        },
+    )
+    ex, _ = _executor(api)
+    out = ex.execute(_ctx(ex, "ingest_prices", FRIDAY)[0])
+    assert out.status == "failed"
+    assert out.detail.get("outage", False) is down
+
+
+@pytest.mark.parametrize(("slow", "cancelled"), [(True, ["job_1"]), (False, [])])
+def test_the_app_stops_a_slow_update_but_not_while_it_shuts_down(slow, cancelled):
+    """``wait`` returns early while the app stops: that job goes on later."""
+    import time
+    from types import SimpleNamespace
+
+    from stonks.scheduling.in_process import InProcessExecutor
+
+    asked: list[str] = []
+    job = SimpleNamespace(id="job_1", status="running", parked=False)
+
+    def wait(job_id: str, timeout: float) -> SimpleNamespace:
+        if slow:
+            time.sleep(timeout)
+        return job
+
+    runner = SimpleNamespace(wait=wait, cancel=asked.append)
+    ex = InProcessExecutor(SimpleNamespace(runner=runner))
+    with pytest.raises(JobWaitTimeoutError):
+        ex.run_job(job, "ingest", None, cancel_after=0.05)
+    assert asked == cancelled
+    with pytest.raises(JobWaitTimeoutError):
+        InProcessExecutor(SimpleNamespace(runner=runner), timeout_seconds=0.05).run_job(
+            job, "lab", None
+        )
+    assert asked == cancelled  # only an update the trading lane waits for

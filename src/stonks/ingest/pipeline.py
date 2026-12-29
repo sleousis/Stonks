@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import time
 import traceback
+from collections import deque
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
@@ -43,7 +44,7 @@ from stonks.ingest.quality import (
 from stonks.ingest.quality_config import DataQualityConfig
 from stonks.ingest.redact import format_exception, redact_secrets
 from stonks.ingest.reference_schemas import TreasuryCurve
-from stonks.ingest.run_errors import ABORTED_MESSAGE, plain_run_error
+from stonks.ingest.run_errors import ABORTED_MESSAGE, outage_error, plain_run_error
 from stonks.ingest.schemas import (
     DefiTvlRow,
     FinancialStatementsBundle,
@@ -58,6 +59,8 @@ from stonks.ingest.sources.base import (
     DataSourceError,
     KeyRefusedError,
     SchemaDriftError,
+    SourceUnavailableError,
+    is_transient,
 )
 from stonks.ingest.volume_repair import Correction, correct_volume
 from stonks.logging import get_logger
@@ -88,6 +91,13 @@ _SOFT_FAIL_EXCEPTIONS = (
     BarPartitionUnreadable,
     TickerCaseClashError,
 )
+
+#: Units in a row a source may fail to answer (:func:`is_transient`) before
+#: the run takes it for an outage and stops.
+OUTAGE_AFTER = 5
+#: While the main source is down and a fallback serves: tickers between two
+#: requests that check whether it is back.
+_ASK_AGAIN_EVERY = 50
 
 #: A running update moves its ``ingest_runs.heartbeat_at`` at most this
 #: often (seconds), so the stuck check sees a hang, not a long run.
@@ -128,6 +138,34 @@ class IngestRunResult:
     #: Metadata runs only: the failed tickers whose splits or dividends could
     #: not be read. The others failed on another part of their data.
     events_unread: tuple[str, ...] = ()
+    #: The source did not answer: the run stopped early (:data:`OUTAGE_AFTER`),
+    #: or got an answer for none of a shorter list.
+    outage: bool = False
+    #: The units counted in ``failed`` that were never asked for, because the
+    #: run stopped on an outage or a refused key.
+    not_tried: tuple[str, ...] = ()
+
+
+class _MainSource:
+    """Whether the main source of a run with a fallback is worth asking.
+    After :data:`OUTAGE_AFTER` unanswered tickers in a row the fallback is
+    asked straight away, and the main source every now and then."""
+
+    def __init__(self) -> None:
+        self._silent = 0
+        self._skipped = 0
+
+    def ask(self) -> bool:
+        if self._silent < OUTAGE_AFTER:
+            return True
+        self._skipped += 1
+        return self._skipped % _ASK_AGAIN_EVERY == 0
+
+    def answered(self) -> None:
+        self._silent = self._skipped = 0
+
+    def silent(self) -> None:
+        self._silent += 1
 
 
 class IngestPipeline:
@@ -187,6 +225,7 @@ class IngestPipeline:
         self._lake = lake
         self._quality = quality if quality is not None else BarQualityChecker()
         self._fallback = fallback
+        self._main = _MainSource()
         self._notifier = notifier
         self._stop = stop or (lambda: False)
         self._clock = clock or (lambda: datetime.now(UTC))
@@ -702,6 +741,7 @@ class IngestPipeline:
         )
         if not brings_actions:
             return result
+        self._actions_not_tried(result)
         return replace(
             result, events_unread=tuple(t for t in result.failed if t not in events_read)
         )
@@ -729,10 +769,13 @@ class IngestPipeline:
             _refuse_missing(ticker, data.metadata)
             return {"kinds_found": _non_empty_parts(data.metadata)}
 
-        return self._run_units(
+        result = self._run_units(
             kind="company:" + ",".join(sorted(chosen)),
             units=[({"ticker": t}, partial(ingest, t)) for t in tickers],
         )
+        if brings_actions:
+            self._actions_not_tried(result)
+        return result
 
     @contextmanager
     def _actions_fetch(self, ticker: str) -> Iterator[None]:
@@ -747,6 +790,13 @@ class IngestPipeline:
                 record_actions_failure(self._lake, ticker, format_exception(exc), at)
             raise
         clear_actions_failure(self._lake, ticker)
+
+    def _actions_not_tried(self, result: IngestRunResult) -> None:
+        """Remember the tickers a stopped run never asked for like the ones
+        that failed: their splits and dividends of the day are not known."""
+        at = self._clock().astimezone(UTC).replace(tzinfo=None)
+        for ticker in result.not_tried:
+            record_actions_failure(self._lake, ticker, "the source was not answering", at)
 
     def _upsert_bundle(self, bundle: MetadataBundle) -> None:
         # Atomic per ticker (C2): if any single upsert raises, every prior
@@ -847,6 +897,7 @@ class IngestPipeline:
         """Bar flavour of :meth:`_run_units`: fetch (with fallback) →
         DataFrame → validate → upsert the clean rows, quarantine the rest."""
         quality = RunQuality()
+        self._main = _MainSource()
         run: dict[str, int] = {}
         stored: set[str] = set()
         stale_ref = as_of or datetime.now(UTC).date()
@@ -966,15 +1017,26 @@ class IngestPipeline:
         """Rows for ``ticker`` and the id of the source that supplied them,
         refused unless their volume is as traded (``ingest/share_volume.py``).
         A soft-fail on the primary is retried once on the fallback; if both
-        fail, one :class:`DataSourceError` carries both errors."""
-        try:
-            return refuse_other_basis(fetch(self._source, ticker)), self._source.source_id
-        except KeyRefusedError:
-            raise  # the run ends on a refused key (REQ-DATA-SRC-13)
-        except _SOFT_FAIL_EXCEPTIONS as exc:
-            if self._fallback is None:
-                raise
-            primary_error = format_exception(exc)
+        fail, one :class:`DataSourceError` carries both errors. A primary
+        that stopped answering is left out (:class:`_MainSource`)."""
+        primary_down = True
+        primary_error = "not asked, it did not answer for the tickers before"
+        if self._fallback is None or self._main.ask():
+            try:
+                rows = refuse_other_basis(fetch(self._source, ticker))
+                self._main.answered()
+                return rows, self._source.source_id
+            except KeyRefusedError:
+                raise  # the run ends on a refused key (REQ-DATA-SRC-13)
+            except _SOFT_FAIL_EXCEPTIONS as exc:
+                if self._fallback is None:
+                    raise
+                primary_error = format_exception(exc)
+                primary_down = is_transient(exc)
+                if primary_down:
+                    self._main.silent()
+                else:
+                    self._main.answered()
         fallback_id = self._fallback.source_id
         self._log.warning(
             "ticker.fallback", ticker=ticker, fallback=fallback_id, error=primary_error
@@ -983,7 +1045,8 @@ class IngestPipeline:
             rows = (fallback_fetch or fetch)(self._fallback, ticker)
             return refuse_other_basis(rows), fallback_id
         except _SOFT_FAIL_EXCEPTIONS as exc:
-            raise DataSourceError(
+            both_down = primary_down and is_transient(exc)
+            raise (SourceUnavailableError if both_down else DataSourceError)(
                 f"{self._source.source_id}: {primary_error}; "
                 f"fallback {fallback_id}: {format_exception(exc)}"
             ) from exc
@@ -1133,6 +1196,12 @@ class IngestPipeline:
     ) -> IngestRunResult:
         """Run each ``(log_context, work)`` unit under one ``ingest_runs`` row.
 
+        Outage: :data:`OUTAGE_AFTER` units in a row that the source did not
+        answer (:func:`is_transient`) end the run ``error`` with the rest
+        counted as failed, so a source that hangs never holds the lake for
+        hours. The last of them is taken from the end of the list, so a
+        stretch of bad tickers cannot stop the ones after it.
+
         ``work()`` fetches + upserts one unit and returns extra fields for
         the success log line. Soft-fail exceptions count the unit as failed
         and move on; anything else closes the row as ``error`` and re-raises.
@@ -1152,6 +1221,9 @@ class IngestPipeline:
         own_quality = quality is None
         run_quality_ = quality if quality is not None else RunQuality()
         units = list(units)
+        waiting = deque(units)
+        silent = 0
+        not_tried: list[str] = []
         self._close_orphans()
         run_id = self._lake.open_ingest_run(source=self._source.source_id, kind=kind)
         if on_open is not None:
@@ -1166,6 +1238,7 @@ class IngestPipeline:
         last_error: str | None = None
         last_exc: BaseException | None = None
         refused = False
+        outage = False
         beat = time.monotonic()
         left: list[str] = []
         try:
@@ -1174,15 +1247,19 @@ class IngestPipeline:
                 self._tag(run_id, self._source.source_id),
                 step("fetch", "Fetching", total=len(units), unit=unit) as fetching,
             ):
-                for i, (context, work) in enumerate(units):
-                    if i and self._stop():
-                        left = [str(c.get("ticker", c)) for c, _ in units[i:]]
+                while waiting:
+                    if len(waiting) < len(units) and self._stop():
+                        left = [_unit_name(c) for c, _ in waiting]
                         log.info("run.stopped_early", left=len(left))
                         break
                     checkpoint()  # a cancelled or overdue job stops between units
                     if time.monotonic() - beat >= HEARTBEAT_SECONDS:
                         self._lake.touch_ingest_run(run_id)
                         beat = time.monotonic()
+                    # one unanswered unit short of an outage, ask the last
+                    # unit: a bad stretch of the list ends here, an outage not
+                    probe = silent == OUTAGE_AFTER - 1
+                    context, work = waiting.pop() if probe else waiting.popleft()
                     fetching.detail(_unit_detail(context, failed))
                     try:
                         fields = work()
@@ -1190,19 +1267,19 @@ class IngestPipeline:
                         # REQ-DATA-SRC-13: every later request fails the same
                         # way, so the run stops here and ends ``error``.
                         # this unit and every one not tried yet failed
-                        rest = units[ok + failed :]
-                        failed += len(rest)
-                        failed_units.extend(str(c.get("ticker", c)) for c, _ in rest)
+                        not_tried = [_unit_name(c) for c, _ in waiting]
+                        failed += 1 + len(not_tried)
+                        failed_units += [_unit_name(context), *not_tried]
                         last_error = format_exception(exc)
                         last_exc = exc
                         refused = True
                         record_refusal(exc.source_id, exc.key_fingerprint)
                         log.error(f"{event}.key_refused", **context, error=last_error)
-                        fetching.advance(len(rest))
+                        fetching.advance(1 + len(not_tried))
                         break
                     except _SOFT_FAIL_EXCEPTIONS as exc:
                         failed += 1
-                        name = str(context.get("ticker", context))
+                        name = _unit_name(context)
                         failed_units.append(name)
                         drifted = drift_fields(exc)
                         if drifted:
@@ -1219,7 +1296,16 @@ class IngestPipeline:
                         last_exc = exc
                         log.warning(f"{event}.failed", **context, error=last_error)
                         fetching.advance()
-                        continue
+                        silent = silent + 1 if is_transient(exc) else 0
+                        if silent < OUTAGE_AFTER:
+                            continue
+                        outage = True
+                        not_tried = [_unit_name(c) for c, _ in waiting]
+                        failed += len(not_tried)
+                        failed_units += not_tried
+                        log.error("run.source_down", not_tried=len(not_tried), error=last_error)
+                        fetching.advance(len(not_tried))
+                        break
                     except Exception as exc:
                         if storage_failure(exc) is not None:
                             # a full disk or a lost lake fails every later
@@ -1230,7 +1316,8 @@ class IngestPipeline:
                         # admins get an alert naming it, so a code bug never
                         # hides as quiet partial runs. Ctrl-C still aborts.
                         failed += 1
-                        name = str(context.get("ticker", context))
+                        silent = 0
+                        name = _unit_name(context)
                         failed_units.append(name)
                         last_error = format_exception(exc)
                         last_exc = exc
@@ -1241,10 +1328,11 @@ class IngestPipeline:
                         fetching.advance()
                         continue
                     ok += 1
+                    silent = 0
                     log.info(f"{event}.ingested", **context, **fields)
                     fetching.advance()
                 fetching.detail(_unit_detail({}, failed))
-            status = "error" if refused else _status(ok, failed)
+            status = "error" if refused or outage else _status(ok, failed)
         except BaseException as exc:
             # BaseException on purpose: SystemExit / KeyboardInterrupt must
             # also close the row to a terminal status before propagating.
@@ -1281,22 +1369,27 @@ class IngestPipeline:
         # REQ-DATA-ING-10: a plain sentence for everyone, the raw
         # (credential-scrubbed) error and any traceback for admins.
         failing = status in ("error", "partial") and last_exc is not None
+        said: str | None = None
+        if failing and last_exc is not None:
+            if outage:
+                said = outage_error(last_exc, not_tried=len(not_tried))
+            else:
+                said = plain_run_error(last_exc, failed=failed, total=len(units))
         self._lake.close_ingest_run(
             run_id,
             tickers_ok=ok,
             tickers_failed=failed,
             status=status,
-            error=(
-                plain_run_error(last_exc, failed=failed, total=len(units))
-                if failing and last_exc is not None
-                else None
-            ),
+            error=said,
             error_detail=(
                 "\n\n".join(t for t in (last_error, unexpected_detail) if t) if failing else None
             ),
         )
         if ok and not refused:
             forget_refusal(self._source.source_id)
+        # a list too short to reach the limit is an outage too when the
+        # source answered for none of it
+        outage = outage or (failed > 0 and silent == failed == len(units))
         log.info("run.finished", status=status, tickers_ok=ok, tickers_failed=failed)
         if unexpected:
             self._alert_unexpected(run_id, kind, unexpected)
@@ -1310,6 +1403,8 @@ class IngestPipeline:
             unexpected=tuple(name for name, _ in unexpected),
             unexpected_errors=dict(unexpected),
             left=tuple(left),
+            outage=outage,
+            not_tried=tuple(not_tried),
         )
         if own_quality and run_quality_.warnings:
             record_run_quality(self._lake, run_id, run_quality_)
@@ -1383,6 +1478,11 @@ def _traceback_text(exc: BaseException) -> str:
 
 #: Progress unit names for ``_run_units`` events that are not plain nouns.
 _UNIT_WORDS = {"macro": "indicator"}
+
+
+def _unit_name(context: dict[str, Any]) -> str:
+    """A unit's ticker, or its whole log context when it has none."""
+    return str(context.get("ticker", context))
 
 
 def _unit_detail(context: dict[str, Any], failed: int) -> str | None:

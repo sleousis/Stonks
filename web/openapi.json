@@ -22761,6 +22761,11 @@
             "title": "Kind",
             "type": "string"
           },
+          "outage": {
+            "default": false,
+            "title": "Outage",
+            "type": "boolean"
+          },
           "quality": {
             "anyOf": [
               {

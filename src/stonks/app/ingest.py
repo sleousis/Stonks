@@ -231,6 +231,9 @@ class IngestResultView(BaseModel):
     #: Metadata runs only: the failed tickers whose splits or dividends could
     #: not be read.
     events_unread: list[str] = []
+    #: The data provider did not answer, so tickers were left out. Asking
+    #: again later can work.
+    outage: bool = False
 
 
 #: The part cursor's key for the tickers whose splits or dividends no part
@@ -380,6 +383,7 @@ class IngestService:
             tickers_failed=total.tickers_failed,
             quality=IngestQualityView.parse(getattr(part, "quality", None)),
             events_unread=unread,
+            outage=getattr(part, "outage", False),
         )
 
     def _run_pipeline(

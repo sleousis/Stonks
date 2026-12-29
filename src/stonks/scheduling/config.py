@@ -117,6 +117,9 @@ class JobConfig(BaseModel):
     #: (REQ-OPS-SCHED-18). Only for idempotent jobs: a retry runs the action
     #: again from the start. One alert, after the last try.
     retries: int = Field(default=0, ge=0, le=10)
+    #: A data provider that does not answer is asked again past ``retries``,
+    #: until the deadline. Needs a deadline.
+    retry_outages: bool = False
     #: Dead-man ping URL (healthchecks.io style). URLs embed a token, so
     #: prefer ``ping_url_env`` and keep the URL in ``.env``.
     ping_url: SecretStr | None = None
@@ -235,6 +238,8 @@ def default_jobs() -> list[JobConfig]:
             deadline_minutes=60,
             ping_url_env="HC_PING_INGEST",
             retries=3,
+            # the tick needs these prices, and three retries cover minutes
+            retry_outages=True,
         ),
         # IBKR's short stock files into borrow_rates, the fee a short book
         # at IBKR pays (roadmap 19.14). Skips while no gateway is set.

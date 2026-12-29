@@ -65,6 +65,7 @@ from typing import Any
 
 from stonks.logging import get_logger
 from stonks.scheduling.jobs import (
+    OUTAGE_DETAIL,
     ActionRegistry,
     JobExecutor,
     JobOutcome,
@@ -173,6 +174,7 @@ def ingest_prices_action(ctx: RunContext) -> JobOutcome:
         "ingest_status": result.status,
         "tickers_ok": result.tickers_ok,
         "tickers_failed": result.tickers_failed,
+        **(OUTAGE_DETAIL if result.outage else {}),
     }
     return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
 
@@ -202,6 +204,7 @@ def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
         "ingest_status": result.status,
         "tickers_ok": result.tickers_ok,
         "tickers_failed": result.tickers_failed,
+        **(OUTAGE_DETAIL if result.outage else {}),
     }
     outcome = JobOutcome("failed" if result.status == "error" else "succeeded", detail)
     return metadata_outcome(ctx, outcome, result.events_unread)
