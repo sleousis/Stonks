@@ -9,6 +9,7 @@ second model left loaded and a restart (CHAT-MODEL-37)."""
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
@@ -206,7 +207,7 @@ def test_a_load_past_its_bound_ends_as_stuck_and_stops_further_loads(rig: Rig) -
     assert time.monotonic() - started < 3.0
     assert rec.status == "failed" and rec.error_code == "stuck"
     assert rec.error == "The model server is stuck. Your admin has been told"
-    assert rig.notified.count("stuck") == 1
+    until(lambda: rig.notified.count("stuck") == 1)
     # /api/ps hangs too: the next switch fails without a load
     rig.server.ps_hangs = True
     loads = len(rig.server.did("load"))
@@ -413,6 +414,48 @@ def test_an_unreachable_server_fails_before_any_unload_and_retries(rig: Rig) -> 
     assert slot.snapshot()["loaded"] == QWEN
 
 
+def test_a_newer_pick_ends_the_retries_of_an_older_one(rig: Rig) -> None:
+    """CHAT-MODEL-10 with CHAT-MODEL-12: the last pick wins, also over a
+    failed pick that still waits for its automatic retry."""
+    slot = rig.start(GEMMA)
+    rig.server.down = True
+    old = rig.ended(slot.request_switch(QWEN, requester_id="u1"))
+    assert old.status == "failed" and old.retry_at is not None
+    rig.server.down = False
+    new = rig.ended(slot.request_switch(GEMMA, requester_id="u1"))
+    assert new.status == "ready"
+    time.sleep(0.5)  # past the retry
+    assert old.status == "failed" and old.retry_at is None
+    assert slot.snapshot()["loaded"] == GEMMA and rig.server.did("load") == []
+
+
+def test_a_message_on_another_model_ends_the_retries_of_a_pick(tmp_path: Path) -> None:
+    """A turn that loaded another model is a newer choice of the person."""
+    rig = Rig(tmp_path, retry_seconds=[0.6])
+    try:
+        slot = rig.start()
+        rig.server.down = True
+        old = rig.ended(slot.request_switch(QWEN, requester_id="u1"))
+        rig.server.down = False
+        ticket = granted(slot.request_turn(GEMMA, requester_id="u1"))
+        assert ticket.status == "granted"
+        ticket.release()
+        time.sleep(1.0)
+        assert old.status == "failed" and old.retry_at is None
+        assert rig.server.did("load") == [GEMMA]
+    finally:
+        rig.slot.stop()
+
+
+def test_another_persons_pick_keeps_the_retries(rig: Rig) -> None:
+    slot = rig.start(GEMMA)
+    rig.server.down = True
+    mine = rig.ended(slot.request_switch(QWEN, requester_id="u1"))
+    rig.server.down = False
+    slot.request_switch(GEMMA, requester_id="u2")
+    until(lambda: mine.status == "ready")
+
+
 def test_a_turn_fails_with_the_switch_and_says_when_to_retry(rig: Rig) -> None:
     slot = rig.start(GEMMA)
     rig.server.down = True
@@ -523,7 +566,7 @@ def test_out_of_memory_unloads_all_and_repeated_failures_pause(rig: Rig) -> None
     paused = rig.ended(slot.request_switch(QWEN, requester_id="u1"))
     assert paused.error_code == "paused"
     assert paused.error is not None and "paused after repeated failures" in paused.error
-    assert "paused" in rig.notified
+    until(lambda: "paused" in rig.notified)
     assert any(code == "paused" for code, _ in slot.health())
 
 
@@ -534,7 +577,7 @@ def test_a_model_on_the_processor_is_reported(rig: Rig) -> None:
     rec = rig.ended(slot.request_switch(QWEN, requester_id="u1"))
     assert rec.status == "ready" and rec.placement == "cpu"
     assert any(code == "no_gpu" for code, _ in slot.health())
-    assert "no_gpu" in rig.notified
+    until(lambda: "no_gpu" in rig.notified)
     rig.server.vram_share = 0.6
     rig.ended(slot.request_switch(GEMMA, requester_id="u1"))
     assert slot.snapshot()["placement"] == "partial"
@@ -557,7 +600,7 @@ def test_a_second_model_left_loaded_is_unloaded_or_warned(rig: Rig) -> None:
     rig.ended(slot.request_switch(GEMMA, requester_id="u1"))
     assert slot.snapshot()["two_models"] is True
     assert any(code == "two_models" for code, _ in slot.health())
-    assert "two_models" in rig.notified
+    until(lambda: "two_models" in rig.notified)
 
 
 def test_after_a_failure_the_slot_reads_back_what_is_loaded(rig: Rig) -> None:
@@ -688,4 +731,37 @@ def test_a_down_server_is_reported_after_two_minutes(tmp_path: Path) -> None:
         until(lambda: any(code == "down" for code, _ in slot.health()))
         until(lambda: "down" in r.notified)
     finally:
+        r.slot.stop()
+
+
+def test_a_slow_admin_notice_never_holds_up_a_turn(tmp_path: Path) -> None:
+    """CHAT-MODEL-34, P49: the notice is a state write that may wait for a
+    lock. A turn asked for at that moment is queued at once."""
+    r = Rig(tmp_path, down_after_seconds=0.01)
+    entered, leave = threading.Event(), threading.Event()
+
+    def slow(key: str, _title: str, _body: str) -> None:
+        entered.set()
+        leave.wait(3.0)
+        r.notified.append(key)
+
+    r.slot._notify = slow
+    try:
+        slot = r.start(GEMMA)
+        r.server.down = True
+        slot._probe_ok_at = None
+        slot.probe_soon()
+        until(lambda: slot._probe_failed_since is not None)
+        time.sleep(0.05)
+        slot.probe_soon()
+        assert entered.wait(5.0)
+        started = time.monotonic()
+        ticket = slot.request_turn(GEMMA, requester_id="u1")
+        took = time.monotonic() - started
+        ticket.cancel()
+        leave.set()
+        assert took < 1.0
+        until(lambda: r.notified == ["down"])
+    finally:
+        leave.set()
         r.slot.stop()

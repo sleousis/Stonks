@@ -98,6 +98,8 @@ def ingest(
     )
     for underlying, error in result.failed.items():
         err_console.print(f"  [red]{underlying}[/red] {error}")
+        if underlying in result.resume:
+            err_console.print(f"    stored in part, go on with --since {result.resume[underlying]}")
 
 
 @app.command("chain")

@@ -218,7 +218,13 @@ def test_trading_actions_get_the_trading_lane_by_default():
         job.enabled = True
     lanes = {s.action: s.lane for s in build_job_specs(config, env={})}
     assert lanes["tick"] == lanes["ingest_prices"] == lanes["live_submit"] == "trading"
-    assert lanes["backup"] == lanes["backfill_topup"] == lanes["lab_verify"] == "general"
+    assert (
+        lanes["backfill_refresh"]
+        == lanes["backfill_topup"]
+        == lanes["backup"]
+        == lanes["lab_verify"]
+        == "general"
+    )
     assert {a for a, lane in lanes.items() if lane == "trading"} == {
         "ingest_metadata",
         "ingest_prices",

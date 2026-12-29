@@ -84,6 +84,8 @@ from stonks.ingest.schemas import (
 from stonks.ingest.sources.base import (
     DataSource,
     DataSourceError,
+    RateLimitedError,
+    SourceUnavailableError,
     UnsupportedCapabilityError,
     UnsupportedIntervalError,
 )
@@ -107,7 +109,11 @@ class YahooLookbackError(YahooDataSourceError):
     """The requested window starts before Yahoo's intraday lookback limit."""
 
 
-class YahooRateLimitError(YahooDataSourceError):
+class YahooUnreachableError(YahooDataSourceError, SourceUnavailableError):
+    """Yahoo did not answer after all retries."""
+
+
+class YahooRateLimitError(YahooDataSourceError, RateLimitedError):
     """Yahoo kept rate-limiting after all retries."""
 
 
@@ -688,7 +694,7 @@ class YahooDataSource(DataSource):
                     # 4xx (unknown symbol, bad request): retrying won't help.
                     raise YahooDataSourceError(f"{symbol}: HTTP {status}: {exc}") from exc
                 if attempt >= self._max_retries:
-                    error_cls = YahooRateLimitError if rate_limited else YahooDataSourceError
+                    error_cls = YahooRateLimitError if rate_limited else YahooUnreachableError
                     kind = "rate limited" if rate_limited else "transport error"
                     raise error_cls(
                         f"{symbol}: {kind} after {attempt + 1} attempts: {exc}"

@@ -6,7 +6,7 @@ import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService, type TicketLine } from '../../core/confirm/confirm.service';
 import { formatMoneyApart, marketDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
-import { costsLine, totalCosts } from '../../shared/ui/order-costs';
+import { costsLine, totalCosts, totalTaxes } from '../../shared/ui/order-costs';
 import { ToastService } from '../../core/notify/toast.service';
 
 /** The tickets of one portfolio and one trading run, approved together. */
@@ -67,7 +67,7 @@ export function runAmount(run: Pick<TicketRun, 'tickets'>): string {
 /** The run's costs, per currency too; not known while one order's cost is not. */
 function runCosts(run: Pick<TicketRun, 'tickets'>): TicketLine {
   const costs = run.tickets.map((tk) => tk.estimated_costs);
-  const line = costsLine(totalCosts(costs), run.tickets[0]?.currency);
+  const line = costsLine(totalCosts(costs), run.tickets[0]?.currency, totalTaxes(costs));
   const mixed = new Set(run.tickets.map((tk) => tk.currency)).size > 1;
   if (!mixed || totalCosts(costs) === null) return line;
   const amount = formatMoneyApart(

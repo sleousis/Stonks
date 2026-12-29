@@ -34,6 +34,16 @@ def portfolio_trades_real_money(state: SqliteState, settings: Any, portfolio_id:
     return portfolio_id == DEFAULT_PORTFOLIO_ID and _default_is_live(settings)
 
 
+def run_trades_real_money(settings: Any, books: int | None) -> bool | None:
+    """Whether a trading run now sends real-money orders: the system broker is
+    a live account, or ``books`` (:func:`stages.real_money_books`) trade
+    through their own broker. ``None`` when ``books`` could not be read and
+    the system broker does not settle it: unknown, never "no"."""
+    if _default_is_live(settings):
+        return True
+    return None if books is None else books > 0
+
+
 def any_real_money(state: SqliteState, settings: Any, portfolio_ids: Iterable[str]) -> bool:
     return any(portfolio_trades_real_money(state, settings, p) for p in portfolio_ids)
 

@@ -647,3 +647,53 @@ def test_the_backoff_is_configurable(store):
     clock.advance(hours=1)
     s.run_pending()
     assert waits == [5.0, 10.0, 10.0]  # the last step repeats
+
+
+OUTAGE = {"outage": True, "error": "The data provider is not answering"}
+
+
+def test_a_provider_that_is_down_is_asked_again_until_the_deadline(store):
+    """The usual three retries cover minutes, an outage lasts longer."""
+    notifier, waits = Recorder(), []
+    tries = iter([OUTAGE] * 7)
+
+    def ingest(ctx):
+        detail = next(tries, None)
+        return JobOutcome("failed", detail) if detail else JobOutcome("succeeded")
+
+    behaviour["ingest"] = ingest
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    spec = _close_job(retries=3, retry_outages=True, deadline=timedelta(minutes=60))
+    s = _retry_sched(store, spec, clock, notifier, waits)
+    clock.advance(minutes=30)
+    assert s.run_pending()[0].status == "succeeded"
+    assert waits == [30.0, 120.0, 300.0, 300.0, 300.0, 300.0, 300.0]
+    assert notifier.sent == []
+
+
+@pytest.mark.parametrize(
+    ("spec", "tries"),
+    [
+        ({"retry_outages": True, "deadline": timedelta(minutes=60)}, 14),  # until 21:30
+        ({"retry_outages": True}, 4),  # no deadline to stop at
+        ({"deadline": timedelta(minutes=60)}, 4),
+    ],
+)
+def test_an_outage_that_does_not_end_alerts_once(store, spec, tries):
+    notifier, waits = Recorder(), []
+    behaviour["ingest"] = JobOutcome("failed", OUTAGE)
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    s = _retry_sched(store, _close_job(retries=3, **spec), clock, notifier, waits)
+    clock.advance(minutes=30)
+    assert s.run_pending()[0].status == "failed"
+    assert len(calls) == tries
+    [alert] = notifier.sent
+    assert "not answering" in alert.message
+
+
+def test_the_price_update_waits_for_an_outage_to_end():
+    from stonks.scheduling.jobs import build_job_specs
+
+    jobs = {s.name: s for s in build_job_specs(SchedulerConfig(), env={})}
+    assert [n for n, s in jobs.items() if s.retry_outages] == ["ingest_prices"]
+    assert jobs["ingest_prices"].deadline is not None

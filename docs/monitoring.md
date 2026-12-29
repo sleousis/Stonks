@@ -61,9 +61,9 @@ The status page (`deploy/status`, [status-page.md](status-page.md)) reads `/boar
 | Key | Name | Down when |
 |---|---|---|
 | `containers` | Containers | an expected service has no running, healthy container for 3 minutes, a crash loop (3 crashes in 10 minutes), an OOM kill in the last 10 minutes, the bridge silent for 3 minutes, or the VM gone once `vm_expected` is set |
-| `resources` | Server resources | free disk under 10% for 5 minutes, or clock skew over 30 s for 2 minutes |
+| `resources` | Server resources | free disk under 10% for 5 minutes, or clock skew over 30 s for 2 minutes; a watched disk that cannot be read is degraded |
 | `model_server` | AI model server | the model server (`model_server_process` natively or `model_server_service` in compose) runs nowhere for 3 minutes, the GPU does not answer three reads in a row, or is over 95 C for a minute |
-| `updates` | Updates | the deployer's phase is `failed_down`; paused, deferred or rolling back is degraded |
+| `updates` | Updates | the deployer's phase is `failed_down`; paused, deferred, rolling back or a deployer that stopped reporting is degraded. It counts as silent after 15 minutes without a new `state.json` (`deploy_state_fresh_seconds`), or 1 to 7 hours inside a long step such as a build |
 | `monitoring` | Monitoring | no collection pass finished in the last 2 minutes |
 
 While the deployer is updating, a container or model server problem shows `degraded`, never `down`.
@@ -130,7 +130,7 @@ flowchart LR
 | Level | Route | Alerts |
 |---|---|---|
 | critical | the status page (Gatus) to Telegram, after 3 failed checks | the monitor silent or stuck; a service with no running, healthy container for 3 minutes; a crash loop; an OOM kill; the container bridge silent; the WSL VM gone; a disk under 10% free; the VM clock over 30 s off |
-| warning | the app's `platform_alerts` job to every admin (push, Telegram, mail as each admin set them, category `system`) | low host RAM; a container over 90% of its memory limit; a disk under 15% free; a disk on course to reach 10% free within 3 days (a line fitted to the last 24 hours, once 6 hours of history exist); VRAM over 95%; the GPU over 85 C; over 20 errors in a native log in 5 minutes; the VM clock over 2 s off; the newest backup older than `[status_board] backup_late_hours` (26 h) |
+| warning | the app's `platform_alerts` job to every admin (push, Telegram, mail as each admin set them, category `system`) | low host RAM; a container over 90% of its memory limit; a disk under 15% free; a watched disk that cannot be read for 3 minutes; the deployer silent for 3 minutes past its limit; a disk on course to reach 10% free within 3 days (a line fitted to the last 24 hours, once 6 hours of history exist); VRAM over 95%; the GPU over 85 C; over 20 errors in a native log in 5 minutes; the VM clock over 2 s off; the newest backup older than `[status_board] backup_late_hours` (26 h) |
 
 Critical alerts are exactly the conditions that turn Containers or Server resources down, and only those two parts and Monitoring page (a test checks both sides). The AI model server and Updates parts never page: the deployer sends its own update notices.
 

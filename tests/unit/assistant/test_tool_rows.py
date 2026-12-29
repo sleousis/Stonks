@@ -337,3 +337,21 @@ def test_each_card_says_whether_it_reads_or_changes_data(tmp_path):
     metas = _metas(h, cid)
     assert metas["r1"]["badge"] == "reads"
     assert metas["w1"]["badge"] == "changes"
+
+
+# ---- CHAT-MEM-4 ---------------------------------------------------------------------
+
+
+def test_the_model_reads_the_newest_rows_of_a_long_series(tmp_path):
+    bars = [{"timestamp": f"day {i}", "close": float(i), "note": "x" * 40} for i in range(50)]
+    bridge = FakeBridge()
+    bridge.content["get_bars"] = {"ticker": "AAPL.US", "bars": bars}
+    model = FakeChatModel(
+        turns=[Script(calls=(call("get_bars", {"ticker": "AAPL.US"}),)), Script(text="Done.")]
+    )
+    h = harness(tmp_path, model, bridge=bridge, max_tool_result_chars=1500)
+    cid = h.conversation()
+    _go(h, cid)
+    marker, *kept = _tool_rows(h, cid)[0]["result"]["bars"]
+    assert marker["truncated"] is True and marker["total"] == 50
+    assert kept[-1]["close"] == 49.0

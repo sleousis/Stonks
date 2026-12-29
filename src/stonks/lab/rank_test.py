@@ -2,9 +2,11 @@
 costs (REQ-LEAD-RANK-7).
 
 On each decision bar the names with a score are ranked and split into
-``n_buckets`` equal-count buckets (bucket 1 holds the lowest values, ties
-by position, the tear sheet's convention). Each bucket is a book that holds
-its names at equal weight until the next decision, simulated by
+``n_buckets`` equal-count buckets (bucket 1 holds the lowest values). Names
+with the same value share the buckets their ranks cover, the tear sheet's
+rule (:mod:`stonks.stats.buckets`), and ``note`` says when too few distinct
+values filled every bucket. Each bucket is a book that holds its names at
+equal weight (a shared name at its share) until the next decision, simulated by
 :func:`stonks.lab.vectorized.simulate_portfolio` with the backtest's own
 cost model, so its return is after spread, impact, fees and commissions.
 The equal-weight universe (every scored name) is simulated the same way,
@@ -41,6 +43,7 @@ from stonks.backtest.costs import CostModel
 from stonks.backtest.metrics import cagr, years_spanned
 from stonks.lab.capacity import Capacity, cost_doubling_cash
 from stonks.lab.vectorized import MarketPanel, PortfolioRun, simulate_portfolio
+from stonks.stats.buckets import bucket_shares, tied_dates, tied_note
 
 __all__ = [
     "BUCKET_CHOICES",
@@ -156,7 +159,8 @@ def bucket_targets(
 ) -> tuple[list[pd.DataFrame], pd.DataFrame]:
     """``(bucket weights, universe weights)`` on the rows of ``scores`` that
     have enough scored names. Bucket ``j`` (0 = lowest) holds its names at
-    ``gross / count`` each; the universe holds every scored name."""
+    ``gross / count`` each, and a tied name at its share of that; the
+    universe holds every scored name."""
     values = scores.to_numpy(dtype=float)
     need = max(n_buckets, min_names)
     rows = [t for t in range(len(values)) if np.isfinite(values[t]).sum() >= need]
@@ -165,14 +169,10 @@ def bucket_targets(
     universe = np.zeros((len(rows), values.shape[1]))
     for k, t in enumerate(rows):
         ok = np.nonzero(np.isfinite(values[t]))[0]
-        order = np.argsort(values[t, ok], kind="stable")
-        ranks = np.empty(len(ok), dtype=int)
-        ranks[order] = np.arange(len(ok))
-        labels = (ranks * n_buckets) // len(ok)
+        shares = bucket_shares(values[t, ok], n_buckets)
+        weights = gross * shares / shares.sum(axis=0)
         for j in range(n_buckets):
-            members = ok[labels == j]
-            if len(members):
-                books[j][k, members] = gross / len(members)
+            books[j][k, ok] = weights[:, j]
         universe[k, ok] = gross / len(ok)
     frames = [pd.DataFrame(b, index=index, columns=scores.columns) for b in books]
     return frames, pd.DataFrame(universe, index=index, columns=scores.columns)
@@ -278,9 +278,11 @@ def rank_test(
         if opts.capacity
         else None
     )
+    tied = tied_dates(aligned.to_numpy(dtype=float), opts.n_buckets, opts.min_names)
     return RankTestResult(
         status="ok",
         n_decisions=len(universe.index),
+        note=tied_note(tied, len(universe.index)) if tied else "",
         top_bucket=top.bucket,
         benchmark=benchmark_name if benchmark is not None else None,
         buckets=results,

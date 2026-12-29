@@ -30,7 +30,7 @@ from stonks.core.corporate_actions import Split
 from stonks.core.interval import Interval
 from stonks.features.library import ttm_from_quarters
 from stonks.store.corporate_actions import LakeCorporateActions
-from stonks.strategies._common import LakeBarCaches, as_datetime
+from stonks.strategies._common import LakeBarCaches, as_datetime, is_recent
 
 #: The lake tables the figures come from (``BaseStrategy.data_tables``).
 FUNDAMENTAL_TABLES = (
@@ -44,10 +44,6 @@ FUNDAMENTAL_TABLES = (
 DEFAULT_FILING_LAG_DAYS = 90
 #: Figures whose period ended longer ago than this are ignored.
 DEFAULT_MAX_AGE_DAYS = 550
-
-# A last close older than this (calendar days) means the name stopped
-# trading (delisted, halted); its frozen price must not look like value.
-MAX_PRICE_AGE_DAYS = 10
 
 _INCOME_FLOWS = ("revenue", "cost_of_revenue", "gross_profit", "net_income")
 _CASH_FLOWS = ("free_cash_flow", "operating_cash_flow", "capital_expenditures")
@@ -305,7 +301,7 @@ class FundamentalsReader:
         if last is None:
             return None
         ts, close = last
-        if (day - ts.date()).days > MAX_PRICE_AGE_DAYS or not close > 0:
+        if not is_recent(ts, day) or not close > 0:  # a frozen price must not look like value
             return None
         return close
 

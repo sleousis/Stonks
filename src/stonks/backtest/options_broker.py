@@ -6,6 +6,12 @@ half_spread`` and a sell at ``mid - f x half_spread``, with ``f``
 two-sided quote does not fill, and a model price never fills. Shares fill
 at the day's price plus or minus ``share_slippage_bps``.
 
+One exception lets a winning spread be bought back. Its far legs lose their
+bid as they decay, so a closing combo that buys back a short leg prices a
+leg with an ask and no bid with :func:`~stonks.options.chain.one_sided_exit`:
+bought at the ask or worse, never better, and a long leg out of the money
+given up at zero.
+
 A :class:`~stonks.options.orders.ComboOrder` fills all of its legs or none:
 every leg needs a quote, the net price per unit must be within
 ``net_limit``, and the cash after the fill may not go below zero (a cash
@@ -23,7 +29,7 @@ from datetime import date
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.backtest.options_ledger import LedgerEvent, OptionLedger, PositionGroup
-from stonks.options.chain import OptionQuote
+from stonks.options.chain import OptionQuote, one_sided_exit
 from stonks.options.orders import ComboOrder
 
 
@@ -77,6 +83,18 @@ class OptionsSimulatedBroker:
         share = self.settings.spread_fraction if f is None else f
         return mid + share * half if side == "buy" else max(mid - share * half, 0.0)
 
+    def exit_price(self, quote: OptionQuote, side: str, spot: float | None) -> float | None:
+        """:meth:`leg_price`, else the price of leaving a leg with no bid."""
+        price = self.leg_price(quote, side)
+        if price is not None:
+            return price
+        price = one_sided_exit(quote, side, spot)
+        if price is None:
+            return None
+        # the half spread of a market from zero to the ask, paid past the
+        # ask when the settings ask for more than the touch
+        return price + max(self.settings.spread_fraction - 1.0, 0.0) * price / 2.0
+
     def share_price(self, price: float, side: str) -> float:
         slip = self.settings.share_slippage_bps / 10_000.0
         return price * (1 + slip) if side == "buy" else price * (1 - slip)
@@ -91,11 +109,19 @@ class OptionsSimulatedBroker:
         legs: list[LegFill] = []
         net = 0.0
         multiplier = None
+        buys_back = combo.effect == "close" and any(
+            leg.contract is not None and leg.side == "buy" for leg in combo.legs
+        )
         for leg in combo.legs:
             qty = leg.sign * leg.ratio * combo.quantity
             if leg.contract is not None:
                 quote = quotes.get(leg.contract.contract_id)
-                price = None if quote is None else self.leg_price(quote, leg.side)
+                if quote is None:
+                    price = None
+                elif buys_back:
+                    price = self.exit_price(quote, leg.side, spots.get(leg.contract.underlying))
+                else:
+                    price = self.leg_price(quote, leg.side)
                 if price is None:
                     return f"no two-sided quote for {leg.contract.contract_id}"
                 fee = self.settings.fee_per_contract * abs(qty)

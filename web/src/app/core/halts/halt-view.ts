@@ -1,6 +1,8 @@
 import type { HaltView } from '../../api/models';
+import type { PortfolioRef } from '../../api/portfolios.service';
 import { formatDateTime } from '../format/format';
 import { msg, t } from '../i18n/translate';
+import { liveIn } from '../portfolio/portfolio-context.service';
 
 const KIND_TEXT: Record<HaltView['kind'], string> = {
   kill: msg('Stop trading'),
@@ -39,6 +41,22 @@ export function haltHolding(
           (h.scope === 'portfolio' && h.portfolio_id === order.portfolio_id)),
     ) ?? null
   );
+}
+
+/**
+ * Whether a halt covers real money: the server's own answer (`real_money`),
+ * or a portfolio in the reader's list. A portfolio neither speaks for counts
+ * as real money.
+ */
+export function haltIsLive(
+  h: Pick<HaltView, 'scope' | 'portfolio_id' | 'real_money'>,
+  options: readonly Pick<PortfolioRef, 'id' | 'trading' | 'is_default'>[],
+): boolean {
+  if (h.real_money) return true;
+  if (h.scope === 'portfolio') {
+    return liveIn(options, h.portfolio_id) ?? h.real_money !== false;
+  }
+  return options.some((p) => p.trading === 'live');
 }
 
 type HaltSource = NonNullable<HaltView['source']>;

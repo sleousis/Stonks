@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/journal"
+
+[title]
+en = "Your day note waits while you look around"
+el = "Η σημείωση ημέρας σάς περιμένει όσο κοιτάτε αλλού"
+
+[body]
+en = "In the journal's P&L calendar, what you type in a day note now stays with that day when you look at another day, another portfolio or a trade. The page names the days with text you have not saved yet. They wait until you save them or close the page."
+el = "Στο ημερολόγιο κερδών/ζημιών, ό,τι γράφετε στη σημείωση μιας ημέρας μένει πλέον σε εκείνη την ημέρα όταν κοιτάτε άλλη ημέρα, άλλο χαρτοφυλάκιο ή μια συναλλαγή. Η σελίδα δείχνει ποιες ημέρες έχουν κείμενο που δεν έχετε αποθηκεύσει. Σας περιμένουν μέχρι να τις αποθηκεύσετε ή να κλείσετε τη σελίδα."

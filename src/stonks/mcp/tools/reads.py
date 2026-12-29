@@ -95,7 +95,9 @@ ROUTE_READS: tuple[RouteRead, ...] = (
         "get_broker",
         "/api/brokers",
         "The broker trading runs trade through: kind (simulated/alpaca), paper, "
-        "allow_live and whether credentials are configured (keys are never shown). Read-only.",
+        "allow_live and whether credentials are configured (keys are never shown). "
+        "trades_real_money says whether a trading run now sends real-money orders, through it "
+        "or a portfolio's own broker (real_money_books counts those). Null: unknown. Read-only.",
     ),
     RouteRead(
         "list_sources",

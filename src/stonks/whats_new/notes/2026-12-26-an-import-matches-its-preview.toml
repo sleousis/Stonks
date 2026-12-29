@@ -1,0 +1,9 @@
+kind = "fixed"
+
+[title]
+en = "An import always matches its preview"
+el = "Η εισαγωγή ταιριάζει πάντα με την προεπισκόπηση"
+
+[body]
+en = "If you change the file, the portfolio or the currency while Stonks is still reading your broker's statement, it now asks you to preview again. You import only what you saw."
+el = "Αν αλλάξετε το αρχείο, το χαρτοφυλάκιο ή το νόμισμα όσο το Stonks διαβάζει ακόμη την κατάσταση κινήσεων του χρηματιστή σας, σας ζητά πλέον νέα προεπισκόπηση. Εισάγετε μόνο ό,τι είδατε."

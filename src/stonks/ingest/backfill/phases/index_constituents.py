@@ -25,6 +25,7 @@ class IndexConstituentsPhase(BackfillPhase):
     order = 41
     title = "Index members and history"
     batch_size = 10
+    refresh_after = timedelta(days=7)
 
     def listing_ttl(self, ctx: BackfillContext) -> timedelta | None:
         return timedelta(days=ctx.settings.symbols_relist_days)

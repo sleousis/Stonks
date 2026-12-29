@@ -6,6 +6,7 @@ clears a stored identifier."""
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from datetime import timedelta
 from typing import Any
 
 from stonks.ingest.backfill.base import (
@@ -27,6 +28,7 @@ class IdMappingPhase(BackfillPhase):
     order = 45
     title = "Identifiers (ISIN, CUSIP, CIK, FIGI, LEI)"
     batch_size = 4
+    refresh_after = timedelta(days=30)
 
     def list_units(self, ctx: BackfillContext) -> Iterable[UnitSpec]:
         codes = ctx.settings.id_exchanges

@@ -107,3 +107,11 @@ When the log says `was used without .restore/...`, the store went on after the c
 - Note the cause and fix in the release notes of the fixing version.
 - If a migration caused it, add a test that runs the migration on a copy of real data.
 - Run `./backup/restore-test.sh` if you restored anything, to confirm backups still work.
+
+## 7. On the home PC: "Updates have stopped"
+
+The deployer writes `state.json` in its deploy home all the time. The warning means it stopped. Stonks itself keeps running, only updates do not go in.
+
+1. Run `stonks-deploy status`: the first line says when it last reported.
+2. Read the end of `logs\supervisor.log` and `logs\deployer.log`. Exit code 5 means the deployer hung and ended itself, and it was started again.
+3. When no deployer runs, start the task `Stonks deployer`. It goes on from its journal. See [deploy.md](../deploy.md#automatic-deploys-on-the-home-pc).
