@@ -57,7 +57,8 @@ from __future__ import annotations
 import re
 import time
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from typing import Any, Literal
@@ -70,18 +71,19 @@ from stonks.core.protocols import Broker
 from stonks.core.types import Fill, Order, OrderSide, OrderStatus, Portfolio
 from stonks.execution.brokers.base import (
     OrderCanceller,
-    OrderRejectedError,
     OrderStateSource,
     refuses_stops,
 )
-from stonks.execution.order_state import mark_unknown, unknown_orders, write_state
+from stonks.execution.order_state import unknown_orders
 from stonks.execution.orders import classify_all
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order, reconcile_orders
+from stonks.execution.send import BUSY_WORDS, halt_holding, send_one
 from stonks.fx import load_fx_rates
 from stonks.fx.book import BookFx, load_book_fx
 from stonks.logging import get_logger
 from stonks.portfolio.lots import LotRule, book_lot_rule
 from stonks.portfolio.pipeline import orders_to_book, orders_to_native
+from stonks.production import send_lock as send_locks
 from stonks.production.fat_finger import (
     FatFingerSettings,
     LargeOrder,
@@ -195,6 +197,14 @@ class LargeOrderUnconfirmed(ManualOrderRefused):
             + ". Type the amount to confirm it."
         )
         self.large = large
+
+
+class ManualOrderBusy(ManualOrderRefused):
+    """Another send for the portfolio is running. Nothing was written, sent
+    or cancelled, so the same call can be made again."""
+
+    def __init__(self) -> None:
+        super().__init__(f"{BUSY_WORDS}. Nothing was sent, so try again in a moment")
 
 
 class ManualOrderNotFound(LookupError):
@@ -315,10 +325,13 @@ def place_manual_order(
     *,
     preview: bool = False,
     now: datetime | None = None,
+    amount_confirmed: bool = False,
 ) -> ManualResult:
     """Check and place ``order`` (see the module doc). ``preview`` runs every
     check and returns what would be placed without writing or sending
-    anything. Raises :class:`ManualOrderRefused` when a check fails."""
+    anything. ``amount_confirmed``: the preview of a change just accepted the
+    typed amount for this many shares or more. Raises
+    :class:`ManualOrderRefused` when a check fails."""
     now = now or _utcnow()
     as_of = now.date()
     client_id = (
@@ -531,6 +544,7 @@ def place_manual_order(
     large = _large_order(state, order, book, allowed, float(price), portfolio, prices, fx)
     if (
         large is not None
+        and not amount_confirmed
         and (not preview or order.replaces is not None)
         and not confirms(order.confirm_amount, large.notional)
     ):
@@ -570,20 +584,33 @@ def place_manual_order(
             order=decided,
             live_context=context.live if context is not None else None,
         )
-    if override is not None:
+
+    def spend_override() -> None:
+        if override is None:
+            return
         try:
             use_override(state, override, client_id, order.actor, now)
         except OverrideRefused as exc:
             raise ManualOrderRefused(str(exc)) from None
+
     if external:
         assert book.broker is not None
-        decided = _join_stop_group(state, book.portfolio_id, decided, portfolio)
-        placed = _place_at_broker(state, book, order, decided, result)
-        if order.stop_price is None:
-            return placed
-        stops = sync_manual_stops(state, book.broker, book.portfolio_id)
+        with _sole_sender(state, book.portfolio_id):
+            # a stop pressed while this order waited for its turn holds it
+            why = halt_holding(
+                state, book.portfolio_id, decided, on=as_of, reduces=_reduces(decided, portfolio)
+            )
+            if why is not None:
+                raise ManualOrderRefused(f"trading is halted for this portfolio: {why}")
+            spend_override()
+            decided = _join_stop_group(state, book.portfolio_id, decided, portfolio)
+            placed = _place_at_broker(state, book, order, decided, result)
+            if order.stop_price is None:
+                return placed
+            stops = sync_manual_stops(state, book.broker, book.portfolio_id)
         mine = next((c for c in stops if c.startswith(f"{placed.client_id}:stop")), None)
         return replace(placed, protective_stop=mine)
+    spend_override()
     return _fill_simulated(
         state, book, order, decided, result, portfolio, priced, asset_classes, tick, now, marker
     )
@@ -949,42 +976,46 @@ def _fill_simulated(
     )
 
 
+@contextmanager
+def _sole_sender(state: SqliteState, portfolio_id: str) -> Iterator[None]:
+    """Hold the portfolio's send lock, or raise :class:`ManualOrderBusy`."""
+    with send_locks.send_lock(state, portfolio_id, wait=send_locks.SEND_WAIT_SECONDS) as taken:
+        if not taken:
+            raise ManualOrderBusy()
+        yield
+
+
 def _place_at_broker(
     state: SqliteState, book: ManualBook, order: ManualOrder, decided: Order, result: ManualResult
 ) -> ManualResult:
-    """The row is committed ``pending`` before the broker sees the order,
-    then synced by client id (see ``tick.place_external``)."""
+    """Sent through :func:`~stonks.execution.send.send_one`: the row is
+    committed ``pending`` before the broker sees the order, then synced by
+    client id."""
     broker = book.broker
     assert broker is not None and isinstance(broker, OrderStateSource)
-    with state.transaction():
-        _record_order(state, decided, status="pending", portfolio_id=book.portfolio_id)
+
+    def record() -> None:
         _mark_manual(state, decided.client_id, order)
         _audit(state, order, decided, "pending", book.portfolio_id)
-    try:
-        broker.place_order(decided)
-    except OrderRejectedError as exc:
-        _record_order(
-            state, decided, status="rejected", reason=str(exc), portfolio_id=book.portfolio_id
-        )
-        return replace(result, status="rejected", reason=str(exc))
-    except Exception as exc:
-        # It may or may not have reached the broker: the row turns
-        # ``unknown`` and the reconciliation gate stays shut until the next
-        # reconcile settles it by client id (19.8, as in the tick).
-        _log.warning("manual_order.submit_failed", client_id=decided.client_id, error=str(exc))
-        mark_unknown(state, decided.client_id, f"submit outcome unknown: {exc}"[:500])
+
+    sent = send_one(state, broker, decided, portfolio_id=book.portfolio_id, on_claim=record)
+    if sent.outcome == "busy":
+        raise ManualOrderBusy()
+    if sent.outcome == "rejected":
+        return replace(result, status="rejected", reason=sent.reason)
+    if sent.outcome == "unknown":
+        # It may or may not have reached the broker: the reconciliation gate
+        # stays shut until the next reconcile settles it by client id
+        # (19.8, as in the tick).
         return replace(
             result,
             status="pending",
             reason="the broker did not confirm the order; it is checked again at the next sync",
         )
-    write_state(state, decided.client_id, "submitted")
-    try:
-        reconcile_order(broker, state, decided.client_id, reject_unknown=False)
-    except Exception as exc:
-        _log.warning("manual_order.sync_failed", client_id=decided.client_id, error=str(exc))
     row = _existing(state, decided.client_id)
     assert row is not None
+    if sent.outcome == "known":  # the same key a moment ago: a double click
+        return _duplicate(row, order, book.portfolio_id)
     return replace(
         result,
         status=row["status"],
@@ -1220,6 +1251,34 @@ def change_manual_order(
     # Every check runs on the replacement before anything is cancelled: a
     # refused replacement leaves the original working (raises here).
     place_manual_order(state, lake, replacement(new_qty), book, tick, preview=True, now=now)
+    # One sender from the cancel to the replacement: with the portfolio busy
+    # nothing is cancelled, so the original is never left without either.
+    with _sole_sender(state, book.portfolio_id):
+        return _replace_order(
+            state, lake, row, book, tick, replacement, quantity=quantity, resume=resume,
+            actor=actor, reason=reason, now=now, cancel_wait=cancel_wait, sleep=sleep,
+        )  # fmt: skip
+
+
+def _replace_order(
+    state: SqliteState,
+    lake: DuckDBLake,
+    row: Any,
+    book: ManualBook,
+    tick: TickSettings,
+    replacement: Callable[[float], ManualOrder],
+    *,
+    quantity: float | None,
+    resume: bool,
+    actor: str,
+    reason: str,
+    now: datetime | None,
+    cancel_wait: float,
+    sleep: Callable[[float], None],
+) -> ManualResult:
+    """Cancel the order in ``row`` (unless a change left it cancelled
+    before, ``resume``) and place its checked ``replacement``."""
+    client_id = str(row["client_id"])
     if not resume:
         cancelled = cancel_order(
             state, book.portfolio_id, client_id, broker=book.broker, actor=actor, reason=reason
@@ -1245,7 +1304,11 @@ def change_manual_order(
     new_qty = float(quantity if quantity is not None else row["quantity"]) - filled
     if new_qty <= _QTY_EPS:
         raise ManualOrderRefused(f"{filled:g} filled before the cancel; nothing replaced it")
-    return place_manual_order(state, lake, replacement(new_qty), book, tick, now=now)
+    # the preview took the typed amount for at least this many shares: fills
+    # since then only make it smaller, and the original is gone already
+    return place_manual_order(
+        state, lake, replacement(new_qty), book, tick, now=now, amount_confirmed=True
+    )
 
 
 def _sync_book(state: SqliteState, book: ManualBook) -> None:
