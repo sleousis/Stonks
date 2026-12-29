@@ -343,6 +343,10 @@ export function recallScroll(key: string): number | null {
         padding: 0 var(--space-3);
       }
     }
+    /* Beside another page the panel already keeps the margins (CHAT-PHONE-16). */
+    :host-context(.beside) .column {
+      padding: 0;
+    }
   `,
 })
 export class ChatView {

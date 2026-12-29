@@ -36,7 +36,7 @@ import { BesideChatPlace, CHAT_PLACE } from '../shell/chat-place';
       z-index: var(--z-raised);
       inset: var(--header-h, 0) 0 0 auto;
       display: grid;
-      grid-template-rows: auto minmax(0, 1fr);
+      grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
       width: var(--beside-w);
       padding-bottom: env(safe-area-inset-bottom);
       padding-right: env(safe-area-inset-right);
@@ -46,6 +46,7 @@ import { BesideChatPlace, CHAT_PLACE } from '../shell/chat-place';
     }
     .head {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--space-1);
       padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);

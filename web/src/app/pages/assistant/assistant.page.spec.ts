@@ -401,7 +401,8 @@ describe('AssistantPage', () => {
     it('takes keys only while the focus is in the chat', async () => {
       await mount('/', beside());
       const run = vi.spyOn(page, 'run');
-      const slash = () => new KeyboardEvent('keydown', { key: '?', bubbles: true });
+      const slash = () =>
+        new KeyboardEvent('keydown', { key: '/', code: 'Slash', ctrlKey: true, bubbles: true });
       document.body.dispatchEvent(slash());
       expect(run).not.toHaveBeenCalled();
       document.body.append(el);

@@ -117,6 +117,8 @@ export function searchName(tuner: string): string {
           [ghost]="true"
           [runId]="runId()"
         />
+      }
+      @if (run.hasValue()) {
         <app-ask-assistant actions kind="run" [itemId]="runId()" />
       }
     </app-page-header>

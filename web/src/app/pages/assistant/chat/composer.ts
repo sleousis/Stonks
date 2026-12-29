@@ -560,6 +560,21 @@ type Popover = 'palette' | 'mention' | 'history' | 'btw' | null;
         padding: 0 var(--space-2);
       }
     }
+    /* The panel beside a page is as narrow as a phone at every screen width
+       (CHAT-PHONE-16): Alt+G still expands the box, and so does the full page. */
+    :host-context(.beside) .tool.expand,
+    :host-context(.beside) .spacer {
+      display: none;
+    }
+    :host-context(.beside) .bar {
+      gap: var(--space-1);
+    }
+    :host-context(.beside) .bar .send {
+      margin-inline-start: auto;
+    }
+    :host-context(.beside) .tool:not(.icon) {
+      padding: 0 var(--space-2);
+    }
     .think-note {
       margin: 0;
       color: var(--ink-2);

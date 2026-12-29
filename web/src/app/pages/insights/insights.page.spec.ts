@@ -10,6 +10,7 @@ import { provideRouter } from '@angular/router';
 import { provideApi } from '../../api/provide-api';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { SessionService } from '../../core/auth/session.service';
+import { FeatureFlagsService } from '../../core/features/feature-flags.service';
 import { formatDate } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, tick } from '../../../testing/http';
@@ -72,6 +73,7 @@ describe('InsightsPage', () => {
           },
         },
         { provide: SessionService, useValue: { can: () => admin } },
+        { provide: FeatureFlagsService, useValue: { on: () => true } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
