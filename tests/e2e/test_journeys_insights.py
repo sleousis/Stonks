@@ -81,6 +81,15 @@ def test_a_trader_reads_insights_on_their_own_book(browse, stack, viewport):
     _open(v, "Overview")
     expect(page.get_by_role("heading", level=1)).to_have_text("Portfolio overview")
 
+    # REQ-PORT-PNL-22: the seeded shares came with no trade behind them, so
+    # they are left over and said in words, never passed off as a gain.
+    why = page.locator("app-value-change")
+    expect(why.get_by_role("heading", name="Why the value changed")).to_be_visible()
+    expect(why.locator("[data-cause=unexplained]")).to_contain_text("No trade, price or cash")
+    expect(why.locator(".reasons")).to_contain_text("shares came or went")
+    why.get_by_role("radio", name="1W", exact=True).click()
+    expect(why.locator(".statement")).to_be_visible()
+
     alloc = page.locator(".slices")
     expect(alloc).to_contain_text("Equity")
     page.get_by_role("radio", name="Holding", exact=True).click()
