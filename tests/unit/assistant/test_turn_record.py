@@ -599,7 +599,7 @@ def _stopped_while_it_changes_something(tmp: Path) -> tuple[Harness, str]:
         FakeChatModel(turns=[Script(calls=(alert,))]),
         tools=("alerts",),
         allow="create_price_alert",
-        bridge=FakeBridge(write_delay=0.5),
+        bridge=FakeBridge(write_delay=2.0),
     )
     _stopped(h, cid, lambda: h.bridge.calls)
     return h, cid
@@ -844,7 +844,7 @@ def _asks_about_a_past_day(tmp: Path) -> tuple[Harness, str]:
 @scene
 def _message_joins_the_turn(tmp: Path) -> tuple[Harness, str]:
     model = FakeChatModel(turns=[Script(calls=(call("get_bars", id="c1"),)), Script(text="Both.")])
-    h, cid = _set(tmp, model, bridge=FakeBridge(delay=0.4))
+    h, cid = _set(tmp, model, bridge=FakeBridge(delay=2.0))
 
     async def go() -> None:
         async with h.runtime.serve():
@@ -867,7 +867,7 @@ def _paused_for_an_update_then_finished(tmp: Path) -> tuple[Harness, str]:
         model,
         tools=("alerts",),
         allow="create_price_alert",
-        bridge=FakeBridge(write_delay=0.4),
+        bridge=FakeBridge(write_delay=2.0),
     )
     kept: list[dict[str, Any]] = []
     whole = h.runtime._pause_data = lambda _plan, state: kept.append(state.carry()) or {}
