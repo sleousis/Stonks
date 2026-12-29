@@ -30,6 +30,7 @@ class CalendarsPhase(BackfillPhase):
     order = 50
     title = "Event calendars"
     batch_size = 3
+    # no refresh_after: the daily calendars_refresh job keeps these current
 
     def list_units(self, ctx: BackfillContext) -> Iterable[UnitSpec]:
         for kind in CALENDAR_KINDS:

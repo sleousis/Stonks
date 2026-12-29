@@ -1408,6 +1408,10 @@ export type BackfillPhaseView = {
      */
     failed: number;
     /**
+     * Fetched At
+     */
+    fetched_at?: string | null;
+    /**
      * Listed
      */
     listed: boolean;
@@ -1415,6 +1419,14 @@ export type BackfillPhaseView = {
      * Phase
      */
     phase: string;
+    /**
+     * Refresh Days
+     */
+    refresh_days?: number | null;
+    /**
+     * Refresh Left
+     */
+    refresh_left?: number;
     /**
      * Remaining
      */
@@ -3094,7 +3106,13 @@ export type BrokerInfo = {
     /**
      * Real Money Books
      */
-    real_money_books?: number;
+    real_money_books: number | null;
+    /**
+     * Trades Real Money
+     *
+     * Whether a trading run now sends real-money orders, through this broker or a portfolio's own. Null when that could not be read: treat it as real money.
+     */
+    trades_real_money: boolean | null;
 };
 
 /**
@@ -9671,6 +9689,10 @@ export type FactorTearSheetView = {
      */
     status: string;
     /**
+     * Tied Dates
+     */
+    tied_dates?: number;
+    /**
      * Top Quantile Turnover
      */
     top_quantile_turnover?: number | null;
@@ -12818,6 +12840,10 @@ export type IngestResultView = {
      * Kind
      */
     kind: string;
+    /**
+     * Outage
+     */
+    outage?: boolean;
     quality?: IngestQualityView | null;
     /**
      * Run Id
@@ -24409,6 +24435,10 @@ export type PnlSeries = {
     costs?: PnlCostSplitView | null;
     day_change?: DayChangeView | null;
     /**
+     * First Day
+     */
+    first_day?: string | null;
+    /**
      * Fx As Of
      */
     fx_as_of?: string | null;
@@ -24424,6 +24454,10 @@ export type PnlSeries = {
      * Live
      */
     live?: boolean | null;
+    /**
+     * Max Drawdown
+     */
+    max_drawdown?: number | null;
     /**
      * Mwr
      */
@@ -30582,6 +30616,19 @@ export type ScreenUniverseView = {
 };
 
 /**
+ * ScriptNote
+ */
+export type ScriptNote = {
+    /**
+     * Id
+     *
+     * A stable name for the note, such as `ranking`.
+     */
+    id: string;
+    text: Text;
+};
+
+/**
  * SearchHitView
  */
 export type SearchHitView = {
@@ -31471,6 +31518,10 @@ export type SignalIcView = {
      * Strategy Id
      */
     strategy_id: string;
+    /**
+     * Tied Dates
+     */
+    tied_dates?: number;
     /**
      * Top Quantile Turnover
      */
@@ -37660,6 +37711,60 @@ export type TradingScopeView = {
      * Portfolio Id
      */
     portfolio_id: string;
+};
+
+/**
+ * TradingViewScript
+ *
+ * The rules as a Pine Script file, or the reasons there is none.
+ */
+export type TradingViewScript = {
+    /**
+     * Different
+     *
+     * What the script does in another way than Stonks. Also in the file.
+     */
+    different: Array<ScriptNote>;
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Made On
+     */
+    made_on: string;
+    /**
+     * Missing
+     *
+     * What Stonks does that the script does not. Also in the file.
+     */
+    missing: Array<ScriptNote>;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Pine Version
+     */
+    pine_version: number;
+    /**
+     * Refused
+     *
+     * Why there is no script. Empty when there is.
+     */
+    refused: Array<ScriptNote>;
+    /**
+     * Script
+     *
+     * The whole file. Null when `refused` has a reason.
+     */
+    script: string | null;
+    /**
+     * Version
+     *
+     * Which rules these are, as the script's header says it: `draft, version 3`, or `strategy` and its id.
+     */
+    version: string;
 };
 
 /**
@@ -63532,6 +63637,12 @@ export type GetPnlData = {
          */
         since?: string | null;
         /**
+         * View
+         *
+         * ``overview``: the same figures with the last three months of ``rows`` only, and without ``base_rows``.
+         */
+        view?: 'full' | 'overview';
+        /**
          * Portfolio Id
          *
          * One of your portfolios (404 otherwise). Default: your own book.
@@ -72056,6 +72167,56 @@ export type RestoreDraftRevisionResponses = {
 
 export type RestoreDraftRevisionResponse = RestoreDraftRevisionResponses[keyof RestoreDraftRevisionResponses];
 
+export type GetDraftTradingViewData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/tradingview';
+};
+
+export type GetDraftTradingViewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDraftTradingViewError = GetDraftTradingViewErrors[keyof GetDraftTradingViewErrors];
+
+export type GetDraftTradingViewResponses = {
+    /**
+     * Successful Response
+     */
+    200: TradingViewScript;
+};
+
+export type GetDraftTradingViewResponse = GetDraftTradingViewResponses[keyof GetDraftTradingViewResponses];
+
 export type GetDraftTrialCheckData = {
     body?: never;
     path: {
@@ -72441,6 +72602,56 @@ export type GetStrategyFlowResponses = {
 };
 
 export type GetStrategyFlowResponse = GetStrategyFlowResponses[keyof GetStrategyFlowResponses];
+
+export type GetStrategyTradingViewData = {
+    body?: never;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: never;
+    url: '/api/studio/strategies/{strategy_id}/tradingview';
+};
+
+export type GetStrategyTradingViewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStrategyTradingViewError = GetStrategyTradingViewErrors[keyof GetStrategyTradingViewErrors];
+
+export type GetStrategyTradingViewResponses = {
+    /**
+     * Successful Response
+     */
+    200: TradingViewScript;
+};
+
+export type GetStrategyTradingViewResponse = GetStrategyTradingViewResponses[keyof GetStrategyTradingViewResponses];
 
 export type ListStudioTemplatesData = {
     body?: never;

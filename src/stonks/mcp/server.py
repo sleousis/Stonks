@@ -17,9 +17,10 @@ Safety model
   run_tick) need ``confirm=true``; without it they return a preview and
   send nothing mutating. ``run_tick`` defaults to ``dry_run=true``, and a
   real tick is refused unless ``GET /api/brokers`` reports a simulated or
-  paper broker. ``sync_connection`` and ``sync_all_connections``
-  (read-only at the broker) need ``confirm=true`` too; connecting, linking
-  or removing a broker is console-only.
+  paper broker and no portfolio that trades real money.
+  ``sync_connection`` and ``sync_all_connections`` (read-only at the
+  broker) need ``confirm=true`` too; connecting, linking or removing a
+  broker is console-only.
 - No tool changes broker settings, configuration, or enables live trading.
 """
 
@@ -49,7 +50,7 @@ draft register/enable/disable, broker syncs, manual orders (place_order,
 change_order, cancel_order) and trading runs need confirm=true; call them
 first without it to get a preview and show it to the user before confirming.
 run_tick is a dry run unless dry_run=false, and a real trading run is refused unless
-the API reports a paper/simulated broker. No tool can change broker settings
+the API reports a paper/simulated broker and no real-money portfolio. No tool can change broker settings
 or enable live trading.
 Every tool acts as the user who owns this server's API token (whoami shows the
 user, role and scopes) and sees only that user's portfolios. Actions that need

@@ -183,3 +183,23 @@ def test_gemma_style_tool_text_runs_through_the_chat_loop(tmp_path):
     assert h.bridge.calls == [("get_bars", {"ticker": "AAPL.US"})]
     text = "".join(w["delta"] for w in h.wire(cid) if w["type"] == "TEXT_MESSAGE_CONTENT")
     assert text == "Prices read." and "<tool_call>" not in json.dumps(h.wire(cid))
+
+
+def test_the_digest_of_an_idle_model_comes_from_the_list():
+    """The real ``/api/show`` sends none and ``/api/ps`` lists loaded models
+    only, so a new pull stayed unseen until the model was loaded (CHAT-OBS-9)."""
+    fake = FakeOllama(models={MODEL: {"capabilities": []}}, tag_digests={MODEL: "d2"})
+    info = run(
+        lambda: OllamaProbe("http://ollama.lan:11434", transport=fake.transport()).info(MODEL)
+    )
+    assert info.installed and not info.loaded
+    assert info.digest == "d2"
+
+
+def test_a_name_without_a_tag_finds_its_latest_digest():
+    fake = FakeOllama(models={"own": {"capabilities": []}}, listed_as={"own": "own:latest"})
+    fake.tag_digests = {"own": "d3"}
+    info = run(
+        lambda: OllamaProbe("http://ollama.lan:11434", transport=fake.transport()).info("own")
+    )
+    assert info.digest == "d3"

@@ -26,7 +26,7 @@ import anyio.to_thread
 
 from stonks.app import assistant_chat_versions as versions_of
 from stonks.app import assistant_previews
-from stonks.app.assistant_chat_admin import ChatAdminMixin, eval_status, load_baseline
+from stonks.app.assistant_chat_admin import ChatAdminMixin
 from stonks.app.assistant_chat_build import (
     conversation_view,
     interrupt_view,
@@ -117,6 +117,7 @@ from stonks.assistant.chat_store import (
     path_to,
 )
 from stonks.assistant.context import effective_context, summary_due
+from stonks.assistant.eval_gate import eval_status, load_baseline
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ChatModel
 from stonks.assistant.ollama import (

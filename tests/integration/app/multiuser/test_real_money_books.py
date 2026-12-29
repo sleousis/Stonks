@@ -5,45 +5,47 @@ with a live IBKR portfolio still moves real money."""
 
 from __future__ import annotations
 
-from stonks.accounts import PortfolioRepository, Role, Scope
-from stonks.store.state import SqliteState
-
-
-def _live_book(settings, user_id: str, *, stages: tuple[str, ...], mode: str = "auto") -> str:
-    from stonks.production.live.stages import change_stage
-
-    with SqliteState(settings.state.path) as state:
-        pid = (
-            PortfolioRepository(state)
-            .create(Scope(user_id=user_id, role=Role.TRADER), name=f"Live {mode}", kind="broker")
-            .id
-        )
-        state.execute(
-            "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode,"
-            " created_at, updated_at) VALUES (?, ?, 'bah_active', ?, ?, 'x', 'x')",
-            [f"sub_{pid}", user_id, pid, mode],
-        )
-        for stage in ("gateway_readonly", *stages):
-            change_stage(state, pid, stage, actor="t", reason="setup",
-                         gate_report={"target": stage, "passed": True})  # fmt: skip
-    return pid
+from tests.integration.app.live_books import live_book
 
 
 def test_the_broker_info_counts_books_that_trade_real_money(client, settings, people):
     headers = people["ada"]["headers"]
     info = client.get("/api/brokers", headers=headers).json()
     assert info["kind"] == "simulated" and info["real_money_books"] == 0
-    _live_book(settings, people["alice"]["id"], stages=("broker_paper",))
+    assert info["trades_real_money"] is False
+    live_book(settings, people["alice"]["id"], stages=("broker_paper",))
     assert client.get("/api/brokers", headers=headers).json()["real_money_books"] == 0
-    _live_book(settings, people["bob"]["id"], stages=("broker_paper", "live_small"))
-    assert client.get("/api/brokers", headers=headers).json()["real_money_books"] == 1
+    live_book(settings, people["bob"]["id"], stages=("broker_paper", "live_small"))
+    info = client.get("/api/brokers", headers=headers).json()
+    assert info["real_money_books"] == 1 and info["trades_real_money"] is True
+
+
+def test_the_broker_info_names_the_ibkr_account_that_serves_the_default_book(
+    client, settings, people
+):
+    """Alpaca's paper switch says nothing about an IBKR system broker."""
+    from stonks.execution.brokers.ibkr.settings import IbkrGatewayConfig
+
+    headers = people["ada"]["headers"]
+    ibkr = settings.brokers.ibkr
+    settings.brokers.kind = "ibkr"
+    for mode, allow, live in (("paper", True, False), ("live", False, False), ("live", True, True)):
+        ibkr.allow_live = allow
+        ibkr.gateways = {
+            "main": IbkrGatewayConfig(
+                host="ib-gateway", port=1, mode=mode, portfolios=["pf_default"]
+            )
+        }
+        info = client.get("/api/brokers", headers=headers).json()
+        assert info["paper"] is not live and info["allow_live"] is allow, (mode, allow)
+        assert info["trades_real_money"] is live, (mode, allow)
 
 
 def test_the_approval_preview_counts_followers_at_real_money(client, settings, people):
     headers = people["ada"]["headers"]
     url = "/api/strategies/bah_active/golive"
     assert client.get(url, headers=headers).json()["real_money_books"] == 0
-    _live_book(settings, people["bob"]["id"], stages=("broker_paper", "live_small"),
+    live_book(settings, people["bob"]["id"], stages=("broker_paper", "live_small"),
                mode="approve")  # fmt: skip
     assert client.get(url, headers=headers).json()["real_money_books"] == 1
 
@@ -58,10 +60,10 @@ def test_the_approval_preview_counts_other_peoples_follows_by_mode_and_stamp(
     # the seeded default portfolio follows it on paper already
     before = client.get(url, headers=people["ada"]["headers"]).json()["other_follows"]
     assert before == [{"mode": "paper", "live": False, "portfolios": 1}]
-    _live_book(settings, people["bob"]["id"], stages=("broker_paper", "live_small"))
-    _live_book(settings, people["alice"]["id"], stages=("broker_paper",), mode="approve")
-    _live_book(settings, people["alice"]["id"], stages=(), mode="paper")
-    _live_book(settings, people["alice"]["id"], stages=(), mode="notify")
+    live_book(settings, people["bob"]["id"], stages=("broker_paper", "live_small"))
+    live_book(settings, people["alice"]["id"], stages=("broker_paper",), mode="approve")
+    live_book(settings, people["alice"]["id"], stages=(), mode="paper")
+    live_book(settings, people["alice"]["id"], stages=(), mode="notify")
 
     seen = client.get(url, headers=people["ada"]["headers"]).json()["other_follows"]
     assert seen == [

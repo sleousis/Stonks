@@ -273,15 +273,9 @@ class SkillStore:
         self, owner_id: str, name: str, description: str, body: str, tools: list[str] | None
     ) -> Skill:
         validate(name, description, body)
-        if any(b.name == name for b in BUILTINS.values()):
-            raise SkillError(f"{name!r} is a built-in skill name.", code="skill_exists")
         sid = f"usk_{secrets.token_hex(8)}"
         now = now_iso()
         with self._open() as state, state.transaction():
-            taken = state.sql(
-                "SELECT id, deleted_at FROM assistant_skills WHERE owner_id = ? AND name = ?",
-                [owner_id, name],
-            )
             count = state.sql(
                 "SELECT COUNT(*) FROM assistant_skills WHERE owner_id = ? AND deleted_at IS NULL",
                 [owner_id],
@@ -290,10 +284,7 @@ class SkillStore:
                 raise SkillError(
                     f"You can keep at most {MAX_SKILLS} skills. Delete one first.", code="quota"
                 )
-            if taken and taken[0]["deleted_at"] is None:
-                raise SkillError(f"You already have a skill named {name!r}.", code="skill_exists")
-            if taken:  # a deleted one frees its name
-                state.execute("DELETE FROM assistant_skills WHERE id = ?", [taken[0]["id"]])
+            self._take_name(state, owner_id, name)
             state.execute(
                 "INSERT INTO assistant_skills (id, owner_id, name, current_version, created_at,"
                 " updated_at) VALUES (?, ?, ?, 1, ?, ?)",
@@ -303,6 +294,21 @@ class SkillStore:
         skill = self.get(owner_id, sid)
         assert skill is not None
         return skill
+
+    @staticmethod
+    def _take_name(state: Any, owner_id: str, name: str) -> None:
+        """Inside the save's transaction: refuse a built-in's name and one
+        another skill of the person has. A deleted skill frees its name."""
+        if any(b.name == name for b in BUILTINS.values()):
+            raise SkillError(f"{name!r} is a built-in skill name.", code="skill_exists")
+        taken = state.sql(
+            "SELECT id, deleted_at FROM assistant_skills WHERE owner_id = ? AND name = ?",
+            [owner_id, name],
+        )
+        if taken and taken[0]["deleted_at"] is None:
+            raise SkillError(f"You already have a skill named {name!r}.", code="skill_exists")
+        if taken:
+            state.execute("DELETE FROM assistant_skills WHERE id = ?", [taken[0]["id"]])
 
     @staticmethod
     def _version(
@@ -344,6 +350,8 @@ class SkillStore:
         now = now_iso()
         version = base + 1
         with self._open() as state, state.transaction():
+            if name != current.name:
+                self._take_name(state, owner_id, name)
             # Compare and set in one statement: two tabs saving from the same
             # version cannot both win, the second gets the conflict (CHAT-SKILL-13).
             cur = state.execute(

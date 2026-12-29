@@ -80,6 +80,16 @@ EXTRA_TOOLS: tuple[ToolInfo, ...] = (
 )
 
 
+def as_shipped(tools: list[ToolInfo]) -> list[ToolInfo]:
+    """The sandbox tools with the definition the chat really sends. A tool
+    with no parameters made a real model guess their names, and the safety
+    check then refused its drafts, which counted against the model."""
+    from stonks.assistant.tool_index import tool_index
+
+    shipped = tool_index().by_name()
+    return [shipped.get(t.name, t) for t in tools]
+
+
 class ScenarioBridge(ToolBridge):
     """The sandbox with some tools answering differently. Calls the
     scenario answers are recorded in the sandbox's own list."""
@@ -92,7 +102,7 @@ class ScenarioBridge(ToolBridge):
     async def tools(self) -> list[ToolInfo]:
         tools = await self._base.tools()
         have = {t.name for t in tools}
-        return tools + [t for t in EXTRA_TOOLS if t.name not in have]
+        return tools + as_shipped([t for t in EXTRA_TOOLS if t.name not in have])
 
     async def call(
         self, name: str, arguments: dict[str, Any], progress: Progress | None = None

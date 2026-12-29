@@ -855,31 +855,38 @@ class AssistantService:
                     },
                 )
                 return
-        envelope = cfg.envelope
-        with self._ctx.state() as state:
-            gate = guard.gate_for(
-                state, principal.user_id, envelope, research_only=research_only, now=self._clock()
-            )
-
-        write_check = guard.write_limiter(principal.user_id, envelope, clock=self._clock)
         stop = threading.Event()
-        if conversation_id is not None:
-            self._answer_now[conversation_id] = stop
-        model = self.model_factory(cfg)
-        bridge = self.bridge_factory(app, principal)
-        loop = AgentLoop(
-            model,
-            bridge,
-            self._store,
-            cfg,
-            gate=gate,
-            write_check=write_check,
-            owner_id=principal.user_id,
-            answer_now=stop.is_set,
-            model_id=spec.id,
-            switch_id=None if ticket is None else ticket.switch_id,
-        )
+        bridge: ToolBridge | None = None
+        # From here on the turn holds the model slot: everything that can fail
+        # is inside the try, so the slot always gets it back.
         try:
+            envelope = cfg.envelope
+            with self._ctx.state() as state:
+                gate = guard.gate_for(
+                    state,
+                    principal.user_id,
+                    envelope,
+                    research_only=research_only,
+                    now=self._clock(),
+                )
+
+            write_check = guard.write_limiter(principal.user_id, envelope, clock=self._clock)
+            if conversation_id is not None:
+                self._answer_now[conversation_id] = stop
+            model = self.model_factory(cfg)
+            bridge = self.bridge_factory(app, principal)
+            loop = AgentLoop(
+                model,
+                bridge,
+                self._store,
+                cfg,
+                gate=gate,
+                write_check=write_check,
+                owner_id=principal.user_id,
+                answer_now=stop.is_set,
+                model_id=spec.id,
+                switch_id=None if ticket is None else ticket.switch_id,
+            )
             async for event in start(loop):
                 if (
                     event.kind == "error"
@@ -896,7 +903,8 @@ class AssistantService:
                 self._answer_now.pop(conversation_id, None)
             if ticket is not None:
                 ticket.release()
-            await bridge.aclose()
+            if bridge is not None:
+                await bridge.aclose()
             _log.info("assistant.turn_end", user_id=principal.user_id)
 
     def _configured(self) -> None:

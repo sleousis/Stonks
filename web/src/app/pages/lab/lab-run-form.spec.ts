@@ -92,7 +92,11 @@ describe('LabRunFormView', () => {
     await create();
     expect(el.querySelector('.suite-list [title]')).toBeNull();
     const chips = [...el.querySelectorAll<HTMLButtonElement>('.suite-list button.chip')];
-    expect(chips.map((c) => c.textContent!.trim())).toEqual(['Out of sample', 'Period stability']);
+    expect(chips.map((c) => c.textContent!.trim())).toEqual([
+      'Out of sample',
+      'No peeking ahead',
+      'Period stability',
+    ]);
     expect(chips[0].getAttribute('aria-expanded')).toBe('false');
     expect(el.querySelector('.chip-hint')).toBeNull();
     chips[0].click();
@@ -102,10 +106,10 @@ describe('LabRunFormView', () => {
     expect(hint.textContent).toContain('Guards against settings that only fit the past');
     expect(chips[0].getAttribute('aria-controls')).toBe(hint.id);
     // A second tap closes it; another chip swaps it.
-    chips[1].click();
+    chips[2].click();
     fixture.detectChanges();
     expect(el.querySelector('.chip-hint')!.textContent).toContain('one lucky stretch');
-    chips[1].click();
+    chips[2].click();
     fixture.detectChanges();
     expect(el.querySelector('.chip-hint')).toBeNull();
   });

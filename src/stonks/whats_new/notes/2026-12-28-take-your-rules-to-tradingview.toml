@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "Take your strategy to a TradingView chart"
+el = "Πάρτε τη στρατηγική σας σε ένα γράφημα του TradingView"
+
+[body]
+en = "A strategy you built in the Studio can now become a file for a TradingView chart, to download or copy. The page tells you what the file leaves out, such as choosing between stocks. You paste it there yourself, and the results will differ, because the prices are not the same."
+el = "Μια στρατηγική που φτιάξατε στο Studio μπορεί πλέον να γίνει αρχείο για ένα γράφημα του TradingView, για λήψη ή αντιγραφή. Η σελίδα σας λέει τι αφήνει έξω το αρχείο, όπως την επιλογή ανάμεσα σε μετοχές. Το επικολλάτε εκεί εσείς, και τα αποτελέσματα θα διαφέρουν, γιατί οι τιμές δεν είναι ίδιες."

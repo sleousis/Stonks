@@ -6,7 +6,7 @@ import json
 from typing import Any
 
 from stonks.assistant import catalog, widgets
-from stonks.assistant.context import shorten
+from stonks.assistant.context import shorten_result
 from stonks.assistant.injection import looks_like_injection
 from stonks.assistant.model import ToolCall
 from stonks.assistant.privacy import arguments_hash
@@ -64,7 +64,7 @@ class Results:
     ) -> None:
         """The tool row the model sees, its events, the audit row."""
         s = self.ctx.state
-        short = shorten(payload, self.ctx.cfg.max_tool_result_chars)
+        short = shorten_result(call.name, payload, self.ctx.cfg.max_tool_result_chars)
         mid = self.ctx.store.add_message(
             self.ctx.input.conversation_id,
             "tool",

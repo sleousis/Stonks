@@ -2,7 +2,9 @@
 
 ``intent.group_id`` names the group. Shares a group holds (after an
 assignment) are left alone unless ``include_shares`` is true. No net
-limit: an exit is never held back by price.
+limit: an exit is never held back by price. A leg that lost its bid does not
+hold it back either, as long as the combo buys back a short leg
+(``stonks.options.chain.one_sided_exit``).
 """
 
 from __future__ import annotations

@@ -155,3 +155,27 @@ def test_model_books_for_every_strategy_share_the_scoring_instance(env):
     assert result.fills == 1
     rows = state.sql("SELECT strategy_id, ticker, side, status FROM shadow_decisions")
     assert [tuple(r) for r in rows] == [(sid, "UP.US", "buy", "filled")]
+
+
+def test_a_fork_reads_the_session_bars_and_keeps_its_own_state(env):
+    """Each book of a strategy gets its own copy of it, never its own copy
+    of every price the tick has read."""
+    lake, _, registry = env
+    sid = _register(registry, Momentum({"lookback_days": 5, "threshold": 0.0}))
+    signals = Ranker(registry=registry, lake=lake, universe=UNIVERSE).score(AS_OF)
+    pool = StrategyPool(registry, lake)
+    pool.add(signals)
+    pool.expect(sid, 3)
+
+    first, second, third = (pool.checkout(sid) for _ in range(3))
+    assert first is not second and second is not third
+    assert first._bar_caches is not second._bar_caches
+
+    def series(strategy) -> dict:
+        (view,) = strategy._bar_caches._views.values()
+        return view.unclamped._series
+
+    held = series(first)
+    assert {ticker for ticker, _ in held} == set(UNIVERSE)
+    assert series(second) is held
+    assert series(third) is held

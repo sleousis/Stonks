@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from datetime import timedelta
 from typing import Any
 
 from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, Outcome
@@ -19,6 +20,7 @@ class MacroPhase(BackfillPhase):
     order = 51
     title = "Macro indicators"
     batch_size = 10
+    refresh_after = timedelta(days=30)
 
     def list_units(self, ctx: BackfillContext) -> Iterable[UnitSpec]:
         settings = ctx.settings

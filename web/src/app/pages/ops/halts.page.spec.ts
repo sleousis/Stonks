@@ -47,6 +47,8 @@ function halt(over: Partial<HaltView>): HaltView {
     cleared_by: null,
     clear_reason: null,
     active: true,
+    // The server always says it.
+    real_money: false,
     ...over,
   };
 }

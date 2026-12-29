@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+import pandas as pd
+
 from stonks.production.ranker import Ranker, SignalSet
 
 UNIVERSE = ["A", "B", "C"]
@@ -42,6 +44,9 @@ class _Registry:
 class _Lake:
     def get_asset_classes(self, tickers: list[str]) -> dict[str, str]:
         return dict.fromkeys(tickers, "equity")
+
+    def sql(self, query: str, params: Any = None) -> pd.DataFrame:
+        return pd.DataFrame({"names": [0], "last": [None]})  # no bars
 
 
 def _rank(allow_short: bool, threshold: float = 0.1) -> SignalSet:
