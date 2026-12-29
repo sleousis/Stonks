@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 import pandas as pd
 
+from stonks.core.corporate_actions import CorporateActions, Split, split_adjusted_cash
 from stonks.core.interval import Interval
 from stonks.features.price_adjustment import volume_against_price_sql
 from stonks.store.bars import bars_relation
@@ -781,13 +782,34 @@ class ScreenData:
 
     @cached_property
     def dividends_ttm(self) -> dict[str, float]:
-        """Cash dividends per share with an ex date in the last year."""
+        """Cash dividends with an ex date in the last year, per share of the
+        day :attr:`last_close` is from: a payment before a split since then
+        counts in the new shares, as the price does."""
         if not self.tickers:
             return {}
-        rows = self.lake.con.execute(
-            """SELECT ticker, SUM(amount) FROM dividends
+        span = [self.tickers, self.as_of, self.as_of - timedelta(days=365)]
+        paid = self.lake.con.execute(
+            """SELECT ticker, list((ex_date, amount) ORDER BY ex_date) FROM dividends
                 WHERE ticker = ANY(?) AND ex_date <= ? AND ex_date > ?
+                  AND amount IS NOT NULL
                 GROUP BY ticker""",
-            [self.tickers, self.as_of, self.as_of - timedelta(days=365)],
+            span,
         ).fetchall()
-        return finite(dict(rows))
+        splits = self.lake.con.execute(
+            """SELECT ticker, date, ratio FROM stock_splits
+                WHERE ticker = ANY(?) AND date <= ? AND date > ? AND ratio > 0""",
+            span,
+        ).fetchall()
+        actions = CorporateActions.from_events(Split(*row) for row in splits)
+        stats = self.price_stats
+        priced: dict[Any, date] = {}
+        if "last_bar" in stats:
+            priced = pd.to_datetime(stats["last_bar"]).dropna().dt.date.to_dict()
+        return finite(
+            {
+                ticker: split_adjusted_cash(
+                    payments, ticker, actions, priced.get(ticker, self.as_of)
+                )
+                for ticker, payments in paid
+            }
+        )

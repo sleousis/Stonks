@@ -283,7 +283,12 @@ def test_the_data_stamp_moves_when_bars_or_statements_change(market):
             ]
         )
     )
-    assert data_stamp(market) != after_bars
+    after_statements = data_stamp(market)
+    assert after_statements != after_bars
+    # the dividend yield reads the splits
+    split = {"ticker": "AAA.US", "date": END, "ratio": 2.0}
+    market.upsert_stock_splits(pd.DataFrame([split]))
+    assert data_stamp(market) != after_statements
 
 
 def test_the_cache_misses_when_the_stamp_changes(market):
