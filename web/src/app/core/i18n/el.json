@@ -11855,7 +11855,7 @@
   "Have the printed page ready. Stonks measures the time from Start.": "Έχετε έτοιμη την τυπωμένη σελίδα. Το Stonks μετρά τον χρόνο από την έναρξη.",
   "Open the page to print": "Άνοιγμα της σελίδας για εκτύπωση",
   "The clock is running. Follow the printed page. Where it says to stop trading, press the button below. The red button above stops everyone for real.": "Ο χρόνος μετρά. Ακολουθήστε την τυπωμένη σελίδα. Όπου λέει να σταματήσετε τις συναλλαγές, πατήστε το κουμπί παρακάτω. Το κόκκινο κουμπί πιο πάνω σταματά στ' αλήθεια τους πάντες.",
-  "The paper portfolio is stopped. It took you {time}.": "Το εικονικό χαρτοφυλάκιο σταμάτησε. Σας πήρε {time}.",
+  "The paper portfolio is stopped. Your time: {time}.": "Το εικονικό χαρτοφυλάκιο σταμάτησε. Ο χρόνος σας: {time}.",
   "Thank you. The practice is finished and an admin can read it.": "Ευχαριστούμε. Η δοκιμή τελείωσε και ένας διαχειριστής μπορεί να τη διαβάσει.",
   "What was unclear?": "Τι δεν ήταν σαφές;",
   "Leave it empty if nothing was.": "Αφήστε το κενό αν όλα ήταν σαφή.",
@@ -11873,7 +11873,7 @@
   "You need a paper portfolio first. A practice never touches real money.": "Χρειάζεστε πρώτα ένα εικονικό χαρτοφυλάκιο. Η δοκιμή δεν αγγίζει ποτέ πραγματικά χρήματα.",
   "Paper portfolio to stop": "Εικονικό χαρτοφυλάκιο που θα σταματήσει",
   "Ask the deputy to practise": "Ζητήστε δοκιμή από τον αναπληρωτή",
-  "stopped in {time}": "σταμάτησε σε {time}",
+  "Time to stop: {time}": "Χρόνος ως τη διακοπή: {time}",
   "Nothing was unclear.": "Όλα ήταν σαφή.",
   "No practice has been finished yet.": "Δεν έχει ολοκληρωθεί ακόμη καμία δοκιμή."
 }

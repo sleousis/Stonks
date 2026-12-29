@@ -55,7 +55,7 @@ const RUNBOOK_URL = 'https://github.com/sleousis/Stonks/blob/main/docs/runbooks/
             }
             @case ('stopped') {
               <p>
-                {{ 'The paper portfolio is stopped. It took you {time}.' | t: { time: took() } }}
+                {{ 'The paper portfolio is stopped. Your time: {time}.' | t: { time: took() } }}
               </p>
             }
             @case ('done') {

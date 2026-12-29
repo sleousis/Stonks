@@ -54,7 +54,7 @@ const OPEN: Partial<Record<DeputyPracticeView['status'], string>> = {
         <app-loading-state [label]="'Loading the practice stops' | t" [rows]="2" />
       } @else {
         @if (waiting(); as w) {
-          <p role="status">
+          <p class="waiting" role="status">
             <strong>{{ w.portfolio_name }}.</strong> {{ openText[w.status]! | t }}
           </p>
           <button
@@ -101,7 +101,7 @@ const OPEN: Partial<Record<DeputyPracticeView['status'], string>> = {
               <li>
                 <p class="when">
                   <span class="num">{{ day(p) }}</span>
-                  <span>{{ 'stopped in {time}' | t: { time: took(p) } }}</span>
+                  <span>{{ 'Time to stop: {time}' | t: { time: took(p) } }}</span>
                 </p>
                 <p class="note">
                   {{ p.unclear ? p.unclear : ('Nothing was unclear.' | t) }}
@@ -117,9 +117,13 @@ const OPEN: Partial<Record<DeputyPracticeView['status'], string>> = {
   `,
   styles: `
     .intro {
+      margin: var(--space-3) 0;
       max-width: 68ch;
       color: var(--ink-2);
       font-size: var(--text-sm);
+    }
+    .waiting {
+      margin: 0 0 var(--space-3);
     }
     .btn {
       min-height: var(--touch-min);

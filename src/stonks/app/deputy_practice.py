@@ -14,10 +14,10 @@ from collections.abc import Callable
 from pydantic import BaseModel, Field
 
 from stonks.accounts import AuditLog, PortfolioRepository
-from stonks.accounts.models import Role
-from stonks.accounts.portfolios import refuse_archived
+from stonks.accounts.models import NotFound, Role
+from stonks.accounts.portfolios import PortfolioArchived, refuse_archived
 from stonks.app.context import AppContext
-from stonks.app.errors import ConflictError, ValidationError
+from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.halts import HaltService
 from stonks.app.serialize import UtcText
 from stonks.auth.policy import Permission, require
@@ -82,8 +82,13 @@ class DeputyPracticeService:
     ) -> DeputyPracticesView:
         require(who, Permission.OPERATIONS_RUN)
         with self._ctx.state() as state, state.transaction():
-            book = PortfolioRepository(state).get(who.scope, request.portfolio_id)
-            refuse_archived(book)
+            try:
+                book = PortfolioRepository(state).get(who.scope, request.portfolio_id)
+                refuse_archived(book)
+            except NotFound as exc:
+                raise NotFoundError(str(exc)) from exc
+            except PortfolioArchived as exc:
+                raise ConflictError(str(exc)) from exc
             self._paper_only(state, book.id)
             made = self._do(
                 lambda: practice.arrange(state, book.id, actor=who.actor, now=SYSTEM_CLOCK.now())

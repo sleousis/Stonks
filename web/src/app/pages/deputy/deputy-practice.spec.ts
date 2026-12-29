@@ -58,7 +58,7 @@ describe('DeputyPractice (REQ-OPS-ABS-6)', () => {
     api.stop.mockResolvedValue({ status: 'stopped', seconds: 42 });
     expect(el.querySelector('button')!.textContent).toContain('Stop the paper portfolio');
     await press();
-    expect(el.textContent).toContain('It took you 42 s.');
+    expect(el.textContent).toContain('Your time: 42 s.');
 
     const box = el.querySelector<HTMLTextAreaElement>('textarea')!;
     expect(el.querySelector(`label[for=${box.id}]`)).not.toBeNull();

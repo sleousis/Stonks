@@ -37,7 +37,7 @@ describe('DeputyPracticeCard (REQ-OPS-ABS-6)', () => {
       providers: [
         { provide: DeputyPracticeService, useValue: api },
         { provide: PortfoliosService, useValue: { list: () => Promise.resolve(books) } },
-        { provide: SessionService, useValue: { can: () => true } },
+        { provide: SessionService, useValue: { can: () => true, whyNot: () => null } },
       ],
     });
     fixture = TestBed.createComponent(DeputyPracticeCard);
@@ -89,7 +89,7 @@ describe('DeputyPracticeCard (REQ-OPS-ABS-6)', () => {
     await render([practice({ id: 2, unclear: 'Which button?' }), practice()], [book('a')]);
     const rows = [...el.querySelectorAll('.past li')].map((li) => li.textContent);
     expect(rows[0]).toContain('Which button?');
-    expect(rows[1]).toContain('stopped in 1 min');
+    expect(rows[1]).toContain('Time to stop: 1 min');
     expect(rows[1]).toContain('Nothing was unclear.');
   });
 });
