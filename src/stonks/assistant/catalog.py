@@ -96,13 +96,14 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
     ),
     "market": (
         "market data: a US company's accounts from its SEC filings with the last twelve months"
-        " and ratios, coverage, catalog, charts, watchlists, the price stream and engine status",
+        " and ratios, the text of a filing to quote such as its risk factors, coverage, catalog, charts, watchlists, the price stream and engine status",
         frozenset(
             {
                 "get_coverage",
                 "get_catalog",
                 "get_chart",
                 "get_filed_accounts",
+                "get_filing_text",
                 "get_watchlist",
                 "create_watchlist",
                 "update_watchlist",
@@ -765,6 +766,7 @@ LABELS: dict[str, str] = {
     "list_listings": "List what was listed on a day",
     "get_bars": "Read prices",
     "get_filed_accounts": "Read accounts from SEC filings",
+    "get_filing_text": "Read an SEC filing",
     "get_coverage": "Check data coverage",
     "get_catalog": "Read the data catalog",
     "get_chart": "Read a chart",
@@ -850,6 +852,7 @@ EXTERNAL_TOOLS: frozenset[str] = frozenset(
         "list_news",
         "get_filings",
         "list_filings",
+        "get_filing_text",
         "get_statement_text",
         "search_my_chats",
     }
