@@ -107,9 +107,7 @@ describe('OrderChangeSheet', () => {
 
   /** Change to 500 shares and answer the server's question about its size. */
   async function changeToLarge(answer: boolean) {
-    const confirm = vi
-      .spyOn(TestBed.inject(ConfirmService), 'confirm')
-      .mockResolvedValue(answer);
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(answer);
     const result = fixture.componentInstance.open(ORDER, false);
     fixture.detectChanges();
     const reason = form().querySelector<HTMLTextAreaElement>('#co-reason')!;
