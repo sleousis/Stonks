@@ -35,6 +35,8 @@ if TYPE_CHECKING:  # pragma: no cover
 
 #: Calendar days of bars loaded before the date (a year of sessions plus room).
 BAR_LOOKBACK_DAYS = 400
+#: What ``beta`` measures against unless a screen names another.
+BETA_BENCHMARK = "SPY.US"
 #: A last bar older than this many days means no price on the date.
 STALE_DAYS = 10
 #: Days after the period end a statement counts as known when the vendor
@@ -127,7 +129,7 @@ class ScreenData:
         as_of: date,
         *,
         base_currency: str | None = None,
-        beta_benchmark: str = "SPY.US",
+        beta_benchmark: str = BETA_BENCHMARK,
         rankings: Mapping[str, str] | None = None,
     ) -> None:
         self.lake = lake

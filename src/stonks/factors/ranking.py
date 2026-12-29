@@ -277,6 +277,10 @@ class RankingFactor(Factor):
             classes = mine if classes is None else classes & mine
         self.asset_classes = tuple(sorted(classes or ()))
         self.tables = tuple(sorted({t for _, f in self._leaves for t in f.tables}))
+        self.bar_days = max((f.bar_days for _, f in self._leaves), default=0)
+        self.reference_tickers = tuple(
+            sorted({t for _, f in self._leaves for t in f.reference_tickers})
+        )
 
     @property
     def cache_token(self) -> str:

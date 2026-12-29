@@ -32,6 +32,7 @@ from stonks.core.progress import step
 from stonks.core.timeutil import day_end, day_start
 from stonks.factors.base import Factor, FactorKind, ScorecardFactor, ScorecardTable
 from stonks.factors.engine import PanelRequest, member_grid, read_bars
+from stonks.screener.data import BAR_LOOKBACK_DAYS, BETA_BENCHMARK
 from stonks.store.pit import PointInTimeLake
 
 __all__ = ["ScreenMetricFactor", "factors"]
@@ -76,6 +77,10 @@ class ScreenMetricFactor(ScorecardFactor):
         self.family = "screen_company" if statements else "screen_price"
         self.group = metric.group
         self.tables = _FUNDAMENTAL_TABLES if statements else ("fx_rates",)
+        self.bar_days = BAR_LOOKBACK_DAYS
+        # metrics of one group share a table, so one of them reading the
+        # benchmark (beta) makes it an input of all
+        self.reference_tickers = () if statements else (BETA_BENCHMARK,)
         if statements:
             self.asset_classes = ("equity",)
 

@@ -111,6 +111,12 @@ class Factor(ABC):
     kind: FactorKind
     #: Lake tables beyond bars that feed it (they enter the cache fingerprint).
     tables: tuple[str, ...] = ()
+    #: Calendar days of bars before a date it may read, when that is more than
+    #: :attr:`lookback_bars` says (they enter the cache fingerprint).
+    bar_days: int = 0
+    #: Names outside the universe whose bars it reads, such as a benchmark
+    #: (they enter the cache fingerprint).
+    reference_tickers: tuple[str, ...] = ()
     #: Asset classes it applies to (fundamentals exist for equities only).
     asset_classes: tuple[str, ...] = ("equity", "crypto", "commodity", "bond")
     #: The paper it comes from, for a published factor.

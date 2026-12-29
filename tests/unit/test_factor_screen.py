@@ -73,3 +73,36 @@ def test_metrics_of_one_group_share_one_read(lake, monkeypatch):
     for name in ("pe_ratio", "roe", "net_margin"):
         engine.panel(get_factor(name), request, dates)
     assert len(reads) == 1
+
+
+@pytest.mark.parametrize("name", ["beta", "ranking"])
+def test_a_kept_panel_goes_when_an_older_or_benchmark_bar_changes(name):
+    """A metric reads a year of bars before its day, and beta reads the
+    benchmark's, so a change of either makes a kept panel stale."""
+    from stonks.factors.cache import MemoryPanelCache
+    from stonks.factors.ranking import RankingFactor, RankingSpec
+    from tests.fixtures.screener import seed_path
+
+    factor = get_factor("beta")
+    if name == "ranking":
+        factor = RankingFactor(
+            RankingSpec.model_validate({"root": {"children": [{"factor": "beta"}]}})
+        )
+    with DuckDBLake(Path(":memory:")) as lake:
+        lake.migrate()
+        seed_market(lake)
+        cache = MemoryPanelCache(8)
+        request = PanelRequest(NAMES, END - timedelta(days=5), END)
+        dates = pd.DatetimeIndex([AT])
+        assert FactorEngine(lake, cache).panel(factor, request, dates).isna().all(axis=None)
+        seed_path(lake, "SPY.US", 100.0, 130.0)
+        first = FactorEngine(lake, cache).panel(factor, request, dates)
+        assert first.notna().any(axis=None)
+        lake.con.execute(
+            "UPDATE bars SET close = close * 1.5, adj_close = adj_close * 1.5"
+            " WHERE ticker = 'AAA.US' AND timestamp BETWEEN ? AND ?",
+            [AT - timedelta(days=200), AT - timedelta(days=195)],
+        )
+        again = FactorEngine(lake, cache).panel(factor, request, dates)
+        assert not again.equals(first)
+        assert again.equals(FactorEngine(lake).panel(factor, request, dates))

@@ -116,6 +116,8 @@ class RankingModelFactor(Factor):
         classes = set.intersection(*(set(f.asset_classes) for f in factors))
         self.asset_classes = tuple(sorted(classes))
         self.tables = tuple(sorted({t for f in factors for t in f.tables}))
+        self.bar_days = max((f.bar_days for f in factors), default=0)
+        self.reference_tickers = tuple(sorted({t for f in factors for t in f.reference_tickers}))
         self._loaded: dict[str, Predictor] = {}
 
     @property

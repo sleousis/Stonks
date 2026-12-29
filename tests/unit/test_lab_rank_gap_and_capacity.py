@@ -108,3 +108,18 @@ def test_no_costs_have_nothing_to_double(dataset):
     report = CapacityTest().run(FactorStrategy(FIXED), replace(dataset, costs=None))
     assert report.passed and report.notes.startswith("n/a")
     assert doubling_cash(lambda cash: 0.01, 1_000.0).doubling_cash is None
+
+
+@pytest.mark.parametrize("model", ["sqrt_vol", "istar"])
+def test_the_capacity_reads_the_volume_and_volatility_the_model_needs(dataset, model):
+    """The recorded run pays what the plain backtest pays under an impact
+    model that prices with average volume and volatility."""
+    from dataclasses import replace
+
+    from stonks.lab.backtesting import run_backtest
+
+    priced = replace(dataset, costs=COSTS.model_copy(update={"impact_model": model}))
+    strategy = FactorStrategy(FIXED)
+    plain = run_backtest(strategy, priced, priced.val_window, benchmark=None)
+    report = CapacityTest().run(strategy, priced)
+    assert report.metrics["tested_cost"] == pytest.approx(plain.trade_stats.cost_drag_annual)

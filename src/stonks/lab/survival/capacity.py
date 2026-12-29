@@ -24,6 +24,7 @@ from collections.abc import Sequence
 from typing import Any, ClassVar, Literal
 
 from stonks.backtest.costs import CostModel, Trade, TradeCost
+from stonks.backtest.fill_settings import MarketStatsSpec
 from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.lab.backtesting import LAB_INITIAL_CASH, run_backtest_with_fills
 from stonks.lab.capacity import doubling_cash
@@ -40,6 +41,12 @@ class RecordedCosts:
         self._settings = settings
         self.model: CostModel | None = None
         self.priced: list[tuple[Trade, TradeCost]] = []
+
+    @property
+    def market_stats_spec(self) -> MarketStatsSpec | None:
+        """The lagged volume and volatility the model prices with: the
+        engine reads them only when it is asked to."""
+        return getattr(self.model, "market_stats_spec", None)
 
     def build(self) -> RecordedCosts:
         self.model = self._settings.build()
