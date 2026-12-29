@@ -10,7 +10,8 @@ Each unit ends its turn in one of four ways:
 - done (or a step done, with a cursor to resume at);
 - a soft failure: the attempt is counted and the unit waits, doubling the
   wait each time, until ``max_attempts`` marks it failed;
-- not found (HTTP 404): done with nothing stored, never asked again;
+- not found (HTTP 404): done with nothing stored, asked again only when
+  the phase refreshes its units;
 - stopped by the budget or the vendor's quota: left as it was, so the next
   run picks it up. The run then sleeps until the budget refills, or
   returns when ``until_budget`` is set so a scheduler can rerun it;
@@ -22,6 +23,10 @@ Each unit ends its turn in one of four ways:
   but is never given up on, so the units after it get their turn. A source
   that refuses ``_PHASE_REFUSALS`` batches in a row, with nothing stored
   between them, ends its phase for this pass, so the other phases run.
+
+A phase with ``refresh_after`` puts its finished units back in the queue
+once they are that old, when it lists its units. Units never fetched go
+first, and a refresh spends the same budget.
 
 Phases that read free sources (``metered = False``) spend no budget. When
 the day's budget runs out they keep running until the reset, then give
@@ -370,6 +375,8 @@ class BackfillRunner:
         listed = ctx.state.listed_at(phase.phase_id)
         ttl = phase.listing_ttl(ctx)
         stale = listed is None or ttl is None or self._clock() - listed >= ttl
+        # listing the units is what queues the ones due for a refresh
+        stale = stale or ctx.state.refresh_due(phase.phase_id, phase.refresh_interval(ctx.settings))
         if stale and not self._list(phase):
             return
         workers = ctx.settings.network_threads
@@ -431,7 +438,11 @@ class BackfillRunner:
         ctx = self._ctx
         self._beat(f"listing {phase.phase_id}")
         try:
-            added = ctx.state.add_units(phase.phase_id, phase.list_units(ctx))
+            added = ctx.state.add_units(
+                phase.phase_id,
+                phase.list_units(ctx),
+                refresh_after=phase.refresh_interval(ctx.settings),
+            )
         except QuotaExceededError as exc:
             self._budget.exhaust()
             self._flush_calls()

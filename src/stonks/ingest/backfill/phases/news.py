@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from datetime import timedelta
 from typing import Any
 
 from stonks.ingest.backfill.base import (
@@ -27,6 +28,8 @@ class NewsPhase(BackfillPhase):
     title = "News and sentiment"
     # a page of a thousand articles is several megabytes
     batch_size = 4
+    # ten calls a ticker: a week would take most of the budget
+    refresh_after = timedelta(days=30)
 
     def list_units(self, ctx: BackfillContext) -> Iterable[UnitSpec]:
         rows = instrument_rows(

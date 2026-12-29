@@ -1562,6 +1562,13 @@ def backfill_topup_action(ctx: RunContext) -> JobOutcome:
     return backfill_topup_outcome("succeeded", None, view.model_dump(mode="json"))
 
 
+@register_action("backfill_refresh")
+def backfill_refresh_action(ctx: RunContext) -> JobOutcome:
+    """The backfill it starts lives inside the app. Without one, ``stonks
+    ingest backfill run`` fetches the parts that are due."""
+    return JobOutcome("skipped", {"reason": "backfill_not_in_app"})
+
+
 @register_action("live_gate_days")
 def live_gate_days_action(ctx: RunContext) -> JobOutcome:
     """Record the session's gate metrics for every portfolio in

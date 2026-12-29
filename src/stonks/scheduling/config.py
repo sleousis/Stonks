@@ -98,7 +98,7 @@ class JobConfig(BaseModel):
     #: ``report``, ``universes_refresh``, ``backup``, ``connections_sync``,
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
     #: ``model_retrain``, ``lab_verify``, ``ideas_recheck``, ``backfill_topup``,
-    #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``, ``speed_check``,
+    #: ``backfill_refresh``, ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``, ``speed_check``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``estimates_refresh``,
     #: ``slo_report``, ``notification_digest``, ``sample_check``, ``record_timestamps``,
@@ -180,7 +180,9 @@ def default_jobs() -> list[JobConfig]:
     parent is working. ``halt_cancels`` (every 2 minutes) sends the cancels
     the kill switch could not send while the gateway was down, and skips
     while none is pending. ``backfill_topup`` (03:30 UTC, off by default) tops
-    up the backfilled lake through the API's lake writer.
+    up the backfilled lake through the API's lake writer. ``backfill_refresh``
+    (04:15 UTC, off by default) starts a finished backfill inside the app
+    again, so it fetches what is due.
     ``speed_check`` (Sunday 07:00 UTC, off by default) times bar reads on a
     read-only snapshot of the full lake and records them.
     ``options_chain_snapshot`` (close plus 70 minutes, off by default)
@@ -707,6 +709,17 @@ def default_jobs() -> list[JobConfig]:
             action="backfill_topup",
             trigger=DailyTriggerConfig(at=time(3, 30)),
             params={"phases": ["daily_topup"], "max_calls": 20_000},
+            enabled=False,
+        ),
+        # The parts of a finished backfill that are due for a new fetch
+        # (docs/backfill.md, "Keeping it current"), by the backfill inside
+        # the app. Off: it spends the vendor's daily allowance, so an admin
+        # turns it on under Schedule. Needs the All-in-one plan.
+        JobConfig(
+            name="backfill_refresh",
+            action="backfill_refresh",
+            trigger=DailyTriggerConfig(at=time(4, 15)),
+            catch_up="none",
             enabled=False,
         ),
         # REQ-OPS-PERF-13: bar reads timed on a read-only snapshot of the full

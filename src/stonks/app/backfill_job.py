@@ -172,6 +172,13 @@ class BackfillPhaseView(BaseModel):
     rows: int
     #: Calls the remaining units should take (``None``: not listed yet).
     calls_left: int | None
+    #: When a part of the phase was last fetched (``None``: never).
+    fetched_at: UtcDatetime | None = None
+    #: How many of the remaining parts are waiting to be fetched again.
+    refresh_left: int = 0
+    #: Days after which the phase fetches a part again (``None``: it is
+    #: fetched once).
+    refresh_days: float | None = None
 
 
 class BackfillPreviewView(BaseModel):
@@ -691,6 +698,9 @@ class BackfillJobService:
                     calls=p.calls,
                     rows=p.rows,
                     calls_left=p.calls_left,
+                    fetched_at=p.fetched_at,
+                    refresh_left=p.refresh_left,
+                    refresh_days=p.refresh_days,
                 )
                 for p in report.phases
             ],

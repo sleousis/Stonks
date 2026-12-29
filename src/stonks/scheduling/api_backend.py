@@ -851,6 +851,21 @@ def api_backfill_topup(ctx: RunContext) -> JobOutcome:
     return backfill_topup_outcome(status, error, result, job_id)
 
 
+@API_ACTIONS.register("backfill_refresh")
+def api_backfill_refresh(ctx: RunContext) -> JobOutcome:
+    """Start the finished backfill inside the app again, so it fetches the
+    parts that are due (docs/backfill.md, "Keeping it current"). It runs on
+    in the background with its own budget, and its status shows how it goes."""
+    from stonks.scheduling.jobs import backfill_refresh_wait
+
+    ex = _executor(ctx)
+    wait = backfill_refresh_wait(str(ex.client.get("/api/ingest/backfill/status")["state"]))
+    if wait is not None:
+        return JobOutcome("skipped", {"reason": wait})
+    view = ex.client.post("/api/ingest/backfill/resume", _with_reason(ctx, {}))
+    return JobOutcome("succeeded", {"state": view["state"]})
+
+
 @API_ACTIONS.register("live_submit")
 def api_live_submit(ctx: RunContext) -> JobOutcome:
     """Order tickets live in the state DB only, so every backend sends them

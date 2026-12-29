@@ -15,12 +15,17 @@ from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.backfill.state import Unit, UnitSpec
 from stonks.ingest.pipeline import LISTING_CALENDAR_KINDS, ListingCalendarKind
 
+#: How far before its last fetch a refresh starts: the vendor adds and
+#: corrects events for some weeks after their day.
+_OVERLAP = timedelta(days=31)
+
 
 class CalendarExtraPhase(BackfillPhase):
     phase_id = "calendar_extra"
     order = 44
     title = "IPO and split calendars"
     batch_size = 2
+    refresh_after = timedelta(days=7)
 
     def list_units(self, ctx: BackfillContext) -> Iterable[UnitSpec]:
         for kind in LISTING_CALENDAR_KINDS:
@@ -35,7 +40,12 @@ class CalendarExtraPhase(BackfillPhase):
         return float(max(1, months))
 
     def fetch(self, ctx: BackfillContext, unit: Unit) -> tuple[date, date, list[Any]]:
-        begin = date.fromisoformat(unit.cursor) if unit.cursor else ctx.settings.calendar_start
+        if unit.cursor:
+            begin = date.fromisoformat(unit.cursor)
+        elif unit.fetched_at is not None:
+            begin = unit.fetched_at.date() - _OVERLAP  # a refresh
+        else:
+            begin = ctx.settings.calendar_start
         start, end = month_window(begin, ctx.today)
         if unit.key == "ipos":
             rows = list(ctx.source.fetch_ipo_calendar(start, end))

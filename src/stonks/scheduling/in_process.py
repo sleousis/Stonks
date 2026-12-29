@@ -677,6 +677,19 @@ def in_process_backfill_topup(ctx: RunContext) -> JobOutcome:
     return backfill_topup_outcome(status, error, result, job_id)
 
 
+@IN_PROCESS_ACTIONS.register("backfill_refresh")
+def in_process_backfill_refresh(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action."""
+    from stonks.scheduling.jobs import backfill_refresh_wait
+
+    backfill = _executor(ctx).services.backfill
+    wait = backfill_refresh_wait(backfill.status().state)
+    if wait is not None:
+        return JobOutcome("skipped", {"reason": wait})
+    view = backfill.resume(actor=SCHEDULER_ACTOR, reason=f"scheduled job {ctx.spec.name}")
+    return JobOutcome("succeeded", {"state": view.state})
+
+
 @IN_PROCESS_ACTIONS.register("data_plan_reminders")
 def in_process_data_plan_reminders(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import data_plan_reminders_action

@@ -755,6 +755,19 @@ def backfill_topup_outcome(
     return JobOutcome("failed" if result.get("units_failed") else "succeeded", detail)
 
 
+def backfill_refresh_wait(state: str) -> str | None:
+    """Why ``backfill_refresh`` leaves the backfill inside the app alone
+    (``None``: start it). One that runs refreshes by itself, a pause is a
+    person's choice, and the first full fill is started by a person."""
+    return {
+        "off": "backfill_not_in_app",
+        "idle": "backfill_never_started",
+        "running": "backfill_running",
+        "pausing": "backfill_paused",
+        "paused": "backfill_paused",
+    }.get(state)
+
+
 def cleanup_outcome(result: Mapping[str, Any]) -> JobOutcome:
     """An account cleanup as a job outcome: ``failed`` when a step failed or
     left a record behind (the scheduler then alerts)."""

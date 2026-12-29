@@ -1894,8 +1894,11 @@ A part of a phase given up on after its last attempt.
 | `calls_left` | integer \| null | yes |  |
 | `done` | integer | yes |  |
 | `failed` | integer | yes |  |
+| `fetched_at` | date-time \| null | no |  |
 | `listed` | boolean | yes |  |
 | `phase` | string | yes |  |
+| `refresh_days` | number \| null | no |  |
+| `refresh_left` | integer | no |  |
 | `remaining` | integer | yes |  |
 | `retry` | integer | yes |  |
 | `rows` | integer | yes |  |
