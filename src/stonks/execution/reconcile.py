@@ -774,7 +774,7 @@ def startup_reconcile(
     from stonks.production.live.lost_stops import lost_stops
 
     unresolved = unknown_orders(state, portfolio_id)
-    lost = lost_stops(state, portfolio_id, summary.unknown_orders)
+    lost = lost_stops(state, portfolio_id, summary.unknown_orders, clock=clock)
     if lost:
         _log.warning("reconcile.stops_unaccounted", portfolio_id=portfolio_id, client_ids=lost)
     return StartupReconcile(

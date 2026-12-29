@@ -25,6 +25,7 @@ from stonks.accounts.rules import (
     AccountRulesSettings,
     OrderView,
     registered_account_rules,
+    trading_currency,
 )
 from stonks.core.types import Order
 
@@ -54,15 +55,11 @@ def unbuyable(
     )
     out: list[Unbuyable] = []
     for ticker in sorted(set(tickers)):
-        facts = inputs.instruments.get(ticker)
-        currency = (facts.currency if facts and facts.currency else None) or (
-            inputs.profile.base_currency
-        )
         view = OrderView(
             order=Order(client_id=f"buyable:{ticker}", ticker=ticker, side="buy", quantity=1.0),
             opening=True,
             price=None,
-            currency=currency.upper(),
+            currency=trading_currency(inputs.instruments.get(ticker), inputs.profile.base_currency),
         )
         for rule in rules:
             verdict = rule.check(view, 1.0, book, inputs, settings)

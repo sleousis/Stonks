@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Buys in another currency use the right cash"
+el = "Οι αγορές σε άλλο νόμισμα μετρούν σωστά τα μετρητά"
+
+[body]
+en = "If your real account has its account rules on, each buy in another currency is now sized with the money you really hold in it. A recent sale in yen no longer blocks your next buys. If an exchange rate is missing or old, Stonks does not buy and tells you which one."
+el = "Αν ο πραγματικός σας λογαριασμός έχει ενεργούς τους κανόνες λογαριασμού, κάθε αγορά σε άλλο νόμισμα υπολογίζεται πλέον με τα χρήματα που έχετε πραγματικά σε αυτό. Μια πρόσφατη πώληση σε γιεν δεν εμποδίζει πια τις επόμενες αγορές σας. Αν μια ισοτιμία λείπει ή είναι παλιά, το Stonks δεν αγοράζει και σας λέει ποια είναι."

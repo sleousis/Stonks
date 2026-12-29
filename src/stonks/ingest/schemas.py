@@ -388,7 +388,7 @@ class DividendRow(FrozenRow):
 
 
 class InsiderTransactionRow(FrozenRow):
-    """One insider trade. Captures both the trade event and the SEC filing.
+    """One line of an ownership report: the trade and the SEC filing.
 
     ``transaction_date`` is the actual trade; ``filing_date`` is when the
     Form 4 was filed (typically a few days later). Both are useful: the lag
@@ -418,6 +418,13 @@ class InsiderTransactionRow(FrozenRow):
     #: When the regulator accepted the filing (naive UTC), for sources that
     #: know it (roadmap 23.13). ``None``: only ``filing_date`` is known.
     known_at: datetime | None = None
+    #: The report's accession number and this line's place in it, from 0:
+    #: one report has a line per lot, often several of one size. ``None``
+    #: for a source that does not give them.
+    accession_number: str | None = None
+    line: int | None = Field(default=None, ge=0)
+    #: The form type as filed: ``4``, or ``4/A`` for an amendment.
+    form: str | None = None
 
 
 class NewsArticleRow(FrozenRow):

@@ -27,6 +27,7 @@ PF = "pf_default"
 TICKER = "PART.US"
 EX = date(2026, 3, 18)
 SPLIT = Split(TICKER, EX, 4.0)
+ON = date(2026, 3, 19)
 ORDER = f"2026-03-17:x:{TICKER}:buy"
 ACTIONS = CorporateActions.from_events([SPLIT])
 
@@ -82,9 +83,9 @@ def test_the_order_and_its_fill_count_in_the_same_shares(crossed):
 
 def test_the_book_owns_the_shares_once(crossed, origin):
     positions = owned_positions if origin == "strategy" else manual_positions
-    assert positions(crossed, PF, ACTIONS)[TICKER] == 16.0
+    assert positions(crossed, PF, ACTIONS, on=ON)[TICKER] == 16.0
     # a caller that cannot read the splits gets what the order says
-    assert positions(crossed, PF)[TICKER] == 16.0
+    assert positions(crossed, PF, None, on=ON)[TICKER] == 16.0
 
 
 def test_the_average_cost_follows_the_split_once(crossed, services):
@@ -156,4 +157,4 @@ def test_a_fill_booked_on_the_ex_date_is_in_new_shares_already(services):
             "SELECT quantity, price FROM fills WHERE order_client_id = ? ORDER BY id", [ORDER]
         )
         assert [(r["quantity"], r["price"]) for r in rows] == [(16.0, 25.0), (8.0, 25.0)]
-        assert owned_positions(state, PF, ACTIONS)[TICKER] == 24.0
+        assert owned_positions(state, PF, ACTIONS, on=ON)[TICKER] == 24.0

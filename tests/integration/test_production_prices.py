@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from stonks.core.corporate_actions import CorporateActions
 from stonks.core.types import Order
 from stonks.production.prices import drop_stale_buys, held_tickers, load_prices
 
@@ -109,7 +110,7 @@ def test_protective_stop_atr_comes_out_in_pounds(lake_trending):
     from stonks.production.live.stops import load_atr
 
     _london(lake_trending)
-    atr, closes = load_atr(lake_trending, ["VOD.LSE"], date(2026, 4, 1), 5)
+    atr, closes = load_atr(lake_trending, ["VOD.LSE"], date(2026, 4, 1), 5, CorporateActions())
     assert closes == {"VOD.LSE": 15.0}
     assert 0 < atr["VOD.LSE"] < 1.0  # (50.5 - 49.5) * 30 pence = 0.3 pounds
 
