@@ -136,6 +136,36 @@ def test_other_long_jobs_tell_too(kind, result, title, words, link):
     assert event.title == title and words in event.body and event.deep_link == link
 
 
+@pytest.mark.parametrize(
+    ("kind", "result"),
+    [
+        ("assistant_research", {"status": "failed", "stop_reason": "model error: down"}),
+        ("model_retrain", {"candidates": 0, "failed": 2, "skipped": 0}),
+        ("ideas_recheck", {"checked": [], "moved": [], "failed": ["value"]}),
+        ("calendars_refresh", {"calendars_ok": 3, "calendars_failed": 1}),
+        ("backfill_topup", {"units_done": 9, "units_failed": 1}),
+    ],
+)
+def test_a_job_whose_work_failed_inside_never_reads_as_a_good_result(kind, result):
+    event = finish_event(_job(kind, result=result), threshold_seconds=120)
+    assert event is not None
+    assert "Not all of it worked" in event.body and "model error" not in event.body
+
+
+@pytest.mark.parametrize(
+    ("kind", "result"),
+    [
+        # a research session that used up its trials stopped as planned
+        ("assistant_research", {"status": "stopped", "stop_reason": "all trials used"}),
+        ("model_retrain", {"candidates": 1, "failed": 0, "skipped": 0}),
+        ("lab_verify", {"checked": 0, "moved": [], "reports": []}),
+    ],
+)
+def test_a_job_with_nothing_to_judge_only_says_it_is_ready(kind, result):
+    event = finish_event(_job(kind, result=result), threshold_seconds=120)
+    assert event is not None and event.body == "The result is ready."
+
+
 def test_a_failed_backtest_tells_why():
     job = _job("backtest", status="failed", error="No prices for UP.US.")
     event = finish_event(job, threshold_seconds=120)

@@ -2320,11 +2320,7 @@ class ChatTurn:
             status = "timed_out" if outcome.content == "timed_out" else "failed"
             reason = STORE_BUSY_REASON if outcome.error == STORE_BUSY else outcome.error
             self._not_checked(call, status)
-        change = None
-        if writes and outcome.ok:
-            change = catalog.change_summary(call.name, call.arguments, outcome.content)
-            if change:
-                self.state.changes.append({**change, "toolCallId": call.id})
+        if outcome.ok:
             created = catalog.created_object(call.name, outcome.content)
             if created is not None:
                 self._store.record_created(
@@ -2334,6 +2330,11 @@ class ChatTurn:
                     kind=created[0],
                     object_id=created[1],
                 )
+        change = None
+        if writes and outcome.ok:
+            change = catalog.change_summary(call.name, call.arguments, outcome.content)
+            if change:
+                self.state.changes.append({**change, "toolCallId": call.id})
             if call.name == "draft_order" and isinstance(outcome.content, dict):
                 draft_id = outcome.content.get("id")
                 if draft_id:

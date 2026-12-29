@@ -1430,15 +1430,15 @@ _CREATES: dict[str, str] = {
     "run_signal_ic": "job",
     "run_draft_backtest": "job",
     "run_draft_lab": "job",
-    "run_options_backtest": "job",
-    "run_factor_tearsheet": "job",
     "verify_lab_results": "job",
-    "retrain_models": "job",
-    "run_ingest": "job",
-    "ensure_universe_data": "job",
+    "get_factor_values": "job",
+    "run_screen": "job",
     "start_research": "job",
     "create_watchlist": "watchlist",
 }
+#: Reads that answer at once, or start a job when the work is too slow for
+#: one call. Only their ``job`` counts: an ``id`` beside it names something else.
+_JOB_WHEN_SLOW: frozenset[str] = frozenset({"get_factor_values", "run_screen"})
 CREATED_KINDS: frozenset[str] = frozenset(_CREATES.values())
 
 
@@ -1450,6 +1450,8 @@ def created_object(name: str, result: Any) -> tuple[str, str] | None:
         return None
     # A confirmed lab run answers {"applied": true, "job": {...}}.
     inner = result.get("job")
+    if name in _JOB_WHEN_SLOW and not isinstance(inner, Mapping):
+        return None
     oid = inner.get("id") if isinstance(inner, Mapping) else result.get("id")
     if not isinstance(oid, str) or not oid:
         return None

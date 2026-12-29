@@ -250,25 +250,23 @@ def test_a_long_error_is_cut(chat):
     assert len(job_notice(chat.jobs.get(job_id))["data"]["error"]) == 300
 
 
-def test_every_tool_that_starts_a_job_records_it():
+def test_every_chat_tool_that_starts_a_job_records_it():
     """A new job tool that forgets this would leave its chat silent."""
-    started = {"applied": True, "job": {"id": "job_1"}}
-    for name in (
-        "run_backtest",
-        "run_lab",
-        "run_sweep",
-        "run_signal_ic",
-        "run_draft_backtest",
-        "run_draft_lab",
-        "run_options_backtest",
-        "run_factor_tearsheet",
-        "verify_lab_results",
-        "retrain_models",
-        "run_ingest",
-        "ensure_universe_data",
-        "start_research",
-    ):
-        assert catalog.created_object(name, started) == ("job", "job_1"), name
+    offered = frozenset().union(*(tools for _, tools in catalog.categories().values()))
+    offered -= catalog.NEVER
+    about = catalog._descriptions()
+    starts = {n for n in offered if "wait_for_job" in about.get(n, "")} - {"wait_for_job"}
+    assert {"run_lab", "run_backtest", "start_research"} <= starts
+    started = {"job": {"id": "job_1"}}
+    silent = {n for n in starts if catalog.created_object(n, started) != ("job", "job_1")}
+    assert silent == set()
+
+
+def test_a_read_records_a_job_only_when_it_had_to_start_one():
+    slow = {"job": {"id": "job_1"}, "next": "too slow for one call"}
+    for name in ("get_factor_values", "run_screen"):
+        assert catalog.created_object(name, slow) == ("job", "job_1")
+        assert catalog.created_object(name, {"id": "momentum_12_1"}) is None
 
 
 def test_the_migration_leaves_old_jobs_alone_and_keeps_running_ones(chat):

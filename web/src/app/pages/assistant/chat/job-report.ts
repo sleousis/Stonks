@@ -32,6 +32,8 @@ function verdict(d: Notice['data']): string {
       return t('Every result still holds.');
     case 'partial':
       return t('Tickers that could not be updated: {n} of {total}.', values);
+    case 'incomplete':
+      return t('Not all of it worked. Open it to see what went wrong.');
     default:
       return t('The result is ready.');
   }

@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 
 import type { AssistantStreamEvent, Notice } from '../../../api/assistant-events';
 import { announcementFor } from './announcer';
-import { initialState } from './chat-state';
+import { initialState, reduce } from './chat-state';
 import { jobReportLine, jobReportWords } from './job-report';
 import { NoticeLine } from './notice-line';
 
@@ -58,6 +58,7 @@ describe('JobReport', () => {
     expect(body('sweep')).toContain('2 of 6');
     expect(body('moved')).toContain('2 of 6');
     expect(body('partial')).toContain('2 of 6');
+    expect(body('incomplete')).toContain('Not all of it worked');
     expect(body('not_survived')).toContain('did not survive');
     expect(body('unjudged')).toContain('too few trades');
     expect(body('untested')).toContain('does not show');
@@ -83,5 +84,22 @@ describe('JobReport', () => {
     expect(announcementFor(event, s, s)).toBe(jobReportLine(PASSED));
     const other = { ...event, value: { kind: 'disclaimer', data: {} } } as AssistantStreamEvent;
     expect(announcementFor(other, s, s)).toBeNull();
+  });
+
+  it('CHAT-FAIL-36: a job shows once when the stored answer already holds it', () => {
+    const event = {
+      type: 'CUSTOM',
+      name: 'stonks.notice',
+      seq: 9,
+      timestamp: 1,
+      value: PASSED,
+    } as AssistantStreamEvent;
+    const once = reduce(initialState('c1'), event);
+    const twice = reduce(once, { ...event, seq: 10 } as AssistantStreamEvent);
+    expect(once.notices).toHaveLength(1);
+    expect(twice.notices).toHaveLength(1);
+    const other = { ...PASSED, data: { ...PASSED.data, jobId: 'job_2' } };
+    const next = reduce(twice, { ...event, seq: 11, value: other } as AssistantStreamEvent);
+    expect(next.notices).toHaveLength(2);
   });
 });

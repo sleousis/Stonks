@@ -3140,6 +3140,7 @@
   "Every result still holds.": "Όλα τα αποτελέσματα εξακολουθούν να ισχύουν.",
   "Tickers that could not be updated: {n} of {total}.": "Σύμβολα που δεν ενημερώθηκαν: {n} από {total}.",
   "The result is ready.": "Το αποτέλεσμα είναι έτοιμο.",
+  "Not all of it worked. Open it to see what went wrong.": "Δεν πέτυχαν όλα. Ανοίξτε το για να δείτε τι πήγε στραβά.",
   "It stopped before the end.": "Σταμάτησε πριν το τέλος.",
   "Open the job": "Άνοιγμα της εργασίας",
   "Open the result": "Άνοιγμα του αποτελέσματος",

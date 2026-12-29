@@ -313,6 +313,12 @@ export function stampAnswerModel(
   return updateAnswer(state, runId, (m) => ({ ...m, info: { ...m.info, ...info } }));
 }
 
+/** Whether a job's end is already shown, so it never shows twice. */
+function hasJobReport(state: ChatState, jobId: unknown): boolean {
+  const same = (n: Notice): boolean => n.kind === 'job_finished' && n.data?.['jobId'] === jobId;
+  return state.notices.some(same) || state.messages.some((m) => m.notices.some(same));
+}
+
 function updateAnswerByMessageId(
   state: ChatState,
   messageId: number,
@@ -757,6 +763,8 @@ function reduceCustom(
       }));
     case 'stonks.notice': {
       const n = event.value;
+      // The stored answer can already hold it when the event comes (CHAT-FAIL-36).
+      if (n.kind === 'job_finished' && hasJobReport(s, n.data?.['jobId'])) return s;
       if (n.messageId !== undefined) {
         const next = updateAnswerByMessageId(s, n.messageId, (m) => ({
           ...m,

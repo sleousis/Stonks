@@ -102,7 +102,16 @@ SILENT_KINDS: dict[str, str] = {
 #: Kinds the Lab page follows from ``?job=``; the rest open on the Jobs page.
 _LAB_PAGE_KINDS = frozenset({"backtest", "lab_run", "lab_sweep", "signal_ic"})
 
-#: What a finished job found. ``ready``: a result with no verdict of its own.
+#: Kinds that end as succeeded although a part of the work failed, and the
+#: result field that counts or lists what failed.
+_FAILED_PARTS: dict[str, str] = {
+    "backfill_topup": "units_failed",
+    "calendars_refresh": "calendars_failed",
+    "ideas_recheck": "failed",
+    "model_retrain": "failed",
+}
+
+#: What a finished job found. ``incomplete``: not all of the work succeeded. ``ready``: a result with no verdict of its own.
 OutcomeCode = Literal[
     "survived",
     "not_survived",
@@ -112,6 +121,7 @@ OutcomeCode = Literal[
     "moved",
     "held",
     "partial",
+    "incomplete",
     "ready",
 ]
 
@@ -140,6 +150,8 @@ def job_outcome(job: Job) -> JobOutcome:
     if job.kind == "lab_verify":
         checked = int(result.get("checked") or 0)
         moved = len(result.get("moved") or [])
+        if not checked:  # nothing was compared, so nothing is claimed
+            return JobOutcome("ready")
         return JobOutcome("moved" if moved else "held", moved, checked)
     if job.kind in ("lab_run", "studio_lab_run"):
         if (result.get("summary") or {}).get("judged") is False:
@@ -154,6 +166,11 @@ def job_outcome(job: Job) -> JobOutcome:
         if failed:
             stored = result.get("tickers_ok", result.get("tickers_fetched"))
             return JobOutcome("partial", failed, failed + int(stored or 0))
+    if job.kind == "assistant_research" and result.get("status") == "failed":
+        # the job succeeds also when the model stopped answering
+        return JobOutcome("incomplete")
+    if result.get(_FAILED_PARTS.get(job.kind, "")):
+        return JobOutcome("incomplete")
     return JobOutcome("ready")
 
 
@@ -180,6 +197,8 @@ def _verdict_words(outcome: JobOutcome) -> str:
             return "Every result still holds."
         case "partial":
             return f"{n} of {_count(total, 'ticker', 'tickers')} could not be updated."
+        case "incomplete":
+            return "Not all of it worked. Open it to see what went wrong."
         case "ready":
             return "The result is ready."
 
