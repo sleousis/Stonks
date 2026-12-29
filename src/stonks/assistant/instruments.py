@@ -44,6 +44,8 @@ TEXT_ARGUMENTS: frozenset[str] = frozenset({"csv"})
 BENCHMARK_WORDS: frozenset[str] = frozenset({"AUTO", "EW", "NONE", "SPY.US"})
 #: Arguments that are the lookup: they take part of a ticker to search for.
 LOOKUPS: frozenset[tuple[str, str]] = frozenset({("get_universe_history", "ticker")})
+#: Free words to search for, in any tool. A guessed id there is looked up, not used.
+SEARCH_WORDS: frozenset[str] = frozenset({"q", "query", "search"})
 #: Result fields people write in: their words name no instrument.
 _PROSE: frozenset[str] = frozenset(
     {"name", "title", "label", "note", "notes", "text", "summary", "description", "reason"}
@@ -64,7 +66,9 @@ MOST_NAMED = 5
 
 def named(tool: str, arguments: Mapping[str, Any]) -> list[str]:
     """Every instrument the call names, upper case, once each and in order."""
-    kept = {k: v for k, v in arguments.items() if (tool, k) not in LOOKUPS}
+    kept = {
+        k: v for k, v in arguments.items() if k not in SEARCH_WORDS and (tool, k) not in LOOKUPS
+    }
     return list(dict.fromkeys(_named(kept)))
 
 
@@ -173,6 +177,7 @@ def is_refusal(sentence: str) -> bool:
 __all__ = [
     "ARGUMENTS",
     "LOOKUPS",
+    "SEARCH_WORDS",
     "held",
     "is_refusal",
     "named",

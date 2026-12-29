@@ -81,6 +81,13 @@ def test_a_ticker_from_memory_is_looked_up_first(tmp_path):
     assert (metas[0]["status"], metas[0]["reason"]) == ("not_run", LOOK_UP_REASON)
 
 
+def test_a_ticker_from_memory_may_be_searched_for(tmp_path):
+    """The refusal says to search, so a search with the guessed id runs."""
+    find = call("search_instruments", {"q": "AAA.US"})
+    ran, _ = _play(tmp_path, [_bars("AAA.US"), find, _bars("AAA.US", "b2"), "Done."], "Triple A?")
+    assert [n for n, _ in ran] == ["search_instruments", "get_bars"]
+
+
 def test_the_model_reads_which_ids_and_what_to_do(tmp_path):
     turns = [Script(calls=(_bars("ZZZ.US"),)), Script(text="I looked.")]
     model = FakeChatModel(turns=turns)
@@ -175,6 +182,7 @@ def test_every_place_a_call_can_name_an_instrument():
     assert named(benchmark="QQQ.US") == ["QQQ.US"]
     assert named(q="apple", interval="1d", class_path="stonks.x:Y") == []
     assert instruments.named("get_universe_history", {"ticker": "AAP"}) == []
+    assert instruments.named("search_instruments", {"q": "AAPL.US"}) == []
 
 
 def test_every_tool_argument_that_takes_an_instrument_is_checked():
