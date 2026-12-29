@@ -68,6 +68,8 @@ describe('DraftPage', () => {
     // The compare section loads its list: draft-compare.spec.ts covers it.
     controller.match((r) => r.method === 'GET' && r.url.includes('/backtests?'));
     controller.match((r) => r.method === 'GET' && r.url.endsWith('/checks'));
+    // The values follow a moment after the flow: flow-live.spec.ts covers them.
+    controller.match((r) => r.url.endsWith('/flow/values'));
     controller.verify();
   });
 
