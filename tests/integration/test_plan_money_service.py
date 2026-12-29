@@ -17,6 +17,7 @@ from stonks.app.plan_actions import AppPlanActions
 from stonks.app.plan_views import PlanPreviewAsk
 from stonks.app.plans import DraftOnlyError
 from stonks.auth.errors import StepUpRequired
+from stonks.config import Settings
 from stonks.execution.brokers.base import PlanInstrument
 from stonks.ingest.pipeline import _rows_to_df
 from stonks.ingest.schemas import TickerProfile
@@ -167,6 +168,9 @@ def test_the_form_shows_the_conversion_and_its_least_fee_and_warns(world):
 
 def test_the_cost_of_a_date_holds_the_share_tax(world):
     """A plan's planned cost and its ticket charge what the fill pays."""
+    world.settings.backtest = Settings.model_validate(
+        {"backtest": {"costs": {"market_taxes": {"enabled": True}}}}
+    ).backtest
 
     def fees() -> float:
         ctx = world.plans._ctx
