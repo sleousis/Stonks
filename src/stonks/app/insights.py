@@ -901,7 +901,7 @@ class InsightsService:
         it. Cash is in the base currency already. A holding whose currency
         has no rate keeps only its own value, so no sum counts it."""
         base = loaded.book.base_currency
-        today = datetime.now(UTC).date()
+        today = SYSTEM_CLOCK.now().date()
         units = [major_unit(h.currency) for h in loaded.book.holdings]
         foreign = {
             code
