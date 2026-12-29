@@ -212,6 +212,10 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Confirm it again in Approvals after the update."),
     _E("price_moved", 409, "The price moved too far since the draft was made.",
        "Review the new price and make a new draft."),
+    _E("plan_draft_only", 409, "Only you can change a real-money plan, and only in the app.",
+       "Send the change as a draft, then apply it in the app.", refusal=True),
+    _E("plan_split_question", 409, "The numbers look like shares from before a split.",
+       "Say whether they are old or new shares and send them again."),
     _E("would_short", 409, "The suggested sell is larger than the free position, so it would "
        "open a short.",
        "Lower the quantity to at most what the portfolio holds.", refusal=True),

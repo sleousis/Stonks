@@ -1311,6 +1311,8 @@ it leaves a `request.refused` row in the audit log.
 | `password_change_required` | 403 | You still use the first password an admin set. | Choose your own password, then try again. Audited. |
 | `password_unchanged` | 422 | The new password is the one you already have. | Choose a different password. |
 | `pdf_locked` | 422 | The PDF is password protected. | Attach a copy without a password. |
+| `plan_draft_only` | 409 | Only you can change a real-money plan, and only in the app. | Send the change as a draft, then apply it in the app. Audited. |
+| `plan_split_question` | 409 | The numbers look like shares from before a split. | Say whether they are old or new shares and send them again. |
 | `portfolio_name_mismatch` | 422 | The name you typed is not this portfolio's name. | Type the name exactly as shown. |
 | `portfolio_name_required` | 422 | Approve and auto need the portfolio's name typed. | Type the portfolio's name to confirm. |
 | `price_moved` | 409 | The price moved too far since the draft was made. | Review the new price and make a new draft. |

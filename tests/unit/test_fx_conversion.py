@@ -376,7 +376,7 @@ def test_the_broker_waits_for_a_slow_conversion_to_fill():
         waits.append(seconds)
         trade = next(t for c, t in gw.sent if c.sec_type == "CASH")
         if len(waits) == 2:
-            gw.fill(trade.order_ref, trade.total_quantity, 1.1)
+            gw.fill(trade.order_ref, trade.total_quantity, 1.1, commission=1.75, currency="EUR")
 
     funding = FxFunding(base_currency="EUR", record=None)
     broker = IbkrBroker(gw, mode="paper", fx_funding=funding, sleep=sleep)

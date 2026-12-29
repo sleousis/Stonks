@@ -97,10 +97,15 @@ def test_without_an_exchange_rate_nothing_is_claimed(book) -> None:
 
 
 def test_a_simulated_and_a_csv_portfolio_are_never_read(book) -> None:
-    sync(book, book.pid, D(2), 100.0)
-    sync(book, book.pid, D(3), 600.0)
-    book.execute("UPDATE broker_connections SET provider = 'csv'")
-    assert _found(book) == []
+    owner = book.sql("SELECT owner_id FROM portfolios WHERE id = ?", [book.pid])[0][0]
+    scope = Scope.for_user(UserRepository(book).get(owner))
+    simulated = PortfolioRepository(book).create(scope, name="S").id
+    imported = PortfolioRepository(book).create(scope, name="C").id
+    link(book, imported, provider="csv")
+    for pid in (simulated, imported):
+        sync(book, pid, D(2), 100.0)
+        sync(book, pid, D(3), 600.0)
+        assert unconfirmed_inflows(book, pid) == []
 
 
 def test_the_return_leaves_it_out_and_says_it_is_not_final(book) -> None:

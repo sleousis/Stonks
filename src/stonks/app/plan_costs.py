@@ -78,7 +78,7 @@ def estimate(
         plan_currency=currency,
         currencies=units,
         rate=rate,
-        fx=ctx.settings.brokers.ibkr.fx_conversion,
+        fx=ctx.settings.brokers.ibkr.orders.fx_conversion,
     )
 
 

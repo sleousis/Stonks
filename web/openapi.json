@@ -146044,6 +146044,22 @@
       "status": 422
     },
     {
+      "action": "Send the change as a draft, then apply it in the app.",
+      "code": "plan_draft_only",
+      "generic": false,
+      "meaning": "Only you can change a real-money plan, and only in the app.",
+      "refusal": true,
+      "status": 409
+    },
+    {
+      "action": "Say whether they are old or new shares and send them again.",
+      "code": "plan_split_question",
+      "generic": false,
+      "meaning": "The numbers look like shares from before a split.",
+      "refusal": false,
+      "status": 409
+    },
+    {
       "action": "Type the name exactly as shown.",
       "code": "portfolio_name_mismatch",
       "generic": false,

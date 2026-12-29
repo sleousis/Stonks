@@ -232,7 +232,7 @@ describe('PlanPage', () => {
     const money = el.querySelector('app-plan-money')!;
     expect(money.textContent).toContain('1,600.00');
     expect(money.textContent).toContain('0.88% of all money put in');
-    expect(money.textContent).toContain('the real cost is higher');
+    expect(money.textContent).toContain('the real cost can be higher');
     expect(money.textContent).not.toContain('Waits for a buy');
     const rows = () => [...money.querySelectorAll('tbody tr')];
     expect(rows().length).toBe(6);
@@ -618,6 +618,7 @@ describe('PlanPage', () => {
     const req = await nextRequest(http, '/api/plans/pln_1', 'PUT');
     expect(req.request.body).toEqual({
       ...plan().terms,
+      broker_plan: false,
       target: { kind: 'mix', weights: { 'BBB.XETRA': 0.4, 'CCC.XETRA': 0.6 } },
     });
     req.flush(plan());

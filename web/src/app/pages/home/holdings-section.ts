@@ -61,8 +61,8 @@ const TOP_HOLDINGS = 8;
           <ul class="holdings" [attr.aria-label]="'Holdings' | t">
             @for (h of holdings(); track h.ticker) {
               <li class="grid">
-                <span class="ticker"
-                  >{{ h.ticker }}
+                <span class="name">
+                  <span class="ticker">{{ h.ticker }}</span>
                   @if (h.part) {
                     <span class="part">{{
                       'Sell this part at your broker: {n}' | t: { n: h.part }
@@ -128,6 +128,9 @@ const TOP_HOLDINGS = 8;
     .r {
       text-align: right;
     }
+    .name {
+      min-width: 0;
+    }
     .ticker {
       font-weight: var(--weight-bold);
       overflow-wrap: anywhere;
@@ -177,7 +180,7 @@ const TOP_HOLDINGS = 8;
         gap: 2px var(--space-3);
         padding: var(--space-3) 0;
       }
-      .ticker {
+      .name {
         grid-area: ticker;
       }
       .qty {

@@ -591,6 +591,7 @@ class ExecutionService:
                 prices = fx.convert_prices(prices)
             model = self._ctx.settings.backtest.costs.build()
             orders = []
+            shown = costs or {}
             for ticker, (client_id, shares) in todo.items():
                 price = prices.get(ticker)
                 if price is None:
@@ -623,7 +624,7 @@ class ExecutionService:
                             "due_date": due.isoformat(),
                             "note": reason,
                         }
-                        | ({"plan_cost": dict(costs[ticker])} if ticker in (costs or {}) else {}),
+                        | ({"plan_cost": dict(shown[ticker])} if ticker in shown else {}),
                         expected_cost_bps=paid / (price * shares) * 1e4,
                         position_effect="open",
                     )
