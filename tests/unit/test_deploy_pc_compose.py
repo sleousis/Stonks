@@ -234,6 +234,12 @@ def test_the_model_server_matches_the_native_ollama_version():
     assert _base()["model-server"]["image"].startswith("ollama/ollama:0.40.21@")
 
 
+def test_dependabot_leaves_the_model_server_version_alone():
+    config = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+    compose = next(u for u in config["updates"] if u["package-ecosystem"] == "docker-compose")
+    assert {"dependency-name": "ollama/ollama"} in compose["ignore"]
+
+
 # ---- monitoring profile ---------------------------------------------------------
 
 
