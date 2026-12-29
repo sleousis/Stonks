@@ -167,9 +167,7 @@ export function verdict(view: TogetherView): string | null {
   const own = view.left_out.length
     ? t('The {n} holdings with a figure spread risk like {bets} unrelated ones.', values)
     : t('Your {n} holdings spread risk like {bets} unrelated ones.', values);
-  let head = mine
-    ? own
-    : t('These {n} names spread risk like {bets} unrelated ones.', values);
+  let head = mine ? own : t('These {n} names spread risk like {bets} unrelated ones.', values);
   if (whole.holdings === 1) {
     head = mine
       ? t('There is 1 holding with a figure, so everything rests on it.')
