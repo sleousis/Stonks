@@ -15,7 +15,8 @@
 #
 # --with-data goes on without everything written since that deploy (ticks,
 # orders, ingests), which stays in pre-restore-<time> in the data folder. Use
-# it only when the newer version's migrations broke the old one.
+# it only when the newer version's migrations broke the old one. Everybody signs
+# in again, and portfolios at a broker stay halted until a reconcile passes.
 set -Eeuo pipefail
 
 DEPLOY_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -32,7 +33,7 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 	--with-data) with_data=1 ;;
 	-h | --help)
-		sed -n '2,19p' "$0"
+		sed -n '2,20p' "$0"
 		exit 0
 		;;
 	--override)
@@ -70,6 +71,10 @@ if [ "$with_data" = 1 ]; then
 		exit 1
 	}
 	snapshot_room || exit 1
+	can_secure "$target" || {
+		log "$target cannot make restored data safe to start on, nothing was stopped. Pick a newer tag, or go back without --with-data"
+		exit 1
+	}
 fi
 drain_app "rollback to $target" "$override_reason" || exit 4
 ran=1
@@ -92,7 +97,7 @@ if [ "$with_data" = 1 ]; then
 	# Keep what we are about to overwrite, just in case.
 	snapshot_create "before-rollback-$(date -u +%Y%m%dT%H%M%SZ)" || give_up "the safety copy of the data failed"
 	restored=0
-	snapshot_restore "$snap" || restored=$?
+	snapshot_restore "$snap" "$target" || restored=$?
 	if [ "$restored" = 1 ]; then
 		give_up "the snapshot could not be put back"
 	elif [ "$restored" != 0 ]; then

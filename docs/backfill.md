@@ -16,7 +16,7 @@ flowchart LR
 ## Before the first run
 
 1. Back up `data/lake.duckdb` and `data/state.sqlite` (`stonks backup backup`).
-2. Run `uv run stonks db init`. The backfill needs the lake's `instruments` table, lake migration 026 and state migration 061. An install that ran an earlier backfill must run it again before the new phases.
+2. Run `uv run stonks db init`. The backfill needs the lake's `instruments` table, lake migrations 026 and 043 and state migration 061. An install that ran an earlier backfill must run it again before the new phases.
 3. For a big lake, move bars to Parquet first: `uv run python -m stonks.store.bars_migrate --to parquet`.
 4. Tell Stonks the plan. The shipped default is the free plan, which the backfill refuses. Set it in your own config or the environment, never in the shipped `config/default.toml`:
 
@@ -39,6 +39,7 @@ uv run stonks ingest backfill run --max-calls 5000   # a short trial
 uv run stonks ingest backfill status [--json]
 uv run stonks ingest backfill failed [--phases daily] # what failed, with the last error
 uv run stonks ingest backfill retry [--phases daily] --reason "vendor is back" # failed units get new attempts
+uv run stonks ingest backfill preview                # what reading older insider reports again would take
 ```
 
 Use `--until-budget` when a scheduler starts the run each day. Without it the process sleeps until 10 minutes after midnight UTC and goes on. Start a long run hidden and at low priority, for example on Windows:
@@ -81,6 +82,7 @@ The CLI finds the app at `--server`, else `STONKS_API_URL`, `[scheduler].api_url
 | `POST /api/ingest/backfill/resume` | starts it again with the same phases (`reason`) |
 | `GET /api/ingest/backfill/failed` | the failed units with their last error, newest first in each phase (`phase` limits them to one) |
 | `POST /api/ingest/backfill/retry` | failed units get new attempts (`reason`, and `phases`, default every phase) |
+| `GET /api/ingest/backfill/preview` | what the phase `insider_lines` would read again, and about how long it takes (`phase=insider_lines`) |
 | `GET /api/ingest/backfill/status` | what `status --json` prints, plus `state` (`off`, `idle`, `running`, `pausing`, `paused`, `finished`, `stopped`, `failed`), `running`, `paused`, and `summary_age_seconds` and `note` (below) |
 
 The MCP read tool `backfill_status` returns the same status.
@@ -144,6 +146,9 @@ Phases run in this order. Each is one module in `src/stonks/ingest/backfill/phas
 | `edgar` | each active US stock, each manager in `edgar_filers` | `corporate_filings` (every form), insider trades from Form 4, `institutional_holdings` from 13F, each with its acceptance time | free |
 | `borrow` | each IBKR short stock market, each day | `borrow_rates` (the files hold today only) | free |
 | `tvl` | each DefiLlama chain, each day | `defi_tvl`, the whole series each time | free |
+| `insider_lines` (only on request) | each ticker with insider reports stored before their lines had numbers | `insider_transactions` line by line, the old rows kept in `insider_transactions_replaced` ([edgar.md](edgar.md#insider-trades-and-amendments)) | free |
+
+`daily_volume` and `insider_lines` repair rows stored earlier. They never run with the others: name them in `--phases`. Look first at what they would do: [Volume before splits](#volume-before-splits) for the first, `stonks ingest backfill preview` for the second. In the app, start the backfill without `--phases` afterwards, since the app keeps the phases it was last started with.
 
 Within a phase, stocks run first, then ETFs, then funds, and active names before delisted ones. Large indices (S&P 500, Nasdaq 100, FTSE, DAX and others) and the US exchange come first in their phases. Forex pairs and money market rates are not instruments (`skip_exchanges`). One `/fundamentals` call fills the profile, the statements and the holdings together, so a stock never pays for it twice.
 
