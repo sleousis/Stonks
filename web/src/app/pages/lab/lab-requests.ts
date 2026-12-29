@@ -27,7 +27,7 @@ export type { SurvivalTestInfo, SurvivalTestName } from '../../shared/lab-result
 export { SURVIVAL_TESTS } from '../../shared/lab-results/survival-tests';
 export type SuitePreset = NonNullable<LabRunRequest['preset']>;
 export type SuiteChoice = SuitePreset | 'custom';
-export type CostChoice = 'configured' | 'zero' | 'realistic' | 'flat';
+export type CostChoice = 'configured' | 'flat' | CostModelPreset['name'];
 /** `default` sends nothing: the server's default benchmark. */
 export type BenchmarkChoice = 'default' | 'auto' | 'EW' | 'ticker' | 'none';
 export type RetuneChoice = 'default' | 'auto' | 'yes' | 'no';
@@ -387,21 +387,30 @@ export function costErrors(f: CostForm): FormErrors {
  * The cost part of a backtest body. A preset and flat costs are mutually
  * exclusive, and "configured" sends neither: the server then charges the
  * costs the admin set up for backtests (P18: costs are on by default).
+ * Every other choice goes out by name, and the server refuses one it does
+ * not know.
  */
 export function costFields(
   f: CostForm,
 ): Pick<BacktestRequest, 'cost_model' | 'slippage_bps' | 'fee_per_trade'> {
-  if (f.cost === 'zero' || f.cost === 'realistic') return { cost_model: f.cost };
-  if (f.cost === 'flat')
-    return { slippage_bps: f.slippageBps ?? 0, fee_per_trade: f.feePerTrade ?? 0 };
-  return {};
+  if (f.cost !== 'flat') return labCostFields(f);
+  // The server reads 0 and 0 as "not given" and charges the defaults.
+  if (!f.slippageBps && !f.feePerTrade) return { cost_model: 'zero' };
+  return { slippage_bps: f.slippageBps ?? 0, fee_per_trade: f.feePerTrade ?? 0 };
+}
+
+/** The cost part of a lab run's body. A lab run takes no flat costs. */
+export function labCostFields(f: CostForm): Pick<LabRunRequest, 'cost_model'> {
+  return f.cost === 'configured' || f.cost === 'flat' ? {} : { cost_model: f.cost };
 }
 
 /** One line under the cost field saying what the choice charges. */
 export function costHint(cost: CostChoice, presets: readonly CostModelPreset[]): string {
   if (cost === 'configured') return t('The fees and slippage your admin set up for backtests.');
   if (cost === 'flat') return t('A flat slippage on every fill and a fixed fee per trade.');
-  return presets.find((m) => m.name === cost)?.description ?? '';
+  // The server's own words, in Greek too: the catalogue holds each of them.
+  const hint = presets.find((m) => m.name === cost)?.description;
+  return hint ? t(hint) : '';
 }
 
 /**

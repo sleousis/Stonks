@@ -152,13 +152,22 @@ def test_figure_marks_are_named_buttons_with_a_glyph(browse, stack, viewport):
     expect(source).to_have_text("\u2022")
     expect(flag).to_have_text("?")
     source_name = source.get_attribute("aria-label") or ""
-    assert source_name.startswith("Source: ") and "list_portfolios" in source_name, source_name
+    assert source_name.startswith("Source: ") and "Marks book, Cash" in source_name, source_name
     flag_name = flag.get_attribute("aria-label") or ""
     assert flag_name, "the unverified mark has no accessible name"
     flag.click()
     expect(flag).to_have_attribute("aria-expanded", "true")
     expect(last).to_contain_text(flag_name)
+    # The source stands beside the figure on a tap (CHAT-GRND-1) ...
+    source.click()
+    expect(source).to_have_attribute("aria-expanded", "true")
+    expect(last).to_contain_text(source_name)
     _axe(page, "assistant figure marks", viewport)
+    # ... and "Show data" opens the tool card it came from.
+    last.get_by_role("button", name="Show data").click()
+    expect(last.locator("app-tool-row button.head").first).to_have_attribute(
+        "aria-expanded", "true"
+    )
 
 
 @pytest.mark.parametrize(

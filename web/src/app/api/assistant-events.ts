@@ -389,11 +389,40 @@ export type FigureStatus =
   | 'mixed_currency'
   | 'memory';
 
+/** Where a figure came from: a tool card, or a file the person attached (CHAT-GRND-1). */
+export interface FigureSource {
+  toolCallId: string | null; // null: it came from a file
+  tool: string;
+  key: string;
+  asOf: number | null;
+  /** The attached file's name. */
+  file?: string;
+  ticker?: string;
+  /** What its row is called when that is no ticker: "Technology", "250 call". */
+  row?: string;
+  /** The name of the value in the result, as the tool wrote it. */
+  field?: string;
+  measure?: { id: string; label: string };
+  /** The day of the row (YYYY-MM-DD). */
+  day?: string;
+  value?: number;
+  unit?: 'money' | 'percent' | 'ratio' | 'count';
+  currency?: string;
+}
+
+/** What the answer says about a figure that its data does not (CHAT-GRND-2). */
+export interface FigureMismatch {
+  on: 'ticker' | 'measure' | 'unit' | 'sign' | 'date' | 'row';
+  said?: string;
+}
+
 export interface Figure {
   text: string;
   occurrence: number; // n-th occurrence of text in the answer's plain text, from 0
   status: FigureStatus;
-  source?: { toolCallId: string; tool: string; key: string; asOf: number | null };
+  source?: FigureSource;
+  /** Set on an unverified figure the data holds as something else. */
+  mismatch?: FigureMismatch;
   computable?: {
     kind: 'return' | 'pnl' | 'position_value' | 'position_size';
     args: Record<string, string>;
