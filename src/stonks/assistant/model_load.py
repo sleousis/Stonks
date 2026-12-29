@@ -1,4 +1,5 @@
-"""Model loads that run to the end, one per server and model.
+"""Model loads that run to the end, one per server and model, and the body
+every load sends (:func:`load_body`).
 
 Ollama aborts a load when its client closes the connection ("client
 connection closed before llama-server finished loading, aborting load").
@@ -29,6 +30,13 @@ from typing import Any
 
 #: The longest one load may take before it is given up (and aborted).
 DEFAULT_CEILING_SECONDS = 1800.0
+
+
+def load_body(model: str, *, num_ctx: int, keep_alive: str) -> dict[str, Any]:
+    """The ``/api/generate`` body that loads ``model`` as the chat uses it.
+    Without ``num_ctx`` Ollama picks its own window, 4k on a card under
+    24 GB, and loads the model again when the chat asks for its own."""
+    return {"model": model, "keep_alive": keep_alive, "options": {"num_ctx": num_ctx}}
 
 
 class LoadCeiling(TimeoutError):

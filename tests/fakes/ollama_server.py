@@ -83,6 +83,10 @@ class FakeOllama:
     #: Answer /api/chat with this status and body instead.
     chat_error: tuple[int, str] | None = None
     down: bool = False
+    #: The window of a load that names none: 4k on a card under 24 GB (Ollama's docs).
+    default_context: int = 4096
+    #: How many times a model was loaded or loaded again with another window.
+    loads: int = 0
     #: The digest ``/api/tags`` lists for a model (the real server sends none
     #: in ``/api/show``).
     tag_digests: dict[str, str] = field(default_factory=dict[str, str])
@@ -91,6 +95,23 @@ class FakeOllama:
     requests: list[tuple[str, dict[str, Any]]] = field(
         default_factory=list[tuple[str, dict[str, Any]]]
     )
+
+    def _load(self, name: str, body: dict[str, Any]) -> None:
+        """Every request that runs the model loads it with the window it asks
+        for, at most the model's own, and loads it again when that differs."""
+        if body.get("keep_alive") == 0:
+            self.loaded.pop(name, None)
+            return
+        info: dict[str, Any] = self.models[name].get("model_info") or {}
+        most = max((v for k, v in info.items() if k.endswith(".context_length")), default=1 << 30)
+        window = min((body.get("options") or {}).get("num_ctx") or self.default_context, most)
+        if self.loaded.get(name, {}).get("context_length") != window:
+            self.loads += 1
+            self.loaded[name] = {
+                "size": 6_000_000_000,
+                "size_vram": 6_000_000_000,
+                "context_length": window,
+            }
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         if self.down:
@@ -121,11 +142,7 @@ class FakeOllama:
             name = body.get("model", "")
             if name not in self.models:
                 return httpx2.Response(404, json={"error": "not found"})
-            self.loaded[name] = {
-                "size": 6_000_000_000,
-                "size_vram": 6_000_000_000,
-                "context_length": 32768,
-            }
+            self._load(name, body)
             return httpx2.Response(200, json={"done": True})
         if path == "/api/chat":
             if self.chat_error is not None:
@@ -136,6 +153,7 @@ class FakeOllama:
                     404,
                     json={"error": f"model '{body.get('model')}' not found, try pulling it first"},
                 )
+            self._load(body["model"], body)
             steps = self.chats.pop(0) if self.chats else [chunk("ok"), done()]
             return httpx2.Response(
                 200, stream=_Body(steps), headers={"content-type": "application/x-ndjson"}

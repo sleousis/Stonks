@@ -22845,6 +22845,55 @@
         "title": "HoldingAgreement",
         "type": "object"
       },
+      "HoldingChangeView": {
+        "properties": {
+          "currency": {
+            "description": "The base currency every amount is in.",
+            "title": "Currency",
+            "type": "string"
+          },
+          "end_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it had no price or rate.",
+            "title": "End Value"
+          },
+          "parts": {
+            "$ref": "#/components/schemas/ValuePartsView"
+          },
+          "start_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it had no price or rate.",
+            "title": "Start Value"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "start_value",
+          "end_value",
+          "currency",
+          "parts"
+        ],
+        "title": "HoldingChangeView",
+        "type": "object"
+      },
       "HoldingRisk": {
         "properties": {
           "closest": {
@@ -75040,6 +75089,253 @@
         "title": "ValidationIssue",
         "type": "object"
       },
+      "ValueChangeView": {
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValuePartsView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What belongs to no holding. The holdings and this row add up to the change."
+          },
+          "change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "end_value less start_value: the sum of the parts.",
+            "title": "Change"
+          },
+          "costs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueCostsView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "description": "The base currency every amount is in.",
+            "title": "Currency",
+            "type": "string"
+          },
+          "currency_not_counted": {
+            "default": false,
+            "description": "True when a paper portfolio holds shares in another currency: it counts them one for one, so currency moves are not in its value.",
+            "title": "Currency Not Counted",
+            "type": "boolean"
+          },
+          "end_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Day"
+          },
+          "end_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Value"
+          },
+          "fx_missing": {
+            "description": "Currencies with no rate.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Fx Missing",
+            "type": "array"
+          },
+          "gain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The change with deposits and withdrawals taken out. Null when one of them has no exchange rate or cash is not confirmed as a deposit, since the gain would then hold money that was moved.",
+            "title": "Gain"
+          },
+          "holdings": {
+            "description": "One row per holding, the largest effect first.",
+            "items": {
+              "$ref": "#/components/schemas/HoldingChangeView"
+            },
+            "title": "Holdings",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValuePartsView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period": {
+            "enum": [
+              "1d",
+              "1w",
+              "1m",
+              "3m",
+              "ytd",
+              "1y",
+              "inception"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "series": {
+            "description": "paper, or live (real money).",
+            "enum": [
+              "paper",
+              "live"
+            ],
+            "title": "Series",
+            "type": "string"
+          },
+          "start_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the history does not reach back so far.",
+            "title": "Start Day"
+          },
+          "start_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Value"
+          },
+          "unconfirmed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cash that went up at the broker with no listed reason. It is in what is left over. Null when there is none.",
+            "title": "Unconfirmed"
+          },
+          "unexplained": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueUnexplainedView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unpriced": {
+            "description": "Holdings with no price or rate, left out of the split.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unpriced",
+            "type": "array"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "period",
+          "currency",
+          "series",
+          "start_day",
+          "end_day",
+          "start_value",
+          "end_value",
+          "change",
+          "gain",
+          "parts",
+          "costs",
+          "unexplained",
+          "account"
+        ],
+        "title": "ValueChangeView",
+        "type": "object"
+      },
+      "ValueCostsView": {
+        "description": "The costs part by kind, negative when paid.",
+        "properties": {
+          "currency": {
+            "description": "The base currency every amount is in.",
+            "title": "Currency",
+            "type": "string"
+          },
+          "fees": {
+            "description": "Fees of the trades.",
+            "title": "Fees",
+            "type": "number"
+          },
+          "other": {
+            "description": "Borrow fees, debit interest and fees of no trade.",
+            "title": "Other",
+            "type": "number"
+          },
+          "slippage": {
+            "description": "Fill price against the market price when the order arrived. 0 when no arrival price was recorded.",
+            "title": "Slippage",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fees",
+          "slippage",
+          "other",
+          "currency"
+        ],
+        "title": "ValueCostsView",
+        "type": "object"
+      },
       "ValueCount": {
         "properties": {
           "of": {
@@ -75088,6 +75384,75 @@
           "has_bars"
         ],
         "title": "ValueName",
+        "type": "object"
+      },
+      "ValuePartsView": {
+        "description": "What each cause added to the value, or took from it when negative.",
+        "properties": {
+          "cash": {
+            "description": "Interest and other cash entries.",
+            "title": "Cash",
+            "type": "number"
+          },
+          "costs": {
+            "description": "Fees, slippage and financing, negative when paid.",
+            "title": "Costs",
+            "type": "number"
+          },
+          "currency": {
+            "description": "The base currency every amount is in.",
+            "title": "Currency",
+            "type": "string"
+          },
+          "deposits": {
+            "description": "Deposits less withdrawals. Money moved, never a gain.",
+            "title": "Deposits",
+            "type": "number"
+          },
+          "dividends": {
+            "description": "Dividends received, net of withholding.",
+            "title": "Dividends",
+            "type": "number"
+          },
+          "exchange_rates": {
+            "description": "What moves of exchange rates added.",
+            "title": "Exchange Rates",
+            "type": "number"
+          },
+          "price": {
+            "description": "Price moves of the shares held at the start, up to the end or their sale.",
+            "title": "Price",
+            "type": "number"
+          },
+          "total": {
+            "description": "The sum of the parts.",
+            "title": "Total",
+            "type": "number"
+          },
+          "trades": {
+            "description": "What the shares bought (or sold short) in the period made since. The money a purchase cost is not a loss and is not in here.",
+            "title": "Trades",
+            "type": "number"
+          },
+          "unexplained": {
+            "description": "What is left over, never folded into another part.",
+            "title": "Unexplained",
+            "type": "number"
+          }
+        },
+        "required": [
+          "price",
+          "exchange_rates",
+          "trades",
+          "dividends",
+          "costs",
+          "cash",
+          "deposits",
+          "unexplained",
+          "total",
+          "currency"
+        ],
+        "title": "ValuePartsView",
         "type": "object"
       },
       "ValueSourceView": {
@@ -75161,6 +75526,39 @@
           "source"
         ],
         "title": "ValueSourceView",
+        "type": "object"
+      },
+      "ValueUnexplainedView": {
+        "description": "Where the left over amount was found. The three can cancel.",
+        "properties": {
+          "cash": {
+            "description": "Cash that moved with no entry behind it.",
+            "title": "Cash",
+            "type": "number"
+          },
+          "currency": {
+            "description": "The base currency every amount is in.",
+            "title": "Currency",
+            "type": "string"
+          },
+          "prices": {
+            "description": "The snapshots' own values against the prices known now: a price corrected later, a holding with no price, or a split booked late.",
+            "title": "Prices",
+            "type": "number"
+          },
+          "shares": {
+            "description": "Shares held at the end that no trade or split accounts for, at the end price.",
+            "title": "Shares",
+            "type": "number"
+          }
+        },
+        "required": [
+          "shares",
+          "cash",
+          "prices",
+          "currency"
+        ],
+        "title": "ValueUnexplainedView",
         "type": "object"
       },
       "ValuesSummary": {
@@ -108979,6 +109377,126 @@
           "insights"
         ],
         "x-permission": "portfolio.totals"
+      }
+    },
+    "/api/insights/value-change": {
+      "get": {
+        "description": "Why the value of one of your portfolios changed over a period: price\nmoves, currency, trades, dividends, costs, other cash, deposits and what\nis left over, in total and per holding. The parts add up to the change.",
+        "operationId": "getValueChange",
+        "parameters": [
+          {
+            "description": "The same periods as pnl in GET /api/insights.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "inception",
+              "description": "The same periods as pnl in GET /api/insights.",
+              "enum": [
+                "1d",
+                "1w",
+                "1m",
+                "3m",
+                "ytd",
+                "1y",
+                "inception"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValueChangeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Value Change",
+        "tags": [
+          "insights"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/jobs": {

@@ -3,16 +3,24 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import Any
 
 from stonks.assistant import catalog, compute
-from stonks.assistant.chat_grounding import known_values
+from stonks.assistant.figures.facts import walk_texts, walk_tools
 from stonks.assistant.model import ToolCall
 from stonks.assistant.tools import ToolOutcome
 from stonks.assistant.turn.branch import Branch
 from stonks.assistant.turn.context import TurnContext, log
 from stonks.assistant.turn.offers import Offers
 from stonks.assistant.turn.types import SkillLoader
+
+
+def _without_inputs(answer: Any) -> Any:
+    if not isinstance(answer, dict) or not isinstance(answer.get("result"), dict):  # pyright: ignore[reportUnknownMemberType]
+        return answer  # pyright: ignore[reportUnknownVariableType]
+    result: dict[str, Any] = answer["result"]
+    return {**answer, "result": {k: v for k, v in result.items() if k != "inputs"}}  # pyright: ignore[reportUnknownVariableType]
 
 
 class OwnTools:
@@ -84,22 +92,21 @@ class OwnTools:
 
     def _compute(self, args: dict[str, Any]) -> ToolOutcome:
         """``compute_figure``: the sum in Stonks code, over inputs this
-        turn's tool data or the person's messages hold (CHAT-GRND-15)."""
-        kind = str(args.get("kind", ""))
+        turn's tool data holds (CHAT-GRND-15, CHAT-GRND-22)."""
         raw = args.get("inputs")
         inputs: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}  # pyright: ignore[reportUnknownArgumentType]
+        tools, users = self._branch.turn_data()
+        # an earlier sum's result is data, the inputs it repeats are not
+        told = [
+            replace(t, result=_without_inputs(t.result)) if t.tool == compute.COMPUTE_TOOL else t
+            for t in tools
+        ]
         try:
-            result = compute.compute(kind, inputs)
+            result = compute.figure(
+                str(args.get("kind", "")), inputs, walk_tools(told).facts, walk_texts(users)
+            )
         except compute.ComputeError as exc:
             return ToolOutcome(ok=False, error=str(exc))
-        tools, users = self._branch.turn_data()
-        missing = compute.unknown_inputs(result["inputs"], known_values(tools, users))
-        if missing:
-            return ToolOutcome(
-                ok=False,
-                error=f"{', '.join(missing)} not found in this turn's Stonks data or the "
-                "person's messages: read the values with a tool first",
-            )
         return ToolOutcome(ok=True, content=result)
 
     def _search_chats(self, query: str) -> dict[str, Any]:
