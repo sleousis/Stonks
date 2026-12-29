@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -324,7 +324,7 @@ class AssistantChatService(
         )
         #: What runs beside the chat while the app serves. ``Services.create``
         #: adds the people's tasks.
-        self.followers: list[Callable[[], Awaitable[None]]] = [self.job_reports.follow]
+        self.followers: list[Callable[[], Coroutine[Any, Any, None]]] = [self.job_reports.follow]
 
     @property
     def config(self) -> AssistantConfig:

@@ -35,6 +35,7 @@ from typing import Annotated, Any
 from urllib.parse import quote
 
 import anyio
+from anyio import to_thread
 from pydantic import Field, StringConstraints
 
 from stonks.accounts.users import UserRepository
@@ -360,7 +361,7 @@ class AssistantTaskService:
         finally:
             own.shutdown(wait=False, cancel_futures=True)
 
-    async def step(self, in_thread: InThread = anyio.to_thread.run_sync) -> None:
+    async def step(self, in_thread: InThread = to_thread.run_sync) -> None:
         """One pass: end what finished, miss what is too late, start one."""
         running = 0
         for run, task in await in_thread(self.store.open_runs):
