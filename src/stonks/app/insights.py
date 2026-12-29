@@ -857,7 +857,7 @@ class InsightsService:
     # ---- loading ---------------------------------------------------------------
 
     def book(self, portfolio_id: str) -> Book:
-        """The portfolio's latest cash and holdings, each in its own currency."""
+        """The portfolio's latest cash and holdings, valued in its currency."""
         return self._load(portfolio_id).book
 
     def _load(self, portfolio_id: str) -> _Loaded:
