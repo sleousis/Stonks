@@ -269,7 +269,11 @@ def _invoke(line: str) -> Any:
 
 @pytest.fixture
 def answers(app, tmp_path) -> FakeApp:
-    (tmp_path / "recipe.json").write_text('{"factors": "alpha158"}', encoding="utf-8")
+    (tmp_path / "recipe.json").write_text(
+        '{"factors": "alpha158", "universe_id": "sp500", "first_cutoff": "2020-12-31",'
+        ' "last_cutoff": "2024-12-31"}',
+        encoding="utf-8",
+    )
     (tmp_path / "history.csv").write_text(
         "date,ticker,action\n2024-01-02,AAPL.US,add\n", encoding="utf-8"
     )
@@ -407,10 +411,12 @@ def test_pinned_lab_params_go_along(app):
 #: Read the lake, or only print. While the app holds it they end with one
 #: sentence and exit code 3: the console and the API show the same thing.
 READS = {
-    "audit filed-facts", "audit filing-review draw", "audit filing-review score", "audit sample-check", "calendars earnings-check", "calendars news", "calendars show",
+    "audit filed-facts", "audit filing-review draw", "audit filing-review score", "audit sample-check",
+    "audit source-compare", "calendars earnings-check", "calendars news", "calendars show",
     "data quarantine list",
     "db info", "factors bench", "factors check", "factors dataset", "factors list",
-    "factors rank-gap", "factors ranking list", "factors ranking scores", "factors ranking show",
+    "factors rank-gap", "factors ranking explain", "factors ranking-model list",
+    "factors ranking-model show", "factors ranking list", "factors ranking scores", "factors ranking show",
     "factors ranktest", "factors ranktest-verify", "factors show", "factors sources",
     "factors tearsheet",
     "factors values", "ingest exchanges",

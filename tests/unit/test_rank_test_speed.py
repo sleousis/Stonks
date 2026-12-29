@@ -75,7 +75,7 @@ def test_reading_in_parts_gives_the_same_panels(lake, monkeypatch, sampled):
 
 
 def test_the_market_tables_are_the_same_in_parts_and_from_the_cache(lake, tmp_path, monkeypatch):
-    model = CostModelSettings.realistic().build()
+    model = CostModelSettings(impact_model="sqrt_vol").build()
     whole = market_panel(lake, NAMES, START, END, cost_model=model)
     monkeypatch.setattr(vectorized, "_CHUNK_NAMES", 2)
     cache = MarketPanelCache(tmp_path / "market", keep=1)

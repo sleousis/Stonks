@@ -25,7 +25,7 @@ from tests.unit.test_learning_ranker import DATES, UNIVERSE, _closes, _lake
 
 FACTOR = "Ref($close, 20)/$close"
 FIXED = {"factor": FACTOR, "top_pct": 0.25, "sell_pct": 0.6}
-COSTS = CostModelSettings(equity=AssetClassCosts(half_spread_bps=5.0))
+COSTS = CostModelSettings(default=AssetClassCosts(half_spread_bps=5.0), impact_bps=100.0)
 
 
 @pytest.fixture(scope="module")

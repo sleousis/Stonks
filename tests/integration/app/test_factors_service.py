@@ -297,7 +297,7 @@ def test_a_rank_test_runs_unchanged_on_a_second_universe(service):
 
 def _person(settings, email: str):
     from stonks.accounts import Role, UserRepository
-    from stonks.app.auth import session_principal
+    from tests.integration.auth.helpers import session_principal
 
     with AppContext(settings).state() as state:
         user = UserRepository(state).create(email=email, name=email, role=Role.TRADER)

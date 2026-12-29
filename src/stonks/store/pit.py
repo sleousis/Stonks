@@ -711,7 +711,11 @@ class PointInTimeLake:
         (REQ-LEAD-HIST-14)."""
         key = ("european_facts", tuple(tickers) if tickers is not None else None)
         full = self._cached(key, lambda: self._lake.get_european_facts(tickers))
-        return full if full.empty else _rows(full, self._accepted(full))
+        if full.empty:
+            return full
+        # known_at is a day, not a time: that day's own decision is the first
+        known = pd.to_datetime(full["known_at"])
+        return _rows(full, known <= pd.Timestamp(self._filed_by))
 
     # ---- earnings reports -------------------------------------------------------
 
