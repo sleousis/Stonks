@@ -14,6 +14,7 @@ from stonks.store.failures import (
     DISK_FULL,
     LAKE_LOCKED,
     STATE_LOCKED,
+    lake_lost,
     storage_failure,
 )
 from stonks.store.lake import LakeLocked
@@ -65,6 +66,17 @@ def test_the_cause_is_found_behind_a_wrapping_error():
     outer = RuntimeError("could not store the result")
     outer.__cause__ = sqlite3.OperationalError("database or disk is full")
     assert storage_failure(outer) == DISK_FULL
+
+
+def test_a_lost_lake_is_told_from_an_error_the_next_statement_survives():
+    lost = duckdb.FatalException("FATAL Error: Failed to create checkpoint")
+    wrapped = RuntimeError("could not store the bars")
+    wrapped.__cause__ = lost
+    assert lake_lost(lost) and lake_lost(wrapped)
+    assert lake_lost(duckdb.InternalException("database has been invalidated because of ..."))
+    assert not lake_lost(duckdb.CatalogException("Catalog Error: Table bars does not exist"))
+    assert not lake_lost(duckdb.IOException("IO Error: No space left on device"))
+    assert not lake_lost(RuntimeError("the vendor said: database has been invalidated"))
 
 
 def test_the_sentences_say_what_to_do_and_name_no_file():

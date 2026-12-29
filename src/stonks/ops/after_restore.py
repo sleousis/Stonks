@@ -30,7 +30,8 @@ come back to life:
   so every link is closed and its owner makes a new one (CHAT-LIST-9).
 
 :func:`secure_restored_state` does all of it on the restored state DB.
-:func:`stonks.ops.restore.restore_backup` calls it after migrations.
+:func:`stonks.ops.restore.restore_backup` calls it after migrations. A
+deploy's snapshot goes through :mod:`stonks.ops.secure_restored`.
 """
 
 from __future__ import annotations
