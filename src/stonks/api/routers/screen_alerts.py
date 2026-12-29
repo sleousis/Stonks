@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
@@ -137,3 +138,7 @@ def delete_screen_alert(
     """Remove the alert (the screen stays)."""
     services.screen_alerts.delete(principal, screen_id)
     return Response(status_code=204)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

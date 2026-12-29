@@ -216,13 +216,20 @@ describe('LookThroughPanel', () => {
     expect(el.querySelector('app-loading-state')).not.toBeNull();
     (await nextRequest(http, '/api/insights/look-through')).flush({
       ...LOOK_THROUGH,
+      currency: 'EUR',
       unpriced: ['AAA.US'],
+      unconverted: ['7203.TSE'],
+      notes: ['JPY holdings are left out of the EUR total until an exchange rate is loaded.'],
     });
     await settle(fixture);
     // REQ-BOOKS-ST-2
-    expect(el.querySelector('app-left-out-note')?.textContent).toContain(
-      '1 holding has no price and is left out: AAA.US.',
+    const partial = [...el.querySelectorAll('app-left-out-note')].map((n) => n.textContent);
+    expect(partial).toHaveLength(2);
+    expect(partial[0]).toContain('1 holding has no price and is left out: AAA.US.');
+    expect(partial[1]).toContain(
+      '1 holding has no exchange rate to EUR and is left out: 7203.TSE.',
     );
+    expect(el.textContent).not.toContain('JPY holdings are left out');
     expect((await render(null)).el.classList).toContain('is-hidden');
   });
 });

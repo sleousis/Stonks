@@ -1,17 +1,11 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  resource,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 
 import type { TcaGroupView, TcaSummaryView } from '../../api/models';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { TcaService } from '../../api/tca.service';
 import { formatMoney, formatNumber, formatPercent } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { queryState } from '../../core/router/url-state';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { LeftOutNote, STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
@@ -182,7 +176,12 @@ export class TcaSummary {
   private readonly ctx = inject(PortfolioContextService);
 
   protected readonly groupings = GROUPINGS;
-  readonly grouping = signal<Grouping>('strategy');
+  /** The grouping, kept in the address (`?costs_by=ticker`, REQ-UX-NAV-12). */
+  readonly grouping = queryState<Grouping>('costs_by', 'strategy', [
+    'strategy',
+    'ticker',
+    'portfolio',
+  ]);
 
   protected readonly totals = resource({
     params: () => ({ portfolio: this.ctx.selectedId() }),

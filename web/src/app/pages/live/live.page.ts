@@ -42,6 +42,7 @@ import {
   latencyText,
   secondsText,
   staleMarksText,
+  silentFeedWords,
   streamWords,
 } from './live-state';
 import { AdminDetail } from '../../shared/ui/admin-detail';
@@ -122,6 +123,7 @@ export class LivePage {
 
   protected readonly state = engineState;
   protected readonly streamWords = streamWords;
+  protected readonly silentFeeds = silentFeedWords;
   protected readonly seconds = secondsText;
   protected readonly latency = latencyText;
   protected readonly latencySummary = latencySummary;
