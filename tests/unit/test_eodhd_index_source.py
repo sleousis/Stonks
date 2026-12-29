@@ -4,7 +4,7 @@ Hermetic: a fake data source answers."""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -24,6 +24,7 @@ class _Source(DataSource):
     def __init__(self, row: IndexComponentsRow | Exception) -> None:
         self.row = row
         self.asked: list[str] = []
+        self.days: list[date] = []
 
     def list_tickers(self, exchange):  # pragma: no cover - unused
         return []
@@ -36,6 +37,7 @@ class _Source(DataSource):
 
     def fetch_index_components(self, index_code, as_of):
         self.asked.append(index_code)
+        self.days.append(as_of)
         if isinstance(self.row, Exception):
             raise self.row
         return self.row
@@ -77,3 +79,15 @@ def test_vendor_failures_and_empty_indices_raise_an_index_source_error():
     empty = IndexComponentsRow(index_id="ftse", as_of=TODAY)
     with pytest.raises(IndexSourceError, match="no members"):
         EodhdIndexSource(_Source(empty)).fetch("ftse")
+
+
+def test_a_snapshot_is_dated_with_the_utc_day(monkeypatch):
+    """Half past midnight in Berlin is still the day before in UTC, the day
+    every other index source and the refresh use."""
+    from stonks.core.clock import SystemClock
+
+    just_after_midnight = datetime(2026, 10, 12, 22, 30, tzinfo=UTC)
+    monkeypatch.setattr(SystemClock, "now", lambda self: just_after_midnight)
+    source = _Source(_row())
+    EodhdIndexSource(source).fetch("sp500")
+    assert source.days == [date(2026, 10, 12)]
