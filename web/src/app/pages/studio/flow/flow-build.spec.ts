@@ -600,6 +600,31 @@ describe('FlowBuild, the step list', () => {
     expect(document.activeElement?.textContent).toContain('Remove “is not”');
   });
 
+  it('leaves focus alone when the settings close before a change is answered', async () => {
+    await setup();
+    const failed = vi.fn();
+    interface Events {
+      on(event: string, call: () => void): void;
+      off(event: string, call: () => void): void;
+    }
+    const process = (globalThis as unknown as { process: Events }).process;
+    process.on('unhandledRejection', failed);
+    try {
+      const form = await open('Buy when');
+      const turn = button('Turn into “is not”', form);
+      turn.focus();
+      turn.click();
+      const req = await nextRequest(controller, EDIT_URL, 'POST');
+      fixture.destroy();
+      req.flush(saved(dipFlow(), []));
+      await tick(5);
+      await new Promise((done) => setTimeout(done));
+      expect(failed).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', failed);
+    }
+  });
+
   it('a second change to a rule before the first is answered keeps the first (no lost edit)', async () => {
     await setup();
     const form = await open('Buy when');

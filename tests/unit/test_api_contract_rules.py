@@ -170,6 +170,7 @@ REVISABLE_READS: dict[tuple[str, str], str] = {
     ("get", "/api/market/instruments/{ticker}"): "query",
     # fund holdings
     ("get", "/api/insights/look-through"): "query",
+    ("post", "/api/insights/together"): "body",
     # factor values, screens over statements and factors
     ("post", "/api/factors/values"): "body",
     ("post", "/api/factors/values/jobs"): "body",
