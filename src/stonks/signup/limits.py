@@ -13,7 +13,7 @@ recorded, so turning a limit on counts from the past hour at once.
 ``client_ip`` already applies ``X-Forwarded-For`` from trusted proxies
 only, so a client can't spoof its way around the IP limits. An IPv6 client
 usually owns a whole /64, so the limits key on that network
-(:func:`rate_key`), not the full address.
+(:func:`stonks.auth.client_key.rate_key`), not the full address.
 
 Checking a limit and recording the attempt happen in one ``BEGIN
 IMMEDIATE`` transaction (:meth:`SignupLimits.reserve`), so a parallel burst
@@ -30,6 +30,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from stonks.app.errors import RateLimitedError
+from stonks.auth.client_key import rate_key
 from stonks.signup.settings import SignupSettings
 from stonks.store.state import SqliteState
 
@@ -43,22 +44,6 @@ def _iso(ts: datetime) -> str:
 
 def email_hash(email: str) -> str:
     return hashlib.sha256(email.encode("utf-8")).hexdigest()
-
-
-def rate_key(ip: str | None) -> str | None:
-    """The key an IP limit counts under: IPv4 as is, IPv6 cut to its /64
-    (one subscriber's network). Anything unparseable stays as given."""
-    if not ip:
-        return None
-    try:
-        addr = ipaddress.ip_address(ip)
-    except ValueError:
-        return ip
-    if isinstance(addr, ipaddress.IPv6Address):
-        if addr.ipv4_mapped is not None:
-            return str(addr.ipv4_mapped)
-        return str(ipaddress.ip_network(f"{addr}/64", strict=False))
-    return str(addr)
 
 
 def next_utc_midnight(now: datetime) -> datetime:
