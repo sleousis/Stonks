@@ -213,6 +213,91 @@ def test_deterministic_regardless_of_signal_order(name: str) -> None:
     assert one.weights == two.weights
 
 
+# --- a patchy name in the picks ---------------------------------------------------
+
+_NAMES = [f"N{i:02d}" for i in range(20)]
+_GROUP = _NAMES[:15]  # these move together, the last five do not
+
+
+def _joint_history(seed: int = 3) -> pd.DataFrame:
+    """252 rows of 20 names, every one complete."""
+    rng = np.random.default_rng(seed)
+    market = rng.normal(scale=0.01, size=(252, 1))
+    grouped = market + rng.normal(scale=0.003, size=(252, len(_GROUP)))
+    alone = rng.normal(scale=0.0104, size=(252, len(_NAMES) - len(_GROUP)))
+    index = pd.bdate_range(end=AS_OF, periods=252)
+    return pd.DataFrame(np.hstack([grouped, alone]), index=index, columns=_NAMES)
+
+
+def _patchy_history() -> tuple[pd.DataFrame, str]:
+    """The same history with a 60-row newcomer (alone, ``N19``) and two names
+    of the group with a hole each inside those 60 rows: 58 rows are common to
+    all 20, below the 60 a covariance needs."""
+    history = _joint_history()
+    history.loc[history.index[:-60], "N19"] = np.nan
+    history.loc[history.index[-10], "N03"] = np.nan
+    history.loc[history.index[-20], "N07"] = np.nan
+    return history, "N19"
+
+
+def _annual_vols(history: pd.DataFrame) -> dict[str, float]:
+    return {str(t): float(history[t].std() * math.sqrt(252)) for t in history.columns}
+
+
+@pytest.mark.parametrize("name", ["hrp", "erc"])
+def test_a_patchy_name_leaves_the_other_weights_nearly_unchanged(name: str) -> None:
+    full, (patchy, _) = _joint_history(), _patchy_history()
+    scores = dict.fromkeys(_NAMES, 1.0)
+    vols = _annual_vols(full)
+    constructor = get_constructor(name, top_n=20)
+    want = constructor.target_weights(_inp(scores, vols=vols, history=full))
+    got = constructor.target_weights(_inp(scores, vols=vols, history=patchy))
+    group = sum(want.weights[t] for t in _GROUP)
+    assert sum(got.weights[t] for t in _GROUP) == pytest.approx(group, abs=0.02)
+    assert got.meta["covariance"] == "mixed"
+    assert got.meta["observations"] == 250  # the window of the 19 others
+
+
+def test_only_the_name_that_shortens_the_window_loses_its_correlations() -> None:
+    from structlog.testing import capture_logs
+
+    from stonks.portfolio._risk_based import RiskBasedSettings, covariance_for
+
+    patchy, newcomer = _patchy_history()
+    inp = _inp(dict.fromkeys(_NAMES, 1.0), vols=_annual_vols(patchy), history=patchy)
+    with capture_logs() as logs:
+        view = covariance_for(inp, _NAMES, RiskBasedSettings(top_n=20))
+    assert view.uncorrelated == (newcomer,)
+    off_diagonal = view.matrix - np.diag(np.diag(view.matrix))
+    assert np.allclose(off_diagonal[view.tickers.index(newcomer)], 0.0)
+    assert off_diagonal[view.tickers.index("N03"), view.tickers.index("N07")] > 0
+    warned = [e for e in logs if e["event"] == "covariance.names_without_correlation"]
+    assert [e["tickers"] for e in warned] == [[newcomer]]
+
+
+@pytest.mark.parametrize("name", ["hrp", "erc", "mean_variance_costs"])
+def test_a_patchy_name_without_a_vol_stays_in_the_book(name: str) -> None:
+    """No volatility came with the input: the name's own returns give one, so
+    neither it nor the others fall out of the book."""
+    patchy, newcomer = _patchy_history()
+    inp = _inp(dict.fromkeys(_NAMES, 1.0), history=patchy)
+    book = get_constructor(name, top_n=20).target_weights(inp)
+    assert book.weights[newcomer] > 0.01
+    assert sum(w for t, w in book.weights.items() if t != newcomer) > 0.5
+    if name != "mean_variance_costs":  # that one may give a name nothing
+        assert set(book.weights) == set(_NAMES)
+    assert book.meta["uncorrelated"] == [newcomer]
+
+
+def test_a_window_that_is_long_enough_keeps_every_name_correlated() -> None:
+    history = _joint_history()
+    history.loc[history.index[:-61], "N19"] = np.nan
+    inp = _inp(dict.fromkeys(_NAMES, 1.0), history=history)
+    book = get_constructor("erc", top_n=20).target_weights(inp)
+    assert (book.meta["covariance"], book.meta["observations"]) == ("history", 61)
+    assert "uncorrelated" not in book.meta
+
+
 def test_top_n_keeps_the_best_scores() -> None:
     vols = {"A": 0.2, "B": 0.2, "C": 0.2}
     book = get_constructor("erc", top_n=2).target_weights(
