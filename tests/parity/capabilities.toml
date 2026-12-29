@@ -196,6 +196,15 @@ cli = { limited = "research reads live in the console and MCP" }
 mcp = "get_bars"
 
 [[capability]]
+id = "market.filed_accounts"
+domain = "data"
+title = "Read a company's quarters, last twelve months and ratios from its SEC filings (REQ-LEAD-HIST-12)"
+routes = ["GET /api/market/instruments/{ticker}/filed-accounts"]
+console = { limited = "read through the assistant, no page shows it yet" }
+cli = { limited = "research reads live in the console and MCP" }
+mcp = "get_filed_accounts"
+
+[[capability]]
 id = "market.coverage"
 domain = "data"
 title = "Data coverage"

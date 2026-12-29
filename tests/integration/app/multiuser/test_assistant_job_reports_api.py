@@ -42,6 +42,7 @@ def test_a_chat_shows_how_its_backtest_ended(app, client, people, model, monkeyp
         alice["headers"],
         model,
         [Script(calls=(call("run_backtest", args, id="b1"),)), Script(text="It runs now.")],
+        text="backtest momentum on UP.US",
         toolCategories=["lab"],
         mode="auto",
     )

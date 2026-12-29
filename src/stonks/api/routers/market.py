@@ -11,6 +11,13 @@ from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
+from stonks.app.filed_accounts import (
+    DEFAULT_QUARTERS,
+    DEFAULT_YEARS,
+    MAX_QUARTERS,
+    MAX_YEARS,
+    CompanyFiledAccounts,
+)
 from stonks.app.indices import IndexMembersView, IndexView
 from stonks.app.instrument import InstrumentOverview
 from stonks.app.jobs import Job
@@ -109,6 +116,31 @@ def get_instrument_overview(
     ex-dividend dates, recent filings and news, the universes it is a
     member of today and your screens that matched it (REQ-UNIV-MKT-9)."""
     return services.instrument.overview(principal, ticker, as_of=as_of)
+
+
+@router.get(
+    "/instruments/{ticker}/filed-accounts",
+    response_model=CompanyFiledAccounts,
+    operation_id="getFiledAccounts",
+)
+def get_filed_accounts(
+    ticker: Annotated[str, Path(max_length=40, description="instrument id, e.g. AAPL.US")],
+    services: ServicesDep,
+    principal: PrincipalDep,
+    quarters: Annotated[int, Query(ge=1, le=MAX_QUARTERS)] = DEFAULT_QUARTERS,
+    years: Annotated[int, Query(ge=1, le=MAX_YEARS)] = DEFAULT_YEARS,
+    as_of: Annotated[
+        date | None,
+        Query(description="Answer with what was filed by this day (P12). Default: today."),
+    ] = None,
+) -> CompanyFiledAccounts:
+    """A US company's quarters, years, last twelve months and basic ratios,
+    from the figures it filed with the SEC and nothing else. Every figure
+    names its filings, and one that would mix currencies or elements is left
+    out (REQ-LEAD-HIST-12)."""
+    return services.filed_accounts.read(
+        principal, ticker, quarters=quarters, years=years, as_of=as_of
+    )
 
 
 @router.get("/indices", response_model=list[IndexView], operation_id="listIndices")

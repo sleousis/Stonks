@@ -340,7 +340,7 @@ class AssistantTaskService:
         if portfolio_id and not self._owns(principal.user_id, portfolio_id):
             raise ChatError(
                 "Its portfolio is closed. Change the task and pick another one.",
-                code="portfolio_gone",
+                code="conflict",
                 status=409,
             )
         quotas_for(self._ctx).charge(principal.user_id, MESSAGE_QUOTA)
