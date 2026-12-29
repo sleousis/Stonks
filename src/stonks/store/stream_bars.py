@@ -1,5 +1,5 @@
 """Which stored bars came from the live stream and what their volume covers
-(lake migration 042, REQ-LEAD-LIVE-11).
+(lake migration 043, REQ-LEAD-LIVE-11).
 
 A live feed often sees one venue only, and a bar built from quotes has no
 volume at all. The bar itself keeps the volume the feed saw. ``stream_bars``

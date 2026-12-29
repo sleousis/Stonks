@@ -726,11 +726,11 @@ class EngineProcess:
         bars = [b for b in event.bars if not b.delayed]
         if self.bar_store is None or not bars:
             return True
-        from stonks.store.bar_writes import STREAM_SOURCE, write_tag
+        from stonks.store.bar_writes import stream_tag
         from stonks.streaming.writer import bars_frame
 
         try:
-            with write_tag(self.bar_store, STREAM_SOURCE):
+            with stream_tag(self.bar_store):
                 self.bar_store.upsert(bars_frame(bars, self.interval))
         except Exception as exc:  # the runner's writer and the backfill retry it
             _log.warning("engine.bar_write_failed", close=event.at.isoformat(), error=str(exc))
@@ -920,12 +920,12 @@ class EngineProcess:
         """Bars that filled a gap, into the lake the step reads."""
         if self.bar_store is None:
             return
-        from stonks.store.bar_writes import STREAM_SOURCE, write_tag
+        from stonks.store.bar_writes import stream_tag
         from stonks.streaming.writer import bars_frame
 
         same = [b for b in bars if b.interval == self.interval]
         if same:
-            with write_tag(self.bar_store, STREAM_SOURCE):
+            with stream_tag(self.bar_store):
                 self.bar_store.upsert(bars_frame(same, self.interval))
 
     def _flatten_only(self, event: BarClose) -> list[StepDecision]:

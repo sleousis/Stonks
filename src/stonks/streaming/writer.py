@@ -40,7 +40,7 @@ import pandas as pd
 from stonks.core.interval import Interval
 from stonks.core.stream import StreamBar
 from stonks.logging import get_logger
-from stonks.store.bar_writes import STREAM_SOURCE, write_tag
+from stonks.store.bar_writes import stream_tag
 from stonks.store.bars import BAR_COLUMNS
 from stonks.store.stream_bars import COVERAGE_COLUMN
 
@@ -123,7 +123,7 @@ class BarWriter:
         clean = split.clean if split is not None else frame
         try:
             if not clean.empty:
-                with write_tag(self.store, STREAM_SOURCE):
+                with stream_tag(self.store):
                     self.store.upsert(clean)
         except Exception:
             self.failed_flushes += 1

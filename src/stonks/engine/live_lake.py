@@ -31,7 +31,7 @@ from stonks.core.stream import StreamBar
 from stonks.lab.lake_copy import copy_universe_lake
 from stonks.logging import get_logger
 from stonks.store import stream_bars
-from stonks.store.bar_writes import STREAM_SOURCE, write_tag
+from stonks.store.bar_writes import STREAM_SOURCE, stream_tag
 from stonks.store.lake import DuckDBLake
 from stonks.store.scratch_bars import ScratchBarStore
 from stonks.strategies.base import strategy_data_tickers
@@ -118,6 +118,6 @@ def seed_bars(lake: DuckDBLake, bars: Iterable[StreamBar]) -> int:
         if not bar.delayed:
             by_interval.setdefault(bar.interval, []).append(bar)
     for interval, rows in by_interval.items():
-        with write_tag(lake.bar_store, STREAM_SOURCE):
+        with stream_tag(lake.bar_store):
             lake.bar_store.upsert(bars_frame(rows, interval))
     return sum(len(rows) for rows in by_interval.values())

@@ -61,7 +61,7 @@ The copy is checked per ticker and interval (row count and checksum) before the 
 
 The table `bar_series_writes` (migration 031) says who wrote each series: one row per ticker, interval and source, with the first and last bar that source wrote, its latest ingest run and when. The newest row is the last writer, and the Data page shows it in a series' detail. After a fallback it reads `yahoo`, bars built from shorter ones read `aggregate:1h`, live bars read `stream`, and a write that named no source reads `unknown`. A series written before migration 031 has no row until its next write (`store/bar_writes.py`).
 
-The table `stream_bars` (migration 042) marks each minute that came from a live stream, with how much of the market its volume covers: `full`, `venue` or `none`. A minute with no row is final. When a final bar from the vendor replaces a streamed one, its mark goes away (`store/stream_bars.py`).
+The table `stream_bars` (migration 043) marks each minute that came from a live stream, with how much of the market its volume covers: `full`, `venue` or `none`. A minute with no row is final. When a final bar from the vendor replaces a streamed one, its mark goes away (`store/stream_bars.py`).
 
 A Parquet lake keeps a small index of its series, `bar_series` and `bar_partitions` (first bar, last bar, row count), updated on every write. Whole-store summaries read it instead of listing every file. A store that held bars before migration 027 is indexed once:
 
@@ -104,6 +104,25 @@ uv run python -m stonks.store.bars_migrate --rebuild-index   # stop stonks serve
 | 037 | `analyst_forecasts_versions`, `estimate_refreshes`, `evidence_grade` on the statement versions (P12) |
 | 038 | `earnings_calendar_versions`, `dividend_calendar_versions`, `earnings_calendar.date_status` (P12) |
 | 039 | `statement_flag_reviews` (statement flags an admin reviewed, REQ-DATA-QUAL-17) |
+| 042 | `bar_series_writes.volume_basis` (in whose shares the volume of a series is) |
+| 043 | `stream_bars` (which stored minutes came from a live stream, and how much of the market their volume covers) |
+
+### Share volume
+
+A bar's volume is the number of shares that traded that day, in that day's shares (**as traded**). It goes with the close as traded, so close times volume is the money that traded, and a later split never changes a stored bar (P12). It is the only basis the lake stores.
+
+| Source | What it sends | What happens |
+|---|---|---|
+| EODHD, daily and bulk | The close as traded, the volume [restated](https://eodhd.com/help/methodology) for every split up to the moment of the fetch | The adapter divides the volume by the later splits the answer already holds (`ingest/share_volume.py`) |
+| EODHD, intraday | Prices and volume as traded, never restated | Stored as sent |
+| Yahoo, daily and intraday | Prices and volume both restated | The adapter turns both back |
+| Live streams | The trades themselves | Stored as sent |
+| Weekly and longer bars | Built from the stored daily bars | The sum of the daily volumes. A bucket with a split inside it mixes both share units, as its prices do |
+
+- Each row says its basis (`RawPriceBar.volume_basis`), and the ingest pipeline refuses a row that is not as traded. The ticker then fails with the reason, or the fallback source answers.
+- `bar_series_writes.volume_basis` (migration 042) keeps `as_traded` for a series all of whose bars came in that way. NULL means that the series holds bars nobody vouched for, such as bars from before the rule. A writer that does not name a basis takes the label off, and a rescale after a dividend passes on only what was known.
+- `features/price_adjustment.py` is the only place that restates volume when bars are read, for signals, factors, risk rules, fills and the adjusted chart.
+- Older bars are found and corrected on request: see [Volume before splits](../backfill.md#volume-before-splits).
 
 ### Statement versions
 
