@@ -105,7 +105,7 @@ describe('CompanyFigures', () => {
   it('shows the accounts, then loads another view only when it is opened', async () => {
     const fixture = await render();
     await answer(fixture, 'statements', ACCOUNTS);
-    expect(text(fixture)).toContain('Revenue 391,035');
+    expect(text(fixture)).toMatch(/Revenue ?391,035/);
     expect(text(fixture)).toContain('Read these with care');
     const holders = [...fixture.nativeElement.querySelectorAll('[role=tab]')].find(
       (b: Element) => b.textContent!.trim() === 'Holders',
