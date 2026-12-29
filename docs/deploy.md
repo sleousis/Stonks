@@ -425,15 +425,15 @@ Turn it on:
 # deploy/.env
 COMPOSE_PROFILES=scheduler,lab-worker
 STONKS_LAB_EXECUTOR=worker
-STONKS_LAB_WORKER_CPUS=2      # CPU limit, also the size of its process pool
-STONKS_LAB_WORKER_MEMORY=3g   # memory limit
+STONKS_LAB_WORKER_CPUS=2      # CPU limit, also the most processes in its pool
+STONKS_LAB_WORKER_MEMORY=3g   # memory limit: 1 GB plus 2 GB for each process
 docker compose up -d
 ```
 
 - The worker gets a quarter of the API's CPU weight, so the API wins when both are busy.
 - A lab run that must fetch missing data first (`ensure_data`) stays in the API, because the fetch writes the lake. Run `stonks universe ensure` first to offload it.
 - Run more workers to run more jobs at once: `docker compose up -d --scale lab-worker=2`. Each runs one job at a time.
-- For a big search, resize the VM for an hour (Hetzner and DigitalOcean resize in about a minute), raise `STONKS_LAB_WORKER_CPUS`, and resize back.
+- For a big search, resize the VM for an hour (Hetzner and DigitalOcean resize in about a minute), raise `STONKS_LAB_WORKER_CPUS` and `STONKS_LAB_WORKER_MEMORY`, and resize back.
 - Watch it: `docker compose exec lab-worker python -m stonks.lab.offload status`, the `lab_queue` health check and the `stonks_lab_*` metrics ([operations.md](operations.md#lab-worker)).
 
 The `lab-worker` service shares the data folder with the API on a local disk: its queue is the SQLite state DB, and SQLite on a network file system is not safe. A worker on another machine uses the API instead.
@@ -1140,7 +1140,7 @@ After the cutover, agent work in `C:\Git\Stonks` (edits, branch switches, `uv sy
 1. Checks memory and disk (10 GB). The new release needs 8 GB once the old one has exited. The old app's own memory comes back then, so it counts, less a 1 GB margin. The build runs beside the old app, so the memory free right now must also cover the build (about 3 GB) plus 2 GB that always stays free. The waiting message names every figure.
 2. Builds the release while the app keeps serving. The console build takes the shared heavy-job lock (the folder `%TEMP%\stonks-heavy.lock`) and runs at low priority. A lock older than 45 minutes is taken over, also when another tool left it as a plain file.
 3. Rehearses it: migrations on a copy of the latest state backup, then a serve on port 8011 with a scratch data folder. No secret is passed to the rehearsal.
-4. Asks the app whether it is safe. A trading run due within 15 minutes, a submit window, the intraday engine or a restore puts the update off. A running lab run puts it off too, unless an admin pressed Deploy now. An app that is still starting (after a reboot its `db init` can take minutes, and `serve` needs a moment more before it answers) also puts the update off: the deployer never switches `current.json` under it, because the launcher only reads it again once that app exits. Before the build the update just waits. At the drain step it waits up to the db init plus health limits (11 minutes by default) for the app to serve, then drains and restarts it as usual. The reason shows on the Deploys page and in the journal.
+4. Asks the app whether it is safe. A trading run due within 15 minutes, a submit window, the intraday engine or a restore puts the update off. So does a trading run due before the whole update could end: about 25 minutes, or about 7 and a half hours for an update that changes the market data file and backs it up first. A running lab run puts it off too, unless an admin pressed Deploy now. An app that is still starting (after a reboot its `db init` can take minutes, and `serve` needs a moment more before it answers) also puts the update off: the deployer never switches `current.json` under it, because the launcher only reads it again once that app exits. Before the build the update just waits. At the drain step it waits up to the db init plus health limits (11 minutes by default) for the app to serve, then drains and restarts it as usual. The reason shows on the Deploys page and in the journal.
 5. Drains the app: new jobs are held, running work reaches a safe point, nothing is killed. If the drain is not done in 10 minutes it is lifted and the update put off.
 6. Backs up what the release can change. No new migration: no backup, a rollback just starts the previous release. Only state migrations: once the app has exited, the deployer copies `state.sqlite` into `snapshots\state-<deploy id>` in the deploy home (seconds). A lake migration: a full verified backup through the app, in two parts. **Before** step 5 the app links the bar files for it while it still works (`bars.spare`, see [operations.md](operations.md#backups-and-restore)), and the deployer then asks again whether a restart is safe. **After** the drain the backup links only what changed since, copies the two databases and checks itself, which takes minutes.
 

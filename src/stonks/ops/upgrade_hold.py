@@ -48,7 +48,8 @@ def clean_trading_day(
         (datetime.fromisoformat(row["started_at"]), row["status"])
         for row in state.sql(
             "SELECT started_at, status FROM scheduled_runs WHERE action = 'health'"
-            " AND status IN ('succeeded', 'failed') ORDER BY started_at"
+            " AND started_at >= ? AND status IN ('succeeded', 'failed') ORDER BY started_at",
+            [since.astimezone(UTC).isoformat(timespec="microseconds")],
         )
     ]
     runs = [(at if at.tzinfo else at.replace(tzinfo=UTC), status) for at, status in runs]
