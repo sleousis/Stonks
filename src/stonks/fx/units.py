@@ -18,7 +18,7 @@ from typing import Any
 import pandas as pd
 
 from stonks.core.options import is_option_id, parse_contract_id
-from stonks.fx.rates import normalize_currency
+from stonks.fx.rates import normalize_currency, quote_code
 
 #: The bar columns that hold a price (the rest, such as volume, never scale).
 PRICE_COLUMNS = ("open", "high", "low", "close", "adj_close", "vwap")
@@ -68,7 +68,7 @@ def quote_units(lake: Any, tickers: Iterable[str]) -> dict[str, str]:
     keeps its own code (``GBX`` for pence, also when a vendor writes
     ``GBp``). Tickers with no stored currency are left out."""
     codes = _stored_codes(lake, tickers)
-    return {t: "GBX" if c == "GBp" else c.upper() for t, c in codes.items()}
+    return {t: code for t, c in codes.items() if (code := quote_code(c)) is not None}
 
 
 def instrument_currencies(lake: Any, tickers: Iterable[str]) -> dict[str, str]:

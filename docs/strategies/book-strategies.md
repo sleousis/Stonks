@@ -251,7 +251,9 @@ judged on its own history, so they trade any mix of instruments.
 - **Sizing** goes through the `vol_target` constructor:
   `w = tau * IDM * F / 10 / sigma / N`. Here `sigma` is the EWMA (span 35)
   annualised volatility and `N` counts every ticker the strategy was asked
-  about that has a forecast, flat ones included. The IDM comes from the
+  about that has a forecast, flat ones included. A name a wrapper blocks is
+  sized with the others and then left out, so its share stays in cash and no
+  other name gets bigger. The IDM comes from the
   tickers' last 250 daily returns. Gross is capped at 1.0, buys never spend
   more than cash plus sale proceeds, and a 10% no-trade buffer
   (`buffer_fraction`) stops small target changes from trading.
@@ -362,7 +364,8 @@ Metadata: `alpha_family = "trend"`, `label_horizon_bars = 63`,
 - While stopped out, `estimate_return` is `None`, and `decide` sells the
   position and drops the inner's orders on that ticker.
 - It is stateless: the high-water mark is rebuilt from the bars on every
-  call. Inner signals are memoised per lake and bar.
+  call. Inner signals are memoised per lake and bar, and the memo is cleared
+  on `fit`.
 
 ### Deviations from the books
 

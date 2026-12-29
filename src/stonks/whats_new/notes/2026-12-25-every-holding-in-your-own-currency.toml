@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/insights"
+
+[title]
+en = "See your real mix across currencies"
+el = "Δείτε το πραγματικό σας μείγμα σε κάθε νόμισμα"
+
+[body]
+en = "If you hold shares in more than one currency, Insights now turns each one into your portfolio's own currency before it adds them up. The size of each holding, sector and fund is right again. A holding with no exchange rate is named, never guessed."
+el = "Αν έχετε μετοχές σε περισσότερα από ένα νομίσματα, οι Αναλύσεις τις μετατρέπουν πλέον στο νόμισμα του χαρτοφυλακίου σας πριν τις αθροίσουν. Το μέγεθος κάθε θέσης, κλάδου και αμοιβαίου κεφαλαίου είναι ξανά σωστό. Αν λείπει μια ισοτιμία, σας λέμε για ποια θέση και δεν μαντεύουμε."

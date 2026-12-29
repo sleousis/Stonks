@@ -27,26 +27,22 @@ Deviations:
 - Entry / exit prices are signal-bar closes (as in the original); the
   backtester fills at the next bar's open.
 
-Inner signals are memoized per lake and bar, so stepping bar by bar costs
-one new inner call per bar.
+Inner signals are memoized per lake and bar and forgotten on a refit
+(:mod:`stonks.strategies._replay`).
 """
 
 from __future__ import annotations
 
-import weakref
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-import pandas as pd
-
-from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import Features, Order, Portfolio
-from stonks.strategies._common import LakeBarCaches, memo_scope
-from stonks.strategies._wrapping import INTERVALS, InnerStrategyWrapper, inner_param_specs
+from stonks.strategies._replay import SignalReplayWrapper
+from stonks.strategies._wrapping import INTERVALS, inner_param_specs
 
 
-class LastTradeFilter(InnerStrategyWrapper):
+class LastTradeFilter(SignalReplayWrapper):
     id = "last_trade_filter"
     title = "After a losing trade"
     summary = "Wraps another strategy and takes its entries only after a losing trade."
@@ -56,8 +52,6 @@ class LastTradeFilter(InnerStrategyWrapper):
         "after a loser keeps the better trades. Adds no alpha of its own."
     )
     id_suffix = "last_trade"
-    #: The replayed trade log is long-only (see the module doc).
-    long_only = True
 
     @classmethod
     def parameter_spec(cls):
@@ -89,38 +83,18 @@ class LastTradeFilter(InnerStrategyWrapper):
             ),
         ]
 
-    def __init__(self, params: Any) -> None:
-        super().__init__(params)
-        self._bar_caches = LakeBarCaches()
-        # per lake: (ticker, bar timestamp) -> inner strategy "in" on that bar
-        self._signals: weakref.WeakKeyDictionary[Any, dict] = weakref.WeakKeyDictionary()
-
     def clause_words(self) -> str:
         last = "losing" if self.params["require_last"] == "loser" else "winning"
         return f"buying only after a {last} trade"
 
     # ---- shadow trade log -----------------------------------------------------
 
-    def _inner_on(self, ticker: str, ts: Any, lake: Any, memo: dict | None) -> bool:
-        key = (ticker, ts)
-        if memo is not None and key in memo:
-            return memo[key]
-        on = self._inner.estimate_return(ticker, pd.Timestamp(ts).to_pydatetime(), lake) is not None
-        if memo is not None:
-            memo[key] = on
-        return on
-
     def is_admitted(self, ticker: str, as_of: Any, lake: Any) -> bool:
         """Whether the inner strategy's current trade (as of ``as_of``) was
         admitted at its entry bar. ``False`` when the inner is not in."""
-        interval = Interval.parse(self.params["interval"])
-        bars = self._bar_caches.for_lake(lake).last_n_bars(
-            ticker, interval, as_of, int(self.params["replay_bars"])
-        )
+        bars, signals = self.replay(ticker, as_of, lake)
         if bars.empty:
             return False
-        memo = self._lake_signals(lake)
-        timestamps = list(bars["timestamp"])
         closes = bars["close"].astype(float).tolist()
         required = self.params["require_last"]
 
@@ -128,8 +102,7 @@ class LastTradeFilter(InnerStrategyWrapper):
         known_entry: float | None = None  # None while in a trade of unknown entry
         admitted = False
         last_outcome: str | None = None
-        for k, (ts, close) in enumerate(zip(timestamps, closes, strict=True)):
-            on = self._inner_on(ticker, ts, lake, memo)
+        for k, (on, close) in enumerate(zip(signals, closes, strict=True)):
             if on and not in_trade:
                 in_trade = True
                 if k == 0:
@@ -147,23 +120,7 @@ class LastTradeFilter(InnerStrategyWrapper):
                         last_outcome = "flat"
         return in_trade and admitted
 
-    def _lake_signals(self, lake: Any) -> dict | None:
-        try:
-            scope = memo_scope(lake)
-            memo = self._signals.get(scope)
-            if memo is None:
-                memo = {}
-                self._signals[scope] = memo
-        except TypeError:
-            return None
-        return memo
-
     # ---- Strategy Protocol ---------------------------------------------------
-
-    def fit(self, dataset: Any) -> None:
-        super().fit(dataset)
-        # a refitted inner strategy may signal differently on the same bars
-        self._signals = weakref.WeakKeyDictionary()
 
     def extract_features(self, ticker: str, as_of: Any, lake: Any) -> Features:
         values = dict(self._inner.extract_features(ticker, as_of, lake).values)

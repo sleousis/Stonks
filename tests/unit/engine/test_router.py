@@ -274,7 +274,7 @@ def test_a_partial_fill_then_a_broker_cancel_keeps_only_what_filled(state, clock
     assert order_row(state, "c1")["status_reason"] == (
         "The broker cancelled this order to buy AAPL.US before all of it filled."
     )
-    book = ledger_portfolio(state, PF, 10_000.0)
+    book = ledger_portfolio(state, PF, 10_000.0, None, on=M0.date())
     assert book.positions == {"AAPL.US": 4.0}
     assert book.cash == pytest.approx(10_000.0 - 800.0 - 0.5)
     value = book.cash + 4 * 210.0

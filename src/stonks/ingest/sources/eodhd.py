@@ -154,6 +154,7 @@ from stonks.ingest.sources.base import (
     QuotaExceededError,
     RequestMeter,
     SchemaDriftError,
+    UnsupportedIntervalError,
     read_json_capped,
 )
 from stonks.ingest.sources.eodhd_options import fetch_option_quotes
@@ -513,6 +514,11 @@ _DEFAULT_COSTS = EodhdCallCosts()
 def request_cost(path: str, costs: EodhdCallCosts | None = None) -> int:
     """API calls one request to ``path`` (the part after ``/api``) costs."""
     return (costs or _DEFAULT_COSTS).cost(path)
+
+
+class EodhdErrorAnswer(DataSourceError):
+    """A JSON object that only carries an error, sent with status 200. The
+    parsers look for rows and would read it as "no data"."""
 
 
 class EodhdAllEndpointsFailedError(DataSourceError):
@@ -2319,7 +2325,7 @@ class EodhdDataSource(DataSource):
         until: date | None = None,
     ) -> Iterable[IntradayBar]:
         if interval.code not in self._INTRADAY_NATIVE:
-            raise ValueError(
+            raise UnsupportedIntervalError(
                 f"EODHD intraday supports {sorted(self._INTRADAY_NATIVE)}; "
                 f"use aggregation for {interval.code!r}"
             )
@@ -2700,7 +2706,7 @@ class EodhdDataSource(DataSource):
         """Run ``fn`` and swallow *known-safe* error types so one blocked
         endpoint doesn't poison the rest of the metadata bundle. Only
         ``EodhdFreeTierError`` (subscription), ``requests.RequestException``
-        (transport), and JSON decode errors are suppressed — everything
+        (transport), JSON decode errors and error answers are suppressed — everything
         else (ValidationError, KeyError, AttributeError, TypeError) is a
         programming bug and propagates so tests can catch it.
 
@@ -2720,7 +2726,7 @@ class EodhdDataSource(DataSource):
                 reason=redact_secrets(str(exc), (self._api_key,)),
             )
             return None
-        except (requests.RequestException, json.JSONDecodeError) as exc:
+        except (requests.RequestException, json.JSONDecodeError, EodhdErrorAnswer) as exc:
             errors[endpoint] = "transport"
             self._log.warning(
                 "eodhd.metadata.skipped_error",
@@ -2788,7 +2794,7 @@ class EodhdDataSource(DataSource):
             raise EodhdQuotaExceededError(response.text.strip() or "HTTP 402 Payment Required")
         response.raise_for_status()
         try:
-            return read_json_capped(
+            payload = read_json_capped(
                 response, self.answer_guard.max_answer_bytes, what=_endpoint_of(url)
             )
         except ValueError:
@@ -2797,6 +2803,25 @@ class EodhdDataSource(DataSource):
             if any(marker in lowered for marker in _FREE_TIER_MARKERS):
                 raise EodhdFreeTierError(text.strip()) from None
             raise
+        said = _error_in(payload)
+        if said is not None:
+            if any(marker in said.lower() for marker in _FREE_TIER_MARKERS):
+                raise EodhdFreeTierError(said)
+            raise EodhdErrorAnswer(f"{_endpoint_of(url)} answered with an error: {said}")
+        return payload
+
+
+#: The keys of an answer that is only an error, and those that name it.
+_ERROR_TEXT_KEYS = frozenset({"error", "errors", "message", "detail"})
+_ERROR_ANSWER_KEYS = _ERROR_TEXT_KEYS | {"code", "status", "success"}
+
+
+def _error_in(payload: Any) -> str | None:
+    """What went wrong when ``payload`` holds an error and nothing else."""
+    if not isinstance(payload, dict) or not payload.keys() <= _ERROR_ANSWER_KEYS:
+        return None
+    said = [str(payload[k]) for k in sorted(_ERROR_TEXT_KEYS & payload.keys()) if payload[k]]
+    return "; ".join(said)[:200] or None
 
 
 def _names_the_key(body: str) -> bool:

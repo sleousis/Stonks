@@ -3,8 +3,13 @@ the data changes, and no caching through a point-in-time view."""
 
 from __future__ import annotations
 
+import hashlib
+import os
+import time
+import uuid
 from datetime import date
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -18,6 +23,7 @@ from stonks.factors.cache import (
 )
 from stonks.factors.engine import PanelRequest
 from stonks.factors.panels import FactorEngine
+from stonks.factors.settings import FactorSettings, make_panel_cache
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PointInTimeLake
 
@@ -56,6 +62,75 @@ def test_parquet_cache_treats_a_torn_file_as_a_miss(tmp_path):
     assert cache.get(PanelKey("s", "a")) is None
     assert not (tmp_path / "s.a.parquet").exists()
     assert ParquetPanelCache(tmp_path / "missing").get(PanelKey("s", "a")) is None
+
+
+def _key(name: str, fingerprint: str = "f") -> PanelKey:
+    """A key as the engine makes it: digests, the names the cache writes."""
+    slot = slot_of(name, ["A"], (date(2024, 1, 1), date(2024, 2, 1)), "1d")
+    return PanelKey(slot, hashlib.md5(fingerprint.encode()).hexdigest())
+
+
+def _aged(cache: ParquetPanelCache, key: PanelKey, seconds: float) -> None:
+    """Make the file of ``key`` last used ``seconds`` ago."""
+    path = next(cache.root.glob(f"{key.slot}.*.parquet"))
+    then = time.time() - seconds
+    os.utime(path, (then, then))
+
+
+def test_parquet_cache_deletes_the_least_recently_used_over_its_limit(tmp_path):
+    probe = ParquetPanelCache(tmp_path / "probe")
+    probe.put(_key("one"), PANEL)
+    size = sum(p.stat().st_size for p in probe.root.iterdir())
+
+    cache = ParquetPanelCache(tmp_path / "panels", max_bytes=int(size * 2.5))
+    first, second, third = (_key(n) for n in ("first", "second", "third"))
+    cache.put(first, PANEL)
+    cache.put(second, PANEL)
+    _aged(cache, first, 300)
+    _aged(cache, second, 200)
+    assert cache.get(first) is not None  # a hit makes it the newest
+    cache.put(third, PANEL)
+    assert cache.get(second) is None
+    assert cache.get(first) is not None and cache.get(third) is not None
+
+
+def test_parquet_cache_keeps_the_panel_it_just_wrote_when_that_is_over_the_limit(tmp_path):
+    cache = ParquetPanelCache(tmp_path, max_bytes=1)
+    cache.put(_key("one"), PANEL)
+    cache.put(_key("two"), PANEL)
+    assert cache.get(_key("two")) is not None
+    assert len(cache) == 1
+
+
+def test_parquet_cache_removes_old_unfinished_writes_and_nothing_foreign(tmp_path):
+    old = time.time() - 2 * 86_400
+    names = {
+        "torn": f".{uuid.uuid4().hex}.tmp",  # a crash before the rename
+        "running": f".{uuid.uuid4().hex}.tmp",  # another process, writing now
+        "notes": "notes.tmp",
+        "prices": "prices.parquet",
+    }
+    for key, name in names.items():
+        (tmp_path / name).write_bytes(b"x" * 10_000)
+        if key != "running":
+            os.utime(tmp_path / name, (old, old))
+    cache = ParquetPanelCache(tmp_path, max_bytes=1)
+    cache.put(_key("one"), PANEL)
+    left = {p.name for p in tmp_path.iterdir()}
+    assert names["torn"] not in left
+    assert {names["running"], names["notes"], names["prices"]} <= left
+
+
+def test_new_window_ends_do_not_pile_up_over_the_configured_limit(tmp_path):
+    lake_path = tmp_path / "lake.duckdb"
+    assert FactorSettings().cache_max_gb > 0  # on by default
+    cache = make_panel_cache(FactorSettings(cache_max_gb=2e-6), lake_path)  # 2,000 bytes
+    wide = pd.DataFrame(np.random.default_rng(0).normal(size=(200, 4)), columns=list("ABCD"))
+    wide.index = pd.date_range("2024-01-01", periods=200, name="timestamp")
+    for day in (1, 2, 3):
+        window = (date(2023, 1, 1), date(2024, 2, day))
+        cache.put(PanelKey(slot_of("f", ["A"], window, "1d"), "0" * 32), wide)
+    assert len(cache) == 1
 
 
 def test_memory_cache_evicts_the_least_recently_used():
