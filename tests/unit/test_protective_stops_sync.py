@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime
 import pandas as pd
 import pytest
 
+from stonks.core.corporate_actions import CorporateActions
 from stonks.core.types import Order, Portfolio
 from stonks.execution.brokers.base import BrokerOrderState, OrderRejectedError, StopSupport
 from stonks.execution.order_state import current_state, mark_unknown, write_state
@@ -151,7 +152,7 @@ def test_a_fill_that_crosses_zero_opens_the_other_side_at_its_price():
 def test_a_ledger_before_the_stop_columns_has_no_stops(state, monkeypatch):
     paper_stop(state)
     monkeypatch.setattr(stops, "stops_recorded", lambda _s: False)
-    assert load_working_stops(state, PF) == []
+    assert load_working_stops(state, PF, None, on=AS_OF) == []
     assert stop_ids(state, PF) == set()
 
 
@@ -159,7 +160,7 @@ def test_a_ledger_before_the_stop_columns_has_no_stops(state, monkeypatch):
 def test_a_stop_with_an_unreadable_context_protects_no_entry(state, raw):
     paper_stop(state)
     state.execute("UPDATE orders SET decision_context_json = ?", [raw])
-    [stop] = load_working_stops(state, PF)
+    [stop] = load_working_stops(state, PF, None, on=AS_OF)
     assert stop.client_id == "e1:stop" and stop.entry_client_id is None
 
 
@@ -169,7 +170,7 @@ def test_too_few_bars_give_a_close_but_no_atr(lake):
         "ticker": "A.US", "date": days, "open": 10.0, "high": [11.0, 12.0, 13.0],
         "low": 9.0, "close": [10.0, 11.0, 12.5], "adj_close": 10.0, "volume": 100.0,
     }))  # fmt: skip
-    atr, closes = load_atr(lake, ["A.US"], AS_OF, window=14)
+    atr, closes = load_atr(lake, ["A.US"], AS_OF, 14, CorporateActions())
     assert atr == {} and closes == {"A.US": pytest.approx(12.5)}
 
 
@@ -325,7 +326,7 @@ def test_paper_plan_skips_cancels_it_cannot_apply_and_stops_it_already_has(state
 def test_no_lake_sweeps_nothing(state):
     paper_stop(state)
     assert sweep_paper_stops(state, None, Portfolio(cash=0.0, positions={"A.US": 10.0}),
-                             portfolio_id=PF, as_of=AS_OF) == []  # fmt: skip
+                             portfolio_id=PF, as_of=AS_OF, actions=None) == []  # fmt: skip
 
 
 def test_a_stop_only_rests_from_the_day_after_it_was_placed(state, lake):
@@ -342,7 +343,7 @@ def test_a_stop_only_rests_from_the_day_after_it_was_placed(state, lake):
     }))  # fmt: skip
     portfolio = Portfolio(cash=0.0, positions={"A.US": 10.0, "B.US": 10.0})
     assert sweep_paper_stops(state, lake, portfolio, portfolio_id=PF,
-                             as_of=date(2026, 3, 12)) == []  # fmt: skip
+                             as_of=date(2026, 3, 12), actions=None) == []  # fmt: skip
 
 
 # ---- the live_stops job ----------------------------------------------------------------------

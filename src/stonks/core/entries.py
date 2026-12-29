@@ -150,9 +150,7 @@ class OpenLots:
         return out
 
 
-def replay_fills(
-    fills: Iterable[EntryFill], splits: Iterable[Split] = (), *, split_shares: bool = True
-) -> OpenLots:
+def replay_fills(fills: Iterable[EntryFill], splits: Iterable[Split] = ()) -> OpenLots:
     """The open positions the strategies of a book bought, from its ``fills``
     (oldest first) and the ``splits`` its prices already show. A split
     applies before the first fill on or after its ex-date.
@@ -170,7 +168,7 @@ def replay_fills(
         while due and (day is None or due[0].ex_date <= day):
             ratio = due.pop(0).ratio
             for lots in (mine, by_hand):
-                lots.split(ticker, ratio, shares=split_shares)
+                lots.split(ticker, ratio)
 
     for f in fills:
         follow(f.ticker, f.at.date())

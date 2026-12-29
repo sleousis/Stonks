@@ -101,7 +101,9 @@ def test_connect_sync_and_trade_with_ownership_by_attribution(ibkr_service, alic
     reconcile_orders(trader, state, now=gw.now, portfolio_id=pid)
 
     # the book owns AAPL only: the owner's MSFT stays external, never traded
-    managed, external = managed_view(trader.fetch_portfolio(), owned_positions(state, pid))
+    managed, external = managed_view(
+        trader.fetch_portfolio(), owned_positions(state, pid, None, on=gw.now.date())
+    )
     assert managed.positions == {"AAPL.US": 10.0}
     assert external == {"MSFT.US": 7.0, "7203": 100.0}
 

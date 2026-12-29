@@ -140,7 +140,7 @@ def test_turning_stops_off_cancels_the_working_ones(world):
                                                         "protective stops were turned off")  # fmt: skip
     assert world.book.resting == {}
     assert world.book.orders[live_stop["client_id"]].state == "cancelled"
-    assert load_working_stops(world.state, world.sim) == []
+    assert load_working_stops(world.state, world.sim, None, on=DAY2) == []
 
 
 def test_a_paper_exit_closes_the_position_and_cancels_its_stop(world):
@@ -163,7 +163,7 @@ def test_an_exit_is_not_dropped_by_the_working_stop_and_joins_its_group(world):
         world.state, [exit_order], get_logger("t"), portfolio_id=world.live
     )
     assert kept == [exit_order] and conflicts == []
-    [tagged] = tag_exits(kept, load_working_stops(world.state, world.live))
+    [tagged] = tag_exits(kept, load_working_stops(world.state, world.live, None, on=DAY2))
     assert tagged.oca_group == stop["oca_group"]
 
 
