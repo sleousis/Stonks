@@ -376,10 +376,10 @@ export { splitMoney } from '../../core/format/format';
     }
     /* The chart's own height, so the facts stay put while older days load. */
     .curve-wait {
-      min-height: 236px;
+      min-height: 244px;
 
       @include bp.phone {
-        min-height: 176px;
+        min-height: 184px;
       }
     }
     .range {
