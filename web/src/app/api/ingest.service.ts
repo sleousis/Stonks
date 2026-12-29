@@ -83,7 +83,7 @@ export class IngestService {
 
   /** Keep the full amount a person read in the filing for one figure. */
   readFilingFigure(figureId: number, value: number) {
-    return unwrap(readFilingFigure({ path: { figure_id: figureId }, body: { value } }));
+    return unwrap(readFilingFigure({ path: { figure_id: figureId }, body: { reading: value } }));
   }
 
   /** Give the failed parts of these phases new attempts. */

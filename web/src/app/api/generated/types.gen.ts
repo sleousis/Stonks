@@ -3650,6 +3650,10 @@ export type CapabilitiesView = {
  */
 export type CapacityView = {
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Doubling Cash
      */
     doubling_cash?: number | null;
@@ -10183,9 +10187,9 @@ export type FetchNamesRequest = {
  */
 export type FigureReading = {
     /**
-     * Value
+     * Reading
      */
-    value: number;
+    reading: number;
 };
 
 /**
@@ -23360,9 +23364,9 @@ export type PeriodReportView = {
  */
 export type PeriodStatsView = {
     /**
-     * Cost
+     * Costs
      */
-    cost?: number | null;
+    costs?: number | null;
     /**
      * End
      */
@@ -27907,6 +27911,10 @@ export type RankLeaf = {
  */
 export type RankPartView = {
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Direction
      */
     direction: string;
@@ -27983,6 +27991,10 @@ export type RankTestRequest = {
      * Cash
      */
     cash?: number;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * End
      */
@@ -29981,6 +29993,10 @@ export type ReturnFigure = {
  * ReviewFigure
  */
 export type ReviewFigure = {
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Document Value
      */

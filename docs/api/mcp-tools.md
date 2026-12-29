@@ -3564,6 +3564,7 @@ Adds: `preview`, `truncated`.
 | `every_bars` | integer | no | `21` | decide every N bars |
 | `benchmark` | string | no | `"auto"` | a ticker, EW, auto or none |
 | `cash` | number | no | `1000000.0` | starting money of each bucket |
+| `currency` | string \| null | no | `null` | what cash is counted in; refused when the names trade in another |
 
 ### `run_signal_ic`
 

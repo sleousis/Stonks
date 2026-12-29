@@ -247,7 +247,7 @@ def explain(
         table.add_row(
             p.factor + (" (whole universe)" if p.whole_universe else ""),
             " / ".join(p.groups) or "-",
-            "none" if p.value is None else f"{p.value:.4g}",
+            "none" if p.value is None else f"{p.value:.4g} {p.currency or ''}".strip(),
             f"{p.place or '-'} of {p.ranked}",
             f"{p.rank:.1f}",
             f"{p.share:.0%}",

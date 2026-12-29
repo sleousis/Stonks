@@ -21217,6 +21217,19 @@
             "exclusiveMinimum": 0,
             "type": "number"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "what cash is counted in; refused when the names trade in another"
+          },
           "end": {
             "description": "YYYY-MM-DD",
             "format": "date",

@@ -204,6 +204,13 @@ def register(t: ToolContext) -> None:
         every_bars: Annotated[int, Field(ge=1, le=252, description="decide every N bars")] = 21,
         benchmark: Annotated[str, Field(description="a ticker, EW, auto or none")] = "auto",
         cash: Annotated[float, Field(gt=0, description="starting money of each bucket")] = 1e6,
+        currency: Annotated[
+            str | None,
+            Field(
+                pattern=r"^[A-Z]{3}$",
+                description="what cash is counted in; refused when the names trade in another",
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Queue a rank test: the names in buckets by the factor or ranking
         system on each decision bar, each bucket a book after costs. Up to
@@ -221,6 +228,7 @@ def register(t: ToolContext) -> None:
                 "every_bars": every_bars,
                 "benchmark": benchmark,
                 "cash": cash,
+                "currency": currency,
             }
         )
         return await t.post("/api/factors/rank-tests", body)

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, input, resource } from '@an
 
 import { RankingsService } from '../../../api/rankings.service';
 import type { FactorView, RankPartView, RankingExplainRequest } from '../../../api/models';
-import { formatDate, formatNumber, formatPercent } from '../../../core/format/format';
+import { formatDate, formatMoney, formatNumber, formatPercent } from '../../../core/format/format';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { DataTable, type TableColumn } from '../../../shared/ui/data-table/data-table';
@@ -92,8 +92,10 @@ export class ScoreParts {
       align: 'end',
       help: false,
       value: (p) => p.value,
-      format: 'number',
-      digits: 4,
+      display: (p) =>
+        p.currency
+          ? formatMoney(p.value, { currency: p.currency, digits: 0 })
+          : formatNumber(p.value, { digits: 4 }),
       missing: msg('No value'),
     },
     {

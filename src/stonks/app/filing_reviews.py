@@ -48,6 +48,8 @@ class ReviewFigure(BaseModel):
     id: int
     line_item: str
     unit: str
+    #: The currency of its amounts, null for a number of shares.
+    currency: str | None = None
     #: Null for a figure at one day, such as total assets.
     period_start: date | None = None
     period_end: date
@@ -104,7 +106,7 @@ class FigureReading(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     #: The full amount the filing shows: 1,250 in millions is 1250000000.
-    value: float = Field(allow_inf_nan=False)
+    reading: float = Field(allow_inf_nan=False)
 
 
 class FilingReviewDraw(BaseModel):
@@ -274,6 +276,12 @@ def _latest(state: Any) -> FilingReviewView | None:
     )
 
 
+def _currency(unit: str) -> str | None:
+    """``USD`` of ``USD`` and ``USD/shares``."""
+    money = unit.split("/")[0]
+    return money if len(money) == 3 and money.isupper() else None
+
+
 def _figure(row: dict[str, Any]) -> ReviewFigure:
     seen = row["document_value"]
     one: ReviewScore | None = None if seen is None else score_review(pd.DataFrame([row]))
@@ -281,6 +289,7 @@ def _figure(row: dict[str, Any]) -> ReviewFigure:
         id=row["id"],
         line_item=row["line_item"],
         unit=row["unit"],
+        currency=_currency(row["unit"]),
         period_start=row["period_start"],
         period_end=row["period_end"],
         document_value=seen,

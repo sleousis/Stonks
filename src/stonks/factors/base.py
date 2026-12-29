@@ -117,6 +117,8 @@ class Factor(ABC):
     #: Names outside the universe whose bars it reads, such as a benchmark
     #: (they enter the cache fingerprint).
     reference_tickers: tuple[str, ...] = ()
+    #: The currency its value is counted in, when the value is money.
+    currency: str | None = None
     #: Asset classes it applies to (fundamentals exist for equities only).
     asset_classes: tuple[str, ...] = ("equity", "crypto", "commodity", "bond")
     #: The paper it comes from, for a published factor.

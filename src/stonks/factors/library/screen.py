@@ -81,6 +81,7 @@ class ScreenMetricFactor(ScorecardFactor):
         # metrics of one group share a table, so one of them reading the
         # benchmark (beta) makes it an input of all
         self.reference_tickers = () if statements else (BETA_BENCHMARK,)
+        self.currency = _CURRENCY if metric.unit == "money" else None
         if statements:
             self.asset_classes = ("equity",)
 

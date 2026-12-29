@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import type { RankTestView } from '../../../api/models';
-import { formatDate, formatNumber } from '../../../core/format/format';
+import { formatDate, formatMoney, formatNumber } from '../../../core/format/format';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { pctOrNa } from '../../../shared/lab-results/result-figures';
@@ -238,7 +238,7 @@ export class RankTestResultView {
     return c?.doubling_cash == null
       ? null
       : t('Its costs double once about {money} is invested in the first group.', {
-          money: formatNumber(c.doubling_cash, { digits: 0 }),
+          money: formatMoney(c.doubling_cash, { currency: c.currency, digits: 0 }),
         });
   });
   /** Each look at the same years makes a lucky result more likely (P2). */
@@ -293,11 +293,11 @@ export class RankTestResultView {
       value: (r) => r.second?.excess_universe,
     },
     {
-      key: 'cost',
+      key: 'costs',
       label: msg('Costs a year'),
       format: 'percent',
       help: false,
-      value: (r) => r.whole?.cost,
+      value: (r) => r.whole?.costs,
     },
     {
       key: 'names',

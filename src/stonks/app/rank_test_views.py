@@ -27,7 +27,7 @@ class PeriodStatsView(BaseModel):
     #: Money traded one way per year, as a share of the book.
     turnover: float | None = None
     #: Costs per year, as a share of the book.
-    cost: float | None = None
+    costs: float | None = None
 
 
 class BucketView(BaseModel):
@@ -43,6 +43,9 @@ class CapacityView(BaseModel):
     tested_cost: float | None = None
     #: ``None``: they never double up to the largest amount tried.
     doubling_cash: float | None = None
+    #: What the amounts are counted in: the one currency the names trade in,
+    #: null when they trade in several or it is not known.
+    currency: str | None = None
     note: str = ""
 
 

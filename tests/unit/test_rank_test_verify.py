@@ -9,7 +9,7 @@ import pytest
 from stonks.lab.rank_test_verify import compare_figures, rank_test_figures
 
 
-def _period(name: str, yearly: float, turnover: float = 1.0, cost: float = 0.01) -> dict:
+def _period(name: str, yearly: float, turnover: float = 1.0, costs: float = 0.01) -> dict:
     return {
         "period": name,
         "start": "2025-09-01",
@@ -19,7 +19,7 @@ def _period(name: str, yearly: float, turnover: float = 1.0, cost: float = 0.01)
         "excess_benchmark": None,
         "names": 2.0,
         "turnover": turnover,
-        "cost": cost,
+        "costs": costs,
     }
 
 
@@ -42,7 +42,7 @@ def test_the_figures_are_named_per_bucket_and_period():
     assert figures["spread.whole"] == 0.15
     assert figures["bucket 2.whole.yearly_return"] == 0.2
     assert figures["bucket 1.whole.turnover"] == 1.0
-    assert figures["bucket 1.whole.cost"] == 0.01
+    assert figures["bucket 1.whole.costs"] == 0.01
     assert figures["universe.whole.yearly_return"] == 0.1
     assert figures["decisions"] == 12
 

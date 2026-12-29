@@ -134,7 +134,7 @@ describe('FilingReviewPage', () => {
     el('form').dispatchEvent(new Event('submit', { cancelable: true }));
     const put = await nextRequest(http, '/api/filing-review/figures/2', 'PUT');
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({ value: -5_000_000 });
+    expect(put.request.body).toEqual({ reading: -5_000_000 });
     const after = review({ checked: 2 });
     after.filings[1].figures[0] = figure(2, {
       document_value: -5e6,

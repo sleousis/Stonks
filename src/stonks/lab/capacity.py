@@ -47,6 +47,8 @@ class Capacity:
     doubling_cash: float | None
     #: Plain words for a person.
     note: str
+    #: The one currency the names trade in, ``None`` when mixed or unknown.
+    currency: str | None = None
 
 
 def _yearly_cost(

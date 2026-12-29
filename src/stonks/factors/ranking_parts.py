@@ -64,6 +64,8 @@ class RankPart:
     share: float
     #: ``None``: the name has no value for it that day.
     value: float | None
+    #: What ``value`` is counted in, ``None`` when it is not money.
+    currency: str | None
     #: 1 is the best of ``ranked`` names with a value, ties share a place.
     place: int | None
     ranked: int
@@ -137,6 +139,7 @@ def explain_name(
                 "weight": leaf.weight,
                 "share": share,
                 "value": value,
+                "currency": leaves[i].currency,
                 "place": None
                 if value is None
                 else 1 + int(((own * signs[i]) > value * signs[i]).sum()),

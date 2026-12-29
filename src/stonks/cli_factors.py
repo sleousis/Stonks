@@ -363,6 +363,11 @@ def ranktest(
     every_bars: int = typer.Option(21, "--every-bars", min=1, help="decide every N bars"),
     benchmark: str = typer.Option("auto", "--benchmark", help="a ticker, EW, auto or none"),
     cash: float = typer.Option(1_000_000.0, "--cash", help="starting money of each bucket"),
+    currency: str | None = typer.Option(
+        None,
+        "--currency",
+        help="what --cash is counted in, refused when the names trade in another",
+    ),
     no_record: bool = typer.Option(
         False, "--no-record", help="do not count the test in the trial ledger"
     ),
@@ -396,6 +401,7 @@ def ranktest(
             every_bars=every_bars,
             benchmark=benchmark,
             cash=cash,
+            currency=currency,
             record=not no_record,
             **_universe(tickers, universe_id),
         )
@@ -540,7 +546,7 @@ def _print_rank_test(factor: str, result: Any) -> None:
                 _fmt(_finite(p.excess_benchmark), "{:+.2%}"),
                 _fmt(_finite(p.names), "{:.1f}"),
                 _fmt(_finite(p.turnover), "{:.2f}"),
-                _fmt(_finite(p.cost), "{:.2%}"),
+                _fmt(_finite(p.costs), "{:.2%}"),
             )
         console.print(table)
         console.print(
@@ -551,7 +557,8 @@ def _print_rank_test(factor: str, result: Any) -> None:
         )
     capacity = getattr(result, "capacity", None)
     if capacity is not None:
-        console.print(f"Top bucket at {capacity.tested_cash:,.0f}: {capacity.note}")
+        money = f"{capacity.tested_cash:,.0f} {capacity.currency or ''}".strip()
+        console.print(f"Top bucket at {money}: {capacity.note}")
 
 
 def _finite(x: float | None) -> float | None:

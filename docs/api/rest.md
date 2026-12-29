@@ -2716,6 +2716,7 @@ The money at which the top bucket's yearly costs double.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string \| null | no |  |
 | `doubling_cash` | number \| null | no |  |
 | `note` | string | no |  |
 | `tested_cash` | number | yes |  |
@@ -5113,7 +5114,7 @@ Names the block values lack bars for, to fetch (REQ-FLOW-LIVE-8).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `value` | number | yes |  |
+| `reading` | number | yes |  |
 
 ### FiledFigure
 
@@ -9747,7 +9748,7 @@ Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an hour, eight h
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `cost` | number \| null | no |  |
+| `costs` | number \| null | no |  |
 | `end` | string | yes |  |
 | `excess_benchmark` | number \| null | no |  |
 | `excess_universe` | number \| null | no |  |
@@ -11309,6 +11310,7 @@ One factor's part of a name's score.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string \| null | no |  |
 | `direction` | string | yes |  |
 | `factor` | string | yes |  |
 | `filing_date` | date \| null | no |  |
@@ -11333,6 +11335,7 @@ A rank test (REQ-LEAD-RANK-7): the factor's names in buckets on each decision ba
 |-------|------|----------|-------------|
 | `benchmark` | string | no |  |
 | `cash` | number | no |  |
+| `currency` | string \| null | no |  |
 | `end` | date | yes |  |
 | `every_bars` | integer | no |  |
 | `factor` | string | yes |  |
@@ -12081,6 +12084,7 @@ One return with everything needed to read it (GIPS, REQ-BOOKS-PNL-10).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string \| null | no |  |
 | `document_value` | number \| null | no |  |
 | `id` | integer | yes |  |
 | `later_value` | number \| null | no |  |

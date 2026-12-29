@@ -199,6 +199,8 @@ class RankPartView(BaseModel):
     share: float
     #: ``None``: no value that day, so it took the system's missing rank.
     value: float | None = None
+    #: What ``value`` is counted in, null when it is not money.
+    currency: str | None = None
     #: 1 is the best of ``ranked`` names with a value.
     place: int | None = None
     ranked: int

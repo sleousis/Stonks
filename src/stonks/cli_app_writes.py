@@ -400,6 +400,7 @@ def rank_test(
     every_bars: int,
     benchmark: str,
     cash: float,
+    currency: str | None,
     no_record: bool,
     json_path: str | None,
     compare_universe: str | None,
@@ -420,6 +421,7 @@ def rank_test(
         every_bars=every_bars,
         benchmark=benchmark,
         cash=cash,
+        currency=currency,
         record=not no_record,
     )
     app.job("/api/factors/rank-tests", body, what="rank test")

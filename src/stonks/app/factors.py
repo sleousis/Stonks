@@ -8,7 +8,7 @@ panel cache (``[factors]``).
 from __future__ import annotations
 
 import functools
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
@@ -24,6 +24,7 @@ from stonks.app.evidence_views import (
     YearCoverageView,
 )
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.lab_outcome import price_currency
 from stonks.app.rank_test_views import RankTestView
 from stonks.app.ranking import RankedSystem, RankingService, build_factor
 from stonks.app.ranking_models import leaf_resolver
@@ -336,6 +337,10 @@ class RankTestRequest(_UniverseMixin):
     benchmark: str = Field(default="auto", min_length=1, max_length=64)
     #: Starting money of each book: flat fees and impact depend on it.
     cash: float = Field(default=1_000_000.0, ge=1_000.0, le=1e10)
+    #: What ``cash`` is counted in, such as ``USD``. A test never converts, so
+    #: names that trade in anything else are refused. Left out: whatever the
+    #: names trade in.
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     #: Count the test as a trial in the ledger (P2). Off only for a dry look.
     record: bool = True
 
@@ -540,6 +545,19 @@ def _checked(expression: str) -> ExpressionCheckView:
         return ExpressionCheckView(ok=False, error=str(exc))
     canonical = getattr(factor, "expression", None) or factor.id
     return ExpressionCheckView(ok=True, canonical=canonical, lookback_bars=factor.lookback_bars)
+
+
+def _check_currency(request: RankTestRequest, lake: Any, names: Sequence[str]) -> str | None:
+    """The one currency ``names`` trade in, refused when the request counts
+    its money in another."""
+    found = price_currency(lake, names)
+    if request.currency is not None and found != request.currency:
+        raise ValidationError(
+            f"these names do not all trade in {request.currency}"
+            + (f", they trade in {found}" if found else "")
+            + ": a rank test does not convert money"
+        )
+    return found
 
 
 class FactorService:
@@ -848,9 +866,10 @@ class FactorService:
         """How many names the test reads, refused when that is too many."""
         cut, _ = self._before_lockbox(request)
         with self._ctx.lake() as lake:
-            n = len(self._panel_request(lake, cut, _interval(cut.interval)).universe)
-        self._check_size(cut, n)
-        return n
+            names = self._panel_request(lake, cut, _interval(cut.interval)).universe
+            self._check_size(cut, len(names))
+            _check_currency(cut, lake, names)
+        return len(names)
 
     def _check_size(self, request: RankTestRequest, n_tickers: int) -> None:
         """REQ-LAB-PERF-1: up to 5,000 names on daily bars, the lab's own
@@ -909,6 +928,7 @@ class FactorService:
             with step("panel", "Finding the names", weight=1):
                 panel_request = self._panel_request(lake, request, interval)
                 self._check_size(request, len(panel_request.universe))
+                currency = _check_currency(request, lake, panel_request.universe)
             cost_model = with_tax_facts(
                 self._ctx.settings.backtest.costs,
                 lake,
@@ -960,6 +980,8 @@ class FactorService:
                 benchmark=bench,
                 benchmark_name=curve.name if curve is not None else None,
             )
+        if result.capacity is not None:
+            result = replace(result, capacity=replace(result.capacity, currency=currency))
         if request.record:
             manifest = _rank_test_manifest(
                 request, panel_request.universe, fingerprint, result, system

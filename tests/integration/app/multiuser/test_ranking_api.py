@@ -92,6 +92,19 @@ def test_a_bad_formula_or_too_big_a_tree_is_refused(client, people):
     assert client.get("/api/factors/mom_12_1", headers=alice).status_code == 200
 
 
+def test_a_part_whose_value_is_money_names_its_currency(client, people, market):
+    alice = people["alice"]["headers"]
+    tree = {"root": {"children": [{"factor": "dollar_volume_20d"}, {"factor": "return_1m"}]}}
+    rid = client.post(BASE, json={"name": "Money", "spec": tree}, headers=alice).json()["id"]
+    body = {
+        "universe": ["AAA.US", "BBB.US", "CCC.US"],
+        "as_of": END.isoformat(),
+        "ticker": "AAA.US",
+    }
+    parts = client.post(f"{BASE}/{rid}/explain", json=body, headers=alice).json()["parts"]
+    assert [p["currency"] for p in parts] == ["USD", None]
+
+
 def test_opening_a_name_shows_parts_that_add_up_to_its_score(client, people, market):
     """REQ-LEAD-RANK-5: value, rank, weight, evidence grade and filing date."""
     alice, bob = people["alice"]["headers"], people["bob"]["headers"]

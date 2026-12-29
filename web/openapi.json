@@ -6607,6 +6607,17 @@
       "CapacityView": {
         "description": "The money at which the top bucket's yearly costs double.",
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "doubling_cash": {
             "anyOf": [
               {
@@ -18537,13 +18548,13 @@
       "FigureReading": {
         "additionalProperties": false,
         "properties": {
-          "value": {
-            "title": "Value",
+          "reading": {
+            "title": "Reading",
             "type": "number"
           }
         },
         "required": [
-          "value"
+          "reading"
         ],
         "title": "FigureReading",
         "type": "object"
@@ -41924,7 +41935,7 @@
       },
       "PeriodStatsView": {
         "properties": {
-          "cost": {
+          "costs": {
             "anyOf": [
               {
                 "type": "number"
@@ -41933,7 +41944,7 @@
                 "type": "null"
               }
             ],
-            "title": "Cost"
+            "title": "Costs"
           },
           "end": {
             "title": "End",
@@ -50273,6 +50284,17 @@
       "RankPartView": {
         "description": "One factor's part of a name's score.",
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "direction": {
             "title": "Direction",
             "type": "string"
@@ -50400,6 +50422,18 @@
             "minimum": 1000.0,
             "title": "Cash",
             "type": "number"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "end": {
             "format": "date",
@@ -53966,6 +54000,17 @@
       },
       "ReviewFigure": {
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "document_value": {
             "anyOf": [
               {

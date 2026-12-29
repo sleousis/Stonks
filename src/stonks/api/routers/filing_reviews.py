@@ -48,7 +48,7 @@ def read_filing_figure(
 ) -> FilingReviewView:
     """Keep the amount a person read in the filing. Every reading is kept
     and the newest one counts."""
-    return services.filing_reviews.read(figure_id, body.value, actor=principal.actor)
+    return services.filing_reviews.read(figure_id, body.reading, actor=principal.actor)
 
 
 MOUNTS = (Mount(router),)

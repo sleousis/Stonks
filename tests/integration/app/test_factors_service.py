@@ -243,13 +243,35 @@ def test_rank_test_over_a_stored_universe_counts_as_a_trial(service):
     assert [b.bucket for b in result.buckets] == [1, 2, 3, 4, 5]
     assert result.benchmark == "FAC00.US"
     whole = result.buckets[0].periods[0]
-    assert whole.period == "whole" and whole.cost > 0  # [backtest.costs] is realistic
+    assert whole.period == "whole" and whole.costs > 0  # [backtest.costs] is realistic
     assert result.n_decisions > 10
     runs = _rank_runs(service)
     assert len(runs) == 1
     dry = service.rank_test(request.model_copy(update={"record": False}))
     assert dry.spread == result.spread
     assert len(_rank_runs(service)) == 1
+
+
+def test_a_rank_test_names_the_currency_of_its_money(service):
+    """The money is counted in the currency the names trade in. A request in
+    another one is refused before it is queued: nothing is converted."""
+    request = RankTestRequest(
+        factor="ROC5", universe_id="fac", start=date(2025, 9, 1), end=date(2026, 3, 31),
+        n_buckets=5, every_bars=10, record=False,
+    )  # fmt: skip
+    unknown = service.rank_test(request)
+    assert unknown.capacity is not None and unknown.capacity.currency is None
+    with service._ctx.lake() as lake:
+        lake.con.executemany(
+            "INSERT OR REPLACE INTO instruments (id, asset_class, currency) VALUES (?, 'equity', 'EUR')",
+            [[t] for t in TICKERS],
+        )
+    in_euros = service.rank_test(request.model_copy(update={"currency": "EUR"}))
+    assert in_euros.capacity is not None and in_euros.capacity.currency == "EUR"
+    in_dollars = request.model_copy(update={"currency": "USD"})
+    for refuse in (service.rank_test_size, service.rank_test):
+        with pytest.raises(ValidationError, match="they trade in EUR"):
+            refuse(in_dollars)
 
 
 def test_rank_test_requests_are_checked():

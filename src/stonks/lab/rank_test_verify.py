@@ -33,7 +33,7 @@ __all__ = [
 #: Where a rank test's rerun record sits in its run's manifest.
 MANIFEST_KEY = "rank_test"
 #: Figures read per period of a bucket or the universe.
-_PERIOD_FIGURES = ("yearly_return", "turnover", "cost")
+_PERIOD_FIGURES = ("yearly_return", "turnover", "costs")
 
 
 @dataclass(frozen=True)

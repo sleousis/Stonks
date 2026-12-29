@@ -69,6 +69,7 @@ def test_a_person_reads_the_filings_and_the_page_keeps_score(client, filed):
     assert view.status_code == 200, view.text
     view = view.json()
     assert len(view["filings"]) == 30 and view["figures"] == 150 == view["required"]
+    assert {f["currency"] for v in view["filings"] for f in v["figures"]} == {"USD"}
     assert view["checked"] == 0 and not view["complete"]
     # the vendor reports one of its two values otherwise than first filed
     assert (
@@ -86,13 +87,13 @@ def test_a_person_reads_the_filings_and_the_page_keeps_score(client, filed):
     figure = view["filings"][0]["figures"][0]
     assert figure["stored_value"] is None and figure["matches"] is None
 
-    read = client.put(f"{URL}/figures/{figure['id']}", json={"value": 5}, headers=AUTH).json()
+    read = client.put(f"{URL}/figures/{figure['id']}", json={"reading": 5}, headers=AUTH).json()
     first = read["filings"][0]["figures"][0]
     assert first["matches"] is False and first["stored_value"] >= 1000
     assert (read["checked"], read["matched"]) == (1, 0)
 
     again = client.put(
-        f"{URL}/figures/{figure['id']}", json={"value": first["stored_value"]}, headers=AUTH
+        f"{URL}/figures/{figure['id']}", json={"reading": first["stored_value"]}, headers=AUTH
     ).json()
     assert (again["checked"], again["matched"], again["read_again"]) == (1, 1, 1)
     assert client.get(URL, headers=AUTH).json() == again
@@ -101,7 +102,7 @@ def test_a_person_reads_the_filings_and_the_page_keeps_score(client, filed):
     assert client.post(URL, json={}, headers=AUTH).status_code == 409
     fresh = client.post(URL, json={"replace": True}, headers=AUTH).json()
     assert fresh["id"] != view["id"] and fresh["checked"] == 0
-    old = client.put(f"{URL}/figures/{figure['id']}", json={"value": 1}, headers=AUTH)
+    old = client.put(f"{URL}/figures/{figure['id']}", json={"reading": 1}, headers=AUTH)
     assert old.status_code == 404
 
 

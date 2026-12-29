@@ -73,6 +73,7 @@ const RANK_TEST: RankTestView = {
   n_decisions: 24,
   top_bucket: 2,
   trials: 3,
+  capacity: { tested_cash: 1_000_000, doubling_cash: 5_000_000, currency: 'EUR', note: '' },
   buckets: [1, 2].map((b) => ({
     bucket: b,
     periods: (['whole', 'first_half', 'second_half'] as const).map((period) => ({
@@ -369,6 +370,8 @@ describe('RankingPage', () => {
     expect(test.textContent).toContain('beat the whole list in both halves');
     expect(test.querySelector('.bars tr')!.textContent).toContain('+12.00%');
     expect(test.textContent).toContain('so far: 3.');
+    // the money is in the currency the names trade in
+    expect(document.body.textContent).toMatch(/costs double once about €5,000,000/);
   });
 
   it('goes from a test as a strategy to a trial on paper', async () => {
