@@ -680,6 +680,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/market/indices/{index_id}/members` | Get Index Members | sign-in |  | [IndexMembersView](#indexmembersview) |
 | GET | `/api/market/instruments` | List Instruments | sign-in |  | [Page_InstrumentView_](#page_instrumentview_) |
 | GET | `/api/market/instruments/{ticker}` | Get Instrument Overview | sign-in |  | [InstrumentOverview](#instrumentoverview) |
+| GET | `/api/market/instruments/{ticker}/filed-accounts` | Get Filed Accounts | sign-in |  | [CompanyFiledAccounts](#companyfiledaccounts) |
 | GET | `/api/market/listings` | List Listings | sign-in |  | [ListingsPage](#listingspage) |
 | GET | `/api/market/price-freshness` | Get Price Freshness | sign-in |  | [PriceFreshness](#pricefreshness) |
 
@@ -1430,6 +1431,14 @@ The last request for trader access.
 | `sent_at` | string | yes |  |
 | `status` | "sent" \| "granted" \| "declined" | yes |  |
 
+### AccountPeriod
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `figures` | dict[str, [FiledFigure](#filedfigure)] | yes |  |
+| `filing_date` | date | yes |  |
+| `period_end` | date | yes |  |
+
 ### AccountProfileBody
 
 | Field | Type | Required | Description |
@@ -1455,6 +1464,14 @@ The last request for trader access.
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `portfolio_id` | string | yes |  |
 | `wash_sale_mode` | "warn" \| "block" | no |  |
+
+### AccountRatio
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `filings` | list[string] | yes |  |
+| `lines` | list[string] | yes |  |
+| `ratio` | number | yes |  |
 
 ### AccountRuleView
 
@@ -3047,6 +3064,29 @@ Which CSV column holds which field. Only ``date`` is required, plus either a ``t
 | `pr` | integer \| null | no |  |
 | `sha` | string | yes |  |
 | `title` | string \| null | no |  |
+
+### CompanyFiledAccounts
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `currency` | string \| null | no |  |
+| `filings` | list[[CompanyFiling](#companyfiling)] | no |  |
+| `missing` | "not_us_listed" \| "not_stored" \| "not_known_then" \| null | no |  |
+| `note` | string \| null | no |  |
+| `quarters` | list[[AccountPeriod](#accountperiod)] | no |  |
+| `ticker` | string | yes |  |
+| `trailing_year` | [TrailingYear](#trailingyear) \| null | no |  |
+| `years` | list[[AccountPeriod](#accountperiod)] | no |  |
+
+### CompanyFiling
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `accession_number` | string | yes |  |
+| `filing_date` | date | yes |  |
+| `form` | string | yes |  |
+| `url` | string | yes |  |
 
 ### CompanyRisk
 
@@ -5053,6 +5093,15 @@ Names the block values lack bars for, to fetch (REQ-FLOW-LIVE-8).
 |-------|------|----------|-------------|
 | `day` | date \| null | no | The last day the values show. |
 | `tickers` | list[string] | yes |  |
+
+### FiledFigure
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string | yes |  |
+| `filings` | list[string] | yes |  |
+| `value` | number | yes |  |
+| `worked_out` | boolean | no |  |
 
 ### FilingEvent
 
@@ -14924,6 +14973,17 @@ The rules as a Pine Script file, or the reasons there is none.
 | `refused` | list[[ScriptNote](#scriptnote)] | yes | Why there is no script. Empty when there is. |
 | `script` | string \| null | yes | The whole file. Null when `refused` has a reason. |
 | `version` | string | yes | Which rules these are, as the script's header says it: `draft, version 3`, or `strategy` and its id. |
+
+### TrailingYear
+
+The twelve months to ``period_end``, with the balance on that day.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `figures` | dict[str, [FiledFigure](#filedfigure)] | yes |  |
+| `filing_date` | date | yes |  |
+| `period_end` | date | yes |  |
+| `ratios` | dict[str, [AccountRatio](#accountratio)] | yes |  |
 
 ### TrialCheckView
 

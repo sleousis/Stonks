@@ -139,6 +139,34 @@
         "title": "AccessRequestView",
         "type": "object"
       },
+      "AccountPeriod": {
+        "properties": {
+          "figures": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FiledFigure"
+            },
+            "title": "Figures",
+            "type": "object"
+          },
+          "filing_date": {
+            "format": "date",
+            "title": "Filing Date",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period_end",
+          "filing_date",
+          "figures"
+        ],
+        "title": "AccountPeriod",
+        "type": "object"
+      },
       "AccountProfileBody": {
         "additionalProperties": false,
         "properties": {
@@ -283,6 +311,35 @@
           "portfolio_id"
         ],
         "title": "AccountProfileView",
+        "type": "object"
+      },
+      "AccountRatio": {
+        "properties": {
+          "filings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Filings",
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "ratio": {
+            "title": "Ratio",
+            "type": "number"
+          }
+        },
+        "required": [
+          "ratio",
+          "lines",
+          "filings"
+        ],
+        "title": "AccountRatio",
         "type": "object"
       },
       "AccountRuleView": {
@@ -8466,6 +8523,126 @@
           "sha"
         ],
         "title": "CommitRef",
+        "type": "object"
+      },
+      "CompanyFiledAccounts": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "filings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CompanyFiling"
+            },
+            "title": "Filings",
+            "type": "array"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_us_listed",
+                  "not_stored",
+                  "not_known_then"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "quarters": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AccountPeriod"
+            },
+            "title": "Quarters",
+            "type": "array"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "trailing_year": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrailingYear"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "years": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AccountPeriod"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ticker",
+          "as_of"
+        ],
+        "title": "CompanyFiledAccounts",
+        "type": "object"
+      },
+      "CompanyFiling": {
+        "properties": {
+          "accession_number": {
+            "title": "Accession Number",
+            "type": "string"
+          },
+          "filing_date": {
+            "format": "date",
+            "title": "Filing Date",
+            "type": "string"
+          },
+          "form": {
+            "title": "Form",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accession_number",
+          "form",
+          "filing_date",
+          "url"
+        ],
+        "title": "CompanyFiling",
         "type": "object"
       },
       "CompanyRisk": {
@@ -18390,6 +18567,37 @@
           "tickers"
         ],
         "title": "FetchNamesRequest",
+        "type": "object"
+      },
+      "FiledFigure": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "filings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Filings",
+            "type": "array"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          },
+          "worked_out": {
+            "default": false,
+            "title": "Worked Out",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "value",
+          "currency",
+          "filings"
+        ],
+        "title": "FiledFigure",
         "type": "object"
       },
       "FilingEvent": {
@@ -68690,6 +68898,56 @@
         "title": "TradingViewScript",
         "type": "object"
       },
+      "TrailingYear": {
+        "description": "The twelve months to ``period_end``, with the balance on that day.",
+        "properties": {
+          "figures": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FiledFigure"
+            },
+            "title": "Figures",
+            "type": "object"
+          },
+          "filing_date": {
+            "format": "date",
+            "title": "Filing Date",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "ratios": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AccountRatio"
+            },
+            "propertyNames": {
+              "enum": [
+                "gross_margin",
+                "operating_margin",
+                "net_margin",
+                "free_cash_flow_margin",
+                "return_on_equity",
+                "return_on_assets",
+                "current_ratio",
+                "liabilities_to_assets",
+                "long_term_debt_to_equity"
+              ]
+            },
+            "title": "Ratios",
+            "type": "object"
+          }
+        },
+        "required": [
+          "period_end",
+          "filing_date",
+          "figures",
+          "ratios"
+        ],
+        "title": "TrailingYear",
+        "type": "object"
+      },
       "TrialCheckView": {
         "description": "Which of a draft's names the daily trading run trades\n(REQ-FLOW-TEST-10).",
         "properties": {
@@ -112130,6 +112388,140 @@
           }
         ],
         "summary": "Get Instrument Overview",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/api/market/instruments/{ticker}/filed-accounts": {
+      "get": {
+        "description": "A US company's quarters, years, last twelve months and basic ratios,\nfrom the figures it filed with the SEC and nothing else. Every figure\nnames its filings, and one that would mix currencies or elements is left\nout (REQ-LEAD-HIST-12).",
+        "operationId": "getFiledAccounts",
+        "parameters": [
+          {
+            "description": "instrument id, e.g. AAPL.US",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "instrument id, e.g. AAPL.US",
+              "maxLength": 40,
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quarters",
+            "required": false,
+            "schema": {
+              "default": 8,
+              "maximum": 40,
+              "minimum": 1,
+              "title": "Quarters",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "years",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Years",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Answer with what was filed by this day (P12). Default: today.",
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Answer with what was filed by this day (P12). Default: today.",
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyFiledAccounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Filed Accounts",
         "tags": [
           "market"
         ]

@@ -615,6 +615,9 @@ class JobStore:
     # ---- reads -------------------------------------------------------------
 
     def get(self, job_id: str) -> Job:
+        # Before the row: a job that ends in between stored its last progress
+        # first, so the row read after that is never older than what was live.
+        live = self._live_doc(job_id)
         with self._state() as s:
             rows = s.sql("SELECT * FROM jobs WHERE id=?", [job_id])
             pruned = not rows and bool(s.sql("SELECT 1 FROM pruned_jobs WHERE id=?", [job_id]))
@@ -622,7 +625,7 @@ class JobStore:
             raise JobExpired(job_id)
         if not rows:
             raise NotFoundError(f"no job with id {job_id!r}")
-        return self._job(rows[0], tree=True)
+        return self._job(rows[0], tree=True, live=live)
 
     def latest_of_draft(
         self,
@@ -662,14 +665,14 @@ class JobStore:
         with self._state() as s:
             return prune_finished_jobs(s, older_than=older_than, kinds=kinds, skip_kinds=skip_kinds)
 
-    def _job(self, row: Any, *, tree: bool = False) -> Job:
+    def _job(self, row: Any, *, tree: bool = False, live: dict[str, Any] | None = None) -> Job:
         try:
             stall_after: float | None = float(self.stall_after_seconds())
         except Exception as exc:  # settings unreadable: no stall marks, never a failed read
             _log.warning("job.stall_limit_unreadable", error=str(exc))
             stall_after = None
-        if tree and row["status"] == "running":
-            row = self._with_live_progress(row)
+        if live is not None and row["status"] == "running":
+            row = self._with_live_progress(row, live)
         job = _row_to_job(
             row, tree=tree, cancellable_kind=self.cancellable_kind, stall_after=stall_after
         )
@@ -687,19 +690,20 @@ class JobStore:
                 job.wait_reason = self.wait_reason(job.id)
         return job
 
-    def _with_live_progress(self, row: Any) -> Any:
-        """``row`` with the in-memory progress of a job this process runs in
-        place of the stored one; the row itself when there is none."""
+    def _live_doc(self, job_id: str) -> dict[str, Any] | None:
+        """The in-memory progress of a job this process runs, else ``None``."""
         hook = self.live_progress
         if hook is None:
-            return row
+            return None
         try:
-            doc = hook(row["id"])
+            return hook(job_id)
         except Exception as exc:  # a live read must never fail a job read
-            _log.warning("job.live_progress_failed", job_id=row["id"], error=str(exc))
-            return row
-        if doc is None:
-            return row
+            _log.warning("job.live_progress_failed", job_id=job_id, error=str(exc))
+            return None
+
+    def _with_live_progress(self, row: Any, doc: dict[str, Any]) -> Any:
+        """``row`` with ``doc``, the in-memory progress, in place of the
+        stored one."""
         live = dict(row)
         live["progress"] = min(1.0, max(0.0, float(doc["fraction"])))
         if live.get("cancel_requested_at") is None:
