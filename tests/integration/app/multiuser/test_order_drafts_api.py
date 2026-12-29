@@ -219,7 +219,14 @@ def test_a_large_draft_asks_for_its_amount_and_keeps_waiting(app, client, people
     with SqliteState(settings.state.path) as state:
         assert not state.sql("SELECT 1 FROM orders WHERE portfolio_id = ?", [pid])
 
-    ok = client.post(url, json={"confirm_amount": amount}, headers=alice["headers"])
+    currency = problem["large_order"]["currency"]
+    other = {"confirm_amount": amount, "currency": "JPY"}
+    foreign = client.post(url, json=other, headers=alice["headers"])
+    assert foreign.status_code == 409 and foreign.json()["code"] == "large_order_unconfirmed"
+    assert shown()[0] == "pending"
+
+    typed = {"confirm_amount": amount, "currency": currency}
+    ok = client.post(url, json=typed, headers=alice["headers"])
     assert ok.status_code == 200, ok.text
     assert ok.json()["draft"]["status"] == "placed" and ok.json()["order"]["status"] == "filled"
 

@@ -143,6 +143,19 @@ class OrderDraftApprove(BaseModel):
         description="A large order's amount typed back, in the portfolio currency "
         "(REQ-PORT-PRE-14). Needed when the approval answers large_order_unconfirmed.",
     )
+    currency: str | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="The currency confirm_amount was typed in, as large_order named it. "
+        "An amount in another currency than the portfolio's confirms nothing. "
+        "Default: the portfolio's.",
+    )
+
+    def amount_in(self, base: str) -> float | None:
+        """The typed amount, when it is one of the ``base`` currency."""
+        same = self.currency is None or self.currency.upper() == base.upper()
+        return self.confirm_amount if same else None
 
 
 class OrderDraftView(BookStamped, Priced):
@@ -833,6 +846,9 @@ class OrderDraftService:
                     raise NotFoundError(str(exc)) from None
                 except DraftRefused as exc:
                     raise ConflictError(str(exc)) from None
+                [book] = state.sql(
+                    "SELECT base_currency FROM portfolios WHERE id = ?", [draft.portfolio_id]
+                )
         finally:
             self._notify(notes)
         request = ManualOrderRequest(
@@ -844,7 +860,7 @@ class OrderDraftService:
             limit_price=draft.limit_price,
             reason=f"draft {draft.id}: {draft.reason}"[:500],
             client_id=draft.id,
-            confirm_amount=body.confirm_amount if body is not None else None,
+            confirm_amount=body.amount_in(book["base_currency"]) if body is not None else None,
         )
         try:
             order = self._manual.place(principal, request)
