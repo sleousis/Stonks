@@ -738,10 +738,10 @@ class IngestPipeline:
         result = self._run_units(
             kind="metadata",
             units=[({"ticker": t}, partial(ingest, t)) for t in tickers],
+            on_not_tried=self._actions_not_tried if brings_actions else None,
         )
         if not brings_actions:
             return result
-        self._actions_not_tried(result)
         return replace(
             result, events_unread=tuple(t for t in result.failed if t not in events_read)
         )
@@ -769,13 +769,11 @@ class IngestPipeline:
             _refuse_missing(ticker, data.metadata)
             return {"kinds_found": _non_empty_parts(data.metadata)}
 
-        result = self._run_units(
+        return self._run_units(
             kind="company:" + ",".join(sorted(chosen)),
             units=[({"ticker": t}, partial(ingest, t)) for t in tickers],
+            on_not_tried=self._actions_not_tried if brings_actions else None,
         )
-        if brings_actions:
-            self._actions_not_tried(result)
-        return result
 
     @contextmanager
     def _actions_fetch(self, ticker: str) -> Iterator[None]:
@@ -791,12 +789,12 @@ class IngestPipeline:
             raise
         clear_actions_failure(self._lake, ticker)
 
-    def _actions_not_tried(self, result: IngestRunResult) -> None:
+    def _actions_not_tried(self, tickers: Sequence[str]) -> None:
         """Remember the tickers a stopped run never asked for like the ones
         that failed: their splits and dividends of the day are not known."""
         at = self._clock().astimezone(UTC).replace(tzinfo=None)
-        for ticker in result.not_tried:
-            record_actions_failure(self._lake, ticker, "the source was not answering", at)
+        for ticker in tickers:
+            record_actions_failure(self._lake, ticker, "the update stopped before it", at)
 
     def _upsert_bundle(self, bundle: MetadataBundle) -> None:
         # Atomic per ticker (C2): if any single upsert raises, every prior
@@ -1193,6 +1191,7 @@ class IngestPipeline:
         event: str = "ticker",
         on_open: Callable[[int], None] | None = None,
         quality: RunQuality | None = None,
+        on_not_tried: Callable[[Sequence[str]], None] | None = None,
     ) -> IngestRunResult:
         """Run each ``(log_context, work)`` unit under one ``ingest_runs`` row.
 
@@ -1201,6 +1200,8 @@ class IngestPipeline:
         counted as failed, so a source that hangs never holds the lake for
         hours. The last of them is taken from the end of the list, so a
         stretch of bad tickers cannot stop the ones after it.
+        ``on_not_tried`` gets the units never asked for when the run ends on
+        an outage, a refused key or a cancel.
 
         ``work()`` fetches + upserts one unit and returns extra fields for
         the success log line. Soft-fail exceptions count the unit as failed
@@ -1338,6 +1339,8 @@ class IngestPipeline:
             # also close the row to a terminal status before propagating.
             if isinstance(exc, Cancelled):
                 # asked to stop: the units before it stay stored
+                if on_not_tried is not None:
+                    on_not_tried([_unit_name(c) for c, _ in waiting])
                 self._lake.close_ingest_run(
                     run_id,
                     tickers_ok=ok,
@@ -1366,6 +1369,8 @@ class IngestPipeline:
             log.error("run.aborted", status="error", error=last_error)
             raise
 
+        if not_tried and on_not_tried is not None:
+            on_not_tried(not_tried)
         # REQ-DATA-ING-10: a plain sentence for everyone, the raw
         # (credential-scrubbed) error and any traceback for admins.
         failing = status in ("error", "partial") and last_exc is not None

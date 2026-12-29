@@ -164,6 +164,29 @@ def test_splits_nobody_asked_for_count_as_unread(lake):
     assert actions_failed_on(lake, TICKERS[50], now.date())
 
 
+def test_a_cancelled_update_leaves_the_splits_it_never_asked_for_unread(lake):
+    """A slow update stopped at its time limit: the tickers after it do not
+    read as having had no split that day."""
+    from datetime import UTC, datetime
+
+    from stonks.core.cancel import Cancelled, cancellation
+    from stonks.store.corporate_actions import actions_failed_on
+
+    now = datetime(2026, 4, 2, 21, tzinfo=UTC)
+    source = _Actions([])
+
+    def check() -> None:
+        if len(source.asked) >= 2:
+            raise Cancelled("asked to stop")
+
+    pipeline = IngestPipeline(source=source, lake=lake, clock=lambda: now)
+    with cancellation(check), pytest.raises(Cancelled):
+        pipeline.run_metadata(TICKERS[:4], ["dividends", "splits"])
+    assert source.asked == TICKERS[:2]
+    unread = [actions_failed_on(lake, t, now.date()) for t in TICKERS[:4]]
+    assert unread == [False, False, True, True]
+
+
 @pytest.mark.parametrize(("count", "down", "outage"), [(2, 2, True), (3, 2, False)])
 def test_a_short_list_with_no_answer_is_an_outage_too(lake, count, down, outage):
     tickers = TICKERS[:count]

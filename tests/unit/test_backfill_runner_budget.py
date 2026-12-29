@@ -229,3 +229,46 @@ def test_a_source_that_refuses_everything_gives_way_to_the_next_phase(state):
     assert summary["toy"].remaining == 6
     assert sum(slept) <= 3600
     assert "toy" in report.detail
+
+
+class _RefusedBetweenSteps(_RefusedOnce):
+    """A unit of four steps, each refused once before it is answered."""
+
+    asked = 0
+
+    def fetch(self, ctx: BackfillContext, unit: Unit) -> Any:
+        from stonks.ingest.sources.base import RateLimitedError
+
+        self.asked += 1
+        if self.asked % 2:
+            raise RateLimitedError("EDGAR answered 403")
+        return unit.key
+
+    def write(self, ctx: BackfillContext, fetched: Any) -> dict[str, Outcome]:
+        done = self.asked >= 8
+        return {
+            u.key: Outcome(rows=1, finished=done, cursor=None if done else str(self.asked))
+            for u, _ in fetched
+        }
+
+
+def test_refusals_with_answers_between_them_do_not_add_up(state):
+    budget = _budget()
+    now = [NOW]
+
+    def sleep(seconds: float) -> None:
+        now[0] += timedelta(seconds=seconds)
+
+    ctx = BackfillContext(
+        source=None,  # type: ignore[arg-type]
+        lake=None,  # type: ignore[arg-type]
+        state=BackfillState(state, clock=lambda: now[0]),
+        settings=BackfillSettings(network_threads=1),
+        make_pipeline=lambda source: None,  # type: ignore[arg-type,return-value]
+        clock=lambda: now[0],
+    )
+    phase = _RefusedBetweenSteps(budget, 1)
+    runner = BackfillRunner(
+        ctx, [phase], budget, until_budget=True, clock=lambda: now[0], sleep=sleep
+    )
+    assert runner.run().stopped == "finished"

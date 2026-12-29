@@ -541,6 +541,8 @@ class BackfillRunner:
         ok: list[_Fetched] = []
         for item in fetched:
             exc = item.error
+            if exc is None or not _rate_limited(exc):
+                self._refusals.pop((item.unit.phase, item.unit.key), None)
             if exc is None:
                 ok.append(item)
                 continue

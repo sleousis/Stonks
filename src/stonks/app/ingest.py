@@ -378,7 +378,10 @@ class IngestService:
         return IngestResultView(
             run_id=part.run_id,
             kind=part.kind,
-            status=part.status if cursor is None else total.status,
+            # a part that stopped early is an error, whatever was stored before
+            status=(
+                part.status if cursor is None or getattr(part, "not_tried", ()) else total.status
+            ),
             tickers_ok=total.tickers_ok,
             tickers_failed=total.tickers_failed,
             quality=IngestQualityView.parse(getattr(part, "quality", None)),

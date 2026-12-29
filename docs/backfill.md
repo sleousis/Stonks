@@ -222,7 +222,7 @@ Everything else that changes is fetched again once it is old enough:
 | `fundamentals` | 90 days |
 | `daily`, intraday bars, `calendars` | never. Prices have the top-up, the calendars their own daily job |
 
-- When a phase starts, its units that are due go back in the queue. Units never fetched always go first, so a refresh never delays the first fill.
+- When a phase starts, its units that are due go back in the queue. Within a phase, units never fetched go first. The phases keep their order, so while a long first fill still runs, a refresh of an early phase (statements, dividends) spends part of the day before the later ones (intraday bars) go on.
 - A refresh spends the same `daily_budget`. What does not fit today waits for tomorrow.
 - Delisted names, and Treasury years before last year, are fetched once.
 - `edgar` asks only for the filings since its last fetch, a week over. A kind you add to `edgar_kinds` later therefore starts from there. `stonks ingest edgar` fills its older years.
