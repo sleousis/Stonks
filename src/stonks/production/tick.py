@@ -152,6 +152,7 @@ from stonks.production.corporate_actions import (
     adjust_working_orders,
     apply_corporate_actions,
     event_as_dict,
+    handled_events,
     ledger_enabled,
     load_corporate_actions,
     plan_corporate_actions,
@@ -225,6 +226,7 @@ from stonks.production.paper_fills import (
     record_open_fills,
     sweep_paper_orders,
 )
+from stonks.production.pnl_restate import restate_late_events
 from stonks.production.portfolio_runs import PortfolioRun, record_run, runs_recorded
 from stonks.production.price_loss import (
     PriceEvidence,
@@ -1572,6 +1574,19 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                     state, list(working), actions, since=since, as_of=as_of, now=now
                 )
             else:
+                if not external:
+                    # the days since a late event's ex-date were short of it
+                    restate_late_events(
+                        state,
+                        lake,
+                        plan,
+                        applied,
+                        handled=handled_events(state, portfolio_id),
+                        portfolio_id=portfolio_id,
+                        tick_id=tick_id,
+                        as_of=as_of,
+                        now=now,
+                    )
                 record_plan(
                     state,
                     plan,

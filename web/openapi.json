@@ -6266,6 +6266,19 @@
             "title": "Held In",
             "type": "object"
           },
+          "not_refreshed": {
+            "default": [],
+            "items": {
+              "enum": [
+                "earnings",
+                "dividends",
+                "economic"
+              ],
+              "type": "string"
+            },
+            "title": "Not Refreshed",
+            "type": "array"
+          },
           "refreshed_at": {
             "anyOf": [
               {
@@ -43793,6 +43806,21 @@
       "PnlCorrectionView": {
         "description": "A past day whose value changed after it was first recorded: that\nday and the next were recomputed (REQ-PORT-PNL-19).",
         "properties": {
+          "cause": {
+            "anyOf": [
+              {
+                "enum": [
+                  "split",
+                  "dividend"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
           "change": {
             "title": "Change",
             "type": "number"
@@ -43801,6 +43829,18 @@
             "format": "date",
             "title": "Day",
             "type": "string"
+          },
+          "event_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Date"
           },
           "new_value": {
             "title": "New Value",
@@ -43829,6 +43869,17 @@
               }
             ],
             "title": "Tick Id"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
           }
         },
         "required": [

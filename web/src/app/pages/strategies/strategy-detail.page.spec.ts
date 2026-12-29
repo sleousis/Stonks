@@ -866,6 +866,58 @@ describe('StrategyDetailPage', () => {
     expect(button(LIFECYCLE.stop.label, scope)).toBeDefined();
   });
 
+  it('records a review that ends in watching or retiring, with a reason (REQ-STRAT-MON-5)', async () => {
+    const success = vi.spyOn(toasts, 'success');
+    const active = {
+      ...DETAIL,
+      status: 'active' as const,
+      review: { due: true, tier: 'paper' as const, next_review_on: '2026-09-01' },
+    };
+    const url = '/api/strategies/momentum-v3/review';
+    const scope = 'section[aria-labelledby="periodic-title"]';
+    await load(active, HISTORY, { passed: true });
+    await openTab('Review');
+
+    button('Keep watching…', scope)!.click();
+    await settle();
+    expect(dialogForm(el)!.textContent).toContain('It keeps trading.');
+    expect(fillDialog(fixture, { reason: '  ' }).disabled).toBe(true);
+    answerDialog(fixture, { reason: 'Costs went up' });
+    const watch = await nextRequest(controller, url, 'POST');
+    expect(watch.request.body).toEqual({ outcome: 'watch', notes: 'Costs went up' });
+    const watched = {
+      ...active,
+      review: { ...active.review, due: false, last_outcome: 'watch' as const },
+    };
+    watch.flush(watched);
+    (await nextRequest(controller, '/api/strategies/momentum-v3')).flush(watched);
+    await settle();
+    expect(success).toHaveBeenCalledWith('Review recorded. momentum-v3 is being watched.');
+    expect(el.querySelector(scope)!.textContent).toContain('It is being watched closely.');
+
+    button('Retire after review…', scope)!.click();
+    await settle();
+    answerDialog(fixture, { reason: 'Edge is gone' });
+    const retire = await nextRequest(controller, url, 'POST');
+    expect(retire.request.body).toEqual({ outcome: 'retire', notes: 'Edge is gone' });
+    retire.flush({ ...DETAIL, status: 'retired' });
+    await reloaded('retired');
+  });
+
+  it('marks a review as passed without asking for a reason (REQ-STRAT-MON-5)', async () => {
+    await load({ ...DETAIL, status: 'active' }, HISTORY, { passed: true });
+    await openTab('Review');
+    button('Mark reviewed', 'section[aria-labelledby="periodic-title"]')!.click();
+    const post = await nextRequest(controller, '/api/strategies/momentum-v3/review', 'POST');
+    expect(post.request.body).toEqual({ outcome: 'passed', notes: '' });
+    post.flush({ ...DETAIL, status: 'active' });
+    (await nextRequest(controller, '/api/strategies/momentum-v3')).flush({
+      ...DETAIL,
+      status: 'active',
+    });
+    await settle();
+  });
+
   it('says No access when the strategy is missing (REQ-UX-NAV-13)', async () => {
     (await nextRequest(controller, '/api/strategies/momentum-v3')).flush(
       { title: 'Not Found', status: 404, detail: 'no strategy with id momentum-v3' },

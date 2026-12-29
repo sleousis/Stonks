@@ -9,7 +9,7 @@ import { provideRouter } from '@angular/router';
 import type { CalendarView, WatchlistView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
-import { isoDay } from '../../core/format/format';
+import { isoDay, zoneName } from '../../core/format/format';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { setTickers } from '../../../testing/ticker-field';
@@ -501,6 +501,54 @@ describe('CalendarPage', () => {
     await settle(fixture);
     expect(el.textContent).toContain('No economic releases in these days');
     expect(el.textContent).not.toContain('Your portfolios hold nothing yet');
+  });
+
+  it('shows loading, then an error with a retry, then the events (REQ-UNIV-XC-11)', async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const first = await nextRequest(http, '/api/calendars');
+    fixture.detectChanges();
+    expect(el.querySelector('app-loading-state')?.textContent).toContain('Loading the calendar');
+    first.flush({ detail: 'down' }, { status: 500, statusText: 'x' });
+    await settle(fixture);
+    expect(el.querySelector('app-error-state')?.textContent).toContain(
+      'Could not load the calendar',
+    );
+    [...el.querySelectorAll<HTMLButtonElement>('app-error-state button')]
+      .find((b) => b.textContent?.includes('Try again'))!
+      .click();
+    (await nextRequest(http, '/api/calendars')).flush(view());
+    await settle(fixture);
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.querySelectorAll('.event').length).toBe(5);
+  });
+
+  it('names a calendar the last update could not read (REQ-UNIV-XC-11)', async () => {
+    const fixture = await render();
+    (await nextRequest(http, '/api/calendars')).flush(view({ not_refreshed: ['dividends'] }));
+    await settle(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    const note = el.querySelector('app-partial-note [role="status"]')?.textContent ?? '';
+    expect(note).toContain('1 of 3 did not load: Ex-dividend dates.');
+    expect(note).toContain('What shows of it is from an earlier update.');
+    expect(el.querySelectorAll('.event').length).toBe(5);
+  });
+
+  it('says what the days and times of each tab mean (REQ-UNIV-XC-12)', async () => {
+    const fixture = await render();
+    const now = new Date().toISOString();
+    (await nextRequest(http, '/api/calendars')).flush(view({ refreshed_at: now }));
+    await settle(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    const line = () => el.querySelector('.freshness')?.textContent ?? '';
+    expect(line()).toContain("Report and ex-dividend days are the exchange's own dates");
+    expect(line()).toContain(zoneName());
+    radio(el, 'Earnings').click();
+    fixture.detectChanges();
+    expect(line()).toContain("Days are the exchange's own dates.");
+    radio(el, 'Economic').click();
+    fixture.detectChanges();
+    expect(line()).toContain(`Times are in ${zoneName()}.`);
   });
 
   it('says when the calendars last updated and warns when stale (REQ-UNIV-CAL-21)', async () => {

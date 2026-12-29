@@ -187,9 +187,19 @@
               @if (f.tone === 'stale') {
                 <p class="callout note" data-tone="warn" role="status">{{ f.text }}</p>
               } @else {
-                <p class="freshness">{{ f.text }}</p>
+                <p class="freshness">{{ f.text }} {{ dateMeaning() }}</p>
+              }
+              @if (f.tone === 'stale') {
+                <p class="freshness">{{ dateMeaning() }}</p>
               }
             }
+            <!-- A calendar the last update could not read, named (REQ-UNIV-XC-11). -->
+            <app-partial-note
+              class="partial"
+              [missing]="notRefreshed()"
+              [total]="3"
+              [note]="'What shows of it is from an earlier update.' | t"
+            />
             @if (firstUse()) {
               <!-- First use: nothing held yet, so say why and where to go (REQ-UNIV-CAL-20). -->
               <app-empty-state

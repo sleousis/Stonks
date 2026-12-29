@@ -184,7 +184,7 @@
         @if (corrections().length) {
           <h3 class="sub">{{ 'Corrected days' | t }}</h3>
           <ul class="corrections">
-            @for (fix of corrections(); track fix.recorded_at + fix.day) {
+            @for (fix of corrections(); track $index) {
               <li>{{ correctionLine(fix) }}</li>
             }
           </ul>

@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/insights"
+
+[title]
+en = "Late splits and dividends correct past days"
+el = "Διασπάσεις και μερίσματα που αργούν διορθώνουν παλιές ημέρες"
+
+[body]
+en = "When a split or dividend reaches Stonks late, a paper portfolio now corrects each day it was missing from. Portfolio overview lists those days and says why."
+el = "Όταν μια διάσπαση ή ένα μέρισμα φτάνει αργά στο Stonks, ένα εικονικό χαρτοφυλάκιο διορθώνει πλέον κάθε ημέρα από την οποία έλειπε. Η επισκόπηση χαρτοφυλακίου δείχνει αυτές τις ημέρες και λέει γιατί."

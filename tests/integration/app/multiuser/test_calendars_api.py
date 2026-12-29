@@ -14,7 +14,12 @@ from fastapi.testclient import TestClient
 from stonks.api import create_app
 from stonks.app.context import AppContext
 from stonks.app.services import Services
-from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
+from stonks.ingest.calendar_schemas import (
+    DividendEventRow,
+    EarningsDateRow,
+    EarningsEventRow,
+    EconomicEventRow,
+)
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from tests.fixtures.calendars import FakeCalendarSource
@@ -128,6 +133,39 @@ def test_refresh_needs_an_admin_and_sends_event_alerts(client, people, books, ca
     assert [c[0] for c in calendar_source.calls] == ["earnings", "dividends", "economic"]
     again = _refresh(client, people["ada"]["headers"])
     assert again["alerts"]["sent"] == 0
+
+
+def test_a_refresh_marks_confirmed_dates_and_names_what_it_missed(
+    client, people, books, calendar_source, settings
+):
+    """REQ-UNIV-CAL-5 and REQ-UNIV-XC-11: a second source says which report
+    dates of followed companies are confirmed, and a calendar the refresh
+    could not read is named."""
+    settings.calendars.date_status_source = "fake"
+    asked = []
+
+    def date_of(ticker):
+        asked.append(ticker)
+        day = {"UP.US": _day(1), "DOWN.US": _day(9)}[ticker]
+        status = "confirmed" if ticker == "UP.US" else "estimated"
+        return EarningsDateRow(ticker=ticker, report_date=day, date_status=status)
+
+    calendar_source.fetch_earnings_date = date_of
+    calendar_source.fail = {"dividends"}
+    result = _refresh(client, people["ada"]["headers"])
+    assert result["failed"] == ["dividends"]
+    seen = client.get("/api/calendars?scope=all", headers=people["alice"]["headers"]).json()
+    assert {e["ticker"]: e["date_status"] for e in seen["earnings"]} == {
+        "UP.US": "confirmed",
+        "DOWN.US": "estimated",
+        "FAR.US": None,  # nobody holds or watches it
+    }
+    assert asked == ["UP.US", "DOWN.US"]
+    assert seen["not_refreshed"] == ["dividends"]
+    calendar_source.fail = set()
+    _refresh(client, people["ada"]["headers"])
+    again = client.get("/api/calendars?scope=all", headers=people["alice"]["headers"]).json()
+    assert again["not_refreshed"] == []
 
 
 def test_calendar_scopes(client, people, books):

@@ -60,6 +60,14 @@ const HISTORY_PAGE = 20;
 const ALL_OF_IT = 0.995;
 
 /** Who changed a past day (REQ-PORT-PNL-19). */
+/** A split or dividend that reached Stonks after its ex-date (REQ-PORT-PNL-19). */
+const CORRECTION_CAUSES: Record<NonNullable<PnlCorrectionView['cause']>, string> = {
+  split: msg('{day}: {before} became {after} (a split of {ticker} on {date} that arrived late).'),
+  dividend: msg(
+    '{day}: {before} became {after} (a dividend of {ticker} on {date} that arrived late).',
+  ),
+};
+
 const CORRECTION_SOURCES: Record<string, string> = {
   tick: msg('a trading run'),
   sync: msg('a broker sync'),
@@ -358,6 +366,15 @@ export class InsightsPage {
   }
   /** "4 Dec: 10,110.00 became 10,105.00 (a trading run)." */
   protected correctionLine(fix: PnlCorrectionView): string {
+    if (fix.cause && fix.ticker && fix.event_date) {
+      return t(CORRECTION_CAUSES[fix.cause], {
+        day: formatDate(fix.day),
+        before: this.money(fix.previous_value),
+        after: this.money(fix.new_value),
+        ticker: fix.ticker,
+        date: formatDate(fix.event_date),
+      });
+    }
     const values = {
       day: formatDate(fix.day),
       before: this.money(fix.previous_value),

@@ -78,6 +78,7 @@ from stonks.backtest.costs_paid import CostRules, costs_paid
 from stonks.backtest.engine import BacktestConfig, Backtester
 from stonks.backtest.no_trades import NoTradeCode, explain_no_trades, refusal
 from stonks.backtest.report import BacktestReport
+from stonks.backtest.short_history import short_history
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.backtest.trades import with_trades
 from stonks.core.interval import Interval
@@ -131,6 +132,8 @@ from stonks.strategies.rules.meaning import rule_inside
 from stonks.universes.base import UNIVERSE_ID_PATTERN
 
 BACKTEST_JOB = "backtest"
+#: The job parameter that names tickers with too little history.
+SHORT_HISTORY = "short_history"
 LAB_RUN_JOB = "lab_run"
 #: The chained job that fetches a lab run's missing bars (``ensure_data``).
 LAB_ENSURE_JOB = "lab_ensure"
@@ -1749,6 +1752,20 @@ def refuse_untradeable(strategy: Strategy, request: Any, lake: Any) -> None:
         raise ValidationError(reason.message)
 
 
+def short_history_params(strategy: Strategy, request: Any, lake: Any) -> dict[str, Any]:
+    """REQ-STRAT-CAT-16: what a backtest job says about names with too
+    little history, from the moment it is queued. Empty when all have enough."""
+    found = short_history(
+        strategy,
+        lake,
+        _requested_universe(request, lake),
+        _parse_interval(request.interval),
+        _as_day(request.start),
+        _as_day(request.end),
+    )
+    return {} if found is None else {SHORT_HISTORY: found.as_params()}
+
+
 def backtest_result(
     report: BacktestReport, interval: Interval, request: Any, *, currency: str | None = None
 ) -> BacktestResult:
@@ -2014,7 +2031,8 @@ class LabService:
         self.check_request_limits(request, owner_id=owner_id)
         with self._ctx.lake() as lake:
             refuse_untradeable(strategy, request, lake)
-        params = request.model_dump(mode="json") | asked
+            short = short_history_params(strategy, request, lake)
+        params = request.model_dump(mode="json") | asked | short
         if draft_id is not None:
             params["draft_id"] = draft_id
         params |= dict(extra or {})

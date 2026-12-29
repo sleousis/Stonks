@@ -26,6 +26,7 @@ from stonks.backtest.delisting import DelistingSettings
 from stonks.backtest.fill_settings import ExecutionSettings
 from stonks.breadth.settings import BreadthSettings
 from stonks.calendars.push.settings import CalendarPushSettings
+from stonks.calendars.settings import CalendarsSettings
 from stonks.core.types import AssetClass
 from stonks.engine.settings import EngineSettings
 from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig
@@ -1111,6 +1112,8 @@ class Settings(BaseSettings):
     forecast: ForecastRuntimeSettings = Field(default_factory=ForecastRuntimeSettings)
     # ``[streaming]``: live price streams (roadmap 21.1). Off by default.
     streaming: StreamingSettings = Field(default_factory=StreamingSettings)
+    # ``[calendars]``: who confirms report dates (REQ-UNIV-CAL-5).
+    calendars: CalendarsSettings = Field(default_factory=CalendarsSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).
     screener: ScreenerSettings = Field(default_factory=ScreenerSettings)
     # ``[records]``: outside timestamps of sealed records (REQ-LEAD-SEAL-4).

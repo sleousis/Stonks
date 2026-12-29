@@ -10,11 +10,17 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import type { DividendEvent, EarningsEvent, EconomicEvent, FilingEvent } from '../../api/models';
+import type {
+  CalendarView,
+  DividendEvent,
+  EarningsEvent,
+  EconomicEvent,
+  FilingEvent,
+} from '../../api/models';
 
 import { CalendarsService, type NewsQuery } from '../../api/calendars.service';
 import { SessionService } from '../../core/auth/session.service';
-import { formatDate, isoDay } from '../../core/format/format';
+import { formatDate, isoDay, zoneName } from '../../core/format/format';
 import { enumCodec, readStored, writeStored } from '../../core/storage/stored';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 import { DataCoverageService, DataPlanNote } from '../../shared/ui/data-plan-note';
@@ -23,7 +29,7 @@ import { GuardedSection } from '../../shared/ui/guarded-section';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { EmptyState, ErrorState, LoadingState, PartialNote } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import {
   type AgendaDay,
@@ -83,6 +89,12 @@ function economicFigure(
   return { key, label, format: 'number', help: false, display: (e) => economicValue(e[key], e) };
 }
 
+const CALENDAR_NAMES: Record<NonNullable<CalendarView['not_refreshed']>[number], string> = {
+  earnings: msg('Earnings reports'),
+  dividends: msg('Ex-dividend dates'),
+  economic: msg('Economic releases'),
+};
+
 /** Rows shown before "Show more". */
 const ROW_STEP = 120;
 
@@ -129,6 +141,7 @@ interface DayRange {
     TableCell,
     TickerInput,
     ModeStamp,
+    PartialNote,
   ],
   templateUrl: './calendar.page.html',
   styleUrl: './calendar.page.scss',
@@ -448,6 +461,30 @@ export class CalendarPage implements OnInit {
     if (!read.hasValue()) return null;
     const v = read.value();
     return calendarFreshness(v.refreshed_at, v.stale);
+  });
+
+  /** What the dates of the open tab mean (REQ-UNIV-XC-12). */
+  protected readonly dateMeaning = computed(() => {
+    const zone = zoneName();
+    switch (this.tab()) {
+      case 'earnings':
+      case 'dividends':
+        return t("Days are the exchange's own dates.");
+      case 'economic':
+      case 'filings':
+        return t('Times are in {zone}.', { zone });
+      default:
+        return t("Report and ex-dividend days are the exchange's own dates, times are in {zone}.", {
+          zone,
+        });
+    }
+  });
+
+  /** The calendars the last update could not read, by the name of their tab. */
+  protected readonly notRefreshed = computed(() => {
+    const read = this.shown();
+    const failed = read.hasValue() ? (read.value().not_refreshed ?? []) : [];
+    return failed.map((kind) => t(CALENDAR_NAMES[kind]));
   });
 
   /** "Pick tickers": the tickers scope with the filters open on a phone. */

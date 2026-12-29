@@ -2630,6 +2630,7 @@ One item a bulk route could not act on.
 | `end` | date | yes |  |
 | `filings` | list[[FilingEvent](#filingevent)] | no |  |
 | `held_in` | dict[str, list[[HeldIn](#heldin)]] | no |  |
+| `not_refreshed` | list["earnings" \| "dividends" \| "economic"] | no |  |
 | `refreshed_at` | date-time \| null | no |  |
 | `scope` | "all" \| "holdings" \| "watchlists" \| "tickers" | yes |  |
 | `stale` | boolean | no |  |
@@ -10015,13 +10016,16 @@ A past day whose value changed after it was first recorded: that day and the nex
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `cause` | "split" \| "dividend" \| null | no |  |
 | `change` | number | yes |  |
 | `day` | date | yes |  |
+| `event_date` | date \| null | no |  |
 | `new_value` | number | yes |  |
 | `previous_value` | number | yes |  |
 | `recorded_at` | date-time | yes |  |
 | `source` | string | yes |  |
 | `tick_id` | string \| null | no |  |
+| `ticker` | string \| null | no |  |
 
 ### PnlCostSplitView
 

@@ -3463,6 +3463,10 @@ export type CalendarView = {
         [key: string]: Array<HeldIn>;
     };
     /**
+     * Not Refreshed
+     */
+    not_refreshed?: Array<'earnings' | 'dividends' | 'economic'>;
+    /**
      * Refreshed At
      */
     refreshed_at?: string | null;
@@ -24291,6 +24295,10 @@ export type PnlCalendarView = {
  */
 export type PnlCorrectionView = {
     /**
+     * Cause
+     */
+    cause?: 'split' | 'dividend' | null;
+    /**
      * Change
      */
     change: number;
@@ -24298,6 +24306,10 @@ export type PnlCorrectionView = {
      * Day
      */
     day: string;
+    /**
+     * Event Date
+     */
+    event_date?: string | null;
     /**
      * New Value
      */
@@ -24318,6 +24330,10 @@ export type PnlCorrectionView = {
      * Tick Id
      */
     tick_id?: string | null;
+    /**
+     * Ticker
+     */
+    ticker?: string | null;
 };
 
 /**

@@ -53,6 +53,7 @@ A European version needs its own stored result, and some of these funds have a s
 
 ```bash
 uv run stonks ideas list --jurisdiction eu
+uv run stonks ideas list --user eva@example.com    # the jurisdiction from their own portfolios' tax settings
 ```
 
 ## Checked again every month

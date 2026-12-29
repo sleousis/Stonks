@@ -70,6 +70,7 @@ from stonks.core.interval import Interval
 from stonks.core.types import AssetClass
 from stonks.features.price_adjustment import later_split_ratio
 from stonks.fx.rates import quote_code
+from stonks.ingest.calendar_schemas import DateStatus, EarningsDateRow
 from stonks.ingest.metadata_bundle import MetadataBundle
 from stonks.ingest.schemas import (
     DividendRow,
@@ -598,6 +599,24 @@ class YahooDataSource(DataSource):
             splits=splits,
             dividends=tuple(d.model_copy(update={"currency": profile.currency}) for d in dividends),
         )
+
+    def fetch_earnings_date(self, ticker: str) -> EarningsDateRow | None:
+        """Yahoo lists one day, or the first and last day of a guess, and a
+        flag that says whether the day is its own estimate (REQ-UNIV-CAL-5)."""
+        symbol = to_yahoo_symbol(ticker)
+        found = self._call(symbol, lambda t: t.calendar)
+        if not isinstance(found, dict):
+            return None
+        days = [d for d in found.get("Earnings Date") or [] if isinstance(d, date)]
+        if not days:
+            return None
+        flag = found.get("Is Earnings Date Estimate")
+        status: DateStatus | None = None
+        if len(set(days)) > 1 or flag is True:
+            status = "estimated"
+        elif flag is False:
+            status = "confirmed"
+        return EarningsDateRow(ticker=ticker, report_date=min(days), date_status=status)
 
     def _profile(self, ticker: str, symbol: str) -> TickerProfile:
         info = self._call(symbol, lambda t: t.info)

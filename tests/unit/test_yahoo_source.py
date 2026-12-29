@@ -654,3 +654,41 @@ def test_list_exchanges_reports_mapped_codes():
 
 def test_source_id():
     assert make_source(FakeYF()).source_id == "yahoo"
+
+
+# ---- report dates (REQ-UNIV-CAL-5) -----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("calendar", "expected"),
+    [
+        (
+            {"Earnings Date": [date(2026, 10, 29)], "Is Earnings Date Estimate": False},
+            (date(2026, 10, 29), "confirmed"),
+        ),
+        (
+            {"Earnings Date": [date(2026, 10, 29)], "Is Earnings Date Estimate": True},
+            (date(2026, 10, 29), "estimated"),
+        ),
+        # a range is a guess whatever the flag says
+        (
+            {
+                "Earnings Date": [date(2026, 11, 2), date(2026, 10, 29)],
+                "Is Earnings Date Estimate": False,
+            },
+            (date(2026, 10, 29), "estimated"),
+        ),
+        ({"Earnings Date": [date(2026, 10, 29)]}, (date(2026, 10, 29), None)),
+        ({"Earnings Date": []}, None),
+        ({}, None),
+    ],
+)
+def test_the_report_date_says_whether_it_is_confirmed(calendar, expected):
+    class Ticker:
+        def __init__(self, symbol):
+            assert symbol == "BRK-B"
+            self.calendar = calendar
+
+    source = YahooDataSource(ticker_factory=Ticker, now=lambda: NOW, sleep=lambda s: None)
+    got = source.fetch_earnings_date("BRK-B.US")
+    assert (None if got is None else (got.report_date, got.date_status)) == expected

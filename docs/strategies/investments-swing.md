@@ -181,7 +181,7 @@ Two known limits of the data:
 
 ## Speed
 
-One S&P 500 backtest with the playbook defaults should take at most 1.5 times the classic time. `tests/unit/test_investments_swing_speed.py` is a coarse guard on the golden lake (at most 2 times).
+One S&P 500 backtest with the playbook defaults should take at most 1.5 times the classic time. `tests/unit/test_investments_swing_speed.py` is a coarse guard on the golden lake (at most 2 times), and the `swing_ratio` case of the benchmark gate warns past 1.5 times on 60 names in CI.
 
 `uv run python -m tools.benchmark swing` times both on a 500 name synthetic universe and warns past 1.5 times. On a home PC on 2026-12-21 it took 106 s classic and 149 s with the playbook, 1.41 times. Before a release, run it on the release before the extension too, on the same machine, and pass that classic time as `--classic-baseline SECONDS`: the classic time may drift at most 5% above it.
 

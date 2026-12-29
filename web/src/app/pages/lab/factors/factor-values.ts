@@ -76,8 +76,10 @@ import {
             type="date"
             [value]="asOf()"
             [attr.aria-invalid]="tried() && !asOf()"
+            aria-describedby="fv-date-hint"
             (input)="asOf.set($any($event.target).value)"
           />
+          <span id="fv-date-hint" class="hint">{{ "Days are the exchange's own dates." | t }}</span>
         </div>
         <button class="btn" type="submit" [disabled]="loading() || !factor()">
           {{ loading() ? ('Loading values' | t) : ('Show values' | t) }}

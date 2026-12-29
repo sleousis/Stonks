@@ -30,6 +30,7 @@ from stonks.store.bars import bars_relation
 from stonks.store.duck import registered
 
 if TYPE_CHECKING:  # pragma: no cover
+    from stonks.factors.latest import LatestValues
     from stonks.store.lake import DuckDBLake
 
 #: Calendar days of bars loaded before the date (a year of sessions plus room).
@@ -460,17 +461,27 @@ class ScreenData:
 
     # ---- freshness (REQ-UNIV-SCR-14) ------------------------------------------------------
 
+    @cached_property
+    def _latest(self) -> LatestValues:
+        from stonks.factors.latest import LatestValues
+
+        return LatestValues(self.lake, self.tickers, datetime.combine(self.as_of, time()))
+
     def factor_values(self, factor_id: str) -> dict[str, float]:
         """A library factor's values at the close of the date (P12). The
         factor reads the lake itself, so what it read is noted here for
         :attr:`last_bar_date` and :attr:`last_statement_date`
         (REQ-UNIV-SCR-14)."""
+        from stonks.factors.base import ExpressionFactor
         from stonks.factors.registry import get_factor
 
         if not self.tickers:
             return {}
         factor = get_factor(factor_id)
-        values = factor.values_at(self.lake, self.tickers, datetime.combine(self.as_of, time()))
+        if isinstance(factor, ExpressionFactor):  # formulas share one read (SCR-12)
+            values = self._latest.values(factor.node)
+        else:
+            values = factor.values_at(self.lake, self.tickers, datetime.combine(self.as_of, time()))
         _ = self.income if factor.kind == "fundamental" else self.price_stats
         return values
 

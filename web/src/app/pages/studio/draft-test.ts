@@ -73,6 +73,7 @@ import {
 } from '../lab/lab-requests';
 import { DraftCompare } from './draft-compare';
 import { PracticeNote } from './practice-note';
+import { type ShortHistory, ShortHistoryNote, shortHistoryOf } from './short-history-note';
 import { INTERVALS, type RuleSpecDoc, intervalWord } from './rule-spec';
 
 /**
@@ -122,6 +123,8 @@ class DraftRun<T, B> {
   readonly handle = signal<JobHandle | null>(null);
   readonly result = new JobResult<T | null>();
   readonly startedAt = signal<string | null>(null);
+  /** Names with too little history for the rules, known before it runs. */
+  readonly shortHistory = signal<ShortHistory | null>(null);
   /** From the click until the job ended. */
   readonly busy = signal(false);
   request: B | null = null;
@@ -139,6 +142,7 @@ class DraftRun<T, B> {
     this.handle.set(null);
     this.result.reset();
     this.startedAt.set(null);
+    this.shortHistory.set(null);
     this.rules.set(null);
     this.request = null;
   }
@@ -166,6 +170,7 @@ class DraftRun<T, B> {
     SharedHistoryNote,
     DraftCompare,
     PracticeNote,
+    ShortHistoryNote,
     TestCheckNote,
     TranslatePipe,
   ],
@@ -563,6 +568,7 @@ export class DraftTest {
     run.result.reset();
     const handle = this.jobs.track(job.id, this.destroyRef);
     run.startedAt.set(job.created_at);
+    run.shortHistory.set(shortHistoryOf(job));
     run.handle.set(handle);
     const last = await handle.finished;
     this.ended.update((n) => n + 1);

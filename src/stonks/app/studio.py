@@ -85,6 +85,7 @@ from stonks.app.lab import (
     LabRunView,
     LabService,
     check_embargo,
+    short_history_params,
 )
 from stonks.app.lab_register import registration_reason
 from stonks.app.ownership import check_owner, owner_filter, sees_all
@@ -943,6 +944,8 @@ class StudioService:
         loaded = self._checked_code(draft)
         self._lab.check_lab_quota(owner_id)
         self._lab.check_request_limits(request, owner_id=owner_id)
+        with self._ctx.lake() as lake:
+            short = short_history_params(loaded.cls(dict(draft.spec)), request, lake)
         job = self._runner.submit(
             STUDIO_BACKTEST_JOB,
             {
@@ -951,6 +954,7 @@ class StudioService:
                 "path": loaded.path.name,
                 "params": draft.spec,
                 "request": request.model_dump(mode="json"),
+                **short,
             },
             owner_id=owner_id,
         )
