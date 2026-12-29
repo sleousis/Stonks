@@ -57,7 +57,7 @@ def test_a_backtest_shows_the_tax_on_its_own_line(french):
     result = _backtest(french)
     assert result.costs is not None and result.trade_stats is not None
     (tax,) = result.costs.taxes
-    bought = sum(t.qty * t.entry_price for t in result.trades)
+    bought = sum(t.qty * t.entry_px for t in result.trades)
     assert (tax.name, tax.country) == ("france_transaction_tax", "FR")
     assert tax.amount == pytest.approx(bought * TAX, rel=1e-6)
     assert [(g.ticker, g.reason) for g in result.costs.tax_gaps] == [("UP.US", "size_unknown")]
