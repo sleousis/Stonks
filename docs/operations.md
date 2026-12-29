@@ -1646,10 +1646,11 @@ fallback_pct = 0.10   # distance as a share of the entry when there is no ATR
 - After an entry fills, the position gets one good till cancelled stop: a sell below a long, a buy above a short. Its client id is the entry's plus `:stop`.
 - When the position changes, the stop is cancelled and replaced for the new size. A smaller position keeps the stop price. A bigger one is priced from the new average cost.
 - When the position closes, or stops are turned off, the stop is cancelled.
+- A stock split changes the shares and the price of the stop together: 100 shares with a stop at 180 are 400 shares with a stop at 45 after a 4 for 1. The stop keeps covering the whole position, and a split alone never fires it.
 - The stop and the exits of its position share one OCA group at the broker, so the position is never sold twice.
 - Only Stonks' own positions get stops. Your own shares in a shared account never do.
-- `live_stops` runs 30 minutes after the open and gives the entries the opening auction filled their stops. The evening tick syncs them too. A halt of new orders pauses both. The job reads the lake only for the ATR. While another process holds the lake it uses `fallback_pct`.
-- Simulated books (paper) keep their stops in the ledger. The next tick fills a stop when a later day's low (or high, for a short) reaches it, at the stop or at a gapped open.
+- `live_stops` runs 30 minutes after the open and gives the entries the opening auction filled their stops. The evening tick syncs them too. A halt of new orders pauses both. The job reads the lake only for the ATR and for stock splits. While another process holds the lake it uses `fallback_pct`, and it knows only the splits the daily run already recorded. A position whose size at the broker those do not explain keeps the stop it has, whatever its size, and gets no new one until the lake can be read. The job lists it as unprotected when it has none.
+- Simulated books (paper) keep their stops in the ledger. The next tick fills a stop when a later day's low (or high, for a short) reaches it, at the stop or at a gapped open. The bars are read in the shares of the stop and in pounds, not pence.
 - A stop fills at the market after a gap. It limits how long a loss runs while nobody watches, not the size of an overnight gap.
 - The kill switch in stop-all mode cancels the stops too. They come back once trading resumes.
 

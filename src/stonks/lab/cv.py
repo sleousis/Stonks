@@ -31,17 +31,15 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from itertools import combinations
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 import numpy as np
-import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy, TrialOutcome
-from stonks.core.timeutil import day_end, day_start
-from stonks.store.bars import bars_relation
+from stonks.lab.dataset import bars_to_sessions, session_dates
 
 __all__ = [
     "CPCVSplit",
@@ -221,25 +219,7 @@ def trading_dates(dataset: Any, window: tuple[date, date]) -> list[date]:
     """The distinct days with a bar of the dataset's universe and interval
     inside ``window``, oldest first."""
     interval = getattr(dataset, "interval", Interval.DAY_1)
-    universe = list(dataset.universe)
-    frame = dataset.lake.sql(
-        f"""
-        SELECT DISTINCT CAST(timestamp AS DATE) AS day
-          FROM {bars_relation(dataset.lake, universe, interval)}
-         WHERE ticker = ANY(?) AND interval = ? AND timestamp BETWEEN ? AND ?
-         ORDER BY day
-        """,
-        [universe, interval.code, day_start(window[0]), day_end(window[1])],
-    )
-    return [_to_date(d) for d in frame["day"]]
-
-
-def _to_date(value: Any) -> date:
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    return cast(date, pd.Timestamp(value).date())
+    return list(session_dates(dataset.lake, dataset.universe, interval, *window))
 
 
 def segments_from_indices(dates: list[date], indices: np.ndarray) -> list[tuple[date, date]]:
@@ -319,14 +299,11 @@ def purge_days(dataset: Any, strategy: Any) -> int:
     intraday horizon counts the sessions its bars fill (on the 6.5-hour
     exchange calendar, the longest reading for 24-hour markets), so an
     hourly run no longer purges one day per bar (BE-60)."""
-    from stonks.backtest.calendar import EXCHANGE_SESSIONS
-
     bars = purge_horizon(dataset, strategy)
     interval = getattr(dataset, "interval", Interval.DAY_1)
     if bars <= 0 or not interval.is_intraday:
         return bars
-    per_session = EXCHANGE_SESSIONS.periods_per_year(interval) / EXCHANGE_SESSIONS.sessions_per_year
-    return math.ceil(round(bars / per_session, 9))
+    return bars_to_sessions(bars, interval)
 
 
 def purge_horizon(dataset: Any, strategy: Any) -> int:

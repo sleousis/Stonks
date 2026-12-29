@@ -32,6 +32,10 @@ ONE = timedelta(minutes=1)
 PF = "pf_default"
 
 
+def no_splits(_tickers):
+    return None
+
+
 def _strategy(state: SqliteState, sid: str) -> None:
     state.execute(
         "INSERT INTO strategies (id, class_path, params_json, status, created_at, updated_at)"
@@ -106,6 +110,7 @@ def _run(state: SqliteState, root, *, marks: MarkBook | None = None) -> Intraday
     tracker = IntradayPnlTracker(
         state,
         [PF],
+        actions_for=no_splits,
         marks=marks,
         reference_prices=lambda tickers, day: {"A.US": 100.0},
         settings=IntradayPnlSettings(snapshot_minutes=5),
@@ -222,6 +227,7 @@ def test_stale_and_missing_marks_are_counted(seeded, tmp_path):
     tracker = IntradayPnlTracker(
         seeded,
         [PF],
+        actions_for=no_splits,
         reference_prices=lambda tickers, day: {"A.US": 100.0},
         settings=IntradayPnlSettings(snapshot_minutes=5, stale_mark_seconds=120),
     )
@@ -239,7 +245,9 @@ def test_stale_and_missing_marks_are_counted(seeded, tmp_path):
 def test_a_runner_subscriber_mark_book_sees_ticks_between_bars(seeded, tmp_path):
     marks = MarkBook()
     marks(TradeTick("A.US", OPEN + 30 * ONE, 150.0, 1))
-    tracker = IntradayPnlTracker(seeded, [PF], marks=marks, reference_prices=lambda t, d: {})
+    tracker = IntradayPnlTracker(
+        seeded, [PF], actions_for=no_splits, marks=marks, reference_prices=lambda t, d: {}
+    )
     [book, *_] = tracker.books(OPEN + 31 * ONE)
     # no prior close: priced at the first mark, so no P&L yet
     assert book.pnl == 0.0 and book.start_value == pytest.approx(2500.0)
@@ -264,6 +272,7 @@ def test_a_broker_book_counts_only_its_own_shares(seeded):
     tracker = IntradayPnlTracker(
         seeded,
         [PF],
+        actions_for=no_splits,
         marks=marks,
         reference_prices=lambda tickers, day: {"A.US": 100.0, "B.US": 50.0},
         managed=[PF],

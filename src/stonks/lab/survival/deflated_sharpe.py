@@ -43,10 +43,9 @@ from stonks.stats.sharpe import (
     ReturnMoments,
     deflated_sharpe_inputs,
     expected_max_sharpe,
-    psr,
     return_moments,
-    sharpe_variance,
 )
+from stonks.stats.track_record import MIN_BARS, psr_of, sharpe_se_of
 
 __all__ = [
     "MIN_SERIES",
@@ -65,9 +64,6 @@ MIN_SERIES = 8
 _SAME_SERIES_CORR = 0.999
 #: The most series compared, the latest first.
 _MAX_SERIES = 200
-#: Fewest validation returns the moments (skew, kurtosis, rho) need.
-MIN_BARS = 3
-_RHO_CLIP = 0.95
 
 
 class DeflatedSharpeTest:
@@ -116,7 +112,6 @@ class DeflatedSharpeTest:
         ``per_year`` make a year."""
         nan = float("nan")
         mom = return_moments(val_returns)
-        rho = float(np.clip(mom.rho, -_RHO_CLIP, _RHO_CLIP))
         metrics: dict[str, float] = {
             "n_trials": 0.0,
             "n_trials_run": 0.0,
@@ -125,18 +120,14 @@ class DeflatedSharpeTest:
             "var_sr": nan,
             "sr0_per_bar": nan,
             "sr_per_bar": mom.sharpe,
-            "sharpe_se": nan,
+            "sharpe_se": sharpe_se_of(mom),
             "skew": mom.skew,
             "kurtosis": mom.kurt,
             "rho": mom.rho,
             "n_bars": float(mom.n),
-            "psr0": nan,
+            "psr0": psr_of(mom),
             "dsr": nan,
         }
-        if mom.n >= MIN_BARS:
-            var = sharpe_variance(mom.sharpe, mom.n, mom.skew, mom.kurt, rho)
-            metrics["sharpe_se"] = math.sqrt(var) if var > 0 else nan
-            metrics["psr0"] = psr(mom.sharpe, 0.0, mom.n, mom.skew, mom.kurt, rho)
 
         ctx = self._ctx
         if ctx is None:
@@ -147,7 +138,7 @@ class DeflatedSharpeTest:
         if n_trials < 1:
             return self._fail(metrics, "the run recorded no trials")
         if ctx.one_setting:
-            return self._evaluate_one(ctx, val_returns, mom, rho, n_trials, per_year, metrics)
+            return self._evaluate_one(ctx, val_returns, mom, n_trials, per_year, metrics)
         matrix = bound_trial_matrix(ctx)
         if matrix is None:
             return self._fail(metrics, "the tuner reported no per-bar trial returns")
@@ -167,7 +158,7 @@ class DeflatedSharpeTest:
         inputs = deflated_sharpe_inputs(
             matrix.values[:, usable], self.n_eff_method, n_trials=n_trials
         )
-        dsr = psr(mom.sharpe, inputs.sr0, mom.n, mom.skew, mom.kurt, rho)
+        dsr = psr_of(mom, inputs.sr0)
         metrics.update(n_eff=inputs.n_eff, var_sr=inputs.var_sr, sr0_per_bar=inputs.sr0, dsr=dsr)
         return self._judged(metrics, dsr)
 
@@ -176,7 +167,6 @@ class DeflatedSharpeTest:
         ctx: LabRunContext,
         val_returns: np.ndarray,
         mom: ReturnMoments,
-        rho: float,
         n_trials: int,
         per_year: float,
         metrics: dict[str, float],
@@ -194,7 +184,7 @@ class DeflatedSharpeTest:
             [LookSeries(finite, per_year), *series], n_bars=mom.n, per_year=per_year
         )
         sr0 = expected_max_sharpe(n_trials, var)
-        dsr = psr(mom.sharpe, sr0, mom.n, mom.skew, mom.kurt, rho)
+        dsr = psr_of(mom, sr0)
         metrics.update(
             n_eff=float(n_trials),
             var_sr=var,
@@ -205,6 +195,10 @@ class DeflatedSharpeTest:
         return self._judged(metrics, dsr)
 
     def _judged(self, metrics: dict[str, float], dsr: float) -> SurvivalReport:
+        if math.isnan(dsr):
+            return self._fail(
+                metrics, f"{metrics['n_bars']:.0f} validation returns are too uneven to judge"
+            )
         passed = dsr >= self.min_dsr
         notes = "" if passed else f"DSR {dsr:.3f} < {self.min_dsr}"
         return SurvivalReport(test_id=self.id, passed=passed, metrics=metrics, notes=notes)
