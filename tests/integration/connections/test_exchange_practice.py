@@ -231,7 +231,9 @@ def test_a_practice_session_reconciles_and_never_mixes_with_real_coins(state, bo
     first = run_check(state, broker, portfolio, "eod", clock=clock_of(clock))
     assert first.report.items == ()
     assert first.status == "clean"
-    assert owned_positions(state, portfolio, CorporateActions(), on=clock().date()) == {BTC: pytest.approx(0.01)}
+    assert owned_positions(state, portfolio, CorporateActions(), on=clock().date()) == {
+        BTC: pytest.approx(0.01)
+    }
     (fill,) = state.sql("SELECT fee, fee_currency FROM fills")
     assert fill["fee"] == pytest.approx(0.01 * ASK * 0.008)
     # the exchange's own balances are not this book's while it practises
@@ -239,7 +241,9 @@ def test_a_practice_session_reconciles_and_never_mixes_with_real_coins(state, bo
     assert state.sql("SELECT COUNT(*) FROM portfolio_snapshots WHERE source = 'sync'")[0][0] == 0
 
     climb(state, portfolio, "live_small", clock)
-    assert owned_positions(state, portfolio, CorporateActions(), on=clock().date()) == {}  # those coins were never bought
+    assert (
+        owned_positions(state, portfolio, CorporateActions(), on=clock().date()) == {}
+    )  # those coins were never bought
     clock.now += timedelta(days=1)
     real = svc.open_trader(alice, portfolio)
     moved = run_check(state, real, portfolio, "eod", clock=clock_of(clock))
@@ -249,13 +253,14 @@ def test_a_practice_session_reconciles_and_never_mixes_with_real_coins(state, bo
     assert state.sql("SELECT COUNT(*) FROM portfolio_snapshots WHERE source = 'sync'")[0][0] == 1
 
     change_stage(state, portfolio, "exchange_practice", actor="u", reason="r", test_account=False)
-    assert owned_positions(state, portfolio, CorporateActions(), on=clock().date()) == {}  # a new stay starts with an empty book
+    assert (
+        owned_positions(state, portfolio, CorporateActions(), on=clock().date()) == {}
+    )  # a new stay starts with an empty book
     assert svc.open_trader(alice, portfolio).fetch_portfolio().cash == 1_000.0
 
 
 def clock_of(clock):
     from stonks.core.clock import FixedClock
-from stonks.core.corporate_actions import CorporateActions
 
     return FixedClock(clock())
 
