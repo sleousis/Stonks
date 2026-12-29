@@ -35,7 +35,7 @@ def has_costs(costs: CostModelSettings | None) -> bool:
     if costs is None:
         return False
     return any(
-        c.fee_flat > 0 or c.fee_bps > 0 or c.half_spread_bps > 0
+        c.fee_flat > 0 or c.fee_bps > 0 or c.fee_min > 0 or c.half_spread_bps > 0
         for c in (costs.default, *costs.asset_classes.values())
     )
 
