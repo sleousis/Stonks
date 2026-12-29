@@ -593,9 +593,9 @@ embargo_bars = 0
 # result. `--no-preflight` / `--strict` and the API fields override these.
 preflight = true
 strict_preflight = false           # true: every warning is an error
-# A lab run, sweep, Studio lab run or verify that ran at least this many
-# minutes tells the person who started it when it ends, on the channels they
-# chose (web push, Telegram). 0 turns the notice off.
+# A job (a lab run, a backtest, a data update and so on) that ran at least
+# this many minutes tells the person who started it when it ends, on the
+# channels they chose (web push, Telegram). 0 turns the notice off.
 finish_notice_minutes = 2
 # A run warns when its strategy class was already scored this many times on
 # the same validation window, which has then become in-sample (P7). 0 = off.

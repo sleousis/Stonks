@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 import type { Notice } from '../../../api/assistant-events';
 import { COPY } from './copy';
+import { JobReport } from './job-report';
 import { COPY as SHELL_COPY } from '../shell/copy';
 import { t } from '../../../core/i18n/translate';
 
@@ -46,9 +47,12 @@ export function noticeText(n: Notice): string | null {
 @Component({
   selector: 'app-notice-line',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `@if (text()) {
-    <p class="notice" [class.claim]="notice().kind === 'order_claim'">{{ text() }}</p>
-  }`,
+  imports: [JobReport],
+  template: `@if (notice().kind === 'job_finished') {
+      <app-job-report [notice]="notice()" />
+    } @else if (text()) {
+      <p class="notice" [class.claim]="notice().kind === 'order_claim'">{{ text() }}</p>
+    }`,
   styles: `
     .notice {
       margin: var(--space-2) 0;

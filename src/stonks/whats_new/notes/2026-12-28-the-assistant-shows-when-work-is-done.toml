@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant shows you when the work is done"
+el = "Ο βοηθός σας δείχνει πότε τελείωσε η δουλειά"
+
+[body]
+en = "When you ask the assistant to test a strategy, the same chat now shows how it ended, with a link to the result. You no longer have to ask. If it takes more than two minutes, you also get a message on your phone or in Telegram, as you chose, even when something went wrong."
+el = "Όταν ζητάτε από τον βοηθό να δοκιμάσει μια στρατηγική, η ίδια συνομιλία δείχνει πλέον πώς τελείωσε, με σύνδεσμο στο αποτέλεσμα. Δεν χρειάζεται πια να ρωτήσετε. Αν κρατήσει πάνω από δύο λεπτά, λαμβάνετε και μήνυμα στο κινητό ή στο Telegram, όπως έχετε επιλέξει, ακόμη και όταν κάτι πήγε στραβά."
