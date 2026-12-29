@@ -7,6 +7,8 @@ a run could fill the machine while the guard saw nothing."""
 from __future__ import annotations
 
 import multiprocessing
+import subprocess
+import sys
 from datetime import UTC, datetime
 from typing import Any
 
@@ -65,6 +67,12 @@ def test_a_process_is_read_by_its_id(workers):
     children = [memory.process_private_bytes(p.pid) for p in multiprocessing.active_children()]
     assert own is not None and len(children) == 2
     assert all(c is not None and c >= HELD * 0.9 for c in children)
+
+
+def test_reading_memory_never_loads_what_the_sandbox_refuses():
+    """A code strategy loads the lake, and with it ``stonks.memory``."""
+    code = "import sys, stonks.memory; sys.exit('multiprocessing' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
 
 
 def test_a_worker_that_ended_counts_zero():

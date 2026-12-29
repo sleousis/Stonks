@@ -9,7 +9,6 @@ any failure, gives ``None`` and the caller skips its check.
 
 from __future__ import annotations
 
-import multiprocessing
 import os
 import re
 import sys
@@ -68,6 +67,10 @@ def worker_private_bytes() -> int:
     """The private bytes of every worker process this one started and that
     still runs (the lab's pools, ``lab/parallel.py``). One that ends while
     it is read counts zero."""
+    # imported here: a strategy in the sandbox loads this module through the
+    # lake, and the sandbox refuses multiprocessing
+    import multiprocessing
+
     children = multiprocessing.active_children()
     return sum(process_private_bytes(p.pid) or 0 for p in children if p.pid is not None)
 
