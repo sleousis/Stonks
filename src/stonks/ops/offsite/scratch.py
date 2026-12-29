@@ -23,9 +23,11 @@ __all__ = ["DRILL", "DRILL_KEPT", "SEALED", "require_room", "sweep", "tree_size"
 _log = get_logger("stonks.ops.offsite")
 
 #: Folder name prefixes: a sealed copy on its way up, a restore drill, and
-#: a drill whose data somebody asked to keep (never swept).
+#: a drill whose data somebody asked to keep (never swept). Older versions
+#: named every drill ``stonks-drill-`` and eight characters, kept ones too, so
+#: the prefix swept here is a longer one.
 SEALED = "stonks-offsite-"
-DRILL = "stonks-drill-"
+DRILL = "stonks-drill-run-"
 DRILL_KEPT = "stonks-kept-"
 
 #: A folder nothing wrote to for this long belongs to a run that died.

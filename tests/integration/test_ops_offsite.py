@@ -195,9 +195,7 @@ def test_restore_drill_restores_and_records_against_rto_and_rpo(tmp_path, monkey
     assert not drill_due(settings, now=T0 + timedelta(days=10))
     assert drill_due(settings, now=T0 + timedelta(days=31))
     # the scratch folder is gone, the live data untouched
-    assert not any(
-        p.name.startswith("stonks-drill-") for p in Path(offsite_dir(settings)).iterdir()
-    )
+    assert list((offsite_dir(settings) / "work").iterdir()) == []
 
 
 def test_restore_drill_over_the_rto_fails(tmp_path, monkeypatch, env):
@@ -317,18 +315,19 @@ def test_a_push_removes_what_a_cut_off_push_left_behind(tmp_path, monkeypatch, e
 
     old = [
         folder(_work(settings), "stonks-offsite-aa", 30),
-        folder(_work(settings), "stonks-drill-bb", 30),
+        folder(_work(settings), "stonks-drill-run-bb", 30),
         folder(temp, "stonks-offsite-cc", 30),  # where older versions sealed
     ]
     stay = [
         folder(_work(settings), "stonks-offsite-dd", 2),  # may be another push at work
         folder(_work(settings), "stonks-kept-ee", 900),  # somebody asked for it
+        folder(_work(settings), "stonks-drill-a1b2c3d4", 900),  # kept by an older version
         folder(temp, "stonks-other-ff", 900),
         folder(temp, "stonks-drill-gg", 900),
     ]
     push_offsite(settings, environ=env, now=T0)
     assert [p.exists() for p in old] == [False] * 3
-    assert [p.exists() for p in stay] == [True] * 4
+    assert [p.exists() for p in stay] == [True] * 5
 
 
 def test_drill_room_beside_the_backups(tmp_path, monkeypatch, env):
