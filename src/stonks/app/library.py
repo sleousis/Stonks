@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from datetime import date
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, Field
 
@@ -292,7 +292,7 @@ def _facts(strategy: Any, *, private: bool) -> dict[str, Any]:
 
 def _tickers(strategy: Any, spec: dict[str, Any]) -> list[str]:
     fixed = getattr(strategy, "traded_tickers", None)
-    found: Iterable[str] = fixed() if callable(fixed) else ()
+    found = cast("Iterable[str]", fixed()) if callable(fixed) else ()
     listed = (spec.get("universe") or {}).get("tickers") or ()
     return list(dict.fromkeys(str(t) for t in (*found, *listed) if t))
 

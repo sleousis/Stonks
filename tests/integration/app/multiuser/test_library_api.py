@@ -143,7 +143,7 @@ def test_strategies_with_the_same_rules_fold_under_one_entry(client, settings, p
     same = {"ticker": "TWIN.US", "allocation": 1.0}
     seed(settings, "a_twin", params=same)
     seed(settings, "z_lead", params=same, reports=good())
-    by_id = {e["id"]: e for e in shelf(client, people["tina"])}
+    by_id = {e["id"]: e for e in shelf(client, people["vic"])}
     assert by_id["z_lead"]["almost_same_as"] is None
     folded = by_id["a_twin"]["almost_same_as"]
     assert (folded["strategy_id"], folded["reason"]) == ("z_lead", "same_rules")
@@ -151,7 +151,7 @@ def test_strategies_with_the_same_rules_fold_under_one_entry(client, settings, p
 
 def test_it_says_how_often_a_test_told_the_truth_and_no_share_below_ten(client, people):
     """REQ-LEAD-LIB-9."""
-    record = client.get(URL, headers=people["tina"]["headers"]).json()["track_record"]
+    record = client.get(URL, headers=people["vic"]["headers"]).json()["track_record"]
     assert (record["shown"], record["held_up"], record["min_shown"]) == (False, None, 10)
 
 

@@ -96,7 +96,7 @@ p {
   }
 }
 
-// How many of the five checks it passed.
+// How far up the five rungs it stands.
 .steps {
   display: inline-flex;
   gap: 3px;
@@ -184,10 +184,11 @@ li {
   font-weight: var(--weight-medium);
 }
 
+.evidence:empty {
+  display: none;
+}
+
 details summary {
-  display: flex;
-  align-items: center;
-  min-height: var(--touch-min);
   color: var(--accent);
   cursor: pointer;
 }
@@ -261,10 +262,19 @@ details summary {
     display: inline-flex;
     align-items: center;
     min-height: var(--touch-min);
+    margin-block: calc(-1 * var(--space-2));
+  }
+
+  details summary {
+    padding-block: var(--space-3);
   }
 }
 
 @include bp.coarse {
+  details summary {
+    padding-block: var(--space-3);
+  }
+
   .act .btn {
     min-height: var(--touch-min);
   }

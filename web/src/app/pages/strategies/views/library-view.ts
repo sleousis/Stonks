@@ -304,7 +304,7 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
                         class="btn"
                         [disabled]="copying() !== null"
                         [attr.aria-busy]="copying() === e.id"
-                        [attr.aria-label]="'Copy {name} to my drafts' | t: { name: e.name }"
+                        [attr.aria-label]="'Copy to my drafts: {name}' | t: { name: e.name }"
                         (click)="copy(e)"
                       >
                         {{ copying() === e.id ? ('Copying…' | t) : ('Copy to my drafts' | t) }}
@@ -314,7 +314,7 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
                         class="btn"
                         routerLink="/lab"
                         [queryParams]="labQuery(e)"
-                        [attr.aria-label]="'Test {name} in the lab' | t: { name: e.name }"
+                        [attr.aria-label]="'Test in the lab: {name}' | t: { name: e.name }"
                         >{{ 'Test in the lab' | t }}</a
                       >
                     }
