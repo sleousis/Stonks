@@ -318,6 +318,7 @@ VIEWER_READ_POSTS = (
     "/api/factors/rankings/{ranking_id}/scores",
     "/api/factors/sources",
     "/api/factors/values",
+    "/api/insights/together",
     "/api/jobs/{job_id}/stream-token",
     "/api/notifications/",
     "/api/onboarding",
