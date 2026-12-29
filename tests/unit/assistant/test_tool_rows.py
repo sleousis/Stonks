@@ -351,7 +351,7 @@ def test_the_model_reads_the_newest_rows_of_a_long_series(tmp_path):
     )
     h = harness(tmp_path, model, bridge=bridge, max_tool_result_chars=1500)
     cid = h.conversation()
-    _go(h, cid)
+    _go(h, cid, text="look at AAPL.US")
     marker, *kept = _tool_rows(h, cid)[0]["result"]["bars"]
     assert marker["truncated"] is True and marker["total"] == 50
     assert kept[-1]["close"] == 49.0
