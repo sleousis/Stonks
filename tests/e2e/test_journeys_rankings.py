@@ -38,7 +38,7 @@ def test_a_trader_goes_from_a_ranking_to_a_tested_strategy(browse, stack, viewpo
     page.get_by_role("group", name="Add a factor").get_by_role(
         "button", name=re.compile("^Add ")
     ).first.click()
-    page.get_by_role("button", name="Done").click()
+    page.get_by_role("button", name="Close").click()
     page.get_by_label("Name", exact=True).fill(name)
     v.check_page("ranking-new")
     v.check_touch_targets("ranking-new")

@@ -56,7 +56,7 @@ const SHOWN = 12;
             (input)="query.set($any($event.target).value)"
           />
         </div>
-        <button type="button" class="btn btn-ghost" (click)="done.emit()">{{ 'Done' | t }}</button>
+        <button type="button" class="btn btn-ghost" (click)="done.emit()">{{ 'Close' | t }}</button>
       </div>
 
       @if (matches().length) {
