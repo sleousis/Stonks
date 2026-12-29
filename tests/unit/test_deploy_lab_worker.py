@@ -20,6 +20,10 @@ def _services() -> dict:
     return yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]
 
 
+def env_reserve(worker: dict) -> float:
+    return float(worker["environment"]["STONKS_LAB_MEMORY_RESERVE_GB"])
+
+
 def test_the_lab_worker_is_off_by_default_behind_a_profile():
     worker = _services()["lab-worker"]
     assert worker["profiles"] == ["lab-worker"]
@@ -33,6 +37,8 @@ def test_the_lab_worker_has_its_own_cpu_and_memory_limits():
     assert _default(worker["mem_limit"]).endswith("g")
     # The process pool uses as many workers as the container has CPUs.
     assert _default(worker["environment"]["STONKS_LAB_MAX_WORKERS"]) == cpus
+    # The container holds no app and no OS, so little memory is kept for them.
+    assert env_reserve(worker) < float(_default(worker["mem_limit"]).rstrip("g")) / 2
     # The API wins when both want the CPU.
     assert int(worker["cpu_shares"]) < 1024
 

@@ -6352,6 +6352,7 @@ IV rank and IV percentile of the at-the-money vol of one expiry bucket, from the
 | `error_detail` | string \| null | no |  |
 | `eta_seconds` | number \| null | no |  |
 | `finished_at` | date-time \| null | no |  |
+| `has_result` | boolean | no |  |
 | `held` | boolean | no |  |
 | `id` | string | yes |  |
 | `kind` | string | yes |  |

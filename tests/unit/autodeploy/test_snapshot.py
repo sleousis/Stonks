@@ -69,11 +69,38 @@ def test_snapshot_copies_the_state_with_its_wal_and_restore_puts_it_back(tmp_pat
 
     _db(state, 3)  # the new release wrote more
     assert _count(state) == 8
-    aside = restore_state_snapshot(tmp_path / "home" / "snapshots", snap.id, state, NOW)
-    assert _count(state) == 5
+    # A log an earlier try left behind never meets the new copy.
+    state.with_name("state.sqlite.restoring-wal").write_bytes(b"old log")
+    seen: list[tuple[int, int]] = []
+
+    def secure(copy: Path) -> None:
+        seen.append((_count(copy), _count(state)))
+        _db(copy, 1)
+
+    aside = restore_state_snapshot(
+        tmp_path / "home" / "snapshots", snap.id, state, NOW, secure=secure
+    )
+    assert seen == [(5, 8)], "the copy is made safe while the newer data is still in place"
+    assert _count(state) == 6
+    assert not list(data.glob("*.restoring*"))
     # The data the restore replaced is moved aside, never deleted.
     assert aside and all(p.exists() for p in aside)
     assert _count(next(p for p in aside if p.name.endswith("Z"))) == 8
+
+
+def test_a_copy_that_is_not_safe_never_replaces_the_state(tmp_path: Path) -> None:
+    state = tmp_path / "data" / "state.sqlite"
+    _db(state, 5)
+    snap = take_state_snapshot(state, tmp_path / "snaps", "dep_1", NOW)
+    _db(state, 3)
+
+    def refuse(copy: Path) -> None:
+        raise SnapshotFailed("no")
+
+    with pytest.raises(SnapshotFailed):
+        restore_state_snapshot(tmp_path / "snaps", snap.id, state, NOW, secure=refuse)
+    assert _count(state) == 8
+    assert [p.name for p in state.parent.iterdir()] == ["state.sqlite"]
 
 
 def test_snapshot_refuses_a_missing_or_broken_state(tmp_path: Path) -> None:
@@ -85,7 +112,9 @@ def test_snapshot_refuses_a_missing_or_broken_state(tmp_path: Path) -> None:
         take_state_snapshot(bad, tmp_path / "snaps", "d2", NOW)
     assert not any((tmp_path / "snaps").glob("state-d2*"))
     with pytest.raises(SnapshotFailed):
-        restore_state_snapshot(tmp_path / "snaps", "state-unknown", bad, NOW)
+        restore_state_snapshot(
+            tmp_path / "snaps", "state-unknown", bad, NOW, secure=lambda copy: None
+        )
 
 
 def test_prune_keeps_the_newest(tmp_path: Path) -> None:
