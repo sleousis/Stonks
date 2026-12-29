@@ -198,7 +198,6 @@ from stonks.production.live.runaway import runaway_reason
 from stonks.production.live.settings import LiveSettings
 from stonks.production.live.stages import get_stage, trades_real_money
 from stonks.production.live.stops import (
-    LedgerFill,
     any_enabled,
     book_settings,
     load_working_stops,
@@ -208,6 +207,7 @@ from stonks.production.live.stops import (
     stops_recorded,
     sweep_paper_stops,
     tag_exits,
+    write_as_filled,
 )
 from stonks.production.monitor_settings import RiskMonitorSettings
 from stonks.production.order_lineage import data_lineage, stamp_lineage
@@ -1525,6 +1525,10 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             withholding_rate=settings.dividend_withholding_rate,
         )
 
+    # The splits this book's shares have been through: a simulated book has
+    # not taken a deferred one yet, a broker's account has.
+    splits = actions if external or plan is None else actions.without(plan.deferred)
+
     # P21: a paper book's orders decided at an earlier close fill now, at
     # the next session's open, as in a backtest. The next decision replaces
     # whatever did not fill (production.paper_fills). After a gap the events
@@ -1568,6 +1572,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             portfolio,
             portfolio_id=portfolio_id,
             as_of=as_of,
+            actions=splits,
             make_broker=settings.simulated_costs.build_broker,
         )
         for order, fill in stop_fills:
@@ -1639,7 +1644,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     account = portfolio
     external_holdings: dict[str, float] = {}
     if connection:
-        owned = owned_positions(state, portfolio_id, actions)
+        owned = owned_positions(state, portfolio_id, splits, on=as_of)
         portfolio, external_holdings = managed_view(account, owned)
         held = held_tickers(portfolio.positions)
         if external_holdings:
@@ -1651,7 +1656,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         # external broker alike. Strategies decide and size without it and
         # never trade it; the snapshot puts it back (at a broker the
         # snapshot is the whole account).
-        manual = manual_positions(state, portfolio_id, actions)
+        manual = manual_positions(state, portfolio_id, splits, on=as_of)
         if manual:
             portfolio, manual_holdings = strip_holdings(account, manual)
             external_holdings = dict(manual_holdings)
@@ -1683,20 +1688,19 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     def own_view(held_now: Portfolio) -> dict[str, float]:
         """The positions of an account at a real broker that are the book's
         own (its fills explain them), never the owner's manual ones."""
-        view, _ = managed_view(held_now, owned_positions(state, portfolio_id, actions))
+        owned = owned_positions(state, portfolio_id, splits, on=as_of)
+        view, _ = managed_view(held_now, owned)
         return dict(view.positions)
 
-    def sync_stops(
-        positions: Mapping[str, float], extra: Sequence[LedgerFill], verdict: Any
-    ) -> dict[str, Any]:
+    def sync_stops(positions: Mapping[str, float], verdict: Any) -> dict[str, Any]:
         """Place, resize and cancel this book's protective stops for its
         own ``positions`` (19.10). At a real broker the stops are sent now.
         A simulated book writes them to the ledger, so call it inside the
-        transaction that writes the snapshot."""
+        transaction that writes the snapshot, after this run's fills."""
         if not stops_on or dry_run:
             return {}
-        working = load_working_stops(state, portfolio_id)
-        if not working and not any_enabled(book.spec.risk, book.spec.risk_overrides):
+        wanted = any_enabled(book.spec.risk, book.spec.risk_overrides)
+        if not wanted and not load_working_stops(state, portfolio_id, splits, on=as_of):
             return {}
         if verdict is not None and verdict.halt == "all":
             return {"stops": {"paused": "a halt holds new orders"}}
@@ -1707,9 +1711,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             positions=positions,
             settings_for=stop_settings,
             as_of=as_of,
+            actions=splits,
             tick_id=tick_id,
-            extra_fills=extra,
-            working=working,
         )
         if stop_plan.empty and not stop_plan.unprotected:
             return {"stops": {"kept": len(stop_plan.keep)}} if stop_plan.keep else {}
@@ -1769,17 +1772,16 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             verdict = gate()
             halt_summary = halted(verdict)
             if external:
-                stop_summary = sync_stops(own_view(account), (), verdict)
+                stop_summary = sync_stops(own_view(account), verdict)
             with state.transaction():
                 record_open_fills(state, paper, portfolio_id=scope)
                 for order, fill in stop_fills:
                     _record_order(state, order, status="filled", portfolio_id=scope)
                     _record_fill(state, fill, portfolio_id=scope)
+                write_as_filled(state, stop_fills)
                 changed = persist_corporate_actions()
                 if not external:
-                    stop_summary = sync_stops(
-                        portfolio.positions, _ledger_fills(stop_fills), verdict
-                    )
+                    stop_summary = sync_stops(portfolio.positions, verdict)
                 if changed or applied or stop_fills or paper.outcomes:
                     _snapshot_portfolio(
                         state, tick_id, account, snapshot_marks(prices), as_of, portfolio_id=scope
@@ -2119,7 +2121,9 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         )
         if stops_on:
             # 19.10: an exit joins its position's stop group at the broker
-            orders_with_tick = tag_exits(orders_with_tick, load_working_stops(state, portfolio_id))
+            orders_with_tick = tag_exits(
+                orders_with_tick, load_working_stops(state, portfolio_id, splits, on=as_of)
+            )
     sells = [o for o in orders_with_tick if o.side == "sell"]
     buys = [o for o in orders_with_tick if o.side == "buy"]
 
@@ -2337,7 +2341,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                     max_staleness_days=settings.max_price_staleness_days,
                 ).prices
             )
-        stop_summary = sync_stops(own_view(after), (), halt)
+        stop_summary = sync_stops(own_view(after), halt)
         if book.spec.allow_short:
             # 19.13: the book's own shorts owe the broker's borrow fee since
             # the last accrual, booked so the P&L sees it the day it is owed
@@ -2376,12 +2380,11 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                     _record_fill(
                         state, fill, portfolio_id=scope, arrival_price=_arrival(broker, fill)
                     )
+            write_as_filled(state, stop_fills)
             persist_corporate_actions()
             if financing is not None:
                 record_accrual(state, portfolio_id, as_of, financing, tick_id=tick_id)
-            stop_summary = sync_stops(
-                portfolio.positions, _ledger_fills([(o, f) for o, _, f in outcomes if f]), halt
-            )
+            stop_summary = sync_stops(portfolio.positions, halt)
             whole = merge_holdings(portfolio, manual_holdings) if manual_holdings else portfolio
             if engine_holdings:
                 whole = merge_holdings(whole, engine_holdings)
@@ -3300,22 +3303,6 @@ def _notify_signals(run: _TickRun) -> list[NotifySignal]:
 
 
 # ---- helpers ---------------------------------------------------------------
-
-
-def _ledger_fills(pairs: Sequence[tuple[Order, Fill | None]]) -> list[LedgerFill]:
-    """This run's fills, not recorded yet, as the stop planner reads them."""
-    return [
-        LedgerFill(
-            client_id=order.client_id,
-            strategy_id=order.strategy_id,
-            ticker=fill.ticker,
-            side=fill.side or order.side,
-            quantity=fill.quantity,
-            price=fill.price,
-        )
-        for order, fill in pairs
-        if fill is not None
-    ]
 
 
 def _reduces(order: Order) -> bool:

@@ -221,20 +221,31 @@ def _value(value: Any) -> str:
         return "true" if value else "false"
     if isinstance(value, int | float):
         return repr(float(value)) if isinstance(value, float) else str(value)
+    if isinstance(value, list | tuple):
+        return "[" + ", ".join(_value(v) for v in value) + "]"
     return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def _table(name: str, values: Mapping[str, Any]) -> list[str]:
+def _tables(name: str, values: Mapping[str, Any]) -> list[str]:
+    """``values`` as the table ``name``, then every nested mapping as a table
+    of its own, whatever it is called: a setting added to the model is
+    written without a change here. TOML has no null, so an unset value is
+    left out and reads back as its default."""
     lines = [f"[{name}]"]
-    lines.extend(f"{key} = {_value(v)}" for key, v in values.items())
-    return lines
+    nested: list[str] = []
+    for key, value in values.items():
+        if isinstance(value, Mapping):
+            if value:
+                nested += ["", *_tables(f"{name}.{key}", value)]
+        elif value is not None:
+            lines.append(f"{key} = {_value(value)}")
+    return lines + nested
 
 
 def costs_toml(settings: CostModelSettings, *, header: Sequence[str] = ()) -> str:
     """``settings`` as a ``[backtest.costs]`` TOML block, comments first."""
-    dumped = settings.model_dump()
-    scalars = {k: v for k, v in dumped.items() if not isinstance(v, dict) and v is not None}
     lines = [f"# {line}" for line in header]
+<<<<<<< HEAD
     lines += _table("backtest.costs", scalars)
     lines += ["", *_table("backtest.costs.default", dumped["default"])]
     lines += ["", *_table("backtest.costs.istar", dumped["istar"])]
@@ -249,4 +260,7 @@ def costs_toml(settings: CostModelSettings, *, header: Sequence[str] = ()) -> st
         lines += ["", *_table("backtest.costs.exec_algo", {"name": algo["name"]})]
         if algo.get("params"):
             lines += ["", *_table("backtest.costs.exec_algo.params", algo["params"])]
+=======
+    lines += _tables("backtest.costs", settings.model_dump())
+>>>>>>> origin/main
     return "\n".join(lines) + "\n"

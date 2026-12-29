@@ -8,7 +8,9 @@ from datetime import date
 
 import numpy as np
 import pytest
+from pydantic import BaseModel
 
+from stonks.backtest.commissions import CommissionSettings
 from stonks.backtest.cost_calibration import FillSample, costs_toml, fit_minute_costs
 from stonks.backtest.costs import AssetClassCosts, CostModelSettings
 from stonks.backtest.market_taxes import MarketTaxSettings, TaxFacts
@@ -124,7 +126,12 @@ def test_the_proposed_block_is_valid_toml_for_backtest_costs():
 
 def test_costs_toml_round_trips_the_realistic_settings():
     settings = CostModelSettings.realistic()
+    assert _round_trip(settings) == settings
+
+
+def _round_trip(settings: CostModelSettings) -> CostModelSettings:
     parsed = tomllib.loads(costs_toml(settings))
+<<<<<<< HEAD
     assert CostModelSettings.model_validate(parsed["backtest"]["costs"]) == settings
 
 
@@ -134,3 +141,45 @@ def test_costs_toml_keeps_the_market_taxes_without_the_lakes_facts():
     settings = CostModelSettings.realistic().model_copy(update={"market_taxes": rules})
     parsed = tomllib.loads(costs_toml(settings))["backtest"]["costs"]["market_taxes"]
     assert parsed == {"enabled": True, "exempt": ["A.LSE"]}
+=======
+    return CostModelSettings.model_validate(parsed["backtest"]["costs"])
+
+
+def _changed(model: BaseModel) -> dict:
+    """Every number, flag and nested block of ``model`` moved off its
+    default, so a setting the writer leaves out reads back different."""
+    out: dict = {}
+    for name in type(model).model_fields:
+        value = getattr(model, name)
+        if isinstance(value, BaseModel):
+            out[name] = _changed(value)
+        elif isinstance(value, bool):
+            out[name] = not value
+        elif isinstance(value, int):
+            out[name] = value + 1
+        elif isinstance(value, float):
+            out[name] = value / 2 if value else 0.25
+    return out
+
+
+def test_costs_toml_keeps_every_nested_block():
+    costs = _changed(CostModelSettings())
+    costs["default"]["commission"] = "ibkr_tiered"
+    costs["asset_classes"] = {"equity": {"commission": "ibkr_fixed", "us_sell_fees": True}}
+    costs["exec_algo"] = {"name": "twap"}
+    costs["commissions"]["ibkr_tiered"]["tiers"] = [[1000, 0.004], [float("inf"), 0.001]]
+    settings = CostModelSettings.model_validate(costs)
+    plain = CostModelSettings()
+    for name in CostModelSettings.model_fields:  # a new block must join this test
+        if name not in ("impact_model", "half_spread_model"):
+            assert getattr(settings, name) != getattr(plain, name), name
+    assert _round_trip(settings) == settings
+
+
+def test_the_proposed_block_keeps_custom_commissions():
+    current = CostModelSettings(commissions=CommissionSettings(commission_multiplier=2.0))
+    fit = fit_minute_costs({"equity": [3.0] * 50}, [], current, end=date(2026, 9, 1))
+    parsed = tomllib.loads(fit.to_toml())
+    costs = CostModelSettings.model_validate(parsed["backtest"]["costs"])
+    assert costs.commissions.commission_multiplier == 2.0
+>>>>>>> origin/main
