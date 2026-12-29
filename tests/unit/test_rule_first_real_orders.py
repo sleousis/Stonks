@@ -50,5 +50,6 @@ def test_it_does_nothing_where_no_order_is_held():
 
 
 def test_no_setting_turns_it_off():
-    (rule,) = [r for r in registered_rules() if isinstance(r, FirstRealOrders)]
+    (rule,) = [r for r in registered_rules() if r.name == "first_real_orders"]
+    assert isinstance(rule, FirstRealOrders)
     assert rule.enabled(policy())
