@@ -46,7 +46,7 @@ from stonks.app.assistant_views import Camel, CamelIn, ChatError
 from stonks.app.context import AppContext
 from stonks.app.serialize import UtcDatetime
 from stonks.assistant import tasks
-from stonks.assistant.chat_store import now_iso
+from stonks.assistant.chat_store import MessageRow, now_iso
 from stonks.assistant.task_store import (
     RunRow,
     RunStatus,
@@ -524,8 +524,7 @@ class AssistantTaskService:
         elif digest is not None and digest == task.last_evidence:
             self._quiet(run, end.conversation_id, "same", (task.id, digest))
         elif self._finish(run, "told", None, (task.id, digest)):
-            link = f"/assistant/{quote(end.conversation_id, safe='')}?m={end.message.id}"
-            self._tell(task.owner_id, TOLD, f"assistant-task:{run.id}", link)
+            self._tell(task.owner_id, TOLD, f"assistant-task:{run.id}", end.message)
 
     def _quiet(
         self, run: RunRow, conversation_id: str, reason: str, evidence: tuple[str, str | None]
@@ -566,9 +565,10 @@ class AssistantTaskService:
         self._tell(task.owner_id, FAILED, f"assistant-task:{run_id}")
 
     def _tell(
-        self, owner_id: str, words: tuple[str, str], key: str, link: str = "/assistant/tasks"
+        self, owner_id: str, words: tuple[str, str], key: str, answer: MessageRow | None = None
     ) -> None:
-        """One notice through the person's own channels. A notice that cannot
+        """One notice through the person's own channels, which opens the
+        ``answer`` or else the tasks page. A notice that cannot
         go out never harms the run: its end is on the tasks page."""
         event = Event(
             category="briefing",
@@ -576,7 +576,9 @@ class AssistantTaskService:
             body=words[1],
             audience=Audience.users(owner_id),
             dedupe_key=key,
-            deep_link=link,
+            deep_link=f"/assistant/{quote(answer.conversation_id, safe='')}?m={answer.id}"
+            if answer is not None
+            else "/assistant/tasks",
         )
         try:
             if self._publish is not None:
