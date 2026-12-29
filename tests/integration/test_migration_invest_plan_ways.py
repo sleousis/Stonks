@@ -1,4 +1,4 @@
-"""Migration 160: a plan from before the three ways keeps doing what it did,
+"""The invest_plan_ways migration: a plan from before the three ways keeps doing what it did,
 and what it bought on paper stays on paper (REQ-LEAD-PLAN-3, -12)."""
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ def old(tmp_path, monkeypatch):
     path = tmp_path / "old.sqlite"
     real = state_module.migration_files
     monkeypatch.setattr(
-        state_module, "migration_files", lambda d: [f for f in real(d) if f[0] < 160]
+        state_module, "migration_files", lambda d: [f for f in real(d) if f[0] < 162]
     )
     with SqliteState(path) as state:
         state.migrate()
