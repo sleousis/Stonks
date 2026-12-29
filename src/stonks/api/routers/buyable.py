@@ -9,6 +9,7 @@ from fastapi import APIRouter, Query
 
 from stonks.api.deps import PrincipalDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.buyable import MAX_TICKERS, BuyableView
 
@@ -35,3 +36,6 @@ def check_buyable(
     return services.buyable.check(
         principal, tickers=tickers or (), strategy_id=strategy_id, portfolio_id=portfolio_id
     )
+
+
+MOUNTS = (Mount(router),)

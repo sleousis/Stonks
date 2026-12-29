@@ -31,6 +31,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.execution.brokers.base import close_broker
+from stonks.production.corporate_actions import actions_reader
 from stonks.production.live.downtime import DowntimeError, DowntimeHold, confirm_hold, holds
 from stonks.production.live.rehearsals import (
     Rehearsal,
@@ -216,6 +217,7 @@ class LiveReadinessService:
                     portfolio.id,
                     body.kind,
                     broker,
+                    actions_for=actions_reader(self._ctx.lake),
                     settings_for=settings_for,
                     today=today(SYSTEM_CLOCK),
                 )

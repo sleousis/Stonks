@@ -465,6 +465,8 @@ The intraday engine runs in its own process, or inside `stonks serve` with `[eng
 | `stonks_stream_last_event_age_seconds` | Seconds since the last trade, quote or bar |
 | `stonks_stream_bars_written_total`, `stonks_stream_late_ticks_total` | Bars built from the stream, late prices dropped |
 | `stonks_stream_connects_total`, `_disconnects_total`, `_gaps_total`, `_backfills_total` | Connection churn and gap repair |
+| `stonks_stream_silent_feeds` | Feeds of the source that send nothing while their market is open |
+| `stonks_stream_gaps_open` | Gaps the REST backfill did not fill. It asks again for 8 hours after an error, not after an empty answer |
 | `stonks_engine_up` | The engine runs and reported within `stale_after_seconds` (120) |
 | `stonks_engine_last_dispatch_age_seconds` | Seconds since the last bar close was dispatched |
 | `stonks_engine_bar_closes_total`, `_bars_total`, `_late_bars_total` | Driver counters |
@@ -477,6 +479,8 @@ The intraday engine runs in its own process, or inside `stonks serve` with `[eng
 - `stonks_engine_up == 0` during market hours.
 - `histogram_quantile(0.95, rate(stonks_engine_event_to_order_seconds_bucket[15m])) > 2`.
 - `rate(stonks_engine_handler_errors_total[5m]) > 0`.
+- `stonks_stream_silent_feeds > 0` for 10 minutes: one feed is dead while the others go on.
+- `stonks_stream_gaps_open > 0` for an hour: minutes are missing and the vendor does not fill them.
 
 Settings live under `[streaming.monitor]`: `deadman_minutes`, `stale_after_seconds` and `publish_seconds`.
 
@@ -764,6 +768,10 @@ uv run python -m stonks.store.bars_migrate --rebuild-index
 ```
 
 It reads every file once, in batches, and prints progress. On the synthetic 20,000 ticker test lake it took about a minute. If it stops part way, run it again: it starts over, and readers use the slow path until it finishes. A lake on the DuckDB table store needs no index.
+
+## Share volume before splits
+
+Daily bars stored before lake migration 042 can hold too much volume for the days before a split. `uv run python -m stonks.ingest.volume_repair check` lists what it finds and changes nothing (stop the app first, or give it a copy with `--lake`). Correcting is your decision and never starts by itself. The steps, the backup and the way back: [backfill.md](backfill.md#volume-before-splits).
 
 ## Data quality
 
@@ -1085,7 +1093,8 @@ Limits, all under `[assistant]`:
 | `idle_timeout_seconds` | 30 | Between tokens. |
 | `slow_mode_idle_factor` | 3 | The idle timeout is this many times longer while the chat's model runs partly or wholly on the processor (slow mode). |
 | `turn_deadline_seconds` | 300 | One whole turn. |
-| `tool_timeout_seconds` | 30 | One tool call. |
+| `answer_reserve_seconds` | 60 | The end of the turn that is kept for the last answer. Tools stop before it. Never more than a third of the turn, and longer in slow mode. |
+| `tool_timeout_seconds` | 30 | One tool call. A wait on a job is not cut off by it: it runs in steps of at most 10 seconds. |
 | `max_steps` | 8 | Model calls per turn. |
 | `queue_cap` | 10 | Messages waiting per chat. |
 | `deleted_retention_days`, `retention_days` | 7, 180 | Recently deleted, then old chats. The daily `assistant_purge` job removes them. |
@@ -1359,6 +1368,7 @@ uv run python -m stonks.connections providers
 STONKS_CONNECT_API_KEY=... STONKS_CONNECT_SECRET_KEY=... uv run python -m stonks.connections connect alpaca
 uv run python -m stonks.connections link <connection> <account>
 uv run python -m stonks.connections sync --due        # every due connection
+uv run python -m stonks.connections sync --all        # every connection of the user, due or not
 uv run python -m stonks.connections rotate-keys       # after adding a new master key
 ```
 
@@ -1638,10 +1648,11 @@ fallback_pct = 0.10   # distance as a share of the entry when there is no ATR
 - After an entry fills, the position gets one good till cancelled stop: a sell below a long, a buy above a short. Its client id is the entry's plus `:stop`.
 - When the position changes, the stop is cancelled and replaced for the new size. A smaller position keeps the stop price. A bigger one is priced from the new average cost.
 - When the position closes, or stops are turned off, the stop is cancelled.
+- A stock split changes the shares and the price of the stop together: 100 shares with a stop at 180 are 400 shares with a stop at 45 after a 4 for 1. The stop keeps covering the whole position, and a split alone never fires it.
 - The stop and the exits of its position share one OCA group at the broker, so the position is never sold twice.
 - Only Stonks' own positions get stops. Your own shares in a shared account never do.
-- `live_stops` runs 30 minutes after the open and gives the entries the opening auction filled their stops. The evening tick syncs them too. A halt of new orders pauses both. The job reads the lake only for the ATR. While another process holds the lake it uses `fallback_pct`.
-- Simulated books (paper) keep their stops in the ledger. The next tick fills a stop when a later day's low (or high, for a short) reaches it, at the stop or at a gapped open.
+- `live_stops` runs 30 minutes after the open and gives the entries the opening auction filled their stops. The evening tick syncs them too. A halt of new orders pauses both. The job reads the lake only for the ATR and for stock splits. While another process holds the lake it uses `fallback_pct`, and it knows only the splits the daily run already recorded. A position whose size at the broker those do not explain keeps the stop it has, whatever its size, and gets no new one until the lake can be read. The job lists it as unprotected when it has none.
+- Simulated books (paper) keep their stops in the ledger. The next tick fills a stop when a later day's low (or high, for a short) reaches it, at the stop or at a gapped open. The bars are read in the shares of the stop and in pounds, not pence.
 - A stop fills at the market after a gap. It limits how long a loss runs while nobody watches, not the size of an overnight gap.
 - The kill switch in stop-all mode cancels the stops too. They come back once trading resumes.
 
@@ -1723,6 +1734,8 @@ uv run stonks live downtime <portfolio>
 | Margin accounts | `margin_allowed` (margin accounts on, and the broker reports a margin account), `buying_power` (buys fit the available funds), `margin_what_if` (the broker's what-if margin of each new order leaves `margin_buffer` of equity unused) |
 | US | `pdt` (margin under 25,000 USD), `wash_sale` (warn or block), `reg_sho` (locate and the price test) |
 | EU and UK | `priips_kid` (retail clients cannot buy funds without a local document, most US ETFs), `short_disclosure` (stay under 0.1% of issued shares) |
+
+Cash, prices and unsettled sales are compared in the portfolio's currency, and cash held in another currency with prices in that currency. London shares are paid in pounds, never pence. When a price, an unsettled sale or the account's own currency has no exchange rate, or one more than a trading day old, the buy is dropped and the reason names the pair. Closes still go.
 
 A rule that would drop a close marks it as needing approval instead. The tag is `account_rules.<rule>` in the tick's adjustments.
 
@@ -2091,7 +2104,7 @@ Books history (Insights, Books history, or `GET /api/portfolios/{id}/books-histo
 
 An amount in another currency than the portfolio's is converted at the stored FX rate of its day. The row keeps what was paid, its currency and the rate. With no stored rate it is refused. `GET /api/exports/cash-flows` downloads the flows, `GET /api/exports/pnl` the daily P&L and `GET /api/exports/positions` the holdings and cash, each with its currency and ISO dates.
 
-The risk rules read the same flows. The circuit breaker, the drawdown scaler and the live stage gate's daily book return take them out, so moving money never trips or hides a halt. A broker flow in another currency with no FX rate leaves their curve as it was, and the log says so (`risk_curve.fx_missing`).
+The risk rules read the same flows. The circuit breaker, the drawdown scaler and the live stage gate's daily book return take them out, so moving money never trips or hides a halt. The volatility and drawdown on the Risk page take them out in the same way. While a flow has no FX rate the page shows no drawdown and names the currency. A broker flow in another currency with no FX rate leaves their curve as it was, and the log says so (`risk_curve.fx_missing`).
 
 The API does the same (`/api/portfolios/{id}/cash-flows`). A withdrawal larger than the cash, a date before the book's latest snapshot or in the future, and a running tick are refused. The running tick refusal writes nothing and says to try again in about a minute (`Retry-After: 60`). A live book (`live_small` or `live_scale`) and a broker book take flows only from their broker sync, and the refusal points to the Connections page. Sending the same request again with the same `Idempotency-Key` records one flow.
 
@@ -2103,7 +2116,7 @@ Portfolios report in their base currency (see `docs/tax.md`). Values in other cu
 uv run stonks ingest fx --pairs EURUSD,GBPUSD --since 2024-01-01
 ```
 
-Run it after the daily price ingest, for every pair between a held currency and a base currency (one pair per currency to USD is enough: Stonks crosses through USD). Each pair is one unit of the `ingest_runs` row, so a bad pair never blocks the rest. Without a rate the base totals stay empty and `fx_missing` names the currency. Tax files come from `stonks tax gains|dividends --year Y [--portfolio ID] [--out FILE]`.
+Run it after the daily price ingest, for every pair between a held currency and a base currency (one pair per currency to USD is enough: Stonks crosses through USD). Each pair is one unit of the `ingest_runs` row, so a bad pair never blocks the rest. Without a rate the base totals stay empty and `fx_missing` names the currency. Insights, look-through and the position weights count every holding in the base currency, so a holding with no rate is left out of them and named (`unconverted`). Tax files come from `stonks tax gains|dividends --year Y [--portfolio ID] [--out FILE]`.
 
 A book at a real broker trades in its base currency. The tick reads the FX rates known on the decision day (never a later one) and sizes every order in that currency. The live caps, the price band and today's sent notional use the same currency. An opening order on an instrument whose currency has no rate, or only a rate more than one trading day old, is dropped and the pair is named (REQ-EXEC-SAFE-14). The tick summary lists the missing ones under `fx_missing`. The owner's allocation and the account's value are converted with the same rates: while one of them cannot be, nothing new opens. So keep `stonks ingest fx` in the daily schedule for a book that holds another currency. A closing order still goes. Orders reach the broker priced in the instrument's own currency. The book's snapshot values its holdings in its base currency too.
 
@@ -2289,5 +2302,6 @@ The dump only reads the process. It does not pause or stop it, so take it before
 - [Gateway login expired](runbooks/gateway-reauth.md)
 - [Kill switch and drills](runbooks/kill-switch-drill.md)
 - [Lost device, leaked token or break-in](runbooks/security-incident.md)
+- [Personal data was lost, read or changed](runbooks/personal-data-breach.md)
 - After an incident that stopped trading or lost data: a short blameless note within 7 days, see [incidents/README.md](incidents/README.md)
 - IB Gateway set-up and the weekly login: `deploy/ibkr/README.md`

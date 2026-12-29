@@ -13,8 +13,11 @@ from pydantic import Field
 from stonks.mcp.guards import applied, preview
 from stonks.mcp.tools.common import (
     READ,
+    BarInterval,
     Confirm,
     IsoDate,
+    Limit,
+    Offset,
     ToolContext,
     drop_none,
     iso,
@@ -64,7 +67,11 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_universe_members(
-        universe_id: UniverseId, as_of: IsoDate | None = None
+        universe_id: UniverseId,
+        as_of: Annotated[
+            IsoDate | None,
+            Field(description="YYYY-MM-DD; the members on this day; default today (UTC)"),
+        ] = None,
     ) -> dict[str, Any]:
         """Members of a universe on a date (default today's UTC date, and
         ``as_of_default`` is then true), point in time: names that later
@@ -76,10 +83,15 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=UNIVERSE_WRITE)
     async def create_universe(
         universe_id: UniverseId,
-        kind: Kind,
+        kind: Annotated[
+            Kind,
+            Field(description="list (typed tickers), exchange, rule (filters over time) or index"),
+        ],
         spec: Spec = None,
-        name: str | None = None,
-        description: str | None = None,
+        name: Annotated[str | None, Field(description="a readable name; default the id")] = None,
+        description: Annotated[
+            str | None, Field(description="what the universe is for, in your words")
+        ] = None,
         csv: Annotated[
             str | None, Field(description="list only: CSV with a ticker column (replaces spec)")
         ] = None,
@@ -111,8 +123,8 @@ def register(t: ToolContext) -> None:
         ticker: Annotated[
             str | None, Field(description="keep tickers containing this, e.g. AAPL")
         ] = None,
-        limit: Annotated[int, Field(ge=1, le=500)] = 100,
-        offset: Annotated[int, Field(ge=0)] = 0,
+        limit: Limit = 100,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """Membership spans of a universe, latest change first: each ticker
         joined on start_date (null: from the start) and left on end_date
@@ -138,10 +150,15 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=UNIVERSE_WRITE)
     async def update_universe(
         universe_id: UniverseId,
-        kind: Kind,
+        kind: Annotated[
+            Kind,
+            Field(description="list (typed tickers), exchange, rule (filters over time) or index"),
+        ],
         spec: Spec = None,
-        name: str | None = None,
-        description: str | None = None,
+        name: Annotated[str | None, Field(description="a readable name; default the id")] = None,
+        description: Annotated[
+            str | None, Field(description="what the universe is for, in your words")
+        ] = None,
         csv: Annotated[
             str | None, Field(description="list only: CSV with a ticker column (replaces spec)")
         ] = None,
@@ -207,8 +224,11 @@ def register(t: ToolContext) -> None:
         universe_id: UniverseId,
         start: IsoDate,
         end: IsoDate,
-        interval: str = "1d",
-        source: Literal["eodhd", "yahoo", "defillama"] | None = None,
+        interval: BarInterval = "1d",
+        source: Annotated[
+            Literal["eodhd", "yahoo", "defillama"] | None,
+            Field(description="the data source to fetch from; default the configured one"),
+        ] = None,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Queue a job that fetches only the missing bars of every member
@@ -234,7 +254,9 @@ def register(t: ToolContext) -> None:
     async def import_index_history(
         index_id: Annotated[str, Field(description="lower_snake_case index code, e.g. sp500")],
         content: Annotated[str, Field(description="the CSV or JSON text")],
-        format: Literal["csv", "json"] = "csv",
+        format: Annotated[
+            Literal["csv", "json"], Field(description="the format of the text: csv or json")
+        ] = "csv",
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Import an index's constituents and changes. CSV columns
@@ -268,5 +290,5 @@ def register(t: ToolContext) -> None:
                     "screen alert uses it",
                 ],
             )
-        deleted = await t.delete(f"/api/universes/{uid}")
-        return applied(universe=deleted)
+        await t.delete(f"/api/universes/{uid}")  # 204, no body
+        return applied(universe=current)

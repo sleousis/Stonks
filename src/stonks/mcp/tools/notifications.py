@@ -15,7 +15,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from stonks.mcp.guards import applied, preview
-from stonks.mcp.tools.common import READ, Confirm, ToolContext, drop_none
+from stonks.mcp.tools.common import READ, Confirm, ShortLimit, ToolContext, drop_none
 
 #: Marks your own rows read: harmless, and marking twice changes nothing.
 MARK = ToolAnnotations(
@@ -34,8 +34,8 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_notifications(
-        unread_only: bool = False,
-        limit: Annotated[int, Field(ge=1, le=200)] = 50,
+        unread_only: Annotated[bool, Field(description="leave out what you have read")] = False,
+        limit: ShortLimit = 50,
         before_id: Annotated[
             int | None, Field(ge=1, description="page: only items with a lower id")
         ] = None,

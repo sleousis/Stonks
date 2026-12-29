@@ -705,12 +705,13 @@ class ExecutionService:
         if book.broker is None:
             return _load_or_seed_portfolio(state, book.initial_cash, account.id)
         whole = book.broker.fetch_portfolio()
+        day = self._clock().astimezone(UTC).date()
         with self._ctx.lake() as lake:
             actions = load_corporate_actions(lake, held_tickers(dict(whole.positions)))
         if account.kind == "broker":
-            view, _ = managed_view(whole, owned_positions(state, account.id, actions))
+            view, _ = managed_view(whole, owned_positions(state, account.id, actions, on=day))
         else:
-            view, _ = strip_holdings(whole, manual_positions(state, account.id, actions))
+            view, _ = strip_holdings(whole, manual_positions(state, account.id, actions, on=day))
         return view
 
     def _risk(

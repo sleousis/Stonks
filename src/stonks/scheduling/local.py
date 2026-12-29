@@ -71,6 +71,7 @@ from stonks.scheduling.jobs import (
     MembersResolver,
     RunContext,
     borrow_markets,
+    cleanup_outcome,
     closed_day_outcome,
     ensure_window,
     estimates_body,
@@ -682,7 +683,7 @@ def account_cleanup_action(ctx: RunContext) -> JobOutcome:
     old rate-limit rows and spent links."""
     from stonks.signup.cleanup import run_cleanup
 
-    return JobOutcome("succeeded", run_cleanup(ctx.settings))
+    return cleanup_outcome(run_cleanup(ctx.settings))
 
 
 @register_action("retention")
@@ -1184,8 +1185,9 @@ def live_stops_action(ctx: RunContext) -> JobOutcome:
     after the opening auction (roadmap 19.10), so an entry that filled this
     morning is protected before the evening tick. Skips while no live book
     turns stops on and none has a working stop. The lake is opened read
-    only for the ATR. While another process holds it, stops are priced with
-    ``fallback_pct`` instead."""
+    only for the ATR and for stock splits. While another process holds it,
+    stops are priced with ``fallback_pct`` instead, and a position the ledger
+    does not explain keeps the stop it has."""
     from stonks.production.live.stops import live_books_of, stops_recorded, sync_live_books
     from stonks.production.settings_builder import (
         build_tick_settings,
@@ -1223,8 +1225,9 @@ def live_stops_action(ctx: RunContext) -> JobOutcome:
 @register_action("stop_watch")
 def stop_watch_action(ctx: RunContext) -> JobOutcome:
     """Alert the owner of a filled real-money entry that still has no stop
-    the broker confirmed (REQ-EXEC-DOWN-4). Reads the state store only.
-    Skips while no portfolio trades real money."""
+    the broker confirmed (REQ-EXEC-DOWN-4). Reads the state store, and the
+    lake for stock splits: while another process holds it, the splits the
+    daily run recorded. Skips while no portfolio trades real money."""
     from stonks.production.live.real_money import real_money_portfolios
     from stonks.production.live.stop_support import portfolio_stop_support
     from stonks.production.live.unprotected import alert_missing_stops
@@ -1240,6 +1243,7 @@ def stop_watch_action(ctx: RunContext) -> JobOutcome:
             ctx.settings.production.risk,
             books,
             now=ctx.now,
+            actions_for=_lake_actions(ctx),
             settings=ctx.settings.production.live.stop_alert,
             support_for=lambda pid: portfolio_stop_support(state, ctx.settings, pid),
         )

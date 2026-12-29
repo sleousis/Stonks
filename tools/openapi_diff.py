@@ -16,6 +16,11 @@ Adding paths, fields or optional inputs is not breaking. A breaking change is
 allowed only when the ``[Unreleased]`` part of ``CHANGELOG.md`` has a
 ``### Breaking API changes`` heading with the owner's note under it. With no
 release tag yet the check passes with a notice.
+
+A new value of a response enum (a new job state, order status or mode) is not
+breaking, because clients show a value they do not know as plain text
+(REQ-API-CONTRACT-9). It still has to be announced: each one is named, in
+backticks, under a ``### New API values`` heading in ``[Unreleased]``.
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SPEC_PATH = "web/openapi.json"
 CHANGELOG = REPO_ROOT / "CHANGELOG.md"
 NOTE_HEADING = "### Breaking API changes"
+VALUES_HEADING = "### New API values"
 _METHODS = {"get", "put", "post", "delete", "patch", "head", "options"}
 _REF = "#/components/schemas/"
 _JSON_KINDS = ("application/json", "multipart/form-data", "application/x-www-form-urlencoded")
@@ -108,11 +114,37 @@ def _items(spec: Mapping[str, Any], node: Any) -> Any:
     return arrays[0].get("items") if len(arrays) == 1 else None
 
 
+@dataclass(frozen=True, order=True)
+class NewValue:
+    """A value a response enum did not have at the last release."""
+
+    where: str
+    value: str
+
+    def __str__(self) -> str:
+        return f"{self.where}: new value `{self.value}`"
+
+
+def _enum(spec: Mapping[str, Any], node: Any) -> frozenset[str] | None:
+    """The values an enum schema allows, or ``None`` for a schema that is no enum."""
+    values: set[str] = set()
+    enum = False
+    for variant in _variants(spec, node):
+        if isinstance(variant, Mapping) and isinstance(variant.get("enum"), list):
+            enum = True
+            values.update(str(v) for v in variant["enum"] if v is not None)
+        elif isinstance(variant, Mapping) and "const" in variant:
+            enum = True
+            values.add(str(variant["const"]))
+    return frozenset(values) if enum else None
+
+
 class _Walker:
     def __init__(self, old: Mapping[str, Any], new: Mapping[str, Any]) -> None:
         self.old = old
         self.new = new
         self.found: set[Breaking] = set()
+        self.new_values: set[NewValue] = set()
         self._seen: set[tuple[str, int, int]] = set()
 
     def response(self, where: str, old: Any, new: Any) -> None:
@@ -123,6 +155,10 @@ class _Walker:
         self._seen.add(key)
         name, _ = _resolve(self.old, old)
         label = name or where
+        before, after = _enum(self.old, old), _enum(self.new, new)
+        if before is not None and after is not None:
+            for value in after - before:
+                self.new_values.add(NewValue(label, value))
         old_obj, new_obj = _object(self.old, old), _object(self.new, new)
         if old_obj is not None and new_obj is not None:
             new_props = new_obj["properties"]
@@ -194,6 +230,15 @@ def _success(op: Mapping[str, Any]) -> dict[str, Any]:
 
 def breaking_changes(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[Breaking]:
     """Every breaking change from the ``old`` contract to the ``new`` one."""
+    return sorted(_walk(old, new).found)
+
+
+def new_enum_values(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[NewValue]:
+    """Every value a response enum gained from the ``old`` contract to the ``new`` one."""
+    return sorted(_walk(old, new).new_values)
+
+
+def _walk(old: Mapping[str, Any], new: Mapping[str, Any]) -> _Walker:
     walker = _Walker(old, new)
     new_ops = {(p, m): op for p, m, op in _operations(new)}
     for path, method, old_op in _operations(old):
@@ -217,21 +262,32 @@ def breaking_changes(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[Bre
         for status, schema in _success(old_op).items():
             if status in new_success:
                 walker.response(f"{where} {status}", schema, new_success[status])
-    return sorted(walker.found)
+    return walker
 
 
-def owner_note(changelog: str) -> str | None:
-    """The owner's note under ``### Breaking API changes`` in ``[Unreleased]``."""
+def _unreleased(changelog: str, heading: str) -> str | None:
+    """The text under ``heading`` in the ``[Unreleased]`` part, or ``None``."""
     match = re.search(r"^## \[Unreleased\][^\n]*\n(.*?)(?=^## \[|\Z)", changelog, re.M | re.S)
     if not match:
         return None
     section = match.group(1)
-    start = section.find(NOTE_HEADING)
+    start = section.find(heading)
     if start < 0:
         return None
-    body = section[start + len(NOTE_HEADING) :]
+    body = section[start + len(heading) :]
     body = re.split(r"^### ", body, maxsplit=1, flags=re.M)[0].strip()
     return body or None
+
+
+def owner_note(changelog: str) -> str | None:
+    """The owner's note under ``### Breaking API changes`` in ``[Unreleased]``."""
+    return _unreleased(changelog, NOTE_HEADING)
+
+
+def unlisted_values(changelog: str, values: list[NewValue]) -> list[NewValue]:
+    """The new enum values ``### New API values`` in ``[Unreleased]`` does not name."""
+    listed = set(re.findall(r"`([^`]+)`", _unreleased(changelog, VALUES_HEADING) or ""))
+    return [v for v in values if v.value not in listed]
 
 
 def _git(*args: str) -> str | None:
@@ -270,20 +326,46 @@ def main(argv: list[str] | None = None) -> int:
         if old_text is None:
             print(f"openapi_diff: {SPEC_PATH} not found at {base}, nothing to compare with")
             return 0
-    found = breaking_changes(json.loads(old_text), json.loads(args.new.read_text("utf-8")))
+    old_spec, new_spec = json.loads(old_text), json.loads(args.new.read_text("utf-8"))
+    changelog = args.changelog.read_text("utf-8") if args.changelog.is_file() else ""
+    return max(
+        _check_breaking(old_spec, new_spec, base, changelog),
+        _check_values(old_spec, new_spec, base, changelog),
+    )
+
+
+def _check_breaking(
+    old: Mapping[str, Any], new: Mapping[str, Any], base: str, changelog: str
+) -> int:
+    found = breaking_changes(old, new)
     if not found:
         print(f"openapi_diff: no breaking change against {base}")
         return 0
     print(f"openapi_diff: {len(found)} breaking change(s) against {base}:")
     for change in found:
         print(f"  - {change}")
-    changelog = args.changelog.read_text("utf-8") if args.changelog.is_file() else ""
     if owner_note(changelog):
         print(f"Accepted: CHANGELOG.md [Unreleased] has a '{NOTE_HEADING}' note.")
         return 0
     print(
         f"Add a '{NOTE_HEADING}' heading with the owner's note to the [Unreleased] "
         "part of CHANGELOG.md, or keep the old shape."
+    )
+    return 1
+
+
+def _check_values(old: Mapping[str, Any], new: Mapping[str, Any], base: str, changelog: str) -> int:
+    """REQ-API-CONTRACT-9: every new response enum value is in the changelog."""
+    missing = unlisted_values(changelog, new_enum_values(old, new))
+    if not missing:
+        print(f"openapi_diff: every new enum value against {base} is in the changelog")
+        return 0
+    print(f"openapi_diff: {len(missing)} new enum value(s) against {base} not in the changelog:")
+    for value in missing:
+        print(f"  - {value}")
+    print(
+        f"Name each value in backticks under a '{VALUES_HEADING}' heading in the "
+        "[Unreleased] part of CHANGELOG.md."
     )
     return 1
 

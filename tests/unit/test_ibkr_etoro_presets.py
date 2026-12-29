@@ -80,6 +80,35 @@ def test_ibkr_trades_cash_and_dividends_become_activities():
     assert all(a.provider_activity_id.startswith("ibkr:") for a in acts)
 
 
+@pytest.mark.parametrize(
+    ("exchange", "suffix"),
+    [
+        ("LSEETF", "LSE"),
+        ("IBIS2", "XETRA"),
+        ("TSE", "TO"),
+        ("ENEXT.BE", "BR"),
+        ("FWB", "F"),
+        ("NYSEARCA", "US"),
+        ("PINK", "US"),
+        ("TSEJ", None),
+        ("", None),
+    ],
+)
+def test_ibkr_statements_know_the_listings_the_sync_knows(exchange, suffix):
+    text = (
+        "Statement,Header,Field Name,Field Value\n"
+        "Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,"
+        "T. Price,Proceeds,Comm/Fee\n"
+        'Trades,Data,Order,Stocks,EUR,FUND,"2025-01-02, 10:30:00",10,80,-800,-1\n'
+        "Financial Instrument Information,Header,Asset Category,Symbol,Description,Security ID,"
+        "Listing Exch\n"
+        f"Financial Instrument Information,Data,Stocks,FUND,A FUND,IE00B5BMR087,{exchange}\n"
+    )
+    resolver = FakeResolver()
+    registry.preset("ibkr_activity").parse(text, resolver)
+    assert resolver.asked == [Listing("IE00B5BMR087", suffix, "EUR")]
+
+
 def test_ibkr_ids_are_stable_and_match_the_sync_key():
     first = [r.activity.provider_activity_id for r in _parse(
         "ibkr_activity/activity_statement.csv").rows if r.activity]  # fmt: skip

@@ -15,7 +15,7 @@ from datetime import date, timedelta
 
 from stonks.fx.rates import FxRates, normalize_currency
 
-__all__ = ["MAX_RATE_AGE", "pair_problem", "rate_age"]
+__all__ = ["MAX_RATE_AGE", "convert_fresh", "pair_problem", "rate_age"]
 
 #: Trading days a rate may be behind the decision day.
 MAX_RATE_AGE = 1
@@ -46,6 +46,19 @@ def pair_problem(
     if rate_age(day, on) <= max_age:
         return None
     return stale_words(source, target, day, max_age)
+
+
+def convert_fresh(
+    rates: FxRates | None, amount: float, source: str, target: str, on: date
+) -> tuple[float | None, str | None]:
+    """``(amount in target, None)``, or ``(None, why)`` when no rate gives it
+    or only one too old to measure a limit with. ``rates=None``: none could
+    be read, so only an amount already in ``target`` has a value."""
+    known = rates if rates is not None else FxRates([])
+    problem = pair_problem(known, source, target, on)
+    if problem is not None:
+        return None, problem
+    return known.convert(amount, source, target, on), None
 
 
 def stale_words(source: str, target: str, day: date, max_age: int = MAX_RATE_AGE) -> str:

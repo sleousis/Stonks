@@ -186,6 +186,7 @@ export const ANNOUNCER = new InjectionToken<SimpleAnnouncer>('ANNOUNCER', {
  *       [focusMessageId]="number | null"      // open at a message (search hit, Approvals link)
  *       [focusQuery]="string | null"          // a search hit's words, marked in that message
  *       (conversationCreated)="onCreated($event: string)"
+ *       (conversationStored)="onStored($event: string)"   // stored while another chat is open
  *       (titleChanged)="...($event: string)">
  *     <ng-container stkEmptyState>...</ng-container>      // empty chat content
  *     <ng-container stkComposerTray>...</ng-container>    // attachment tray and context chips

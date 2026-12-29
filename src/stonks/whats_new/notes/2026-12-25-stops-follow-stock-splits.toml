@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/portfolios"
+
+[title]
+en = "Your protective stops follow stock splits"
+el = "Τα προστατευτικά stop ακολουθούν τις διασπάσεις μετοχών"
+
+[body]
+en = "If you turned on protective stops, they now keep covering all your shares when a company splits them, at the matching new price. In a paper portfolio, a split or a London price in pence no longer sets off a stop by mistake."
+el = "Αν έχετε ενεργοποιήσει τα προστατευτικά stop, συνεχίζουν πλέον να καλύπτουν όλες τις μετοχές σας όταν μια εταιρεία τις διασπά, στην αντίστοιχη νέα τιμή. Σε ένα εικονικό χαρτοφυλάκιο, μια διάσπαση ή μια τιμή του Λονδίνου σε πένες δεν ενεργοποιεί πια κατά λάθος ένα stop."

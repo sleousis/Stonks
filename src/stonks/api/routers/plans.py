@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.plan_views import (
@@ -299,3 +300,7 @@ def mark_plan_line(
     shares are asked about first (409 `plan_split_question`): send them again
     with `counted`."""
     return services.plans.mark(principal, plan_id, due_date, ticker, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

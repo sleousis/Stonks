@@ -467,12 +467,19 @@ max_impact_bps = 500.0
 fee_flat = 0.0
 half_spread_bps = 2.0
 fee_bps = 0.5
+# The least fee of one order, in the price's currency, and the largest share
+# of the trade it may take. A round figure near what brokers publish (IBKR Pro
+# Fixed: at least USD 1.00, at most 1% of the trade). 0.0 turns it off.
+fee_min = 1.0
+fee_min_share = 0.01
 
 [backtest.costs.asset_classes.equity]
 half_spread_bps = 2.0
 fee_bps = 0.5
+fee_min = 1.0
 # Broker commission (roadmap 23.2): "none", "ibkr_fixed" or "ibkr_tiered".
-# With an IBKR schedule set fee_bps = 0.0, the commission replaces it.
+# With an IBKR schedule set fee_bps = 0.0 and fee_min = 0.0, the commission
+# replaces them.
 # commission = "ibkr_tiered"
 # US regulatory fees: SEC fee and FINRA TAF on sales, CAT fee on both sides.
 # us_sell_fees = true
@@ -494,6 +501,7 @@ fee_flat = 1.0
 [backtest.costs.asset_classes.bond]
 half_spread_bps = 5.0
 fee_bps = 1.0
+fee_min = 1.0
 
 # Rates of the commission schedules and regulatory fees. The values below are
 # the defaults. Check them against the sources before trusting a figure.
@@ -772,17 +780,23 @@ timeout_seconds = 10.0
 enabled = false
 source = "eodhd"          # eodhd | ibkr | replay
 tickers = []
-calendar = "XNYS"         # when a silent stream counts as stale
+calendar = "XNYS"         # the startup gap, and tickers whose exchange has no known calendar
 bar_mode = "auto"         # auto | trades | quotes
 accept_delayed_quotes = false  # bars from delayed quotes (IBKR paper), kept out of the lake
 delayed_lag_seconds = 900 # how far a delayed feed runs behind
 delayed_backfill_seconds = 300  # REST backfill of the minutes delayed bars leave out
-stale_after_seconds = 60
+stale_after_seconds = 60  # a feed silent this long while its market is open is reconnected
 backfill = true           # fill gaps from the REST intraday ingest
 backfill_source = "eodhd"
 max_symbols = 50          # subscribe at most this many, refuse and log the rest
 quality = true            # [ingest.quality] checks on streamed bars, rejects to quarantined_bars
 future_tolerance_seconds = 5  # a tick stamped further ahead of the clock is dropped and counted
+# How long a failed bar write waits before the next try. The bars stay buffered.
+write_retry = { initial_seconds = 5, multiplier = 2, max_seconds = 60, jitter = 0 }
+# How long a failed gap backfill waits before the next try, and for how many
+# hours after the gap it is tried. The status counts the gap as open until filled.
+refill_retry = { initial_seconds = 120, multiplier = 2, max_seconds = 900, jitter = 0 }
+refill_retry_hours = 8
 run_in_app = false        # run inside `stonks serve`, writing through the lake_write lane
 
 [streaming.record]
@@ -1279,7 +1293,8 @@ first_byte_timeout_seconds = 90.0 # includes a cold model load
 idle_timeout_seconds = 30.0       # between two tokens
 slow_mode_idle_factor = 3.0       # idle timeout times this while the model runs partly on the processor
 turn_deadline_seconds = 300.0     # one turn, from its first token
-tool_timeout_seconds = 30.0
+answer_reserve_seconds = 60.0     # the end of that time, kept for the last answer (at most a third)
+tool_timeout_seconds = 30.0       # a wait on a job runs in steps shorter than this
 structured_wait_seconds = 600.0   # a confirm card or question waits this long
 reattach_window_seconds = 300.0   # a reload replays a finished run this long
 max_conversation_messages = 40    # recent messages sent to the legacy loop

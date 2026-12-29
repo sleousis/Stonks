@@ -31,6 +31,7 @@ from stonks.execution.fx_conversion import (
     pair_for,
     plan_conversion,
 )
+from stonks.fx.book import BookFx
 from stonks.production.rules._account_settings import AccountRulesSettings
 from tests.fakes.ib_gateway import AAPL, MSFT, T0, FakeIbGateway
 
@@ -76,7 +77,9 @@ FACTS = {
     "AAPL.US": InstrumentFacts(security_type="common_stock", currency="USD"),
     "MSFT.US": InstrumentFacts(security_type="common_stock", currency="USD"),
 }
-PRICES = {"AAPL.US": 100.0, "MSFT.US": 100.0}
+#: Euros, for a price of 100 dollars each at 0.9.
+PRICES = {"AAPL.US": 90.0, "MSFT.US": 90.0}
+BOOK_FX = BookFx("EUR", AS_OF, {"AAPL.US": 0.9, "MSFT.US": 0.9})
 
 
 def eur_account(eur: float = 10_000.0, usd: float = 0.0) -> LiveAccountState:
@@ -94,17 +97,15 @@ def eur_account(eur: float = 10_000.0, usd: float = 0.0) -> LiveAccountState:
     )
 
 
-def usd_to_eur(source: str, target: str) -> float | None:
-    return 0.9 if (source, target) == ("USD", "EUR") else None
-
-
-def eur_inputs(account: LiveAccountState, fx_rate=usd_to_eur) -> AccountRuleInputs:
+def eur_inputs(account: LiveAccountState) -> AccountRuleInputs:
     profile = AccountProfile(
         portfolio_id="pf_live", jurisdiction="eu", base_currency="EUR", fx_policy="convert"
     )
-    return AccountRuleInputs(
-        profile=profile, as_of=AS_OF, account=account, instruments=FACTS, fx_rate=fx_rate
-    )
+    return AccountRuleInputs(profile=profile, as_of=AS_OF, account=account, instruments=FACTS)
+
+
+def run(orders: list[Order], account: LiveAccountState, fx: BookFx = BOOK_FX):
+    return run_account_rules(orders, eur_inputs(account), SETTINGS, PRICES, {}, fx=fx)
 
 
 def buy(ticker: str, qty: float, i: int = 0) -> Order:
@@ -116,9 +117,7 @@ def fx_verdicts(verdicts):
 
 
 def test_convert_shows_the_conversion_and_its_cost_on_the_order():
-    kept, verdicts = run_account_rules(
-        [buy("AAPL.US", 10.0)], eur_inputs(eur_account()), SETTINGS, PRICES, {}
-    )
+    kept, verdicts = run([buy("AAPL.US", 10.0)], eur_account())
     assert [o.quantity for o in kept] == [10.0]
     (v,) = fx_verdicts(verdicts)
     assert v.action == "note" and v.quantity == 10.0
@@ -127,22 +126,16 @@ def test_convert_shows_the_conversion_and_its_cost_on_the_order():
 
 
 def test_dollars_held_are_spent_before_converting():
-    kept, verdicts = run_account_rules(
-        [buy("AAPL.US", 10.0)], eur_inputs(eur_account(usd=400.0)), SETTINGS, PRICES, {}
-    )
+    kept, verdicts = run([buy("AAPL.US", 10.0)], eur_account(usd=400.0))
     (v,) = fx_verdicts(verdicts)
     assert "to 606.00 USD" in v.reason
-    none, verdicts = run_account_rules(
-        [buy("AAPL.US", 3.0)], eur_inputs(eur_account(usd=400.0)), SETTINGS, PRICES, {}
-    )
+    none, verdicts = run([buy("AAPL.US", 3.0)], eur_account(usd=400.0))
     assert fx_verdicts(verdicts) == [] and none[0].quantity == 3.0
 
 
 def test_each_buy_converts_from_what_the_ones_before_left():
     orders = [buy("AAPL.US", 5.0, 1), buy("MSFT.US", 5.0, 2), buy("AAPL.US", 5.0, 3)]
-    kept, verdicts = run_account_rules(
-        orders, eur_inputs(eur_account(eur=1_000.0)), SETTINGS, PRICES, {}
-    )
+    kept, verdicts = run(orders, eur_account(eur=1_000.0))
     assert [o.quantity for o in kept[:2]] == [5.0, 5.0]
     first = plan_conversion(500.0, base="EUR", foreign="USD", rate=0.9, settings=FX)
     # the first buffer (5 USD) is spent first by the second buy
@@ -154,17 +147,17 @@ def test_each_buy_converts_from_what_the_ones_before_left():
     assert fx_verdicts(verdicts)[-1].action == "clip"
 
 
-def test_no_rate_means_only_the_currency_held_is_spent():
-    kept, verdicts = run_account_rules(
-        [buy("AAPL.US", 10.0)],
-        eur_inputs(eur_account(usd=300.0), fx_rate=lambda s, t: None),
-        SETTINGS,
-        PRICES,
-        {},
-    )
-    assert kept[0].quantity == pytest.approx(3.0)
-    (v,) = fx_verdicts(verdicts)
-    assert v.action == "clip" and "no USD to EUR rate" in v.reason
+def test_no_rate_or_an_old_one_opens_nothing_and_names_the_pair():
+    """The dollars held cannot be spent either: without a rate the buy has no
+    cost in the account's settled cash."""
+    pair = "USD to EUR"
+    for fx in (
+        BookFx("EUR", AS_OF, missing={"AAPL.US": "USD"}),
+        BookFx("EUR", AS_OF, {"AAPL.US": 0.9}, stale={"AAPL.US": f"the {pair} rate is old"}),
+    ):
+        kept, verdicts = run([buy("AAPL.US", 1.0)], eur_account(usd=300.0), fx)
+        assert kept == []
+        assert [v.rule for v in verdicts] == ["settled_cash"] and pair in verdicts[0].reason
 
 
 # ---- the broker: IBKR converts right before the buy -------------------------------------
@@ -406,9 +399,7 @@ def test_a_plan_rejects_a_bad_rate_and_a_pair_needs_two_currencies():
 
 
 def test_no_base_cash_for_the_conversion_drops_the_buy():
-    kept, verdicts = run_account_rules(
-        [buy("AAPL.US", 10.0)], eur_inputs(eur_account(eur=1.0)), SETTINGS, PRICES, {}
-    )
+    kept, verdicts = run([buy("AAPL.US", 10.0)], eur_account(eur=1.0))
     assert kept == []
     (v,) = fx_verdicts(verdicts)
     assert v.action == "drop" and "cannot pay a conversion" in v.reason

@@ -10,7 +10,7 @@ from stonks.app.stream import PROBLEM_OTHER, PROBLEM_TEXT, engine_view, latency_
 from stonks.engine.monitor import LatencyHistogram
 from stonks.engine.status import EngineStatus
 from stonks.scheduling.calendar import MarketCalendar, Session
-from stonks.streaming.health import STREAM_PROBLEMS, StreamHealth
+from stonks.streaming.health import STREAM_PROBLEMS, Gap, StreamHealth
 
 OPEN = datetime(2026, 9, 28, 13, 30, tzinfo=UTC)
 CLOSE = datetime(2026, 9, 28, 20, 0, tzinfo=UTC)
@@ -133,6 +133,20 @@ def test_a_stream_of_only_delayed_data_is_reported():
     assert healthy is not None and healthy.delayed_only is False
     v = view(status(delayed=3), OPEN + timedelta(minutes=11)).stream
     assert v is not None and v.delayed_only is True and v.delayed_events == 3
+
+
+def test_a_silent_feed_and_an_open_gap_are_reported():
+    healthy = view(status(), OPEN + timedelta(minutes=11)).stream
+    assert healthy is not None and (healthy.silent_feeds, healthy.gaps_open) == ([], 0)
+    health = StreamHealth(source="eodhd", state="streaming", silent_feeds=["us"])
+    health.add_gap(Gap(OPEN, OPEN + timedelta(minutes=5), "stale", backfilled=False))
+    s = status()
+    s.snapshot["stream"] = health.snapshot()
+    now = view(s, OPEN + timedelta(minutes=11)).stream
+    assert now is not None and (now.silent_feeds, now.gaps_open) == (["us"], 1)
+    # a process that stopped reporting says nothing about its feeds any more
+    later = view(s, OPEN + timedelta(minutes=40)).stream
+    assert later is not None and later.silent_feeds == []
 
 
 def test_latency_view_mean():

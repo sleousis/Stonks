@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.ideas_recheck import RECHECK_JOB, RecheckRequest, RecheckResultView
@@ -94,3 +95,7 @@ def list_checks(services: ServicesDep) -> list[IdeaCheckView]:
         )
         for c in services.ideas_recheck.latest().values()
     ]
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

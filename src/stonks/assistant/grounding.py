@@ -8,7 +8,8 @@ tolerant:
   half a unit of its last digit (``1.4`` matches ``1.4237``);
 - percent: ``1.6%`` matches ``0.0164`` (a fraction) and ``1.6`` (a percent
   field);
-- units: ``1.2M``, ``10.5k``, ``3bn``, ``2 million`` are scaled first;
+- units: ``1.2M``, ``10.5k``, ``3bn``, ``2 million``, ``3,85 τρισ.`` are
+  scaled first, and ``28.4x``, ``25 bps`` and ``5 percent`` are read whole;
 - sign: ``a loss of 2.1%`` matches ``-0.021``;
 - text: numbers inside strings of a tool result count, and so does the
   length of every list (``5 positions``).
@@ -22,6 +23,7 @@ fails, or asks the model once to rewrite it citing its tools.
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -55,7 +57,23 @@ _SCALES: dict[str, float] = {
     "b": 1e9,
     "bn": 1e9,
     "billion": 1e9,
+    "t": 1e12,
+    "tn": 1e12,
+    "trn": 1e12,
+    "trillion": 1e12,
 }
+#: Greek scale words by how they start: "εκατ.", "εκατομμύρια", "δισ.", "τρισ.".
+_GREEK_SCALES: tuple[tuple[str, float], ...] = (
+    ("χιλ", 1e3),
+    ("εκατ", 1e6),
+    ("δισ", 1e9),
+    ("τρισ", 1e12),
+)
+_PERCENT_WORDS = r"%|percentage\spoints?\b|pp\b|ποσοστιαί(?:ες|α)\sμονάδ(?:ες|α)|per\s?cent\b|pct\b|τοις εκατ[οό]ν?"
+_GREEK_UNITS = (
+    r"χιλ(?:ιάδες|ιάδων|\.)|εκατ(?:ομμύρι[οα]|ομμυρίων|\.)"
+    r"|δισ(?:εκατομμύρι[οα]|εκατομμυρίων|\.)|τρισ(?:εκατομμύρι[οα]|εκατομμυρίων|\.)"
+)
 
 _DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?)?")
 _TIME = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b")
@@ -75,8 +93,10 @@ _NUMBER = re.compile(
     r"|\d+,\d{1,2}(?![.,]?\d)"
     r"|\d+(?:\.\d+)?"
     r")"
-    r"(?:[\s\u00a0]?(?P<unit>%|thousand|million|billion|mn|bn|[kKmMbB])(?![\w]))?"
-    r"(?![\w])"
+    rf"(?:[\s\u00a0]?(?P<unit>{_PERCENT_WORDS}|thousand|million|billion|trillion|bps|points?"
+    rf"|mn|bn|tn|trn|[kKmMbBT]|[x×](?!\s*\d)|{_GREEK_UNITS})(?![\w]))?"
+    # never the front part of a longer number
+    r"(?![\w]|[.,]\d)"
 )
 _EN_GROUPS = re.compile(r"\d{1,3}(?:,\d{3})+")
 _ONE_DOT_GROUP = re.compile(r"\d{1,3}\.\d{3}")
@@ -94,6 +114,12 @@ class NumberMention:
     percent: bool = False
     negative: bool = False
     currency: bool = False
+    #: A multiple: ``28.4x``.
+    multiple: bool = False
+    #: Basis points: ``25 bps``.
+    bps: bool = False
+    #: ``2.48 points``: of an index, or of a percent.
+    points: bool = False
     #: The other reading of an ambiguous form (``1.234`` is 1234 in German).
     alternative: float | None = None
     #: Where the mention starts in the text.
@@ -101,7 +127,11 @@ class NumberMention:
 
     @property
     def is_integer(self) -> bool:
-        return self.decimals == 0 and self.scale == 1.0 and not self.percent
+        return (
+            self.decimals == 0
+            and self.scale == 1.0
+            and not (self.percent or self.multiple or self.bps or self.points)
+        )
 
     def targets(self) -> list[tuple[float, float]]:
         """``(value, tolerance)`` pairs this mention may stand for."""
@@ -109,8 +139,10 @@ class NumberMention:
         out = [(self.value * self.scale, half * self.scale)]
         if self.alternative is not None:
             out.append((self.alternative * self.scale, 0.5 * self.scale))
-        if self.percent:
+        if self.percent or self.bps or self.points:
             out.append((self.value / 100.0, half / 100.0))
+        if self.bps:
+            out.append((self.value / 10_000.0, half / 10_000.0))
         return out
 
 
@@ -136,21 +168,34 @@ def extract_numbers(text: str) -> list[NumberMention]:
     out: list[NumberMention] = []
     for m in _NUMBER.finditer(cleaned):
         value, decimals, alternative = parse_number(m.group("num"))
+        if not math.isfinite(value):
+            continue  # hundreds of digits in a row are no figure
         unit = (m.group("unit") or "").lower()
+        percent = re.fullmatch(_PERCENT_WORDS, unit) is not None
         out.append(
             NumberMention(
                 text=m.group(0).strip(),
                 value=value,
                 decimals=decimals,
-                scale=_SCALES.get(unit, 1.0),
-                percent=unit == "%",
+                scale=_scale(unit),
+                percent=percent,
                 negative=m.group("sign") in ("-", "−"),
                 currency=m.group("cur") is not None,
+                multiple=unit in ("x", "×"),
+                bps=unit == "bps",
+                points=unit in ("point", "points"),
                 alternative=alternative,
                 start=m.start(),
             )
         )
     return out
+
+
+def _scale(unit: str) -> float:
+    for start, scale in _GREEK_SCALES:
+        if unit.startswith(start):
+            return scale
+    return _SCALES.get(unit, 1.0)
 
 
 def parse_number(text: str) -> tuple[float, int, float | None]:

@@ -65,7 +65,12 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def run_screen(
-        spec: Spec = None, screen_id: ScreenId = None, as_of: IsoDate | None = None
+        spec: Spec = None,
+        screen_id: ScreenId = None,
+        as_of: Annotated[
+            IsoDate | None,
+            Field(description="YYYY-MM-DD; only data known on this day counts; default today"),
+        ] = None,
     ) -> dict[str, Any]:
         """Run a screen (or one of your saved ones) on the lake as it was on
         ``as_of`` (default today): the matching tickers with the value of
@@ -81,7 +86,9 @@ def register(t: ToolContext) -> None:
         return items(await t.get("/api/screener/screens", params={"limit": 500}))
 
     @server.tool(annotations=READ)
-    async def get_screen(screen_id: str) -> dict[str, Any]:
+    async def get_screen(
+        screen_id: Annotated[str, Field(description="a saved screen id from list_screens")],
+    ) -> dict[str, Any]:
         """One of your saved screens with its spec."""
         return await t.get(f"/api/screener/screens/{seg(screen_id)}")
 
@@ -92,8 +99,11 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=EDIT)
     async def update_screen(
-        screen_id: str,
-        name: Annotated[str | None, Field(min_length=1, max_length=80)] = None,
+        screen_id: Annotated[str, Field(description="a saved screen id from list_screens")],
+        name: Annotated[
+            str | None,
+            Field(min_length=1, max_length=80, description="the new name; left out: unchanged"),
+        ] = None,
         spec: Spec = None,
     ) -> dict[str, Any]:
         """Rename one of your saved screens, replace its spec, or both."""
@@ -101,7 +111,10 @@ def register(t: ToolContext) -> None:
         return await t.patch(f"/api/screener/screens/{seg(screen_id)}", body)
 
     @server.tool(annotations=SCREEN_DELETE)
-    async def delete_screen(screen_id: str, confirm: Confirm = False) -> dict[str, Any]:
+    async def delete_screen(
+        screen_id: Annotated[str, Field(description="a saved screen id from list_screens")],
+        confirm: Confirm = False,
+    ) -> dict[str, Any]:
         """Delete one of your saved screens. Universes made from it stay.
         Without confirm=true returns a preview."""
         sid = seg(screen_id)
@@ -127,10 +140,20 @@ def register(t: ToolContext) -> None:
                 "snapshot stores today's matches"
             ),
         ] = "rule",
-        start: IsoDate | None = None,
-        end: IsoDate | None = None,
-        rebalance: Literal["weekly", "monthly", "quarterly"] = "monthly",
-        name: str | None = None,
+        start: Annotated[
+            IsoDate | None, Field(description="YYYY-MM-DD; first day of a rule universe")
+        ] = None,
+        end: Annotated[
+            IsoDate | None,
+            Field(description="YYYY-MM-DD; last day of a rule universe; default open"),
+        ] = None,
+        rebalance: Annotated[
+            Literal["weekly", "monthly", "quarterly"],
+            Field(description="how often a rule universe picks its members again"),
+        ] = "monthly",
+        name: Annotated[
+            str | None, Field(description="the universe's name; default the screen's")
+        ] = None,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Store a screen as a universe for the lab and queue its refresh
