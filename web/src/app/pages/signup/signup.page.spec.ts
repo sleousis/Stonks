@@ -8,6 +8,7 @@ import { nextRequest, tick } from '../../../testing/http';
 import { pasteIsBlocked } from '../../../testing/paste';
 import { SignupPage } from './signup.page';
 import { SignupState } from './signup-state';
+import { COPY } from './signup-copy';
 
 const CONFIG = {
   mode: 'open',
@@ -193,6 +194,35 @@ describe('SignupPage (5.3, REQ-ACCT-SIGNUP-3/4)', () => {
     await settle();
     expect(navigate).toHaveBeenCalledWith(['/signup/sent']);
     expect(TestBed.inject(SignupState).email()).toBe('ana@example.com');
+  });
+
+  it('sends a name and an address in any script (REQ-QUAL-I18N-8)', async () => {
+    const el = await render();
+    fill(el);
+    type(el, '#su-email', 'χρήστης@παράδειγμα.ελ');
+    type(el, '#su-name', 'Σάββας Παπαδόπουλος');
+    fixture.detectChanges();
+    submit(el);
+    await settle();
+    expect(el.querySelector('#su-email-error')).toBeNull();
+    const req = await nextRequest(controller, '/api/auth/signup', 'POST');
+    expect(req.request.body.email).toBe('χρήστης@παράδειγμα.ελ');
+    expect(req.request.body.display_name).toBe('Σάββας Παπαδόπουλος');
+    req.flush({ status: 'check_email' }, { status: 202, statusText: 'Accepted' });
+    await settle();
+  });
+
+  it('says plainly when the send cannot reach the server, keeping what was typed (REQ-UX-STATE-1)', async () => {
+    const el = await render();
+    fill(el);
+    fixture.detectChanges();
+    submit(el);
+    await settle();
+    (await nextRequest(controller, '/api/auth/signup', 'POST')).error(new ProgressEvent('offline'));
+    await settle();
+    expect(el.querySelector('[role="alert"]')?.textContent?.trim()).toBe(COPY.D20);
+    expect(el.querySelector<HTMLInputElement>('#su-email')!.value.trim()).toBe('ana@example.com');
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('goes to the waiting page when the account waits for an admin', async () => {
