@@ -33,7 +33,7 @@ An API or MCP backtest whose strategy is `not_fitted` or `outside_universe` is r
 
 A backtest reads the history before its window through the point-in-time view, so a strategy with a long lookback acts from the first day. Nothing trades before the start.
 
-A strategy that chooses among names gives no score to one whose last daily bar is more than 11 days old: it was taken over, delisted or halted, and its last prices say nothing about today. The one rule is `is_fresh` in `strategies/_common.py`. The rules built in the Studio do not use it yet.
+A strategy that chooses among names gives no score to one whose last daily bar is more than 11 days old: it was taken over, delisted or halted, and its last prices say nothing about today. The one rule is `is_fresh` in `strategies/_common.py`. The rules built in the Studio do not use it yet. When a production run covers several names and none has a recent price, the price update failed: the run scores nothing and holds every position.
 
 ## Reference
 
