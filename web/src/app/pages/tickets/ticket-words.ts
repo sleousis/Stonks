@@ -64,9 +64,25 @@ export function planCostText(ticket: Pick<TicketView, 'plan_cost'>): string | nu
   return c.warn ? `${line} ${t('That is above 1%.')}` : line;
 }
 
+/** Whether a regular investing plan made the ticket, not a strategy. */
+export function fromPlan(ticket: Pick<TicketView, 'reason'>): boolean {
+  return !!ticket.reason?.['plan_id'];
+}
+
+/** The heading over tickets: where they come from. */
+export function ticketSourceWords(tickets: readonly TicketView[]): string {
+  const plans = tickets.filter(fromPlan).length;
+  if (!plans) return t('From strategies you follow');
+  return plans === tickets.length ? t('From your plans') : t('From your strategies and plans');
+}
+
 /** Why a ticket waits for a person, in one plain sentence. */
-export function holdWords(hold: TicketView['hold']): string | null {
-  if (hold === 'approve_mode') return t('You approve each trade of this strategy.');
+export function holdWords(hold: TicketView['hold'], ofPlan = false): string | null {
+  if (hold === 'approve_mode') {
+    return ofPlan
+      ? t('You approve each buy of this plan.')
+      : t('You approve each trade of this strategy.');
+  }
   if (hold === 'runaway') {
     return t('Held for you: this run tried to close more positions than the limit allows.');
   }
@@ -180,7 +196,7 @@ export function ticketStatusDetail(
 ): string | null {
   switch (ticket.status) {
     case 'awaiting_approval':
-      return holdWords(ticket.hold) ?? t('Waiting for you.');
+      return holdWords(ticket.hold, fromPlan(ticket)) ?? t('Waiting for you.');
     case 'approved': {
       const halt = haltHolding(halts, ticket, meId);
       return halt
