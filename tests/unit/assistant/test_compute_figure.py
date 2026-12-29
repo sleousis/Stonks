@@ -185,6 +185,73 @@ def test_a_yearly_return_takes_the_day_each_value_stands_at():
         _figure("cagr", {**inputs, "end_day": "2023-01-02"}, bars)
 
 
+# ---- a value under another name ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("kind", "inputs", "row"),
+    [
+        # a name no measure knows is not the input either
+        ("net_margin", {"net_income": 30, "revenue": 100}, {"operating_income": 30, "revenue": 100}),
+        ("price_to_earnings", {"price": 700, "earnings_per_share": 5}, {"total_debt": 700, "eps": 5}),
+        ("return_on_equity", {"net_income": 30, "shareholder_equity": 900},
+         {"net_income": 30, "market_cap": 900}),
+        ("return_on_equity", {"net_income": 30, "shareholder_equity": 900},
+         {"net_income": 30, "liabilities_and_stockholders_equity": 900}),
+        ("debt_to_equity", {"total_debt": 1.5, "shareholder_equity": 200},
+         {"total_debt_to_equity": 1.5, "total_stockholder_equity": 200}),
+        ("free_cash_flow", {"operating_cash_flow": 100, "capex": 30},
+         {"operating_income": 100, "capital_expenditures": 30}),
+        ("market_cap", {"price": 60, "shares_outstanding": 7},
+         {"price": 60, "short_percent_outstanding": 7}),
+        ("dividend_yield", {"yearly_dividend": 8000, "price": 60},
+         {"dividends_paid": 8000, "price": 60}),
+    ],
+)  # fmt: skip
+def test_a_row_of_another_name_is_no_input(kind, inputs, row):
+    with pytest.raises(ComputeError, match="not as this input"):
+        _figure(kind, inputs, {"ticker": "KO.US", **row})
+
+
+def test_the_lines_of_a_stored_statement_are_found():
+    lines = {
+        "net_income": 30.0, "revenue": 100.0, "total_stockholder_equity": 200.0,
+        "short_long_term_debt_total": 300.0, "common_stock_shares_outstanding": 50.0,
+        "operating_cash_flow": 40.0, "capital_expenditures": -10.0, "price": 6.0,
+        "cash_and_short_term_investments": 20.0, "market_cap": 310.0,
+    }  # fmt: skip
+    row = {"ticker": "KO.US", "period_end": "2025-12-31", "values": lines}
+    for kind, inputs, value in (
+        ("net_margin", {"net_income": 30, "revenue": 100}, 30.0),
+        ("return_on_equity", {"net_income": 30, "shareholder_equity": 200}, 15.0),
+        ("debt_to_equity", {"total_debt": 300, "shareholder_equity": 200}, 1.5),
+        ("market_cap", {"price": 6, "shares_outstanding": 50}, 300.0),
+        ("free_cash_flow", {"operating_cash_flow": 40, "capex": -10}, 30.0),
+        ("enterprise_value", {"market_cap": 310, "total_debt": 300, "cash": 20}, 590.0),
+    ):
+        assert _figure(kind, inputs, row)["value"] == value
+
+
+def test_figures_of_two_periods_make_no_ratio():
+    def year(end: str, income: float, revenue: float) -> dict[str, Any]:
+        return {"period_end": end, "values": {"net_income": income, "revenue": revenue}}
+
+    accounts = {"ticker": "KO.US", "periods": [
+        year("2025-12-31", 12.0, 50.0), year("2024-12-31", 10.0, 40.0)
+    ]}  # fmt: skip
+    out = _figure("net_margin", {"net_income": 10, "revenue": 40}, accounts)
+    assert out["value"] == 25.0
+    with pytest.raises(ComputeError, match=r"different periods \(2024-12-31, 2025-12-31\)"):
+        _figure("net_margin", {"net_income": 12, "revenue": 40}, accounts)
+
+
+def test_a_small_input_is_traced_as_closely_as_a_large_one():
+    penny = {"ticker": "KO.US", "price": 0.5, "eps": 0.012}
+    assert _figure("price_to_earnings", {"price": 0.5, "earnings_per_share": 0.012}, penny)
+    with pytest.raises(ComputeError, match="earnings_per_share not found"):
+        _figure("price_to_earnings", {"price": 0.5, "earnings_per_share": 0.015}, penny)
+
+
 def test_the_tool_is_a_meta_tool_every_chat_carries():
     assert COMPUTE_TOOL in catalog.META_TOOLS
     assert COMPUTE_TOOL in {s.name for s in catalog.meta_specs()}

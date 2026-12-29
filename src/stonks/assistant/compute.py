@@ -33,7 +33,9 @@ from stonks.assistant.model import ToolSpec
 COMPUTE_TOOL = "compute_figure"
 
 #: How far an input may sit from a Stonks value: the model rounds what it read.
+#: A value below 1, such as the earnings of a small share, gets less.
 INPUT_SLACK = 0.005
+SMALL_REL_SLACK = 0.01
 INPUT_REL_SLACK = 1e-6
 #: Days in a year, for a yearly return.
 YEAR_DAYS = 365.25
@@ -69,6 +71,8 @@ class Sum:
     work: Callable[[dict[str, Any]], dict[str, Any]]
     #: The inputs must be about one instrument.
     one_ticker: bool = True
+    #: Lines of a company's accounts: they must be of one period.
+    one_period: bool = False
 
 
 def _in(name: str, *fits: str, key: str = "", said: bool = False, signed: bool = False) -> Input:
@@ -163,10 +167,23 @@ def _risk_reward(n: dict[str, Any]) -> dict[str, Any]:
     return _times(reward / risk)
 
 
-_EQUITY = _in("shareholder_equity", "value")
+_EQUITY = _in(
+    "shareholder_equity", "value",
+    # not the total of the other side, nor one part of the equity
+    key="^(?!.*(?:per share|liabilities|preferred|common|other|retained|temporary|permanent))"
+    ".*(?:equity|book value|net assets)",
+)  # fmt: skip
 _NET_INCOME = _in("net_income", "net_income", signed=True)
-_DEBT = _in("total_debt", key="total debt|debt total|^debt$|borrowings")
-_SHARES = _in("shares_outstanding", key="outstanding|shares? issued|common shares|share count")
+_DEBT = _in(
+    "total_debt",
+    key="^(?!.* to |long term)(?:.*(?:total debt|debt total)|debt$|(?:total )?borrowings$)",
+)
+_SHARES = _in(
+    "shares_outstanding", key="shares? outstanding|shares? issued|common shares|share count"
+)
+#: The dividend of one share, not what the company paid in all.
+_DIVIDEND = _in("yearly_dividend", "dividend", key="^(?!.*(?:paid|payable|payout))")
+_OPERATING_CASH = _in("operating_cash_flow", key="^(?!.*other)(?=.*operati)(?=.*cash)", signed=True)
 
 #: The sums the tool knows, by their kind.
 SUMS: dict[str, Sum] = {
@@ -204,7 +221,7 @@ SUMS: dict[str, Sum] = {
     ),
     "dividend_yield": Sum(
         "12 months of dividends",
-        (_in("yearly_dividend", "dividend"), _in("price", "price")), _dividend_yield,
+        (_DIVIDEND, _in("price", "price")), _dividend_yield,
     ),
     "market_cap": Sum(
         "", (_in("price", "price"), _SHARES),
@@ -212,17 +229,18 @@ SUMS: dict[str, Sum] = {
     ),
     "enterprise_value": Sum(
         "", (_in("market_cap", "market_cap"), _DEBT, _in("cash", "cash")),
-        lambda n: _money(n["market_cap"] + n["total_debt"] - n["cash"]),
+        lambda n: _money(n["market_cap"] + n["total_debt"] - n["cash"]), one_period=True,
     ),
-    "net_margin": Sum("", (_NET_INCOME, _in("revenue", "revenue")), _net_margin),
-    "return_on_equity": Sum("", (_NET_INCOME, _EQUITY), _return_on_equity),
-    "debt_to_equity": Sum("", (_DEBT, _EQUITY), _debt_to_equity),
+    "net_margin": Sum(
+        "", (_NET_INCOME, _in("revenue", "revenue")), _net_margin, one_period=True
+    ),
+    "return_on_equity": Sum("", (_NET_INCOME, _EQUITY), _return_on_equity, one_period=True),
+    "debt_to_equity": Sum("", (_DEBT, _EQUITY), _debt_to_equity, one_period=True),
     "free_cash_flow": Sum(
         "",
-        (_in("operating_cash_flow", key="operating|operations", signed=True),
-         _in("capex", key="cap ?ex|capital exp")),
+        (_OPERATING_CASH, _in("capex", key="cap ?ex|capital exp")),
         # a statement may write the money spent with a minus
-        lambda n: _money(n["operating_cash_flow"] - abs(n["capex"])),
+        lambda n: _money(n["operating_cash_flow"] - abs(n["capex"])), one_period=True,
     ),
     "risk_reward": Sum(
         "",
@@ -285,7 +303,8 @@ def figure(
 
 
 def _same(value: float, fact: Fact, *, signed: bool) -> bool:
-    slack = max(INPUT_SLACK, INPUT_REL_SLACK * abs(value))
+    size = abs(value)
+    slack = max(min(INPUT_SLACK, SMALL_REL_SLACK * size), INPUT_REL_SLACK * size)
     if signed and not fact.worded:
         return abs(fact.value - value) <= slack
     return abs(fact.size - abs(value)) <= slack
@@ -299,6 +318,10 @@ def _fits(need: Input, fact: Fact) -> bool:
         return False
     if need.key and not re.search(need.key, measures.key_words(fact.field)):
         return False
+    if need.key and fact.unit in ("percent", "ratio"):
+        return False
+    if need.fits and not fact.measures:  # "operating_income": no measure says what it is
+        return False
     units = {measures.BY_ID[m].unit for m in need.fits}
     if units and "any" not in {*units, fact.unit} and fact.unit not in units:
         return False
@@ -308,6 +331,7 @@ def _fits(need: Input, fact: Fact) -> bool:
 def _held_as(facts: Sequence[Fact]) -> str:
     """What the data calls a value, for a refusal."""
     names = {label[1] for f in facts if (label := measures.label_of(f.measures))}
+    names = names or {key for f in facts if (key := measures.key_words(f.field))}
     return " or ".join(sorted(names)) or "something else"
 
 
@@ -356,6 +380,8 @@ def sources(
     shared: dict[str, Any] = {}
     if done.one_ticker:
         shared["ticker"] = _shared(found, lambda f: f.ticker, "instruments")
+    if done.one_period:
+        _shared(found, lambda f: f.day.isoformat() if f.period and f.day else None, "periods")
     shared["currency"] = _shared(found, lambda f: f.currency, "currencies")
     return {k: v for k, v in shared.items() if v is not None}
 
@@ -363,7 +389,7 @@ def sources(
 def _shared(
     found: Mapping[str, Sequence[Fact]], of: Callable[[Fact], str | None], what: str
 ) -> str | None:
-    """The one ticker or currency every input can have, None when the data
+    """The one ticker, period or currency every input can have, None when the data
     does not say or leaves several open."""
     held = [{of(f) for f in facts} for facts in found.values()]
     known = [h for h in held if None not in h]

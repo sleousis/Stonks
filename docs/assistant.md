@@ -149,7 +149,7 @@ that turn and the files you attached.
   P/E, dividend yield, market cap, net margin, free cash flow and risk to
   reward. It traces each input to a value in the turn's results that is
   called that, and refuses a made-up one, a P/E given as a price, or inputs
-  of two companies or two currencies.
+  of two companies, two currencies or two reporting periods.
 - When more than a third of the numbers are not checked, the answer opens
   with "Most numbers here are not checked against Stonks data".
 - A figure of a ticker with prices set aside by the data checks, or of a lab
