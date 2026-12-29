@@ -34,6 +34,7 @@ from stonks.execution.brokers.base import (
     BrokerOrderState,
     BrokerUnavailableError,
     LiveAccountState,
+    LookupPlace,
     OrderOutcomeUnknownError,
     OrderRejectedError,
     OrderState,
@@ -106,6 +107,11 @@ class CryptoBroker:
     def stop_support(self) -> StopSupport | None:
         """``ProtectiveStopHolder``: what this exchange says about stops."""
         return crypto_stop_support(self._profile)
+
+    @property
+    def order_lookup_covers(self) -> frozenset[LookupPlace]:
+        """``OrderLookupScope``: where the exchange looks for our orders."""
+        return self._profile.lookup_covers
 
     def __repr__(self) -> str:
         return f"CryptoBroker(exchange={self._profile.name!r})"

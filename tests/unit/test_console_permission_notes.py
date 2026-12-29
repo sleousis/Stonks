@@ -28,7 +28,6 @@ NO_NOTE_NEEDED = {
     "pages/notifications/setup-card.ts": "every role may set up its own channels",
     "pages/options/options.page.ts": "two wordings of the empty state, one says an admin loads it",
     "pages/orders/ticks.page.ts": "a jump link to the runner, which carries the note",
-    "pages/plans/plan-dates.ts": "the plan page around it carries the note",
     "pages/settings/settings.page.ts": "the admins' System tab",
     "pages/tickets/suggested-orders.ts": "the Approvals page around it carries the note",
     "shared/follow/follow-control.ts": "the follow panel and cards around it carry the note",

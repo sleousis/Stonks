@@ -33,6 +33,7 @@ from stonks.core.combos import ComboLeg, ComboOrder
 from stonks.core.options import is_option_id, parse_contract_id
 from stonks.core.types import Fill, Order, Portfolio
 from stonks.execution.brokers.base import (
+    LOOKUP_PLACES,
     BrokerOrderState,
     MarginPreview,
     OrderRejectedError,
@@ -55,6 +56,10 @@ CLOSE = time(21, 0)
 
 
 class PaperOptionBroker:
+    #: It holds every order it was ever given, so one it does not know was
+    #: never received (REQ-LEAD-BRK-4).
+    order_lookup_covers = frozenset(LOOKUP_PLACES)
+
     def __init__(
         self,
         state: SqliteState,

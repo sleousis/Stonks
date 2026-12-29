@@ -42,6 +42,7 @@ from stonks.execution.brokers.base import (
     BrokerOrderState,
     BrokerUnavailableError,
     LiveAccountState,
+    LookupPlace,
     OrderRejectedError,
     Quote,
     StopSupport,
@@ -188,6 +189,12 @@ class PracticeBroker:
     @property
     def venue(self) -> PracticeVenue:
         return self._venue
+
+    @property
+    def order_lookup_covers(self) -> frozenset[LookupPlace]:
+        """The practice book holds every practice order, and an older order
+        is looked for at the exchange."""
+        return self._real.order_lookup_covers
 
     def __repr__(self) -> str:
         return f"PracticeBroker(portfolio_id={self._portfolio_id!r})"

@@ -14,6 +14,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from stonks.connections.base import KeyReading, ProviderAuthError, ProviderError, RateLimit
+from stonks.execution.brokers.base import LOOKUP_PLACES, LookupPlace
 from stonks.execution.brokers.crypto.profiles.base import ExchangeProfile, KeyInfo, RegisterEntry
 from stonks.execution.brokers.crypto.profiles.registry import register_exchange
 
@@ -76,6 +77,9 @@ class KrakenProfile(ExchangeProfile):
     #: without placing it.
     test_account: ClassVar[bool] = False
     check_only: ClassVar[Mapping[str, str]] = {"validate": "true"}
+    #: ``OpenOrders`` and ``ClosedOrders`` both take our reference, and an
+    #: order that filled is in one of them with what it filled.
+    lookup_covers: ClassVar[frozenset[LookupPlace]] = frozenset(LOOKUP_PLACES)
     signed_headers: ClassVar[frozenset[str]] = frozenset({"API-Key", "API-Sign"})
     #: A starter account may hold 15 calls and wins one back every 3 seconds.
     rate_limit: ClassVar[RateLimit] = RateLimit(per_minute=600, per_connection_per_minute=15)

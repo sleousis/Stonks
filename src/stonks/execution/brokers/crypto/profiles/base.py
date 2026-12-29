@@ -21,6 +21,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from stonks.connections.base import KeyReading, RateLimit
+from stonks.execution.brokers.base import LookupPlace
 
 if TYPE_CHECKING:
     from stonks.execution.brokers.crypto.library import LibraryClient
@@ -115,6 +116,10 @@ class ExchangeProfile(ABC):
     #: nothing. Empty: it has no such mode. The endpoint's ``order_fields``
     #: must list them, or no check gets out.
     check_only: ClassVar[Mapping[str, str]] = {}
+    #: Where :meth:`find_order` looks at this exchange. A send with no
+    #: answer is called never received only when it looked everywhere
+    #: (REQ-LEAD-BRK-4), so a profile that says nothing keeps it unknown.
+    lookup_covers: ClassVar[frozenset[LookupPlace]] = frozenset()
 
     @property
     def checks_orders(self) -> bool:

@@ -367,7 +367,8 @@ def test_jobs_for_features_that_are_off_say_why(settings, seeded, fake_source, t
         "price_alerts": None,
         "price_alerts_intraday": "checked_in_app",
         "engine_start": "no_intraday_portfolio",
-        "options_live": "options_off",
+        "options_live": "no_live_portfolio",
+        "options_strategies": "no_option_strategies",
         "broker_health": "no_gateway",
     }
 
@@ -378,13 +379,16 @@ def test_intraday_jobs_say_what_keeps_them_from_running(settings, seeded, fake_s
     ran = _services(settings, fake_source, _config(tmp_path)).schedule
 
     def off(action: str) -> str | None:
-        return ran._off_reason(action, {})
+        return ran._off_reason(action, {"live_portfolio": False})
 
     assert off("engine_start") == off("engine_stop") == "no_intraday_portfolio"
     settings.engine.books = [
         EngineBookSettings(id="day", portfolio_id="pf_default", strategies=["intraday_orb"])
     ]
     assert off("engine_start") is None and off("stream_final") is None
+    assert off("options_live") == "no_live_portfolio"
+    settings.production.options.live = False
+    assert off("options_live") == "options_off"
     settings.streaming.enabled = False
     assert off("engine_start") == off("stream_final") == "live_prices_off"
     settings.engine.enabled = False
